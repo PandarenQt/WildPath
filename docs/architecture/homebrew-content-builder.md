@@ -117,7 +117,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 **More kinds (2026-12-24):**
 - light (`GrantLight`): Bright and Dim Light in feet, and a cone's angle;
 - a limit (`ResourceCap`): Speed, Actions, Bonus Actions, Reactions, regaining or Temporary Hit Points, or a pool by id,
-  at most N ("Speed 0", "no Reactions"). The two Hit Point choices can only be 0: another number is an issue;
+  at most N ("Speed 0", "no Reactions"). The two Hit Point choices can only be 0, and attacks an Attack action only 1: another number is an issue;
 - a way to work out Armor Class (`ArmorClass`): without armor, worn armor, or never lower than;
 - how a roll counts (`RollOutcome`): the outcomes in `ROLL_OUTCOMES`, each with its number, damage types and the rolls it
   is read on. `minimum-score`, `half-on-success`, `reroll` and `reroll-damage-die` stay read-only;

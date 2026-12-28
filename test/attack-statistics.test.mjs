@@ -926,3 +926,69 @@ test("a reach Modifier lengthens a reach range once, by the Action's tags; a tou
   assert.equal(actionDefinitionFromItem(commonAction(creature([weapons]), "grapple")).definition.range.distance.value, 5, "a Grapple is no weapon attack");
   assert.equal(actionDefinitionFromItem(commonAction(creature([rule(5)]), "grapple")).definition.range.distance.value, 10);
 });
+
+/** An effect a cast or a choice put on its creature. */
+const worn = ({slug, name, ruleElements, id=slug}) => ({id, name, type: "base", disabled: false, isSuppressed: false, system: {slug, ruleElements}});
+/** The first effect of an Action, its choices (`{weapon: id}`) made. */
+const bound = (definition, choices) => resolveActionConfiguration({choices, definition: {...definition, costs: {allOf: []},
+  configuration: definition.configuration.map(({optionsFrom, ...choice}) => (optionsFrom
+    ? {...choice, options: [{id: choices[choice.id], label: choices[choice.id], value: choices[choice.id]}]} : choice))}})
+  .configuration.effectiveDefinition.effects[0];
+
+test("Hunter's Prey: Colossus Slayer until the Ranger chooses, then only what was chosen", () => {
+  const prey = srdItem("hunter-s-prey-phb");
+  const choose = srdItem("hunter-s-prey-choose-").system.definition;
+  const extra = effects => actionCombatStatistics(actorOf({id: "r", rules: prey.system.ruleElements, effects, statuses: new Set(effects.map(effect => effect.system.slug))}),
+    {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "d", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing"}]},
+    {context: {attack: {targetDamaged: true}}}).damage?.extraComponents?.length ?? 0;
+  assert.deepEqual([extra([]), ...["colossus-slayer", "horde-breaker"].map(option => extra([worn(bound(choose, {option}))]))], [1, 1, 0]);
+});
+
+test("Pact of the Blade makes its creature proficient with that weapon only, whatever its training", () => {
+  const pact = bound(srdItem("pact-of-the-blade-forge").system.definition, {weapon: "bonded"});
+  const swing = (id, effects) => {
+    const item = {...srdItem("maul-phbwep"), id};
+    const warlock = actorOf({id: "w", items: [item], effects, system: {abilities: {might: {value: 10}, presence: {value: 10}}, training: {weapons: ["simple"]}, details: {level: 1}}});
+    return resolveActorAttackStatistic(warlock, item.system.definition.attack, {item, tags: [`weapon:${id}`]}).totalModifier;
+  };
+  assert.deepEqual([swing("bonded", []), swing("bonded", [worn(pact)]), swing("other", [worn(pact)])], [0, 2, 0]);
+});
+
+test("Shillelagh replaces the weapon's die by character level and offers Force; Sacred Weapon offers Radiant and sheds light", () => {
+  const club = {...srdItem("club-phbwep"), id: "club"};
+  const hit = (level, effect) => {
+    const druid = actorOf({id: "d", items: [club], effects: [worn(effect)], system: {abilities: {might: {value: 10}, wits: {value: 10}}, details: {level}}});
+    return actionCombatStatistics(druid, club.system.definition, {item: club}).damage;
+  };
+  const shillelagh = bound(srdItem("shillelagh-imbue-weapon").system.definition, {weapon: "club"});
+  const dice = [1, 5, 11, 17].map(level => hit(level, shillelagh).baseExpression);
+  assert.deepEqual(dice.map(die => die && `${die.number}d${die.faces}`), ["1d8", "1d10", "1d12", "2d6"]);
+  assert.deepEqual(hit(1, shillelagh).damageTypeOptions, ["force"]);
+  const sacred = bound(srdItem("sacred-weapon-phb").system.definition, {weapon: "club"});
+  assert.deepEqual(hit(3, sacred).damageTypeOptions, ["radiant"]);
+  assert.deepEqual(sacred.ruleElements.find(rule => rule.type === "GrantLight").data, {bright: 20, dim: 40});
+});
+
+test("Empowered Strikes offers Force on Unarmed Strikes only", () => {
+  const monk = actorOf({id: "m", rules: srdItem("empowered-strikes-phb").system.ruleElements});
+  const strike = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "d", expression: {type: "constant", value: 1}, damageType: "bludgeoning"}]};
+  const options = tags => actionCombatStatistics(monk, {...strike, tags}).damage?.damageTypeOptions ?? null;
+  assert.deepEqual([options(["unarmed"]), options([])], [["force"], null]);
+});
+
+test("Primal Knowledge: while raging, its five skills are Strength checks with Advantage", () => {
+  const abilities = {might: {value: 18}, agility: {value: 12}, wits: {value: 8}, presence: {value: 10}};
+  const barbarian = raging => actorOf({id: "b", rules: srdItem("primal-knowledge-phb").system.ruleElements, statuses: new Set(raging ? ["raging"] : []),
+    system: {abilities, skills: {}, details: {level: 3}}});
+  const total = (raging, ability, skill) => resolveActorCheckStatistic(barbarian(raging), {ability, skill}).totalModifier;
+  assert.deepEqual([total(false, "agility", "stealth"), total(true, "agility", "stealth"), total(true, "wits", "perception"),
+    total(true, "might", "stealth"), total(true, "wits", "insight")], [1, 4, 4, 4, -1], "one already made with Strength gains nothing twice");
+});
+
+test("Remarkable Athlete's move on a critical hit, Roving's speed and Large Form's size are rules", () => {
+  const trigger = srdItem("remarkable-athlete-phb").system.ruleElements.find(rule => rule.type === "Trigger");
+  assert.deepEqual([trigger.data.event, trigger.data.match.tagsAll, trigger.data.action.effects[0].slug], ["attack.hit", ["critical"], "disengaged"]);
+  const speed = srdItem("roving-phb").system.ruleElements.find(rule => rule.data.domains?.includes("resources.movement.max"));
+  assert.deepEqual(speed.predicate, {wearing: {heavy: false}});
+  assert.ok(srdItem("large-form-phb").system.definition.effects[0].ruleElements.some(rule => rule.data.domains?.includes("size") && (rule.data.value === 1)));
+});

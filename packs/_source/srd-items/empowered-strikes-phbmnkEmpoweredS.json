@@ -2,110 +2,32 @@
   "_id": "phbmnkEmpoweredS",
   "_key": "!items!phbmnkEmpoweredS",
   "name": "Empowered Strikes",
-  "type": "action",
+  "type": "feature",
   "img": "icons/magic/control/buff-strength-muscle-damage-orange.webp",
   "system": {
     "active": true,
     "description": "<p>Whenever you deal damage with your Unarmed Strike, it can deal your choice of Force damage or its normal damage type.</p><section class=\"secret\" id=\"secret-Hg8UeaCyLgncM7iJ\"><p><strong>Foundry Note</strong></p><p>The <strong>Empowered Strike</strong> activity on this feature can allows you to choose between Force and Bludgeoning damage in the roll dialog. It will remember your choice going forward.</p><p>It uses your Martial Arts Die (currently (by class level) for damage and will automatically update as you level up.</p></section>",
-    "definition": {
-      "schemaVersion": 1,
-      "id": "action:srd-empowered-strikes-empowered-strike",
-      "costs": {
-        "allOf": [
-          {
-            "capability": "action",
-            "amount": 1
-          }
-        ]
-      },
-      "attack": {
-        "type": "melee",
-        "statistic": "weapon",
-        "defenseKey": "ac",
-        "proficient": true,
-        "ability": "agility"
-      },
-      "range": {
-        "type": "reach",
-        "distance": {
-          "value": 5,
-          "unit": "ft"
-        }
-      },
-      "targeting": {
-        "type": "single",
-        "required": true,
-        "count": 1
-      },
-      "damage": [
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "add",
-            "terms": [
-              {
-                "type": "table",
-                "key": {
-                  "type": "class-level",
-                  "class": "monk"
-                },
-                "rows": {
-                  "1": {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 6
-                  },
-                  "5": {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 8
-                  },
-                  "11": {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 10
-                  },
-                  "17": {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 12
-                  }
-                }
-              },
-              {
-                "type": "ability-modifier",
-                "ability": "agility"
-              }
-            ]
-          },
-          "damageType": "bludgeoning",
-          "provenance": "additional"
-        }
-      ],
-      "configuration": [
-        {
-          "id": "damage-type-1",
-          "type": "damage-type",
-          "label": "Damage type",
-          "required": true,
-          "allowedDamageTypes": [
-            "bludgeoning",
-            "force"
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "empowered-strikes",
+        "type": "RollOutcome",
+        "predicate": {
+          "tagsAny": [
+            "unarmed"
+          ]
+        },
+        "data": {
+          "domains": [
+            "damage.weapon"
           ],
-          "effects": [
-            {
-              "type": "replaceDamageType",
-              "componentIds": [
-                "damage-1"
-              ],
-              "damageTypeChoiceId": "damage-type-1"
-            }
+          "outcome": "damage-types",
+          "damageTypes": [
+            "force"
           ]
         }
-      ],
-      "label": "Empowered Strikes"
-    },
-    "ruleElements": []
+      }
+    ]
   },
   "flags": {
     "wildpath": {

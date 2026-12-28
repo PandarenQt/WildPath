@@ -25,7 +25,7 @@ export const AURA_KINDS = Object.freeze(["bonus", "rollMode", "resistance", "imm
 export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.ranged", "damage.weapon", "damage.spell"]);
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
 /** What a ceiling row (`ResourceCap`) can hold down, one checkbox each; another pool is typed by its id. */
-export const CAP_RESOURCES = Object.freeze(["movement", "action", "bonus", "reaction", "healing", "temporaryHealth", "deathSaves"]);
+export const CAP_RESOURCES = Object.freeze(["movement", "action", "bonus", "reaction", "healing", "temporaryHealth", "deathSaves", "attacks"]);
 /** What an `ArmorClass` value is: a way to work the AC out, armor worn, or the lowest it can be. */
 export const ARMOR_CLASS_KINDS = Object.freeze(["unarmored", "armor", "minimum"]);
 const ATTACK_DOMAINS = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell"];
@@ -950,10 +950,13 @@ export function ruleIssues(ruleElements) {
         if (!DEFAULT_RULE_ELEMENT_REGISTRY.has(type))
             return [{ index, text: `Unknown RuleElement type: ${rule.type}` }];
         if (type === "ResourceCap") {
-            // The engine asks these two only whether they are 0; any other number would silently do nothing.
+            // The engine asks these only whether they are 0 (attacks: 1); any other number would silently do nothing.
             const { resources, resource, maximum, max } = validation.ruleElement.data;
-            if ([].concat(resources ?? resource ?? []).some(id => ["healing", "temporaryHealth"].includes(id))
-                && ((number(amountText(maximum ?? max ?? 0)) ?? 0) > 0)) {
+            const capped = [].concat(resources ?? resource ?? []);
+            const at = number(amountText(maximum ?? max ?? 0)) ?? 0;
+            if (capped.includes("attacks") && (at > 1))
+                return [{ index, text: "Attacks can only be limited to 1 an Attack action." }];
+            if (capped.some(id => ["healing", "temporaryHealth"].includes(id)) && (at > 0)) {
                 return [{ index, text: "Regaining Hit Points and Temporary Hit Points can only be limited to 0 (none at all)." }];
             }
         }

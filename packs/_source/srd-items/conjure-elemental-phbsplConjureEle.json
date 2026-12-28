@@ -158,7 +158,11 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its repeated save, which its text names, is by hand",
+          "unread: what happens at the start of each turn, which its text names, is by hand",
+          "unread: the condition it gives, which its text names, is by hand"
+        ]
       }
     }
   }

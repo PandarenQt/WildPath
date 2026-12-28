@@ -350,6 +350,16 @@ node scripts/content/convert-dnd5e-module.mjs the-griffons-saddlebag-book-three-
   summon are not in Part One, so those summons are by hand.
 - All four books load in Foundry with no invalid document (2026-12-24).
 
+### Rules a text names (2026-12-28)
+
+The SRD report says so when a document's own text states a rule its converted data lacks (`scripts/content/text-facts.mjs`,
+run last by `convert-dnd5e-srd.mjs`): a table of facts (a creature type it targets, Difficult Terrain, a repeated save, an
+escape DC, what happens each turn, a condition, light, Advantage and so on), each a pattern over the text and one over the
+data. A mismatch writes an `unread:` note on the Item, so the report, the gap census, `check:srd` and the Item's sheet
+("partly by hand") all have it; once the rule is converted the note goes by itself. A document that already has a by-hand
+note gets none. A find that is no gap goes in that file's `REVIEWED` with its reason, and a test fails when one is no longer
+found. shortcut: not run on the books, whose false finds can't be listed in the repository.
+
 ### Item text (2026-12-24)
 
 What an item's own sentences say beyond its converted data is read by `readItemText` (`scripts/content/item-text.mjs`),
@@ -1440,8 +1450,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (Charisma on attack rolls, at least +1, paid from Channel Divinity; no longer passive), Pact of the Blade and Shillelagh
   (Charisma or the spellcasting ability in place of Strength or Dexterity) pick one of the creature's weapons; an effect
   on it gives that weapon's attacks the rules (action-configuration.md). Their dnd5e "Spellcasting Attack" rider Actions
-  are dropped: the weapon's own attack now uses the ability. shortcuts: the magical property, Sacred Weapon's Radiant
-  option, Pact of the Blade's proficiency and damage types, Shillelagh's larger die; one such effect at a time.
+  are dropped: the weapon's own attack now uses the ability. Since 2026-12-28 the same table (`ENCHANTS`) gives Sacred Weapon's
+  light and Radiant option, Pact of the Blade's proficiency (`weapon.{{weapon}}`) and damage types, and Shillelagh's die and
+  Force option. shortcuts: the magical property; one such effect at a time.
 - **Cunning Strike and Reckless Attack (2026-10-19).** Cunning Strike's Poison, Trip and Withdraw are own-hit reactions
   paid with a Sneak Attack die (reactions.md); its "Cunning Sneak Attack" bookkeeping activity stays text. Reckless Attack
   is a free Action with its "reckless" effect. Improved Cunning Strike is its options' `uses` (2 from rogue level 11).

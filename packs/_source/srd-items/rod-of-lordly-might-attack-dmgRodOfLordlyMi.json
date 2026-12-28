@@ -101,7 +101,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its light, which its text names, is by hand"
+        ]
       },
       "price": 200000,
       "rarity": "legendary"

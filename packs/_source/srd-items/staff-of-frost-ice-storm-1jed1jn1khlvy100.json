@@ -264,7 +264,9 @@
         "castBy": "Staff of Frost"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its Difficult Terrain, which its text names, is by hand"
+        ]
       },
       "price": 40000,
       "rarity": "veryRare"

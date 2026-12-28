@@ -298,7 +298,7 @@ export function targetFacts(attackerToken, targetToken, { attacker = null, targe
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
  * whose candidates carry none of these. `damaged`: it is missing any Hit Points. `immune.<condition>`: a condition the
  * source can't give it. `fromSource.<condition>`: one it has from the source (Consume Memories: "Charmed or Grappled by the
- * aboleth"). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
+ * aboleth"). `tokenId`: its Token; `feetTo.<Token id>`: how far it stands from another on its Scene. `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
  */
 export function ineligibleTarget(predicate, token, sourceToken) {
     if (!predicate)
@@ -320,6 +320,11 @@ export function ineligibleTarget(predicate, token, sourceToken) {
         get immune() { return conditionImmunityFacts(token?.actor, sourceToken?.actor ?? null); },
         get fromSource() {
             return sourceToken?.actor ? conditionsFrom(token?.actor, sourceToken.actor) : {};
+        },
+        tokenId: token?.id ?? null,
+        get feetTo() {
+            return Object.fromEntries([...(scene?.tokens ?? [])]
+                .map(other => [other.id, tokenDistance(token, other)]));
         },
         get hostile() { return tokensHostile(sourceToken, token); },
         get place() { return placeFacts(token); },

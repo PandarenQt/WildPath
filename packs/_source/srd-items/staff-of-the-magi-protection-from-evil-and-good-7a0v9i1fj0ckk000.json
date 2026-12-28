@@ -261,7 +261,9 @@
         "castBy": "Staff of the Magi"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its Advantage, which its text names, is by hand"
+        ]
       },
       "price": 200000,
       "rarity": "legendary"

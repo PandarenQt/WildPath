@@ -1436,7 +1436,8 @@
         "reaction": "Reactions",
         "healing": "Regaining Hit Points (0 only)",
         "temporaryHealth": "Temporary Hit Points (0 only)",
-        "deathSaves": "Death saves (0: it makes none)"
+        "deathSaves": "Death saves (0: it makes none)",
+        "attacks": "Attacks per Attack action (1 only)"
       },
       "ArmorKindLabel": "What it is",
       "ArmorKind": {

@@ -166,7 +166,9 @@
         "castBy": "Favored Enemy"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its Advantage, which its text names, is by hand"
+        ]
       }
     }
   }

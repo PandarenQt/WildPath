@@ -157,7 +157,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: the condition it gives, which its text names, is by hand"
+        ]
       }
     }
   }

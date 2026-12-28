@@ -89,7 +89,9 @@
         "subtype": "ingested"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its change of Speed, which its text names, is by hand"
+        ]
       },
       "price": 600
     }

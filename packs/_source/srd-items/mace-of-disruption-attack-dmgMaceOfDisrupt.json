@@ -165,7 +165,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its light, which its text names, is by hand"
+        ]
       },
       "price": 4000,
       "rarity": "rare"

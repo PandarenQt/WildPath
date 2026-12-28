@@ -3,7 +3,7 @@
  * band and asks whether it can be used now, so the hover card and the click read one answer.
  */
 /** The pools a monster's Multiattack, or its move-and-attack, gives its attacks. */
-const ATTACK_POOL = /^(multiattack|move-attack)(-|$)/;
+export const ATTACK_POOL = /^(multiattack|move-attack)(-|$)/;
 /**
  * Whether a definition is a plain weapon attack: one target, a weapon's attack roll (never a spell's), damage, and no
  * cost beyond the Action, so a click never spends a limited use. The Action may be paid with an attack left over from it

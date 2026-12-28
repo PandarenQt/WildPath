@@ -93,6 +93,8 @@ const RULES = [
   [/magic or silvered/, () => "resistance bypasses"],
   [/AC: /, () => "AC calculation"],
   [/healing: temporary/, () => "temporary Hit Points"],
+  // A rule its text states and what was converted lacks (scripts/content/text-facts.mjs).
+  [/^unread: /, () => "unread: a rule its text names, not converted (by hand)"],
   // A feature that converted to nothing that acts while its text names a rule (convertItem's silent check).
   [/^silent: /, () => "silent: a rule in its text, nothing converted"],
   [/^free cast: /, () => "free cast: an option of its cast (by hand)"],

@@ -445,3 +445,10 @@ test("Magic Jar's vessel ending releases only its caster's container: the conver
   }
   assert.deepEqual(unbound, ["jar"], "its caster's binding ends; another caster's stays");
 });
+
+test("Heroic Warrior gives Heroic Inspiration at its turn's start only when it has none", () => {
+  const feature = srdItem("heroic-warrior-phb");
+  const at = value => automationTriggers({id: "f", items: [{id: feature._id, type: "feature", name: feature.name, system: feature.system}], effects: [],
+    system: {pools: [{id: "heroic-inspiration", value, max: 1}]}}, {type: "turn.started"});
+  assert.deepEqual([at(0)[0]?.definition.restores, at(1).length], [[{resourceId: "heroic-inspiration", amount: 1}], 0]);
+});

@@ -322,7 +322,7 @@ export function targetFacts(attackerToken: unknown, targetToken: unknown, {attac
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
  * whose candidates carry none of these. `damaged`: it is missing any Hit Points. `immune.<condition>`: a condition the
  * source can't give it. `fromSource.<condition>`: one it has from the source (Consume Memories: "Charmed or Grappled by the
- * aboleth"). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
+ * aboleth"). `tokenId`: its Token; `feetTo.<Token id>`: how far it stands from another on its Scene. `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
  */
 export function ineligibleTarget(predicate: unknown, token: EligibleToken | null | undefined, sourceToken: EligibleToken | null | undefined) {
   if ( !predicate ) return false;
@@ -343,6 +343,11 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
     get immune() { return conditionImmunityFacts(token?.actor, sourceToken?.actor ?? null); },
     get fromSource() {
       return sourceToken?.actor ? (conditionsFrom as (holder: unknown, source: unknown) => Record<string, boolean>)(token?.actor, sourceToken.actor) : {};
+    },
+    tokenId: token?.id ?? null,
+    get feetTo() {
+      return Object.fromEntries([...((scene as {tokens?: Iterable<{id: string}>} | null | undefined)?.tokens ?? [])]
+        .map(other => [other.id, tokenDistance(token as never, other as never)]));
     },
     get hostile() { return tokensHostile(sourceToken as never, token as never); },
     get place() { return placeFacts(token as PlaceToken | null | undefined); },

@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {spellListsOf, PROGRESSION_TYPES, baseWeapons, bringingItems, censusNotes, creatureFormsOf, convertActor, convertItem, convertProgression, convertTable, isSrd2024, mapGrantItems,
   nameIndex, scaleTables, slugify, withLongUses, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readItemText} from "./item-text.mjs";
+import {withTextFacts} from "./text-facts.mjs";
 import {readPack as readPackFiles} from "./packs.mjs";
 import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
 
@@ -89,8 +90,8 @@ const convertedIds = new Map();
 for ( const pack of ITEM_PACKS ) {
   for ( const document of readPack(from, pack).filter(wanted) ) {
     if ( !["spell", "weapon", "feat", "equipment", "consumable", "tool", "loot", "container"].includes(document.type) ) continue;
-    const result = withLongUses(readItemText(document, convertItem(document, {scales, pack, names, creatures, spells, forms, tables, spellLists, weapons, rollTables}),
-      {passive: true}));
+    const result = withTextFacts(withLongUses(readItemText(document, convertItem(document, {scales, pack, names, creatures, spells, forms, tables, spellLists, weapons, rollTables}),
+      {passive: true})), {document});
     items.push(...result.items);
     convertedIds.set(document._id, bringingItems(result.items).map(item => item._id));
     report.push({pack, name: document.name, id: document._id, converted: result.items.map(item => `${item.name} (${kind(item)})`), notes: result.notes,
@@ -123,7 +124,7 @@ for ( const pack of ITEM_PACKS ) {
 for ( const document of readPack(from, "actors24").filter(wanted) ) {
   const converted = convertActor(document, {scales, pack: "actors24", names, spells, creatures, forms, tables, rollTables});
   if ( !converted.ok ) continue;
-  const result = withLongUses(converted);
+  const result = withTextFacts(withLongUses(converted), {actor: converted.actor});
   actors.push(result.actor);
   report.push({pack: "actors24", name: document.name, id: document._id, converted: [`${result.actor.name} (${result.actor.items.length} items)`],
     notes: result.notes, census: censusNotes(result)});

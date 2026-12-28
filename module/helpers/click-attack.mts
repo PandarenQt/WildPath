@@ -14,7 +14,7 @@ interface AttackDefinition {
 }
 interface Cost {capability?: string; amount?: unknown}
 /** The pools a monster's Multiattack, or its move-and-attack, gives its attacks. */
-const ATTACK_POOL = /^(multiattack|move-attack)(-|$)/;
+export const ATTACK_POOL = /^(multiattack|move-attack)(-|$)/;
 
 /**
  * Whether a definition is a plain weapon attack: one target, a weapon's attack roll (never a spell's), damage, and no

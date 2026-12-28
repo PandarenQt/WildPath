@@ -64,15 +64,17 @@ export function bestArmorClass(actor) {
 /**
  * Whether a creature is proficient with an attack: the attack's own `proficient`, and for a weapon (`attack.weapon`,
  * G8) of a creature with weapon training, that training naming its category (`martial`) or the weapon itself. A
- * creature without weapon training (a stat block) keeps what the attack says.
+ * creature without weapon training (a stat block) keeps what the attack says. `tags`: the attack's (attackTags), whose
+ * `weapon:<id>` let a rule name one weapon of its creature's by its Item (`weapon.<Item id>`: Pact of the Blade).
  */
-export function attackProficient(actor, attack) {
+export function attackProficient(actor, attack, tags=[]) {
   if ( attack?.proficient !== true ) return false;
   const trained = actor?.system?.training?.weapons ?? [];
   const weapon = attack.weapon;
   if ( !weapon || !trained.length || trained.includes(weapon.category) || (!!weapon.base && trained.includes(weapon.base)) ) return true;
-  // A rule's too (`Proficiency` on `weapon.martial` or `weapon.<weapon>`); a weapon proficiency is whole or none.
-  return (actor.getProficiencies?.([weapon.category, weapon.base].filter(Boolean).map(name => `weapon.${name}`)) ?? [])
+  // A rule's too (`Proficiency` on `weapon.martial`, `weapon.<weapon>` or its Item's id); a weapon proficiency is whole or none.
+  const own = tags.filter(tag => tag.startsWith("weapon:")).map(tag => tag.slice("weapon:".length));
+  return (actor.getProficiencies?.([weapon.category, weapon.base, ...own].filter(Boolean).map(name => `weapon.${name}`)) ?? [])
     .some(entry => entry.level !== "half");
 }
 
@@ -118,7 +120,7 @@ export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[
   if ( abilityModifier == null ) warnUnknownAbility(ability, actor?.system?.abilities);
   if ( !statistic.known && (abilityModifier == null) ) return null;
   // 2024: the proficiency bonus joins only an attack the creature is proficient with (maintainer decision).
-  const proficiency = attackProficient(actor, attack) ? actorProficiencyBonus(actor) : 0;
+  const proficiency = attackProficient(actor, attack, tags) ? actorProficiencyBonus(actor) : 0;
   const total = (statistic.value ?? 0) + (abilityModifier ?? 0) + proficiency;
   return {
     key,

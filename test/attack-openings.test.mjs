@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {actionCombatStatistics} from "../module/helpers/combat-statistics.mjs";
 import {isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
-import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
-import {buildFoundryActionUseIntent} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {attackOpeningsFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
+import {buildFoundryActionUseIntent, foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {WildPathActor, afterCastFixture, completed, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
+import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
 // The Light property's extra attack and Nick (`AttackOpening`): what a weapon attack opens for another weapon that turn.
@@ -94,7 +95,8 @@ test("2014: only Light melee weapons open it", t => {
 });
 
 test("an AttackOpening without its predicates is refused", () => {
-  for ( const data of [{}, {opener: {tagsAll: ["light"]}}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, free: "nick"}] ) {
+  for ( const data of [{}, {opener: {tagsAll: ["light"]}}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, free: "nick"},
+    {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, weapon: "third"}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, near: 0}] ) {
     assert.equal(evaluateRuleElement({schemaVersion: 1, id: "o", type: "AttackOpening", data}, {}).ok, false, JSON.stringify(data));
   }
 });
@@ -140,4 +142,94 @@ test("a weapon another Action uses (True Strike) is not the extra attack: full a
   sourceActor.system.abilities = {presence: {value: 18}};
   assert.equal(actionCombatStatistics(sourceActor, used, {item: scimitar}).damage.modifierTotal, 4);
   assert.deepEqual(sourceActor.flags.wildpath.onceUsed, after("shortsword"));
+});
+
+/** Hunter's Prey as the Ranger chose it: Horde Breaker's rule, on the kept effect. */
+const horde = () => ({id: "prey", uuid: "Actor.hero.Item.prey", type: "feature", effects: [],
+  system: {active: true, ruleElements: srdItem("hunter-s-prey-choose-").system.definition.effects[1].ruleElements}});
+
+test("Horde Breaker: the same weapon again, free, at another creature within 5 feet of one attacked, ability modifier kept", t => {
+  const armed = used => hero(t, [weapon("longsword"), weapon("greataxe"), horde()], {used});
+  assert.deepEqual(read(hero(t, [weapon("longsword"), horde()], {spent: false}), "longsword").metadata.opensAttack,
+    [{key: "opens:horde-breaker:longsword", turn: TURN, anyAttack: true, targets: []}]);
+  const after = armed({"opens:horde-breaker:longsword": `${TURN} orc wolf`});
+  const extra = read(after, "longsword");
+  assert.deepEqual([costs(extra), damageBonus(after, "longsword"), extra.metadata.openedAttack.key], [[""], 3, "opened:horde-breaker"]);
+  assert.deepEqual(extra.targeting.eligible, {all: [{not: {oneOf: {path: "tokenId", values: ["orc", "wolf"]}}},
+    {any: [{atMost: {path: "feetTo.orc", value: 5}}, {atMost: {path: "feetTo.wolf", value: 5}}]}]});
+  assert.deepEqual(costs(read(after, "greataxe")), ["action"], "another weapon");
+  assert.deepEqual(costs(read(armed({"opens:horde-breaker:longsword": "c:0:0 orc"}), "longsword")), ["action"], "another turn's");
+  assert.deepEqual(costs(read(armed({"opens:horde-breaker:longsword": `${TURN} orc`, "opened:horde-breaker": TURN}), "longsword")), ["action"], "once a turn");
+});
+
+test("Horde Breaker beside the Light property: the extra attack bound to no creature comes first, and it opens Horde Breaker too", t => {
+  // Both weapons attacked (Extra Attack): each may be the Light extra attack or Horde Breaker's.
+  const used = {...after("shortsword"), ...after("scimitar"), "opens:horde-breaker:shortsword": `${TURN} orc`, "opens:horde-breaker:scimitar": `${TURN} wolf`};
+  const armed = (more={}, bonus=1) => read(hero(t, [weapon("shortsword"), weapon("scimitar"), horde()], {used: {...used, ...more}, bonus}), "scimitar");
+  const light = armed();
+  assert.deepEqual([costs(light), light.targeting.eligible, light.metadata.openedAttack.key], [["bonus-action"], undefined, "opened:light"]);
+  assert.deepEqual(light.metadata.opensAttack, [{key: "opens:horde-breaker:scimitar", turn: TURN, anyAttack: true, targets: ["wolf"]}], "whom it attacks is recorded");
+  for ( const breaker of [armed({"opened:light": TURN}), armed({}, 0)] ) {
+    assert.deepEqual([costs(breaker), breaker.metadata.openedAttack.key, breaker.metadata.opensAttack], [[""], "opened:horde-breaker", undefined]);
+  }
+});
+
+test("the facts of a creature near one attacked: its Token, and its distance to the others of its Scene", () => {
+  const scene = {id: "s", grid: {type: 1, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})}};
+  const token = (id, i) => ({id, parent: scene, x: i * 100, y: 0, width: 1, height: 1, elevation: 0, actor: {items: [], effects: [], system: {}}});
+  scene.tokens = [token("orc", 1), token("wolf", 2), token("bat", 6)];
+  const near = {all: [{not: {oneOf: {path: "tokenId", values: ["orc"]}}}, {any: [{atMost: {path: "feetTo.orc", value: 5}}]}]};
+  assert.deepEqual(scene.tokens.map(entry => ineligibleTarget(near, entry, token("hero", 0))), [true, false, true]);
+});
+
+test("in play: Horde Breaker's opening records whom the attack was at", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const {sourceActor, targetToken, action, game} = syntheticRuntimeFixture(t, {...weapon("longsword").system.definition, id: "longsword"}, {targetHealth: 30});
+  Object.assign(sourceActor, {getAttackOpenings: () => attackOpeningsFromRuleElements([horde().system])});
+  const clients = runtimeClients({game, player: {rollProviders: [createTestRollProvider({result: {natural: 2, total: 8}})]}});
+  await completed(clients, buildFoundryActionUseIntent({actor: sourceActor, action,
+    game: {user: {targets: new Set([{document: targetToken}])}}}).intent);
+  assert.deepEqual(sourceActor.flags.wildpath.onceUsed, {"opens:horde-breaker:longsword": `${TURN} ${targetToken.id}`});
+});
+
+test("in play: Horde Breaker's second attack, at a creature near the first and not at the first, costs nothing and is spent", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const {scene, sourceActor, targetToken, action, game} = syntheticRuntimeFixture(t, {...weapon("longsword").system.definition, id: "longsword"}, {targetHealth: 30});
+  Object.assign(sourceActor, {getAttackOpenings: () => attackOpeningsFromRuleElements([horde().system])});
+  sourceActor.system.resources.action.value = 0;
+  // The first attack's creature stands at the target's side.
+  scene.tokens.push({...targetToken, id: "orc", uuid: `${scene.uuid}.Token.orc`, parent: scene, x: targetToken.x + scene.grid.size, y: targetToken.y});
+  const attacked = first => {
+    sourceActor.flags = {wildpath: {onceUsed: {"opens:horde-breaker:longsword": `${TURN} ${first}`}}};
+    return buildFoundryActionUseIntent({actor: sourceActor, action, game: {user: {targets: new Set([{document: targetToken}])}}}).intent;
+  };
+  const refused = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: attacked(targetToken.id), game});
+  assert.equal(refused.reason, "WILDPATH.COMMON.NotEligible", "the creature the first attack was at");
+  await completed(runtimeClients({game, player: {rollProviders: [createTestRollProvider({result: {natural: 2, total: 8}})]}}), attacked("orc"));
+  assert.equal(sourceActor.flags.wildpath.onceUsed["opened:horde-breaker"], TURN);
+});
+
+test("Slow's one attack: no Extra Attack, nothing opened, and what Multiattack has left pays for nothing after the first attack", t => {
+  const slow = srdItem("slow-phbspl").system.definition.effects[0].ruleElements.find(rule => rule.id === "one-attack");
+  assert.deepEqual(slow.data, {resources: ["attacks"], maximum: 1});
+  const extra = {id: "extra", uuid: "Actor.hero.Item.extra", ...srdItem("extra-attack"), effects: []};
+  const fighter = caps => {
+    const actor = hero(t, [weapon("shortsword"), weapon("scimitar"), {...extra, id: "extra"}], {used: after("scimitar"), pools: [{id: "extra-attack", value: 1, max: 1}]});
+    actor.system.resourceCaps = caps;
+    return read(actor, "shortsword");
+  };
+  assert.deepEqual(costs(fighter({})), ["extra-attack", "action"]);
+  assert.deepEqual([costs(fighter({attacks: 1})), fighter({attacks: 1}).restores], [["action"], undefined]);
+  // A stat block's Rend: the Action makes it Multiattack's, then its pool pays the rest.
+  const rend = {...weapon("longsword"), id: "rend"};
+  rend.system.definition.costs = {anyOf: [[{capability: "multiattack-rend", amount: 1}], [{capability: "action", amount: 1}]]};
+  const troll = (caps, attackTurn) => {
+    const actor = hero(t, [rend], {pools: [{id: "multiattack-rend", value: 2, max: 3}]});
+    actor.system.resourceCaps = caps;
+    actor.flags.wildpath.attackTurn = attackTurn;
+    return costs(read(actor, "rend"));
+  };
+  assert.deepEqual([troll({}, TURN), troll({attacks: 1}, "c:0:0"), troll({attacks: 1}, TURN)],
+    [["multiattack-rend", "action"], ["multiattack-rend", "action"], ["action"]]);
 });
