@@ -10,7 +10,7 @@ async function itemSheet(t, {economy={}, i18n={}, enrichHTML=async text => text,
   const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => void Object.assign(globalThis, previous));
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: [], ...economy}};
-  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key, ...i18n}};
+  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key, has: () => false, ...i18n}};
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
     _processFormData(event, form, {object}) { return object; }
     async _processSubmitData() {}

@@ -455,7 +455,7 @@ test("Ability-score rolls with physical dice: a closed prompt keeps the scores r
   const elements = new Map();
   const form = {addEventListener() {}, querySelector(selector) {
     if ( !elements.has(selector) ) elements.set(selector, {value: "", hidden: false, disabled: false, innerHTML: "", textContent: "",
-      listeners: {}, addEventListener(type, listener) { this.listeners[type] = listener; }});
+      listeners: {}, focus() {}, addEventListener(type, listener) { this.listeners[type] = listener; }});
     return elements.get(selector);
   }};
   form.querySelector('select[name="method"]').value = "roll";
