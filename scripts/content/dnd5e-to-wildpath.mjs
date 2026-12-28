@@ -4659,6 +4659,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? {...activity, activation: {...activity.activation, type: "action", override: true}, bonusToo: true} : activity));
   activities.push(...missingCasts(document, activities), ...repeatedUse(document, activities));
   activities.unshift(...missingTeleport(document, activities));
+  for ( const [index, activity] of activities.entries() ) activities[index] = mishapUse(document, activity);
+  activities.unshift(...missingMeld(document, activities));
   const spell = document.type === "spell";
   const level = number(system.level) ?? 0;
   // A spell-made creature's feature its spell's summon carries as an area (a Flaming Sphere's Flames, a Guardian of
@@ -5749,6 +5751,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A cantrip's later activity (Dancing Lights' Move Lights) goes on with its first's concentration; it sustains nothing itself.
     else if ( spell && !level && (index > 0) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
+    if ( activity.mishap ) definition = mishapDefinition(document, definition, activity.mishap);
+    if ( activity.melds ) {
+      const {concentration: _concentration, ...marker} = laterTurnMarker(document, lastingDuration(system.duration));
+      definition = {...definition, range: {type: "self"}, targeting: {type: "self"}, effects: [{id: "effect-1", ...marker}]};
+      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated \(utility[,)]/u.test(note)),
+        `effect: "${document.name}" marks its creature only; its rules are by hand`);
+    }
     if ( activity.laterTurn ) definition = {...definition, requires: {all: [...(definition.requires ? [definition.requires] : []),
       ...laterTurnRequires(identifierOf(document))]}};
     // What its text says ends its lasting area when another Action's area reaches it (areaEndings: a strong wind dispersing
@@ -11507,6 +11516,52 @@ function missingTeleport(document, activities) {
 }
 
 /**
+ * The damage a spell's text deals its own caster when it goes wrong: "expels you and deals 6d6 Force damage to you" (Meld
+ * into Stone), "you and any creature traveling with you each take 4d6 Force damage" (Dimension Door, `passenger`). Each
+ * `{roll, type, cause?, expels?, passenger?}`, `cause` the kind of destruction its sentence names.
+ */
+export function casterMishaps(text) {
+  const own = [...text.matchAll(/([^.]*?)\bdeals (?:\[\[\/damage )?(\d+(?:d\d+)?)(?: type=| )(\w+)(?:\]\])? damage to you\b/giu)]
+    .map(([, lead, roll, type]) => ({roll, type: type.toLowerCase(), ...(/\bexpels you and $/iu.test(lead) ? {expels: true} : {}),
+      ...(/\b\w+ destruction\b/iu.test(lead) ? {cause: /\b\w+ destruction\b/iu.exec(lead)[0].toLowerCase()} : {})}));
+  const shared = /\byou and any creature traveling with you each take (\d+d\d+) (\w+) damage\b/iu.exec(text);
+  return [...own, ...(shared ? [{roll: shared[1], type: shared[2].toLowerCase(), passenger: true}] : [])];
+}
+
+/** A spell's damage activity of such a mishap's dice (`mishap`, casterMishaps): a follow-up with no slot and no cost, though dnd5e has it cast the spell. */
+function mishapUse(document, activity) {
+  const [part, ...others] = activity.damage?.parts ?? [];
+  if ( (document.type !== "spell") || (activity.type !== "damage") || !part || others.length ) return activity;
+  const roll = part.custom?.enabled ? String(part.custom.formula ?? "").trim() : `${part.number}d${part.denomination}`;
+  const mishap = casterMishaps(plainText(document)).find(entry => entry.roll === roll);
+  return mishap ? {...activity, mishap, name: activity.name || (mishap.cause ?? ""),
+    activation: {...activity.activation, override: true, type: "", value: null, free: true},
+    consumption: {...activity.consumption, targets: [], spellSlot: false},
+    damage: {...activity.damage, parts: [{...part, types: part.types?.length ? part.types : [mishap.type]}]}} : activity;
+}
+
+/** The cast of a spell whose every activity is a mishap that expels its caster (Meld into Stone): on its caster, first. */
+function missingMeld(document, activities) {
+  if ( !activities.length || activities.some(activity => !activity.mishap?.expels) ) return [];
+  return [{_id: "missingcast00000", type: "utility", name: "Cast", sort: Math.min(0, ...activities.map(activity => activity.sort ?? 0)) - 1,
+    melds: true, activation: {override: false}, range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [],
+    consumption: {targets: [], spellSlot: true}}];
+}
+
+/**
+ * What a mishap's Action hits: its caster, and one it brought along when its text says so. One that expels its caster is
+ * used only while the spell's marker (missingMeld's cast) lasts, and ends it, with the condition "If expelled, you ... have".
+ */
+function mishapDefinition(document, definition, {expels, passenger}) {
+  const marker = identifierOf(document);
+  const left = expels ? CONDITION_MAP[/\bIf expelled, you\b[^.]*\bhave the (\w+) condition\b/iu.exec(referenced(plainText(document)))?.[1]?.toLowerCase()] : null;
+  return {...definition, ...(passenger ? {range: {type: "touch", distance: {value: 5, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 2, ...UP_TO, selfIfNone: true, notHostile: true}} : {range: {type: "self"}, targeting: {type: "self"}}),
+  ...(expels ? {requires: {hasCondition: marker}, ends: {statuses: [marker]}} : {}),
+  ...(left ? {effects: [{id: "effect-1", type: "condition", conditionId: left}]} : {})};
+}
+
+/**
  * 2014 spells an item still casts by their old compendium id with no label to name them, as their 2024 SRD id (a Rod of
  * Alertness's Detect Evil and Good; the Crook of Rao's Banishment, Beacon of Hope and Mass Cure Wounds; the Reveler's
  * Concertina's Irresistible Dance, its link an embed and its activity's name misspelled).
@@ -11546,7 +11601,7 @@ function modernSpellCopy(copy, spells) {
   // A later turn's use (laterTurnUse) spends none of them either; indexed as convertItem indexes them.
   const sorted = Object.values(spell.system.activities ?? {}).filter(activity => activity?.type).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   const activities = Object.fromEntries(Object.entries(spell.system.activities ?? {}).map(([id, activity]) => [id,
-    (uses.max && (laterTurnUse(spell, activity, sorted.indexOf(activity)).consumption?.spellSlot !== false))
+    (uses.max && (laterTurnUse(spell, mishapUse(spell, activity), sorted.indexOf(activity)).consumption?.spellSlot !== false))
       ? {...activity, consumption: {...activity.consumption,
       targets: [...(activity.consumption?.targets ?? []), {type: "itemUses", value: "1"}]}} : activity]));
   return {...spell, _id: copy._id, name: copy.name, system: {...spell.system, preparation: copy.system.preparation, uses, activities}};
@@ -11850,10 +11905,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const castIdOf = spellAction => `${base.id}-${slugify((spellAction === action) ? spellDocument.name : spellAction.name)}`;
   const spellActions = new Map(converted.items.filter(item => item.type === "action").map(item => [item.system.definition?.id, item]));
   // A later use with no cost of its own would be free and unlimited: by hand, unless its cast's marker gates it
-  // (gateFollowUps: Control Weather's 10-minute Change Conditions).
+  // (gateFollowUps: Control Weather's 10-minute Change Conditions), or it only harms its caster (mishapDefinition).
   const later = item => !effectOf && item.system.definition?.metadata?.followUp;
   const unpaid = converted.items.filter(item => (item !== action) && (item.type === "action") && later(item)
-    && !requiresMarker(item.system.definition.requires) && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
+    && !requiresMarker(item.system.definition.requires) && !(item.system.definition.damage && item.system.definition.targeting?.selfIfNone)
+    && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
   const followUps = converted.items.filter(item => (item !== action) && (item.type === "action") && !unpaid.includes(item)
     && ((item.system.definition?.costs?.allOf ?? []).some(cost => filled.has(cost.capability))
       || requiresMarker(item.system.definition?.requires) || later(item) || spellActions.has(item.system.definition?.moveArea?.of)));

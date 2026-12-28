@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1150 automated, 161 manual, 231 features. Creatures: 383.
+Items: 1151 automated, 161 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -989,7 +989,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Medallion of Thoughts | equipment24 | Medallion of Thoughts (gear), Medallion of Thoughts: Detect Thoughts (manual), Medallion of Thoughts: Detect Thoughts (Probe Deeper) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand; save: a failure marks its creature (narrative) |
 | Medium Animated Object | actors24 | Medium Animated Object (2 items) | — |
 | Medusa | actors24 | Medusa (7 items) | — |
-| Meld into Stone | spells24 | Meld into Stone (damage) (automated), Meld into Stone (damage) (automated) | — |
+| Meld into Stone | spells24 | Meld into Stone (Cast) (automated), Meld into Stone (partial destruction) (automated), Meld into Stone (complete destruction) (automated) | effect: "Meld into Stone" marks its creature only; its rules are by hand |
 | Memorize Spell | classes24 | Memorize Spell (feature) | — |
 | Mending | spells24 | Mending (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost |
 | Merfolk Skirmisher | actors24 | Merfolk Skirmisher (4 items) | — |

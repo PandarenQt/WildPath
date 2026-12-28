@@ -1,7 +1,7 @@
 {
-  "_id": "jdua8w5boo600000",
-  "_key": "!items!jdua8w5boo600000",
-  "name": "Meld into Stone (damage)",
+  "_id": "k7t3btzcrx7l0000",
+  "_key": "!items!k7t3btzcrx7l0000",
+  "name": "Meld into Stone (complete destruction)",
   "type": "action",
   "img": "icons/magic/earth/barrier-stone-pillar-purple.webp",
   "system": {
@@ -9,35 +9,23 @@
     "description": "<p>You step into a stone object or surface large enough to fully contain your body, merging yourself and your equipment with the stone for the duration. You must touch the stone to do so. Nothing of your presence remains visible or otherwise detectable by nonmagical senses.</p><p>While merged with the stone, you can't see what occurs outside it, and any Wisdom (Perception) checks you make to hear sounds outside it are made with Disadvantage. You remain aware of the passage of time and can cast spells on yourself while merged in the stone. You can use 5 feet of movement to leave the stone where you entered it, which ends the spell. You otherwise can't move.</p><p>Minor physical damage to the stone doesn't harm you, but its partial destruction or a change in its shape (to the extent that you no longer fit within it) expels you and deals 6d6 Force damage to you. The stone's complete destruction (or transmutation into a different substance) expels you and deals 50 Force damage to you. If expelled, you move into an unoccupied space closest to where you first entered and have the Prone condition.</p>",
     "definition": {
       "schemaVersion": 1,
-      "id": "action:srd-meld-into-stone",
+      "id": "action:srd-meld-into-stone-complete-destruction",
       "tags": [
         "spell",
         "school:transmutation",
         "spell:meld-into-stone",
-        "component:verbal",
-        "component:somatic",
         "ritual",
-        "damage:untyped"
+        "damage:force",
+        "component:none"
       ],
       "costs": {
-        "allOf": [
-          {
-            "capability": "action",
-            "amount": 1
-          }
-        ]
+        "allOf": []
       },
       "range": {
-        "type": "touch",
-        "distance": {
-          "value": 5,
-          "unit": "ft"
-        }
+        "type": "self"
       },
       "targeting": {
-        "type": "single",
-        "required": true,
-        "count": 1
+        "type": "self"
       },
       "damage": [
         {
@@ -46,75 +34,12 @@
             "type": "constant",
             "value": 50
           },
-          "damageType": "untyped",
+          "damageType": "force",
           "provenance": "spell-base"
         }
       ],
-      "configuration": [
-        {
-          "id": "spell-slot",
-          "type": "resource",
-          "label": "Spell slot",
-          "required": true,
-          "cost": {
-            "anyOf": [
-              [
-                {
-                  "capability": "spell-slot.3",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "spell-slot.4",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "spell-slot.5",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "spell-slot.6",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "spell-slot.7",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "spell-slot.8",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "spell-slot.9",
-                  "amount": 1
-                }
-              ]
-            ]
-          },
-          "levelByResourceId": {
-            "spell-slot.3": 3,
-            "spell-slot.4": 4,
-            "spell-slot.5": 5,
-            "spell-slot.6": 6,
-            "spell-slot.7": 7,
-            "spell-slot.8": 8,
-            "spell-slot.9": 9
-          },
-          "effects": []
-        }
-      ],
       "metadata": {
+        "followUp": true,
         "spellLevel": 3,
         "spellLists": [
           "cleric",
@@ -122,7 +47,22 @@
           "ranger"
         ]
       },
-      "label": "Meld into Stone (damage)"
+      "requires": {
+        "hasCondition": "meld-into-stone"
+      },
+      "ends": {
+        "statuses": [
+          "meld-into-stone"
+        ]
+      },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "prone"
+        }
+      ],
+      "label": "Meld into Stone (complete destruction)"
     },
     "ruleElements": []
   },

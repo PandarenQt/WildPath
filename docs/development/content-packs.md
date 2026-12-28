@@ -615,6 +615,13 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   `test.resolved` Trigger gives that back on a failed check while it draws the table (`restores`, `draw`). A result giving a
   condition gives it; any other is named on the card, a nested "rolling 1d10" split into its own results where the totals
   share out evenly. By hand: the spell cast on a success, and those named results.
+- **A spell's mishap to its caster (2026-12-28, `casterMishaps`).** Damage the text deals "to you", or to "you and any
+  creature traveling with you each", is a follow-up with no slot and no cost, though dnd5e has it cast the spell. Dimension
+  Door's hits its caster when nobody is targeted, else up to two creatures within 5 feet, never an enemy; also a Lich's, a
+  Spirit Naga's and a Cape of the Mountebank's. Meld into Stone, which dnd5e gives only its damage, gains its Cast
+  (`missingMeld`): it spends the slot and leaves a marker for 8 hours. Its two damage Actions, partial and complete
+  destruction, need that marker, end it and give Prone. By hand: using the damage when it happens, a passenger taking it
+  (target both), and what the melded caster can sense and do.
 - **Areas that take sides (2026-12-28).** "Choose up to six creatures in a 30-foot-radius Sphere" (Mass Cure Wounds, a Staff of
   Healing's too) asks for at most that many (`chosenUpTo`). "ends its turn there, you can force that creature to make" (Conjure
   Woodland Beings) spares its caster's side later on and asks at the cast (`FORCES_IN_AREA`). Holy Aura's cast asks which

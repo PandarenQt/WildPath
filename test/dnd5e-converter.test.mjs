@@ -5649,15 +5649,17 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
     assert.deepEqual(castPanels.system.definition.area.persistence.sections.size, 10, prefix);
     assert.ok(![globe, castPanels].some(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("cast: only"))), prefix);
   }
-  // Nine Scrying casts on a Crystal Ball, at will as its first is; a creature's other cast spends its once a day (a Lich's
-  // Dimension Door (damage)); a Helm of Brilliance's spends the spell's gem, and its Prismatic Spray's later Violet save, which
+  // Nine Scrying casts on a Crystal Ball, at will as its first is; a creature's other cast spends its once a day (an Adult
+  // Blue Dragon's Scrying); a Lich's Dimension Door (damage) goes on with its
+  // once-a-day cast and spends nothing; a Helm of Brilliance's spends the spell's gem, and its Prismatic Spray's later Violet save, which
   // spends no slot, none; a Druid's Moonbeam (Move) is its cast's later use, moving the area that cast leaves. A potion that
   // gives "the effect of" Detect Thoughts keeps Probe Deeper by hand.
   assert.equal(packFiles("srd-items").filter(file => /^crystal-ball-scrying-/.test(file)).length, 9);
   const creature = file => packed("srd-creatures", file).items;
+  const scrying = creature("adult-blue-dragon-mmAdultBlueDrago").filter(item => /^Scrying\b/.test(item.name)).map(item => item.system.definition.costs);
+  assert.deepEqual([scrying.length, scrying[0].allOf.length, new Set(scrying.map(costs => JSON.stringify(costs))).size], [9, 2, 1]);
   const lich = creature("lich-mmLich0000000000");
-  assert.deepEqual(lich.find(item => item.name === "Dimension Door (damage)").system.definition.costs,
-    lich.find(item => item.name === "Dimension Door").system.definition.costs);
+  assert.deepEqual(["Dimension Door", "Dimension Door (damage)"].map(name => lich.find(item => item.name === name).system.definition.costs.allOf.length), [2, 0]);
   assert.deepEqual(["helm-of-brilliance-prismatic-spray-violet-save-wis-", "helm-of-brilliance-wall-of-fire-create-ring-"].map(prefix =>
     srdItem(prefix).system.definition.costs.allOf.at(-1).capability), ["action", "helm-of-brilliance-ruby"]);
   const druid = creature("druid-mmDruid000000000");

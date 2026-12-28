@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {chosenUpTo, darkvisionRange, failedUntilLongRest, summonerCondition} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {casterMishaps, chosenUpTo, darkvisionRange, failedUntilLongRest, summonerCondition} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
 import {areaSpares} from "../module/adapters/foundry-v14-hostility.mjs";
@@ -119,4 +119,38 @@ test("Holy Aura protects the creatures its caster picks", () => {
   const {definition} = srdItem("holy-aura-create-aura-").system;
   const state = cast(definition, {slot: 8, targets: [FIGHTER, OGRE], leaves: ["ogre"]});
   assert.deepEqual(landed(state).map(plan => plan.target.id), ["fighter"]);
+});
+
+test("Meld into Stone's cast spends the slot and hurts nobody; being expelled is a free follow-up on its caster alone", () => {
+  const meld = srdItem("meld-into-stone-cast-").system.definition;
+  const state = cast(meld, {slot: 3});
+  assert.deepEqual([landed(state).map(plan => plan.target), changed(state, "durabilityDamage")], [["token:token-mage"], []]);
+  assert.deepEqual([meld.effects[0].slug, meld.effects[0].duration], ["meld-into-stone", {value: 8, units: "hours"}]);
+  assert.ok(state.mutationPlans.some(plan => JSON.stringify(plan).includes("spell-slot.3")), "the slot is spent");
+  for ( const [prefix, expression] of [["partial", {type: "dice", number: 6, faces: 6}], ["complete", {type: "constant", value: 50}]] ) {
+    const {name, system: {definition}} = srdItem(`meld-into-stone-${prefix}-destruction-`);
+    valid(definition);
+    assert.equal(name, `Meld into Stone (${prefix} destruction)`);
+    assert.deepEqual([definition.costs.allOf, definition.configuration, definition.targeting, definition.requires, definition.ends],
+      [[], undefined, {type: "self"}, {hasCondition: "meld-into-stone"}, {statuses: ["meld-into-stone"]}], prefix);
+    assert.deepEqual([definition.damage[0].expression, definition.damage[0].damageType, definition.effects.map(effect => effect.conditionId)],
+      [expression, "force", ["prone"]], prefix);
+  }
+});
+
+test("a failed Dimension Door's damage costs nothing and reaches no enemy, wherever the spell is cast from", () => {
+  const creature = (file, name) => packed("srd-creatures", file).items.find(item => item.name === name);
+  for ( const [from, item] of [["the spell", srdItem("dimension-door-damage-")], ["a cape", srdItem("cape-of-the-mountebank-dimension-door-damage-")],
+    ["a Lich", creature("lich-mmLich0000000000", "Dimension Door (damage)")], ["a naga", creature("spirit-naga-mmSpiritNaga0000", "Dimension Door (damage)")]] ) {
+    const {definition} = item.system;
+    valid(definition);
+    const {count, selfIfNone, notHostile} = definition.targeting;
+    assert.deepEqual([definition.costs.allOf, definition.configuration ?? [], definition.metadata.followUp, count, selfIfNone, notHostile],
+      [[], [], true, 2, true, true], from);
+  }
+  assertReads(casterMishaps, {none: [],
+    reads: [{text: "Its partial destruction expels you and deals 6d6 Force damage to you.", expected: [{roll: "6d6", type: "force", expels: true, cause: "partial destruction"}]},
+      {text: "If you arrive in a filled space, you and any creature traveling with you each take 4d6 Force damage, and the spell fails.", expected: [{roll: "4d6", type: "force", passenger: true}]}],
+    misses: [{text: "The target takes 4d6 Force damage."}, {text: "The creature deals 6d6 Force damage to a creature near you."},
+      {text: "You and any creature within 5 feet each have Resistance to Force damage."}]});
 });
