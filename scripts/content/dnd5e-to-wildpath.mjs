@@ -1062,7 +1062,8 @@ function answersTurnStart(document, activity, written) {
   const definition = {...written, effects: written.effects?.map(effect => (((effect.saveOutcomePolicy === "failure") && /\buntil the end of its turn\b/u.test(text))
     ? {...effect, duration: {value: 0, units: "turns", expiry: "turnEnd"}} : effect))};
   const eligible = structuredClone(turnAuraSight(said));
-  const {area: _area, targeting: _all, ...rest} = definition;
+  // Its Emanation's "self" range goes too: the Trigger's `around` measures, and that range would refuse the creature it reached.
+  const {area: _area, targeting: _all, range: _self, ...rest} = definition;
   return {definition: {...rest, range: {type: "ranged", normal: {value: feet, unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, ...(eligible ? {eligible} : {})}},
   triggers: [{schemaVersion: 1, id: "turn-start", type: "Trigger", data: {kind: "automation", event: "turn.started",
