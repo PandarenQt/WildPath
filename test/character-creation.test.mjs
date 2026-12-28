@@ -414,6 +414,26 @@ test("a character ends at full Hit Points whatever the order: scores after the c
   assert.ok(actor.updates.at(-1).wildpath.notHealing);
 });
 
+test("uses counted by an ability grow with scores chosen after the class; a spent one stays spent", async () => {
+  const {actor, sheet, drop} = character();
+  const pools = [{id: "bardic-inspiration", value: 1, recovery: "longRest", get max() { return Math.max(1, Math.floor((actor.system.abilities.presence.value - 10) / 2)); }}];
+  Object.assign(actor.system, {pools});
+  actor.toObject = () => ({system: {pools: actor.system.pools.map(({id, value}) => ({id, value}))}});
+  const update = actor.update;
+  actor.update = async (data, options) => ("system.pools" in data) ? void (pools[0].value = data["system.pools"][0].value) : update(data, options);
+  const uses = () => [pools[0].value, pools[0].max];
+  answers.push(form({}));
+  await drop(fighter);
+  assert.deepEqual(uses(), [1, 1]);
+  answers.push(scoresForm({presence: 15, might: 8}));
+  await actions.abilityScores.call(sheet);
+  assert.deepEqual(uses(), [2, 2]);
+  pools[0].value = 0;
+  answers.push(form({"s0.presence": 1}));
+  await drop({name: "Entertainer", type: "background", system: {advancement: [{type: "improvement", level: 0, points: 1, abilities: ["presence"]}]}});
+  assert.deepEqual(uses(), [1, 3], "the background's own is there to spend");
+});
+
 test("a first class fills its creature's Hit Points; a hurt character stays hurt", async () => {
   const {actor, sheet, drop, hitPoints} = character({value: 4});
   answers.push(form({}), form({}));

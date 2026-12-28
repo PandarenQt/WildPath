@@ -18,7 +18,7 @@ import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
-import {LANGUAGES, ORIGIN_TYPES, TOOLS, toolKey} from "../helpers/level-up.mjs";
+import {LANGUAGES, ORIGIN_TYPES, raisedPools, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {keepEdited, KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
@@ -71,11 +71,14 @@ export function creationSteps(actor) {
 
 /**
  * Before a change to what a creature's Hit Point maximum counts (a level, its scores, a species): returns what to call
- * once the change is made, which fills its Hit Points again if they were full, or it has its first class now. Hurt while
+ * once the change is made, which fills its Hit Points again if they were full, or it has its first class now. With `pools`
+ * (its scores or origin change, not a class level, which adds its own), what a higher maximum adds to a pool is there to
+ * spend too (a Bard's Bardic Inspiration, by Presence). Hurt while
  * its window was open, it stays hurt. shortcut: damage no larger than the Hit Points the level itself adds is still filled;
  * upgrade when a level-up returns what it added.
  */
-function keepingFull(actor) {
+function keepingFull(actor, {pools=false}={}) {
+  const maxima = pools ? poolMaxima(actor) : null;
   const health = () => actor.system.resources.health;
   const hasClass = () => [...actor.items].some(item => item.type === "class");
   const before = health().value;
@@ -88,6 +91,8 @@ function keepingFull(actor) {
     if ( ((full && (value >= before)) || (classless && hasClass())) && (value < max) ) {
       await actor.update({"system.resources.health.value": max}, {wildpath: {notHealing: true}});
     }
+    const raised = maxima && raisedPools(actor.toObject(true).system.pools, maxima, poolMaxima(actor));
+    if ( raised?.added.length ) await actor.update({"system.pools": raised.pools});
   };
 }
 
@@ -518,7 +523,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
         content: lines.map(key => `<p>${foundry.utils.escapeHTML(game.i18n.format(`WILDPATH.LEVELUP.${key}`, names))}</p>`).join(""), rejectClose: false});
       if ( !yes ) return null;
     }
-    const refill = asks ? keepingFull(this.actor) : null;
+    const refill = asks ? keepingFull(this.actor, {pools: item.type !== "class"}) : null;
     const pools = asks ? poolMaxima(this.actor) : undefined;
     // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
     if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor) && scoresUntouched(this.actor) ) await chooseAbilityScores(this.actor);
@@ -676,7 +681,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   /** @this {WildPathActorSheet} Generate the six ability scores (standard array, point buy or 4d6). */
   static async #onAbilityScores() {
-    const refill = keepingFull(this.actor);
+    const refill = keepingFull(this.actor, {pools: true});
     await chooseAbilityScores(this.actor);
     await refill();
   }
