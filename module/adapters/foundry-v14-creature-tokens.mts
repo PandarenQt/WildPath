@@ -18,6 +18,23 @@ export function creatureTokens<T extends PlacedToken>(actor: Creature<T> | null 
   return actor.getDependentTokens?.({linked: true, concreteOnly: true}) ?? [];
 }
 
+/** What a Token V14 has not built yet stores of its creature (`delta`), or the Actor it is made from (`base`). */
+export interface StoredCreature {flags?: Record<string, any>; items?: Iterable<any> | null; effects?: Iterable<any> | null}
+export interface LazyToken {isLazyDelta?: boolean; baseActor?: StoredCreature | null; _source?: {delta?: StoredCreature | null}}
+
+/**
+ * Whether a scan of the world's creatures asks `token` for its Actor: always once V14 has built it, else (`isLazyDelta`)
+ * only when `carries` finds what the scan looks for in its stored data. Building every unlinked creature of every Scene
+ * froze big worlds.
+ */
+export function worthBuilding(token: LazyToken, carries: (delta: StoredCreature, base: StoredCreature) => boolean): boolean {
+  return !token.isLazyDelta || carries(token._source?.delta ?? {}, token.baseActor ?? {});
+}
+
+/** Whether a stored list (an Array) or a document's collection has anything in it. */
+export const holds = (list: Iterable<unknown> | null | undefined) =>
+  Boolean((list as {length?: number} | null | undefined)?.length || (list as {size?: number} | null | undefined)?.size);
+
 /** `token`'s Combatant (on its own Scene) in `combat`, or null. */
 export function combatantOf<E extends PlacedCombatant>(token: PlacedToken | null | undefined,
   combat: FightingCombat<E> | null | undefined): E | null {

@@ -1,6 +1,6 @@
 import { mutationTargetIdentity } from "../helpers/mutation-target.mjs";
 import { resolveTargetLookupValue, sameTargetRefs, targetLookupRefs } from "../helpers/target-actor-refs.mjs";
-import { creaturesWithEffects, runAuthorityAction, tokenSource, worldCreatures } from "./foundry-v14-automation-dispatcher.mjs";
+import { creaturesWithEffects, runAuthorityAction, tokenSource } from "./foundry-v14-automation-dispatcher.mjs";
 import { zeroHpFor, beginPhase, killsAtZeroFor } from "./foundry-v14-zero-hp.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
@@ -808,8 +808,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     async function onWorldTime(now = worldTime()) {
         if (!isActiveGM())
             return;
-        for (const actor of worldCreatures(game))
-            if (actor.flags?.wildpath?.stableSince)
+        const waits = (stored) => Boolean(stored.flags?.wildpath?.stableSince);
+        for (const actor of creaturesWithEffects(game, (delta, base) => waits(delta) || waits(base)))
+            if (waits(actor))
                 await recoverIfDue(actor, now);
     }
     /**

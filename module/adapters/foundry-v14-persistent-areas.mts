@@ -2243,6 +2243,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const applied = [];
     const closing: AreaRegion[] = [];
     for ( const {region, flag: read} of sceneAreas(token.parent) ) {
+      // Gone meanwhile: an earlier area here broke the concentration that held it.
+      if ( ![...(token.parent.regions ?? [])].includes(region) ) continue;
       // An area whose rounds have run out is gone before anyone starts a turn in it.
       // The turn's own combat, not the one the GM's tracker shows.
       if ( (event === AREA_EVENTS.TURN_STARTED) && areaExpired(read, combatant?.combat) ) {
@@ -2250,8 +2252,13 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
         continue;
       }
       // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.
-      const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key, closing) : read;
-      if ( flag && areaCovers(flag, token) ) applied.push(...await apply(region, flag, token, event, {key}));
+      // One deleted while it answers (its deletion was still on its way) takes no other area with it.
+      try {
+        const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key, closing) : read;
+        if ( flag && areaCovers(flag, token) ) applied.push(...await apply(region, flag, token, event, {key}));
+      } catch (error) {
+        logger.warn(`Wild Path | A lasting area failed on ${event}`, error);
+      }
     }
     applied.push(...await runSourceTriggers(event, token, key));
     // One lasting to the end of this turn, unless what it did has ended it already (its budget, its concentration).

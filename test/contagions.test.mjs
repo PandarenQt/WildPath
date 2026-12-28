@@ -60,3 +60,14 @@ test("after a Long Rest a creature saves against each contagion that has started
   assert.deepEqual([(await rest("sewer-plague", plague)).levels, (await rest("sewer-plague", plague - 1)).levels], [-1, 1]);
   assert.deepEqual((await rest("cackle-fever", dc, {started: false, successes: 0})).asked, [], "still incubating");
 });
+
+test("world time starts a contagion on a creature V14 has not built yet, and builds none without an effect", async () => {
+  const actor = {effects: [], toggled: [], async toggleCondition(type) { this.toggled.push(type); }};
+  const fever = {id: "fever", parent: actor, flags: {wildpath: {contagion: {id: "cackle-fever", onsetAt: 50}}}, async setFlag() {}};
+  actor.effects.push(fever);
+  const plain = {isLazyDelta: true, _source: {delta: null}, baseActor: {effects: []}, get actor() { throw new Error("built"); }};
+  const ill = {isLazyDelta: true, _source: {delta: {effects: [{}]}}, baseActor: {effects: []}, actor};
+  await createFoundryContagions({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, time: {worldTime: 100}, actors: [],
+    scenes: [{tokens: [plain, ill]}]}}).onWorldTime();
+  assert.deepEqual(actor.toggled, ["exhaustion"]);
+});

@@ -13,7 +13,7 @@ import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
 import { weaponForms } from "../helpers/combat-statistics.mjs";
 import { feetApart } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { holds, planeOf, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
 /** The effect whose level range holds `level` (the first with none when nothing matches). */
 export function enchantEffectFor(effects, level) {
     const inRange = (effect) => !effect.level || (((effect.level.min ?? 0) <= level) && (level <= (effect.level.max ?? Infinity)));
@@ -31,7 +31,8 @@ export function enchantmentsOf(game, key, creatorRef) {
     const holders = [...(game.actors ?? [])].map((actor) => ({ actor }));
     for (const scene of game.scenes ?? [])
         for (const token of scene.tokens ?? []) {
-            if (token.actor && !token.actorLink)
+            // Its own Items alone count, so one not built yet that stores none is not asked.
+            if (!token.actorLink && worthBuilding(token, delta => holds(delta.items)) && token.actor)
                 holders.push({ actor: token.actor, skip: game.actors?.get?.(token.actorId)?.items });
         }
     return holders.flatMap(({ actor, skip }) => [...(actor.items ?? [])].filter((item) => !skip?.has?.(item.id)).flatMap((item) => [...(item.effects ?? [])]

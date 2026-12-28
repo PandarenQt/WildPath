@@ -1,5 +1,5 @@
 import {CONTAGIONS, fightContagion} from "../helpers/contagions.mjs";
-import {worldCreatures} from "./foundry-v14-automation-dispatcher.mjs";
+import {creaturesWithEffects} from "./foundry-v14-automation-dispatcher.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
 
 /**
@@ -58,7 +58,7 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
   /** As the world's time passes, the symptoms of every contagion whose incubation is over start. */
   async function onWorldTime() {
     if ( !isActiveGM() ) return;
-    for ( const actor of worldCreatures(game) ) for ( const effect of [...(actor.effects ?? [])] ) {
+    for ( const actor of creaturesWithEffects(game) ) for ( const effect of [...(actor.effects ?? [])] ) {
       const state = effect.flags?.wildpath?.contagion;
       if ( contagionOf(effect) && state && !state.started && (Number(state.onsetAt) <= now()) ) {
         try { await start(effect); } catch (error) { logger.warn("Wild Path | A contagion's symptoms failed to start", error); }

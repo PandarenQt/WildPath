@@ -13,7 +13,7 @@ import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-are
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
 import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
-import { creatureToken, creatureTokens, deadCreature, firstTurnOf } from "./foundry-v14-creature-tokens.mjs";
+import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 import { atCastLevel } from "../helpers/spellcasting.mjs";
@@ -147,14 +147,24 @@ export function worldCreatures(game) {
     return [...creatures];
 }
 /**
- * The creatures a scan for effects asks (worldCreatures), less those V14 has not built yet (`isLazyDelta`) that can carry
- * none: no effect stored on the Token, none on the Actor it is made from. Building every unlinked creature of every Scene
- * for such a scan froze big worlds.
+ * The creatures a scan asks (worldCreatures), less those V14 has not built yet that carry nothing it looks for
+ * (worthBuilding): by default an effect, stored on the Token or on the Actor it is made from.
  */
-export function creaturesWithEffects(game) {
+export function creaturesWithEffects(game, carries = (delta, base) => holds(delta.effects) || holds(base.effects)) {
     return worldCreatures({ actors: game.actors ?? [], scenes: [...(game.scenes ?? [])].map(scene => ({ tokens: [...(scene.tokens ?? [])]
-                .filter(token => !token.isLazyDelta || token._source?.delta?.effects?.length || token.baseActor?.effects?.size) })) });
+                .filter(token => worthBuilding(token, carries)) })) });
 }
+/** The event a Trigger's `data` answers. */
+const triggerEvent = (data) => data.event ?? data.eventType ?? data.match?.type;
+/** A creature's effects, those on its Items too, built or only stored. */
+const allEffects = ({ items, effects }) => [...(effects ?? []), ...[...(items ?? [])].flatMap(item => [...(item.effects ?? [])])];
+/** Whether an Item or effect of this creature carries a `time.elapsed` Trigger (one a summoner gives is refused: SummonRules). */
+const countsTime = (creature) => [...(creature.items ?? []), ...allEffects(creature)].some(owner => (owner.system?.ruleElements ?? []).some((element) => (element.type === "Trigger") && (triggerEvent(element.data ?? {}) === TIME_ELAPSED)));
+/** Whether an effect of this creature runs out, by time or at an event (`expiry`): V14 tracks those only once it has built the creature. */
+const runsOut = (creature) => allEffects(creature).some(effect => {
+    const { value, expiry } = (effect._source ?? effect).duration ?? {};
+    return (value != null) || Boolean(expiry);
+});
 /**
  * Its creature's first active non-GM owner, else null: who answers the choices of an Action the authority raises for it
  * (a turn, an initiative, a lasting area's trigger). With none given, the chooser (SOURCE_CONTROLLER) would take the first
@@ -427,7 +437,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
         if ((element.type !== "Trigger") || (element.enabled === false)
             || ((data.kind ?? data.triggerKind ?? "automation") !== "automation"))
             return [];
-        const type = data.event ?? data.eventType ?? data.match?.type;
+        const type = triggerEvent(data);
         if (!type)
             return [];
         // An id-less rule is told apart by its place, as normalizeRuleElementDefinition names it.
@@ -1167,8 +1177,12 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         if (!isActiveGM() || !(seconds > 0))
             return Promise.resolve();
         worldTimeQueue = worldTimeQueue.catch(() => { }).then(async () => {
-            for (const actor of worldCreatures(game))
-                await dispatch(TIME_ELAPSED, { actor, token: creatureToken(actor), data: { seconds } });
+            const creatures = creaturesWithEffects(game, (delta, base) => [delta, base].some(stored => countsTime(stored) || runsOut(stored)));
+            for (const actor of creatures) {
+                // An event reads the light on its Scene, which asks every creature there: only for one with something to run.
+                if (countsTime(actor))
+                    await dispatch(TIME_ELAPSED, { actor, token: creatureToken(actor), data: { seconds } });
+            }
         });
         return worldTimeQueue;
     }

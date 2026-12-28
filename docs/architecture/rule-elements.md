@@ -770,7 +770,8 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   each creature with its Token (`worldCreatures`: every Token's creature and every world Actor whose prototype is
   linked; a template whose Tokens are unlinked counts nothing, as its Tokens would inherit it; a scan for effects uses
   `creaturesWithEffects`, which leaves out a Token V14 has not built an Actor for, `isLazyDelta`, that stores no effect
-  and whose base Actor has none, as building them all froze big worlds), one time change
+  and whose base Actor has none, as building them all froze big worlds; time itself asks an unbuilt one only when either
+  carries a `time.elapsed` Trigger or an effect with a duration), one time change
   after another. Its Trigger names its interval, `data.every: {value, units}` (seconds, rounds, minutes, hours or
   days; validation refuses one without), and runs once per interval covered. What is left over is kept on the Item
   or effect that carries it, `flags.wildpath.elapsed.<rule id>` (seconds; an id-less rule is `Trigger:<index>`, and
@@ -1963,7 +1964,7 @@ mastery its creature uses with that weapon:
 `two-handed`, `heavy`, `loading` (checkboxes in the Builder; the converter leaves Heavy and Loading off a stat block's own
 attacks). Rules see them as tags, and a `Forbid` as `attack:<property>`. Every creature has these rules (documents/actor.mjs):
 - `heavy`, a `RollMode`: Disadvantage with a Heavy weapon while Might (a melee weapon) or Agility (a ranged one) is below 13.
-  In a 2014 world: while the creature is Small or Tiny (its species' size) instead.
+  In a 2014 world: while the creature is Small or Tiny instead, by its Token (Enlarge/Reduce) or else its species' size.
 - `shield-hand`, a `Forbid`: no weapon attack with `two-handed` while wielding a Shield (`wearing.shield`), on the bar, by the
   authority and as a reaction. Another form of the weapon (a Longsword in one hand) is its own Action, so it still works.
   `{type: "Allow", data: {lifts: "shield-hand", actions}}` lifts it: an Animated Shield's effect.

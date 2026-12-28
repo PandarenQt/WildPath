@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {enchantEffectFor, enchantmentsPastLimit, createFoundryEnchantments} from "../module/adapters/foundry-v14-enchantments.mjs";
+import {enchantEffectFor, enchantmentsOf, enchantmentsPastLimit, createFoundryEnchantments} from "../module/adapters/foundry-v14-enchantments.mjs";
 import {attunedCount, hostedRules, itemEffectSuppressed, unattunedOnArrival} from "../module/helpers/effect-sources.mjs";
 import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
@@ -249,4 +249,11 @@ test("binding a template's enchantment costs no Action outside combat (Q168), an
   assert.deepEqual(validateActionDefinition(replacing).errors, [], "no Action to replace an attack with");
   const oil = srdItem("oil-of-sharpness-apply-oil-to-weapon");
   assert.deepEqual(costs(oil, null), ["oil-of-sharpness"]);
+});
+
+test("looking for a creator's enchantments builds no creature V14 has not built yet that stores no Item of its own", () => {
+  const items = [{id: "sword", effects: [{flags: {wildpath: {enchantment: {key: "vessel", creatorRef: "Actor.a", at: 3}}}}]}];
+  const plain = {isLazyDelta: true, _source: {delta: {items: []}}, baseActor: {items}, get actor() { throw new Error("built"); }};
+  const armed = {isLazyDelta: true, _source: {delta: {items: [{}]}}, baseActor: {items: []}, actor: {items}};
+  assert.deepEqual(enchantmentsOf({actors: [], scenes: [{tokens: [plain, armed]}]}, "vessel", "Actor.a").map(({at}) => at), [3]);
 });

@@ -578,6 +578,28 @@ test("a trigger with once: \"turn\" keeps its own record: an entering neither re
   }
 });
 
+test("a lasting area an earlier one ended during the same turn is passed by", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t);
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [first] = scene.regions;
+  const second = {...first, id: "second", flags: structuredClone(first.flags), async update() { throw new Error("id [second] does not exist"); }};
+  scene.regions.push(second);
+  // The first area's burn breaks the concentration that holds the second.
+  const update = first.update;
+  first.update = async function(changes) { scene.regions = scene.regions.filter(region => region !== second); return update.call(this, changes); };
+  await areas.onTurn("turn.started", {combatant: {token: targetToken, combat: game.combat}, context: {round: 1, turn: 0}});
+  assert.equal(targetActor.system.resources.health.value, 20, "burned by the first alone");
+});
+
+test("a lasting area whose deletion is still on its way as a turn starts takes no other area with it", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t);
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [area] = scene.regions;
+  scene.regions.unshift({...area, id: "going", flags: structuredClone(area.flags), async update() { throw new Error("id [going] does not exist"); }});
+  await areas.onTurn("turn.started", {combatant: {token: targetToken, combat: game.combat}, context: {round: 1, turn: 0}});
+  assert.equal(targetActor.system.resources.health.value, 20);
+});
+
 test("a lasting area's trigger may answer its caster's turn (turnOf: \"source\") and come once in the area's life (once: \"area\")", () => {
   const reasons = trigger => validateActionDefinition({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
     targeting: {type: "area"}, area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {triggers: [trigger]}}})
@@ -3965,6 +3987,37 @@ test("world time passes for each Token's creature, with its Token, and not for a
   assert.equal(targetActor.system.resources.health.value, 26, "the aura around the source's Token burned the target");
   assert.equal(targetBase.system.resources.health.value, 99, "the template counted nothing");
   assert.equal(targetBase.items[0].flags.wildpath, undefined);
+});
+
+test("world time builds no creature V14 has not built yet, but one that time does something to", async t => {
+  const {targetActor, targetToken, targetBase, game, scene, automation} = lastingAreaFixture(t);
+  game.actors[Symbol.iterator] = function* () { yield* this.values(); };
+  const lazy = (baseActor, delta=null, actor=null) => ({isLazyDelta: true, actorLink: false, _source: {delta}, baseActor,
+    get actor() { return actor ?? assert.fail("built"); }});
+  const plain = {items: [triggerFeature("claw", {event: "turn.started"})], effects: [{duration: {value: null}}], flags: {}};
+  const others = [...scene.tokens].filter(token => token !== targetToken);
+  const place = (...tokens) => { scene.tokens[Symbol.iterator] = function* () { yield* others; yield* tokens; }; };
+  place(lazy(plain));
+  await automation.onWorldTime(600);
+
+  // Its base Actor's ring works through its Token's own creature.
+  targetBase.prototypeToken = {actorLink: false};
+  targetBase.items = [intervalFeature()];
+  targetActor.items = [intervalFeature()];
+  place(lazy(targetBase, null, targetActor));
+  game.scenes.set("far", {id: "far", tokens: [lazy(plain)]});
+  await automation.onWorldTime(600);
+  assert.equal(targetActor.system.resources.health.value, 26);
+
+  // One stored on the Token, on an Item's effect or as an effect that runs out, is asked for too.
+  const asked = [];
+  const told = (id, delta) => Object.defineProperty(lazy(plain, delta), "actor", {get() { asked.push(id); return null; }});
+  place(told("trigger", {items: [{effects: [intervalFeature()]}]}), told("runs out", {items: [{effects: [{duration: {value: 60}}]}]}));
+  await automation.onWorldTime(600);
+  assert.deepEqual([...new Set(asked)], ["trigger", "runs out"]);
+  place(told("ends with a turn", {effects: [{duration: {value: null, expiry: "turnEnd"}}]}));
+  await automation.onWorldTime(600);
+  assert.ok(asked.includes("ends with a turn"));
 });
 
 test("a time.elapsed Trigger after another interval's Actions counts only while its predicate still holds", async t => {

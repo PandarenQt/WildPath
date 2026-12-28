@@ -11,6 +11,16 @@ export function creatureTokens(actor) {
         return actor.token ? [actor.token] : [];
     return actor.getDependentTokens?.({ linked: true, concreteOnly: true }) ?? [];
 }
+/**
+ * Whether a scan of the world's creatures asks `token` for its Actor: always once V14 has built it, else (`isLazyDelta`)
+ * only when `carries` finds what the scan looks for in its stored data. Building every unlinked creature of every Scene
+ * froze big worlds.
+ */
+export function worthBuilding(token, carries) {
+    return !token.isLazyDelta || carries(token._source?.delta ?? {}, token.baseActor ?? {});
+}
+/** Whether a stored list (an Array) or a document's collection has anything in it. */
+export const holds = (list) => Boolean(list?.length || list?.size);
 /** `token`'s Combatant (on its own Scene) in `combat`, or null. */
 export function combatantOf(token, combat) {
     if (!token?.id)
