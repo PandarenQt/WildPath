@@ -892,4 +892,5 @@ test("a reaction's facts name its target's species by family: any elf, not a hal
   assert.deepEqual([species(elf("half-elf")).elf, species(elf("half-elf"))["half-elf"]], [undefined, true]);
   assert.equal(species(elf("human")).elf, undefined);
   assert.equal(species([strike()], {subtype: "Elf"}).elf, true, "a stat block");
+  assert.deepEqual(Object.keys(species([strike()], {ancestry: "\u042d\u043b\u044c\u0444"})), ["-"], "a name in another script names none, and stops no reaction");
 });

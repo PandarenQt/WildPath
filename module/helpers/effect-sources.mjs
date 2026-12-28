@@ -470,11 +470,12 @@ const speciesKinds = actor => [actor?.system?.details?.ancestry, ...[...(actor?.
 
 /**
  * A creature's species as facts a predicate reads (`targetSpecies.elf`): each name of it and each word of one ("elf-high": elf,
- * high), so "elf" is any elf; a half-elf is `half-elf` alone. A stat block's is its subtype.
+ * high), so "elf" is any elf; a half-elf is `half-elf` alone. A stat block's is its subtype. A name with no Latin letter or
+ * digit names none.
  */
 export function speciesFacts(actor) {
   const kinds = [...speciesKinds(actor), speciesSlug(actor?.system?.details?.subtype)].filter(Boolean);
-  return Object.fromEntries(kinds.flatMap(kind => [kind, ...kind.match(/half-[a-z0-9]+|[a-z0-9]+/g)]).map(word => [word, true]));
+  return Object.fromEntries(kinds.flatMap(kind => [kind, ...(kind.match(/half-[a-z0-9]+|[a-z0-9]+/g) ?? [])]).map(word => [word, true]));
 }
 
 function meetsAttunement(rule, actor) {
