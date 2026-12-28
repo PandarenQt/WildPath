@@ -93,12 +93,12 @@ function placesTouching(token, nextTo, at) {
 /**
  * Moves `token` to `point` as V14's Blink: no movement spent, no Opportunity Attack, no path walked. `movementKind`
  * "forced" for a creature thrown there (a push's `thrown`), which is moved, not teleported. `marks`: what else the
- * update's hooks are told (`options.wildpath`).
+ * update's hooks are told (`options.wildpath`). `action` "displace" for one merely set there: no portal or stairs it lands on takes it.
  */
-export function blink(token, point, movementKind = "teleport", marks = {}) {
-    return token.update(point, { movement: { [token.id]: blinkMovement(point) }, wildpath: { ...marks, movementKind } });
+export function blink(token, point, movementKind = "teleport", marks = {}, action = "blink") {
+    return token.update(point, { movement: { [token.id]: blinkMovement(point, action) }, wildpath: { ...marks, movementKind } });
 }
-const blinkMovement = (point) => ({ waypoints: [{ ...point, action: "blink" }], showRuler: false });
+const blinkMovement = (point, action = "blink") => ({ waypoints: [{ ...point, action }], showRuler: false });
 /**
  * Moves several Tokens of one Scene as Blinks in one Scene update (V14 keys `movement` by Token id, as its keyboard move
  * of several Tokens does), so Region and movement hooks see them all already landed, never one moved alone.

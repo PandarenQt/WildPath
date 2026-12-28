@@ -125,6 +125,8 @@ test("a mounted creature sits on its mount, goes where it goes, and holds no spa
   assert.deepEqual([at(hero), hero.elevation], [[11, 11], 20]);
   const {operation} = hero.updates.at(-1);
   assert.equal(operation.wildpath.movementKind, "teleport", "no Speed, no Opportunity Attack");
+  // V14's portals and stairs take whoever moves in but by "displace": one that took the rider too would part it from its mount.
+  assert.equal(operation.movement.hero.waypoints[0].action, "displace");
   await mounts.afterResolution({state: state({mount: "off"}, hero)});
   assert.equal(mountOf(hero), null);
   assert.deepEqual(horse.actor.effects, [], "the ride's effect ends with it");
@@ -388,13 +390,14 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
 
 test("a mount taken to another Scene has its riders after it, on it, and the ride goes on", async t => {
   restoreGlobals(t, "foundry");
-  for ( const [label, unlinked, idTaken] of [["linked", false, false], ["both unlinked", true, false], ["its id taken there", false, true]] ) {
+  for ( const [label, unlinked, idTaken] of [["linked", false, false], ["both unlinked", true, false], ["its id taken there", false, true],
+    ["both unlinked, its id taken there", true, true]] ) {
     const {scene, hero, horse, other, ride, mounts, mount, falls, saves, game} = world({movement: [{mode: "fly"}]});
     if ( unlinked ) {
       hero.actor.uuid = `${hero.uuid}.Actor.hero`;
       hero.actor.isToken = horse.actor.isToken = true;
       Object.assign(ride.flags.wildpath, {controlRef: hero.actor.uuid});
-      Object.assign(ride.flags.wildpath.conditionEffect, {sourceRef: `uuid:${hero.actor.uuid}`, originRef: null});
+      Object.assign(ride.flags.wildpath.conditionEffect, {sourceRef: "token:hero", originRef: `uuid:${hero.actor.uuid}`});
       horse.actor.system.companion.controllers = ["Actor.other", hero.actor.uuid];
     }
     await mount();
@@ -413,7 +416,7 @@ test("a mount taken to another Scene has its riders after it, on it, and the rid
         actor.update = async changes => { actor.system.companion.controllers = changes["system.companion.controllers"]; };
         for ( const effect of token.actor.effects ) {
           const copy = {...effect, parent: actor, flags: structuredClone(effect.flags), async update(changes) {
-            copy.flags.wildpath.conditionEffect.sourceRef = changes["flags.wildpath.conditionEffect.sourceRef"];
+            for ( const key of ["sourceRef", "originRef"] ) copy.flags.wildpath.conditionEffect[key] = changes[`flags.wildpath.conditionEffect.${key}`];
             copy.flags.wildpath.controlRef = changes["flags.wildpath.controlRef"];
           }};
           actor.effects.push(copy);
@@ -448,8 +451,8 @@ test("a mount taken to another Scene has its riders after it, on it, and the rid
     assert.deepEqual([steed.actor.effects.length, falls, saves, [...scene.tokens]], [1, [], [], [other]], label);
     if ( unlinked ) {
       const {controlRef, conditionEffect} = steed.actor.effects[0].flags.wildpath;
-      assert.deepEqual([conditionEffect.sourceRef, controlRef, steed.actor.system.companion.controllers],
-        [`uuid:${rider.actor.uuid}`, rider.actor.uuid, ["Actor.other", rider.actor.uuid]], "its ride and its control are its new Actor's");
+      assert.deepEqual([conditionEffect.sourceRef, conditionEffect.originRef, controlRef, steed.actor.system.companion.controllers],
+        [`token:${rider.id}`, `uuid:${rider.actor.uuid}`, rider.actor.uuid, ["Actor.other", rider.actor.uuid]], "its ride and its control are its new Actor's");
     } else assert.deepEqual(steed.actor.effects, [ride]);
   }
 });
