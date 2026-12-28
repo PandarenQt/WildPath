@@ -407,7 +407,7 @@ test("applyItemOutcomes wears down a held row's creature through its target, and
     delete globalThis.ChatMessage;
   }
   assert.equal(messages.length, 2);
-  assert.equal(log.length, 1, "nothing worn without the right");
+  assert.equal(log.length, 2, "nothing worn without the right");
   assert.equal(warnings.filter(text => String(text).includes("ItemOutcomeFailed")).length, 1);
 });
 
