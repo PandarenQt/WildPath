@@ -1,0 +1,56 @@
+WildPath: notices for what it contains
+======================================
+
+The code of WildPath is under the MIT License (LICENSE). These parts are under other terms.
+
+
+Rules content (SRD 5.2)
+-----------------------
+
+The compendiums "SRD 5.2: Spells, Equipment and Features" (packs/srd-items), "SRD 5.2: Classes and Origins"
+(packs/srd-classes), "SRD 5.2: Creatures" (packs/srd-creatures) and "SRD 5.2: Tables" (packs/srd-tables):
+
+This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
+https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
+available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+Changes: the material was converted and adapted for WildPath. Its rules were turned into structured data that the system
+runs, some entries were split, renamed or left out, and links were changed to point into these compendiums.
+
+WildPath is not affiliated with, endorsed or sponsored by Wizards of the Coast.
+
+
+Data converted from the dnd5e system
+------------------------------------
+
+The same compendiums were made from the SRD content of the Foundry Virtual Tabletop dnd5e system
+(https://github.com/foundryvtt/dnd5e), whose software is under the MIT License:
+
+Copyright 2021 Andrew Clayton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+Fonts
+-----
+
+The Noto Sans fonts in fonts/, Copyright 2022 The Noto Project Authors, are under the SIL Open Font License 1.1. The
+licence and each font's source are in fonts/OFL.txt.
+
+
+Icons
+-----
+
+WildPath contains no pictures. Its compendiums and interface show the icons that come with Foundry Virtual Tabletop, by
+their path. Those stay under Foundry's own licence.

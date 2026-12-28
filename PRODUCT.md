@@ -8,8 +8,9 @@ web
 
 ## Users
 
-The maintainer's own group: one GM and their players. Wild Path is a private system for that table, with no
-public package release planned. The GM runs Foundry VTT and owns the rules choices; players control their own
+Anyone who installs Wild Path from its public releases on GitHub (since 0.10.0), and first of all the maintainer's own group:
+one GM and their players. Design for both: a stranger has no one to ask, so the first hour (a new world, a character, a
+lit Scene, a fight) has to explain itself. In either group the GM runs Foundry VTT and owns the rules choices; players control their own
 characters. Both need the game to keep moving, without anyone stopping to look up a rule or apply one by hand.
 
 ## Product Purpose
@@ -72,7 +73,8 @@ One rules engine runs everything, instead of an item-by-item automation layer bo
 - Premium books (PHB, DMG, MM and others) are converted into the local world only and are never committed or
   shown in shipped material.
 - Live-play results in `docs/development/project-state.md`.
-- There are no users outside the maintainer's table, no testimonials and no public release. Do not invent them.
+- Public releases on GitHub, listed in `CHANGELOG.md`. How many people use them is not known, and there are no
+  testimonials. Do not invent either.
 
 ## Product Principles
 
