@@ -38,7 +38,7 @@ interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: strin
   system?: {classIdentifier?: string; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
   system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string; type?: string}; prerequisites?: Prerequisites}}}
 interface Globals {
-  foundry: {applications: {ux: {TextEditor: {implementation: {enrichHTML(html: string, options: Data): Promise<string>}}}; instances: Map<string, {close(): Promise<unknown>}>; api: {DialogV2: {confirm(config: Data): Promise<unknown>}}};
+  foundry: {applications: {ux: {TextEditor: {implementation: {enrichHTML(html: string, options: Data): Promise<string>}}}; instances: Map<string, {close(): Promise<unknown>; position: {top: number}; setPosition(position: {top: number}): unknown}>; api: {DialogV2: {confirm(config: Data): Promise<unknown>}}};
     utils: {escapeHTML(text: string): string; mergeObject(target: Data, source: Data): Data}};
   game: {i18n: {localize(key: string): string; format(key: string, data: Data): string};
     packs: Iterable<{documentName: string; metadata?: {packageName?: string}; getIndex(options: {fields: string[]}): Promise<Iterable<IndexEntry>>}>;
@@ -159,6 +159,9 @@ async function toggleInfo(button: HTMLButtonElement, form: HTMLFormElement) {
   panel.setAttribute("role", "status");
   option.after(panel);
   panel.innerHTML = await infoHtml(uuids ?? form.querySelector<HTMLSelectElement>(`select[name="${select}"]`)!.value);
+  // Grown by it, the dialog moves up so its Confirm stays on the screen (setPosition keeps a window inside it).
+  const dialog = globals().foundry.applications.instances?.get(form.closest?.("dialog")?.id ?? "");
+  dialog?.setPosition({top: dialog.position.top});
 }
 const nameOf = (uuid: string) => globals().fromUuidSync(uuid)?.name ?? uuid;
 const warnMissing = (uuid: string) => globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", {name: nameOf(uuid)}));

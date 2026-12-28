@@ -108,6 +108,9 @@ async function toggleInfo(button, form) {
     panel.setAttribute("role", "status");
     option.after(panel);
     panel.innerHTML = await infoHtml(uuids ?? form.querySelector(`select[name="${select}"]`).value);
+    // Grown by it, the dialog moves up so its Confirm stays on the screen (setPosition keeps a window inside it).
+    const dialog = globals().foundry.applications.instances?.get(form.closest?.("dialog")?.id ?? "");
+    dialog?.setPosition({ top: dialog.position.top });
 }
 const nameOf = (uuid) => globals().fromUuidSync(uuid)?.name ?? uuid;
 const warnMissing = (uuid) => globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) }));

@@ -97,8 +97,13 @@ export async function askForm({ title, content, ok, width, id, watch, before = [
                 callback: (_event, button) => (button.form ? new FormData(button.form) : null) }],
         render: (_event, dialog) => {
             const element = dialog.element.querySelector("form");
-            if (element)
-                watch?.(element, element.querySelector('button[data-action="ok"]'));
+            if (!element)
+                return;
+            const okButton = element.querySelector('button[data-action="ok"]');
+            watch?.(element, okButton);
+            // Foundry gave its focus to that button, which waits for the choices: disabled, it leaves the keyboard outside the dialog.
+            if (okButton?.disabled)
+                element.querySelector("input:enabled, select:enabled")?.focus();
         },
         rejectClose: false });
     return (form instanceof FormData) ? form : null;

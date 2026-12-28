@@ -776,7 +776,10 @@ test("each option has a button that shows under it what the Item does, its Items
   // Pressing one, on as little of a page as it needs.
   globalThis.foundry.applications.ux = {TextEditor: {implementation: {enrichHTML: async html => html}}};
   const listeners = {};
-  const form = {querySelector: () => null, querySelectorAll: () => [], addEventListener: (type, listener) => (listeners[type] ??= []).push(listener)};
+  const moved = [];
+  globalThis.foundry.applications.instances = new Map([["level", {position: {top: 400}, setPosition: position => moved.push(position)}]]);
+  const form = {querySelector: () => null, querySelectorAll: () => [], addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
+    closest: () => ({id: "level"})};
   shown.render(null, {element: {querySelector: () => form}});
   const panels = [];
   const option = {ownerDocument: {createElement: () => ({setAttribute() {}})}, get nextElementSibling() { return {remove: () => panels.pop()}; }, after: panel => panels.push(panel)};
@@ -786,10 +789,25 @@ test("each option has a button that shows under it what the Item does, its Items
   const press = async () => { listeners.click[0]({target: {closest: () => button}}); await new Promise(resolve => setTimeout(resolve)); };
   await press();
   assert.equal(attributes["aria-expanded"], "true");
+  assert.deepEqual(moved, [{top: 400}], "the grown dialog is placed again, inside the screen");
   assert.match(panels[0].innerHTML, /^<p>.+<p class="hint">.*WILDPATH\.MASTERY\.sap.*<\/p>$/su);
   assert.equal(panels[0].innerHTML.split(srdDocuments.get(uuidOf("Fighting Style")).system.description).length, 2, "its text once");
   await press();
   assert.deepEqual([panels, attributes["aria-expanded"]], [[], "false"]);
+});
+
+test("a dialog that opens with choices to make puts the keyboard on the first, not on its disabled Confirm", async () => {
+  const {askForm} = await import("../module/applications/ability-scores.mjs");
+  let render = null;
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { ({render} = config); return null; };
+  for ( const missing of [true, false] ) {
+    const focused = [];
+    const ok = {disabled: false};
+    const form = {querySelector: selector => (selector.startsWith("button") ? ok : {focus: () => focused.push(selector)})};
+    await askForm({title: "", content: "", ok: "", watch: (_form, button) => { button.disabled = missing; }});
+    render(null, {element: {querySelector: () => form}});
+    assert.equal(focused.length, missing ? 1 : 0);
+  }
 });
 
 test("a level that asks for a subclass can be taken when the compendiums have none for the class", async () => {
