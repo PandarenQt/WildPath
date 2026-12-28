@@ -196,8 +196,9 @@ order back to Maintain, each one as soon as it is carried out; a second click wh
 - **Joining.** A facility added to a character is checked (`WildPathItem#_preCreate`, `admitFacility`): a special one needs
   character level 5, its own level, and a free slot (2 at 5th, 4 at 9th, 5 at 13th, 6 at 17th; the sheet shows them); a
   basic one past the first two costs its space's gold (500, 1,000 or 3,000 gp), paid from the character's coins once the
-  facility exists (`_onCreate`, `payFacility`; the price rides on `flags.wildpath.buildCost` until then). Several added
-  at once count together (`options.wildpath.facilityBatch`). A facility made with no space is Cramped. A basic facility
+  facility exists (`_onCreate`, `payFacility`; the price rides on `flags.wildpath.buildCost` until then; a warning when the
+  coins were spent meanwhile). Several added at once count together (`options.wildpath.facilityBatch`) and are paid one after
+  another. A facility made with no space is Cramped. A basic facility
   is enlarged from the sheet (500 gp to Roomy, 2,000 gp to Vast). Build days are stated, not tracked.
 - **Orders.** Craft works on the Item dropped on the facility in the sheet, 7 days a turn against its crafting time
   (`helpers/crafting.mjs`), and pays its materials when done; an Item that is no object with a price (`canCraft`: an artifact, a

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {canAddSpecial, defendersLost, mapProblems, mapSize, recruited, specialSlots, tradeSale} from "../module/helpers/bastions.mjs";
-import {admitFacility, askBastionTurn, bastionTurn} from "../module/applications/bastions.mjs";
+import {admitFacility, askBastionTurn, bastionTurn, payFacility} from "../module/applications/bastions.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a Bastion's special facility slots and map size grow with its character's level", () => {
@@ -53,6 +53,36 @@ test("facilities added together count against the slots and the gold, as one at 
     [0, 0, 500, 500], "the first two are free");
   assert.equal(batch.cost, 1000);
   assert.equal(admitFacility(rich, basic("cramped"), batch).ok, false, "the batch already spends all 1,000 gp");
+});
+
+/** A character with `gp`, whose coins are saved a moment after each write, and what its payments say. */
+function builder(t, gp) {
+  const [posted, warned] = [[], []];
+  const actor = {uuid: "Actor.builder", name: "Ana", system: {currency: {gp}},
+    async update(data) { await new Promise(resolve => setTimeout(resolve, 5)); this.system.currency = data["system.currency"]; }};
+  setGlobals(t, {ChatMessage: {create: async ({content}) => posted.push(content)}, ui: {notifications: {warn: text => warned.push(text)}},
+    foundry: {utils: {escapeHTML: text => text}},
+    game: {i18n: {format: (key, {facility, cost}) => [key.split(".").pop(), facility, cost].filter(Boolean).join(" ")}}});
+  const gold = () => Object.entries({pp: 10, gp: 1, sp: 0.1, cp: 0.01}).reduce((sum, [coin, worth]) => sum + ((actor.system.currency[coin] ?? 0) * worth), 0);
+  return {actor, posted, warned, gold};
+}
+
+test("a built facility's cost comes off its character's coins, and the chat says so", async t => {
+  const {actor, posted, warned, gold} = builder(t, 2000);
+  await payFacility(actor, "Bedroom", {cost: 500, days: 20});
+  assert.deepEqual([gold(), posted, warned], [1500, ["Built Bedroom 500"], []]);
+});
+
+test("two facilities built together both cost their price", async t => {
+  const {actor, posted, gold} = builder(t, 2000);
+  await Promise.all([payFacility(actor, "Bedroom", {cost: 500, days: 20}), payFacility(actor, "Parlor", {cost: 1000, days: 45})]);
+  assert.deepEqual([gold(), posted], [500, ["Built Bedroom 500", "Built Parlor 1000"]]);
+});
+
+test("coins spent before a facility was paid: a warning, nothing taken and no Built message", async t => {
+  const {actor, posted, warned, gold} = builder(t, 100);
+  await payFacility(actor, "Bedroom", {cost: 500, days: 20});
+  assert.deepEqual([gold(), posted, warned], [100, [], ["CantBuild 500"]]);
 });
 
 test("a Bastion turn runs only on the active GM, and an order its player gave while it ran stays for the next turn", async t => {

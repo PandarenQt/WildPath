@@ -1,5 +1,6 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
 import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
 
@@ -240,11 +241,18 @@ export function admitFacility(actor, data, batch={special: 0, basic: 0, cost: 0}
   return {ok: true, cost, days};
 }
 
-/** A built facility's gold, paid once it exists (WildPathItem#_onCreate), and the chat saying so. */
+/**
+ * A built facility's gold, paid once it exists (WildPathItem#_onCreate), and the chat saying so; a warning when the coins
+ * were spent meanwhile. Facilities made together are paid one after another, each from what the last one left.
+ */
 export async function payFacility(actor, name, {cost=0, days=0}={}) {
-  const coins = cost ? spendGold(actor.system?.currency ?? {}, cost) : null;
-  if ( !coins ) return;
-  await actor.update({"system.currency": coins});
+  if ( !cost ) return;
+  const paid = await serializeActorWrite(actor, async () => {
+    const coins = spendGold(actor.system?.currency ?? {}, cost);
+    if ( coins ) await actor.update({"system.currency": coins});
+    return Boolean(coins);
+  });
+  if ( !paid ) return void globalThis.ui?.notifications?.warn?.(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost}));
   await ChatMessage.create({content: format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days})});
 }
 
