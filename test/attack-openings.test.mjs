@@ -6,7 +6,7 @@ import {isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {buildFoundryActionUseIntent} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
-import {WildPathActor, completed, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
+import {WildPathActor, afterCastFixture, completed, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
 // The Light property's extra attack and Nick (`AttackOpening`): what a weapon attack opens for another weapon that turn.
@@ -113,4 +113,25 @@ test("in play: the Attack action, then the other weapon for the Bonus Action, th
   assert.deepEqual([left(), sourceActor.flags.wildpath.onceUsed["opened:light"]], [[0, 0], TURN]);
   const third = await clients.player.declareActionIntent(use(scimitar));
   assert.notEqual(clients.gm.getRecord(third.resolutionId)?.state.status, "completed", "nothing left to pay it");
+});
+
+test("a weapon another Action uses (True Strike) is not the extra attack: full ability modifier, no use of it recorded", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const scimitar = weapon("scimitar");
+  const strike = {schemaVersion: 1, id: "action:strike", label: "Strike", tags: ["spell"], costs: {allOf: [{capability: "bonus-action", amount: 1}]},
+    targeting: {type: "single", required: true, count: 1}, uses: [{action: "scimitar", target: "same", with: {attack: {ability: "presence"}}}]};
+  const {completed: done, sourceActor, record} = await afterCastFixture(t, {definition: strike, actions: [scimitar], playerNatural: 2, playerTotal: 8,
+    prepare: ({sourceActor}) => {
+      scimitar.actor = sourceActor;
+      sourceActor.getAttackOpenings = WildPathActor.prototype.getAttackOpenings;
+      sourceActor.flags = {wildpath: {onceUsed: after("shortsword")}};
+      Object.assign(sourceActor.system.resources, {action: {value: 0, max: 1}, bonus: {value: 1, max: 1}});
+      assert.equal(read({items: [scimitar]}, "scimitar").metadata.openedAttack.key, "opened:light", "on its own it is the extra attack");
+    }});
+  assert.equal(done.length, 2, JSON.stringify(record.state.errors));
+  const used = done[1].state.actionDefinition;
+  // Scored only now: until then the fixture's own attack statistic stands.
+  sourceActor.system.abilities = {presence: {value: 18}};
+  assert.equal(actionCombatStatistics(sourceActor, used, {item: scimitar}).damage.modifierTotal, 4);
+  assert.deepEqual(sourceActor.flags.wildpath.onceUsed, after("shortsword"));
 });

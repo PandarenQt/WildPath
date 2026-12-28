@@ -1927,7 +1927,7 @@ mastery its creature uses with that weapon:
 - It is what a weapon's own Action becomes once its creature can no longer pay it as an attack of its own, so Extra Attack's
   attacks come first, and no Action is added to the sheet. `withAttackOpenings` works it out as the Action is read, so
   the bar (where it moves to Bonus Actions, or to the free ones), the odds and the authority agree. A reaction's attack
-  is never one.
+  is never one, nor is one another Action uses (`useActions`: True Strike's weapon), so it keeps its ability modifier.
 - The payment records both in `flags.wildpath.onceUsed`, as `opens:<rule id>:<weapon Item id>` and `opened:<rule id>`, so
   each rule opens one attack a turn. Outside combat no Action is counted and nothing opens.
 - Every creature has the rule `light` (`WildPathActor#getAttackOpenings`): any Light weapon in 2024, Light melee weapons

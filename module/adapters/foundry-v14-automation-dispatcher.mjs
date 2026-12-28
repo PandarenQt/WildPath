@@ -884,7 +884,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const common = (listed && (actionId === "common:opportunity")) ? { name: weaponName, system: { definition: { ...listed.system.definition,
                         label: weaponName, tags: (listed.system.definition.tags ?? []).filter(tag => tag !== "opportunity") } } } : listed;
             const item = common ? null : actionItemOf(items, actionId);
-            const written = common?.system.definition ?? (item ? definitionFor(item).definition : null);
+            // At its own costs, as a reaction's answer: never the turn's Readied or extra Light attack (withAttackOpenings).
+            const written = common?.system.definition ?? (item ? definitionFor(item, { readied: false }).definition : null);
             const own = (written && use) ? usedDefinition(written, use) : written;
             const used = String((item && shownName(item)) ?? common?.name ?? label ?? actionId);
             const resolutionId = use ? `${key}:use:${index}:${actionId}` : `${key}:use:${actionId}`;
