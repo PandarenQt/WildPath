@@ -100,6 +100,8 @@
 /* Foundry's display face would otherwise leak into headings; Wild Path sets hierarchy by weight, not face. */
 .application.wildpath .window-content :is(h1, h2, h3, h4, legend),
 .chat-message .wildpath :is(h3, h4) { font-family: var(--font-body, sans-serif); }
+/* A description's own large heading, no larger than an actor's name. */
+.application.wildpath .window-content :is(h1, h2) { font-size: 1.45rem; font-weight: 700; }
 .application.wildpath .window-content h3 { font-size: 1rem; font-weight: 800; }
 .application.wildpath .window-content h4 { color: var(--wp-muted); font-size: 0.78rem; font-weight: 800; text-transform: uppercase; }
 /* Low specificity: a sheet's own heading margins win. */
@@ -704,6 +706,9 @@
 .wildpath .level-up-missing { margin: 0; min-height: 1.25rem; }
 /* A long name wraps: cut, two pools of the same kind read alike. */
 .wildpath.actor-sheet .resource .label { white-space: normal; line-height: 1.2; }
+/* A text that is read shows whole, and its window scrolls: Foundry gives it a box of 150px with its own scrollbar. */
+.application.wildpath prose-mirror.inactive { height: auto; min-height: 2.5rem; }
+.application.wildpath prose-mirror.inactive .editor-content { position: static; }
 /* Foundry clips a window's content that is taller than the window: what is below would be out of reach. */
 .application.wildpath:is(.dialog, .item, .refresh-items, .bastion-map) .window-content { overflow: hidden auto; }
 .wildpath.refresh-items .refresh-items-list { list-style: none; margin: 0; padding: 0; }
@@ -1079,7 +1084,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
   .wildpath.actor button.row-name { min-height: 24px; }
-  .wildpath.actor button.explained { display: inline-flex; align-items: center; min-height: 24px; }
+  .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
   .resolution-card :is(.wildpath-inspect, .wildpath-take-back) { min-height: 24px; }

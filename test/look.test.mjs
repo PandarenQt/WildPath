@@ -11,7 +11,7 @@ const bodyOf = part => rules.filter(([selector]) => selector.includes(part)).map
 test("every dialog has the Wild Path look", () => {
   let calls = 0;
   for ( const file of readdirSync(new URL("../module", import.meta.url), {recursive: true}).filter(name => name.endsWith(".mjs")) ) {
-    for ( const [call] of read(`module/${file}`).matchAll(/DialogV2\??\.(?:confirm|input|prompt|wait)(?:\?\.)?\(\{.{0,80}/gsu) ) {
+    for ( const [call] of read(`module/${file}`).matchAll(/(?:DialogV2\??\.(?:confirm|input|prompt|wait)(?:\?\.)?\(\{|\.deleteDialog\().{0,80}/gsu) ) {
       calls++;
       assert.match(call, /\(\{\s*classes: \["wildpath", "themed", "theme-light"/u, file);
     }
@@ -34,6 +34,10 @@ test("every sheet's window can be made narrower or wider: Foundry's own sheets c
   }
 });
 
+test("a description being read shows whole, not in a box with its own scrollbar", () => {
+  assert.match(bodyOf(".application.wildpath prose-mirror.inactive"), /height: auto;[^}]*\n[^}]*position: static/u);
+});
+
 test("the actor sheet's tabs stick to the top, its sections are panels, and its headings are lines", () => {
   const own = selector => rules.find(([entry]) => entry === `.wildpath.actor-sheet ${selector}`)?.[1] ?? "";
   assert.match(own(".sheet-nav"), /position: sticky;[^}]*grid-template-columns: repeat\(5/u);
@@ -50,7 +54,7 @@ test("on a tablet the AC and Spell DC pills stay pills: their numbers reach 24px
   const tall = rules.filter(([selector, body]) => selector.includes(".actor-sheet :is(button") && /min-height: 44px/u.test(body));
   assert.equal(tall.length, 1);
   assert.match(tall[0][0], /:not\(\.explained\)/u);
-  assert.match(bodyOf("button.explained"), /min-height: 24px/u);
+  assert.match(bodyOf("button.explained"), /min-width: 24px; min-height: 24px/u);
 });
 
 test("a class's list of levels folds, and stays as its reader left it, so the tabs under it are in reach", () => {

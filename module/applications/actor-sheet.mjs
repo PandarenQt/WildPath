@@ -757,7 +757,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   /** @this {WildPathActorSheet} */
   static async #onDeleteItem(event, target) {
-    await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.deleteDialog();
+    await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.deleteDialog({classes: ["wildpath", "themed", "theme-light"]});
   }
 
   /**
@@ -826,7 +826,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   /** @this {WildPathActorSheet} */
   static async #onDeleteEffect(event, target) {
-    await this.#effectFor(target)?.deleteDialog();
+    await this.#effectFor(target)?.deleteDialog({classes: ["wildpath", "themed", "theme-light"]});
   }
 
   /** @this {WildPathActorSheet} */

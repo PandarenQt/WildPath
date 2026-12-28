@@ -118,7 +118,7 @@ export default class WildPathVehicleSheet extends KeepsTyping(HandlebarsApplicat
 
   /** @this {WildPathVehicleSheet} */
   static async #onDeleteItem(event, target) {
-    await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.deleteDialog();
+    await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.deleteDialog({classes: ["wildpath", "themed", "theme-light"]});
   }
 
   /** @this {WildPathVehicleSheet} A creature leaves the vehicle. */
