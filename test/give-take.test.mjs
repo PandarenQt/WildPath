@@ -33,7 +33,7 @@ function table(t, {columns=[0, 1, 2]}={}) {
     const item = {effects: [], ...structuredClone(data), id: actor.items.some(each => each.id === data.id) || !data.id ? `made-${made++}` : data.id, parent: actor};
     item.toObject = () => { const {parent, toObject, delete: _delete, update, ...rest} = item; return structuredClone(rest); };
     item.delete = async () => { actor.items.splice(actor.items.indexOf(item), 1); };
-    item.update = async changes => { item.system.quantity = changes["system.quantity"] ?? item.system.quantity; };
+    item.update = async changes => { for ( const [path, value] of Object.entries(changes) ) item.system[path.split(".")[1]] = value; };
     actor.items.push(item);
     return item;
   };
@@ -95,6 +95,17 @@ test("a whole Item moves; declined, unanswered, too far, another's or not enough
   answers(async () => { await ana.items.get("potion").delete(); return {ok: true}; });
   assert.equal(await reason("ana"), "Gone");
   assert.deepEqual(names(bo), []);
+});
+
+test("worn armor given in a fight arrives stowed, outside one as it was", async t => {
+  const {creature, send} = table(t);
+  const armor = id => ({id, name: id, type: "gear", system: {quantity: 1, armor: "heavy", active: true}});
+  const [ana, bo] = [creature("Ana", "ana", {items: [armor("plate"), armor("chain")]}), creature("Bo", "bo")];
+  const give = itemId => send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId});
+  await give("plate");
+  globalThis.game.combats = [{started: true, combatants: [{actor: bo}], combatant: {actor: bo}}];
+  await give("chain");
+  assert.deepEqual(bo.items.map(item => item.system.active), [true, false]);
 });
 
 test("with the receiver's player away the GM is asked; reach holds for one's own creature too", async t => {

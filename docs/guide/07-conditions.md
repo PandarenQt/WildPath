@@ -5,7 +5,7 @@ WildPath plays by the 2024 rules unless your GM sets **Rules** to 2014. Conditio
 ## Beyond the 2024 conditions
 
 - **Bleeding** and **Envenomed**: damage at the start of each of your turns. Envenomed stacks.
-- **Burning**: 1d4 Fire damage at the start of each of your turns, until the fire is put out (your GM removes it).
+- **Burning**: 1d4 Fire damage at the start of each of your turns, until the fire is put out. Use **Extinguish** in the Common group on the action bar: it takes your Action and leaves you Prone. Ending a move underwater puts it out too.
 - **Cursed**: a curse is on you; its effect or its text says what it does. Remove Curse ends it.
 - **Ethereal**: you are on the Ethereal Plane. You and creatures that are not can't target each other.
 - **Half, Three-Quarters and Total Cover**: cover you have wherever you stand (inside a creature that swallowed you, for instance). Walls between you and an attacker may give more. A creature with Total Cover can't be targeted directly.
@@ -31,7 +31,9 @@ Your GM ticks **Underwater** on a Region or a whole Scene. A creature there has 
 - A melee attack has Disadvantage, unless the creature has a Swim Speed or the weapon deals Piercing damage.
 - A ranged or thrown attack has Disadvantage, and can't be made beyond the weapon's normal range.
 
-Spells, Unarmed Strikes and a creature's claws or bite are not weapon attacks. **Water** alone, for wading or a boat, changes no fight.
+Spells, Unarmed Strikes and a creature's claws or bite are not weapon attacks. A creature that can't breathe there holds its breath once you give it **Suffocating**, which then counts how long.
+
+**Water** alone, for wading or a boat, changes no fight.
 
 ## Contagions
 

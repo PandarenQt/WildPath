@@ -55,11 +55,15 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move, or if the move dragged or carried another creature: ask the GM then.
 
+**Jumping.** Choose the Jump movement type in Foundry before you move. In combat a jump goes as many feet as your Might score if you walked 10 feet right before it, or half that from a standstill. The label at your Token says when a jump is too far.
+
 **Scenes without a grid.** Outside combat you move your Token freely. In combat a move costs its distance in feet, rounded down. Ctrl+Z takes back a route with waypoints one waypoint at a time. Your reach and range run from the edge of your Token to the edge of your target's. Areas such as Fireball need a square or hex grid. Creatures don't block your way there and get no Opportunity Attacks: the GM decides.
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+O goes to the turn order, to the creature whose turn it is; there Enter moves the view to a creature. Shift+N presses End Turn. Change these keys in Foundry's Configure Controls.
 
-**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Ready a Spell, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can.
+**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Ready a Spell, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can. While you are Burning, Extinguish appears: it takes your Action, puts the fire out and leaves you Prone. Next to a trap you have found, Disarm Trap appears: a Sleight of Hand check.
+
+**Traps.** Search (Perception) finds a hidden trap within 30 feet when your total meets its DC. A pit's lid is found with Study (Investigation) instead.
 
 **Hide** is greyed out until you are Heavily Obscured, or behind Three-Quarters or Total Cover from every foe that has a line to you. You make a Stealth check against DC 15; on a success you become Invisible. That ends when you make an attack roll, cast a spell with a Verbal component, or a foe's Search finds you. If you make a loud noise, end it by hand.
 

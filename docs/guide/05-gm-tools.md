@@ -118,6 +118,8 @@ the characters that control it. Their players then own it and use its Actions. U
 
 Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a rest at 0 Hit Points gives no benefit (under the 2014 rules, only a Long Rest), and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. After a Short Rest, players press **Spend Hit Dice** on their own sheets; it doesn't rest them a second time, as the sheet's Short Rest button would. If a rest is interrupted, decide whether to rest again.
 
+A character needs 16 hours between Long Rests. The rest window names anyone who had one less than 16 hours ago by the world's clock; you can still rest.
+
 Players can also rest from their own sheets; a Long Rest asks first, and the chat says who rested. During a fight those buttons refuse a player, but not you.
 
 After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any for a Paladin, Ranger or Rogue. The same window offers a casting class its prepared spells: any for a Cleric, Druid or Wizard, one for a Paladin or Ranger, and one cantrip for a Wizard. The question goes to its player. If that player isn't connected, a Party Rest asks no one; for a rest from the character's sheet, you are asked.
@@ -133,6 +135,10 @@ The party travels some hours at a pace:
 On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
 
 To travel by ship, drop the characters on the vehicle's sheet to bring them aboard, then pick the vehicle under **Pace**. It goes at its travel Speed: a Sailing Ship covers 48 miles in 24 hours. There is no forced march and no pace effect, and the hours don't count toward the day's 8. Only the characters aboard travel; the chat names any player character left behind, and time moves on for everyone. The list shows vehicles with a travel Speed and a player character aboard, from the Actors sidebar and from the Scene you are viewing.
+
+## Place an Object
+
+Puts a door, a chest or another thing to break in the middle of your view. Its material sets its AC and its size its Hit Points; type your own to change them. Attacks can target it, it has Immunity to Poison and Psychic damage, and its Token goes when it reaches 0 Hit Points. A door drawn on the map stays shut: open it yourself. The object stays among your Actors, to drag out again or delete.
 
 ## Share Coins
 
@@ -198,7 +204,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 ## Traps, poisons and contagions
 
-- **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. Only GMs see the square and the chat card of setting it. It springs its save or attack on each creature entering it, and players see the square from then on. When it is found, set its Region's Visibility to "Always for Anyone"; when it is disarmed, delete the Region. A hazard, such as Brown Mold, is visible from the start. A pit drops the creature to its bottom: keep the Token that set it on the Scene, and move a creature that climbs out to a neighbouring square, or delete the Region, so the pit does not spring again.
+- **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. Only GMs see the square and the chat card of setting it. It springs its save or attack on each creature entering it, and players see the square from then on. A Search or Study check that meets its DC shows it to everyone, and Disarm Trap removes it. When a character's Passive Perception is high enough, you get a private message with a button that shows the trap. To do either yourself, set its Region's Visibility to "Always for Anyone", or delete the Region. A hazard, such as Brown Mold, is visible from the start. A pit drops the creature to its bottom: keep the Token that set it on the Scene, and move a creature that climbs out to a neighbouring square, or delete the Region, so the pit does not spring again.
 - **Contagions.** "Infect: Cackle Fever", "Infect: Sewer Plague" and "Infect: Sight Rot" are in the WildPath Actions compendium.
   - A failed save infects the creature, and its incubation is rolled.
   - When enough of the world's time has passed, its symptoms start.

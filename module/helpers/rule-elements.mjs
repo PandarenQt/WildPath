@@ -878,23 +878,25 @@ function extraAttackRuleElement(ruleElement) {
  * Attack action, one attack `attack` fits, with another weapon, costs a Bonus Action that turn, or nothing where `free`
  * fits (Nick). Its damage leaves out the ability modifier unless that is negative (the `ability-damage` RollOutcome keeps
  * it). All three are predicates over the attack's tags (attackTags) and `mastery:<name>`, the mastery its creature uses.
- * Optional: `weapon: "same"`, the opener's own weapon instead of another; `near`, only a creature within that many feet of
- * one the opener attacked, and not attacked itself this turn; `anyAttack`, opened by any attack on its turn, not only the
- * Attack action's; `abilityDamage`, its damage keeps the ability modifier (Horde Breaker is all four).
+ * Optional: `weapon: "same"`, the opener's own weapon instead of another; `near`, only another creature within that many feet
+ * of one the opener attacked, and with `unattacked` one it has not attacked this turn; `onHit`, only once the opener hits;
+ * `anyAttack`, opened by any attack on its turn, not only the Attack action's; `abilityDamage`, its damage keeps the ability
+ * modifier.
  */
 function attackOpeningRuleElement(ruleElement) {
-  const {opener, attack, free=null, weapon="other", near=null, anyAttack=false, abilityDamage=false} = ruleElement.data;
+  const {opener, attack, free=null, weapon="other", near=null} = ruleElement.data;
+  const flags = ["unattacked", "onHit", "anyAttack", "abilityDamage"];
   const predicate = value => isPlainObject(value) && (evaluatePredicate(value, {tags: []}).code !== PREDICATE_CODES.INVALID);
   if ( !predicate(opener) || !predicate(attack) || ((free !== null) && !predicate(free)) ) {
     return handlerFailure("AttackOpening RuleElement requires opener and attack predicates, and free, if set, is one.");
   }
   if ( !["same", "other"].includes(weapon) || ((near !== null) && !(Number.isFinite(near) && (near > 0)))
-    || (typeof anyAttack !== "boolean") || (typeof abilityDamage !== "boolean") ) {
-    return handlerFailure("AttackOpening RuleElement weapon is same or other, near a distance in feet, anyAttack and abilityDamage true or false.");
+    || flags.some(key => ![undefined, true, false].includes(ruleElement.data[key])) || (ruleElement.data.unattacked && (near === null)) ) {
+    return handlerFailure("AttackOpening RuleElement weapon is same or other, near a distance in feet, which unattacked needs, and its flags true or false.");
   }
   return success({attackOpenings: [{key: ruleElement.id.replace(/[.:]/g, "_"), label: ruleElement.label ?? null,
     opener: clonePlain(opener), attack: clonePlain(attack), free: clonePlain(free), ...((weapon === "same") ? {weapon} : {}),
-    ...(near ? {near} : {}), ...(anyAttack ? {anyAttack} : {}), ...(abilityDamage ? {abilityDamage} : {})}]});
+    ...(near ? {near} : {}), ...Object.fromEntries(flags.filter(key => ruleElement.data[key]).map(key => [key, true]))}]});
 }
 
 /**
@@ -1158,7 +1160,8 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
 
 /**
  * The tags a Forbid or Unaffected tests an Action by: its own, `attack` when it makes an attack roll (and
- * `attack:<type>`, `attack:ranged`: a Tarrasque's Reflective Carapace, and its statistic, `attack:weapon` or `attack:spell`),
+ * `attack:<type>`, `attack:ranged`: a Tarrasque's Reflective Carapace, and its statistic, `attack:weapon` or `attack:spell`, and
+ * its weapon's properties, `attack:two-handed`),
  * `check` when it makes an ability check (an escape check: not a magic item's Magic action, for Fast Hands), `teleport`
  * when it teleports (Dimensional Shackles), `spell:leveled` for a spell of level 1+, its id (`id:common:dash`), what
  * it always costs (`cost:action`, `cost:bonus-action`), and `restore:<family>` for each pool it may refill, its own
@@ -1169,7 +1172,7 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
 export function actionTags(definition, pools=[]) {
   const leveled = definition?.tags?.includes("spell") && (Number(definition.metadata?.spellLevel) >= 1);
   const attack = definition?.attack ? ["attack", ...[definition.attack.type, definition.attack.statistic].filter(Boolean)
-    .map(kind => `attack:${kind}`)] : [];
+    .map(kind => `attack:${kind}`), ...(definition.attack.properties ?? []).map(property => `attack:${property}`)] : [];
   // shortcut: one restoring option bars the whole Action, its other options too; filter options if such an Action appears.
   // A choice's own effects apply with whichever option it takes (Regain Sorcery Points' restore), its options' with each.
   const effectsOf = entry => (Array.isArray(entry?.effects) ? entry.effects : []);

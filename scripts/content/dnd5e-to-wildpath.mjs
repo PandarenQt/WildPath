@@ -3407,7 +3407,7 @@ const CHOOSE_ACTIONS = Object.freeze({
     // against a different creature that is within 5 feet of the original target ... that you haven't attacked this turn."
     {id: "horde-breaker", label: "Horde Breaker", ruleElements: [{schemaVersion: 1, id: "horde-breaker", type: "AttackOpening", label: "Horde Breaker",
       data: {opener: {tagsAny: ["melee", "ranged"]}, attack: {tagsAny: ["melee", "ranged"]}, free: {tagsAny: ["melee", "ranged"]}, weapon: "same", near: 5,
-        anyAttack: true, abilityDamage: true}}]}], "option", "Option"),
+        unattacked: true, anyAttack: true, abilityDamage: true}}]}], "option", "Option"),
   // 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
   // Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
   // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
@@ -4768,6 +4768,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   if ( UNMARKED_CONCENTRATION.has(document.system?.identifier) && !(document.system.properties ?? []).includes("concentration") ) {
     document = {...document, system: {...document.system, properties: [...(document.system.properties ?? []), "concentration"]}};
   }
+  // A picture from another package (an Ettin's Morningstar effect names the Player's Handbook module's) would show as missing.
+  const img = kept(document.img, images) ?? "icons/svg/item-bag.svg";
+  document = {...document, ...(document.img ? {img} : {}),
+    ...(document.effects ? {effects: document.effects.map(effect => (effect.img ? {...effect, img: kept(effect.img, images) ?? img} : effect))} : {})};
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
@@ -4820,7 +4824,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     identifier: identifierOf(document), subtype: system.type?.subtype || null,
     // A feat's category (origin, general, fightingStyle, epicBoon), which the level-up dialog offers (G8).
     ...((system.type?.value === "feat") ? {feat: system.type.subtype || "general"} : {})};
-  const img = kept(document.img, images) ?? "icons/svg/item-bag.svg";
   const items = [];
   const allNotes = [];
   // The notes it repeats from the spells it casts (castSpell), which the census counts on each spell instead.
@@ -5330,7 +5333,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? `${slugify(document.name)}-affected` : null;
     if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
       ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
-    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
+    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document)}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
@@ -6479,6 +6482,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.attributes\.(?:ac\.)?bonus \(/u.test(note)));
   }
   addPassive(...factRules);
+  if ( ["feat", "equipment"].includes(document.type) ) addPassive(...jumpRules(plainText(document), identifierOf(document)));
   // What its spent Hit Point Dice heal (Periapt of Wound Closure's double), unless an Action's effect already gives it for
   // a while (Potion of Vitality's 24 hours): the Item itself would then give it just by being carried.
   const effectRuleIds = new Set(items.flatMap(item => item.system?.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
@@ -6803,8 +6807,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // What it costs and how rare it is, on Actions that stand for it with no gear (an SRD Longbow, a Potion of Healing).
   const price = priceInGold(system.price);
-  if ( price || system.rarity ) for ( const item of items.filter(entry => entry.type === "action") ) {
-    item.flags.wildpath = {...item.flags.wildpath, price, ...(system.rarity ? {rarity: system.rarity} : {})};
+  // And its weight (helpers/carrying.mjs carriedWeight), unless its gear has it; a natural weapon is no object.
+  const weight = (creature || (system.type?.value === "natural") || items.some(entry => entry.type === "gear")) ? 0
+    : (number(system.weight?.value ?? system.weight) ?? 0);
+  if ( price || weight || system.rarity ) for ( const item of items.filter(entry => entry.type === "action") ) {
+    item.flags.wildpath = {...item.flags.wildpath, ...((price || system.rarity) ? {price} : {}), ...(weight ? {weight} : {}), ...(system.rarity ? {rarity: system.rarity} : {})};
   }
   // What it asks of its creature (a feat's, an Invocation's), on each Item it became (the level-up dialog offers it only then).
   const chosen = (system.type?.value === "feat") || ["eldritchInvocation", "artificerInfusion", "maneuver", "metamagic", "fightingStyle"]
@@ -6947,9 +6954,8 @@ const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicat
  * Features whose rule nothing in play exercises, so their text is their rule (an informational note, not a gap): what a
  * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind), rock it tunnels through (Tunneler), an object's own
  * stat block (Magic Rope, Soul Bag), a revival a day later (Undead Restoration), an object a fiend keeps its soul in (Soul
- * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Two feats lift penalties WildPath doesn't impose:
- * Crossbow Expert (Loading, the Light attack's modifier) and Mounted Combatant (there are no mounts). Move them out when
- * those rules come. Crossbow Expert's firing with an enemy beside it is read first (TRAITS["crossbow-expert"]).
+ * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Mounted Combatant lifts penalties WildPath doesn't
+ * impose (there are no mounts); move it out when they come. Crossbow Expert's rules are read first (TRAITS["crossbow-expert"]).
  */
 const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "tunneler", "magic-rope", "soul-bag",
   "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant",
@@ -8837,10 +8843,14 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   // weapon. Without either sentence it is a narrative feature (NARRATIVE_FEATURES).
   "crossbow-expert": document => {
     const lift = closeCombatLift(document, "crossbow-expert", ["ranged"]);
-    if ( !lift.length ) return {rules: [], notes: []};
+    // Both editions: "you ignore the Loading property" of crossbows (`loading.ignored`: action-definitions.mjs).
+    const loading = /\bignore the loading (?:property|quality)\b/iu.test(plainText(document)) ? [{schemaVersion: 1, id: "crossbow-expert-loading",
+      type: "Modifier", predicate: {tagsAny: ["base:hand-crossbow", "base:light-crossbow", "base:heavy-crossbow"]},
+      data: {domains: ["loading.ignored"], modifierType: "untyped", value: 1}}] : [];
+    if ( !lift.length ) return {rules: loading, notes: []};
     return /disadvantage on your ranged attack rolls/iu.test(plainText(document))
-      ? {rules: lift, notes: ["a Bonus Action attack after the Attack action is by hand"]}
-      : {rules: [], notes: ["close combat: a lift for crossbow attacks only is by hand"]};
+      ? {rules: [...lift, ...loading], notes: ["a Bonus Action attack after the Attack action is by hand"]}
+      : {rules: loading, notes: ["close combat: a lift for crossbow attacks only is by hand"]};
   },
   // 2024 Improved Elemental Fury: with Potent Spellcasting, a cantrip with a range of 10 feet or more reaches 300 feet farther
   // (withRangeBonus reads only those). Like Potent Spellcasting it reads any cantrip: spells carry no class. Primal Strike's
@@ -10689,18 +10699,18 @@ export function reflectChanceOf(text) {
 const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Detect Poison and Disease", "Disguised", "Cannot Lie",
   "Water Breathing", "Water Walking", "Speaking with Plants", "Speaking with Animals", "Carrying Message", "Altered Appearance",
   "Hidden from Divination", "Comprehending Languages", "Tongues", "Telepathic Bond", "Scrying",
-  // Mind Spike: "you always know the target's location"; Calm Emotions' indifference; Jump's 30-foot jumps;
-  // Bestial Soul's longer jumps (jumps are not tracked).
-  "Spiked", "Indifference", "Jump", "Saltatorial Soul",
+  // Mind Spike: "you always know the target's location"; Calm Emotions' indifference;
+  // Bestial Soul's longer jumps (by a check's total).
+  "Spiked", "Indifference", "Saltatorial Soul",
   // Arcanist's Magic Aura's "Masked"; telepathy and speech only.
   "Masked", "Psychic Whispers", "Telepathically Linked", "Universal Speech",
   // Levitate's hovering (heights are not tracked), Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
   "Levitating", "Divine Sense", "Water Breather", "Changed Appearance", "X-Ray Vision",
-  // An Animated Shield hovering (hands are not tracked; its AC counts while equipped), Arcane Hand's Interposing Hand
+  // Arcane Hand's Interposing Hand
   // (its Half Cover is the other option), a Fan token's wind (a ship's travel speed is not a rule), and Alter Self's
   // chosen Natural Weapons (their attacks are Actions of their own). Not Phantasmal Force's "Seeing Illusions": its
   // phantasm's damage each turn is by hand, noted on the marker.
-  "Animated Shield", "Interposed", "Feather Token: Fan", "Natural Weapon",
+  "Interposed", "Feather Token: Fan", "Natural Weapon",
   // A cap's bubble of air to breathe in (dnd5e also tags it "transformed", which it is not).
   "Air Bubble"]);
 
@@ -12908,20 +12918,37 @@ function withPitFall(definition, text) {
  * 5-foot square placed anywhere, with no duration, that springs on each creature entering it: its save or attack, and
  * its damage and effects. Setting it does nothing else. A trap its user sets (gearTrap: a Hunting Trap) costs that
  * action (`costs`), is placed within reach (`range`) and springs once (`once: "area"`). `hidden`: seen by GMs only until it
- * springs, so not one a player sets. shortcut: finding it (Wisdom
- * (Perception)) and disarming it are by hand (delete its area), and a DMG trap tier re-arms; upgrade with hazard Regions
- * that hold their DCs.
+ * springs or is found, so not one a player sets; `finding` is how it is found and disarmed (trapFinding).
+ * shortcut: a DMG trap tier re-arms.
  */
 function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
-  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false}={}) {
+  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}}={}) {
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...(eligible ? {targeting: {type: "single", eligible}} : {}),
     ...Object.fromEntries(["tags", "save", "attack", "damage", "fall", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
       && !definition[key].length)).map(key => [key, definition[key]]))};
   return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs,
     range, targeting: {type: "area"}, area: {...area,
-      persistence: {duration: null, concentration: false, ...(hidden ? {hidden: true} : {}), ...(terrain ? {difficultTerrain: terrain} : {}),
+      persistence: {duration: null, concentration: false, ...(hidden ? {hidden: true, ...finding} : {}), ...(terrain ? {difficultTerrain: terrain} : {}),
         triggers: [{on, ...(once ? {once} : {}), action: sprung}]}}};
+}
+
+/**
+ * How a trap is found and disarmed, from its text (a lasting area's `foundDC`, `foundBy` and `disarmDC`): "make a DC 15
+ * Wisdom (Perception) check, detecting" or dnd5e's own lookup of it, the easiest where it has two; "disarm the trap, doing so
+ * with a successful DC 15 ... check", or no check once found (a wire cut, a lid or plate wedged, a glyph defaced: 0). What
+ * its text doesn't say is left out, for the GM.
+ */
+function trapFinding(document) {
+  const text = plainText(document);
+  const skills = {prc: "perception", inv: "investigation", perception: "perception", investigation: "investigation"};
+  const ways = [...text.matchAll(/(?:\[\[\/check (?:DC )?(prc|inv) (?:DC )?(\d+)\]\]|\bDC (\d+) \w+ \((Perception|Investigation)\)) check, detecting\b/giu)]
+    .map(([, short, by, dc, skill]) => ({skill: skills[(short ?? skill).toLowerCase()], dc: Number(by ?? dc)})).sort((a, b) => a.dc - b.dc);
+  const [way] = ways;
+  const check = /\bdisarm the trap, doing so with a successful (?:\[\[\/check (?:DC )?\w+ (?:DC )?|DC )(\d+)/iu.exec(text);
+  const free = /\bcan be easily cut\b|\bto prevent the (?:lid|trap|plate) from\b|\bwhich disarms the trap\b|\bprevents the trap from triggering\b/iu.test(text);
+  return {...(way ? {foundDC: way.dc, ...((way.skill === "perception") ? {} : {foundBy: way.skill})} : {}),
+    ...(check ? {disarmDC: Number(check[1])} : (free ? {disarmDC: 0} : {}))};
 }
 
 /** What a set trap leaves by hand: SPRINGS_ON reads its failure's first sentence only. */
@@ -14095,8 +14122,12 @@ function commonActivity({document, activity, system, spell, level, pool, notes=[
   // Its reason says why its own requirement alone does not hold, not one its feature adds or changes.
   const reason = (own && !taken?.requires) ? rules[0].metadata?.requiresReason : null;
   const manual = manualDefinition({document, activity, system, spell, level, notes: [], pool});
+  // "take both the Disengage and Dash actions ..., and your jump distance is doubled for the turn" (Step of the Wind): the Dash's.
+  const leaps = (rules.length > 1) && /\bDisengage and Dash actions\b[^.]*\bjump distance is doubled for the turn\b/iu.test(plainText(document));
   return {...manual, ...Object.assign({}, ...rules.map(({requires: _requires, metadata: _metadata, ...rule}) => rule)),
-    effects: rules.flatMap(rule => rule.effects ?? []),
+    effects: rules.flatMap(rule => rule.effects ?? []).map(effect => ((leaps && (effect.slug === "dashing"))
+      ? {...effect, ruleElements: [...effect.ruleElements, {schemaVersion: 1, id: "dash-jump", type: "Modifier",
+        data: {domains: ["jump.multiplier"], modifierType: "untyped", value: 2}}]} : effect)),
     ...(reason ? {metadata: {...(manual.metadata ?? {}), requiresReason: reason}} : {}),
     ...withCommonRequires(own, taken?.requires ?? null, taken?.relaxes)};
 }
@@ -14623,6 +14654,20 @@ function variantRows(items, notes) {
   }
 }
 
+/**
+ * What its text makes of its creature's jumps (foundry-v14-jump.mts): "can jump up to 30 feet by spending 10 feet of
+ * movement" (Jump, Boots of Striding and Springing), "jump distance is tripled" (2014 Jump; not one "for the turn", its
+ * Action's), "determine your jump distance using your Dexterity" (Second-Story Work).
+ */
+function jumpRules(text, id) {
+  const leap = /\bcan jump up to (\d+) feet by spending (?:only )?10 feet of movement\b/iu.exec(text)?.[1];
+  const factor = /\bjump distance is (doubled|tripled)\b(?! for the turn)/iu.exec(text)?.[1];
+  const agile = /\bjump(?:\]\{jump\})? distance using your Dexterity\b/iu.test(text);
+  return [["jump.leap", Number(leap)], ["jump.multiplier", {doubled: 2, tripled: 3}[factor?.toLowerCase()]], ["jump.agility", agile ? 1 : null]]
+    .filter(([, value]) => value).map(([domain, value]) => ({schemaVersion: 1, id: `${id}-${domain.split(".")[1]}`, type: "Modifier",
+      data: {domains: [domain], modifierType: "untyped", value}}));
+}
+
 /** Effects named as a common action's own (Step of the Wind's "Disengaged"): that action's effect. */
 const COMMON_EFFECTS = Object.freeze({Disengaged: "disengage", Dashing: "dash", Dodging: "dodge"});
 
@@ -14652,6 +14697,9 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Next Attack: Disadv.": NEXT_ATTACK_DISADVANTAGE,
   "Disadv.: Attacks": NEXT_ATTACK_DISADVANTAGE,
   "Brief Enfeeblement": {...NEXT_ATTACK_DISADVANTAGE, saveOutcomePolicy: "success"},
+  // An Animated Shield hovering, "leaving your hands free": a two-handed weapon is no longer refused (its AC counts while equipped).
+  "Animated Shield": {ruleElements: [{schemaVersion: 1, id: "animated-shield-hands", type: "Allow",
+    data: {lifts: "shield-hand", actions: {tagsAny: ["attack"]}}}]},
   "Attack: Advantage": {ruleElements: [rollModeRule("attack-advantage", ["attack"], "advantage")]},
   "Concentration Disadvantage": {ruleElements: [rollModeRule("concentration-disadvantage", ["concentration"], "disadvantage")]},
   "Damaged: −2 AC": {ruleElements: [{schemaVersion: 1, id: "ac-penalty", type: "Modifier",
@@ -17039,8 +17087,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     proficient: true} : null;
   if ( attack ) {
     // Its properties a rule or the engine reads: finesse (its better ability), light (a Monk weapon, two-weapon fighting).
-    // Thrown too (Thrown Weapon Fighting's bonus reads it), and Two-Handed (Great Weapon Fighting's).
-    const properties = [["fin", "finesse"], ["lgt", "light"], ["thr", "thrown"], ["two", "two-handed"]].filter(([key]) => (system.properties ?? []).includes(key)).map(([, name]) => name);
+    // Thrown too (Thrown Weapon Fighting's bonus reads it), and Two-Handed (Great Weapon Fighting's). Heavy and Loading
+    // limit whoever picks the weapon up; a stat block's own attacks are written with them in mind.
+    const properties = [["fin", "finesse"], ["lgt", "light"], ["thr", "thrown"], ["two", "two-handed"],
+      ...(creature ? [] : [["hvy", "heavy"], ["lod", "loading"]])].filter(([key]) => (system.properties ?? []).includes(key)).map(([, name]) => name);
     if ( properties.length ) attack.properties = properties;
     if ( attackData.ability && ABILITY_MAP[attackData.ability] ) attack.ability = ABILITY_MAP[attackData.ability];
     // A flat attack's number is the whole bonus, with no ability in its damage (a Violet Fungus's +2); one flat with no
@@ -17526,9 +17576,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // Nothing of it maps (Alter Self, Acid Arrow's lingering acid): it still marks its creature, for its duration and
       // its caster's concentration, and what it does is by hand.
       const duration = effectDuration(effect.duration);
+      const jumping = jumpRules(plainText(document), "jump");
+      // A feature that casts Jump (Otherworldly Leap) says nothing of what it does: the spell's own words, by its rules.
+      if ( !jumping.length && (effect.name === "Jump") ) jumping.push(...jumpRules((system.source?.rules === "2014")
+        ? "jump distance is tripled" : "can jump up to 30 feet by spending 10 feet of movement", "jump"));
       effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: effect.name, ...(effect.img ? {img: effect.img} : {}),
-        ruleElements: [], ...(duration ? {duration} : {}), ...onFailure, ...(concentration ? {concentration: true} : {})});
-      notes.push(narrativeMarker(effect.name) ? `effect: "${effect.name}" marks its creature (narrative)`
+        ruleElements: jumping, ...(duration ? {duration} : {}), ...onFailure, ...(concentration ? {concentration: true} : {})});
+      if ( !jumping.length ) notes.push(narrativeMarker(effect.name) ? `effect: "${effect.name}" marks its creature (narrative)`
         : `effect: "${effect.name}" marks its creature only; its rules are by hand`);
     }
     // dnd5e's "cursed" status (Bestow Curse, Hex) tags what it became, so Remove Curse ends it.

@@ -14,6 +14,31 @@
 
 export const CARRYING_MODES = Object.freeze(["capacity", "variant", "off"]);
 
+const COINS_PER_POUND = 50;
+
+/**
+ * What `items` and `currency` weigh, in pounds: gear by its quantity, coins at 50 to a pound, and each object that is only
+ * Actions (a Longsword, a Torch) by its `flags.wildpath.weight`, once however many Actions it has: of one source, as many
+ * objects as its most frequent Action. An Action gear grants weighs nothing: the gear is the object.
+ */
+export function carriedWeight(items=[], currency=null) {
+  let total = Object.values(currency ?? {}).reduce((sum, coins) => sum + (Number(coins) || 0), 0) / COINS_PER_POUND;
+  const objects = new Map();
+  for ( const item of items ?? [] ) {
+    const flags = item.flags?.wildpath;
+    if ( item.type === "gear" ) total += (Number(item.system?.quantity ?? 1) || 0) * (Number(item.system?.weight) || 0);
+    else if ( (Number(flags?.weight) > 0) && !flags.grantedBy ) {
+      const key = flags.source?.castBy ?? flags.source?.id ?? item.id;
+      const object = objects.get(key) ?? {weight: Number(flags.weight), forms: new Map()};
+      const form = item.system?.definition?.id ?? item.name;
+      object.forms.set(form, (object.forms.get(form) ?? 0) + 1);
+      objects.set(key, object);
+    }
+  }
+  for ( const {weight, forms} of objects.values() ) total += weight * Math.max(...forms.values());
+  return Math.round(total * 100) / 100;
+}
+
 /** A creature's size factor by its Token's width in grid squares (2024: Tiny half, Large ×2, Huge ×4, Gargantuan ×8). */
 export function carryingSizeFactor(width=1) {
   const size = Number(width) || 1;

@@ -3,6 +3,7 @@ import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffect
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
 import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { disarmableArea } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { placeContext } from "../adapters/foundry-v14-senses.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
 import { actionDefinitionFromAction, controllerPaid, startsConcentration } from "../helpers/action-definitions.mjs";
@@ -210,7 +211,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const legacyRules = globals.game.settings?.get("wildpath", "rulesVersion") === "2014";
         // Escape and Free are offered only while there is something to escape or free (Free: the user's first target).
         const target = [...(globals.game.user?.targets ?? [])][0]?.actor ?? null;
-        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, bonusShove, legacyRules, target })).filter(action => action !== null);
+        // Disarm: beside a trap it has found.
+        const disarms = disarmableArea(this.#sourceToken(actor)) !== null;
+        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, bonusShove, legacyRules, target, disarms })).filter(action => action !== null);
     }
     /** The shown creature's Token on the canvas: the controlled one, else its first. */
     #sourceToken(actor) {

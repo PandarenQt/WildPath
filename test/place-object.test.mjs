@@ -1,0 +1,32 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {askAndPlace, placedObjectData} from "../module/applications/place-object.mjs";
+import {OBJECT_RULE} from "../module/helpers/rule-elements.mjs";
+
+const stats = data => [data.system.defenses.ac.value, data.system.resources.health.value, data.prototypeToken.width];
+
+test("an object's material sets its AC and its size its Hit Points; typed ones win", () => {
+  const door = placedObjectData({name: "Door"});
+  assert.deepEqual(stats(door), [15, 18, 1]);
+  assert.deepEqual(stats(placedObjectData({name: "Vial", material: "crystal", size: "tiny", resilient: false, ac: null, hp: ""})), [13, 2, 0.5]);
+  assert.deepEqual(stats(placedObjectData({name: "Gate", material: "iron", size: "large", ac: 20, hp: 60})), [20, 60, 2]);
+  assert.deepEqual([door.system.details.type, door.prototypeToken.actorLink, door.prototypeToken.flags.wildpath.leavesAtDeath], ["object", false, true]);
+  const [rule, immunity] = door.items[0].system.ruleElements;
+  assert.deepEqual([rule, immunity.data.damageTypes], [structuredClone(OBJECT_RULE), ["poison", "psychic"]]);
+});
+
+test("the tool puts the object in the middle of the view, and nothing when closed", async t => {
+  const saved = globalThis.foundry;
+  t.after(() => { globalThis.foundry = saved; });
+  let answer = null;
+  globalThis.foundry = {applications: {api: {DialogV2: {input: async () => answer}}}};
+  const made = [];
+  const Actor = {create: async data => ({getTokenDocument: async place => ({toObject: () => ({name: data.name, ...place})})})};
+  const canvas = {scene: {createEmbeddedDocuments: async (type, data) => made.push([type, ...data])}, stage: {pivot: {x: 260, y: 140}},
+    level: {id: "upper", elevation: {base: 10}}, grid: {getTopLeftPoint: ({x, y}) => ({x: x - (x % 100), y: y - (y % 100)})}};
+  await askAndPlace({canvas, Actor});
+  assert.deepEqual(made, []);
+  answer = {name: " Oak chest ", material: "wood", size: "small", resilient: true, ac: null, hp: null};
+  await askAndPlace({canvas, Actor});
+  assert.deepEqual(made, [["Token", {name: "Oak chest", x: 200, y: 100, level: "upper", elevation: 10}]]);
+});

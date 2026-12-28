@@ -1127,7 +1127,8 @@ went with it, and the Dagger was back to 75%.
       `helpers/tactical-areas.mjs`). One world Actor stands for them (`objectActorData`: an `npc` of threat 0 and type
       `object` (an attack's `attack.targetType`: Sword of Sharpness's maximum dice), its
       AC typed, its Hit Points as `health.base` and `value`, a neutral unlinked prototype Token, and one feature whose
-      rules are the object rule, `OBJECT_RULE`, then `ruleElements`); its id is the flag's `sectionActorId`. Each
+      rules are the object rule, `OBJECT_RULE`, then `ruleElements`; the GM's Place an Object tool,
+      `applications/place-object.mjs`, makes doors and chests the same way); its id is the flag's `sectionActorId`. Each
       section is an unlinked Token of it, so it keeps its own Hit Points: over its fields when they fill a rectangle
       (a straight 10-foot section on a 5-foot grid is 2x1 or 1x2), else 1x1 on its first field
       (`sectionTokenPlacement`); on the caster's Level, named `WILDPATH.AREA.Section`, flagged
@@ -1387,9 +1388,18 @@ A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' le
   fails a death save from the fall; upgrade with damage a fall deals where it lands. Climbing out in the pit's own square
   enters the area again, and nobody falls once the Token that set the pit is gone.
 
-shortcut: finding it (Wisdom (Perception)), disarming it, and a trap that springs only once are by hand: the GM sets its
-Region's Visibility to show a found one, and deletes the Region. Upgrade with hazard Regions that hold their DCs (Phase 7). A trap that springs once has its part since wave E
-A9 (`budget.springs: 1`, "Springs" above); the converter does not write it yet.
+**Finding and disarming one (2026-12-28).** Optional keys of the same `persistence`, which the converter reads from the trap's
+text (`trapFinding`); a trap set before this has none.
+- `foundDC`, with `foundBy` a skill (Perception when absent): the Search or Study check that meets it shows the Region to
+  everyone, within 30 feet and with no wall blocking sight to its center (`hiddenAreasWithin`, foundry-v14-search.mts).
+  Study's Investigation finds areas only (`test.findsAreas`).
+- A character whose Passive Perception meets the DC as it ends a move near one: the GMs are told, once per area
+  (`flags.wildpath.noticed` on the Region), with a button that shows it to everyone.
+- `disarmDC`: the common Disarm, offered beside a seen one, ends the area when its Sleight of Hand check meets it; 0 when the
+  text asks for no check once it is found. shortcut: a failed check never springs the trap; its GM does.
+
+shortcut: a trap that springs only once is by hand (delete its Region): it has its part since wave E A9 (`budget.springs: 1`,
+"Springs" above), which the converter does not write yet.
 
 Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation (but a
 check others make against it, which stays their Action: Rolling Stone's Slow the Stone, gap F3), with

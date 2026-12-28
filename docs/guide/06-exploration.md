@@ -8,7 +8,7 @@ The world's **Carrying** setting decides what a character's load does.
 - **Variant encumbrance**: over 5 × Might the character is Encumbered (−10 feet of Speed). Over 10 × Might it is Heavily Encumbered (−20 feet, and Disadvantage on Might, Agility and Fortitude d20 tests).
 - **Off**: weight is only shown.
 
-The sheet's gear list shows what you carry against your capacity, and what the load does to you.
+Gear, weapons, potions and coins (50 to a pound) all count. The sheet's gear list shows what you carry against your capacity, and what the load does to you.
 
 ## Coins
 

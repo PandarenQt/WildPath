@@ -112,10 +112,19 @@ its own contained space or into a descendant contained space.
 A repository adapter would load and save, list contents, resolve references and commit transfers as one transaction.
 Domain code should not directly manipulate arbitrary Foundry storage documents.
 
+## Putting armor on (2026-12-28)
+
+In an encounter a player's Shield takes the Action, on its creature's own turn, to equip or unequip, and body armor (minutes
+in the rules) can't change (`donningOf`, `helpers/combat.mjs`, asked by the sheet's Equip). Weapons and other gear are free,
+and so is everything outside an encounter and for the GM.
+
 ## Carrying (2026-10-21)
 
 The world setting **Carrying** (`encumbrance`, `helpers/carrying.mjs`) decides what a character's load does. Its
-carried weight is every gear Item's quantity × weight, equipped or not (the sheet's "Carried").
+carried weight (`carriedWeight`, also the sheet's "Carried") is every gear Item's quantity × weight, equipped or not, its
+coins at 50 to a pound, and each object that is only Actions (a weapon, a potion) by the optional `flags.wildpath.weight`
+the converter writes beside its price. Such an object counts once however many Actions it has (a Longsword and its
+two-handed attack); natural weapons and Actions that gear grants weigh nothing.
 - **Carrying capacity (2024, the default):** its Might score × 15 lb, times its size's factor by its prototype Token's
   width (Tiny ½, Large ×2, Huge ×4, Gargantuan ×8). Carrying more, its Speed is at most 5 feet (a `movement`
   ResourceCap of 5), as for dragging, lifting or pushing more than that.

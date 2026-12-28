@@ -379,10 +379,12 @@ WILDPATH.CONDITIONS = {
     img: "icons/skills/wounds/blood-spurt-spray-red.webp", damageType: "bleeding", stacking: false,
     label: "WILDPATH.CONDITIONS.TurnDamageOf.Bleeding"}),
   // 2024 Burning (Alchemist's Fire, a Fire Elemental's touch): 1d4 Fire damage at the start of each of its turns, until
-  // it is put out (an action, by hand: remove it).
-  burning: damageOverTimeCondition({id: "burning", name: "WILDPATH.CONDITIONS.Burning", summary: "WILDPATH.CONDITIONS.Summary.Burning",
+  // it is put out: by the common Extinguish (`putOut`: an Action, landing Prone, ends every source's), or by a move that ends
+  // underwater (`endsWhen`: an ending every instance of the condition has, effectEndings).
+  burning: {...damageOverTimeCondition({id: "burning", name: "WILDPATH.CONDITIONS.Burning", summary: "WILDPATH.CONDITIONS.Summary.Burning",
     img: "icons/magic/fire/flame-burning-embers-orange.webp", damageType: "fire", amount: {type: "dice", number: 1, faces: 4}, stacking: false,
-    label: "WILDPATH.CONDITIONS.TurnDamageOf.Burning"}),
+    label: "WILDPATH.CONDITIONS.TurnDamageOf.Burning"}), putOut: true,
+    endsWhen: {when: "place", where: {equals: {path: "environment.underwater", value: true}}}},
   // 2024 Surprise: "If a combatant is surprised by combat starting, that combatant has Disadvantage on their Initiative
   // roll." The GM marks it from the Token HUD; rolling its initiative ends it (foundry-multiplayer-runtime.mjs).
   surprised: {id: "surprised", name: "WILDPATH.CONDITIONS.Surprised", summary: "WILDPATH.CONDITIONS.Summary.Surprised",

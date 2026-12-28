@@ -24,6 +24,7 @@ import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
+import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
@@ -489,6 +490,13 @@ export function registerFoundryV14MultiplayerResolution({
       return ref.ok ? areas.endBeyond(game.scenes?.get?.(String(ref.scope))) : null;
     })
     .catch(stepFailed("EffectEnded"));
+  });
+  // A hidden trap its walker's Passive Perception meets: the active GM tells the GMs.
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => {
+    if ( ![AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type)
+      || (game.users?.activeGM?.id !== game.user?.id) ) return;
+    const ref = parseEntityRef(event.data?.tokenRef);
+    if ( ref.ok ) void noticeAreas(game.scenes?.get?.(String(ref.scope))?.tokens?.get?.(String(ref.id))).catch(stepFailed("Notice"));
   });
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
   globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context).catch(stepFailed("Ram")));
@@ -4198,13 +4206,13 @@ export async function endEffectsWhenChecked(actor, check) {
  * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
  * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
  * paid movement for and its group (`metadata.endsEffects`); so does an Escape or Free from a hold that asks no check, and
- * Stand its creature's every Prone.
+ * Stand its creature's every Prone, and Extinguish its every Burning.
  */
 export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
   const {options, state} = event;
   const check = state?.actionDefinition?.check;
   // One without a check: Slip, Stand, or an Escape or Free that takes none (`escapeDC: "none"`).
-  const slipped = !check && ["slip", "stand", "escape", "free"].includes(commonActionId(options?.action?.uuid));
+  const slipped = !check && ["slip", "stand", "extinguish", "escape", "free"].includes(commonActionId(options?.action?.uuid));
   if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
   const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
@@ -5120,7 +5128,7 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   try { bonusShove = game?.settings?.get("wildpath", "bonusActionShove") === true; } catch (_error) {}
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
-    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target,
+    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});
   }
   const value = ref && await resolveFoundryDocumentRef(ref, {game, kind: "item"});

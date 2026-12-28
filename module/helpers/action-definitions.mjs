@@ -961,8 +961,32 @@ function withExtraAttacks(stored, item) {
   const pool = (actor.system?.pools ?? []).find(entry => entry.id === resourceId);
   if ( !pool || oneAttackOnly(actor) ) return raw;
   const others = allOf.filter(cost => cost?.capability !== "action");
-  return {...raw, costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]},
-    restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}]};
+  const {fired=false, ...loading} = loadingShots(raw, item);
+  return {...raw, ...(fired ? {} : {costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]}}),
+    restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}],
+    ...(Object.keys(loading).length ? {metadata: {...raw.metadata, ...loading}} : {})};
+}
+
+/** Whether it is an attack with a Loading weapon that no `loading.ignored` Modifier above 0 lifts (Crossbow Expert). */
+const isLoading = (raw, item) => Boolean(raw?.attack?.properties?.includes("loading"))
+  && !(Number(item.actor.getStatistic?.("loading.ignored", {item, tags: attackTags(item.actor, raw, {item}).tags})?.totalModifier) > 0);
+
+/**
+ * The Loading property: one shot with that weapon per Action, however many attacks the Action gives. What an attack of the
+ * Attack action records of it with its payment (`metadata.loadingShot`, in `flags.wildpath.onceUsed` as `loading:<weapon Item
+ * id>`), the shots a new Action's attack forgets (`metadata.reloads`), and whether this weapon was already `fired` with this
+ * one, so the pool the Action filled does not pay for it.
+ */
+function loadingShots(raw, item) {
+  const actor = item?.actor ?? null;
+  const turn = combatTurnKey(actor);
+  if ( !turn || !raw?.attack ) return {};
+  const reloads = Object.entries(actor.flags?.wildpath?.onceUsed ?? {}).filter(([key, when]) => (when === turn) && key.startsWith("loading:"))
+    .map(([key]) => ({key, turn}));
+  const forget = reloads.length ? {reloads} : {};
+  if ( !isLoading(raw, item) ) return forget;
+  const key = `loading:${attackTags(actor, raw, {item}).weaponId ?? item.id}`;
+  return {loadingShot: {key, turn}, ...forget, fired: reloads.some(entry => entry.key === key)};
 }
 
 /** Whether its creature makes only one attack with an Attack action (a `ResourceCap` of 1 on `attacks`: Slow). */
@@ -987,8 +1011,8 @@ function withAttackLimit(raw, actor) {
  * One an attack with another weapon opened, once its creature can't pay it as an attack of its own, is that extra attack:
  * a Bonus Action, or nothing (`free`), without a positive ability modifier in its damage (`attack.abilityDamage: false`)
  * unless the rule keeps it, its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority
- * agree. A rule with `near` records whom its openers attacked too, and limits the opened attack to creatures that near one
- * of them, none attacked already. Of several that open it, one it can pay for that binds it to no creature comes first, so
+ * agree. A rule with `near` or `onHit` records whom its openers attacked (or hit) too, and `near` limits the opened attack to
+ * creatures that near one of them. Of several that open it, one it can pay for that binds it to no creature comes first, so
  * Horde Breaker with nobody near never holds back the Light property's; then a free one.
  */
 function withAttackOpenings(raw, item) {
@@ -1010,25 +1034,30 @@ function withAttackOpenings(raw, item) {
   });
   const answering = opening => openers(opening).filter(({weapon, targets}) =>
     ([weaponId, ...weaponFormIds].includes(weapon) === (opening.weapon === "same")) && (!opening.near || targets.length));
-  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && answering(opening).length);
+  const isFree = opening => Boolean(opening.free && fits(opening.free));
+  // A Loading weapon fires once per Action, so no free attack follows with the weapon just fired.
+  const loading = isLoading(raw, item);
+  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && answering(opening).length
+    && !(loading && isFree(opening) && (opening.weapon === "same")));
   const payable = cost => resolvePaymentOptions({cost, resources: economyResourcesFromActorResources(actor.system),
     action: {tags: actionTags(raw)}}).options.length > 0;
   const opens = openings.filter(opening => fits(opening.opener)).map(opening => ({key: `opens:${opening.key}:${weaponId}`, turn,
     ...(opening.anyAttack ? {anyAttack: true} : {}),
-    ...(opening.near ? {targets: openers(opening).find(({weapon}) => weapon === weaponId)?.targets ?? []} : {})}))
+    ...(opening.onHit ? {onHit: true} : {}), ...((opening.near || opening.onHit) ? {targets: openers(opening).find(({weapon}) => weapon === weaponId)?.targets ?? []} : {})}))
     .filter(({key, targets}) => targets || (used[key] !== turn));
   if ( opened.length && !payable(raw.costs) ) {
     const costOf = opening => {
-      const free = opening.free && fits(opening.free);
+      const free = isFree(opening);
       const costs = ways.map(way => way.flatMap(cost => (!isAction(cost) ? [cost] : free ? [] : [{...cost, capability: ECONOMY_CAPABILITIES.BONUS_ACTION}])));
       return (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]};
     };
-    const rank = opening => (payable(costOf(opening)) ? 0 : 4) + (opening.near ? 2 : 0) + ((opening.free && fits(opening.free)) ? 0 : 1);
+    const rank = opening => (payable(costOf(opening)) ? 0 : 4) + (opening.near ? 2 : 0) + (isFree(opening) ? 0 : 1);
     const [opening] = opened.sort((a, b) => rank(a) - rank(b));
-    const {key, label, near} = opening;
+    const {key, label, near, unattacked} = opening;
     const eligible = near ? {all: [...(raw.targeting?.eligible ? [raw.targeting.eligible] : []),
-      {not: {oneOf: {path: "tokenId", values: openers(opening).flatMap(({targets}) => targets)}}},
-      {any: answering(opening).flatMap(({targets}) => targets).map(id => ({atMost: {path: `feetTo.${id}`, value: near}}))}]} : null;
+      ...(unattacked ? [{not: {oneOf: {path: "tokenId", values: openers(opening).flatMap(({targets}) => targets)}}}] : []),
+      {any: answering(opening).flatMap(({targets}) => targets).map(id => ({all: [{atMost: {path: `feetTo.${id}`, value: near}},
+        {not: {equals: {path: "tokenId", value: id}}}]}))}]} : null;
     // An attack all the same: it opens what any attack does (`anyAttack`), but never its own rule's again.
     const opensToo = opens.filter(entry => entry.anyAttack && (entry.key !== `opens:${key}:${weaponId}`));
     // It is no Attack action of its own, so it fills none of the pools that one's other attacks are paid from.
@@ -2331,7 +2360,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
- * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
@@ -2353,7 +2382,8 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * ends it once its triggers have sprung that often (a trigger with no `action` only springs it: a glyph stepped on),
  * leaving `budget.leaves` around its center (Symbol's sphere: no concentration, elevation, endsWhen, dispellable, budget,
  * blocks, walls, sections, onObject or endsWhenReached of its own; a duration of its own is allowed). `hidden` shows its
- * Region, and its Action's chat card, to GMs only until it first springs (a set trap).
+ * Region, and its Action's chat card, to GMs only until it first springs (a set trap) or is found: a check of `foundBy`
+ * (Perception when absent) that meets `foundDC`. `disarmDC` lets the common Disarm end it once seen (0: whatever the check).
  */
 function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null, bound=null) {
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
@@ -2444,6 +2474,11 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   else if ( persistence.hidden && (surrounds || (path !== "area.persistence")) ) {
     fail(".hidden", "Only an Action's own placed area is hidden: not an emanation, one cast on an object, nor one an area leaves.");
   }
+  // What finds a hidden one and what disarms it (foundry-v14-search.mts).
+  for ( const key of ["foundDC", "disarmDC"] ) if ( (persistence[key] != null) && !(Number.isInteger(persistence[key]) && (persistence[key] >= 0)) ) {
+    fail(`.${key}`, `A lasting area's ${key} is a whole number, 0 or more.`);
+  }
+  if ( ((persistence.foundDC != null) || (persistence.foundBy != null)) && !persistence.hidden ) fail(".foundDC", "Only a hidden area is found.");
   // Farther than this many feet from its caster it ends (the areas adapter's endBeyond): not one that goes with its caster.
   if ( (persistence.endsBeyond != null) && !(Number.isFinite(persistence.endsBeyond) && (persistence.endsBeyond > 0)) ) {
     fail(".endsBeyond", "A lasting area's endsBeyond is a number of feet above 0.");

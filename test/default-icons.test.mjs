@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {existsSync} from "node:fs";
+import {existsSync, readFileSync, readdirSync} from "node:fs";
 import {join} from "node:path";
 import {CLASS_ICON, CLASS_ICONS, CREATURE_ICONS, SUBCLASS_ICON, creatureIcon} from "../scripts/content/default-icons.mjs";
 import {convertActor, convertProgression} from "../scripts/content/dnd5e-to-wildpath.mjs";
@@ -39,4 +39,11 @@ test("a class and its subclass do not share one book", () => {
   assert.equal(converted("class", "fighter"), CLASS_ICONS.fighter);
   assert.equal(converted("class", "homemade"), CLASS_ICON);
   assert.equal(converted("subclass", "champion"), SUBCLASS_ICON);
+});
+
+test("no converted document names a picture from another package", () => {
+  const folder = new URL("../packs/_source/", import.meta.url);
+  const foreign = readdirSync(folder, {recursive: true}).filter(path => path.endsWith(".json"))
+    .filter(path => /"img": "(?!icons\/)[^"]/u.test(readFileSync(new URL(path.replaceAll("\\", "/"), folder), "utf8")));
+  assert.deepEqual(foreign, []);
 });

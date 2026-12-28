@@ -1926,8 +1926,8 @@ of one name each have a pool of their own (Channel Divinity: `channel-divinity-c
   otherwise (a reaction's `replaceCost`, a `replace-cost` choice), or free by another Action, it replaces no attack: it
   neither draws on the pool nor fills it.
 
-**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?, weapon?, near?, anyAttack?,
-abilityDamage?}`, the first three each a predicate over
+**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?, weapon?, near?, unattacked?,
+onHit?, anyAttack?, abilityDamage?}`, the first three each a predicate over
 the attack's tags (`attackTags`: `light`, `melee-weapon`, `category:martial`, `base:dagger`, ...) and `mastery:<name>`, the
 mastery its creature uses with that weapon:
 - Once its creature makes an attack `opener` fits as part of the Attack action (paid with the Action or from the pool that
@@ -1939,20 +1939,37 @@ mastery its creature uses with that weapon:
   attacks come first, and no Action is added to the sheet. `withAttackOpenings` works it out as the Action is read, so
   the bar (where it moves to Bonus Actions, or to the free ones), the odds and the authority agree. A reaction's attack
   is never one, nor is one another Action uses (`useActions`: True Strike's weapon), so it keeps its ability modifier.
-- Four optional fields change that (Horde Breaker is all four). `weapon: "same"`: with the opener's own weapon instead of
-  another. `near: 5`: only against a creature within that many feet of one an opener attacked this turn, and not attacked
-  by one itself (the opened attack's `targeting.eligible`, by `tokenId` and `feetTo.<Token id>`). `anyAttack: true`: one
-  outside the Attack action opens it too (the Light property's extra attack), but not a weapon Action that only ever costs
+- Optional fields change that. `weapon: "same"`: with the opener's own weapon instead of another. `near: 5`: only against
+  another creature within that many feet of one an opener attacked this turn (the opened attack's `targeting.eligible`, by
+  `tokenId` and `feetTo.<Token id>`), and with `unattacked: true` one no opener has attacked this turn. `onHit: true`: only
+  once the opener hits, and `near` is then measured from those it hit. `anyAttack: true`: one outside the Attack action opens it too (the Light property's extra attack), but not a weapon Action that only ever costs
   something other than the Action. `abilityDamage: true`: its damage keeps the ability modifier.
-  An opener of a `near` rule records its targets after the turn: `"<turn> <Token id> <Token id>"`.
+  An opener of a `near` or `onHit` rule records its targets after the turn: `"<turn> <Token id> <Token id>"`.
 - Where several rules open one weapon's attack, the first is one it can pay for without `near`, then a free one: Horde
   Breaker with nobody near never holds back the Light property's.
 - The payment records both in `flags.wildpath.onceUsed`, as `opens:<rule id>:<weapon Item id>` and `opened:<rule id>`, so
   each rule opens one attack a turn. Outside combat no Action is counted and nothing opens.
+  shortcut: a reaction's hit (an Opportunity Attack) opens none; upgrade when a reaction's Action reads openings.
+- A Loading weapon fires once per Action, so no free attack opens with the weapon that opened it.
+- Every creature has the rule `cleave`, for a weapon whose Cleave mastery it uses: `{opener and attack: {tagsAll: ["melee",
+  "mastery:cleave"]}, free, weapon: "same", onHit, anyAttack, near: 5}`. 2024 Horde Breaker is `{opener and attack: {tagsAny: ["melee", "ranged"]}, free,
+  weapon: "same", near: 5, unattacked, anyAttack, abilityDamage}`.
 - Every creature has the rule `light` (`WildPathActor#getAttackOpenings`): any Light weapon in 2024, Light melee weapons
   under the 2014 rules, `free` on `mastery:nick`. A feature opening another attack (a Dual Wielder feat; the SRD has none)
   is one more rule with an id of its own. shortcut: WildPath does not know what is in which hand, so any other
   Light weapon Action the creature has counts as held; upgrade when gear has hands.
+
+**Weapon properties (2026-12-28).** `attack.properties` holds a weapon attack's own: `finesse`, `light`, `thrown`,
+`two-handed`, `heavy`, `loading` (checkboxes in the Builder; the converter leaves Heavy and Loading off a stat block's own
+attacks). Rules see them as tags, and a `Forbid` as `attack:<property>`. Every creature has these rules (documents/actor.mjs):
+- `heavy`, a `RollMode`: Disadvantage with a Heavy weapon while Might (a melee weapon) or Agility (a ranged one) is below 13.
+  In a 2014 world: while the creature is Small or Tiny (its species' size) instead.
+- `shield-hand`, a `Forbid`: no weapon attack with `two-handed` while wielding a Shield (`wearing.shield`), on the bar, by the
+  authority and as a reaction. Another form of the weapon (a Longsword in one hand) is its own Action, so it still works.
+  `{type: "Allow", data: {lifts: "shield-hand", actions}}` lifts it: an Animated Shield's effect.
+- Loading is no rule but part of what Extra Attack pays (`loadingShots`, action-definitions.mjs): a Loading weapon already
+  fired with this Action is not fired again from the pool it filled. A new Action, a Bonus Action or a reaction may.
+  A `loading.ignored` Modifier above 0 lifts it for the attacks its predicate admits (Crossbow Expert).
 
 Live (GM): a Rogue 5 duelist with Extra Attack and a Rapier attacked the Bandit Captain three times in one turn.
 The first was paid with the Action and filled the pool (it missed). The second was paid from the pool, hit, and

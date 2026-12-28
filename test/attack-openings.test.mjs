@@ -6,7 +6,8 @@ import {isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {attackOpeningsFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {buildFoundryActionUseIntent, foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
-import {WildPathActor, afterCastFixture, completed, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
+import {WildPathActor, afterCastFixture, completed, fakeTokenDocument, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
@@ -94,9 +95,51 @@ test("2014: only Light melee weapons open it", t => {
   assert.equal(read(hero(t, items(), {spent: false, rules: "2014"}), "hand-crossbow").metadata.opensAttack, undefined);
 });
 
+test("Cleave: a hit opens a free attack with the same weapon at a second creature within 5 feet of the first, once a turn", t => {
+  const items = () => [weapon("greataxe"), weapon("shortsword")];
+  const masteries = ["greataxe"];
+  const fresh = read(hero(t, items(), {spent: false, masteries}), "greataxe");
+  assert.deepEqual(fresh.metadata.opensAttack, [{key: "opens:cleave:greataxe", turn: TURN, anyAttack: true, onHit: true, targets: []}]);
+  assert.equal(read(hero(t, items(), {spent: false}), "greataxe").metadata.opensAttack, undefined, "without its mastery");
+  const after = (used={}) => hero(t, items(), {masteries, used: {"opens:cleave:greataxe": `${TURN} foe`, ...used}});
+  const cleaving = after();
+  const extra = read(cleaving, "greataxe");
+  assert.deepEqual([costs(extra), damageBonus(cleaving, "greataxe"), extra.metadata.openedAttack.key], [[""], 0, "opened:cleave"]);
+  assert.deepEqual(costs(read(cleaving, "shortsword")), ["action"], "not another weapon");
+  assert.deepEqual(costs(read(after({"opened:cleave": TURN}), "greataxe")), ["action"], "once a turn");
+  assert.deepEqual(costs(read(after({"opens:cleave:greataxe": "c:0:1 foe"}), "greataxe")), ["action"], "another turn's hit");
+  // Whom it may strike: another creature within 5 feet of the one hit.
+  const may = (tokenId, distance) => evaluatePredicate(extra.targeting.eligible, {tokenId, feetTo: {foe: distance}}).ok;
+  assert.deepEqual([may("other", 5), may("other", 10), may("foe", 0)], [true, false, false]);
+  // Two hit, beside each other: each is a second creature to the other.
+  const {eligible} = read(after({"opens:cleave:greataxe": `${TURN} foe other`}), "greataxe").targeting;
+  assert.equal(evaluatePredicate(eligible, {tokenId: "other", feetTo: {foe: 5, other: 0}}).ok, true);
+});
+
+test("in play: a Cleave hit records whom it hit, and the free attack takes only a creature beside it", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const {sourceActor, targetToken, action, game, scene} = syntheticRuntimeFixture(t, {...weapon("greataxe").system.definition, id: "greataxe"}, {targetHealth: 30});
+  sourceActor.getAttackOpenings = WildPathActor.prototype.getAttackOpenings;
+  sourceActor.system.training = {masteries: ["greataxe"]};
+  const clients = runtimeClients({game, player: {rollProviders: [createTestRollProvider({queue: [{natural: 2, total: 8}, {natural: 15, total: 21}, {total: 9}]})]}});
+  const use = () => buildFoundryActionUseIntent({actor: sourceActor, action, game: {user: {targets: new Set([{document: targetToken}])}}}).intent;
+  await completed(clients, use());
+  assert.equal(sourceActor.flags?.wildpath?.onceUsed?.["opens:cleave:greataxe"], undefined, "a miss opens nothing");
+  sourceActor.system.resources.action.value = 1;
+  await completed(clients, use());
+  assert.deepEqual(sourceActor.flags.wildpath.onceUsed, {"opens:cleave:greataxe": `${TURN} ${targetToken.id}`});
+  const again = await clients.player.declareActionIntent(use()).then(done => clients.gm.getRecord(done?.resolutionId), error => error);
+  assert.notEqual(again?.state?.status, "completed", "the creature hit is not a second one");
+  const {eligible} = actionDefinitionFromItem(action).definition.targeting;
+  const beside = offset => { const token = fakeTokenDocument({id: "other", actor: targetToken.actor, scene, offset}); scene.tokens = [...scene.tokens.slice(0, 2), token]; return token; };
+  assert.equal(ineligibleTarget(eligible, beside({i: 1, j: 1}), sourceActor.token), false);
+  assert.equal(ineligibleTarget(eligible, beside({i: 1, j: 3}), sourceActor.token), true, "too far from the first");
+});
+
 test("an AttackOpening without its predicates is refused", () => {
   for ( const data of [{}, {opener: {tagsAll: ["light"]}}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, free: "nick"},
-    {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, weapon: "third"}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, near: 0}] ) {
+    {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, weapon: "third"}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, near: 0},
+    {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, near: "5"}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, unattacked: true}, {opener: {tagsAll: ["light"]}, attack: {tagsAll: ["light"]}, onHit: "yes"}] ) {
     assert.equal(evaluateRuleElement({schemaVersion: 1, id: "o", type: "AttackOpening", data}, {}).ok, false, JSON.stringify(data));
   }
 });
@@ -155,8 +198,11 @@ test("Horde Breaker: the same weapon again, free, at another creature within 5 f
   const after = armed({"opens:horde-breaker:longsword": `${TURN} orc wolf`});
   const extra = read(after, "longsword");
   assert.deepEqual([costs(extra), damageBonus(after, "longsword"), extra.metadata.openedAttack.key], [[""], 3, "opened:horde-breaker"]);
-  assert.deepEqual(extra.targeting.eligible, {all: [{not: {oneOf: {path: "tokenId", values: ["orc", "wolf"]}}},
-    {any: [{atMost: {path: "feetTo.orc", value: 5}}, {atMost: {path: "feetTo.wolf", value: 5}}]}]});
+  const may = (tokenId, orc, wolf) => evaluatePredicate(extra.targeting.eligible, {tokenId, feetTo: {orc, wolf}}).ok;
+  assert.deepEqual([may("bat", 30, 5), may("bat", 5, 30), may("bat", 10, 10), may("wolf", 5, 0), may("orc", 0, 5)], [true, true, false, false, false]);
+  // A Loading weapon fires once per Action, so the crossbow just fired is not fired again.
+  const shot = id => costs(read(hero(t, [weapon(id), horde()], {used: {[`opens:horde-breaker:${id}`]: `${TURN} orc`}}), id));
+  assert.deepEqual([shot("longbow"), shot("light-crossbow")], [[""], ["action"]]);
   assert.deepEqual(costs(read(after, "greataxe")), ["action"], "another weapon");
   assert.deepEqual(costs(read(armed({"opens:horde-breaker:longsword": "c:0:0 orc"}), "longsword")), ["action"], "another turn's");
   assert.deepEqual(costs(read(armed({"opens:horde-breaker:longsword": `${TURN} orc`, "opened:horde-breaker": TURN}), "longsword")), ["action"], "once a turn");

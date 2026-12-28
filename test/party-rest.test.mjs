@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {offerRestPicks, partyMembers, registerPartyRest, REST_PICKS_QUERY, restParty} from "../module/applications/party-rest.mjs";
+import {offerRestPicks, partyMembers, registerPartyRest, REST_PICKS_QUERY, restActor, restParty, restedLately} from "../module/applications/party-rest.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a party rest rests each player character, then moves the world's time on by its hours", async () => {
@@ -84,4 +84,19 @@ test("the GM's party rest posts no chat line when a Forbid barred every party me
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   assert.deepEqual(posted, ["WILDPATH.REST.Long: Ana."], "only the rest that named someone");
+});
+
+test("a Long Rest keeps the time it ended, and one less than 16 hours later is named, not refused", async t => {
+  restoreGlobals(t, "game");
+  globalThis.game = {time: {worldTime: 1000}};
+  const actor = (name, benefits=true) => ({name, flags: {wildpath: {}}, items: [], restBenefits: () => benefits, rest: async () => true,
+    async setFlag(_scope, key, value) { this.flags.wildpath[key] = value; }});
+  const [ana, bo] = [actor("Ana"), actor("Bo", false)];
+  assert.deepEqual(restedLately([ana]), [], "no Long Rest yet");
+  await restParty("longRest", {actors: [ana, bo], time: {advance: async () => {}}});
+  assert.deepEqual([ana.flags.wildpath.longRestAt, bo.flags.wildpath.longRestAt], [1000 + (8 * 3600), undefined], "it ends 8 hours on; none without a benefit");
+  const at = hours => restedLately([ana, bo], 1000 + (hours * 3600)).map(entry => entry.name);
+  assert.deepEqual([at(8), at(23), at(24)], [["Ana"], ["Ana"], []]);
+  await restActor("shortRest", ana);
+  assert.equal(ana.flags.wildpath.longRestAt, 1000 + (8 * 3600));
 });

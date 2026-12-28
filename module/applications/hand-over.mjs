@@ -1,4 +1,5 @@
 import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {donningOf} from "../helpers/combat.mjs";
 import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {unattunedOnArrival} from "../helpers/effect-sources.mjs";
 import {grantedResourcesFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -49,6 +50,8 @@ export async function receiveItem(actor, item, create) {
     const unattuned = unattunedOnArrival(copy);
     const changes = {...unattuned.system};
     if ( isObject(copy) && (actor.type === "vehicle") ) changes["system.active"] = false;
+    // Armor or a Shield given in a fight is not put on at once either.
+    else if ( donningOf(copy, actor) ) changes["system.active"] = false;
     // Gear is equipped on the sheet; a weapon or potion Action has no such switch there, so it is ready again.
     else if ( isObject(copy) && (copy.type === "action") && (from?.type === "vehicle") ) changes["system.active"] = true;
     if ( Object.keys(changes).length ) await copy.update(changes);

@@ -100,8 +100,8 @@ Heavy is a weapon-property policy. Reach is a tactical range policy. WeaponSizeP
 implement either.
 
 This preserves both 2014 Heavy behavior, where Small/Tiny creatures may have disadvantage with
-Heavy weapons, and 2024 Heavy behavior, where ability-score requirements matter instead. Those
-rules belong in a future WeaponPropertyPolicy, not in WeaponSizePolicy.
+Heavy weapons, and 2024 Heavy behavior, where ability-score requirements matter instead. Both are
+the built-in `heavy` rule every creature has (rule-elements.md, "Weapon properties"), not WeaponSizePolicy.
 
 ## Homebrew Extension
 

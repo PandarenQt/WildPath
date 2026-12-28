@@ -3,6 +3,7 @@ import {EXTRA_GROUPS, actionBarContext, actionGroupLabel, actionGroupOf} from ".
 import {deathSavesView} from "./death-saves.mjs";
 import {remainingOf} from "./effect-views.mjs";
 import {actorRef, itemRef, normalizeEntityRef, uuidRef} from "./entity-refs.mjs";
+import {carriedWeight} from "./carrying.mjs";
 import {clonePlain} from "./values.mjs";
 import {collectionContents} from "./collections.mjs";
 
@@ -71,7 +72,7 @@ export function createActorSheetViewModel({
     effectCount: effectEntries.length,
     activeConditionCount: conditionEntries.filter(condition => condition.active).length,
     // Everything carried, equipped or not: quantity times weight.
-    carriedWeight: Math.round(groupedItems.gear.reduce((total, item) => total + ((item.quantity ?? 1) * (item.weight ?? 0)), 0) * 100) / 100,
+    carriedWeight: carriedWeight(rawItems.values(), actorSystem.currency),
     // Against its capacity, and what its load does (helpers/carrying.mjs), when the world counts it.
     carryingCapacity: ((actorSystem.carrying?.mode ?? "off") !== "off") ? actorSystem.carrying.capacity : null,
     carryingStatus: actorSystem.carrying?.over ? "WILDPATH.SHEET.OverCapacity"

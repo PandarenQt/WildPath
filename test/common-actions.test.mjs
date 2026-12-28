@@ -8,7 +8,7 @@ import {resolveActionConfiguration} from "../module/helpers/action-configuration
 import {endEffectsWhenEscaped, endEffectsWhenAttacked, bestSaveAbility, endEffectsWhenChecked, endEffectsOnActing} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {planConditionEffect} from "../module/resolvers/effect-resolver.mjs";
-import {conditionsFrom} from "../module/helpers/effect-sources.mjs";
+import {conditionsFrom, endsOn} from "../module/helpers/effect-sources.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -20,11 +20,11 @@ import {rollReply} from "./fixtures/roll-reply.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
-    "search", "study", "influence", "escape", "free", "slip", "stand", "utilize", "opportunity"]);
+    "search", "study", "influence", "escape", "free", "slip", "stand", "extinguish", "disarm", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "extinguish", "disarm", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);
@@ -633,6 +633,22 @@ test("Stand: a Prone creature pays half its Speed and every source's Prone ends;
   const actor = {effects: [shoved, tripped, conditionHold("grip", "grappled")], deleteEmbeddedDocuments: async () => {}};
   assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:stand"}}, state: {actionDefinition: definition, results: {}}}),
     ["shoved", "tripped"]);
+});
+
+test("Extinguish: an Action puts out every source's Burning and leaves its creature Prone; so does a move ending underwater", async () => {
+  const fires = [conditionHold("oil", "burning", {}, "uuid:Actor.orc"), conditionHold("touch", "burning", {}, "uuid:Actor.elemental")];
+  assert.equal(commonAction(holder("Actor.hero", [conditionHold("grip", "grappled")]), "extinguish"), null, "not on fire");
+  const extinguish = commonAction(holder("Actor.hero", fires), "extinguish");
+  const {definition} = extinguish.system;
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual([definition.costs.allOf[0].capability, definition.effects[0].conditionId, definition.metadata.endsEffects],
+    ["action", "prone", ["oil", "touch"]]);
+  const actor = {effects: [...fires, conditionHold("grip", "grappled")], deleteEmbeddedDocuments: async () => {}};
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:extinguish"}}, state: {actionDefinition: definition, results: {}}}),
+    ["oil", "touch"]);
+  const {where} = endsOn(fires[0], "place");
+  assert.deepEqual([true, undefined].map(underwater => evaluatePredicate(where, {environment: {underwater}}).ok), [true, false]);
+  assert.equal(endsOn(conditionHold("grip", "grappled"), "place"), null);
 });
 
 test("Stand only on the turn whose movement it spends: the creature's own, or its controller's when it has no turn", () => {

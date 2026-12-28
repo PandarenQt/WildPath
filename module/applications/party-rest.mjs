@@ -7,7 +7,7 @@
  */
 import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {restSwapsOf, spellSwapsOf} from "../helpers/level-up.mjs";
-import {gmTool, localize} from "./gm-tool.mjs";
+import {format, gmTool, localize} from "./gm-tool.mjs";
 
 export const REST_PICKS_QUERY = "wildpath.restPicks";
 const HOURS = Object.freeze({shortRest: 1, longRest: 8});
@@ -39,6 +39,26 @@ export async function offerRestPicks(actor, {party=false, ask=askRestPicks}={}) 
   else if ( player || !party ) await ask(actor);
 }
 
+/** 2024: "you must wait at least 16 hours before starting another" Long Rest. */
+const BETWEEN_LONG_RESTS = 16 * 3600;
+
+/**
+ * Those of `actors` whose last Long Rest (`flags.wildpath.longRestAt`, the world time it ended) is less than 16 hours ago.
+ * The rest is not refused: a table may not move the world's clock.
+ */
+export function restedLately(actors, now=Number(globalThis.game?.time?.worldTime) || 0) {
+  return actors.filter(actor => {
+    const at = actor.flags?.wildpath?.longRestAt;
+    return Number.isFinite(at) && (now >= at) && (now - at < BETWEEN_LONG_RESTS);
+  });
+}
+
+/** A Long Rest question's line for them, as HTML; "" when no one rested lately. */
+export function earlyRestText(actors) {
+  const names = restedLately(actors).map(actor => actor.name).join(", ");
+  return names ? `<p class="hint">${globalThis.foundry.utils.escapeHTML(format("WILDPATH.REST.Early", {names}))}</p>` : "";
+}
+
 /**
  * One creature's rest (`Actor#rest`); a Long Rest also ends its day of travel (journey.mjs) and offers what it may change
  * (offerRestPicks; not waited for). In a `party` rest the world's clock counts the hours for a stable creature, so its rest
@@ -49,6 +69,9 @@ export async function restActor(kind, actor, {party=false}={}) {
   const benefits = actor.restBenefits?.(kind) !== false;
   if ( (await actor.rest(kind, party ? {hours: 0} : undefined)) === false ) return false;
   if ( (kind === "longRest") && actor.flags?.wildpath?.travelled ) await actor.unsetFlag("wildpath", "travelled");
+  // Its end: a `party` rest moves the clock on after it.
+  if ( (kind === "longRest") && benefits ) await actor.setFlag?.("wildpath", "longRestAt",
+    (Number(globalThis.game?.time?.worldTime) || 0) + (party ? HOURS.longRest * 3600 : 0));
   if ( (kind === "longRest") && benefits ) void offerRestPicks(actor, {party})
     .catch(error => console.warn(`Wild Path | ${actor.name} was not asked what it changes after its Long Rest`, error));
   return true;
@@ -78,7 +101,7 @@ export async function announceRest(kind, actors) {
 async function askAndRest() {
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
   const kind = await DialogV2?.wait?.({classes: ["wildpath", "themed", "theme-light"], position: {width: 400},
-    window: {title: localize("WILDPATH.REST.Party")}, content: `<p>${localize("WILDPATH.REST.PartyHint")}</p>`,
+    window: {title: localize("WILDPATH.REST.Party")}, content: `<p>${localize("WILDPATH.REST.PartyHint")}</p>${earlyRestText(partyMembers(globalThis.game.actors))}`,
     buttons: [{action: "shortRest", label: localize("WILDPATH.REST.Short")}, {action: "longRest", label: localize("WILDPATH.REST.Long")},
       {action: "cancel", label: localize("Cancel")}]});
   if ( !HOURS[kind] ) return;

@@ -172,7 +172,7 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   search: {name: "WILDPATH.COMMON.Search", img: "icons/svg/eye.svg", definition: {costs: ACTION, ...SELF,
     metadata: {test: {skills: ["insight", "medicine", "perception", "survival"], finds: ["perception"]}}}},
   study: {name: "WILDPATH.COMMON.Study", img: "icons/svg/book.svg", definition: {costs: ACTION, ...SELF,
-    metadata: {test: {skills: ["arcana", "history", "investigation", "nature", "religion"]}}}},
+    metadata: {test: {skills: ["arcana", "history", "investigation", "nature", "religion"], findsAreas: ["investigation"]}}}},
   influence: {name: "WILDPATH.COMMON.Influence", img: "icons/svg/sound.svg", definition: {costs: ACTION, ...SELF,
     metadata: {test: {skills: ["deception", "intimidation", "performance", "persuasion", "animal-handling"]}}}},
   // The creature's own escape (Athletics or Acrobatics). Offered only while it has a hold with an escape DC (commonAction).
@@ -186,6 +186,14 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // another's turn: the movement left then is last turn's, so standing up would cost nothing.
   stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF,
     requires: OWN_TURN, metadata: {requiresReason: OWN_TURN_REASON}}},
+  // 2024 Burning: "you can take an action to extinguish the fire by giving yourself the Prone condition". Offered only while its
+  // creature has a condition that can be put out (`putOut`, config.mjs); it ends every instance.
+  extinguish: {name: "WILDPATH.COMMON.Extinguish", img: "icons/svg/fire.svg", definition: {costs: ACTION, ...SELF,
+    effects: [{id: "prone", type: "condition", conditionId: "prone"}]}},
+  // Disarming a trap it has found: a lasting area beside it with a `disarmDC`, which a check that meets it ends
+  // (foundry-v14-search.mts). Offered only then (`disarms`).
+  disarm: {name: "WILDPATH.COMMON.Disarm", img: "icons/svg/trap.svg", definition: {costs: ACTION, ...SELF,
+    metadata: {test: {skills: ["sleight-of-hand"], disarms: true}}}},
   // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
   utilize: {name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: {costs: ACTION, ...SELF}}
 };
@@ -196,7 +204,8 @@ export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportu
  * The creature's Opportunity Attack: its first melee attack Action made with a weapon, not a spell attack (2024: "one melee
  * attack with a weapon or an Unarmed Strike"; a spell needs War Caster), else its Unarmed Strike, costing its Reaction.
  * The weapon's own definition id is kept, so the weapon's own modifiers still count. `meets` passes over an Action whose
- * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken. Null for a
+ * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken; so is one its
+ * creature's rules forbid as this attack (a Greatsword while it wields a Shield). Null for a
  * creature with nothing to strike with: one, no character, whose melee attacks are all spell attacks, not all of them
  * spells it casts (a Spiritual Weapon).
  */
@@ -205,11 +214,12 @@ function opportunityDefinition(actor: CommonActor, meets: (definition: Data) => 
     && (unreadied(item)?.attack?.type === "melee"));
   const armed = melee.filter(item => (unreadied(item)!.attack!.statistic ?? "weapon") === "weapon");
   if ( !armed.length && (actor.type !== "character") && melee.some(item => !unreadied(item)!.tags?.includes("spell")) ) return null;
-  const weapon = armed.find(item => meets(unreadied(item)!));
-  const definition = weapon ? unreadied(weapon)! : {schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)};
   // Tagged as one (Sentinel's Halt answers its hits).
-  return {weapon: weapon ? shownName(weapon) : null, definition: {...definition, costs: {allOf: [{capability: "reaction", amount: 1}]},
-    tags: [...new Set([...((definition as {tags?: string[]}).tags ?? []), "opportunity"])]}};
+  const asOpportunity = (definition: Data) => ({...definition, costs: {allOf: [{capability: "reaction", amount: 1}]},
+    tags: [...new Set([...((definition as {tags?: string[]}).tags ?? []), "opportunity"])]});
+  const weapon = armed.find(item => meets(unreadied(item)!) && !actor.forbiddingRule?.(asOpportunity(unreadied(item)!)));
+  return {weapon: weapon ? shownName(weapon) : null, definition: asOpportunity(weapon ? unreadied(weapon)!
+    : {schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)})};
 }
 
 /** Which use gave a condition effect: the same Action's effects from the same source share it (a repeated save, an escape). */
@@ -316,6 +326,10 @@ function standing(actor: CommonActor & {system?: {walkingSpeed?: number}}) {
   return {feet: Math.floor(speed / 2), endsEffects: prone.map(effect => effect.id!), adds: undefined};
 }
 
+/** The effects putting out a creature's fire ends: every enabled condition whose definition can be put out (`putOut`). */
+const burningOn = (actor: CommonActor) => [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id
+  && (WILDPATH as {CONDITIONS?: Record<string, {putOut?: boolean} | undefined>}).CONDITIONS?.[effect.system?.type ?? ""]?.putOut);
+
 /** The Actor that gave a hold (its `sourceRef`), or null once it is gone. */
 function holdGiver(effect: HeldEffect) {
   const ref = effect.flags?.wildpath?.conditionEffect?.sourceRef;
@@ -334,11 +348,11 @@ export function commonActionId(ref: unknown): string | null {
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
  * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
- * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one. The
+ * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, meets}: {
-  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; meets?: (definition: Data) => boolean}={}) {
+export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, meets}: {
+  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; meets?: (definition: Data) => boolean}={}) {
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {
@@ -360,9 +374,12 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   if ( ["escape", "free"].includes(id) && !holds.length ) return null;
   if ( (id === "stabilize") && ((other?.uuid === creature.uuid) || !isDying(other as Parameters<typeof isDying>[0])) ) return null;
   if ( (id === "readymove") && (!readiedFor(creature, query) || movementTurn(creature)) ) return null;
+  if ( (id === "disarm") && !disarms ) return null;
   // Both end what they name for feet of movement.
   const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
   if ( ["slip", "stand"].includes(id) && !slipped ) return null;
+  const burning = (id === "extinguish") ? burningOn(creature) : null;
+  if ( burning && !burning.length ) return null;
   // Assist: one of its skill proficiencies, chosen when used; none, no Assist (2014 Help asks for neither).
   const choosesSkill = (id === "assist") && !legacyRules;
   const skills = choosesSkill ? Object.entries((creature as {system?: {skills?: Record<string, {proficiency?: number}>}}).system?.skills ?? {})
@@ -458,6 +475,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects as Data[]) : [];
     if ( Array.isArray(slipped.adds?.sourceDamage) ) definition.sourceDamage = structuredClone(slipped.adds.sourceDamage as Data[]);
   }
+  if ( burning ) definition.metadata = {endsEffects: burning.map(effect => effect.id)};
   if ( skills.length ) definition.configuration = [{id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,
     options: skills.map(skill => ({id: skill, value: skill, label: localize((WILDPATH as {SKILLS?: Record<string, {label?: string}>}).SKILLS?.[skill]?.label
       ?? skill)})), effects: [{type: "bindChoice"}]}];

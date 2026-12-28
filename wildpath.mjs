@@ -21,13 +21,14 @@ import {registerConcentration} from "./module/adapters/foundry-v14-concentration
 import {registerRollRequests} from "./module/applications/roll-request.mjs";
 import {registerEncounters} from "./module/applications/encounters.mjs";
 import {registerJourney} from "./module/applications/journey.mjs";
+import {registerPlaceObject} from "./module/applications/place-object.mjs";
 import {registerShareCoins} from "./module/applications/share-coins.mjs";
 import {registerChases} from "./module/applications/chases.mjs";
 import {registerBastions} from "./module/applications/bastions.mjs";
 import {registerChatCardInteractions} from "./module/adapters/foundry-v14-chat-card-interactions.mjs";
 import {registerInspirationRerolls} from "./module/applications/inspiration-reroll.mjs";
 import {registerPortent} from "./module/adapters/foundry-v14-portent.mjs";
-import {registerSearch} from "./module/adapters/foundry-v14-search.mjs";
+import {onNoticeCardRender, registerSearch} from "./module/adapters/foundry-v14-search.mjs";
 import {registerTestOfferCards} from "./module/applications/test-offer-card.mjs";
 import {SOURCE_GATES} from "./module/helpers/level-up.mjs";
 
@@ -150,10 +151,12 @@ Hooks.once("init", () => {
     await new WildPathRefreshItems().render({force: true});
   }}));
   Hooks.on("renderChatMessageHTML", (message, html) => onWelcomeCardRender(message, html));
+  Hooks.on("renderChatMessageHTML", onNoticeCardRender);
   registerConcentration();
   registerEncounters();
   registerJourney();
   registerShareCoins();
+  registerPlaceObject();
   registerChases();
   registerBastions();
 

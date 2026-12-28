@@ -6,30 +6,27 @@ import { rulesVersion } from "../helpers/rules-version.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
 import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
 import { foundryOffsetToGridField } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import { jumpCheck } from "../adapters/foundry-v14-jump.mjs";
 import { freeMovementFeet, willingCostMultiplier } from "../helpers/movement-modes.mjs";
-import { movementTurn } from "../helpers/combat.mjs";
+import { movementTracked, movementTurn } from "../helpers/combat.mjs";
 import { onGround, perceives } from "../helpers/senses.mjs";
 ;
 const globals = globalThis;
 const leftBehind = observersLeftBehind;
 /**
- * Where the path to `last` starts: its last recorded waypoint. In combat the ruler goes on from this turn's moves
+ * The path to `last` from its start, its last recorded waypoint. In combat the ruler goes on from this turn's moves
  * (`passed`), which are paid for already and whose Opportunity Attacks and areas have been answered.
  */
-function pathStart(last) {
-    let start = last;
-    while ((start.stage !== "passed") && start.previous)
-        start = start.previous;
-    return start;
+function plannedPath(last) {
+    const path = [last];
+    for (let start = last; (start.stage !== "passed") && start.previous;)
+        path.unshift(start = start.previous);
+    return path;
 }
 /** The Token's positions along the path to `last`: its waypoints, and each grid step between them, from its start. */
 function pathPositions(token, last) {
     const source = token.document.toObject(true);
-    const waypoints = [];
-    const start = pathStart(last);
-    for (let waypoint = last; waypoint !== start; waypoint = waypoint.previous)
-        waypoints.unshift(waypoint);
-    waypoints.unshift(start);
+    const waypoints = plannedPath(last);
     const size = globals.canvas.grid.size;
     return waypoints.flatMap((waypoint, index) => {
         const from = waypoints[index - 1] ?? waypoint;
@@ -122,15 +119,19 @@ export function registerTokenRuler() {
             const own = globals.game.user?.isGM || !actor || movementTurn(actor);
             const value = Number.isFinite(speed) ? (own ? speed : 0) + freeMovementFeet(actor) : undefined;
             // Without a grid the authority charges whole feet (authorizeGridlessMovement).
-            const start = pathStart(waypoint);
-            const planned = waypoint.measurement.cost - ((start === waypoint) || (start.stage !== "passed") ? 0 : start.measurement.cost);
+            const [start, ...waypoints] = plannedPath(waypoint);
+            // As the authority: a jump has a length only in an encounter.
+            const jumps = movementTracked(actor) ? jumpCheck(this.token.document, { origin: start, waypoints }) : null;
+            const planned = waypoint.measurement.cost - ((start.stage === "passed") ? start.measurement.cost : 0) - (jumps?.saved ?? 0);
             // Two sums of Difficult Terrain's parts of a foot must not come to 9.99.
             const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
+            const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
             const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
             return { ...context, wildpath: {
                     ...(left === null ? {} : { left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
                             : i18n.format("WILDPATH.RULER.Left", { distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units }), over: left < 0 }),
-                    threats: movementWarnings(this.token, pathPositions(this.token, waypoint))
+                    threats: [...(tooFar ? [i18n.format("WILDPATH.RULER.Jump", { limit: Math.floor(tooFar.limit), units: globals.canvas.grid.units })] : []),
+                        ...movementWarnings(this.token, pathPositions(this.token, waypoint))]
                 } };
         }
     }

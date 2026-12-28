@@ -225,7 +225,7 @@ Decided by the maintainer on 2026-10-14: 2024 rules.
 - **Modes without a Speed** (`helpers/movement-modes.mts`):
   - Swimming or climbing without that Speed uses walking Speed, and each foot costs 2.
   - Crawling always costs 2 per foot.
-  - Jumping moves at walking Speed.
+  - Jumping moves at walking Speed, as far as the creature jumps ("Jumping", below).
   - A Prone creature can only crawl: its willing walk, jump, swim or climb is budgeted as a crawl (`willingMode`,
     2026-12-27), for the authority and the feet left of click to attack. In an encounter its flying or burrowing is refused
     (`MOVEMENT_PRONE`), with Stand Up named. Outside one it is as free as any move.
@@ -234,6 +234,15 @@ Decided by the maintainer on 2026-10-14: 2024 rules.
     whole step. The ruler adds the same extra feet through Foundry's `getCostFunction` of walk, jump, crawl, swim and climb.
   - Flying or burrowing without that Speed is refused (`MOVEMENT_MODE_NOT_SUPPORTED`).
   - An action WildPath does not know, such as Foundry's blink, moves at walking Speed.
+
+**Jumping** (`adapters/foundry-v14-jump.mts`, 2026-12-28). In an encounter each run of `jump` steps is one jump, and one that
+goes too far is refused (`MOVEMENT_JUMP_TOO_FAR`): as many feet as its Might score after 10 feet on foot right before it
+this turn (`TokenDocument#movementHistory`, which Foundry clears as the turn starts), half as many without. A GM's drag jumps
+as far as they like, so a stat block's own leap is theirs to judge. Modifiers change it: `jump.distance` (feet),
+`jump.multiplier` (2: doubled), `jump.agility` (its Agility score when higher), `jump.standing` (no run-up), and `jump.leap`
+(once a turn, a jump of up to that many feet spends at most 10 feet of movement: the 2024 Jump, Boots of Striding and
+Springing). The ruler says when a jump is too far and counts what a leap saves. shortcut: high jumps, and Difficult Terrain at
+the landing, are not judged.
 
 Live (two browsers, 14.369): Player1's flyer (a 60-ft fly Speed from a Wings feature) flew 35 ft and then
 could not walk ("Movement exceeds the available movement budget"), but could fly 5 ft more (spent 40). A

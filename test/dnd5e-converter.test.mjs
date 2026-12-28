@@ -6116,6 +6116,40 @@ test("the books' silent features, first batch: movement equal to Speed, Advantag
   assert.match(narrative.join(" "), /narrative/u);
 });
 
+test("what a text makes of its creature's jumps: the 2024 Jump's leap, the 2014 one's tripled distance, a feature's Agility", () => {
+  const rulesOf = document => convertItem({_id: "jump000000000001", name: "Jump", ...document}, {licensed: () => true}).items
+    .flatMap(item => [...item.system.ruleElements ?? [], ...(item.system.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])])
+    .map(rule => [rule.data.domains[0], rule.data.value]);
+  const spell = (value, rules="2024") => rulesOf({type: "spell", system: {source: {...SRD, rules}, level: 1, properties: [], description: {value: `<p>${value}</p>`},
+    activities: {a: {_id: "a", type: "utility", activation: {type: "bonus"}, target: {affects: {type: "self"}}, effects: [{_id: "j"}]}}},
+    effects: [{_id: "j", name: "Jump", transfer: false, statuses: [], system: {changes: []}}]});
+  assert.deepEqual(spell("That creature can jump up to 30 feet by spending 10 feet of movement."), [["jump.leap", 30]]);
+  assert.deepEqual(spell("The creature's jump distance is tripled until the spell ends.", "2014"), [["jump.multiplier", 3]]);
+  assert.deepEqual(spell("You can cast Jump on yourself."), [["jump.leap", 30]]);
+  assert.deepEqual(rulesOf({type: "feat", name: "Jumper", system: {source: SRD, properties: [], activities: {},
+    description: {value: "<p>You can determine your jump distance using your Dexterity rather than your Strength.</p>"}}}), [["jump.agility", 1]]);
+});
+
+test("a trap is found and disarmed as its text says, by dnd5e's lookups or in words", () => {
+  const persistence = text => convertItem({_id: "trap000000000001", name: "Trap", type: "consumable", system: {source: SRD, type: {value: "trap"}, properties: [],
+    description: {value: `<p>${text}</p>`}, activities: {a: {_id: "a", type: "save", name: "Trigger (1-4)", activation: {}, save: {ability: ["dex"], dc: {formula: "13"}},
+      damage: {parts: [{number: 1, denomination: 6, types: ["fire"]}]}, target: {affects: {}}, effects: []}}}}).items
+    .find(item => item.type === "action").system.definition.area.persistence;
+  const read = text => { const {hidden, foundDC, foundBy, disarmDC} = persistence(text); return [hidden, foundDC, foundBy, disarmDC]; };
+  assert.deepEqual(read("Make a [[/check prc 11]] check, detecting the trip wire. Once detected, the trip wire can be easily cut."), [true, 11, undefined, 0]);
+  assert.deepEqual(read("Make a [[/check inv 15]] check, detecting the pit. Wedge it to prevent the lid from opening."), [true, 15, "investigation", 0]);
+  assert.deepEqual(read("Make a [[/check prc 15]] check, detecting the plate. Or make a [[/check DC prc 10]] check, detecting a glyph."), [true, 10, undefined, undefined]);
+  assert.deepEqual(read("Make a DC 15 Wisdom (Perception) check, detecting it. Try to disarm the trap, doing so with a successful [[/check slt 14]] check."),
+    [true, 15, undefined, 14]);
+  assert.deepEqual(read("It hurts."), [true, undefined, undefined, undefined]);
+});
+
+test("a weapon's Actions keep its weight beside its price; a natural weapon weighs nothing", () => {
+  const weights = system => convertItem({...weapon, system: {...weapon.system, ...system}}).items.map(item => item.flags.wildpath.weight);
+  assert.deepEqual([...new Set(weights({weight: {value: 3}}))], [3]);
+  assert.deepEqual([...new Set(weights({weight: {value: 3}, type: {value: "natural"}}))], [undefined]);
+});
+
 test("the books' silent features, second batch: third-person saves, Fey Ancestry's sleep, ranged feats, thrown weapons, Sacred Weapon", () => {
   const feat = (identifier, name, description="<p>Rule text.</p>") => ({_id: `${identifier.replace(/-/g, "")}`.padEnd(16, "0").slice(0, 16),
     name, type: "feat", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, identifier, activities: {}, description: {value: description}}});
@@ -6147,6 +6181,9 @@ test("the books' silent features, second batch: third-person saves, Fey Ancestry
   const of2024 = crossbows("<p>Being within 5 feet of an enemy doesn't impose Disadvantage on your attack rolls with Crossbows.</p>");
   assert.deepEqual(of2024.system.ruleElements, []);
   assert.match(of2024.flags.wildpath.conversion.notes.join(" "), /crossbow attacks only is by hand/u);
+  const loader = crossbows("<p>You ignore the Loading property of crossbows.</p>");
+  assert.deepEqual(loader.system.ruleElements.map(rule => [rule.id, rule.data.domains[0], rule.predicate.tagsAny.length]),
+    [["crossbow-expert-loading", "loading.ignored", 3]]);
   // A save that ignores partial cover by its own words: its own Action's `cover.ignored` 2; not a conditional one, nor an attack.
   const described = (document, text) => ({...document, system: {...document.system, description: {value: text}}});
   const ownCover = document => convertItem(document).items.find(item => item.type === "action").system.ruleElements

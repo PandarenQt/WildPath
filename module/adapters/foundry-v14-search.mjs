@@ -7,12 +7,20 @@
  * beside the searcher's own: its d20 is the searcher's with fresh dice where the modes differ (perceivedRoll,
  * perceivedTotal; Q91 (d) default). The active GM ends them (findHidden), reading the check from the card the Action's
  * roll posted (searchCheckOf), once per card; another client names the card to it (SEARCH_QUERY).
+ * The same check shows everyone each hidden lasting area (a set trap: `persistence.foundDC`, `foundBy`) within
+ * AREA_RANGE feet whose DC it meets, by its skill. The GMs are told once when a character's Passive Perception meets one it comes
+ * near (noticeAreas). A check that disarms (the common Disarm) ends the seen area beside its creature when it meets its
+ * `disarmDC`. shortcut: a failed one never springs the trap; its GM does, by moving the creature in.
  * Other uses: a fixed `foundDC` on any condition (a homebrew camouflage), another Action whose test `finds`.
  */
 import { combineRollModes } from "../helpers/rolls.mjs";
 import { claimCard, isRecentRoll } from "../helpers/chat-card-view-model.mjs";
 import { requestShownDice } from "./foundry-digital-roll-provider.mjs";
 import { tokenSees } from "./foundry-v14-senses.mjs";
+import { disarmableArea, hiddenAreasWithin, revealArea } from "./foundry-v14-persistent-areas.mjs";
+import { passivePerception } from "../helpers/breakdowns.mjs";
+/** How near a hidden area must be to be found, in feet. */
+const AREA_RANGE = 30;
 export const SEARCH_QUERY = "wildpath.search";
 const MODES = ["normal", "advantage", "disadvantage"];
 const gameOf = () => globalThis.game;
@@ -125,14 +133,67 @@ export async function searchCard(card, user, { roll = rollFresh } = {}) {
             return null;
         await card.update?.({ "flags.wildpath.searched": true });
         const { token, check } = search;
-        const found = await findHidden(token, check, { roll });
-        if (!found.length)
-            return found;
+        const { search: kind, skill } = card.flags.wildpath.rollTest;
         const { ChatMessage, foundry } = globalThis;
-        const text = gameOf().i18n.format("WILDPATH.SEARCH.Found", { name: token.name ?? "", found: found.map(other => other.name ?? "").join(", ") });
-        await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token }), content: `<p>${foundry.utils.escapeHTML(text)}</p>` });
+        const say = (key, data) => ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token }),
+            content: `<p>${foundry.utils.escapeHTML(gameOf().i18n.format(key, { name: token.name ?? "", ...data }))}</p>` });
+        if (kind === "disarm") {
+            const trap = disarmableArea(token);
+            if (!trap)
+                return [];
+            const done = check.total >= trap.flag.persistence.disarmDC;
+            if (done)
+                await trap.region.delete();
+            await say(`WILDPATH.SEARCH.${done ? "Disarmed" : "NotDisarmed"}`, { trap: trap.flag.label });
+            return done ? [{ name: trap.flag.label }] : [];
+        }
+        const areas = hiddenAreasWithin(token, AREA_RANGE).filter(({ flag: { persistence } }) => ((persistence.foundBy ?? "perception") === skill) && (persistence.foundDC <= check.total));
+        for (const { region } of areas)
+            await revealArea(region);
+        const found = [...((kind === true) ? await findHidden(token, check, { roll }) : []), ...areas.map(({ flag }) => ({ name: flag.label }))];
+        if (found.length)
+            await say("WILDPATH.SEARCH.Found", { found: found.map(other => other.name ?? "").join(", ") });
         return found;
     });
+}
+/**
+ * After a creature's move, on the active GM's client: each hidden area it came near that Perception finds and a character's
+ * Passive Perception meets is told to the GMs, once per area, with a button that shows it to everyone (onNoticeCardRender).
+ */
+export async function noticeAreas(token) {
+    const actor = token?.actor;
+    if (!token || (actor?.type !== "character"))
+        return;
+    const near = hiddenAreasWithin(token, AREA_RANGE).filter(({ region, flag }) => ((flag.persistence.foundBy ?? "perception") === "perception")
+        && !region.flags?.wildpath?.noticed);
+    if (!near.length)
+        return;
+    const passive = passivePerception(actor);
+    const { ChatMessage, foundry } = globalThis;
+    for (const { region, flag } of near.filter(({ flag }) => flag.persistence.foundDC <= passive)) {
+        await region.update({ "flags.wildpath.noticed": true });
+        const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", { name: token.name ?? "", trap: flag.label, passive: String(passive),
+            dc: String(flag.persistence.foundDC) });
+        await ChatMessage.create({ content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
+            flags: { wildpath: { noticed: region.uuid } } });
+    }
+}
+/** Gives that card, in a GM's chat, its button while its area is still there. */
+export function onNoticeCardRender(message, html) {
+    const { game, fromUuidSync } = globalThis;
+    const uuid = message.flags?.wildpath?.noticed;
+    if (!uuid || !game.user?.isGM || !fromUuidSync(uuid))
+        return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "wildpath-chat-button";
+    button.textContent = game.i18n.localize("WILDPATH.SEARCH.Show");
+    button.addEventListener("click", () => {
+        const region = fromUuidSync(uuid);
+        if (region)
+            void revealArea(region);
+    });
+    (html.querySelector(".message-content") ?? html).append(button);
 }
 /**
  * From the searcher's client once its check's card is posted (documents/item.mjs): the active GM searches from it, here or

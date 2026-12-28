@@ -969,15 +969,17 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Shove: Prone | The same save; on a failure, Prone |
 | Shove: Push | The same save; on a failure, pushed 5 feet away (forced movement, areas.md) |
 | Unarmed Strike | A melee attack for 1 + Might modifier bludgeoning damage |
-| Search | The Action, then a Wits check: Insight, Medicine, Perception or Survival (chosen); the GM judges the total. Perception (`test.finds`) also finds hidden creatures (not allies) whose found DC it meets (Q18.2) |
-| Study | The Action, then an Intellect check: Arcana, History, Investigation, Nature or Religion |
+| Search | The Action, then a Wits check: Insight, Medicine, Perception or Survival (chosen); the GM judges the total. Perception (`test.finds`) also finds hidden creatures (not allies) whose found DC it meets (Q18.2), and hidden traps (areas.md, Traps) |
+| Study | The Action, then an Intellect check: Arcana, History, Investigation, Nature or Religion. Investigation (`test.findsAreas`) also finds the hidden traps it is the skill for |
 | Influence | The Action, then a check: Deception, Intimidation, Performance, Persuasion or Animal Handling |
 | Utilize | The Action, spent on an object (a lever, a lock); the card says so (2026-10-19) |
 | Escape | Only while held: an enabled effect (a Grappled, a Restrained, any condition or a custom effect) with a numeric escape DC. The better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that hold (a condition by its removal row, a custom effect by its id in `check.endsEffects`) (2026-10-19; any effect, ESC P1) |
 | Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
 | Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
 | Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip). In a started encounter only on its own turn, or its controller's when it has no Combatant (`requires` `movementTurn`), as movement left on another's turn is last turn's (2026-12-27) |
-| Opportunity Attack | A reaction: the creature's first melee weapon attack Action (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
+| Disarm | "Disarm Trap", only within 5 feet of a seen lasting area with a `disarmDC`: the Action, then a Sleight of Hand check that ends the area when it meets the DC (areas.md, Traps) (2026-12-28) |
+| Extinguish | Only while it has a condition that can be put out (`putOut` on its definition: Burning): the Action, no check; it lands Prone and every instance ends (`metadata.endsEffects`, as Slip) (2026-12-28) |
+| Opportunity Attack | A reaction: the creature's first melee weapon attack Action that its rules don't forbid (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
 
 - **Built by the authority.** An intent names one as `actionRef: "common:<id>"`. The authority builds the Action
   from the system's own definition, so a client can name a common action but never supply its rules. An unknown id
@@ -1193,7 +1195,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   its Token stands in: `inSunlight`, `inBrightLight`, `environment.<tag>`. A homebrew hood of dusk is `endsWhen: {when:
   "place", where: {equals: {path: "inSunlight", value: true}}}`; leaving water is `{not: {equals: {path:
   "environment.water", value: true}}}`. The Builder's list has Bright Light, sunlight and leaving water, and keeps any other as
-  written. shortcut: a light carried up to a creature that stands still does not end it, nor does landing already there.
+  written. A condition's own definition may carry `endsWhen` for every instance of it (`WILDPATH.CONDITIONS.burning`:
+  `environment.underwater`). shortcut: a light carried up to a creature that stands still does not end it, nor does landing already there.
 - **Ending only when its item is lost (2026-12-25).** `"itemLost"` is `itemGone` without the unequipping: it ends once the
   item needs an attunement it no longer has or leaves its creature. Its Builder ending is beside `itemGone`'s.
 - **Ending when Incapacitated (2026-12-27).** `"incapacitated"`, or `{when: "incapacitated", of?}`: its creature (`of: "self"`,

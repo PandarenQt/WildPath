@@ -313,7 +313,7 @@ export default class WildPathItem extends Item {
     const definition = actionDefinitionFromAction(this, {actorSystem: this.actor.system});
     // Search, Study, Influence: the skill is chosen first, and checked once the Action is taken.
     const test = definition.ok ? definition.definition?.metadata?.test : null;
-    const skill = test?.skills?.length ? await chooseTestSkill(this.actor, test.skills, this.name) : null;
+    const skill = (test?.skills?.length > 1) ? await chooseTestSkill(this.actor, test.skills, this.name) : test?.skills?.[0] ?? null;
     if ( test?.skills?.length && !skill ) return false;
     // A table it draws (a Bag of Tricks): the result names the option its choice takes.
     const draw = definition.ok ? definition.definition?.draw : null;
@@ -452,9 +452,10 @@ export default class WildPathItem extends Item {
     if ( declared.ok && skill ) {
       // A skill its test finds with (Search's Perception) also finds the hidden whose DC it meets: the GM searches from
       // the card this Action's check rolled, spoken by its Token.
-      const search = (test.finds ?? []).includes(skill);
+      // One of `findsAreas` finds hidden areas only (Study's Investigation), and one that `disarms` ends the trap beside it.
+      const search = (test.finds ?? []).includes(skill) || ((test.findsAreas ?? []).includes(skill) && "areas") || (test.disarms && "disarm");
       const token = search ? sourceToken : null;
-      const result = await this.actor.rollTest?.({skill, ...(token ? {search: true, token} : {})});
+      const result = await this.actor.rollTest?.({skill, ...(token ? {search, token} : {})});
       if ( result?.messageId && token ) await searchHidden(result.messageId);
     }
     return declared.ok === true;

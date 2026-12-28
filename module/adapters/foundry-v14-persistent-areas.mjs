@@ -14,7 +14,7 @@ import { AUTOMATION_EVENT_TYPES } from "../helpers/automation-events.mjs";
 import { parseEntityRef } from "../helpers/entity-refs.mjs";
 import { sharingSpace } from "./foundry-v14-occupancy.mjs";
 import { brokenConcentrationTargets, outcomeTargets, rolledTargets } from "../helpers/forced-movement.mjs";
-import { areaWallData, cellPolygons, outlineEdges, sectionWallData, segmentOutside, wallSenses } from "./foundry-v14-walls.mjs";
+import { areaWallData, cellPolygons, outlineEdges, sceneCollision, sectionWallData, segmentOutside, wallSenses } from "./foundry-v14-walls.mjs";
 import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./foundry-v14-forced-movement.mjs";
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
@@ -223,6 +223,9 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
                 ? { endsWhen: persistence.endsWhen } : {}),
             ...((Number(persistence.endsBeyond) > 0) ? { endsBeyond: Number(persistence.endsBeyond) } : {}),
             ...((persistence.hidden === true) ? { hidden: true } : {}),
+            ...(Number.isFinite(persistence.foundDC) ? { foundDC: Number(persistence.foundDC) } : {}),
+            ...(persistence.foundBy ? { foundBy: String(persistence.foundBy) } : {}),
+            ...(Number.isFinite(persistence.disarmDC) ? { disarmDC: Number(persistence.disarmDC) } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -557,6 +560,35 @@ function feetToArea(token, flag, { committed = false } = {}) {
  */
 export function spellAreasWithin(token, feet) {
     return sceneAreas(token.parent).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
+}
+/** Whether a lasting area is still the GM's only: hidden, and neither found nor sprung. */
+const unseen = ({ region, flag }) => (flag.persistence.hidden === true)
+    && (region.visibility === regionVisibility({ hidden: true }));
+/** The unseen areas with a DC to find them within `feet` of a Token, no wall between it and their center. */
+export function hiddenAreasWithin(token, feet) {
+    const scene = token.parent;
+    const collides = sceneCollision(scene, { token: token });
+    const { size = 100 } = scene.grid;
+    const at = (token._source ?? token);
+    const from = { x: (at.x ?? 0) + ((token.width ?? 1) * size / 2), y: (at.y ?? 0) + ((token.height ?? 1) * size / 2) };
+    return sceneAreas(scene).filter(area => {
+        if (!unseen(area) || !Number.isFinite(area.flag.persistence.foundDC ?? NaN) || ((feetToArea(token, area.flag, { committed: true }) ?? Infinity) > feet))
+            return false;
+        const center = areaFieldsCenter(areaFields(area.flag, scene), scene);
+        return Boolean(center) && !collides(from, center, { type: "sight" });
+    });
+}
+/** Shows a hidden area to everyone. */
+export async function revealArea(region) {
+    await region.update({ visibility: regionVisibility(null) });
+}
+/** The nearest seen area within 5 feet of a Token that can be disarmed (`persistence.disarmDC`); null without one. */
+export function disarmableArea(token) {
+    if (!token?.parent)
+        return null;
+    return sceneAreas(token.parent).filter(area => Number.isFinite(area.flag.persistence.disarmDC ?? NaN) && !unseen(area))
+        .map(area => ({ ...area, feet: feetToArea(token, area.flag) ?? Infinity })).filter(({ feet }) => feet <= 5)
+        .sort((a, b) => a.feet - b.feet)[0] ?? null;
 }
 /** One field's step along a Line, in canvas coordinates; null for an area that runs no way. */
 export function areaHeading(area, scene) {

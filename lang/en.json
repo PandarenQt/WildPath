@@ -362,6 +362,7 @@
         "Spends": "Spends",
         "ExtraAttack": "Extra attack",
         "ExtraAttackLight": "with another Light weapon",
+        "ExtraAttackCleave": "on a second creature within 5 feet of the first",
         "ExtraAttackOther": "with another weapon",
         "Range": {
           "Label": "Range",
@@ -661,6 +662,8 @@
       "Free": "Free a Creature",
       "Slip": "Slip Free",
       "Stand": "Stand Up",
+      "Extinguish": "Extinguish",
+      "Disarm": "Disarm Trap",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
@@ -784,7 +787,11 @@
     },
     "SEARCH": {
       "Against": "Search against {name}",
-      "Found": "{name} finds {found}."
+      "Found": "{name} finds {found}.",
+      "Disarmed": "{name} disarms {trap}.",
+      "NotDisarmed": "{name} doesn't manage to disarm {trap}.",
+      "Noticed": "{name} notices {trap}: Passive Perception {passive} against DC {dc}. Players don't see it yet.",
+      "Show": "Show it to everyone"
     },
     "GMPROMPT": {
       "Card": "{action}: the GM decides what follows.",
@@ -1104,6 +1111,7 @@
       "Left": "{distance} {units} left",
       "Area": "Enters {name}",
       "Over": "Not enough movement",
+      "Jump": "Too far to jump: {limit} {units} at most",
       "Threat": "Opportunity Attack: {name}"
     },
     "ODDS": {
@@ -1349,6 +1357,7 @@
       "InCombat": "{name} can't rest during a fight. The GM can still take the rest.",
       "LongRestTitle": "{name}: Long Rest",
       "LongRestAsk": "Take a Long Rest now? This can't be undone.",
+      "Early": "Less than 16 hours since the last Long Rest, by the world's clock: {names}.",
       "ShortRestTitle": "{name}: Short Rest",
       "HitDiceHint": "Hit points {value} / {max}. Spend Hit Dice to heal: each heals its roll plus your Fortitude modifier.",
       "HitDiceSpend": "{die} ({value} of {max} left)",
@@ -2056,6 +2065,8 @@
         "Light": "Light",
         "Thrown": "Thrown",
         "TwoHanded": "Two-handed",
+        "Heavy": "Heavy",
+        "Loading": "Loading",
         "Ammunition": "Ammunition"
       },
       "Damage": {
@@ -2300,6 +2311,8 @@
       "AttunementHint": "This magic item gives its benefits only while you are attuned to it (and, for gear, while it is equipped).",
       "EndEnchantment": "End this enchantment",
       "AttunementHeading": "Attunement",
+      "ArmorInCombat": "{name} can't be put on or taken off during a fight. The GM can still do it.",
+      "ShieldAction": "{name} takes your Action to put on or take off, on your own turn.",
       "AttuneUnmet": "{name} can be attuned only by: {who}.",
       "AttuneAnyway": "Attune anyway?",
       "AttuneLimit": "You can be attuned to at most {max} magic items. End an attunement first.",
@@ -2495,6 +2508,7 @@
       "ArmorCasting": "{name} can't cast spells while wearing {by} without training in it.",
       "Quickened": "{name} cast a Quickened spell this turn: no other spell of level 1 or higher.",
       "Mythic": "{name}'s mythic actions are available once its mythic phase begins.",
+      "ShieldHand": "{name} needs both hands for that attack: unequip the Shield first.",
       "Flee": "{name} was Commanded to flee: only Dash or Disengage.",
       "Fleeing": "{name} is fleeing: its action can only be Dash or an escape.",
       "CompelAway": "{effect}: it can't willingly move closer to its source.",
@@ -2529,6 +2543,7 @@
       "OffScene": "That move ends outside the map. Stay within its edge.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",
+      "JumpTooFar": "That jump is too far. A creature jumps up to its Might score in feet after 10 feet on foot, half that without.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",
       "ReactionStopped": "A reaction stopped the move.",
       "Displaced": "A reaction moved the creature; its move ends there.",
@@ -2580,6 +2595,7 @@
         "Carry": "carrying a creature",
         "Ram": "a ram into a creature's space",
         "EffectEnded": "an effect ending",
+        "Notice": "noticing a hidden trap",
         "EffectApplied": "a trigger as a condition begins",
         "Interval": "a trigger as time passes",
         "ActionCompleted": "a trigger after an action",
@@ -2804,6 +2820,32 @@
       "Left": "Left over: {coins}.",
       "Failed": "The coins couldn't be shared (see the console). Nobody got any.",
       "FailedUndo": "Sharing the coins failed partway and couldn't be undone (see the console). The GM must check each purse."
+    },
+    "OBJECT": {
+      "Title": "Place an Object",
+      "Hint": "A door, a chest or another thing to break. It appears in the middle of your view.",
+      "NoScene": "Open a Scene first.",
+      "name": "Name",
+      "Door": "Door",
+      "material": "Material",
+      "MaterialRow": "{name} (AC {ac})",
+      "cloth": "Cloth, paper or rope",
+      "crystal": "Crystal, glass or ice",
+      "wood": "Wood",
+      "stone": "Stone",
+      "iron": "Iron or steel",
+      "mithral": "Mithral",
+      "adamantine": "Adamantine",
+      "size": "Size",
+      "SizeRow": "{name} ({fragile} Hit Points if fragile, {resilient} if resilient)",
+      "tiny": "Tiny",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large",
+      "resilient": "Resilient",
+      "ac": "Your own AC (optional)",
+      "hp": "Your own Hit Points (optional)",
+      "Place": "Place"
     },
     "CRAFT": {
       "Button": "Craft for a character",
