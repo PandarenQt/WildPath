@@ -957,6 +957,26 @@ test("a compendium summon's world import is reused while out and deleted by the 
   assert.equal(actors[1], given);
 });
 
+test("several creatures summoned at once get a number each, on from the ones standing there", async () => {
+  // Foundry's own numbering (Actor#getTokenDocument): the lowest number no Token on the Scene has yet.
+  const wolf = {uuid: "Actor.wolf", id: "wolf", prototypeToken: {appendNumber: true}};
+  const {scene, tokens, cast} = summonRig(wolf);
+  const numbered = async data => {
+    const names = [...scene.tokens].map(token => token.name);
+    let number = 1;
+    while ( wolf.prototypeToken.appendNumber && names.includes(`Wolf (${number})`) ) number++;
+    return {toObject: () => ({name: wolf.prototypeToken.appendNumber ? `Wolf (${number})` : "Wolf (9)", ...data})};
+  };
+  wolf.getTokenDocument = numbered;
+  const names = () => [...tokens.values()].slice(1).map(token => token.name);
+  tokens.set("other", {id: "other", x: 9900, y: 9900, name: "Wolf (2)", parent: scene});
+  await cast({count: 3});
+  assert.deepEqual(names(), ["Wolf (2)", "Wolf (1)", "Wolf (3)", "Wolf (4)"]);
+  wolf.prototypeToken.appendNumber = false;
+  await cast({count: 2});
+  assert.deepEqual(names().slice(4), ["Wolf (9)", "Wolf (9)"], "a creature whose copies its GM does not number");
+});
+
 test("copyTarget: the GM copies the target Token's creature into one linked world Actor, at its own halved maximum (Simulacrum, Q137)", async t => {
   const events = [];
   const tokens = new Map();

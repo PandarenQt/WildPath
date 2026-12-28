@@ -36,7 +36,7 @@ A new character's Token is friendly and can see. For a character made before thi
 
 ## Names, bars and numbers on Tokens
 
-A creature from the compendiums, or one you make, shows its name to everyone who points at its Token, and its Hit Points in a bar to you and its owners. Each further copy on a Scene gets a number, such as Ogre (2), in the turn order too. A compendium creature without art of its own has a picture for its kind.
+A creature from the compendiums, or one you make, shows its name to everyone who points at its Token, and its Hit Points in a bar to you and its owners. Each copy on a Scene has a number, such as Ogre (1) and Ogre (2), in the turn order too. A compendium creature without art of its own has a picture for its kind.
 
 - To show names to their owners and you only, open Foundry's setting **Prototype Token Overrides** and set **Display Name** to **Hovered by Owner**. One creature has the same field in its Token configuration.
 - Creatures already in your world keep their picture and settings. Import them again to get the new ones.
