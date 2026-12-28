@@ -39,9 +39,6 @@
   "Animal Shapes [phbsplAnimalShap]": [
     "transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand"
   ],
-  "Animated Shield [dmgAnimatedShiel]": [
-    "effect: \"Animated Shield\" marks its creature (narrative)"
-  ],
   "Ankheg [mmAnkheg00000000]": [
     "Tunneler: \"Tunneler\" is passive or triggered (narrative): not automated"
   ],
@@ -512,9 +509,6 @@
   "Ivory Goats [dmgFwpIvoryGoats]": [
     "save: the save it describes, and the immunity its success gives, are by hand"
   ],
-  "Jump [phbsplJump000000]": [
-    "effect: \"Jump\" marks its creature (narrative)"
-  ],
   "Key [dmgDmtKey0000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
@@ -666,9 +660,6 @@
   ],
   "Oni [mmOni00000000000]": [
     "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Otherworldly Leap [phbinvOtherworld]": [
-    "effect: \"Jump\" marks its creature (narrative)"
   ],
   "Pact of the Chain [phbinvPactChain0]": [
     "summon: not in the SRD, so not offered: Slaad Tadpole"

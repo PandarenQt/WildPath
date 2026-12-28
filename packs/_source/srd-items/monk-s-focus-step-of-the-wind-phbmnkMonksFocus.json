@@ -66,6 +66,18 @@
                 "modifierType": "untyped",
                 "value": 1
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "dash-jump",
+              "type": "Modifier",
+              "data": {
+                "domains": [
+                  "jump.multiplier"
+                ],
+                "modifierType": "untyped",
+                "value": 2
+              }
             }
           ]
         }

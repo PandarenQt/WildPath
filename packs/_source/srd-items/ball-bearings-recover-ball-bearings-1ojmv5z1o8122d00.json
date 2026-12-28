@@ -61,7 +61,8 @@
           "not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       },
-      "price": 1
+      "price": 1,
+      "weight": 2
     }
   }
 }

@@ -24,7 +24,8 @@
         "defenseKey": "ac",
         "proficient": true,
         "properties": [
-          "light"
+          "light",
+          "loading"
         ],
         "weapon": {
           "category": "martial",
@@ -81,7 +82,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 75
+      "price": 75,
+      "weight": 3
     }
   }
 }

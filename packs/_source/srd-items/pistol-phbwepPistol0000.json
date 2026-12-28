@@ -23,6 +23,9 @@
         "statistic": "weapon",
         "defenseKey": "ac",
         "proficient": true,
+        "properties": [
+          "loading"
+        ],
         "weapon": {
           "category": "martial",
           "base": "pistol",
@@ -78,7 +81,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 250
+      "price": 250,
+      "weight": 3
     }
   }
 }

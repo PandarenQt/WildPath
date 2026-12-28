@@ -34,7 +34,20 @@
           "type": "effect",
           "name": "Jump",
           "img": "icons/skills/movement/feet-winged-boots-blue.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "jump-leap",
+              "type": "Modifier",
+              "data": {
+                "domains": [
+                  "jump.leap"
+                ],
+                "modifierType": "untyped",
+                "value": 30
+              }
+            }
+          ],
           "duration": {
             "value": 60,
             "units": "seconds",
@@ -60,9 +73,7 @@
         "subtype": "eldritchInvocation"
       },
       "conversion": {
-        "notes": [
-          "effect: \"Jump\" marks its creature (narrative)"
-        ]
+        "notes": []
       },
       "prerequisites": {
         "level": 2

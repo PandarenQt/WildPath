@@ -81,7 +81,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 0.05
+      "price": 0.05,
+      "weight": 0.25
     }
   }
 }

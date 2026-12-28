@@ -87,7 +87,8 @@
           "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand"
         ]
       },
-      "price": 0.1
+      "price": 0.1,
+      "weight": 1
     }
   }
 }

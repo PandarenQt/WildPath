@@ -85,6 +85,7 @@
         "notes": []
       },
       "price": 400.5,
+      "weight": 2,
       "rarity": "uncommon"
     }
   }

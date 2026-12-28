@@ -24,7 +24,9 @@
         "defenseKey": "ac",
         "proficient": true,
         "properties": [
-          "two-handed"
+          "two-handed",
+          "heavy",
+          "loading"
         ],
         "weapon": {
           "category": "martial",
@@ -81,7 +83,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 50
+      "price": 50,
+      "weight": 18
     }
   }
 }

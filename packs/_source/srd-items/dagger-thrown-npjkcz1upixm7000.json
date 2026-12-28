@@ -83,7 +83,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 2
+      "price": 2,
+      "weight": 1
     }
   }
 }

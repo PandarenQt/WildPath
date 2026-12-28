@@ -72,7 +72,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Animated Armor | actors24 | Animated Armor (3 items) | — |
 | Animated Flying Sword | actors24 | Animated Flying Sword (2 items) | — |
 | Animated Rug of Smothering | actors24 | Animated Rug of Smothering (3 items) | — |
-| Animated Shield | equipment24 | Animated Shield (gear), Animated Shield (automated) | effect: "Animated Shield" marks its creature (narrative) |
+| Animated Shield | equipment24 | Animated Shield (gear), Animated Shield (automated) | — |
 | Ankheg | actors24 | Ankheg (4 items) | Tunneler: "Tunneler" is passive or triggered (narrative): not automated |
 | Ankylosaurus | actors24 | Ankylosaurus (2 items) | — |
 | Antilife Shell | spells24 | Antilife Shell (automated) | — |
@@ -885,7 +885,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Jester | equipment24 | Jester (gear), Jester (Advantage) (automated) | — |
 | Jeweler's Tools | equipment24 | Jeweler's Tools (gear), Jeweler's Tools (automated) | — |
 | Jug | equipment24 | Jug (gear) | — |
-| Jump | spells24 | Jump (automated) | effect: "Jump" marks its creature (narrative) |
+| Jump | spells24 | Jump (automated) | — |
 | Keelboat | actors24 | Keelboat (0 items) | — |
 | Keen Senses | origins24 | Keen Senses (feature) | — |
 | Key | equipment24 | Key (gear) | "Card Effect" is passive or triggered (narrative): not automated |
@@ -1069,7 +1069,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Open Hand Technique | classes24 | Open Hand Technique (Addle) (automated), Open Hand Technique (Push) (automated), Open Hand Technique (Topple) (automated) | — |
 | Orb | equipment24 | Orb (gear) | — |
 | Orc | origins24 | Orc (species) | — |
-| Otherworldly Leap | classes24 | Otherworldly Leap (automated) | effect: "Jump" marks its creature (narrative) |
+| Otherworldly Leap | classes24 | Otherworldly Leap (automated) | — |
 | Otherworldly Presence | origins24 | Otherworldly Presence (feature) | — |
 | Otherworldly Steed | actors24 | Otherworldly Steed (5 items) | — |
 | Otyugh | actors24 | Otyugh (5 items) | — |
@@ -1259,7 +1259,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ring of Feather Falling | equipment24 | Ring of Feather Falling (gear) | — |
 | Ring of Free Action | equipment24 | Ring of Free Action (gear) | text: magic that lowers its wearer's Speed still does (by hand) |
 | Ring of Invisibility | equipment24 | Ring of Invisibility (gear), Ring of Invisibility (automated), Ring of Invisibility (Become Visible) (automated) | — |
-| Ring of Jumping | equipment24 | Ring of Jumping (gear), Ring of Jumping: Jump (automated) | effect: "Jump" marks its creature (narrative) |
+| Ring of Jumping | equipment24 | Ring of Jumping (gear), Ring of Jumping: Jump (automated) | — |
 | Ring of Mind Shielding | equipment24 | Ring of Mind Shielding (gear) | "Ring of Mind Shielding" is passive or triggered (narrative): not automated |
 | Ring of Protection | equipment24 | Ring of Protection (gear) | — |
 | Ring of Regeneration | equipment24 | Ring of Regeneration (gear) | interval: what else its description says is by hand |
