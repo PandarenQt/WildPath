@@ -262,8 +262,9 @@
   B1-B6 are in (`4f6470d87`; 4,395 tests, 0 failures; Quench 113 of 113; mostly checked live). A ponytail pass over the
   whole code, asked by the owner, is in (`f773677a4`; 4,403 tests, 0 failures; Quench 113 of 113): hand-written source went from
   91,348 to 85,047 lines, and a save spell on 20 targets from 7.2 to 0.3 seconds (outside Foundry). A resolution's parts are
-  now frozen and shared (`docs/architecture/resolution-state.md`). The owner's answers to Q162-Q167 are being built (vault
-  `Planning/Owner Answers 2026-12-28`), then the rest of the ninth round. 0.11.0 is not published yet.
+  now frozen and shared (`docs/architecture/resolution-state.md`). The owner's answers to Q162-Q167 are in (vault
+  `Planning/Owner Answers 2026-12-28`, with B12 and B13 of the ninth round; `6e7f2abb8`; 4,455 tests, 0 failures; Quench 113 of
+  113; mostly checked live). They bring world migration 6 and two world settings. The rest of the ninth round is being built. 0.11.0 is not published yet.
 
 Older states (M0 to M6, the Quench phases, staged movement) are in this file's git history, up to 2026-12-27; what they
 decided is in `docs/architecture/`.

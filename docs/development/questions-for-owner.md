@@ -1918,6 +1918,7 @@ A: (a) continues to run by itself, with no question to the GM. (b) With no room 
 - Recommendation: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) yes.
 A: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) no, controller should be prompted with a choice.
 - Built 2026-12-28: (a), the `sharedInitiative` setting (rolls.md, "Identical monsters share one initiative roll").
+- Built 2026-12-28: (b), the `oneSpellSlotPerTurn` setting, off; (c), the `AttackOpening` rule element, with Nick.
 - **(d) built 2026-12-28**: the target's controller is asked; "Not willing" stops the Bite with nothing spent.
 
 ### Q164. A migration for casters already in a world (2026-12-27)
@@ -1926,6 +1927,7 @@ A: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c)
 - Default until answered: no migration; the GM sets the ability on the sheet or imports the creature again.
 - Recommendation: yes.
 A: yes, a migration fills the field from the compendium, only where it is blank.
+- Built 2026-12-28: world migration 6.
 
 ### Q165. 2014: Grapple, Shove and Escape by Athletics (2026-12-27)
 - The 2014 rules use an opposed Strength (Athletics) check. WildPath uses the 2024 save under both rulesets. Should the
@@ -1943,6 +1945,7 @@ A: it is a contested roll, both roll, as the 2014 rules. The grappler rolls agai
 - Default until answered: (a) shared; (b) as described; (c) 1d8 + 3, as converted.
 - Recommendation: (a) one each: the SRD text says "each time you use this class's Channel Divinity"; (b) yes; (c) the SRD's 1d8 + .
 A: (a) one each: the SRD text says "each time you use this class's Channel Divinity"; (b) yes; (c) the SRD's 1d8 + 3.
+- Built 2026-12-28: (a). Features from a premium book keep the shared pool until that book is converted again.
 
 ### Q167. Rules from the ninth gap round (2026-12-27)
 - (a) Items with a set attack bonus (Circlet of Blasting +5, Ring of the Ram +7) now take Bless, Bane and Exhaustion into account.
