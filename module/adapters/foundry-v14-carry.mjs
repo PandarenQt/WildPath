@@ -7,7 +7,7 @@ import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standing
 import { CREATURE_SIZE_ORDER, fieldDistance, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { forcedStepBlocker } from "./foundry-v14-forced-movement.mjs";
 import { blink } from "./foundry-v14-teleport.mjs";
-import { planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { mountOf, planeOf } from "./foundry-v14-creature-tokens.mjs";
 const ENDS = new Set([AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED]);
 const key = (offset) => `${offset.i}.${offset.j}`;
 const feetPerField = (scene) => Number(scene?.grid?.distance) || 5;
@@ -202,7 +202,8 @@ export function createFoundryCarry({ game }) {
         if (!start || !end || !deck.size)
             return [];
         const riders = [...scene.tokens].filter(token => {
-            if (token === vehicle)
+            // A rider goes with its mount (foundry-v14-mounts).
+            if ((token === vehicle) || mountOf(token))
                 return false;
             const fields = (adapter.tokenToFootprint(token).footprint?.fields ?? []);
             return fields.length > 0 && fields.every(field => deck.has(`${field.x}.${field.y}`));

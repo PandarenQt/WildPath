@@ -1,7 +1,7 @@
 import {sceneCollision, wallsBlock} from "./foundry-v14-walls.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {spacesOf, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
-import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {liesOnCreature, mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
 
 /**
  * Cover (2024; worked out as the DMG does on a grid). From the corner of the attacker's space that sees the target
@@ -103,8 +103,9 @@ export function coverBetween({source = null, origin = null, target, collides}: {
   if ( walls !== "none" ) return walls;
   // A creature between them (not either of them, nor the one its origin is the centre of, nor one on another plane than
   // the target's) gives Half Cover. A hold's body lying on its creature (foundry-v14-holders, `holds`) is none, nor is
-  // the creature it holds when that body is the target.
-  const others = [...scene.tokens].filter(token => ![target.id, source?.id, origin?.tokenId, target.flags?.wildpath?.holds?.tokenId]
+  // the creature it holds when that body is the target; nor a rider, nor either's own mount.
+  const others = [...scene.tokens].filter(token => ![target.id, source?.id, origin?.tokenId, target.flags?.wildpath?.holds?.tokenId,
+    mountOf(target)?.id, mountOf(source)?.id]
     .includes(token.id) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(target.actor)))
     .flatMap(token => spaceCorners(token, scene));
   return best.corners.some(corner => crosses(best.from, corner, others)) ? "half" : "none";

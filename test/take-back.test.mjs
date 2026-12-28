@@ -329,6 +329,7 @@ test("what stays is listed", () => {
   const left = (definition, more={}, options={}) => leftInPlace({actionDefinition: definition, ...more}, options);
   assert.deepEqual(left({}), []);
   assert.deepEqual(left({area: {persistence: {rounds: 10}}, summon: {}, push: {}, transform: {}}), ["area", "summon", "moved", "form"]);
+  assert.deepEqual(left({mount: "on"}), ["moved"]);
   assert.deepEqual(left({area: {shape: "radial"}}, {}, {endsConcentration: ["uuid"]}), ["concentration"]);
   assert.deepEqual(left({}, {results: {concentrationResolution: {checks: {breakEvents: [{}]}}, itemOutcomes: [{}]}}), ["concentration", "items"]);
   for ( const definition of [{enchant: {}}, {storeSpell: {}}, {held: true}] ) assert.deepEqual(left(definition), ["items"]);

@@ -3,13 +3,14 @@
  * player may write only their own creatures, so every hand-over runs on the active GM's client, asked by query; the GM's
  * client checks who asks, how far the two stand apart and what is handed over, and asks the receiver's player.
  *
- * shortcut: neither costs anything in combat, and a wall between two adjacent creatures is not noticed; upgrade when a
+ * shortcut: neither costs anything in combat but taking off worn armor (payDonning), and a wall between two adjacent creatures is not noticed; upgrade when a
  * table wants either.
  */
 import { tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 import { deadCreature } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { ownPools } from "../adapters/foundry-v14-item-outcomes.mjs";
 import { INCAPACITATING } from "../adapters/foundry-v14-occupancy.mjs";
+import { donningOf, payDonning } from "../helpers/combat.mjs";
 import { COINS, giveItem, isObject, otherForms, writeInOrder } from "../helpers/crafting.mjs";
 import { shownName } from "../helpers/effect-sources.mjs";
 import { askForm } from "./ability-scores.mjs";
@@ -153,7 +154,16 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
             if (found.reason !== undefined)
                 return { reason: found.reason };
             const goods = goodsOf(data, found.from, found.to);
-            return (goods.reason !== undefined) ? { reason: goods.reason } : { ...found, ...goods };
+            if (goods.reason !== undefined)
+                return { reason: goods.reason };
+            // What it wears comes off first, as on its sheet: its receiver isn't asked about what can't come off now.
+            const worn = !user.isGM && !!goods.item && !goods.split && (goods.item.system.active !== false);
+            const donning = worn ? donningOf(goods.item, found.from, { game }) : null;
+            if (donning && !donning.action)
+                return { reason: "ArmorInCombat" };
+            if (donning && !(donning.ownTurn && (found.from.canAfford?.({ action: 1 }) !== false)))
+                return { reason: "ShieldAction" };
+            return { ...found, ...goods, comesOff: donning !== null };
         };
         const first = await check();
         if (first.reason !== undefined)
@@ -170,11 +180,19 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
                 const now = await check();
                 if (now.reason !== undefined)
                     return refused(now.reason);
-                const { from, to, item, quantity, split, held, coins, paying } = now;
+                const { from, to, item, quantity, split, held, coins, paying, comesOff } = now;
                 const purse = (actor, sign) => [actor, { "system.currency": Object.fromEntries(COIN_KEYS.map(coin => [coin, (Number(actor.system.currency?.[coin]) || 0) + (sign * coins[coin])])) }];
                 const goods = goodsText(item, quantity, coins);
-                await writeInOrder([...(paying ? [purse(from, -1), purse(to, 1)] : []), ...(split ? [[item, { "system.quantity": held - quantity }]] : []),
+                const unpaid = comesOff ? await payDonning(item, from, { game }) : null;
+                if (unpaid)
+                    return refused(unpaid);
+                const handed = writeInOrder([...(paying ? [purse(from, -1), purse(to, 1)] : []), ...(split ? [[item, { "system.quantity": held - quantity }]] : []),
                     ...(item ? [() => (split ? copyPart(item, quantity, to) : move(item, from, to))] : [])]);
+                await handed.catch(async (error) => {
+                    if (comesOff)
+                        await from.spendResource("action", -1);
+                    throw error;
+                });
                 await post(format("WILDPATH.HANDOVER.Gave", { giver: from.name, receiver: to.name, goods }));
                 return { ok: true };
             });

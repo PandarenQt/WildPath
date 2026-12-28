@@ -3,6 +3,7 @@
  * (the combat the tracker shows): the active GM, who resolves automation, may be viewing another Scene.
  */
 import {WILDPATH} from "../config.mjs";
+import {collectionContents} from "../helpers/collections.mjs";
 
 interface PlacedToken {id?: string; parent?: {id?: string; active?: boolean} | null}
 interface Creature<T> {isToken?: boolean; token?: T | null;
@@ -59,11 +60,26 @@ export function deadCreature(actor: {statuses?: Iterable<string> | null} | null 
 }
 
 /**
- * Whether `token` lies on a creature (a hold's body, flagged `holds` by foundry-v14-holders): it holds no space and gives
- * no cover, so every occupancy, landing, placement and cover check leaves it out.
+ * The Token of the creature `token`'s rides (`flags.wildpath.mount`, foundry-v14-mounts), or null. Its rider fills the
+ * mount's space, for distances and an Action's area (foundryTokenToSpace), and moves only with it.
+ */
+export function mountOf<T extends object>(token: T | null | undefined): T | null {
+  const rider = token as {flags?: {wildpath?: {mount?: string | null}}; parent?: {tokens?: {get?(id: string): T | undefined}} | null} | null | undefined;
+  const id = rider?.flags?.wildpath?.mount;
+  return (id ? rider!.parent?.tokens?.get?.(id) : null) ?? null;
+}
+
+/** The Tokens riding `token`'s creature on its Scene. */
+export function ridersOf<T extends object>(token: T | null | undefined): T[] {
+  return (collectionContents((token as {parent?: {tokens?: Iterable<T>} | null} | null | undefined)?.parent?.tokens) as T[]).filter(other => mountOf(other) === token);
+}
+
+/**
+ * Whether `token` lies on a creature (a hold's body, flagged `holds` by foundry-v14-holders, or a rider on its mount): it
+ * holds no space and gives no cover, so every occupancy, landing, placement and cover check leaves it out.
  */
 export function liesOnCreature(token: {flags?: object | null} | null | undefined): boolean {
-  return Boolean((token?.flags as {wildpath?: {holds?: unknown}} | null | undefined)?.wildpath?.holds);
+  return Boolean((token?.flags as {wildpath?: {holds?: unknown}} | null | undefined)?.wildpath?.holds) || (mountOf(token) !== null);
 }
 
 /**

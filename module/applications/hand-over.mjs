@@ -1,5 +1,5 @@
 import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
-import {donningOf} from "../helpers/combat.mjs";
+import {donningOf, payDonning} from "../helpers/combat.mjs";
 import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {unattunedOnArrival} from "../helpers/effect-sources.mjs";
 import {grantedResourcesFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -28,6 +28,7 @@ function carriedPools(items) {
  * An object from another Actor this user owns moves, not copies, with its other forms (a Longsword's two-handed Action).
  * So does any enchanted Item (an infusion): two copies would both count against its creator's limit. A compendium's
  * creature keeps its own.
+ * What its giver wears comes off first, at what that costs in an encounter (payDonning); a GM hands it over free.
  * On a vehicle an object is stowed (`system.active` false): cargo gives the vehicle no rules and is no Action of its.
  * @param {Actor} actor
  * @param {Item} item
@@ -39,6 +40,11 @@ export async function receiveItem(actor, item, create) {
   if ( from?.uuid === actor.uuid ) return {created: await create(item), given: false};
   const given = (from?.documentName === "Actor") && !from.pack && from.isOwner
     && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
+  const refusal = (given && (item.system?.active !== false) && !game.user?.isGM) ? await payDonning(item, from) : null;
+  if ( refusal ) {
+    ui.notifications.warn(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name}));
+    return {created: null, given};
+  }
   // A weapon from a compendium comes with all its attacks and spells.
   const [first, ...forms] = given ? [item, ...otherForms(item)] : await wholeObject(item);
   const receive = async dropped => {

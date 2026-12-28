@@ -1899,7 +1899,17 @@ Asked by the wave E srd-area-reads design.
 - **Also answered 2026-12-06: a Shield Guardian's amulet wearer is its controller**, and with a player's character as
   controller it makes death saves at 0 Hit Points unless its dying mode is "Dies". Built: the GM ticks the wearer in its
   Companion window; the SRD has no amulet Item that could do it.
-- (b) to (e) are open; mounts (c) and improvised weapons (d) still wait for you.
+- **(d) answered 2026-12-28: use the 2024 rules.** Built: two common actions beside the Unarmed Strike, Improvised Weapon and
+  its throw: 1d4 of a type chosen to fit the object, no Proficiency Bonus, thrown 20/60. Swung by Might, thrown by Agility.
+  For an object that resembles a weapon the GM hands out that weapon, so nothing is built for it.
+- **(c) answered 2026-12-28: build the basic 2024 rules.** Built: Mount and Dismount as common actions; the rider goes with its
+  mount; a controlled mount goes just before its rider in the turn order, acts on both turns and only Dashes, Disengages or
+  Dodges; an independent one keeps its own turn; the DC 10 save against falling off. Defaults chosen here, each easy to change:
+  the rider counts as filling its mount's whole space (its reach, distances to it, and bursts; a lasting area counts its own Token's space); the save comes once the mount
+  has moved, not before; a character can only be an independent mount; whoever controls a creature that
+  isn't the rider's player's own (its player, or the GM) is asked whether it is willing; whether a
+  creature is trained to be controlled is left to the table.
+- (b) and (e) are open.
 
 ### Q162. An ooze that splits (2026-12-27)
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.

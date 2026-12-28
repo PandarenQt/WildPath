@@ -3636,6 +3636,34 @@ test("a common action is built by the authority from its id: a client names it, 
   assert.equal(twoNetsState.rollRequests.find(request => request.type === "skill-check")?.dc?.value, 13, "the harder net's DC");
 });
 
+test("Mount: the authority asks whoever controls a creature its rider's user doesn't own, and a ride on another Scene bars none", async () => {
+  const [scene, earlier] = ["scene-mount", "scene-before"].map(id => fakeScene(new FakeSquareGrid(), {id}));
+  const system = actorSystem();
+  const hero = fakeActor("mount-hero", {system: {...system, walkingSpeed: 30, resources: {...system.resources, movement: {value: 30, max: 30}}}});
+  const horse = Object.assign(fakeActor("mount-horse", {system: targetActorSystem(20, 20, {ac: 11}), size: "large"}), {type: "npc"});
+  const at = (id, actor, on, offset, more={}) => Object.assign(fakeTokenDocument({id, actor, scene: on, offset}), more);
+  const heroToken = at("hero", hero, scene, {i: 0, j: 0});
+  const horseToken = at("horse", horse, scene, {i: 1, j: 0});
+  const tokens = list => Object.assign(list, {get: id => list.find(token => token.id === id)});
+  scene.tokens = tokens([heroToken, horseToken]);
+  earlier.tokens = tokens([at("old-hero", hero, earlier, {i: 0, j: 0}, {flags: {wildpath: {mount: "old-horse"}}}), at("old-horse", horse, earlier, {i: 0, j: 0})]);
+  hero.tokens = [...earlier.tokens].slice(0, 1).concat(heroToken);
+  horse.tokens = [horseToken];
+  hero.getDependentTokens = () => hero.tokens;
+  const game = fakeGame({actors: [hero, horse], scenes: [scene, earlier]});
+  const mount = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: hero.uuid, actionRef: "common:mount", configuration: {choices: {rides: "controlled"}},
+    source: {actorRef: hero.uuid, tokenId: heroToken.id, sceneId: scene.id}, targetRefs: [{actorRef: horse.uuid, tokenId: horseToken.id, sceneId: scene.id}]}});
+  horse.testUserPermission = () => false;
+  const asked = await mount();
+  assert.equal(asked.ok, true, asked.reason);
+  const [request] = planStagedActionResolution(asked.options).state.pendingRequests;
+  assert.deepEqual([request?.type, request?.authority.kind], ["choice", "target-controller"]);
+  horse.testUserPermission = () => true;
+  const own = await mount();
+  assert.equal(own.ok, true, own.reason);
+  assert.deepEqual(planStagedActionResolution(own.options).state.pendingRequests.map(({id, type}) => [id, type]), []);
+});
+
 test("a reaction's attack rolls with the same advantage as any attack: a Prone attacker within 5 ft is easier to hit", async t => {
   const {sourceActor, gm, player, intent, gmRollRequests} = counterattackFixture(t, {decision: "use"});
   withConditions(sourceActor, "prone");

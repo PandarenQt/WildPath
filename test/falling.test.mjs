@@ -339,3 +339,19 @@ test("a flyer falls when its last Fly Speed ends, or it is Incapacitated or dies
     assert.deepEqual([await given(status, [fly]), await given(status, []), await given(status, [{...fly, hover: true}])], [0, 30, 30], status);
   }
 });
+
+test("a rider falls as far as its mount and is hurt with it, and not by itself while it rides", async () => {
+  const hurt = [];
+  const coordinator = completing(({resolved}) => hurt.push([resolved.action.system.definition.damage[0].expression.number]));
+  const falling = createFoundryFalling({game, coordinator, resolveAction});
+  const parent = {id: "scene", levels: {get: () => undefined}, tokens: null};
+  const token = id => ({id, elevation: 30, level: null, parent, updates: [], flags: {}, async update(data) { this.updates.push(data); }});
+  const [griffon, rider] = [token("griffon"), token("rider")];
+  rider.flags = {wildpath: {mount: "griffon"}};
+  const actorOf = each => (each.actor = {uuid: `Actor.${each.id}`, isToken: true, token: each, getGrantedMovement: () => []});
+  parent.tokens = Object.assign([griffon, rider], {get: id => [griffon, rider].find(each => each.id === id)});
+  await falling.onEffectCreated({parent: actorOf(rider), statuses: new Set(["prone"])});
+  assert.deepEqual([rider.updates, hurt], [[], []], "its mount holds it up");
+  await falling.onEffectCreated({parent: actorOf(griffon), statuses: new Set(["prone"])});
+  assert.deepEqual([griffon.updates, hurt], [[{elevation: 0}], [[3], [3]]], "3d6 each");
+});

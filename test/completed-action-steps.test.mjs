@@ -7,7 +7,7 @@ import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "..
 const REPORTS = ["reportDropped", "reportTests", "raiseActionPoolChanges"];
 const ADAPTERS = {areas: ["reach", "create", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
   falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution"], enchantments: ["afterResolution"],
-  teleports: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
+  teleports: ["afterResolution"], mounts: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
 const RETURNS = {"dying.afterResolution": ["Actor.killed"], "dying.droppedBy": ["dropped"], "summons.afterResolution": ["summoned"],
   actionCompletedFollowUps: {reported: true}};
 
@@ -41,7 +41,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "areas.carry", "areas.create", "areas.move", "areas.reach", "consumeScrollOf", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
   "enchantments.afterResolution", "endBrokenConcentration", "endEarlierConcentration", "endEffectsAfterAction", "endEffectsOnTargets",
   "endEffectsWhenChecked", "endEffectsWhenEscaped", "endFailedConcentration", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
-  "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "pushes.afterResolution",
+  "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
   "teleports.afterResolution"];

@@ -1,0 +1,253 @@
+import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
+import { rolledTargets } from "../helpers/forced-movement.mjs";
+import { CREATURE_SIZE_ORDER } from "../helpers/grid-footprints.mjs";
+import { effectsFrom } from "../helpers/effect-sources.mjs";
+import { gmNotice } from "../helpers/gm-notice.mjs";
+import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
+import { combatantOf, combatOf, creatureToken, creatureTokens, deadCreature, mountOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
+import { tokensHostile } from "./foundry-v14-hostility.mjs";
+import { centreOf, foundryTokenCreatureSize, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { blink, spaceBeside } from "./foundry-v14-teleport.mjs";
+import { sceneCollision } from "./foundry-v14-walls.mjs";
+const FALLING_OFF = "action:falling-off";
+/** How far ahead of its rider a controlled mount stands in the turn order; a summon stands thousandths behind its caster. */
+const AHEAD = 0.0005;
+const sizeOf = (token) => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(token));
+const flies = (actor) => (actor?.getGrantedMovement?.() ?? []).some(movement => movement.mode === "fly");
+/** Whether `rider`'s creature may ride `mount`'s: another living creature, not hostile, riding nothing itself (so no ring of riders), a size larger or more. */
+export function mayMount(rider, mount) {
+    return Boolean(rider && mount?.actor && (rider !== mount) && !mountOf(rider) && !mountOf(mount) && (mount.actor.type !== "vehicle") && !deadCreature(mount.actor)
+        && (sizeOf(mount) > sizeOf(rider)) && !tokensHostile(rider, mount));
+}
+/** Where `rider` stands on `mount`: the field at its centre, or without a grid its very centre. */
+function seat(rider, mount) {
+    const { grid } = mount.parent;
+    const centre = centreOf(mount);
+    const half = rider.getCenterPoint({ x: 0, y: 0 });
+    const { x, y } = grid.isGridless ? { x: Math.round(centre.x - half.x), y: Math.round(centre.y - half.y) } : grid.getTopLeftPoint(grid.getOffset(centre));
+    return { x, y, elevation: standingAt(mount).elevation, ...((mount.level != null) ? { level: mount.level } : {}) };
+}
+/** Whether `rider`'s Token still stands on `mount`'s. */
+function seated(rider, mount) {
+    const [at, half, centre] = [standingAt(mount), mount.getCenterPoint({ x: 0, y: 0 }), centreOf(rider)];
+    return (centre.x >= at.x) && (centre.x <= at.x + (2 * half.x)) && (centre.y >= at.y) && (centre.y <= at.y + (2 * half.y));
+}
+export function createFoundryMounts({ game, coordinator, resolveAction, falling, logger = console, fromUuid = () => null, settled = async () => { } }) {
+    const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
+    let sequence = 0;
+    // The riders this client is moving now, and those whose save is still to come: one save for one shove, however many steps.
+    const moving = new Set();
+    const shaken = new Set();
+    // One rider's move at a time, each to where its mount stands by then.
+    let queue = Promise.resolve();
+    const ridden = (effect) => effect.flags?.wildpath?.conditionEffect?.metadata?.ridden === true;
+    const rides = (mount, rider) => effectsFrom(mount.actor, rider.actor, game)
+        .filter(ridden);
+    const controlledBy = (mount, rider) => rides(mount, rider)
+        .some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.control);
+    async function place(rider, at) {
+        moving.add(rider.id);
+        try {
+            await blink(rider, at);
+        }
+        finally {
+            moving.delete(rider.id);
+        }
+    }
+    /** `rider` to its seat, wherever its mount stands once the moves before are done. */
+    function follow(rider) {
+        const run = queue.then(async () => {
+            const mount = mountOf(rider);
+            if (!mount)
+                return;
+            const at = seat(rider, mount);
+            const now = standingAt(rider);
+            if ((now.x === at.x) && (now.y === at.y) && (now.elevation === at.elevation) && ((at.level ?? null) === (rider.level ?? null)))
+                return;
+            await place(rider, at);
+        });
+        queue = run.catch(() => undefined);
+        return run;
+    }
+    async function getOn(rider, mount) {
+        const given = rides(mount, rider);
+        if (!given.length)
+            return; // refused (immune to it)
+        // Judged again: what changed since it was offered (a death, another ride) leaves nothing behind.
+        if (!mayMount(rider, mount)) {
+            for (const effect of given)
+                await effect.delete?.();
+            return;
+        }
+        await rider.update({ "flags.wildpath.mount": mount.id, sort: (Number(mount.sort) || 0) + 1 });
+        await follow(rider);
+        if (!controlledBy(mount, rider))
+            return;
+        const moved = await keepOrder(mount, rider);
+        // "A controlled mount can move and act even on the turn that you mount it." Not again for getting off and on: its place
+        // is before its rider's already then, and it has had this turn's resources.
+        if (moved && combatOf(rider, game)?.started)
+            await mount.actor?.refillTurn?.();
+    }
+    /**
+     * `rider` off `mount`: beside it, nearest where it sits and no wall between, or where it stands when it is off already or
+     * nothing is free. Off a flying mount, one that `fell` or can't fly itself drops from there.
+     */
+    async function getOff(rider, mount, { fell = false } = {}) {
+        await rider.update({ "flags.wildpath.mount": null });
+        // A mount whose Token is gone was seen to by onTokenDeleted: an unlinked one's effects went with it and can't be deleted.
+        const stands = Boolean(rider.parent?.tokens.get?.(mount.id));
+        if (stands)
+            for (const effect of rides(mount, rider))
+                await effect.delete?.();
+        if (stands && seated(rider, mount)) {
+            const collides = sceneCollision(rider.parent, { token: rider });
+            const from = centreOf(mount);
+            const beside = spaceBeside(rider, mount, position => !collides(from, rider.getCenterPoint(position), { type: "move" }));
+            if (beside)
+                await place(rider, beside);
+            else
+                gmNotice("WILDPATH.NOTICE.DismountNoRoom", { name: rider.name ?? "" }, undefined, { logger });
+        }
+        if (rider.actor && flies(mount.actor) && (fell || !flies(rider.actor)))
+            await falling.fall(rider.actor, rider);
+    }
+    /** The save to stay on, once whatever moved the mount is done. */
+    async function shake(rider) {
+        if (shaken.has(rider.id))
+            return;
+        shaken.add(rider.id);
+        try {
+            await settled();
+            await queue;
+        }
+        finally {
+            shaken.delete(rider.id);
+        }
+        if (!mountOf(rider) || !rider.actor)
+            return;
+        const label = game.i18n?.localize?.("WILDPATH.COMMON.FallingOff") ?? "Falling Off";
+        const self = { actorRef: rider.actor.uuid, tokenId: rider.id, sceneId: rider.parent.id };
+        await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger, senderUserId: String(game.user?.id),
+            resolutionId: `falling-off:${rider.actor.uuid}:${++sequence}`, label, actorRef: rider.actor.uuid,
+            source: { tokenId: rider.id, sceneId: rider.parent.id }, target: self,
+            definition: { schemaVersion: 1, id: FALLING_OFF, label, costs: { allOf: [] }, metadata: { sourceless: true }, mount: "off",
+                save: { ability: "agility", dc: { value: 10 } },
+                effects: [{ id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure" }] } });
+    }
+    /** A controlled mount's place in the turn order: just before its rider's, in the rider's fight. Whether that changed it. */
+    async function keepOrder(mount, rider) {
+        const combat = combatOf(rider, game);
+        const own = combatantOf(rider, combat);
+        if (!combat || !own)
+            return false;
+        const initiative = (typeof own.initiative === "number") ? own.initiative + AHEAD : null;
+        const placed = combatantOf(mount, combat);
+        if (!placed)
+            await combat.createEmbeddedDocuments("Combatant", [{ tokenId: mount.id, sceneId: mount.parent?.id, actorId: mount.actorId ?? null,
+                    hidden: mount.hidden ?? false, initiative }]);
+        else if ((initiative !== null) && (placed.initiative !== initiative))
+            await placed.update({ initiative });
+        else
+            return false;
+        return true;
+    }
+    /** An Action with `mount` completed. */
+    async function afterResolution({ state }) {
+        const definition = state?.actionDefinition;
+        if (!state || !definition?.mount || !isActiveGM())
+            return;
+        const source = await fromUuid(String(state.source?.tokenRef ?? ""));
+        const tokenOf = (target) => source?.parent?.tokens.get?.(String(target?.tokenId ?? ""));
+        if (!source)
+            return;
+        if (definition.mount === "on") {
+            const mount = tokenOf(completedTargetRefs(state)[0]);
+            if (mount)
+                await getOn(source, mount);
+            return;
+        }
+        for (const rider of definition.save ? rolledTargets(state, definition).map(target => tokenOf(target)) : [source]) {
+            const mount = mountOf(rider);
+            if (rider && mount)
+                await getOff(rider, mount, { fell: Boolean(definition.save) });
+        }
+    }
+    /** A Token moved: its riders go along, and a rider moved off its mount no longer rides it. */
+    async function onTokenUpdated(token, changed = {}, options = {}) {
+        if (!isActiveGM() || !["x", "y", "elevation", "level"].some(key => key in changed))
+            return;
+        const mount = mountOf(token);
+        if (mount && !moving.has(token.id) && !seated(token, mount))
+            await getOff(token, mount);
+        // A fall straight down shakes nobody off: what it does to them follows it (falling.mts).
+        const shoved = (options.wildpath?.movementKind === "forced") && (("x" in changed) || ("y" in changed));
+        await Promise.all(ridersOf(token).map(async (rider) => {
+            const followed = follow(rider);
+            if (shoved)
+                await shake(rider);
+            await followed;
+        }));
+    }
+    /** Either Token gone, or taken to another Scene (`replacements`: its new uuid): its creature's ride is over. */
+    async function onTokenDeleted(token, { replacements = {} } = {}) {
+        if (!isActiveGM())
+            return;
+        const mount = mountOf(token);
+        if (mount)
+            for (const effect of rides(mount, token))
+                await effect.delete?.();
+        // What it was ridden by stays on a creature that lives on: on its new Token, or a world Actor ridden nowhere else.
+        const taken = [...(token.actor?.effects ?? [])].some(ridden) ? replacements[token.id] : null;
+        const left = taken ? (await fromUuid(taken))?.actor : (token.actor?.isToken ? null : token.actor);
+        if (left && !creatureTokens(left).some(other => ridersOf(other).length)) {
+            for (const effect of [...(left.effects ?? [])].filter(ridden))
+                await effect.delete?.();
+        }
+        for (const rider of [...(token.parent?.tokens ?? [])]) {
+            if (rider.flags?.wildpath?.mount === token.id)
+                await getOff(rider, token);
+        }
+    }
+    /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */
+    async function onEffectCreated(effect) {
+        const statuses = [...(effect.statuses ?? [])];
+        if (!isActiveGM() || !effect.parent || !statuses.some(status => ["prone", "dead"].includes(status)))
+            return;
+        const dead = statuses.includes("dead");
+        // Prone where it is now: a Token left on an earlier Scene asks no save.
+        const tokens = (dead ? creatureTokens(effect.parent) : [creatureToken(effect.parent, game)].filter(Boolean));
+        const riders = tokens.flatMap(token => [...(mountOf(token) ? [token] : []), ...ridersOf(token)]);
+        for (const rider of riders) {
+            const mount = mountOf(rider);
+            if (!mount)
+                continue;
+            if (dead)
+                await getOff(rider, mount, { fell: true });
+            else if (effect.flags?.wildpath?.conditionEffect?.metadata?.actionDefinitionId !== FALLING_OFF)
+                await shake(rider);
+        }
+    }
+    /** The `ridden` effect ended, by whatever ended it: its rider gets off. */
+    async function onEffectDeleted(effect) {
+        if (!isActiveGM() || !effect.parent || !effect.flags?.wildpath?.conditionEffect?.metadata?.ridden)
+            return;
+        for (const mount of creatureTokens(effect.parent)) {
+            for (const rider of ridersOf(mount))
+                if (!rides(mount, rider).length)
+                    await getOff(rider, mount);
+        }
+    }
+    /** A place in the turn order set or changed: a controlled mount's follows its rider's (one rider's: two would move it without end). */
+    async function onInitiative(combatant) {
+        const token = combatant.token;
+        if (!isActiveGM() || !token)
+            return;
+        for (const mount of [mountOf(token), token]) {
+            const rider = mount && ridersOf(mount).find(each => controlledBy(mount, each));
+            if (rider)
+                await keepOrder(mount, rider);
+        }
+    }
+    return { afterResolution, onTokenUpdated, onTokenDeleted, onEffectCreated, onEffectDeleted, onInitiative };
+}

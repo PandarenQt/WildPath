@@ -1112,7 +1112,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Phase Spider | actors24 | Phase Spider (7 items) | — |
 | Philter of Love | equipment24 | Philter of Love (automated) | — |
 | Pike | equipment24 | Pike (automated) | — |
-| Pipes of Haunting | equipment24 | Pipes of Haunting (gear), Pipes of Haunting (automated) | unread: what happens at the end of each turn, which its text names, is by hand |
+| Pipes of Haunting | equipment24 | Pipes of Haunting (gear), Pipes of Haunting (automated) | — |
 | Pipes of the Sewers | equipment24 | Pipes of the Sewers (gear), Pipes of the Sewers (Call Swarm of Rats) (automated), Pipes of the Sewers (Sway Rats) (automated), Pipes of the Sewers (Play the Pipes) (automated) | — |
 | Piranha | actors24 | Piranha (3 items) | — |
 | Pirate | actors24 | Pirate (5 items) | — |

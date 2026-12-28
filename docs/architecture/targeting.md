@@ -102,6 +102,8 @@ above:
   pipeline's `action.willing` stage, after the range check, asks its controller whether it is willing. "Not willing" refuses the
   Action with `WILDPATH.REFUSAL.NotWilling` before anything is rolled or paid. The converter writes it from a stat block's
   save, naming the conditions that include Incapacitated too. The Action Builder keeps it on edit but does not show it.
+- `minSizeAboveSource: <n>` (2026-12-28): each target must be at least that many sizes larger than the source (Mount: 1), else
+  it is refused with `WILDPATH.COMMON.TooSmall`; `maxSizeAboveSource`'s other side.
 - `notSelf: true`: another creature only (Help); the source itself is refused with `WILDPATH.COMMON.NotSelf`. A lasting
   area's trigger with it never acts on its caster (areas.md: "a creature other than you", a Ring of Shooting Stars'
   sphere neither discharges at nor is spent on its own user).

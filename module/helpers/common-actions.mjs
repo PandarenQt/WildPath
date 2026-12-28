@@ -1,6 +1,6 @@
 /**
  * The 2024 actions every creature has, after Baldur's Gate 3's common actions: Dash, Disengage, Dodge, Hide,
- * Grapple, Shove, an Unarmed Strike, and the Opportunity Attack reaction. They are not Items. The authority builds
+ * Grapple, Shove, an Unarmed Strike, an improvised weapon, and the Opportunity Attack reaction. They are not Items. The authority builds
  * each from its id (an intent's `actionRef: "common:dash"`), so a client can name one but never supply its rules,
  * and no creature carries copies.
  */
@@ -23,6 +23,13 @@ const TOUCH = { range: { type: "reach", distance: { value: 5, unit: "ft" } }, ta
 /** Grapple and Shove (2024): "no more than one size larger than you". */
 const GRAB = { ...TOUCH, targeting: { ...TOUCH.targeting, maxSizeAboveSource: 1 } };
 const UNTIL_TURN_END = { value: 0, units: "turns", expiry: "turnEnd" };
+/** An improvised weapon's 1d4, of the type that fits the object (its user picks, the GM judges). */
+const IMPROVISED_DAMAGE = {
+    damage: [{ id: "improvised", expression: { type: "dice", number: 1, faces: 4 }, damageType: "bludgeoning", provenance: "weapon-base" }],
+    configuration: [{ id: "damage-type", type: "damage-type", label: "WILDPATH.COMMON.ImprovisedType", required: true, defaultValue: "bludgeoning",
+            allowedDamageTypes: ["bludgeoning", "piercing", "slashing", "acid", "cold", "fire", "lightning", "poison"],
+            effects: [{ type: "replaceDamageType", componentIds: ["improvised"], damageTypeChoiceId: "damage-type" }] }]
+};
 /**
  * What a Dodge lasts by: "you lose these benefits if you have the Incapacitated condition or if your Speed is 0". The
  * conditions that leave a creature Incapacitated are named, as they don't give that status here.
@@ -34,6 +41,8 @@ const ABLE_TO_DODGE = ["incapacitated", "stunned", "paralyzed", "petrified", "un
 const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
 const OWN_TURN = { equals: { path: "movementTurn", value: true } };
 const OWN_TURN_REASON = "WILDPATH.ACTIONBAR.Reason.OwnTurn";
+/** What a mount carries for as long as it is ridden: named by its rider, one for each. */
+const RIDDEN = { type: "effect", slug: "ridden", img: "icons/svg/pawprint.svg", stack: "separate" };
 const SLOT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "sourceTurnStart" };
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
@@ -154,6 +163,14 @@ const COMMON = {
     unarmed: { name: "WILDPATH.COMMON.UnarmedStrike", img: "icons/svg/combat.svg", definition: { costs: ACTION, ...TOUCH, tags: ["unarmed"],
             attack: { type: "melee", statistic: "weapon", defenseKey: "ac", proficient: true },
             damage: [{ id: "unarmed", expression: { type: "constant", value: 1 }, damageType: "bludgeoning", provenance: "weapon-base" }] } },
+    // 2024 Improvised Weapons: an object at hand, swung, or thrown 20/60. No Proficiency Bonus (`proficient` unset). Thrown it is
+    // a ranged attack by Agility, as only a weapon's Thrown property keeps Might; `melee` says it is no Ranged weapon (Archery).
+    improvised: { name: "WILDPATH.COMMON.Improvised", img: "icons/svg/barrel.svg", definition: { costs: ACTION, ...TOUCH,
+            attack: { type: "melee", statistic: "weapon", defenseKey: "ac", weapon: { category: "improvised" } }, ...IMPROVISED_DAMAGE } },
+    improvisedthrown: { name: "WILDPATH.COMMON.ImprovisedThrown", img: "icons/svg/tankard.svg", definition: { costs: ACTION, targeting: TOUCH.targeting,
+            range: { type: "ranged", normal: { value: 20, unit: "ft" }, long: { value: 60, unit: "ft" } },
+            attack: { type: "ranged", statistic: "weapon", defenseKey: "ac", ability: "agility", properties: ["thrown"],
+                weapon: { category: "improvised", melee: true } }, ...IMPROVISED_DAMAGE } },
     // 2024 Search, Study and Influence: the Action, then a check of one of its skills, which the GM judges (no DC). A check of
     // a skill it `finds` with also finds hidden creatures whose `foundDC` it meets (foundry-v14-search.mts).
     search: { name: "WILDPATH.COMMON.Search", img: "icons/svg/eye.svg", definition: { costs: ACTION, ...SELF,
@@ -173,6 +190,24 @@ const COMMON = {
     // another's turn: the movement left then is last turn's, so standing up would cost nothing.
     stand: { name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: { costs: { allOf: [] }, ...SELF,
             requires: OWN_TURN, metadata: { requiresReason: OWN_TURN_REASON } } },
+    // 2024 Mounted Combat: up on a willing creature a size larger, or off it, for half its Speed on its own turn; what follows is
+    // foundry-v14-mounts' (`mount`). A controlled mount acts on its rider's turn too, and takes only three Actions.
+    mount: { name: "WILDPATH.COMMON.Mount", img: "icons/svg/pawprint.svg", definition: { costs: { allOf: [] }, range: TOUCH.range,
+            targeting: { type: "single", required: true, count: 1, notHostile: true, notSelf: true, minSizeAboveSource: 1 },
+            requires: OWN_TURN, metadata: { requiresReason: OWN_TURN_REASON }, mount: "on",
+            configuration: [{ id: "rides", type: "select-one", label: "WILDPATH.COMMON.MountRides", required: true, defaultValue: "controlled",
+                    effects: [{ type: "keep-effect", effectIds: ["controlled", "independent"] }],
+                    options: [{ id: "controlled", value: "controlled", label: "WILDPATH.COMMON.MountControlled" },
+                        { id: "independent", value: "independent", label: "WILDPATH.COMMON.MountIndependent" }] }],
+            effects: [
+                { id: "controlled", ...RIDDEN, name: "WILDPATH.COMMON.RiddenControlled", metadata: { ridden: true, control: true, controllerTurn: true },
+                    ruleElements: [{ schemaVersion: 1, id: "controlled-mount", type: "Forbid", data: { reason: "WILDPATH.REFUSAL.ControlledMount",
+                                actions: { all: [{ tagsAny: ["cost:action", "attack"] },
+                                        { notTagsAny: ["id:common:dash", "id:common:disengage", "id:common:dodge", "cost:reaction"] }] } } }] },
+                { id: "independent", ...RIDDEN, name: "WILDPATH.COMMON.Ridden", metadata: { ridden: true }, ruleElements: [] }
+            ] } },
+    dismount: { name: "WILDPATH.COMMON.Dismount", img: "icons/svg/down.svg", definition: { costs: { allOf: [] }, ...SELF,
+            requires: OWN_TURN, metadata: { requiresReason: OWN_TURN_REASON }, mount: "off" } },
     // 2024 Burning: "you can take an action to extinguish the fire by giving yourself the Prone condition". Offered only while its
     // creature has a condition that can be put out (`putOut`, config.mjs); it ends every instance.
     extinguish: { name: "WILDPATH.COMMON.Extinguish", img: "icons/svg/fire.svg", definition: { costs: ACTION, ...SELF,
@@ -297,16 +332,21 @@ function slippable(actor) {
     return { feet: held.feet, endsEffects: [held.effect.id, ...endsWithHold(effects, held.effect)],
         adds: held.effect.flags?.wildpath?.conditionEffect?.metadata?.escapeAdds?.slip };
 }
+/** Half a creature's Speed, rounded down; null while its Speed is 0. */
+function halfSpeed(actor) {
+    const speed = Number(actor.system?.walkingSpeed) || 0;
+    return (speed > 0) ? Math.floor(speed / 2) : null;
+}
 /**
  * What standing up takes of a Prone creature: half its Speed, rounded down (`system.walkingSpeed`, no Dash's extra), ending
  * every source's Prone. Null while its Speed is 0, or while one is locked (Hideous Laughter's: it can't end that itself).
  */
 function standing(actor) {
     const prone = [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id && (effect.system?.type === "prone"));
-    const speed = Number(actor.system?.walkingSpeed) || 0;
-    if (!prone.length || !(speed > 0) || prone.some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.locked === true))
+    const feet = halfSpeed(actor);
+    if (!prone.length || (feet === null) || prone.some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.locked === true))
         return null;
-    return { feet: Math.floor(speed / 2), endsEffects: prone.map(effect => effect.id), adds: undefined };
+    return { feet, endsEffects: prone.map(effect => effect.id), adds: undefined };
 }
 /** The effects putting out a creature's fire ends: every enabled condition whose definition can be put out (`putOut`). */
 const burningOn = (actor) => [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id
@@ -327,10 +367,11 @@ export function commonActionId(ref) {
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
  * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
- * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`). The
+ * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`),
+ * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, disarms = false, meets } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, disarms = false, mountable = false, ownsTarget = false, riding = false, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
@@ -359,6 +400,9 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         return null;
     if ((id === "disarm") && !disarms)
         return null;
+    const crossing = ["mount", "dismount"].includes(id) ? halfSpeed(creature) : 0;
+    if ((crossing === null) || ((id === "mount") && (riding || !mountable || (other?.type === "vehicle"))) || ((id === "dismount") && !riding))
+        return null;
     // Both end what they name for feet of movement.
     const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
     if (["slip", "stand"].includes(id) && !slipped)
@@ -381,6 +425,22 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         definition.check = structuredClone(STRIKE_CONTEST);
         for (const effect of (definition.effects ?? []))
             delete effect.saveOutcomePolicy;
+    }
+    if (crossing)
+        definition.costs = { allOf: [{ capability: "movement", amount: crossing }] };
+    if (id === "mount") {
+        // A character carries its rider as it likes, and one that another rider controls takes only a passenger.
+        const led = [...(other?.effects ?? [])].some(effect => {
+            const { ridden, control } = effect.flags?.wildpath?.conditionEffect?.metadata ?? {};
+            return ridden && control && !effect.disabled;
+        });
+        if (led || (other?.type === "character")) {
+            delete definition.configuration;
+            definition.effects = definition.effects.filter(effect => effect.id === "independent");
+        }
+        // "A willing creature": its controller says so, as a controlled mount is lent to its rider's player.
+        if (!ownsTarget || (other?.type === "character"))
+            definition.targeting = { ...definition.targeting, willingUnless: { any: [] } };
     }
     for (const effect of (definition.effects ?? []))
         if (effect.name)

@@ -1165,7 +1165,7 @@ function repeatSaveFields(document, damage=[]) {
     : (again ? [] : [{id: "repeat-damage-1", expression: {type: "dice", number: Number(number), faces: Number(faces)}, damageType: type.toLowerCase()}]);
   // "it makes another Wisdom saving throw. The target has Advantage on ... . On a successful save, the spell ends."
   const another = String.raw`(?:the target|it) (?:can make|makes) another \w+ saving throw\b[^.]*\.(?: [^.]*\.)? On a success(?:ful save)?, the (?:spell|effect) ends`;
-  const found = /repeats? the sav(?:e|ing throw) at the (end|start) of each of its turns[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
+  const found = /repeats? (?:the sav(?:e|ing throw)|it) at the (end|start) of each of its turns[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
     // "makes another Constitution saving throw at the end of each of its turns, ending the effect on itself on a success"
     // (Sunburst); without that ending it counts its saves (Flesh to Stone).
     ?? /makes another [^.]{1,40}? at the (end|start) of each of its turns, ending the (?:effect|condition|spell)\b[^.]*on a success/i.exec(text)
@@ -6956,11 +6956,10 @@ const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicat
  * Features whose rule nothing in play exercises, so their text is their rule (an informational note, not a gap): what a
  * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind), rock it tunnels through (Tunneler), an object's own
  * stat block (Magic Rope, Soul Bag), a revival a day later (Undead Restoration), an object a fiend keeps its soul in (Soul
- * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Mounted Combatant lifts penalties WildPath doesn't
- * impose (there are no mounts); move it out when they come. Crossbow Expert's rules are read first (TRAITS["crossbow-expert"]).
+ * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Crossbow Expert's rules are read first (TRAITS["crossbow-expert"]).
  */
 const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "tunneler", "magic-rope", "soul-bag",
-  "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant",
+  "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert",
   // Gear: a bag's rift, thoughts no one reads, and the pages of items that come in kinds, each kind its own Item (a
   // Spell Scroll of each spell, a Ring of Elemental Command of each element).
   "bag-of-holding", "handy-haversack", "ring-of-mind-shielding", "spell-scroll", "figurine-of-wondrous-power", "ioun-stone",
@@ -7183,8 +7182,8 @@ const FEATURE_ACTIONS = Object.freeze({
   effects: [{id: "effect-1", type: "effect", name: "Frozen", img: "icons/svg/frozen.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "freeze", type: "Modifier", data: {domains: ["resources.movement.max", "speed"], modifierType: "untyped",
       value: -20}}]}]},
-  // 2024 Nightmare: "can grant Resistance to Fire damage to a rider while it is on the nightmare". shortcut: there are no
-  // mounts, so it lasts until removed and any creature it touches may have it.
+  // 2024 Nightmare: "can grant Resistance to Fire damage to a rider while it is on the nightmare". shortcut: it lasts
+  // until removed and any creature it touches may have it, riding or not; upgrade when an ending can name the ride.
   "confer-fire-resistance": {free: true, range: {type: "touch", distance: {value: 5, unit: "ft"}},
     targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "effect", name: "Fire Resistance",
       img: "icons/svg/fire-shield.svg", ruleElements: [{schemaVersion: 1, id: "confer-fire-resistance", type: "GrantResistance",

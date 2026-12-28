@@ -5,6 +5,8 @@ import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
 import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { disarmableArea } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { placeContext } from "../adapters/foundry-v14-senses.mjs";
+import { mayMount } from "../adapters/foundry-v14-mounts.mjs";
+import { mountOf } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
 import { actionDefinitionFromAction, controllerPaid, startsConcentration } from "../helpers/action-definitions.mjs";
 import { concentrationView, endConcentration } from "../adapters/foundry-v14-concentration.mjs";
@@ -212,8 +214,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         // Escape and Free are offered only while there is something to escape or free (Free: the user's first target).
         const target = [...(globals.game.user?.targets ?? [])][0]?.actor ?? null;
         // Disarm: beside a trap it has found.
-        const disarms = disarmableArea(this.#sourceToken(actor)) !== null;
-        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, bonusShove, legacyRules, target, disarms })).filter(action => action !== null);
+        const token = this.#sourceToken(actor);
+        const disarms = disarmableArea(token) !== null;
+        // Mount: only while its first target is a creature it may ride.
+        const mountable = mayMount(token, [...(globals.game.user?.targets ?? [])][0]?.document);
+        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, bonusShove, legacyRules, target, disarms, mountable, ownsTarget: target?.isOwner === true,
+            riding: mountOf(token) !== null })).filter(action => action !== null);
     }
     /** The shown creature's Token on the canvas: the controlled one, else its first. */
     #sourceToken(actor) {

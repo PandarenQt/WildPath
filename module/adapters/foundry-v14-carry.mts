@@ -7,7 +7,7 @@ import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingA
 import {CREATURE_SIZE_ORDER, fieldDistance, fieldsToFeet, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {forcedStepBlocker, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
 import {blink} from "./foundry-v14-teleport.mjs";
-import {planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
 /**
  * Carrying a creature along (2024 Heightened Focus' Step of the Wind: a `carried` effect from the mover). When a creature
  * finishes a voluntary move, or is interrupted in one, the active GM walks each creature carrying its `carried` effect
@@ -238,7 +238,8 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     const deck = new Set((data.origin?.footprint?.fields ?? []).map(field => `${field.x}.${field.y}`));
     if ( !start || !end || !deck.size ) return [];
     const riders = [...scene.tokens as Iterable<CarryToken>].filter(token => {
-      if ( token === vehicle ) return false;
+      // A rider goes with its mount (foundry-v14-mounts).
+      if ( (token === vehicle) || mountOf(token) ) return false;
       const fields = ((adapter.tokenToFootprint(token).footprint?.fields ?? []) as Data[]);
       return fields.length > 0 && fields.every(field => deck.has(`${field.x}.${field.y}`));
     });

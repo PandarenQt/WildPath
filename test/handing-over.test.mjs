@@ -135,6 +135,22 @@ test("of two potions stowed on a ship, one drunk, the one unloaded is fresh; the
   assert.deepEqual(bard.pools(), {[potion]: 0});
 });
 
+test("in a fight a worn Shield dropped on one's other character costs its wearer the Action", async () => {
+  const [fighter, cleric] = [creature("fighter"), creature("cleric")];
+  const warnings = [];
+  globalThis.ui = {notifications: {warn: text => warnings.push(text)}};
+  fighter.actor.add({...structuredClone(named("Shield")), system: {...named("Shield").system, active: true}});
+  let action = 0;
+  fighter.actor.spendResource = async () => (action-- > 0);
+  globalThis.game.combats = [{started: true, combatants: [{actor: fighter.actor}], combatant: {actor: fighter.actor}}];
+  await cleric.take(fighter.item("Shield"));
+  assert.deepEqual([!!cleric.item("Shield"), warnings], [false, ["WILDPATH.SHEET.ShieldAction"]]);
+  action = 1;
+  await cleric.take(fighter.item("Shield"));
+  assert.deepEqual([!!cleric.item("Shield"), !!fighter.item("Shield")], [true, false]);
+  delete globalThis.game.combats;
+});
+
 test("a drop that makes nothing leaves no pool", async () => {
   const [wizard, cleric] = [creature("wizard"), creature("cleric")];
   wizard.actor.add(wand());

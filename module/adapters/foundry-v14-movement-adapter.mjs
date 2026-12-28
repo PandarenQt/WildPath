@@ -19,6 +19,7 @@ import {jumpCheck} from "./foundry-v14-jump.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
 import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy} from "./foundry-v14-occupancy.mjs";
+import {mountOf} from "./foundry-v14-creature-tokens.mjs";
 import {dragPolicy} from "./foundry-v14-carry.mjs";
 import {areaBarPolicy} from "./foundry-v14-persistent-areas.mjs";
 import {
@@ -42,6 +43,7 @@ export const FOUNDRY_MOVEMENT_CODES = Object.freeze({
   INVALID_INTENT: "INVALID_INTENT",
   INVALID_COMPLETION: "INVALID_COMPLETION",
   NOT_ON_ITS_TURN: "MOVEMENT_NOT_ON_ITS_TURN",
+  RIDING: "MOVEMENT_RIDING",
   MISSING_MOVEMENT_ID: "MISSING_MOVEMENT_ID",
   MOVEMENT_NOT_APPROVED: "MOVEMENT_NOT_APPROVED",
   MOVEMENT_ALREADY_COMMITTED: "MOVEMENT_ALREADY_COMMITTED",
@@ -544,6 +546,10 @@ export async function authorizeFoundryMovementIntent({
   if ( landing && (move.movementKind === MOVEMENT_KINDS.VOLUNTARY) && !game?.users?.get?.(move.sourceUserId)?.isGM
     && !(scene.dimensions?.sceneRect?.contains(landing.x, landing.y) ?? true) ) {
     return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.MOVEMENT_REJECTED, reason: "The move ends outside the Scene.", intent: move});
+  }
+  // A rider goes where its mount goes; it gets off with Dismount.
+  if ( mountOf(token) && (move.movementKind === MOVEMENT_KINDS.VOLUNTARY) && !game?.users?.get?.(move.sourceUserId)?.isGM ) {
+    return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.RIDING, reason: "A mounted creature moves with its mount.", intent: move});
   }
 
   const gridless = authorizeGridlessMovement({documents, game});

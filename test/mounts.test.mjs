@@ -1,0 +1,274 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createFoundryMounts, mayMount} from "../module/adapters/foundry-v14-mounts.mjs";
+import {liesOnCreature, mountOf, ridersOf} from "../module/adapters/foundry-v14-creature-tokens.mjs";
+import {foundryTokenToSpace} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {authorizeFoundryMovementIntent} from "../module/adapters/foundry-v14-movement-adapter.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
+import {movementTurn} from "../module/helpers/combat.mjs";
+
+const RIDE = {ridden: true, control: true, controllerTurn: true};
+const turns = () => new Promise(resolve => setImmediate(resolve));
+
+/** A 100-px, 5-ft square Scene: a hero (1x1) at row 5, column 4, a horse (2x2) at row 5, column 5, a bystander beyond it. */
+function world({metadata=RIDE, movement=[], inCombat=true}={}) {
+  const scene = {id: "scene", grid: {isSquare: true, type: 1, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
+    getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100}),
+    getCenterPoint: ({i, j}) => ({x: (j * 100) + 50, y: (i * 100) + 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})},
+  dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (x < 3000) && (y < 3000)}}, walls: [], tokens: null};
+  let mounts;
+  const place = (id, row, column, size, more={}) => {
+    const actor = {id, uuid: `Actor.${id}`, type: "npc", effects: [], statuses: new Set(), system: {companion: {controllers: []}, traits: {size: size > 1 ? "large" : "medium"}},
+      refills: 0, async refillTurn() { this.refills += 1; }, getGrantedMovement: () => [], ...more};
+    const token = {id, uuid: `Scene.scene.Token.${id}`, name: id, x: column * 100, y: row * 100, elevation: 0, width: size, height: size, sort: 3, disposition: 1,
+      parent: scene, actor, flags: {}, updates: [],
+      getCenterPoint: (p=token) => ({x: p.x + (size * 50), y: p.y + (size * 50)}),
+      getOccupiedGridSpaceOffsets: (p=token) => [0, 1].slice(0, size).flatMap(i => [0, 1].slice(0, size)
+        .map(j => ({i: Math.floor(p.y / 100) + i, j: Math.floor(p.x / 100) + j}))),
+      async update(data, operation={}) {
+        token.updates.push({data, operation});
+        for ( const [key, value] of Object.entries(data) ) {
+          if ( key === "flags.wildpath.mount" ) token.flags = {wildpath: {mount: value}};
+          else token[key] = value;
+        }
+        void mounts?.onTokenUpdated(token, data, operation);
+      }};
+    actor.getDependentTokens = () => [token];
+    return token;
+  };
+  const [hero, horse, other] = [place("hero", 5, 4, 1), place("horse", 5, 5, 2, {getGrantedMovement: () => movement}), place("other", 5, 7, 1)];
+  const list = [hero, horse, other];
+  scene.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  const ride = {id: "ride", parent: horse.actor, statuses: new Set(["ridden"]),
+    flags: {wildpath: {conditionEffect: {sourceRef: "Actor.hero", originRef: "Actor.hero", metadata}}},
+    async delete() { horse.actor.effects.splice(horse.actor.effects.indexOf(ride), 1); await mounts.onEffectDeleted(ride); }};
+  horse.actor.effects.push(ride);
+  const combat = {id: "fight", started: true, combatants: [], async createEmbeddedDocuments(_type, [data]) {
+    combat.combatants.push(fighter(scene.tokens.get(data.tokenId), data.initiative)); }};
+  const fighter = (token, initiative) => ({id: token.id, tokenId: token.id, sceneId: "scene", token, actor: token.actor, initiative,
+    async update(data) { Object.assign(this, data); }});
+  if ( inCombat ) combat.combatants.push(fighter(hero, 14), fighter(horse, 9), fighter(other, 3));
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}, get: () => null}, combats: [combat], scenes: {get: () => scene}};
+  const saves = [], falls = [];
+  const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    saves.push(resolved.action.system.definition);
+    onComplete({state: {status: "completed"}});
+    return {ok: true, state: {status: "completed"}};
+  }};
+  mounts = createFoundryMounts({game, coordinator, resolveAction: async options => ({ok: true, action: options.action}),
+    falling: {fall: async (_actor, token) => falls.push(token.id)}, fromUuid: uuid => list.find(token => token.uuid === uuid) ?? null});
+  const target = token => ({tokenId: token.id, actorRef: token.actor.uuid});
+  const state = (definition, token, results={}) => ({source: {tokenRef: hero.uuid}, actionDefinition: definition, targets: [target(token)], results});
+  const mount = () => mounts.afterResolution({state: state({mount: "on"}, horse)});
+  return {scene, hero, horse, other, ride, combat, game, mounts, saves, falls, mount, state, target};
+}
+const at = token => [token.y / 100, token.x / 100];
+
+test("Mount: a creature a size larger that isn't hostile, for half the rider's Speed on its turn; a controlled one only Dashes, Disengages or Dodges", () => {
+  const {hero, horse, other} = world();
+  assert.deepEqual([mayMount(hero, horse), mayMount(hero, other), mayMount(horse, hero), mayMount(hero, hero)], [true, false, false, false]);
+  assert.equal(mayMount(hero, Object.assign(Object.create(horse), {disposition: -1})), false, "a hostile one isn't willing");
+  const rider = {uuid: "Actor.hero", system: {walkingSpeed: 35}};
+  const steed = {uuid: "Actor.horse", type: "npc", effects: []};
+  const mounting = (target, options={}) => commonAction(rider, "mount", {mountable: true, target, ...options}).system.definition;
+  const definition = mounting(steed, {ownsTarget: true});
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual(definition.costs, {allOf: [{capability: "movement", amount: 17}]});
+  assert.equal(definition.targeting.minSizeAboveSource, 1);
+  const effects = rides => resolveActionConfiguration({definition, actorSystem: {resources: {movement: {value: 35, max: 35}}}, choices: {rides}}).configuration.effectiveDefinition.effects;
+  assert.deepEqual(effects("independent").map(effect => effect.metadata), [{ridden: true}]);
+  const [controlled] = effects("controlled");
+  assert.deepEqual(controlled.metadata, RIDE);
+  const barred = (id, costs, more={}) => Boolean(forbiddingRule([controlled], {id, label: id, costs: {allOf: [{capability: costs, amount: 1}]}, ...more}));
+  assert.deepEqual([barred("action:hooves", "action"), barred("common:hide", "action"), barred("common:dash", "action"), barred("common:dodge", "action"),
+    barred("common:unarmed", "reaction", {attack: {type: "melee"}})], [true, true, false, false, false], "an Opportunity Attack stays");
+  // Its controller says whether it is willing, unless that is the rider's own player.
+  assert.deepEqual([definition.targeting.willingUnless, mounting(steed).targeting.willingUnless], [undefined, {any: []}]);
+  // One another rider controls takes a passenger only.
+  const second = mounting(horse.actor, {ownsTarget: true});
+  assert.deepEqual([second.effects.map(effect => effect.id), second.configuration], [["independent"], undefined]);
+  // Another player's character is asked, and keeps its own turn.
+  const carrier = mounting({uuid: "Actor.bear", type: "character"}, {ownsTarget: true});
+  assert.equal(validateActionDefinition(carrier).ok, true);
+  assert.deepEqual([carrier.effects.map(effect => effect.id), carrier.configuration, carrier.targeting.willingUnless], [["independent"], undefined, {any: []}]);
+  const offered = (id, options, speed=30) => commonAction({uuid: "Actor.hero", system: {walkingSpeed: speed}}, id, options) !== null;
+  assert.deepEqual([offered("mount", {}), offered("mount", {mountable: true, riding: true}), offered("mount", {mountable: true}, 0),
+    offered("mount", {mountable: true, target: {type: "vehicle"}}), offered("dismount", {}), offered("dismount", {riding: true})],
+  [false, false, false, false, false, true]);
+});
+
+test("a mounted creature sits on its mount, goes where it goes, and holds no space of its own; Dismount sets it beside", async () => {
+  const {scene, hero, horse, other, mounts, mount, state, falls} = world();
+  await mount();
+  assert.equal(mountOf(hero), horse);
+  assert.deepEqual(ridersOf(horse), [hero]);
+  assert.deepEqual([at(hero), hero.sort], [[6, 6], 4]);
+  assert.equal(liesOnCreature(hero), true);
+  const fields = token => foundryTokenToSpace(token, {scene, grid: scene.grid}).footprint.fields;
+  assert.deepEqual([fields(hero), fields(hero).length], [fields(horse), 4], "it reaches from its mount's space");
+  await horse.update({x: 1000, y: 1000, elevation: 20});
+  await turns();
+  assert.deepEqual([at(hero), hero.elevation], [[11, 11], 20]);
+  const {operation} = hero.updates.at(-1);
+  assert.equal(operation.wildpath.movementKind, "teleport", "no Speed, no Opportunity Attack");
+  await mounts.afterResolution({state: state({mount: "off"}, hero)});
+  assert.equal(mountOf(hero), null);
+  assert.deepEqual(horse.actor.effects, [], "the ride's effect ends with it");
+  const [row, column] = at(hero);
+  assert.ok((row >= 9) && (row <= 12) && (column >= 9) && (column <= 12) && !([10, 11].includes(row) && [10, 11].includes(column)), `beside: ${row}.${column}`);
+  assert.deepEqual([falls, other.updates], [[], []]);
+});
+
+test("a controlled mount stands just before its rider in the turn order, acts on both turns, and acts at once", async () => {
+  const {hero, horse, combat, game, mount, mounts, state} = world();
+  horse.actor.system.companion.controllers = ["Actor.hero"];
+  const [own, its] = combat.combatants;
+  combat.combatant = own;
+  await mount();
+  assert.deepEqual([its.initiative, horse.actor.refills], [14.0005, 1]);
+  assert.equal(movementTurn(horse.actor, {game}), true, "on its rider's turn");
+  // Off it and on again in the same turn: it has nothing back.
+  const again = {...world().ride, parent: horse.actor};
+  await mounts.afterResolution({state: state({mount: "off"}, hero)});
+  horse.actor.effects.push(again);
+  await mount();
+  assert.deepEqual([mountOf(hero), horse.actor.refills], [horse, 1]);
+  combat.combatant = combat.combatants[2];
+  assert.equal(movementTurn(horse.actor, {game}), false);
+  // The rider's place changed, or the mount rolled one of its own.
+  own.initiative = 20;
+  await mounts.onInitiative(own);
+  assert.equal(its.initiative, 20.0005);
+  its.initiative = 4;
+  await mounts.onInitiative(its);
+  assert.equal(its.initiative, 20.0005);
+  // One not in the fight joins it.
+  const joins = world();
+  joins.combat.combatants.splice(1, 1);
+  await joins.mount();
+  assert.deepEqual(joins.combat.combatants.map(({id, initiative}) => [id, initiative]).at(-1), ["horse", 14.0005]);
+  // An independent one keeps its place and its turn.
+  const free = world({metadata: {ridden: true}});
+  free.combat.combatant = free.combat.combatants[0];
+  await free.mount();
+  assert.deepEqual([free.combat.combatants[1].initiative, free.horse.actor.refills, movementTurn(free.horse.actor, {game: free.game})], [9, 0, false]);
+  assert.equal(mountOf(free.hero), free.horse);
+});
+
+test("a rider saves or falls off when its mount is shoved or either is knocked Prone; a failure lands it beside, Prone", async () => {
+  const {hero, horse, mounts, mount, saves, state, target} = world();
+  await mount();
+  await horse.update({x: 700}, {wildpath: {movementKind: "voluntary"}});
+  await turns();
+  assert.equal(saves.length, 0, "its own move shakes nobody");
+  // A drag in two steps is one save.
+  await Promise.all([horse.update({x: 800}, {wildpath: {movementKind: "forced"}}), horse.update({x: 900}, {wildpath: {movementKind: "forced"}})]);
+  await turns();
+  assert.equal(saves.length, 1);
+  assert.deepEqual([saves[0].save, saves[0].effects[0].conditionId, saves[0].mount], [{ability: "agility", dc: {value: 10}}, "prone", "off"]);
+  assert.equal(validateActionDefinition(saves[0]).ok, true);
+  const prone = (token, metadata={}) => mounts.onEffectCreated({parent: token.actor, statuses: new Set(["prone"]), flags: {wildpath: {conditionEffect: {metadata}}}});
+  await prone(horse);
+  await prone(hero);
+  assert.equal(saves.length, 3);
+  await prone(hero, {actionDefinitionId: saves[0].id});
+  assert.equal(saves.length, 3, "the Prone of its own fall asks no second save");
+  const result = success => ({saveResolution: {results: [{ok: true, success, target: target(hero)}]}});
+  await mounts.afterResolution({state: state(saves[0], hero, result(true))});
+  assert.equal(mountOf(hero), horse, "a success stays on");
+  await mounts.afterResolution({state: state(saves[0], hero, result(false))});
+  assert.equal(mountOf(hero), null);
+  assert.equal(hero.getOccupiedGridSpaceOffsets().some(field => horse.getOccupiedGridSpaceOffsets().some(({i, j}) => (field.i === i) && (field.j === j))), false);
+});
+
+test("the ride ends with its effect, either Token, a death, or the rider moved off; off a flying mount it falls", async () => {
+  for ( const [label, end] of [["effect", ({ride}) => ride.delete()],
+    ["mount's Token", async ({horse, scene, mounts}) => { scene.tokens.splice(1, 1); await mounts.onTokenDeleted(horse); }],
+    ["death", ({horse, mounts}) => mounts.onEffectCreated({parent: horse.actor, statuses: new Set(["dead"])})],
+    ["moved off", async ({hero}) => { await hero.update({x: 2000}); await turns(); }]] ) {
+    const run = world({movement: [{mode: "fly"}]});
+    await run.mount();
+    await end(run);
+    await turns();
+    assert.equal(run.hero.flags.wildpath.mount, null, label);
+    assert.deepEqual(run.falls, ["hero"], label);
+    if ( label !== "mount's Token" ) assert.deepEqual(run.horse.actor.effects, [], label);
+  }
+  const gone = world();
+  await gone.mount();
+  await gone.mounts.onTokenDeleted(gone.hero);
+  assert.deepEqual(gone.horse.actor.effects, [], "the rider's Token gone, nobody controls it");
+  // Only the active GM moves anyone.
+  const player = world();
+  player.game.user.id = "ana";
+  await player.mount();
+  assert.equal(mountOf(player.hero), null);
+});
+
+test("two riders who both control it don't fight over its place; a creature that rides is no mount", async () => {
+  const {hero, horse, other, combat, mount, mounts} = world();
+  await mount();
+  assert.equal(mayMount(horse, hero), false);
+  assert.equal(mayMount(Object.assign(Object.create(other), {actor: {...other.actor, system: {traits: {size: "tiny"}}}}), hero), false);
+  horse.actor.effects.push({id: "second", flags: {wildpath: {conditionEffect: {sourceRef: "Actor.other", originRef: "Actor.other", metadata: RIDE}}}});
+  other.flags = {wildpath: {mount: "horse"}};
+  const its = combat.combatants[1];
+  let writes = 0;
+  its.update = async function(data) {
+    if ( ++writes > 5 ) throw new Error("its place moves without end");
+    Object.assign(this, data);
+    await mounts.onInitiative(this);
+  };
+  its.initiative = 1;
+  await mounts.onInitiative(its);
+  assert.deepEqual([writes, its.initiative], [1, 14.0005]);
+});
+
+test("a mount that can't be ridden any more keeps no trace of the ride", async () => {
+  const run = world();
+  run.horse.actor.statuses.add("dead");
+  await run.mount();
+  assert.deepEqual([mountOf(run.hero), run.horse.actor.effects], [null, []]);
+});
+
+test("a mount's Token gone: an unlinked one's effects went with it, a world Actor's and one on its new Scene end", async () => {
+  // Unlinked: its effects can't be deleted, and its rider still falls.
+  const unlinked = world({movement: [{mode: "fly"}]});
+  await unlinked.mount();
+  unlinked.horse.actor.isToken = true;
+  unlinked.ride.delete = async () => { throw new Error("Its Token does not exist"); };
+  unlinked.scene.tokens.splice(1, 1);
+  await unlinked.mounts.onTokenDeleted(unlinked.horse);
+  assert.deepEqual([unlinked.hero.flags.wildpath.mount, unlinked.falls], [null, ["hero"]]);
+  // Both Tokens deleted at once: the world Actor lives on, without its rider's control.
+  const both = world();
+  await both.mount();
+  both.scene.tokens.splice(0, 2);
+  both.horse.actor.getDependentTokens = () => [];
+  await both.mounts.onTokenDeleted(both.hero);
+  await both.mounts.onTokenDeleted(both.horse);
+  assert.deepEqual(both.horse.actor.effects, []);
+  // Taken to another Scene: its new Token carries its effects.
+  const taken = world();
+  await taken.mount();
+  taken.scene.tokens.splice(1, 1);
+  const deleted = [];
+  const landed = {id: "horse2", uuid: "Scene.next.Token.horse2", parent: {tokens: []}};
+  landed.actor = {uuid: "Scene.next.Token.horse2.Actor.horse", isToken: true, token: landed, effects: [{flags: taken.ride.flags, async delete() { deleted.push("ride"); }}]};
+  taken.scene.tokens.push(landed);
+  await taken.mounts.onTokenDeleted(taken.horse, {replacements: {horse: landed.uuid}});
+  assert.deepEqual([deleted, taken.hero.flags.wildpath.mount], [["ride"], null]);
+});
+
+test("a rider's own move is refused to a player: it moves with its mount", async () => {
+  const {scene, hero, horse, game} = world();
+  hero.flags = {wildpath: {mount: horse.id}};
+  const intent = {movementId: "m", tokenRef: {type: "token", id: "hero", scope: "scene"}, sceneRef: {type: "scene", id: "scene"}, sourceUserId: "ana", movementKind: "voluntary",
+    origin: {x: hero.x, y: hero.y}, destination: {x: hero.x + 100, y: hero.y}, waypoints: []};
+  const approval = await authorizeFoundryMovementIntent({intent, game: {...game, scenes: {get: () => scene}}});
+  assert.deepEqual([approval.approved, approval.code], [false, "MOVEMENT_RIDING"]);
+});

@@ -1490,7 +1490,7 @@ and `deleteToken` hooks and on the active GM only:
   Actor is deleted unless another Token on the Scene still stands for it.
 - **The hold ends** (Escape, Free, a release, a duration, Dispel Magic): its flagged Tokens on its creature's Scenes are
   deleted, and their deletion deletes the Actor. Each side finds the other already gone, so each runs once.
-- **It lies on its creature** (`liesOnCreature`, beside `deadCreature` and `planeOf`). A Token flagged `holds` is never
+- **It lies on its creature** (`liesOnCreature`, beside `deadCreature` and `planeOf`; so does a rider on its mount). Such a Token is never
   a creature between for cover (`coverBetween`), and its creature gives no cover to it as a target; it is in no
   creature's way and holds no space for movement (`occupantsAround`), a push's walk (`forcedStepBlocker`), a throw's
   landing (`pushLanding`: never one of its occupants), a teleport's landing (`freeLanding`) or a summon's placement.
@@ -1534,8 +1534,8 @@ Dimension Door's 500).
   none chosen the creature goes alone. So does a stat block's teleport "along with one willing creature of its choice
   within 5 feet of it" (a Dire Worg's Warp Step); one taking more creatures, or from farther, stays by hand. Distant Spell is not offered on a teleport, since its 5-foot range is the reach
   to that creature.
-- shortcut: a target with no free space beside the landing stays where it is; WildPath has no mount model, so a
-  steed's rider is whichever willing creature its controller targets; Tree Stride's trees are not checked.
+- shortcut: a target with no free space beside the landing stays where it is; a steed's
+  rider goes with it as with any move (companions.md, Mounts), targeted or not; Tree Stride's trees are not checked.
 - The Builder edits it ("Does it teleport its user?").
 
 ### Swapping places (2026-11-21, Q49)
