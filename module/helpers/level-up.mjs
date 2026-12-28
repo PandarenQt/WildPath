@@ -3,7 +3,7 @@
  * subclass), or a species or background at creation, gives, as the steps the level-up dialog shows; and what each
  * choice changes on the creature. Pure data: the dialog (applications/level-up.mts) asks and applies.
  */
-import { casterLevel, pactMagic, spellSlots, SPELLCASTING_PROGRESSIONS } from "./spellcasting.mjs";
+import { casterLevel, pactMagic, preparedSpellCount, preparedSpellLimit, preparesSpell, spellSlots, SPELLCASTING_PROGRESSIONS } from "./spellcasting.mjs";
 /** The entry types the level-up dialog has a step for (applications/level-up.mts, `stepHtml`). */
 export const ADVANCEMENT_TYPES = Object.freeze(["grant", "choice", "trait", "improvement", "subclass", "size", "equipment", "cantrips", "spells"]);
 /**
@@ -127,20 +127,87 @@ export function levelSteps(advancement, level, { original = true } = {}) {
 }
 /** Items whose levels are their creature's character level, not a class's own. */
 export const ORIGIN_TYPES = new Set(["species", "background"]);
+/** A casting class's own spells at `level`: its cantrips, and the spells its levels alone give it slots for (null: none); null without a list. */
+function classPools({ system: { identifier, spellcasting } }, level) {
+    if (!identifier || !spellcasting?.progression || (spellcasting.progression === SPELLCASTING_PROGRESSIONS.NONE))
+        return null;
+    const levels = [{ id: identifier, level, spellcasting: { progression: spellcasting.progression } }];
+    const maxSpellLevel = Math.max(spellSlots(casterLevel(levels)).filter(Boolean).length, pactMagic(levels).level);
+    return { cantrips: { spellLists: [identifier], spellLevel: 0 }, spells: maxSpellLevel ? { spellLists: [identifier], maxSpellLevel } : null };
+}
 /**
  * What a casting class learns at `level`: the cantrips its table adds, and the spells its spellbook gains (or, without
  * one, its prepared spells), from its own list up to the highest slot its levels alone give it. A multiclass caster
- * learns each class's spells as if it had only that class (2024).
+ * learns each class's spells as if it had only that class (2024). A class that replaces one at each level (`swaps`) may do so
+ * from its second on, also where it learns none.
  */
-export function spellSteps({ system: { identifier, spellcasting } }, level) {
-    if (!identifier || !spellcasting?.progression || (spellcasting.progression === SPELLCASTING_PROGRESSIONS.NONE))
+export function spellSteps(item, level) {
+    const pools = classPools(item, level);
+    if (!pools)
         return [];
+    const { spellcasting = {} } = item.system;
     const gained = (table = []) => (table[level - 1] ?? 0) - (table[level - 2] ?? 0);
-    const levels = [{ id: identifier, level, spellcasting: { progression: spellcasting.progression } }];
-    const maxSpellLevel = Math.max(spellSlots(casterLevel(levels)).filter(Boolean).length, pactMagic(levels).level);
-    const step = (kind, count, pool) => ((count > 0) ? [{ kind, title: null, entry: { type: kind, count, pool: { spellLists: [identifier], ...pool } } }] : []);
-    return [...step("cantrips", gained(spellcasting.cantrips), { spellLevel: 0 }),
-        ...(maxSpellLevel ? step("spells", gained(spellcasting.spellbook?.length ? spellcasting.spellbook : spellcasting.prepared), { maxSpellLevel }) : [])];
+    const step = (kind, gain, pool) => {
+        const count = Math.max(gain, 0);
+        const replacement = (level > 1) && (spellcasting.swaps?.[kind] === "level");
+        return (count || replacement) ? [{ kind, title: null, entry: { type: kind, count, ...(replacement ? { replacement } : {}), pool } }] : [];
+    };
+    return [...step("cantrips", gained(spellcasting.cantrips), pools.cantrips),
+        ...(pools.spells ? step("spells", gained(spellcasting.spellbook?.length ? spellcasting.spellbook : spellcasting.prepared), pools.spells) : [])];
+}
+/**
+ * The spells of some class lists a creature picked itself (cantrips, or those it prepares), one per spell with its Items
+ * together, by level and name: what a class may replace. Not one something gave it (always prepared), nor one switched off.
+ * shortcut: a spell on two of its classes' lists counts for either; upgrade when a spell keeps its class.
+ */
+export function ownSpells(items, spellLists, { cantrips = false } = {}) {
+    const picked = [...items].filter(({ type, system, flags }) => (type === "action") && (system?.active !== false)
+        && !flags?.wildpath?.grantedBy && !flags?.wildpath?.grantedByEffect);
+    const spells = new Map();
+    for (const item of picked) {
+        const { tags, metadata } = item.system?.definition ?? {};
+        if (!tags?.includes("spell") || !metadata?.spellLists?.some(list => spellLists.includes(list)))
+            continue;
+        const level = Number(metadata.spellLevel);
+        if (cantrips ? (level !== 0) : (!(level > 0) || !preparesSpell(item)))
+            continue;
+        const id = item.flags?.wildpath?.source?.id;
+        // Its Item by hand (Moonbeam's Move) has no lists of its own.
+        if (!spells.has(id ?? item.id))
+            spells.set(id ?? item.id, { name: item.name.replace(/ \(.*\)$/u, ""), level, prepared: item.system?.prepared !== false,
+                items: id ? picked.filter(other => other.flags?.wildpath?.source?.id === id) : [item] });
+    }
+    return [...spells.values()].sort((a, b) => (a.level - b.level) || a.name.localeCompare(b.name));
+}
+/**
+ * The cantrips and prepared spells a creature's classes let it replace after a Long Rest (`spellcasting.swaps`): those it
+ * `picked`, how many it may have (`count`, with those its tables still leave open) and how many of them may be new (`changes`).
+ */
+export function spellSwapsOf(items) {
+    const all = [...items];
+    const classes = all.filter(item => (item.type === "class") && (item.system.active !== false));
+    const limit = preparedSpellLimit(classes, all) ?? 0;
+    let free = Math.max(limit - preparedSpellCount(all), 0);
+    const taken = new Set();
+    return classes.flatMap(owner => ["cantrips", "spells"].flatMap((kind) => {
+        const when = owner.system.spellcasting?.swaps?.[kind] ?? "";
+        const level = Number(owner.system.levels) || 1;
+        const pool = classPools(owner, level)?.[kind];
+        if (!when.startsWith("longRest") || !pool)
+            return [];
+        const own = ownSpells(all, pool.spellLists, { cantrips: kind === "cantrips" }).filter(spell => !taken.has(spell.items[0]));
+        const picked = own.filter(spell => (kind === "cantrips") || spell.prepared);
+        for (const { items: [first] } of picked)
+            taken.add(first);
+        const table = owner.system.spellcasting?.[(kind === "cantrips") ? "cantrips" : "prepared"]?.[level - 1] ?? 0;
+        const open = Math.min(Math.max(table - picked.length, 0), (kind === "cantrips") ? Infinity : free);
+        if (kind === "spells")
+            free -= open;
+        const count = picked.length + open;
+        return count ? [{ owner, kind, picked, held: own.filter(spell => !picked.includes(spell) && (spell.level <= (pool.maxSpellLevel ?? 0))),
+                pool: ((kind === "spells") && owner.system.spellcasting?.spellbook?.length) ? null : pool, count,
+                changes: (when === "longRestAll") ? count : Math.min(open + 1, count) }] : [];
+    }));
 }
 /**
  * The steps applying `level` of `item` brings. A class level brings its own, its spells' and its subclasses' steps at that level, and

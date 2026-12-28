@@ -6,7 +6,7 @@
  * features let it change (offerRestPicks). An interrupted rest is the GM's call: resting again, or not at all.
  */
 import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
-import {restSwapsOf} from "../helpers/level-up.mjs";
+import {restSwapsOf, spellSwapsOf} from "../helpers/level-up.mjs";
 import {gmTool, localize} from "./gm-tool.mjs";
 
 export const REST_PICKS_QUERY = "wildpath.restPicks";
@@ -24,12 +24,12 @@ export function partyMembers(actors=[]) {
 const askRestPicks = async actor => (await import("./level-up.mjs")).changeRestPicks(actor);
 
 /**
- * After a Long Rest, ask what its features let it change (`flags.wildpath.restSwap`: a Weapon Mastery), if any: a player who
+ * After a Long Rest, ask what its features and classes let it change (`flags.wildpath.restSwap`: a Weapon Mastery; its spells), if any: a player who
  * took the rest here, or on a GM's client its player, on theirs. With no player of its connected, the GM is asked for the one
  * creature rested from its sheet, and no one in a Party Rest (`party`).
  */
 export async function offerRestPicks(actor, {party=false, ask=askRestPicks}={}) {
-  if ( !restSwapsOf(actor.items ?? [], {skills: []}).length ) return;
+  if ( !restSwapsOf(actor.items ?? [], {skills: []}).length && !spellSwapsOf(actor.items ?? []).length ) return;
   const {game} = globalThis;
   const users = [...(game.users?.values?.() ?? [])];
   const player = !game.user.isGM ? game.user : (users.find(user => user.active && !user.isGM && (user.character?.id === actor.id)

@@ -273,7 +273,16 @@ only what one level asks, and adds what it grants:
     its own when no other package has that id under its name (without trailing parentheses). shortcut: a renamed copy in a
     module's compendium still counts as the spell it was copied from, as a book may rename the SRD's (the PHB's names).
   - A feature's own choice takes the same pool, with `minSpellLevel` (0: cantrips too, up to `maxSpellLevel`) and
-    `tagsAll` (only spells with every one of these tags: `school:evocation`, `ritual`). Changing the pick later is by hand.
+    `tagsAll` (only spells with every one of these tags: `school:evocation`, `ritual`). Changing a feature's own pick later (Blessed Warrior,
+    Magic Initiate, a High Elf's cantrip) is by hand.
+  - **Replacing one (2026-12-28).** `spellcasting.swaps` `{cantrips, spells}` (additive, "" by default) says when a class lets one
+    be replaced (`SPELL_SWAPS`: `level`, `longRest`, `longRestAll`). At a `level` the steps get the Replace list of a choice
+    step (`replacement`), of the class's own picks (`ownSpells`: not one something gave), also where the class learns
+    none. The replaced one goes inactive before the new ones come, so its place among the prepared spells is free, and Undo
+    brings it back. After a Long Rest the window of `changeRestPicks` has a section for each class (`spellSwapsOf`): its
+    prepared spells ticked, with those its table still leaves open to fill; a class with a spellbook prepares only what it
+    has. A spell put away stays on the sheet, unprepared, and is prepared again, not added again. shortcut: a spell on the
+    lists of two of its classes counts for the first; upgrade when a spell keeps its class.
   - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per
@@ -281,8 +290,8 @@ only what one level asks, and adds what it grants:
   - A picked spell that a class, subclass, species or feature gives later (Paladin's Smite at 2, Life Domain at 3) is not
     added again (`addItems`): that Item becomes the given one (`grantedBy`, prepared), so it no longer counts against the
     prepared spells, and it goes when its giver goes. The pick it frees is not offered again.
-  - Shortcuts: swapping a known spell at level-up is not offered. A Bard's Magical Secrets lists and a third caster's
-    spells (its subclass is no spell list) are not either. A class dropped at a higher level asks that level only. Not
+  - Shortcuts: a Bard's Magical Secrets lists and a third caster's
+    spells (its subclass is no spell list) are not offered. A class dropped at a higher level asks that level only. Not
     yet seen live.
 
 Live (two browsers, SRD 5.2): the Fighter dropped on a new character gave 12 hit points (d10 + 2), Might and
@@ -376,8 +385,8 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **Magical Discoveries, Pact of the Tome and the Savants (2026-12-27):** two Cleric, Druid or Wizard spells, cantrips to
   level 3; three cantrips and two level 1 rituals of any class; both always prepared and cast with Presence. A Savant's
   two Wizard spells of its school, to level 2, are a `spells` step: they join the spellbook, prepared like any other, and
-  stay when the feature goes. shortcut: each is asked once, as it is taken; a later swap, the Savant's spell at each new
-  slot level and another Book of Shadows after a rest are by hand.
+  stay when the feature goes. shortcut: each is asked once, as it is taken; a later swap and another Book of
+  Shadows after a rest are by hand. The Savant's spell at each new slot level is a `spells` step of its subclass (2026-12-28).
 - **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
   their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
   marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a

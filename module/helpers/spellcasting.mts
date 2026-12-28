@@ -8,6 +8,11 @@
 // HALF_DOWN is the 2014 half caster: no slots at level 1, and rounded down beside another casting class.
 export const SPELLCASTING_PROGRESSIONS = Object.freeze({NONE: "none", FULL: "full", HALF: "half", HALF_DOWN: "half-down", THIRD: "third", PACT: "pact"});
 
+/**
+ * When a class lets one of its cantrips or prepared spells be replaced (2024): at each of its later levels (`level`), after
+ * a Long Rest (`longRest`), or any number of them after a Long Rest (`longRestAll`).
+ */
+export const SPELL_SWAPS = Object.freeze({cantrips: Object.freeze(["level", "longRest"]), spells: Object.freeze(["level", "longRest", "longRestAll"])});
 /** The pool that holds slots of one spell level; slot payments name it as their capability. */
 export const spellSlotPoolId = (spellLevel: number) => `spell-slot.${spellLevel}`;
 
@@ -113,7 +118,7 @@ export function casterLevel(classes: readonly ClassRecord[]): number {
 }
 
 interface CastingItem {type?: string; system?: {identifier?: string; classIdentifier?: string; levels?: number;
-  spellcasting?: {progression?: string; ability?: string; prepared?: number[]; cantrips?: number[]; spellbook?: number[]}}}
+  spellcasting?: {progression?: string; ability?: string; prepared?: number[]; cantrips?: number[]; spellbook?: number[]; swaps?: {cantrips?: string; spells?: string}}}}
 
 /**
  * A class Item's spellcasting, or its subclass's when the class has none of its own (2024 Eldritch Knight and Arcane
@@ -315,7 +320,7 @@ export function spellChoiceToggle(choice: SpellChoice, spell: MarkableSpell, spe
 
 interface PreparingItem {
   id?: string; type?: string; flags?: {wildpath?: Record<string, unknown>};
-  system?: {prepared?: boolean; definition?: {tags?: string[]; configuration?: Array<{id?: string}>}};
+  system?: {active?: boolean; prepared?: boolean; definition?: {tags?: string[]; configuration?: Array<{id?: string}>}};
   actor?: {items?: Iterable<ChoosingFeature>} | null;
 }
 
@@ -344,9 +349,9 @@ export const isFollowUp = (definition: {metadata?: {followUp?: unknown}; configu
   !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
     && definition.configuration.some(choice => !!(choice as {fromCast?: unknown} | null)?.fromCast));
 
-/** How many spells these Items have prepared: one per spell, however many Items cast it (Alter Self's three). */
+/** How many spells these Items have prepared (not one switched off, as a replaced one is): one per spell, however many Items cast it (Alter Self's three). */
 export function preparedSpellCount(items: Iterable<PreparingItem>) {
-  return new Set([...items].filter(item => preparesSpell(item) && !isUnprepared(item))
+  return new Set([...items].filter(item => preparesSpell(item) && (item.system?.active !== false) && !isUnprepared(item))
     .map(item => (item.flags?.wildpath?.source as {id?: string} | undefined)?.id ?? item.id ?? item)).size;
 }
 

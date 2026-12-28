@@ -92,7 +92,7 @@ Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest
 
 Players can also rest from their own sheets; a Long Rest asks first, and the chat says who rested. During a fight those buttons refuse a player, but not you.
 
-After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any for a Paladin, Ranger or Rogue. The question goes to its player. If that player isn't connected, a Party Rest asks no one; for a rest from the character's sheet, you are asked.
+After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any for a Paladin, Ranger or Rogue. The same window offers a casting class its prepared spells: any for a Cleric, Druid or Wizard, one for a Paladin or Ranger, and one cantrip for a Wizard. The question goes to its player. If that player isn't connected, a Party Rest asks no one; for a rest from the character's sheet, you are asked.
 
 ## Journey
 

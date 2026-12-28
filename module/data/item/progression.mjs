@@ -1,5 +1,5 @@
 import WildPathBaseItem from "./base.mjs";
-import {SPELLCASTING_PROGRESSIONS} from "../../helpers/spellcasting.mjs";
+import {SPELL_SWAPS, SPELLCASTING_PROGRESSIONS} from "../../helpers/spellcasting.mjs";
 
 const {ArrayField, BooleanField, NumberField, ObjectField, SchemaField, StringField} = foundry.data.fields;
 
@@ -18,7 +18,10 @@ const spellcastingField = () => new SchemaField({
   prepared: levelTable(),
   // How many cantrips it knows at each level, and how many spells its spellbook holds (a class without one: empty).
   cantrips: levelTable(),
-  spellbook: levelTable()
+  spellbook: levelTable(),
+  // When one of its cantrips, or prepared spells, may be replaced (SPELL_SWAPS; "": never).
+  swaps: new SchemaField(Object.fromEntries(Object.entries(SPELL_SWAPS).map(([kind, choices]) =>
+    [kind, new StringField({required: true, blank: true, initial: "", choices: ["", ...choices]})])))
 });
 
 /** A class (2024): its levels on this creature, its Hit Die, its spellcasting, and what each level gives. */

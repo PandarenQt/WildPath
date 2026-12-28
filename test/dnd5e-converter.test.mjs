@@ -6,7 +6,7 @@ import {activityText, immuneSaveOutcomes, checkOf, convertActor, convertFacility
   legacyCreatureIds, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf,
   scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects, upgradeLegacy, effectRules, changeValue,
   multiattackCount, multiattackPlans, convertProgression, traitKey, weaponOf, preparedTable, effectChanges, effectStatuses, senseRules,
-  prerequisitesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  prerequisitesOf, spellSwapsOf, laterSpellSteps} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition, actionDefinitionToResolverInput, actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration, createResolvedActionPreview} from "../module/helpers/action-configuration.mjs";
 import {noteReason, realGapNotes} from "../module/helpers/conversion-notes.mjs";
@@ -1586,6 +1586,20 @@ test("a class's prepared spells by level, carried forward between its scale's en
   const cantrips = {advancement: {a: {type: "ScaleValue", title: "Cantrips Known", configuration: {identifier: "", scale: {1: {value: 3}, 4: {value: 4}}}}}};
   assert.deepEqual(preparedTable(cantrips, "cantrips-known").slice(0, 5), [3, 3, 3, 4, 4], "a scale without an identifier has its title's");
   assert.deepEqual(preparedTable(cantrips), []);
+});
+
+test("when a class replaces its spells, and a Savant's later ones, from the texts of what they grant", () => {
+  const text = value => ({name: "Test Savant", system: {description: {value}}});
+  const swaps = (...texts) => spellSwapsOf(texts.map(text));
+  assert.deepEqual(swaps("<p>Whenever you gain a Bard level, you can replace one of your cantrips with another.</p><p>Whenever you gain a Bard level, you can replace one spell on your list with another.</p>"),
+    {cantrips: "level", spells: "level"});
+  assert.deepEqual(swaps("<p>Whenever you gain a Cleric level, you can replace one of your cantrips.</p>", "<p>Whenever you finish a Long Rest, you can change your list of prepared spells, replacing any.</p>"),
+    {cantrips: "level", spells: "longRestAll"});
+  assert.deepEqual(swaps("<p>Whenever you finish a Long Rest, you can replace one spell on your list with another Paladin spell.</p>"), {spells: "longRest"});
+  assert.equal(swaps("<p>Whenever you finish a Short Rest, you can replace one of the level 1+ Wizard spells you have prepared.</p>"), null);
+  const later = laterSpellSteps([text("<p>In addition, whenever you gain access to a new level of spell slots in this class, you can add one Wizard spell from the Illusion school to your spellbook for free.</p>"), text("")]);
+  assert.deepEqual(later.map(({level, pool: {maxSpellLevel}}) => [level, maxSpellLevel]), [[5, 3], [7, 4], [9, 5], [11, 6], [13, 7], [15, 8], [17, 9]]);
+  assert.deepEqual(later[0], {level: 5, title: "Test Savant", type: "spells", count: 1, pool: {spellLists: ["wizard"], maxSpellLevel: 3, tagsAll: ["school:illusion"]}});
 });
 
 test("a class's spellbook by level, from the text of a feature it grants", () => {

@@ -36,6 +36,8 @@ Confirm stays disabled until every choice but the spells is made, and closing th
 
 **Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
 
+**Changing spells.** Classes that swap a spell or cantrip when they gain a level, such as a Bard, find **Replace one you have** in the dialog: pick the old one there, then choose another. Clerics, Druids, Paladins, Rangers and Wizards are asked after a Long Rest instead; press **Keep them** to change nothing. A Wizard prepares from the spells on the sheet, its spellbook. Spells and cantrips that something else gave you, such as a feat or your subclass, are not offered. A character made before this needs **Refresh items** once.
+
 **Starting equipment.** Take one of the sets, the gold alone, or **None of this**. The items and coins go on your sheet. Armor arrives not worn: equip it. A weapon is on your sheet once, however many the set names, because throws are not counted. A second class gives no equipment. A Wizard's spellbook is not in the compendium, so it is not listed.
 
 **Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.

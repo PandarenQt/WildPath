@@ -273,7 +273,7 @@ test("a casting class's level asks for its cantrips and spells, from its own lis
   assert.deepEqual(asked(await srdClass("cleric"), 1), [["cantrips", 3, "cleric", 0], ["spells", 4, "cleric", 1]]);
   assert.deepEqual(asked(await srdClass("paladin"), 1), [["spells", 2, "paladin", 1]], "no cantrips");
   assert.deepEqual(asked(await srdClass("paladin"), 6), [], "its table does not rise");
-  assert.deepEqual(asked(await srdClass("warlock"), 5), [["spells", 1, "warlock", 3]], "Pact Magic's slot level");
+  assert.deepEqual(asked(await srdClass("warlock"), 5), [["cantrips", 0, "warlock", 0], ["spells", 1, "warlock", 3]], "Pact Magic's slot level; one cantrip may be replaced");
   assert.deepEqual(asked(await srdClass("fighter"), 1), []);
   const {cantrips, spellbook, ...spellcasting} = wizard.system.spellcasting;
   assert.deepEqual(asked({...wizard, system: {...wizard.system, spellcasting}}, 1), [["spells", 4, "wizard", 1]], "a class Item from before: its prepared spells");
@@ -459,6 +459,112 @@ test("a level's new slots, uses and Hit Die of a pool already owned are there to
   assert.deepEqual(left(), {"heroic-inspiration": "1/4", attacks: "0/3", "spell-slot.1": "3/4", "hit-die.d6": "3/3", "spell-slot.2": "2/2"}, "the one spent stays spent");
   for ( let level = 3; level > 1; level-- ) assert.equal(await undoLevel(actor, classItem), true);
   assert.deepEqual(left(), start);
+});
+
+test("a level lets a class replace one of its cantrips and spells, not one something gave it, and undoing the level brings them back", async () => {
+  const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+  const {actor, classItem, items, uuidOf} = await srdCreature("Bard", {level: 2, held: ["Vicious Mockery", "Light", "Charm Person", "Bane", "Sleep", "Faerie Fire"]});
+  globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+  actor.items.get = id => items.find(item => item.id === id);
+  actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const held = name => items.find(item => item.name === name);
+  held("Light").flags.wildpath.grantedBy = "feat";
+  const steps = stepsForLevel(classItem, 2);
+  const at = kind => `s${steps.findIndex(step => step.kind === kind)}`;
+  assert.deepEqual(stepsForLevel(classItem, 1).map(step => !!step.entry.replacement).includes(true), false, "nothing to replace at level 1");
+  const form = new FormData();
+  form.append(`${at("cantrips")}.replace`, held("Vicious Mockery").id);
+  form.append(at("cantrips"), uuidOf("Mending"));
+  form.append(`${at("spells")}.replace`, held("Bane").id);
+  for ( const name of ["Healing Word", "Identify"] ) form.append(at("spells"), uuidOf(name));
+  let content = "";
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { content ||= config.content; return form; };
+  const before = items.map(item => [item.name, item.system.active !== false, item.system.prepared !== false]);
+  assert.equal(await levelUp(actor, classItem, {level: 2}), true);
+  const list = kind => content.split(`name="${at(kind)}.replace"`)[1].split("</select>")[0];
+  assert.ok(list("cantrips").includes(">Vicious Mockery<") && !list("cantrips").includes("Light"));
+  assert.deepEqual(["Bane", "Charm Person", "Vicious Mockery"].map(name => list("spells").includes(`>${name}<`)), [true, true, false]);
+  assert.match(content, new RegExp(`<fieldset data-count="0" data-optional><legend>WILDPATH\\.LEVELUP\\.Step\\.cantrips.*?ReplaceOnly`, "su"));
+  assert.deepEqual(["Bane", "Vicious Mockery", "Charm Person"].map(name => held(name).system.active !== false), [false, false, true]);
+  assert.deepEqual(["Healing Word", "Identify", "Mending"].map(name => held(name).system.prepared !== false), [true, true, true], "Bane's place is free again");
+  assert.equal(await undoLevel(actor, classItem), true);
+  assert.deepEqual(items.map(item => [item.name, item.system.active !== false, item.system.prepared !== false]), before);
+});
+
+test("a replaced spell or cantrip needs another in its place before OK", async () => {
+  const boxes = ["a", "b", "c"].map(value => ({value, name: "s0", dataset: {}, checked: false, defaultChecked: false, disabled: false}));
+  const select = {value: "", required: false};
+  const ok = {disabled: false};
+  await casterLevelUp(new FormData());
+  const {actor, classItem} = await srdCreature("Bard", {level: 2});
+  let render = null;
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { ({render} = config); return null; };
+  await (await import("../module/applications/level-up.mjs")).levelUp(actor, classItem, {level: 2});
+  const group = {dataset: {count: "1", optional: ""}, querySelectorAll: () => boxes, querySelector: () => select, closest: () => group};
+  let change = null;
+  const form = {addEventListener: (_type, check) => { change = check; }, querySelector: selector => (selector.startsWith("button") ? ok : null),
+    querySelectorAll: selector => (selector === "[data-count]") ? [group] : selector.startsWith("input[type=checkbox]:checked") ? boxes.filter(box => box.checked) : []};
+  render(null, {element: {querySelector: () => form}});
+  assert.equal(ok.disabled, false, "both may be left");
+  select.value = "old";
+  change();
+  assert.equal(ok.disabled, true);
+  boxes[0].checked = true;
+  change();
+  assert.deepEqual([ok.disabled, boxes[1].disabled], [false, false], "one in its place, and the new one");
+});
+
+/** The window after a Long Rest for a level `level` caster holding `held` (`unprepared` some of them): what it shows, and what its answer (`change`) leaves. */
+async function restSpells(name, {level, held, unprepared=[], change=null}) {
+  const {actor, classItem, items, uuidOf} = await srdCreature(name, {level: level + 1, held});
+  globalThis.game.settings.get = () => true;
+  for ( const item of items ) if ( unprepared.includes(item.name) ) item.system.prepared = false;
+  let shown = null;
+  globalThis.foundry.applications.api.DialogV2.wait = async config => {
+    shown = config.content;
+    if ( !change ) return "keep";
+    const form = new FormData();
+    for ( const [, field, value] of shown.matchAll(/name="(spells\d)" value="([^"]+)" checked/gu) ) form.append(field, value);
+    change(form, wanted => [...shown.matchAll(/name="(spells\d)" value="([^"]+)"(?: checked)?> ([^<]+)<\/label>/gu)].find(([, , , label]) => label === wanted).slice(1, 3), items);
+    return form;
+  };
+  await (await import("../module/applications/level-up.mjs")).changeRestPicks(actor);
+  return {shown, items, classItem, uuidOf, spells: items.filter(item => item.type === "action").map(item => [item.name, item.system.active !== false, item.system.prepared !== false]),
+    offers: wanted => !!shown?.includes(`> ${wanted}</label>`)};
+}
+/** An answer that unticks `old` and ticks `next`. */
+const swapSpells = (old, next) => (form, find) => {
+  const [field, value] = find(old);
+  const kept = form.getAll(field).filter(entry => entry !== value);
+  form.delete(field);
+  for ( const entry of [...kept, find(next)[1]] ) form.append(field, entry);
+};
+
+test("after a Long Rest a class changes its prepared spells: a Cleric any, a Paladin one, a Wizard from its spellbook and one cantrip", async () => {
+  const cleric = await restSpells("Cleric", {level: 5, held: ["Sacred Flame", "Bless", "Cure Wounds", "Aid", "Command"], unprepared: ["Command"], change: swapSpells("Bless", "Command")});
+  assert.match(cleric.shown, /data-count="9" data-swaps="9" data-min="3" data-optional><legend>Cleric: WILDPATH\.LEVELUP\.Step\.spells/u);
+  assert.deepEqual(["Bless", "Spirit Guardians", "Guardian of Faith", "Fireball", "Sacred Flame"].map(cleric.offers), [true, true, false, false, false],
+    "its list up to its slots; its cantrips change at a level");
+  assert.deepEqual(cleric.spells, [["Sacred Flame", true, true], ["Bless", true, false], ["Cure Wounds", true, true], ["Aid", true, true], ["Command", true, true]],
+    "the one it has is prepared, not added again");
+  const added = await restSpells("Cleric", {level: 5, held: ["Bless", "Aid"], change: swapSpells("Bless", "Spirit Guardians")});
+  assert.deepEqual(added.spells.slice(0, 3), [["Bless", true, false], ["Aid", true, true], ["Spirit Guardians", true, true]]);
+  assert.equal(added.items.at(-1).flags.wildpath.grantedBy, undefined, "its own, so it counts");
+  const paladin = await restSpells("Paladin", {level: 2, held: ["Bless", "Command", "Cure Wounds"]});
+  assert.match(paladin.shown, /data-count="3" data-swaps="1" data-min="3"/u);
+  assert.deepEqual(paladin.spells.every(([, active, prepared]) => active && prepared), true, "kept");
+  const wizard = await restSpells("Wizard", {level: 1, held: ["Fire Bolt", "Light", "Mage Hand", "Mage Armor", "Sleep", "Detect Magic", "Magic Missile", "Identify"], unprepared: ["Identify"],
+    change: (...args) => { swapSpells("Fire Bolt", "Ray of Frost")(...args); swapSpells("Sleep", "Identify")(...args); }});
+  assert.deepEqual([wizard.offers("Ray of Frost"), wizard.offers("Burning Hands")], [true, false], "a spell only from its spellbook");
+  assert.deepEqual(Object.fromEntries(wizard.spells.map(([name, ...state]) => [name, state.join()])), {"Fire Bolt": "false,true", Light: "true,true", "Mage Hand": "true,true",
+    "Mage Armor": "true,true", Sleep: "true,false", "Detect Magic": "true,true", "Magic Missile": "true,true", Identify: "true,true", "Ray of Frost": "true,true"});
+  assert.equal((await restSpells("Bard", {level: 5, held: ["Bane"]})).shown, null, "a Bard changes one at a level");
+  const stale = await restSpells("Cleric", {level: 5, held: ["Bless", "Aid"], change: (form, find, items) => {
+    swapSpells("Bless", "Spirit Guardians")(form, find);
+    items.find(item => item.name === "Aid").system.prepared = false;
+  }});
+  assert.deepEqual([stale.items.some(item => item.name === "Spirit Guardians"), globalThis.ui.notifications.warned], [false, ["WILDPATH.REST.SwapStale"]]);
 });
 
 test("undoing a level leaves a spell picked at it that a species dropped since gives", async () => {
@@ -869,6 +975,9 @@ test("the SRD features that say to choose spells or an Origin feat ask for them 
   assert.deepEqual([offers(cantrips, ["Guidance", "Vicious Mockery", "Identify"]), offers(rituals, ["Identify", "Speak with Animals", "Bless", "Augury", "Guidance"])],
     [["Guidance", "Vicious Mockery"], ["Identify", "Speak with Animals"]], "level 1 rituals of any class");
   assert.deepEqual(new Set(given(tome).map(([, by]) => by)), new Set(["feature"]));
+  const evoker = JSON.parse(fs.readFileSync("packs/_source/srd-classes/evoker-phbwzdEvoker0000.json", "utf8")).system.advancement;
+  assert.deepEqual(evoker.filter(entry => entry.type === "spells").map(({level, count, pool}) => [level, count, pool.maxSpellLevel, pool.tagsAll.join()]),
+    [5, 7, 9, 11, 13, 15, 17].map((level, at) => [level, 1, at + 3, "school:evocation"]), "one more with each new slot level");
   const savant = await take("Evocation Savant", ["Magic Missile", "Shatter"]);
   assert.match(savant.content, /data-count="2"/u);
   assert.deepEqual(offers(savant.content, ["Magic Missile", "Shatter", "Fireball", "Fire Bolt", "Shield", "Guiding Bolt"]), ["Magic Missile", "Shatter"]);
