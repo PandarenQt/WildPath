@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {summonBonusesAt, summonExpired, summonInitiative, summonPlacements} from "../module/adapters/foundry-v14-summons.mjs";
+import {summonBonusesAt, summonExpired, summonInitiative, summonPlacements, createFoundrySummons, matchedAttacks, withSummonNumbers,
+  matchedSaves, commandedActions} from "../module/adapters/foundry-v14-summons.mjs";
 import {areaExpired} from "../module/adapters/foundry-v14-persistent-areas.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {validateActionDefinition, actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 
 // A square grid's eight neighbours.
 const square = ({i, j}) => [-1, 0, 1].flatMap(di => [-1, 0, 1].map(dj => ({i: i + di, j: j + dj})))
@@ -75,7 +76,6 @@ test("a summon names exactly one creature source and a count from 1 to 20", () =
 });
 
 test("summons join their caster's combat with one Initiative roll of their own, though the tracker shows another, and leave it with their Tokens", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const calls = [];
   const combatants = [{id: "cc", tokenId: "caster", sceneId: "s", initiative: 12}];
   combatants.get = id => combatants.find(entry => entry.id === id);
@@ -153,7 +153,6 @@ test("a Large summon needs its whole footprint free, summons never overlap each 
 });
 
 test("a clicked point is where a summon appears; the rest go near the caster; the intent carries at most 20 points", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {sanitizeActionIntentPayload} = await import("../module/helpers/multiplayer-authority.mjs");
   const tokens = new Map();
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -191,7 +190,6 @@ test("a clicked point is where a summon appears; the rest go near the caster; th
 });
 
 test("an uncontrolled summon is no one's: no controller and its own disposition (Pipes of the Sewers' called swarms, Q18.6)", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const place = async summon => {
     const tokens = new Map();
     const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -245,7 +243,6 @@ test("what a summon gains with the spell's level: Hit Points, AC, and its attack
 });
 
 test("a summon's count from its creature's own formula, at the cast level (Animate Dead), or none below 1", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
     dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0)}},
@@ -272,7 +269,6 @@ test("a summon's count from its creature's own formula, at the cast level (Anima
 });
 
 test("a summon's Hit Points set from its own and its summoner's (Split: half the original's 51, rounded down)", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   const updates = [];
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -296,7 +292,6 @@ test("a summon's Hit Points set from its own and its summoner's (Split: half the
 });
 
 test("an ooze that splits: two of the next size down take its place on its Initiative, with its side and height, and it leaves last", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const run = async ({width=2, size=null, wall=false, wallLevel=null}={}) => {
     const tokens = new Map(), log = [], combatants = [];
     const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -349,8 +344,6 @@ test("an ooze that splits: two of the next size down take its place on its Initi
 });
 
 test("an artificer's summon: its bonuses from its summoner, its attacks its summoner's, its creature by level", async () => {
-  const {summonBonusesAt, matchedAttacks} = await import("../module/adapters/foundry-v14-summons.mjs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const artificer = level => ({system: {abilities: {intellect: {value: 16}}, classes: [{id: "artificer", name: "artificer", level}],
     details: {level}, spellcasting: {ability: "intellect"}}});
   const hp = {type: "add", terms: [{type: "ability-modifier", ability: "intellect"}, {type: "multiply", terms: [{type: "constant", value: 5},
@@ -380,7 +373,6 @@ test("an artificer's summon: its bonuses from its summoner, its attacks its summ
 
 test("a summoned spirit's damage from its summoning's level and its summoner's modifier, written in as it appears", async () => {
   const {formulaExpression} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
-  const {withSummonNumbers} = await import("../module/adapters/foundry-v14-summons.mjs");
   const expression = formulaExpression("(2 * @flags.dnd5e.summon.level - 6)d6 + @flags.dnd5e.summon.mod", {ability: "might"});
   assert.deepEqual(withSummonNumbers(expression, {level: 4, mod: 3}),
     {type: "add", terms: [{type: "dice", number: 2, faces: 6}, {type: "constant", value: 3}]}, "4th level, +3: 2d6 + 3");
@@ -389,7 +381,6 @@ test("a summoned spirit's damage from its summoning's level and its summoner's m
 });
 
 test("a creature the Action killed rises as its summon in its own space, its caster's, in its combat (fromKilled)", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
     grid: {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
@@ -437,7 +428,6 @@ test("a creature the Action killed rises as its summon in its own space, its cas
 });
 
 test("fromKilled.inArea: every corpse of its types lying in its area rises, its own kills once, and a risen corpse never again", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {FOUNDRY_GRID_TYPES} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
   const {foundryAreaFootprint} = await import("../module/adapters/foundry-v14-area-placement.mjs");
   const tokens = [];
@@ -492,7 +482,6 @@ test("fromKilled.inArea: every corpse of its types lying in its area rises, its 
 });
 
 test("match.saves: a summon's save and escape DCs, its Actions' and its Triggers', become its caster's spell save DC", async () => {
-  const {matchedSaves} = await import("../module/adapters/foundry-v14-summons.mjs");
   // Intelligence 18 (+4) and Proficiency +3: DC 15.
   const caster = {system: {abilities: {intellect: {value: 18}}, spellcasting: {ability: "intellect"}, details: {level: 5}}};
   const grasp = {id: "grasp", type: "action", system: {definition: {save: {ability: "agility", dc: {value: 5}},
@@ -520,7 +509,6 @@ test("match.saves: a summon's save and escape DCs, its Actions' and its Triggers
 });
 
 test("match.saves alone is applied as the summon appears (Guardian of Faith has no bonuses)", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   const updated = [];
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -545,7 +533,6 @@ test("match.saves alone is applied as the summon appears (Guardian of Faith has 
 });
 
 test("summon.rules: what its summoning gives a creature is a feature of it, with or without bonuses", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const run = async summon => {
     const made = [];
     const tokens = new Map();
@@ -571,7 +558,6 @@ test("summon.rules: what its summoning gives a creature is a feature of it, with
 });
 
 test("summon.controllerCosts: a commanded summon's Actions costing its Action also cost its controller that, as it appears (Primal Companion)", async () => {
-  const {createFoundrySummons, commandedActions} = await import("../module/adapters/foundry-v14-summons.mjs");
   const cost = capability => ({allOf: [{capability, amount: 1}]});
   const BONUS = cost("bonus-action");
   const item = (id, costs, extra={}) => ({id, type: "action", system: {definition: {id: `action:${id}`, costs, ...extra}}});
@@ -616,7 +602,6 @@ test("summon.controllerCosts: a commanded summon's Actions costing its Action al
 });
 
 test("SummonRules: a summon's link keeps its Action's tags, by which its summoner's rules name it; empty or unknown rules give nothing", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {summonRulesFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");
   const tokens = new Map();
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -640,7 +625,6 @@ test("SummonRules: a summon's link keeps its Action's tags, by which its summone
 });
 
 test("a lasting spell's summon keeps its cast level; its cast leaves together, and its caster's concentration with its last creature (Q31, Q99 (f))", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   let made = 0;
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -752,7 +736,6 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
 });
 
 test("a living summon dismissed raises creature.dismissed while its Token stands; a dead one's (it had creature.died) does not", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
     deleteEmbeddedDocuments: async (type, ids) => { for ( const id of ids ) tokens.delete(id); }};
@@ -781,7 +764,6 @@ test("a living summon dismissed raises creature.dismissed while its Token stands
 });
 
 test("a dismissal trigger that ends its caster's concentration or removes a sibling neither raises twice nor stops the dismissal", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   // As Foundry does, a deletion naming a Token already gone fails.
   const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
@@ -833,7 +815,6 @@ test("a summon's carried area is an emanation lasting as its summon does; a budg
 });
 
 test("a compendium summon's world import is reused while out and deleted by the GM with its last Token, never a GM's own Actor", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
   const actors = [];
   let made = 0;
@@ -974,7 +955,6 @@ test("a compendium summon's world import is reused while out and deleted by the 
 });
 
 test("copyTarget: the GM copies the target Token's creature into one linked world Actor, at its own halved maximum (Simulacrum, Q137)", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const events = [];
   const tokens = new Map();
   const actors = [];
@@ -1095,7 +1075,6 @@ test("copyTarget: the GM copies the target Token's creature into one linked worl
 });
 
 test("a copy ends whole, its Tokens on every Scene and then its Actor: by its limit (with a Token or none), at its death, dispelled; never by a hand-deleted Token (wave D B10)", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {createFoundryDying} = await import("../module/adapters/foundry-v14-dying.mjs");
   const events = [];
   const actors = [];

@@ -1,5 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {evaluateRuleElement, bestAuraCopies} from "../module/helpers/rule-elements.mjs";
+import {actionDefinitionToResolverInput, normalizeActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 // Every domain and "while" a rule row offers must reach the engine: one it never reads is a rule that silently does nothing.
 globalThis.Actor = class {};
@@ -159,7 +161,6 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
 });
 
 test("an aura passes on resistance, immunity, vulnerability and extra damage, its dice its bearer's", async () => {
-  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const level = {type: "table", key: {type: "character-level"}, rows: {1: {type: "dice", number: 1, faces: 4}, 5: {type: "dice", number: 2, faces: 4}}};
   const aura = {schemaVersion: 1, id: "glow", type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [
     {schemaVersion: 1, id: "a", type: "GrantResistance", data: {damageTypes: ["cold"]}},
@@ -176,7 +177,6 @@ test("an aura passes on resistance, immunity, vulnerability and extra damage, it
 });
 
 test("an aura's extra damage adds its bearer's modifier, and the larger of two copies is kept", async () => {
-  const {bestAuraCopies, evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const bearer = presence => evaluateRuleElement({schemaVersion: 1, id: "glow", type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [
     {schemaVersion: 1, id: "c", type: "ExtraDamage", data: {domains: ["damage.melee"], damageType: "fire",
       expression: {type: "add", terms: [{type: "dice", number: 1, faces: 4}, {type: "ability-modifier", ability: "presence"}]}}}]}},
@@ -199,7 +199,6 @@ test("a condition is seen by ability scores, light, languages and pools", () => 
 });
 
 test("a roll mode sees its attack's weapon and kind, and a dice bonus to healing is rolled", async () => {
-  const {actionDefinitionToResolverInput, normalizeActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const mode = (domain, predicate) => creature([{schemaVersion: 1, id: "m", type: "RollMode", data: {domains: [domain], mode: "advantage"}, predicate}]);
   const definition = {tags: [], attack: {type: "melee", statistic: "weapon", properties: ["light"], weapon: {category: "simple", base: "club", melee: true}}};
   const item = {id: "club", type: "action", system: {}};
@@ -218,7 +217,6 @@ test("a roll mode sees its attack's weapon and kind, and a dice bonus to healing
 });
 
 test("a condition row's own endsWhen is kept where a condition's endings are read", async () => {
-  const {normalizeActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const {effectEndings} = await import("../module/helpers/effect-sources.mjs");
   const [row] = normalizeActionDefinition({id: "a", label: "A", effects: [{type: "condition", conditionId: "prone", endsWhen: "attacked", metadata: {endsWhen: "damaged"}}]}).effects;
   assert.deepEqual(effectEndings({metadata: row.metadata}).map(({when}) => when), ["damaged", "attacked"]);
@@ -238,7 +236,6 @@ test("a reaction's predicate judges its own creature's part now and leaves the e
 
 test("the SRD Pass without Trace gives +10 Stealth to an ally in its aura, and to its caster once", async () => {
   const {readFileSync} = await import("node:fs");
-  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const spell = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/pass-without-trace-phbsplPasswithou.json", import.meta.url), "utf8"));
   const {ruleElements} = spell.system.definition.effects[0];
   const [aura, ...others] = evaluateRuleElement(ruleElements[0], {}).contributions.auras;

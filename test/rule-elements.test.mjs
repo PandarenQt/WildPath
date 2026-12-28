@@ -13,7 +13,11 @@ import {
   modifiersFromRuleElements,
   normalizeRuleElementType,
   serializeRuleElementDefinition,
-  validateRuleElementDefinition
+  validateRuleElementDefinition,
+  abilityScoreAfter,
+  abilityScoreChangesFromRuleElements,
+  aurasFromRuleElements,
+  rollOutcomesFromRuleElements
 } from "../module/helpers/rule-elements.mjs";
 import {WildPathStatistic} from "../module/helpers/modifiers.mjs";
 import {
@@ -23,6 +27,7 @@ import {
   createAutomationEvent
 } from "../module/helpers/automation-events.mjs";
 import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver.mjs";
+import {actionCombatStatistics, resolveActorCheckStatistic, resolveActorSaveStatistic} from "../module/helpers/combat-statistics.mjs";
 
 test("Modifier RuleElements contribute modifiers through Predicate and ValueExpression", () => {
   const result = modifiersFromRuleElements({
@@ -376,7 +381,6 @@ test("vulnerabilities double damage, and condition immunities name the condition
 });
 
 test("movement and trigger RuleElements adapt into existing domain primitives", () => {
-  let actionExecuted = false;
   const result = collectRuleElementContributions({
     context: {movementBonus: 20},
     ruleElements: [
@@ -421,7 +425,6 @@ test("movement and trigger RuleElements adapt into existing domain primitives", 
   });
   assert.deepEqual(triggered.matches.map(match => match.triggerId), ["fire-retaliation"]);
   assert.equal(triggered.matches[0].payload.action, "retaliate");
-  assert.equal(actionExecuted, false);
 });
 
 test("granted resources come from every owner's GrantResource, with level-scaled maxima", () => {
@@ -461,7 +464,6 @@ test("a GrantResource may pay other capabilities, for the Actions its predicate 
 });
 
 test("AbilityScore: add up to a maximum, at least, at most, or set; in that order", async () => {
-  const {abilityScoreAfter, abilityScoreChangesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const change = (mode, value, maximum) => ({mode, value, maximum});
   assert.equal(abilityScoreAfter(14, [change("upgrade", 21)]), 21, "a Belt of Giant Strength");
   assert.equal(abilityScoreAfter(23, [change("upgrade", 21)]), 23, "already stronger");
@@ -478,7 +480,6 @@ test("AbilityScore: add up to a maximum, at least, at most, or set; in that orde
 });
 
 test("an aura's radius and bonuses are its bearer's: a paladin's Aura of Protection (Charisma, 30 feet at level 18)", async () => {
-  const {aurasFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");
   const aura = {schemaVersion: 1, id: "aura-of-protection", type: "Aura", predicate: {missingCondition: "incapacitated"},
     data: {radius: {type: "table", key: {type: "class-level", class: "paladin"}, rows: {1: 10, 18: 30}}, affects: "allies",
       ruleElements: [{schemaVersion: 1, id: "protection", type: "Modifier", data: {domains: ["save"], modifierType: "untyped",
@@ -495,8 +496,6 @@ test("an aura's radius and bonuses are its bearer's: a paladin's Aura of Protect
 });
 
 test("a critical range (Improved Critical): a RollOutcome with a threshold, read as the attack's policy", async () => {
-  const {validateRuleElementDefinition, rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
   const rule = {schemaVersion: 1, id: "improved-critical", type: "RollOutcome", data: {domains: ["attack.weapon"], outcome: "critical-range", threshold: 19}};
   assert.equal(validateRuleElementDefinition(rule).ok, true);
   const actor = {system: {abilities: {might: {value: 16}}}, getRollOutcomes: domains => rollOutcomesFromRuleElements([{ruleElements: [rule]}], {domains})};
@@ -507,8 +506,6 @@ test("a critical range (Improved Critical): a RollOutcome with a threshold, read
 });
 
 test("a d20 floor (Trance of Order): minimum-natural on attack, check and save floors each roll's d20; one on save.might only that save", async () => {
-  const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
-  const {actionCombatStatistics, resolveActorCheckStatistic, resolveActorSaveStatistic} = await import("../module/helpers/combat-statistics.mjs");
   const floor = domains => ({schemaVersion: 1, id: "d20-floor", type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold: 10}});
   const actor = rules => ({system: {abilities: {might: {value: 16}, agility: {value: 12}, wits: {value: 10}}}, getStatistic: () => ({totalModifier: 0}),
     getRollOutcomes: (domains, options) => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains, ...options})});
@@ -527,7 +524,6 @@ test("a d20 floor (Trance of Order): minimum-natural on attack, check and save f
 });
 
 test("RollOutcome half-on-success and ignore-resistance validate; ignore-resistance needs damage types, its predicate sees the tags", async () => {
-  const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const outcome = data => ({schemaVersion: 1, id: "x", type: "RollOutcome", data});
   assert.equal(evaluateRuleElement(outcome({outcome: "half-on-success", domains: ["imposed.save"]})).ok, true);
   assert.equal(evaluateRuleElement(outcome({outcome: "ignore-resistance", domains: ["damage"], damageTypes: ["fire"]})).ok, true);
@@ -562,8 +558,6 @@ test("a Trigger's actsFor names a related creature", () => {
 });
 
 test("critical ranges widen and stack: Improved and Superior Critical are 18-20, and a set threshold is widened from", async () => {
-  const {rollOutcomesFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
   const outcome = (id, data) => ({schemaVersion: 1, id, type: "RollOutcome", data: {domains: ["attack.weapon"], outcome: "critical-range", ...data}});
   const threshold = rules => actionCombatStatistics({system: {abilities: {might: {value: 16}}},
     getRollOutcomes: domains => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains})}, {attack: {type: "melee", statistic: "weapon",
@@ -628,7 +622,6 @@ test("an ExtraDamage's damageTypes are the types its attacker picks from, the fi
 });
 
 test("auras are read from Aura rules only, whatever name their type goes by, and a rule is read once per collection", async () => {
-  const {aurasFromRuleElements, collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
   const granted = [{schemaVersion: 1, id: "brave", type: "ConditionImmunity", data: {conditions: ["frightened"]}}];
   let reads = 0;
   const other = {schemaVersion: 1, id: "other", type: "Modifier", data: {domains: ["save"], get value() { reads++; return 1; }}};

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {bindSelf, createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {bindSelf, createFoundryReactionProvider, relationsToSource, relationsToArea} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {opportunityAttackAvoidanceFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 
 const opportunityTrigger = {schemaVersion: 1, id: "opportunity", type: "Trigger", data: {
   kind: "reaction", event: "movement.transition-proposed", match: {phase: "interrupt"},
@@ -85,7 +87,6 @@ test("every creature makes Opportunity Attacks, unless its own content does, it 
 });
 
 test("a movement reaction marked besideOpportunity keeps its creature's common Opportunity Attack (Reactive Strike)", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const entering = {schemaVersion: 1, id: "reactive-strike", type: "Trigger", data: {kind: "reaction", event: "movement.transition-proposed",
     match: {phase: "interrupt"}, besideOpportunity: true,
     triggerPredicate: {equals: {path: "event.data.relations.{self}.context.hostile", value: true}},
@@ -124,8 +125,6 @@ test("a movement reaction marked besideOpportunity keeps its creature's common O
 });
 
 test("Flyby: a creature that avoids Opportunity Attacks while flying provokes none when it flies out of reach", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const {opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const owners = rules => [{ruleElements: rules}];
   const flyby = {schemaVersion: 1, id: "flyby", type: "AvoidOpportunityAttacks", data: {movementModes: ["fly"]}};
   assert.deepEqual(opportunityAttackAvoidanceFromRuleElements(owners([flyby])), {always: false, movementModes: ["fly"]});
@@ -145,8 +144,6 @@ test("Flyby: a creature that avoids Opportunity Attacks while flying provokes no
 });
 
 test("AvoidOpportunityAttacks feet: only the first feet of a move provoke nothing", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const {evaluateRuleElement, opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const rule = data => ({schemaVersion: 1, id: "slip", type: "AvoidOpportunityAttacks", data});
   const avoidance = opportunityAttackAvoidanceFromRuleElements([{ruleElements: [rule({feet: 10})]}]);
   assert.deepEqual(avoidance, {always: false, movementModes: [], feet: 10});
@@ -161,8 +158,6 @@ test("AvoidOpportunityAttacks feet: only the first feet of a move provoke nothin
 });
 
 test("a move a feature grants (movement.free) provokes Opportunity Attacks unless its text says otherwise", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const {opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const free = {schemaVersion: 1, id: "free-move", type: "Modifier", data: {domains: ["movement.free"], value: 15}};
   const without = {schemaVersion: 1, id: "slip", type: "AvoidOpportunityAttacks", data: {feet: 15}};
   const provokes = ruleElements => {
@@ -177,7 +172,6 @@ test("a move a feature grants (movement.free) provokes Opportunity Attacks unles
 });
 
 test("2024: being pushed or teleported out of reach provokes no Opportunity Attack", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set()}};
   const scene = {grid: {distance: 5}, tokens: [mover, token("ogre", -1, [])]};
   const [trigger] = createFoundryReactionProvider({resolve: () => null})({scene, token: mover}).reactions.triggers;
@@ -189,7 +183,6 @@ test("2024: being pushed or teleported out of reach provokes no Opportunity Atta
 });
 
 test("2024: only a creature it can see provokes its Opportunity Attack", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const at = (id, disposition, x) => ({...token(id, disposition), x, y: 0, width: 1, height: 1, elevation: 0,
     actor: {...token(id, disposition).actor, statuses: new Set(), system: {senses: {}}}});
   const [rogue, ogre] = [at("rogue", 1, 100), at("ogre", -1, 0)];
@@ -288,7 +281,6 @@ test("whileFeature names one feature or a list of them (any one), and an Item ne
 });
 
 test("the Hit Points of an event's first creature (targetHealth): a Nine Lives Stealer-style rider on one with fewer than 100", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const rider = {id: "rider", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:rider", label: "Rider",
     costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}},
   ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
@@ -479,7 +471,6 @@ test("an Action Item whose Trigger names another Action (reaction.actionId) answ
 });
 
 test("each reactor's relation to an event's source: hostile, how far, and whether it sees it", async () => {
-  const {relationsToSource} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
   const at = (id, disposition, x, statuses=[]) => ({...token(id, disposition), x, y: 0, width: 1, height: 1, elevation: 0,
     actor: {...token(id, disposition).actor, statuses: new Set(statuses), system: {senses: {}}}});
   const scene = {tokenVision: false, grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [at("caster", -1, 0),
@@ -512,7 +503,6 @@ test("each reactor's relation to an event's source: hostile, how far, and whethe
 });
 
 test("each reactor's distance to where an event's Action placed its area (toArea, wave E B14)", async () => {
-  const {relationsToArea} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
   const at = (id, x) => ({...token(id, 1), x, y: 0, width: 1, height: 1, elevation: 0});
   const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [at("robed", 0), at("far", 500)]};
   for ( const entry of scene.tokens ) entry.parent = scene;
@@ -524,7 +514,6 @@ test("each reactor's distance to where an event's Action placed its area (toArea
 });
 
 test("a Robe of Eyes blinds its wearer when it places its own Daylight within 5 feet (sourceTokenId {self} beside toArea)", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const {matchAutomationEvent} = await import("../module/helpers/automation-events.mjs");
   const near = {triggerPredicate: {atMost: {path: "toArea.{self}.distance", value: 5}}};
   const blinds = (id, match) => ({schemaVersion: 1, id, type: "Trigger", data: {kind: "reaction", event: "action.declared",
@@ -781,7 +770,6 @@ function warCasterWorld({policy, moverStatuses = [], forbids = false, avoidance,
 }
 
 test("War Caster: each one-action spell at one creature is a Reaction option beside the Opportunity Attack, gated as it is", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const services = warCasterWorld();
   const triggers = services.reactions.triggers;
   const option = id => `reaction:caster:war-caster:war-caster-reactive-spell:${id}`;
@@ -882,7 +870,6 @@ test("War Caster offers nothing under Disengage, when set to Never, or for a spe
 });
 
 test("a Trigger's asOpportunity, eachAction and replaceCost are validated", async () => {
-  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const check = data => evaluateRuleElement({...WAR_CASTER_TRIGGER, data: {...WAR_CASTER_TRIGGER.data, ...data}}, {}).ok;
   assert.equal(check({}), true);
   assert.equal(check({event: "attack.hit"}), false, "asOpportunity answers movement only");

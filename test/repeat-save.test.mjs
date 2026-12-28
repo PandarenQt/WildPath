@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {repeatDamageDefinition, repeatSaveDefinition, repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {repeatDamageDefinition, repeatSaveDefinition, repeatSaveGroups, createFoundryAutomationDispatcher, tallyRepeatSave,
+  repeatFailedDefinition} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {validateActionDefinition, actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
 
@@ -752,7 +753,6 @@ test("an effect `whenDamaged` is only on a creature its Action damaged (a fall's
 
 test("an effect `appliesTo: \"source\"` lands on the Action's user, not its target (Resurrection's Spell Taxed)", async () => {
   const {resolveActionEffects} = await import("../module/resolvers/action-resolver.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
   const definition = {schemaVersion: 1, id: "action:taxing", label: "Taxing Cast", costs: {allOf: []}, targeting: {type: "single"},
     effects: [{id: "taxed", type: "effect", name: "Spell Taxed", appliesTo: "source", ruleElements: []}]};
   const effects = actionDefinitionToResolverInput(definition).effects;
@@ -968,7 +968,6 @@ test("Boon of Combat Prowess (SRD): a missed attack, even a natural 1, hits inst
 });
 
 test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the effect, three of a kind ending it", async () => {
-  const {createFoundryAutomationDispatcher, tallyRepeatSave, repeatFailedDefinition} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   // The tally on its own: one success ends a plain repeat; counts need that many, not in a row; no failures never ends it.
   assert.deepEqual(tallyRepeatSave({}, true), {tally: {successes: 1, failures: 0}, ends: true});
   assert.deepEqual(tallyRepeatSave({}, false), {tally: {successes: 0, failures: 1}, ends: false});
@@ -1030,7 +1029,6 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
 });
 
 test("a counted save's last failure giving one of its own effects again, in place, keeps that one and ends the rest", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   const sting = {timing: "turnEnd", ability: "fortitude", dc: 12, failures: 1, failed: [{id: "worse", type: "effect", slug: "numb", name: "Numb", ruleElements: []}]};
   const effects = ["numb", "slow"].map(id => ({...effect(id, "action:sting", "s", sting), statuses: new Set([id]), disabled: false}));
   effects.get = id => effects.find(entry => entry.id === id);
@@ -1079,7 +1077,6 @@ test("a counted repeat's counts and its failed effects are validated, and kept o
 });
 
 test("a repeated save whose last failure gives nothing leaves its effects with no more saves (Contagion); one that persists gives its failures each time (Bestow Curse)", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   const run = async (repeatSave, outcomes) => {
     const ran = [];
     const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
@@ -1119,7 +1116,6 @@ test("a repeated save whose last failure gives nothing leaves its effects with n
 });
 
 test("dispatches that overlap each roll their own repeated save: damage inside a turn's end, two unlinked creatures of one Actor", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   const rolled = [], done = new Map();
   let automation, burning = null;
   const coordinator = {resolveAuthorityAction: async ({resolutionId, resolved, onComplete}) => {
