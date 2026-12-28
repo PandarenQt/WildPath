@@ -160,6 +160,15 @@ test("applyItemOutcomes: the granting Item from the run's item, a held drop on a
   assert.equal(lines.length, 2);
   assert.match(lines[1], /Orc.*Axe, Javelin, Shield/u, "a weapon with two attacks is named once");
   assert.deepEqual([messages.length, messages[0].whisper], [1, ["gm"]], "whispered as its GM-only card is");
+  // Neither a hidden creature that drops nor a hidden user is named where everyone reads it.
+  game.i18n.localize = key => key.split(".").at(-1);
+  const hide = creature => Object.assign(creature, {isToken: true, token: {hidden: true}});
+  hide(synthetic);
+  const drops = messageMode => applyItemOutcomes({...event, options: {...event.options, actor: hide({name: "Lurker"}), context: {messageMode}},
+    state: {results: {itemOutcomes: [event.state.results.itemOutcomes[2]]}}}, {fromUuid, game});
+  assert.match((await drops("public"))[0], /"name":"Someone"/u);
+  assert.match((await drops("gm"))[0], /"name":"Orc"/u, "the GMs' own card says who");
+  assert.deepEqual(messages.slice(1).map(message => message.speaker.alias), ["Someone", "Lurker"]);
   // A class-granted Action has no Item to destroy, and an Item this client can't update is the GM's to do by hand: both told.
   const origin = globalThis.console.warn;
   globalThis.console.warn = text => warnings.push(text);

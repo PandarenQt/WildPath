@@ -232,7 +232,7 @@ is the Token the Action was used from (the projection's `source.tokenRef`), not 
 which on the authority's client picks a linked Token on the Scene the GM is viewing (2026-11-13). A turn's own roll
 cards (Recharge, a drawn turn table) speak as the turn's Token the same way, and Dispel Magic's caster check, rolled
 on the authority, as the Action's source Token (`Actor#rollTest({token})`). A GM-hidden Token never speaks a public
-card: the Action's card and a drawn turn table are spoken by "A creature" with no document (`hiddenSpeaker`), and an
+card: the Action's card, its item lines, a death line and a drawn turn table are spoken by "A creature" with no document (`hiddenSpeaker`), and an
 Action's whispered card names it, as only GMs and its user read that.
 
 A reaction is an Action too. When its child resolution completes, it posts its own card from that

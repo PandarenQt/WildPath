@@ -18,6 +18,7 @@ import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
 import {weaponForms} from "../helpers/combat-statistics.mjs";
 import {normalizeTargetRef} from "../helpers/target-contexts.mjs";
+import {creatureToken} from "./foundry-v14-creature-tokens.mjs";
 
 type Data = Record<string, unknown>;
 interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown; armor?: unknown;
@@ -58,7 +59,7 @@ interface OutcomeEvent {
 }
 interface OutcomeGame {
   users?: Iterable<{id?: string; isGM?: boolean}>;
-  i18n?: {format?(key: string, data: Data): string};
+  i18n?: {format?(key: string, data: Data): string; localize?(key: string): string};
 }
 
 /** Its GrantResource rules and the pool id each grants. */
@@ -297,6 +298,13 @@ export async function wearDown(holder: OutcomeActor, wear: Wear, format: (key: s
   return format("WILDPATH.ITEM.WornDown", {name: holder.name ?? "", item: shownName(item), penalty});
 }
 
+/** `creature`'s name in these lines: "A creature" where everyone reads them and its Token is hidden. */
+function nameIn(options: OutcomeEvent["options"], creature: OutcomeActor | null | undefined, game: OutcomeGame) {
+  const {whisper} = chatVisibilityForMode(options?.context?.messageMode ?? null, {gmUserIds: ["gm"]});
+  const token = whisper.length ? null : creatureToken(creature as never) as {hidden?: boolean} | null;
+  return token?.hidden ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
+}
+
 /**
  * Applies a completed Action's item outcomes (`results.itemOutcomes`). A held drop resolves its creature through its
  * target's uuid (an unlinked Token's own Actor drops its own copy); one on its user is the Action's own creature. An Item
@@ -332,7 +340,7 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       else if ( entry.outcome === "nonmagical" ) await makeNonmagical(item, {keepAttack: entry.keepAttack === true});
       else await item.update({"system.active": false});
       const key = ({destroy: "Destroyed", recharge: "Recharged", nonmagical: "Nonmagical"} as Record<string, string>)[entry.outcome] ?? "Dropped";
-      lines.push(format(`WILDPATH.ITEM.${key}`, {name: actor?.name ?? "", item: shownName(item), amount: Number(entry.amount) || 0}));
+      lines.push(format(`WILDPATH.ITEM.${key}`, {name: nameIn(options, actor, game), item: shownName(item), amount: Number(entry.amount) || 0}));
       continue;
     }
     const target = (typeof entry.target === "object") ? entry.target : null;
@@ -345,7 +353,8 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       continue;
     }
     if ( entry.wear ) {
-      const line = await wearDown(holder, entry.wear, format, state?.sourceEvent?.tags ?? []);
+      const line = await wearDown(holder, entry.wear,
+        (key, data) => format(key, ("name" in data) ? {...data, name: nameIn(options, holder, game)} : data), state?.sourceEvent?.tags ?? []);
       if ( line ) lines.push(line);
       continue;
     }
@@ -353,7 +362,7 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
     done.add(`drop:${holder.uuid}`);
     // A weapon's several attacks (Javelin, Javelin (Thrown)) are one weapon let go.
     const dropped = (await holder.dropHeld()).filter((item, index, all) => !weaponForms(item, all).slice(1).some(form => all.indexOf(form) < index));
-    if ( dropped.length ) lines.push(format("WILDPATH.ITEM.Dropped", {name: holder.name ?? "", item: dropped.map(shownName).join(", ")}));
+    if ( dropped.length ) lines.push(format("WILDPATH.ITEM.Dropped", {name: nameIn(options, holder, game), item: dropped.map(shownName).join(", ")}));
   }
   await postLines(lines, {options: options ?? null, initiatorUserId}, game);
   return lines;
@@ -365,7 +374,7 @@ async function postLines(lines: string[], {options, initiatorUserId=null}: Outco
   const gmUserIds = [...(game.users ?? [])].flatMap(user => ((user.isGM && user.id) ? [user.id] : []));
   const {whisper, blind} = chatVisibilityForMode(options?.context?.messageMode ?? null, {initiatorUserId, gmUserIds});
   const escape = (globalThis as {foundry?: {utils?: {escapeHTML?(value: string): string}}}).foundry?.utils?.escapeHTML ?? ((value: string) => value);
-  await (globalThis as {ChatMessage?: {create?(data: Data): Promise<unknown>}}).ChatMessage?.create?.({speaker: {alias: options?.actor?.name ?? ""},
+  await (globalThis as {ChatMessage?: {create?(data: Data): Promise<unknown>}}).ChatMessage?.create?.({speaker: {alias: nameIn(options, options?.actor, game)},
     content: lines.map(line => `<p>${escape(line)}</p>`).join(""), whisper: [...whisper], blind});
 }
 

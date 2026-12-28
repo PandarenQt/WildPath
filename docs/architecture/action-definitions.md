@@ -1521,7 +1521,7 @@ An effect row may act on an Item instead of a creature:
 - **Applied after the commit.** The effects stage records `results.itemOutcomes` (`[{rowId, item, outcome, target,
   source?}]`), not mutation plans: deleting an Item cannot be rolled back. The runtime's `afterCompleted` applies them
   on the authority (`applyItemOutcomes`, `foundry-v14-item-outcomes.mts`) after its other steps and before the
-  follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is. An outcome this
+  follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is ("A creature" for a hidden Token's where everyone reads it). An outcome this
   client cannot apply (no Item, no rights while no GM is connected) is told to the GM (`ItemOutcomeFailed`).
 - **The granting Item** (`owningItem`): from the run's `item` (runAuthorityAction's: a Trigger's owner, a used Action
   Item), else the Action Item, else the Item a reaction's Trigger is on (2026-12-25), up its `flags.wildpath.grantedBy` to the first gear (a wand's Fireball: the wand). A
