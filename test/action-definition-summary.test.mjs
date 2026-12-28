@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {summarizeActionDefinition} from "../module/helpers/action-definition-summary.mjs";
+import {optionFacts, summarizeActionDefinition} from "../module/helpers/action-definition-summary.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
 const lang = JSON.parse(readFileSync("lang/en.json", "utf8"));
@@ -24,6 +24,14 @@ test("the item sheet summarizes what a definition does, one line per part", () =
   const blast = srdItem("eldritch-blast-phbsplEldritchBl").system.definition;
   assert.equal(new Map(summarizeActionDefinition(blast, localize)).get("Targets"), "multiple (table(level, 1: 1, 5: 2, 11: 3, 17: 4))");
   assert.deepEqual(summarizeActionDefinition({longUse: {value: 1, units: "hours"}}, localize), [["Cost", "Free"], ["Time", "1 hour"]]);
+});
+
+test("what a player choosing a spell or a weapon to master sees at a glance", () => {
+  const facts = name => optionFacts(srdItem(name).system.definition, localize);
+  assert.deepEqual(facts("fire-bolt-phbsplFireBolt00"), ["Evocation", "Cost: 1 action", "Range: ranged 120 ft", "Damage: 1d10 fire"]);
+  assert.deepEqual(facts("burning-hands-phbsplBurningHan"), ["Evocation", "Cost: 1 action", "Range: self", "Area: cone 15 ft", "Save: agility", "Damage: 3d6 fire"]);
+  assert.deepEqual(facts("longsword-phbwepLongsword0"), ["Mastery: Sap", "Cost: 1 action", "Range: reach 5 ft", "Damage: 1d8 slashing"]);
+  assert.deepEqual(optionFacts(null), []);
 });
 
 test("the summary's labels and a free cost are lang keys the sheet localizes", () => {

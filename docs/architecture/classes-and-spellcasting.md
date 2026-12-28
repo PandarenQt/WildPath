@@ -179,6 +179,10 @@ only what one level asks, and adds what it grants:
   raised this creature's scores. The Ability Scores dialog adds the recorded increases to the scores it sets. An Item from
   before the record takes nothing off; replaced, the question says that its increases stay. shortcut: a score typed on the
   sheet counts as holding the increases, as nothing says whether it does.
+- **What an option does (2026-12-28).** Each spell, feat, feature and mastery, and each feature a level gives, has a button beside it
+  (`infoButton`) that shows under it the compendium Item's facts (`optionFacts`: school, cost, range, save, damage; a
+  weapon's mastery property) and its description, read when it is pressed. A feat's or a subclass's list has one for its choice. The
+  window after a Long Rest has the same.
 - **New uses arrive to spend.** What a class level adds to the maximum of a pool the creature had (a Hit Die, spell slots,
   Second Wind) is added to its value too, once everything the level gave is stored (`raisedPools`); what was spent stays spent.
   Not a pool nothing refills, nor one that starts below its maximum. Kept in the level's record (`pools`), so Undo takes it back.

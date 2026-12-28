@@ -28,6 +28,8 @@ The level-up dialog opens when you drop a class, species or background on your s
 
 Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature or your new subclass opens a window of its own afterwards, answer it: closed, you keep what needs no choice, but not the choices. A message names anything the compendiums no longer have, such as features from a book that is turned off.
 
+**What does it do?** Press the round **i** beside a spell, feat, feature or weapon to read what it does without leaving the dialog. Press it again to close it. For a feat or a subclass, pick it in the list first.
+
 **Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are. New spell slots, Hit Dice and uses of a feature are ready to spend; what you had spent stays spent.
 
 **Undoing a level.** Took the wrong choice? Open the class from your sheet and press **Undo**, which names the class and its level. After you confirm, that level's Hit Points, Hit Die, spell slots, features, spells, training and ability score increases go, and anything it replaced comes back. Then level up again. Only your character's last level can be undone; press it again for the one before. Undoing the level you added a class with removes the class. Starting equipment and coins stay. A level taken before WildPath kept this record, or typed into the class, has no button.

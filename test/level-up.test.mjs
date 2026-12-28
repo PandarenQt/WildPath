@@ -626,6 +626,35 @@ test("a Fighter who left its Fighting Style open is offered one at its next leve
   assert.match(content, /<fieldset data-empty><legend>Lore<\/legend><p class="hint">WILDPATH\.LEVELUP\.NoOptions/u);
 });
 
+test("each option has a button that shows under it what the Item does, its Items' texts once; for a weapon, the weapon's facts", async () => {
+  const spells = await casterLevelUp(new FormData());
+  assert.match(spells.content, /value="Compendium\.x\.Item\.a"> a<\/label><button type="button" class="level-up-info" data-uuids="Compendium\.x\.Item\.a" aria-expanded="false" aria-label=/u);
+  const {actor, classItem, uuidOf} = await srdCreature("Fighter", {level: 1});
+  classItem.system.levels = 1;
+  globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+  let shown = null;
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { shown = config; return null; };
+  await (await import("../module/applications/level-up.mjs")).levelUp(actor, classItem, {level: 1});
+  assert.ok(shown.content.includes(`value="masteries:longsword"> Longsword</label><button type="button" class="level-up-info" data-uuids="${uuidOf("Longsword")}"`));
+  // Pressing one, on as little of a page as it needs.
+  globalThis.foundry.applications.ux = {TextEditor: {implementation: {enrichHTML: async html => html}}};
+  const listeners = {};
+  const form = {querySelector: () => null, querySelectorAll: () => [], addEventListener: (type, listener) => (listeners[type] ??= []).push(listener)};
+  shown.render(null, {element: {querySelector: () => form}});
+  const panels = [];
+  const option = {ownerDocument: {createElement: () => ({setAttribute() {}})}, get nextElementSibling() { return {remove: () => panels.pop()}; }, after: panel => panels.push(panel)};
+  const attributes = {"aria-expanded": "false"};
+  const button = {dataset: {uuids: [uuidOf("Fighting Style"), uuidOf("Fighting Style"), uuidOf("Longsword")].join()}, parentElement: option,
+    getAttribute: name => attributes[name], setAttribute: (name, value) => { attributes[name] = value; }};
+  const press = async () => { listeners.click[0]({target: {closest: () => button}}); await new Promise(resolve => setTimeout(resolve)); };
+  await press();
+  assert.equal(attributes["aria-expanded"], "true");
+  assert.match(panels[0].innerHTML, /^<p>.+<p class="hint">.*WILDPATH\.MASTERY\.sap.*<\/p>$/su);
+  assert.equal(panels[0].innerHTML.split(srdDocuments.get(uuidOf("Fighting Style")).system.description).length, 2, "its text once");
+  await press();
+  assert.deepEqual([panels, attributes["aria-expanded"]], [[], "false"]);
+});
+
 test("a level that asks for a subclass can be taken when the compendiums have none for the class", async () => {
   const {content} = await casterLevelUp(new FormData(), [{type: "subclass", level: 1}]);
   assert.ok(content.includes("WILDPATH.LEVELUP.NoSubclass"));
@@ -767,7 +796,7 @@ test("a pool of Melee weapons' masteries, and one of spells with cantrips or by 
   // In the dialog: the cantrips under their own heading, the tags read from the compendiums' index.
   const {content, fields} = await casterLevelUp(new FormData(), [{type: "choice", level: 1, count: 1,
     pool: {spellLists: ["mage"], minSpellLevel: 0, maxSpellLevel: 1, tagsAll: ["spell"]}}]);
-  assert.match(content, /<p class="hint">WILDPATH\.LEVELUP\.Step\.cantrips<\/p><label class="level-up-option"><input type="checkbox" name="s1" value="Compendium\.x\.Item\.spark"/u);
+  assert.match(content, /<p class="hint">WILDPATH\.LEVELUP\.Step\.cantrips<\/p><div class="level-up-option"><label><input type="checkbox" name="s1" value="Compendium\.x\.Item\.spark"/u);
   assert.ok(fields.includes("system.definition.tags"));
 });
 
