@@ -9,6 +9,7 @@ import {createTestRollProvider as testRollProvider, executeRollRequest as execut
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "./resolution-state.mjs";
 import {ROLL_TYPES, rollFormulaForRequest} from "./rolls.mjs";
 import {inspectResolution} from "./resolution-inspection.mjs";
+import {grantedResourcesFromRuleElements, normalizeRuleElementType} from "./rule-elements.mjs";
 
 type Data = Record<string, any>;
 // The resolvers are plain JavaScript; their inferred parameter types are narrower than what they accept.
@@ -16,7 +17,7 @@ const resume = resumeStagedActionResolution as unknown as (options: Data) => Dat
 const createTestRollProvider = testRollProvider as unknown as (options: Data) => Data;
 const executeRollRequest = executeRoll as unknown as (options: Data) => Promise<Data>;
 export interface PreviewTarget {name?: string; ac?: number; health?: number; saveBonus?: number}
-export interface PreviewOptions {actorSystem?: Data | null; statistics?: Data; target?: PreviewTarget; d20?: number; label?: string}
+export interface PreviewOptions {actorSystem?: Data | null; ruleElements?: Data[]; statistics?: Data; target?: PreviewTarget; d20?: number; label?: string}
 
 const D20_TYPES = new Set<string>([ROLL_TYPES.ATTACK, ROLL_TYPES.SAVING_THROW, ROLL_TYPES.ABILITY_CHECK, ROLL_TYPES.SKILL_CHECK]);
 const TARGET_ID = "preview-target";
@@ -46,12 +47,33 @@ export function sampleActorSystem(): Data {
   };
 }
 
+/** The sample creature with each pool the Action's own rules grant, full. */
+function sampleWithPools(ruleElements: Data[]): Data {
+  const sample = sampleActorSystem();
+  const own = ruleElements.filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource").map(rule => {
+    const [grant] = grantedResourcesFromRuleElements([{ruleElements: [rule], source: null}] as never, {actorSystem: sample} as never) as Data[];
+    // shortcut: a maximum by class level can't be worked out for a sample of no class, so it covers any cost; give the sample
+    // that class if a test should count such uses.
+    const max = grant?.maximum ?? 99;
+    const id = String(grant?.id ?? rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id);
+    return {id, label: rule.data?.label ?? id, value: max, max};
+  });
+  return {...sample, pools: [...new Map([...sample.pools, ...own].map(pool => [pool.id, pool])).values()]};
+}
+
+/** The sample creature's attack bonus: an attack's own fixed one, else its proficiency (+2) and spellcasting (+3); every ability gives 0. */
+function sampleAttackBonus(attack: Data, tags: string[]) {
+  if ( attack.fixedBonus != null ) return Number(attack.fixedBonus) || 0;
+  const casting = attack.ability ? (attack.ability === "spellcasting") : ((attack.statistic === "spell") || tags.includes("spell"));
+  return (attack.proficient === true ? 2 : 0) + (casting ? 3 : 0);
+}
+
 /**
  * Preview `definition` used by a creature with `actorSystem` (its effective snapshot) and `statistics` (its
- * `actionCombatStatistics`), against one sample target. An area is treated as catching the target, and range is
- * not checked.
+ * `actionCombatStatistics`), against one sample target. Without a creature the sample one uses it, with the pools the
+ * Action's own `ruleElements` grant. An area is treated as catching the target, and range is not checked.
  */
-export async function previewAction(definition: Data, {actorSystem=null, statistics={}, target={}, d20=10, label}: PreviewOptions={}) {
+export async function previewAction(definition: Data, {actorSystem=null, ruleElements=[], statistics={}, target={}, d20=10, label}: PreviewOptions={}) {
   const ac = Number(target.ac ?? 13);
   const health = Number(target.health ?? 30);
   const name = target.name ?? "Target";
@@ -67,7 +89,7 @@ export async function previewAction(definition: Data, {actorSystem=null, statist
   const keys = [sample.uuid, sample.id, `actor:${sample.id}`];
   const options: Data = {
     id: "preview",
-    actorSystem: actorSystem ?? sampleActorSystem(),
+    actorSystem: actorSystem ?? sampleWithPools(ruleElements),
     action: {id: definition.id || "action:preview", type: "action", name: label ?? (definition.label || "Action"), system: {definition: action}},
     source: {actorId: "preview-source", actorRef: "Actor.preview-source", uuid: "Actor.preview-source"},
     targets: [sample],
@@ -75,7 +97,8 @@ export async function previewAction(definition: Data, {actorSystem=null, statist
     // The pipeline reads each target's current defense from its Actor; the sample is a plain one.
     targetActors: Object.fromEntries(keys.map(key => [key, {id: sample.id, uuid: sample.uuid, name, system: targetSystem}])),
     ...(statistics.damage ? {damage: statistics.damage} : {}),
-    ...(statistics.attack ? {attack: statistics.attack} : {}),
+    ...(statistics.attack ? {attack: statistics.attack}
+      : (!actorSystem && definition.attack) ? {attack: {modifier: sampleAttackBonus(definition.attack, definition.tags ?? [])}} : {}),
     ...(statistics.check ? {check: statistics.check} : {}),
     ...(definition.save ? {save: {modifiersByTarget: {[TARGET_ID]: Number(target.saveBonus ?? 0)}}} : {})
   };

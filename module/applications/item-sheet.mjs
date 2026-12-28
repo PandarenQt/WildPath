@@ -374,7 +374,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     for ( const key of ["ac", "health", "saveBonus", "d20"] ) {
       if ( Number.isFinite(Number(values[key])) && (values[key] !== null) ) this.#test[key] = Number(values[key]);
     }
-    const definition = this.item.toObject(true).system.definition;
+    const {definition, ruleElements} = this.item.toObject(true).system;
     const actor = this.item.actor;
     let actorSystem = null;
     const statistics = {};
@@ -387,7 +387,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         statistics.check = bonus ? {modifier: bonus.totalModifier} : {};
       }
     }
-    this.#test.result = await previewAction(definition, {actorSystem, statistics, d20: this.#test.d20, label: this.item.name,
+    this.#test.result = await previewAction(definition, {actorSystem, ruleElements, statistics, d20: this.#test.d20, label: this.item.name,
       target: {ac: this.#test.ac, health: this.#test.health, saveBonus: this.#test.saveBonus,
         name: game.i18n.localize("WILDPATH.TEST.Target")}});
     await this.render({parts: ["test"]});

@@ -210,7 +210,9 @@ user sets.
 - **Choices.** A required choice, such as a spell slot, takes its first option.
 - **Who uses it.** It runs as the Action's owner would use it now, with the owner's statistics, and its costs are
   checked against what the owner has left. An unowned Action runs as a sample creature: proficiency +2,
-  spellcasting +3, every ability score 10, level 1.
+  spellcasting +3, every ability score 10, level 1. Its attack bonus comes from these numbers (a fixed bonus of the
+  attack replaces it), and it has each pool the Action's own rules grant, full. A pool the Action spends but does not
+  grant still fails. Shortcut: a pool counted by class level covers any cost.
 - **Stops before commit.** Nothing is changed or spent.
 - **Results.** It shows the Rules Inspector's view: rolls, attacks, saves, health changes, effects, payments and
   errors. The two share `templates/apps/resolution-detail.hbs`, and the inspector now also lists effects.

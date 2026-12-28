@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {averageOfFormula, previewAction} from "../module/helpers/action-preview.mjs";
+import {averageOfFormula, previewAction, sampleActorSystem} from "../module/helpers/action-preview.mjs";
 import {applyActionTemplate} from "../module/helpers/action-builder.mjs";
 
 const pack = file => JSON.parse(readFileSync(new URL(`../packs/_source/actions/${file}`, import.meta.url), "utf8")).system.definition;
@@ -148,4 +148,31 @@ test("a builder-made Action previews: a required slot takes its first option, an
   const shield = await previewAction(applyActionTemplate({}, "reaction", {fallbackId: "action:shield"}));
   assert.deepEqual(shield.effects.map(effect => effect.effect), ["Shield"]);
   assert.deepEqual(shield.payments.map(payment => payment.resource), ["economy.reaction"]);
+});
+
+test("without a creature, the sample one attacks with the numbers the Test tab promises", async () => {
+  const total = async (attack, tags=[]) => (await previewAction({...pack("melee-strike.json"), tags, attack: {type: "ranged", defenseKey: "ac", ...attack}}, {d20: 10})).attacks[0].total;
+  const bolt = await previewAction(applyActionTemplate({}, "spellAttack", {fallbackId: "action:bolt"}), {d20: 10, target: {ac: 13}});
+  assert.deepEqual([bolt.attacks[0].total, bolt.attacks[0].outcome], [15, "hit"], "proficiency +2, spellcasting +3");
+  assert.equal(await total({statistic: "spell"}), 13, "not proficient");
+  assert.equal(await total({statistic: "weapon", proficient: true}), 12);
+  assert.equal(await total({statistic: "weapon", proficient: true, ability: "spellcasting"}), 15);
+  assert.equal(await total({statistic: "spell", proficient: true, ability: "intellect"}), 12, "an ability of its own is 10");
+  assert.equal(await total({statistic: "spell", proficient: true, fixedBonus: 7}), 17, "a fixed bonus replaces both");
+  const owned = {actorSystem: sampleActorSystem(), d20: 10};
+  assert.equal((await previewAction(applyActionTemplate({}, "spellAttack", {fallbackId: "action:bolt"}), owned)).attacks[0].total, 10,
+    "a creature's own statistics are never filled in");
+});
+
+test("without a creature, the pools an Action's own rules grant are full; one it does not grant still fails", async () => {
+  const wand = {...applyActionTemplate({}, "spellAttack", {fallbackId: "action:wand"}),
+    costs: {allOf: [{capability: "action", amount: 1}, {capability: "sparks", amount: 3}]}};
+  const grant = maximum => [{id: "sparks-uses", type: "GrantResource", data: {resourceId: "sparks", label: "Sparks", maximum}}];
+  const status = async (ruleElements, more={}) => (await previewAction(wand, {ruleElements, ...more})).status;
+  assert.equal(await status(grant(3)), "ready-to-commit");
+  assert.equal(await status(grant({type: "constant", value: 7})), "ready-to-commit");
+  assert.equal(await status(grant({type: "class-level", class: "wizard"})), "ready-to-commit", "one by class level covers the cost");
+  assert.equal(await status(grant(2)), "failed", "fewer than it costs");
+  assert.equal(await status([]), "failed", "a pool it does not grant");
+  assert.equal(await status(grant(3), {actorSystem: sampleActorSystem()}), "failed", "a creature has what it has");
 });

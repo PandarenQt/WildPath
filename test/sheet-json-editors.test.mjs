@@ -136,6 +136,15 @@ test("the Builder tab: a new Action opens with no error, and its creature's own 
   assert.deepEqual(owned.capabilities.slice(0, 4), ["claws", "ring.ring", "tail", "action"]);
   const loose = await builder(item("claw", claw, [pool("claws")]));
   assert.deepEqual([loose.issues, loose.capabilities[0]], [[], "claws"], "in no creature's hands: its own pool, and no warning");
+
+  // Its Test tab has that pool too.
+  const tested = new WildPathItemSheet();
+  tested.item = item("claw", {...claw, costs: {allOf: claw.costs.allOf.slice(0, 1)}}, [pool("claws")]);
+  tested.render = async () => {};
+  Object.assign(foundry.applications.ux, {FormDataExtended: class { object = {}; }});
+  Object.assign(foundry.utils, {expandObject: () => ({wildpath: {}})});
+  await WildPathItemSheet.DEFAULT_OPTIONS.actions.builderTest.call(tested);
+  assert.equal((await tested._prepareContext({})).t.result.status, "ready-to-commit");
 });
 
 test("the reaction template says when it is offered, and an Action costing a reaction that nothing offers is pointed out", async t => {
