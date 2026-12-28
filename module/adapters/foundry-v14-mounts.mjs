@@ -62,10 +62,10 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         .filter(ridden);
     const controlledBy = (mount, rider) => rides(mount, rider)
         .some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.control);
-    async function place(rider, at) {
+    async function place(rider, at, action) {
         moving.add(rider.id);
         try {
-            await blink(rider, at, "teleport", OF_RIDE);
+            await blink(rider, at, "teleport", OF_RIDE, action);
         }
         finally {
             moving.delete(rider.id);
@@ -83,7 +83,7 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
             const now = standingAt(rider);
             if ((now.x === at.x) && (now.y === at.y) && (now.elevation === at.elevation) && ((at.level ?? null) === (rider.level ?? null)))
                 return;
-            await place(rider, at);
+            await place(rider, at, "displace");
         });
         queue = run.catch(() => undefined);
         return run;
@@ -295,13 +295,16 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         // V14 only notifies of an operation of the batch the server refused.
         return riders.filter((_rider, index) => scene.tokens.get?.(data[index]._id));
     }
-    /** An unlinked rider is another Actor on its new Scene (`was`, now `is`): its ride on `mount`, and its control, name that one. */
-    async function renameRider(mount, was, is) {
+    /** An unlinked rider is another Actor on its new Scene (`from`, now `to`): its ride on `mount`, and its control, name that one. */
+    async function renameRider(mount, from, to) {
+        const [was, is] = [from.actor.uuid, to.actor.uuid];
+        const renamed = (ref) => (ref === `token:${from.id}`) ? `token:${to.id}` : (ref?.replace(was, is) ?? null);
         for (const effect of [...(mount.actor?.effects ?? [])].filter(ridden)) {
-            const { controlRef, conditionEffect: { sourceRef = null } = {} } = effect.flags?.wildpath ?? {};
-            if (sourceRef?.endsWith(was))
-                await effect.update?.({ "flags.wildpath.conditionEffect.sourceRef": sourceRef.replace(was, is),
-                    ...((controlRef === was) ? { "flags.wildpath.controlRef": is } : {}) });
+            const { controlRef, conditionEffect: { sourceRef, originRef } = {} } = effect.flags?.wildpath ?? {};
+            if ((sourceRef !== `token:${from.id}`) && !originRef?.endsWith(was))
+                continue;
+            await effect.update?.({ "flags.wildpath.conditionEffect.sourceRef": renamed(sourceRef), "flags.wildpath.conditionEffect.originRef": renamed(originRef),
+                ...((controlRef === was) ? { "flags.wildpath.controlRef": is } : {}) });
         }
         const controllers = mount.actor?.system?.companion?.controllers ?? [];
         if (controllers.includes(was))
@@ -323,7 +326,7 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
             await forgetMount(arrived);
         const carrier = mountOf(arrived);
         if (carrier && token.actor?.isToken && arrived?.actor)
-            await renameRider(carrier, token.actor.uuid, arrived.actor.uuid);
+            await renameRider(carrier, token, arrived);
         const riders = [...(token.parent?.tokens ?? [])].filter(rider => rider.flags?.wildpath?.mount === token.id);
         const along = arrived ? riders.filter(rider => rides(token, rider).length) : [];
         const brought = (arrived && along.length) ? await bring(along, arrived) : [];

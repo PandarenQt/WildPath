@@ -16,8 +16,8 @@ import {sceneCollision} from "./foundry-v14-walls.mjs";
  * (`flags.wildpath.mount`, its mount's Token id: mountOf); the mount carries a `ridden` effect its rider gave it, which a
  * controlled mount's control, turn and Actions hang on (common-actions.mts). An Action's `mount: "on"` puts its creature up on
  * its target, `mount: "off"` takes it off (with a save, those who failed it: falling off).
- * - The rider goes wherever its mount's Token goes, as a Blink: no Speed spent, no Opportunity Attack against it, which the
- *   mount's own move provokes as any (2024 has no rule of its own for it). For distances and an Action's area it fills its mount's
+ * - The rider goes wherever its mount's Token goes, displaced: no Speed spent, no portal or stairs of its own (its mount's
+ *   take it along), no Opportunity Attack against it, which the mount's own move provokes as any (2024 has no rule of its own for it). For distances and an Action's area it fills its mount's
  *   space (foundryTokenToSpace), for a lasting area its own Token's; it holds none itself (liesOnCreature), and moves by itself only by getting off.
  * - "You must succeed on a DC 10 Dexterity saving throw or fall off, landing with the Prone condition" beside it: when the
  *   mount is moved against its will, or either of them is knocked Prone.
@@ -35,7 +35,7 @@ import {sceneCollision} from "./foundry-v14-walls.mjs";
 type Data = Record<string, unknown>;
 interface RideEffect {id?: string; parent?: MountActor | null; statuses?: Iterable<string>; delete?(): Promise<unknown>;
   update?(data: Data): Promise<unknown>;
-  flags?: {wildpath?: {controlRef?: string; conditionEffect?: {sourceRef?: string | null; metadata?: {ridden?: boolean; control?: boolean}}}}}
+  flags?: {wildpath?: {controlRef?: string; conditionEffect?: {sourceRef?: string | null; originRef?: string | null; metadata?: {ridden?: boolean; control?: boolean}}}}}
 type RiderFlags = {wildpath?: {mount?: string | null}} | undefined;
 interface MountActor {uuid: string; type?: string; statuses?: Iterable<string>; effects?: Iterable<RideEffect>;
   isToken?: boolean; system?: {companion?: {controllers?: string[]}}; update?(data: Data): Promise<unknown>; getGrantedMovement?(): Array<{mode?: string}>; refillTurn?(): Promise<unknown>}
@@ -108,9 +108,9 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
   const controlledBy = (mount: MountToken, rider: MountToken) => rides(mount, rider)
     .some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.control);
 
-  async function place(rider: MountToken, at: {x: number; y: number}) {
+  async function place(rider: MountToken, at: {x: number; y: number}, action?: "displace") {
     moving.add(rider.id);
-    try { await blink(rider, at, "teleport", OF_RIDE); } finally { moving.delete(rider.id); }
+    try { await blink(rider, at, "teleport", OF_RIDE, action); } finally { moving.delete(rider.id); }
   }
 
   /** `rider` to its seat, wherever its mount stands once the moves before are done. */
@@ -123,7 +123,7 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
       const at = seat(rider, mount);
       const now = standingAt(rider as never);
       if ( (now.x === at.x) && (now.y === at.y) && (now.elevation === at.elevation) && ((at.level ?? null) === (rider.level ?? null)) ) return;
-      await place(rider, at);
+      await place(rider, at, "displace");
     });
     queue = run.catch(() => undefined);
     return run;
@@ -319,11 +319,14 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     return riders.filter((_rider, index) => scene.tokens.get?.(data[index]!._id));
   }
 
-  /** An unlinked rider is another Actor on its new Scene (`was`, now `is`): its ride on `mount`, and its control, name that one. */
-  async function renameRider(mount: MountToken, was: string, is: string) {
+  /** An unlinked rider is another Actor on its new Scene (`from`, now `to`): its ride on `mount`, and its control, name that one. */
+  async function renameRider(mount: MountToken, from: MountToken, to: MountToken) {
+    const [was, is] = [from.actor!.uuid, to.actor!.uuid];
+    const renamed = (ref: string | null | undefined) => (ref === `token:${from.id}`) ? `token:${to.id}` : (ref?.replace(was, is) ?? null);
     for ( const effect of [...(mount.actor?.effects ?? [])].filter(ridden) ) {
-      const {controlRef, conditionEffect: {sourceRef=null}={}} = effect.flags?.wildpath ?? {};
-      if ( sourceRef?.endsWith(was) ) await effect.update?.({"flags.wildpath.conditionEffect.sourceRef": sourceRef.replace(was, is),
+      const {controlRef, conditionEffect: {sourceRef, originRef}={}} = effect.flags?.wildpath ?? {};
+      if ( (sourceRef !== `token:${from.id}`) && !originRef?.endsWith(was) ) continue;
+      await effect.update?.({"flags.wildpath.conditionEffect.sourceRef": renamed(sourceRef), "flags.wildpath.conditionEffect.originRef": renamed(originRef),
         ...((controlRef === was) ? {"flags.wildpath.controlRef": is} : {})});
     }
     const controllers = mount.actor?.system?.companion?.controllers ?? [];
@@ -341,7 +344,7 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     // V14 keeps a Token's id on the next Scene: a mount left behind that comes after would find its rider naming it still.
     if ( arrived && (arrived.flags as RiderFlags)?.wildpath?.mount && !mountOf(arrived) ) await forgetMount(arrived);
     const carrier = mountOf(arrived);
-    if ( carrier && token.actor?.isToken && arrived?.actor ) await renameRider(carrier, token.actor.uuid, arrived.actor.uuid);
+    if ( carrier && token.actor?.isToken && arrived?.actor ) await renameRider(carrier, token, arrived);
     const riders = ([...(token.parent?.tokens ?? [])] as MountToken[]).filter(rider => (rider.flags as RiderFlags)?.wildpath?.mount === token.id);
     const along = arrived ? riders.filter(rider => rides(token, rider).length) : [];
     const brought = (arrived && along.length) ? await bring(along, arrived) : [];

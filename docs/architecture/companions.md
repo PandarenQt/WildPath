@@ -569,14 +569,15 @@ summon dismissed the first.
   order (`WildPathCombat#_sortCombatants`) gives it that rider's place, so one tied with the rider keeps its own; it joins its rider's fight if it isn't in it, and has its turn's
   resources back as it is mounted, when that changed its place (not for getting off and on again). One rider controls it: a
   second is a passenger. An independent mount has none of this.
-- **Moving.** Whatever moves the mount's Token (its own steps, a push, a teleport, a fall, the GM), the rider's is Blinked to
-  the field at its centre after it. A player's own move of a rider is refused (`MOVEMENT_RIDING`). A rider holds no space
+- **Moving.** Whatever moves the mount's Token (its own steps, a push, a teleport, a fall, the GM), the rider's is displaced to
+  the field at its centre after it (`displace`, the one way of moving that a portal or stairs there does not act on: V14
+  would take the rider away alone). A player's own move of a rider is refused (`MOVEMENT_RIDING`). A rider holds no space
   (`liesOnCreature`) and for distances, reach and an Action's area stands where its mount does (`foundryTokenToSpace`);
   a lasting area counts its own Token's space. The mount provokes
   Opportunity Attacks as any mover; its rider, moved without its own movement, provokes none (2024).
   A Player may move a mount while no GM is connected: the active GM's client seats every rider of the viewed Scene and each
   combat's again as it is ready, shows a Scene, a fight starts, or it takes over (`catchUp`).
-- **Undo.** What a ride writes on its rider's Token (its flag, the Blink after its mount) is marked `options.wildpath.ofRide`,
+- **Undo.** What a ride writes on its rider's Token (its flag, its move after its mount) is marked `options.wildpath.ofRide`,
   and the active GM's client takes it off its own undo list (`canvas.tokens.history`) as it lands (`forgetUndo`). Ctrl+Z
   then reaches the GM's own changes: undoing the mount's move takes its rider back with it, and the ride goes on.
 - **Falling off.** A forced move of the mount, or Prone on either, has the rider save (DC 10, `falling-off` authority Action).

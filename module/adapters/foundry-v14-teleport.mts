@@ -113,13 +113,14 @@ function placesTouching(token: TeleportToken, nextTo: TeleportToken, at: Point):
 /**
  * Moves `token` to `point` as V14's Blink: no movement spent, no Opportunity Attack, no path walked. `movementKind`
  * "forced" for a creature thrown there (a push's `thrown`), which is moved, not teleported. `marks`: what else the
- * update's hooks are told (`options.wildpath`).
+ * update's hooks are told (`options.wildpath`). `action` "displace" for one merely set there: no portal or stairs it lands on takes it.
  */
-export function blink(token: Pick<TeleportToken, "id" | "update">, point: Point & {elevation?: number}, movementKind = "teleport", marks: object = {}) {
-  return token.update(point, {movement: {[token.id]: blinkMovement(point)}, wildpath: {...marks, movementKind}});
+export function blink(token: Pick<TeleportToken, "id" | "update">, point: Point & {elevation?: number}, movementKind = "teleport", marks: object = {},
+  action: "blink" | "displace" = "blink") {
+  return token.update(point, {movement: {[token.id]: blinkMovement(point, action)}, wildpath: {...marks, movementKind}});
 }
 
-const blinkMovement = (point: Point) => ({waypoints: [{...point, action: "blink"}], showRuler: false});
+const blinkMovement = (point: Point, action = "blink") => ({waypoints: [{...point, action}], showRuler: false});
 
 /**
  * Moves several Tokens of one Scene as Blinks in one Scene update (V14 keys `movement` by Token id, as its keyboard move
