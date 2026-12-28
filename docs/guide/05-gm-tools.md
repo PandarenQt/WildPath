@@ -86,7 +86,7 @@ For a hazard, a trap you made up, or anything else with no Action of its own.
 2. Press **Deal Damage or Healing**, and enter a number or dice (**4d6 + 2**). With physical dice, type what you rolled.
 3. Choose the damage type, **Healing** or **Temporary Hit Points**. For damage you can add a saving throw, its DC, and whether a success halves the damage or avoids it.
 
-The amount is rolled once for everyone. Each creature then takes it as from any Action: its Resistances, its temporary Hit Points, its concentration and dropping to 0 Hit Points all count.
+The amount is rolled once for everyone. Each creature then takes it as from any Action: its Resistances, its temporary Hit Points, its concentration and dropping to 0 Hit Points all count. A number you type on a sheet or a Token's bar only changes the Hit Points: nobody falls Unconscious, dies, wakes up or loses concentration from it.
 
 ## Take back an Action
 
