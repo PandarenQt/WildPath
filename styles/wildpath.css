@@ -1004,6 +1004,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A label's wrapped lines keep text spacing, not an input's height. */
 .wildpath.dialog .form-group > label { line-height: 1.4; }
+.wildpath-prompt .form-group + .form-group { margin-top: 8px; }
 /* A reaction's options, and what to do with no target: one full-width button each, a long name wrapping. */
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer { flex-direction: column; align-items: stretch; }
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
