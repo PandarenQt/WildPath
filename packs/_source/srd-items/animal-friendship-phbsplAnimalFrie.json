@@ -203,9 +203,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: which creature type it can target, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }

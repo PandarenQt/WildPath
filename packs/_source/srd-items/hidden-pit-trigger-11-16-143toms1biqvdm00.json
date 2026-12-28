@@ -29,6 +29,9 @@
           "duration": null,
           "concentration": false,
           "hidden": true,
+          "foundDC": 15,
+          "foundBy": "investigation",
+          "disarmDC": 0,
           "triggers": [
             {
               "on": [

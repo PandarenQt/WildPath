@@ -170,7 +170,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 1
+      "price": 1,
+      "weight": 2
     }
   }
 }

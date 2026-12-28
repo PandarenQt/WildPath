@@ -100,6 +100,7 @@
         "notes": []
       },
       "price": 100000,
+      "weight": 0.5,
       "rarity": "legendary"
     }
   }

@@ -32,6 +32,18 @@
           "modifierType": "untyped",
           "valueExpression": 1
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "boots-of-striding-and-springing-leap",
+        "type": "Modifier",
+        "data": {
+          "domains": [
+            "jump.leap"
+          ],
+          "modifierType": "untyped",
+          "value": 30
+        }
       }
     ],
     "attunement": "required",

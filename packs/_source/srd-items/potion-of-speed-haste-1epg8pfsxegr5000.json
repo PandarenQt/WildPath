@@ -163,6 +163,7 @@
         "notes": []
       },
       "price": 20000,
+      "weight": 0.5,
       "rarity": "veryRare"
     }
   }

@@ -173,6 +173,7 @@
         ]
       },
       "price": 0,
+      "weight": 4,
       "rarity": "rare"
     }
   }

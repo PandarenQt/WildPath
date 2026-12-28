@@ -218,9 +218,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "unread: the DC to escape it, which its text names, is by hand"
-            ]
+            "notes": []
           }
         }
       }

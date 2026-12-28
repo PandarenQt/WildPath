@@ -233,7 +233,7 @@
               "id": "effect-1",
               "type": "effect",
               "name": "Next Attack: Disadv.",
-              "img": "modules/dnd-players-handbook/assets/icons/items/morningstar.webp",
+              "img": "icons/weapons/maces/mace-cube-spiked-steel.webp",
               "ruleElements": [
                 {
                   "schemaVersion": 1,

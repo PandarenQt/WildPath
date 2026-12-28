@@ -90,6 +90,7 @@
                 },
                 "weapon": "same",
                 "near": 5,
+                "unattacked": true,
                 "anyAttack": true,
                 "abilityDamage": true
               }

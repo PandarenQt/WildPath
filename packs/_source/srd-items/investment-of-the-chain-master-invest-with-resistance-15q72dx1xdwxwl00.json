@@ -19,10 +19,12 @@
         ]
       },
       "range": {
-        "type": "self"
+        "type": "special"
       },
       "targeting": {
-        "type": "self"
+        "type": "single",
+        "required": true,
+        "count": 1
       },
       "effects": [
         {
@@ -480,7 +482,7 @@
       },
       "conversion": {
         "notes": [
-          "reaction: when it is used is by hand"
+          "reaction: offering it when the familiar takes damage, and its type, is by hand"
         ]
       },
       "prerequisites": {

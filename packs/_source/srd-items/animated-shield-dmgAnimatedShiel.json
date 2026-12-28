@@ -33,7 +33,21 @@
           "type": "effect",
           "name": "Animated Shield",
           "img": "icons/equipment/shield/heater-steel-segmented-purple.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "animated-shield-hands",
+              "type": "Allow",
+              "data": {
+                "lifts": "shield-hand",
+                "actions": {
+                  "tagsAny": [
+                    "attack"
+                  ]
+                }
+              }
+            }
+          ],
           "duration": {
             "value": 60,
             "units": "seconds",
@@ -64,9 +78,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: \"Animated Shield\" marks its creature (narrative)"
-        ]
+        "notes": []
       },
       "price": 40010,
       "rarity": "veryRare"

@@ -20,6 +20,9 @@
   "Alarm [phbsplAlarm00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Alert [phbftAlert000000]": [
+    "unread: its Initiative swap, which its text names, is by hand"
+  ],
   "Alter Self [phbsplAlterSelf0]": [
     "effect: \"Altered Appearance\" marks its creature (narrative)",
     "effect: \"Natural Weapon\" marks its creature (narrative)"
@@ -42,9 +45,6 @@
   "Animated Rug of Smothering [mmAnimatedRugOfS]": [
     "Smother: hold: sharing the damage its holder takes with its target is by hand"
   ],
-  "Animated Shield [dmgAnimatedShiel]": [
-    "effect: \"Animated Shield\" marks its creature (narrative)"
-  ],
   "Ankheg [mmAnkheg00000000]": [
     "Tunneler: \"Tunneler\" is passive or triggered (narrative): not automated"
   ],
@@ -62,7 +62,8 @@
   ],
   "Arcane Hand [phbsplBigbysHand]": [
     "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand",
-    "Interposing Hand: effect: \"Interposed\" marks its creature (narrative)"
+    "Interposing Hand: effect: \"Interposed\" marks its creature (narrative)",
+    "Interposing Hand: unread: its Difficult Terrain, which its text names, is by hand"
   ],
   "Arcane Lock [phbsplArcaneLock]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -106,6 +107,12 @@
   "Bedroll [ABjsMdpDnWlkjbMq]": [
     "\"Bedroll\" is passive or triggered (narrative): not automated"
   ],
+  "Befuddlement [phbsplBefuddleme]": [
+    "unread: its repeated save, which its text names, is by hand"
+  ],
+  "Berserker Axe [dmgBerserkerAxe0]": [
+    "unread: its Disadvantage, which its text names, is by hand"
+  ],
   "Black Pudding [mmBlackPudding00]": [
     "Corrosive Form: wear: the ammunition or thrown weapon that hits it is by hand"
   ],
@@ -131,6 +138,9 @@
   "Calm Emotions [phbsplCalmEmotio]": [
     "effect: \"Indifference\" marks its creature (narrative)",
     "effect: its end if \"witnesses its allies taking damage\" is by hand"
+  ],
+  "Carpet of Flying [dmgCarpetOfFlyin]": [
+    "unread: its change of Speed, which its text names, is by hand"
   ],
   "Champion [phbftrChampion00]": [
     "grant: phbfstBlindFight is not in the source (left out)",
@@ -158,6 +168,9 @@
   "Cloudkill [phbsplCloudkill0]": [
     "area: what else its description says is by hand"
   ],
+  "Collapsing Roof [dmgCollapsingRoo]": [
+    "unread: its Difficult Terrain, which its text names, is by hand"
+  ],
   "Comet [dmgDmtComet00000]": [
     "\"Card Effect: Start\" is passive or triggered: not automated",
     "\"Card Effect: Resolve\" is passive or triggered: not automated"
@@ -174,8 +187,16 @@
   "Confusion [phbsplConfusion0]": [
     "draw: what else its result's text says is by hand"
   ],
+  "Conjure Animals [phbsplConjureAni]": [
+    "unread: its Advantage, which its text names, is by hand"
+  ],
   "Conjure Celestial [phbsplConjureCel]": [
     "area: what else its description says is by hand"
+  ],
+  "Conjure Elemental [phbsplConjureEle]": [
+    "unread: its repeated save, which its text names, is by hand",
+    "unread: what happens at the start of each turn, which its text names, is by hand",
+    "unread: the condition it gives, which its text names, is by hand"
   ],
   "Conjured Air Elemental [phbsplConjuredEl]": [
     "Air Element: \"Initial Save\" is passive or triggered (narrative): not automated",
@@ -245,6 +266,9 @@
   "Demiplane [phbsplDemiplane0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Demon Armor [dmgDemonArmor000]": [
+    "unread: its Disadvantage, which its text names, is by hand"
+  ],
   "Detect Evil and Good [phbsplDetectEvil]": [
     "effect: \"Detect Evil and Good\" marks its creature (narrative)"
   ],
@@ -291,6 +315,9 @@
   ],
   "Dragon Orb [dmgOrbOfDragonki]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Dragon Scale Mail [dmgDragonScaleMa]": [
+    "unread: its Advantage, which its text names, is by hand"
   ],
   "Druidcraft [phbsplDruidcraft]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -361,11 +388,20 @@
   "Fire Elemental [mmFireElemental0]": [
     "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
   ],
+  "Fire Shield [phbsplFireShield]": [
+    "unread: its light, which its text names, is by hand"
+  ],
   "Fire Storm [phbsplFireStorm0]": [
     "area: each of its Cubes touching another is by hand"
   ],
+  "Flame Tongue [dmgFlameTongue00]": [
+    "unread: its light, which its text names, is by hand"
+  ],
   "Flames [dmgDmtFlames0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
+  ],
+  "Fleet Step [phbmnkFleetStep0]": [
+    "silent: its text names a rule that is not converted (by hand)"
   ],
   "Flesh Golem [mmFleshGolem0000]": [
     "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
@@ -383,6 +419,9 @@
   "Freezing Sphere [phbsplOtilukesFr]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "\"Freeze Water\" is passive or triggered: not automated"
+  ],
+  "Frost Brand [dmgFrostBrand000]": [
+    "unread: its light, which its text names, is by hand"
   ],
   "Gaseous Form [phbsplGaseousFor]": [
     "effect: \"Gaseous Form\" change img (override) not converted"
@@ -484,8 +523,14 @@
   "Hezrou [mmHezrou00000000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Holy Avenger [dmgHolyAvenger00]": [
+    "unread: its Advantage, which its text names, is by hand"
+  ],
   "Horn of Blasting [dmgHornOfBlastin]": [
     "\"Object Damage\" is passive or triggered: not automated"
+  ],
+  "Hunter's Mark [phbsplHuntersMar]": [
+    "unread: its Advantage, which its text names, is by hand"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
@@ -514,7 +559,7 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Investment of the Chain Master [phbinvInvestment]": [
-    "reaction: when it is used is by hand"
+    "reaction: offering it when the familiar takes damage, and its type, is by hand"
   ],
   "Ioun Stone [dmgIounStone0000]": [
     "\"Ioun Stone\" is passive or triggered (narrative): not automated"
@@ -529,9 +574,6 @@
   ],
   "Ivory Goats [dmgFwpIvoryGoats]": [
     "save: the save it describes, and the immunity its success gives, are by hand"
-  ],
-  "Jump [phbsplJump000000]": [
-    "effect: \"Jump\" marks its creature (narrative)"
   ],
   "Key [dmgDmtKey0000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -567,6 +609,9 @@
   "Locate Object [phbsplLocateObje]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "concentration: its caster concentrates; what it sustains is by hand"
+  ],
+  "Mace of Disruption [dmgMaceOfDisrupt]": [
+    "unread: its light, which its text names, is by hand"
   ],
   "Mace of Terror [dmgMaceOfTerror0]": [
     "effect: the move away on its turns is by hand"
@@ -624,7 +669,9 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Mimic [mmMimic000000000]": [
-    "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"
+    "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "Adhesive (Object Form Only) (Expend Use): unread: its Disadvantage, which its text names, is by hand",
+    "Pseudopod (attack): unread: its Disadvantage, which its text names, is by hand"
   ],
   "Mind Spike [phbsplMindSpike0]": [
     "effect: \"Spiked\" marks its creature (narrative)"
@@ -685,9 +732,6 @@
   "Oni [mmOni00000000000]": [
     "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Otherworldly Leap [phbinvOtherworld]": [
-    "effect: \"Jump\" marks its creature (narrative)"
-  ],
   "Pact of the Chain [phbinvPactChain0]": [
     "summon: not in the SRD, so not offered: Slaad Tadpole"
   ],
@@ -706,6 +750,9 @@
   "Phantasmal Force [phbPhantasmalFor]": [
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
     "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
+  ],
+  "Pipes of Haunting [dmgPipesOfHaunti]": [
+    "unread: what happens at the end of each turn, which its text names, is by hand"
   ],
   "Planar Ally [phbsplPlanarAlly]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -747,6 +794,9 @@
   ],
   "Private Sanctum [phbPrivateSanctu]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Protection from Evil and Good [phbEvilAndGoodPr]": [
+    "unread: its Advantage, which its text names, is by hand"
   ],
   "Purify Food and Drink [phbsplPurifyFood]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -811,6 +861,9 @@
   "Rod of Alertness [dmgRodOfAlertnes]": [
     "area: what else its description says is by hand"
   ],
+  "Rod of Lordly Might [dmgRodOfLordlyMi]": [
+    "unread: its light, which its text names, is by hand"
+  ],
   "Rod of Rulership [dmgRodOfRulershi]": [
     "effect: its end if \"commanded to do something contrary to its nature\" is by hand"
   ],
@@ -870,6 +923,9 @@
   "Shield of the Cavalier [dmgShieldOfTheCa]": [
     "not automated (utility): using it spends its cost; its description says the rest"
   ],
+  "Shining Smite [phbsplShiningSmi]": [
+    "unread: its light, which its text names, is by hand"
+  ],
   "Shrieker Fungus [mmShriekerFungus]": [
     "Shriek: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -883,7 +939,6 @@
     "text: it can't climb a slippery surface this way (by hand)"
   ],
   "Slow [phbsplSlow000000]": [
-    "effect: its limit of one attack with the Attack action is by hand",
     "effect: the chance that its spells with a Somatic component fail is by hand"
   ],
   "Sovereign Glue [dmgSovereignGlue]": [
@@ -896,7 +951,8 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Speak with Plants [phbsplSpeakwithP]": [
-    "effect: \"Speaking with Plants\" marks its creature (narrative)"
+    "effect: \"Speaking with Plants\" marks its creature (narrative)",
+    "unread: its Difficult Terrain, which its text names, is by hand"
   ],
   "Spell Scroll [dmgSpellScroll00]": [
     "\"Spell Scroll\" is passive or triggered (narrative): not automated"
@@ -948,6 +1004,12 @@
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"
   ],
+  "Sunbeam [phbsplSunbeam000]": [
+    "unread: its light, which its text names, is by hand"
+  ],
+  "Supreme Sneak [phbrgeSupremeSne]": [
+    "silent: its text names a rule that is not converted (by hand)"
+  ],
   "Symbol [phbsplSymbol0000]": [
     "area: what else its description says is by hand"
   ],
@@ -965,6 +1027,9 @@
   ],
   "Teleportation Circle [phbsplTeleportat]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Thief's Reflexes [phbrgeThiefsRefl]": [
+    "silent: its text names a rule that is not converted (by hand)"
   ],
   "Throne [dmgDmtThrone0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -994,6 +1059,9 @@
   "Tome of Understanding [dmgTomeOfUnderst]": [
     "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
+  ],
+  "Torpor [dmgTorpor0000000]": [
+    "unread: its change of Speed, which its text names, is by hand"
   ],
   "Transport via Plants [phbsplTransportv]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest"
@@ -1090,6 +1158,9 @@
   "Will-o'-Wisp [mmWillowisp00000]": [
     "Ephemeral: \"Ephemeral\" is passive or triggered (narrative): not automated"
   ],
+  "Wind Walk [phbsplWindWalk00]": [
+    "unread: the condition it gives, which its text names, is by hand"
+  ],
   "Wind Wall [phbsplWindWall00]": [
     "area: what else its description says is by hand"
   ],
@@ -1099,6 +1170,12 @@
   "Word of Recall [phbsplWordofReca]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest",
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Words of Creation [phbbrdWordsOfCre]": [
+    "silent: its text names a rule that is not converted (by hand)"
+  ],
+  "Wraith [mmWraith00000000]": [
+    "Create Specter: unread: which creature type it can target, which its text names, is by hand"
   ],
   "Xorn [mmXorn0000000000]": [
     "Charge: not automated (utility, narrative): using it spends its cost; its description says the rest"

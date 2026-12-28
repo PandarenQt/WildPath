@@ -29,6 +29,8 @@
           "duration": null,
           "concentration": false,
           "hidden": true,
+          "foundDC": 15,
+          "disarmDC": 15,
           "triggers": [
             {
               "on": [

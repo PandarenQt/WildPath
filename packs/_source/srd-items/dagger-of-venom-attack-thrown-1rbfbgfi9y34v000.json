@@ -126,6 +126,7 @@
         "notes": []
       },
       "price": 4000,
+      "weight": 1,
       "rarity": "rare"
     }
   }

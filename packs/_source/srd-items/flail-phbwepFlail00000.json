@@ -74,7 +74,8 @@
       "conversion": {
         "notes": []
       },
-      "price": 10
+      "price": 10,
+      "weight": 2
     }
   }
 }

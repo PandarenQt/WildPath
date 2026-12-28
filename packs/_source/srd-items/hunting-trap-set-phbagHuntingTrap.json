@@ -145,7 +145,8 @@
           "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
         ]
       },
-      "price": 5
+      "price": 5,
+      "weight": 25
     }
   }
 }
