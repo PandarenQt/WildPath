@@ -1582,8 +1582,8 @@ ends), "Attack: Advantage", "Concentration Disadvantage", "Damaged: −2 AC", Ba
 floor), Protection from Evil and Good's "Protected" (`attack.attackerType`, the attacker's creature type, among six)
 and "See Invisibility" (the sense, a mile). They apply when none of the effect's own changes converts (Barkskin's
 `ac.min`, See Invisibility's `senses.special`). Also: combined Advantage or Disadvantage ("Adv: Attacks & Saves"), "No
-Reaction" (a ResourceCap), Shocking Grasp's "Shocked" (no Opportunity Attacks until the start of its next turn: the
-engine's `no-opportunity-attacks` slug), "Aiming: Attack Advantage" and "Target: Disadvantage" (its next attack),
+Reaction" (a ResourceCap), Shocking Grasp's "Shocked" (no Opportunity Attacks until the start of its next turn,
+`targetTurnStart`, as Addle's: the engine's `no-opportunity-attacks` slug), "Aiming: Attack Advantage" and "Target: Disadvantage" (its next attack),
 "Blocked Healing" (no healing until the end of the caster's next turn) and "Healing Restriction", Dispel Evil and
 Good's "Dispelling Evil and Good" (as "Protected", from five creature types, for its minute), Death Ward's "Protection
 from Death" (a `health.zero` rule on the effect: dropped to 0, its creature is at 1 instead and the effect ends;
@@ -2347,7 +2347,8 @@ can change it before the d20.
   `{domains: ["attacked"], expression: 1d6, damageType: "force"}` with predicate
   `{equals: {path: "attack.fromAttacker.hunters-mark", value: true}}`. Only its own caster's attacks see it.
 - With marks of two casters on one creature, each mark's rule reads its own status there as "this effect is the
-  attacker's" (`getExtraDamage` with `attacker`), so each caster adds only their own die (2026-12-27).
+  attacker's" (`getExtraDamage` with `attacker`), so each caster adds only their own die (2026-12-27). Both spells' marks
+  have `replacesEarlier`, so the second caster's cast lands beside the first's instead of taking it over (2026-12-28).
 - A save or a damage-only Action does not count: it is attack rolls only.
 - shortcut: an attack on several targets counts no target's mark; upgrade with per-target damage components.
 

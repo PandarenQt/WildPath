@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, slotDurations, textBoundExpiry} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads, id} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 import {resourceCapsFromRuleElements} from "../module/helpers/rule-elements.mjs";
 
 // Gap-analysis G2 read-turnrel: short effects worded to the start or end of its own, or its source's, next turn.
@@ -187,4 +188,11 @@ test("a higher slot's longer duration is read from its text, each row from its l
       {name: "more dice", text: upcast("The damage increases by 1d8 for each spell slot level above 1.")},
       {name: "a list outside its higher slots", text: "Its duration is longer with a spell slot of level 7 (10 days)."}
     ]});
+});
+
+test("Shocking Grasp and Addle stop Opportunity Attacks until the creature's own next turn", () => {
+  for ( const file of ["shocking-grasp", "open-hand-technique-addle"] ) {
+    const [effect] = srdItem(file).system.definition.effects;
+    assert.deepEqual([effect.slug, effect.duration], ["no-opportunity-attacks", {value: 1, units: "rounds", expiry: "targetTurnStart"}], file);
+  }
 });

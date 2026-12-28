@@ -3080,7 +3080,7 @@ const OWN_HIT = Object.freeze({
   "repelling-blast/Make Repelling": {tagsAll: ["cantrip"], spell: true, triggerPredicate: sizeAtMost("large"),
     rider: {push: {distance: 10, maxSize: "large"}}, definition: definition => definition},
   "open-hand-technique/Addle": openHand({definition: definition => ({...definition, effects: [{id: "effect-1", type: "effect",
-    name: "Addled", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg", duration: {value: 1, units: "rounds", expiry: "turnStart"},
+    name: "Addled", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"},
     ruleElements: []}]})}),
   // The feature's one text gives both its push and its Prone: Push pushes, Topple knocks Prone.
   "open-hand-technique/Push": openHand({definition: definition => ({...definition, effects: []})}),
@@ -11301,7 +11301,8 @@ const EFFECTS_BY_HAND = Object.freeze({
     ruleElements: [{schemaVersion: 1, id: "vicious-mockery", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"}}]},
   // "You deal an extra 1d6 Force damage to the target whenever you hit it with an attack roll." The mark is its own
   // effect (slug), so only its caster's attacks see it. Its die: HUNTERS_MARK_DIE.
-  "hunters-mark": {slug: "hunters-mark", bonusDamage: "Bonus Mark Damage", ruleElements: [markDamage("hunters-mark", "force", 6,
+  // One per caster (`replacesEarlier`): another's cast on the same creature leaves this one's.
+  "hunters-mark": {slug: "hunters-mark", replacesEarlier: true, bonusDamage: "Bonus Mark Damage", ruleElements: [markDamage("hunters-mark", "force", 6,
     structuredClone(HUNTERS_MARK_DIE))]},
   // A Stars druid's form is the `starry-form` status (Full of Stars reads it).
   "starry-form": {slug: "starry-form"},
@@ -11309,7 +11310,7 @@ const EFFECTS_BY_HAND = Object.freeze({
   "rage": {slug: "raging"},
   // Hex: the same, Necrotic, and Disadvantage on checks of one ability the caster chooses (its six effects, one kept).
   // Its check rules apply to saves of that ability too while its creature bears Eldritch Hex's marker (`savesToo`).
-  "hex": {slug: "hex", bonusDamage: "Bonus Hex Damage", extraRules: [markDamage("hex", "necrotic")], chooseOne: "Ability",
+  "hex": {slug: "hex", replacesEarlier: true, bonusDamage: "Bonus Hex Damage", extraRules: [markDamage("hex", "necrotic")], chooseOne: "Ability",
     savesToo: {hasCondition: "hex-saves"}},
   // Bestow Curse, by activity: "Disadvantage on attack rolls against you" (its caster: the curse's source) ...
   "bestow-curse/Curse Attacks": {slug: "cursed-attacks", ruleElements: [{schemaVersion: 1, id: "cursed-attacks", type: "RollMode",
@@ -14229,7 +14230,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   "No Reaction": {ruleElements: [turnCap("no-reaction", ["reaction"])]},
   "Cursed: No Reaction": {ruleElements: [turnCap("no-reaction", ["reaction"])]},
   // Shocking Grasp (2024): "it can't make Opportunity Attacks until the start of its next turn" (the engine's own slug).
-  "Shocked": {slug: "no-opportunity-attacks", duration: {value: 1, units: "rounds", expiry: "turnStart"}, ruleElements: []},
+  "Shocked": {slug: "no-opportunity-attacks", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, ruleElements: []},
   // Aim, a Scout Captain's: "Advantage on its next attack roll".
   "Aiming: Attack Advantage": {endsWhen: "attacks", ruleElements: [rollModeRule("next-attack", ["attack"], "advantage")]},
   // Sap (weapon mastery), Pesky Swarm: "Disadvantage on its next attack roll".
@@ -17012,7 +17013,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // As many Long Rests as it lasts: Raise Dead's "Resurrection Sickness (Day 3)" (each rest lifts 1 of its -4).
       const restsLeft = (hand ?? named)?.restsLeft ?? (Number(/\(Day (\d+)\)$/u.exec(effect.name ?? "")?.[1]) || null);
       effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: effect.name, ...(slug ? {slug} : {}),
-        ...(restsLeft ? {restsLeft} : {}), ...((hand ?? named)?.replacesEarlier ? {replacesEarlier: true} : {}),
+        ...(restsLeft ? {restsLeft} : {}), ...((byHand?.replacesEarlier || named?.replacesEarlier) ? {replacesEarlier: true} : {}),
         ...(effect.img ? {img: effect.img} : {}),
         ruleElements: rules, ...(duration ? {duration} : {}), ...(((hand ?? named)?.endsWhen ?? (nextAttack ? "attacked" : null))
           ? {endsWhen: (hand ?? named)?.endsWhen ?? "attacked"} : {}),
