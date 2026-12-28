@@ -1628,7 +1628,7 @@
     {
       "_id": "3wonbw1eoz76a000",
       "_key": "!actors.items!mmAncientBlackDr.3wonbw1eoz76a000",
-      "name": "Fear",
+      "name": "Fear (Frightful Presence)",
       "type": "action",
       "img": "icons/magic/unholy/silhouette-robe-evil-glow.webp",
       "system": {
@@ -1769,7 +1769,7 @@
           "metadata": {
             "spellLevel": 3
           },
-          "label": "Fear"
+          "label": "Fear (Frightful Presence)"
         },
         "ruleElements": [
           {

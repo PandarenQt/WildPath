@@ -1964,7 +1964,7 @@
     {
       "_id": "1cjez031wlhxzd00",
       "_key": "!actors.items!mmAncientGoldDra.1cjez031wlhxzd00",
-      "name": "Guiding Bolt",
+      "name": "Guiding Bolt (Guiding Light)",
       "type": "action",
       "img": "icons/magic/light/projectile-flare-blue.webp",
       "system": {
@@ -1982,27 +1982,11 @@
             "damage:radiant"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-replace",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack-rend",
-                  "amount": 1
-                },
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "legendary-action",
+                "amount": 1
+              }
             ]
           },
           "attack": {
@@ -2099,7 +2083,7 @@
           "metadata": {
             "spellLevel": 1
           },
-          "label": "Guiding Bolt"
+          "label": "Guiding Bolt (Guiding Light)"
         },
         "ruleElements": []
       },

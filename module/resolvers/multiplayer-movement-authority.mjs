@@ -43,6 +43,7 @@ import {resolveFoundryMovementDocuments,
   movementKey,
   movementResolutionId,
   movementPaymentFromEvaluation,
+  refusedOutsideScene,
   resolveMovementCompletionDocuments,
   sanitizeMovementCompletion,
   sanitizeMovementIntent
@@ -414,6 +415,8 @@ export function createMultiplayerMovementAuthority({
       const refused = await refusedUndo(intent, initiatorUserId);
       if ( refused ) return refused;
       const {documents, triggers} = await movementReactionServices(intent);
+      const outside = documents.ok ? refusedOutsideScene({token: documents.token, scene: documents.scene, intent, game}) : null;
+      if ( outside ) return outside;
       const beforeStepReactions = needsBeforeStepReactions(triggers);
       const entryAreas = documents.ok && (areas?.hasCrossingAreas?.(documents.scene) === true);
       // Foundry has not constrained/split this route yet. This is only a preparation

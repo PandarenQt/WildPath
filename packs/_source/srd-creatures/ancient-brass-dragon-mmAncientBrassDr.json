@@ -1790,7 +1790,7 @@
     {
       "_id": "115qf269i0xak000",
       "_key": "!actors.items!mmAncientBrassDr.115qf269i0xak000",
-      "name": "Scorching Ray",
+      "name": "Scorching Ray (Blazing Light)",
       "type": "action",
       "img": "icons/magic/fire/projectiles-salvo-trio-orange.webp",
       "system": {
@@ -1808,27 +1808,11 @@
             "damage:fire"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-replace",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack-rend",
-                  "amount": 1
-                },
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "legendary-action",
+                "amount": 1
+              }
             ]
           },
           "attack": {
@@ -1896,7 +1880,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Scorching Ray"
+          "label": "Scorching Ray (Blazing Light)"
         },
         "ruleElements": []
       },

@@ -1032,7 +1032,7 @@
     {
       "_id": "1htog4y16si1va00",
       "_key": "!actors.items!mmAncientGreenDr.1htog4y16si1va00",
-      "name": "Mind Spike",
+      "name": "Mind Spike (Mind Invasion)",
       "type": "action",
       "img": "icons/magic/unholy/beam-ringed-impact-purple.webp",
       "system": {
@@ -1049,27 +1049,11 @@
             "damage:psychic"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-replace",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack-rend",
-                  "amount": 1
-                },
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "legendary-action",
+                "amount": 1
+              }
             ]
           },
           "range": {
@@ -1164,7 +1148,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Mind Spike"
+          "label": "Mind Spike (Mind Invasion)"
         },
         "ruleElements": []
       },

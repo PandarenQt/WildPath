@@ -364,13 +364,6 @@
               }
             ]
           },
-          "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 30,
-              "unit": "ft"
-            }
-          },
           "save": {
             "ability": "wits",
             "dc": {
@@ -421,6 +414,13 @@
           "tags": [
             "creature:chain-devil"
           ],
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 30,
+              "unit": "ft"
+            }
+          },
           "targeting": {
             "type": "single",
             "required": true,
@@ -467,9 +467,6 @@
                       "amount": 1
                     }
                   ]
-                },
-                "range": {
-                  "type": "self"
                 },
                 "save": {
                   "ability": "wits",

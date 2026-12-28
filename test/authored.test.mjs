@@ -506,6 +506,15 @@ test("the SRD packs have next to none of the shapes that do nothing", () => {
     ["Bag of Beans (Dump Beans)", "Pipes of the Sewers (Call Swarm of Rats)", "Whelm (Save)"]);
 });
 
+test("a creature's Legendary Action casting a spell its own Action casts too says so, and no Multiattack pays it", () => {
+  const dragon = readPack("packs/_source", "srd-creatures").find(document => document.name === "Adult Red Dragon");
+  const casts = dragon.items.filter(item => /^(Command|Scorching Ray)/.test(item.name));
+  assert.deepEqual(casts.map(item => item.name).sort(),
+    ["Command", "Command (Commanding Presence)", "Scorching Ray", "Scorching Ray (Fiery Rays)"]);
+  assert.deepEqual(casts.find(item => item.name === "Scorching Ray (Fiery Rays)").system.definition.costs,
+    {allOf: [{capability: "legendary-action", amount: 1}, {capability: "once-fiery-rays", amount: 1}]});
+});
+
 test("the check names the traps that do nothing, and is silent on what the engine reads", () => {
   const self = {range: {type: "self"}, targeting: {type: "self"}}, heal = {...self, healing: [{expression: dice(1, 4)}]};
   const lines = (entry, [document, result]=lamp()) => { const {errors, checks} = checkEntry(document, result, entry, known); return [...errors, ...checks].join("\n"); };

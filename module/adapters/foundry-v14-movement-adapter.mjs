@@ -525,6 +525,18 @@ function movementJumps({intent, token, origin, waypoints=intent.waypoints ?? [],
     reason: `The jump goes ${far.feet} feet of ${far.limit}.`} : null};
 }
 
+/**
+ * Off the map a creature sees and is seen by nobody, so a player's own move ends within it, as a teleport does. Asked of
+ * the whole route before Foundry splits it (or the creature would walk to the edge and stop) and of each part of it.
+ * @returns {object|null} The refusal, or null.
+ */
+export function refusedOutsideScene({token, scene, intent, game=globalThis.game}) {
+  const landing = token.getCenterPoint?.(intent.destination);
+  if ( !landing || (intent.movementKind !== MOVEMENT_KINDS.VOLUNTARY) || game?.users?.get?.(intent.sourceUserId)?.isGM
+    || (scene.dimensions?.sceneRect?.contains(landing.x, landing.y) ?? true) ) return null;
+  return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.MOVEMENT_REJECTED, reason: "The move ends outside the Scene.", intent});
+}
+
 export async function authorizeFoundryMovementIntent({
   intent={},
   game=globalThis.game,
@@ -540,16 +552,11 @@ export async function authorizeFoundryMovementIntent({
     intent: sanitizeMovementIntent(intent)
   });
 
-  // Off the map a creature sees and is seen by nobody, so a player's own move ends within it, as a teleport does.
-  const {token, scene, intent: move} = documents;
-  const landing = token.getCenterPoint?.(move.destination);
-  if ( landing && (move.movementKind === MOVEMENT_KINDS.VOLUNTARY) && !game?.users?.get?.(move.sourceUserId)?.isGM
-    && !(scene.dimensions?.sceneRect?.contains(landing.x, landing.y) ?? true) ) {
-    return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.MOVEMENT_REJECTED, reason: "The move ends outside the Scene.", intent: move});
-  }
+  const outside = refusedOutsideScene({...documents, game});
+  if ( outside ) return outside;
   // A rider goes where its mount goes; it gets off with Dismount.
-  if ( mountOf(token) && (move.movementKind === MOVEMENT_KINDS.VOLUNTARY) && !game?.users?.get?.(move.sourceUserId)?.isGM ) {
-    return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.RIDING, reason: "A mounted creature moves with its mount.", intent: move});
+  if ( mountOf(documents.token) && (documents.intent.movementKind === MOVEMENT_KINDS.VOLUNTARY) && !game?.users?.get?.(documents.intent.sourceUserId)?.isGM ) {
+    return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.RIDING, reason: "A mounted creature moves with its mount.", intent: documents.intent});
   }
 
   const gridless = authorizeGridlessMovement({documents, game});

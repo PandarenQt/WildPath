@@ -302,6 +302,22 @@ test("the attack waits for the release: a drag, a long press, a key held and a d
   assert.deepEqual(used, ["Sword"], "a double click attacks once");
 });
 
+test("a creature that dies is no longer its user's target; one with another condition, or another user's target, is as it was", t => {
+  table(t);
+  const saved = globalThis.Hooks;
+  t.after(() => { globalThis.Hooks = saved; });
+  const heard = {};
+  globalThis.Hooks = {on: (name, callback) => { heard[name] = callback; return 1; }};
+  registerClickAttack({Token: {objectClass: class {}}});
+  const released = [];
+  const aimed = (name, users) => ({targeted: new Set(users), setTarget: on => released.push([name, on])});
+  heard.applyTokenStatusEffect(aimed("prone", [globalThis.game.user]), "prone", true);
+  heard.applyTokenStatusEffect(aimed("other's", []), "dead", true);
+  heard.applyTokenStatusEffect(aimed("revived", [globalThis.game.user]), "dead", false);
+  heard.applyTokenStatusEffect(aimed("slain", [globalThis.game.user]), "dead", true);
+  assert.deepEqual(released, [["slain", false]]);
+});
+
 /** What aiming listens to on the board (`heard`), and an `event` there. */
 function board(t) {
   const saved = [globalThis.addEventListener, globalThis.removeEventListener];

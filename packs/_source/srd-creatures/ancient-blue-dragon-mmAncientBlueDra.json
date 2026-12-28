@@ -1902,7 +1902,7 @@
     {
       "_id": "29ry8r7lj7l50000",
       "_key": "!actors.items!mmAncientBlueDra.29ry8r7lj7l50000",
-      "name": "Invisibility",
+      "name": "Invisibility (Cloaked Flight)",
       "type": "action",
       "img": "icons/creatures/magical/spirit-undead-ghost-purple.webp",
       "system": {
@@ -1973,7 +1973,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Invisibility"
+          "label": "Invisibility (Cloaked Flight)"
         },
         "ruleElements": [
           {
@@ -2012,7 +2012,7 @@
     {
       "_id": "17amj5z5mtvcn000",
       "_key": "!actors.items!mmAncientBlueDra.17amj5z5mtvcn000",
-      "name": "Shatter",
+      "name": "Shatter (Sonic Boom)",
       "type": "action",
       "img": "icons/magic/sonic/projectile-shock-wave-blue.webp",
       "system": {
@@ -2031,35 +2031,15 @@
             "damage:thunder"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-replace",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack-rend",
-                  "amount": 1
-                },
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                },
-                {
-                  "capability": "once-sonic-boom",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                },
-                {
-                  "capability": "once-sonic-boom",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "legendary-action",
+                "amount": 1
+              },
+              {
+                "capability": "once-sonic-boom",
+                "amount": 1
+              }
             ]
           },
           "range": {
@@ -2156,7 +2136,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Shatter"
+          "label": "Shatter (Sonic Boom)"
         },
         "ruleElements": [
           {

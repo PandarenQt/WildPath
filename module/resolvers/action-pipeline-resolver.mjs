@@ -1022,6 +1022,10 @@ function createConfigurationStage() {
             expectedResponseType: "action-configuration",
             payload: {
               actionDefinitionId: definition.id ?? null,
+              // Whose Action it is, and on whom: a Trigger's comes unasked, so its prompt says so.
+              user: input.source?.name ?? null,
+              actionLabel: definition.label ?? null,
+              onto: (input.targets?.length === 1) ? (input.targets[0].name ?? null) : null,
               requests: discovery.requests,
               traces: discovery.traces
             },

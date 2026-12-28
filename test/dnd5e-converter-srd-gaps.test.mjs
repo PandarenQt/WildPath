@@ -2423,6 +2423,7 @@ test("a stat block's Reactions are offered: a Riposte, a gaze at a turn's start,
   const [trigger] = answer.system.ruleElements;
   assert.deepEqual([trigger.data.event, trigger.data.around, trigger.data.action.costs.allOf[0].capability, trigger.data.action.configuration[0].id],
     ["turn.started", {radius: 30, affects: "enemies", on: "others"}, "reaction", "use"]);
+  assert.equal(trigger.data.action.range, undefined, "its `around` measures; a \"self\" range would refuse the creature it reached");
   assert.deepEqual(answer.system.definition.effects[0].duration, {value: 0, units: "turns", expiry: "turnEnd"}, "until that turn ends");
   assert.deepEqual(ruleIssues([trigger]), []);
   const silent = gaze("sneezes within");

@@ -1326,7 +1326,13 @@ export function withRuleCriticalDice(components, criticalDice) {
 
 /** `magicalWeapon`: its attack's weapon is magical by what is on it (actionCombatStatistics), whatever the Action's tags. */
 function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluationContext, magicalWeapon=false) {
-  if ( !definition.damage.length ) return runtimeDamage ?? null;
+  // Dealing none of its own (a net; a Rug of Smothering's Grapple instead of its damage), it has only what rides on its
+  // hit: a bonus to damage it does not deal is none.
+  if ( !definition.damage.length && (!runtimeDamage || runtimeDamage.components?.length) ) return runtimeDamage ?? null;
+  if ( !definition.damage.length ) {
+    if ( !runtimeDamage.extraComponents?.length ) return null;
+    runtimeDamage = {...runtimeDamage, modifierTotal: 0};
+  }
   const runtimeComponents = normalizeArray(runtimeDamage?.components);
   // Extra damage from the creature's rules (ExtraDamage) follows the Action's own components.
   const extras = normalizeArray(runtimeDamage?.extraComponents)

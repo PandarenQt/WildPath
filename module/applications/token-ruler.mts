@@ -150,7 +150,8 @@ export function registerTokenRuler() {
       const speed = actor?.system?.resources?.movement?.value;
       // On another creature's turn a player's creature has only the feet an effect gives it (movementBudgetForActor).
       const own = globals.game.user?.isGM || !actor || movementTurn(actor);
-      const value = Number.isFinite(speed) ? (own ? speed! : 0) + freeMovementFeet(actor) : undefined;
+      const free = freeMovementFeet(actor);
+      const value = Number.isFinite(speed) ? (own ? speed! : 0) + free : undefined;
       // Without a grid the authority charges whole feet (authorizeGridlessMovement).
       const [start, ...waypoints] = plannedPath(waypoint) as [Waypoint, ...Waypoint[]];
       // As the authority: a jump has a length only in an encounter.
@@ -161,7 +162,7 @@ export function registerTokenRuler() {
       const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
       const left = Number.isFinite(value) && Number.isFinite(cost) ? value! - cost : null;
       return {...context, wildpath: {
-        ...(left === null ? {} : {left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
+        ...(left === null ? {} : {left: left < 0 ? i18n.localize((own || free) ? "WILDPATH.RULER.Over" : "WILDPATH.ACTIONBAR.Reason.OwnTurn")
           : i18n.format("WILDPATH.RULER.Left", {distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units}), over: left < 0}),
         threats: [...(tooFar ? [i18n.format("WILDPATH.RULER.Jump", {limit: Math.floor(tooFar.limit), units: globals.canvas.grid.units})] : []),
           ...movementWarnings(this.token, pathPositions(this.token, waypoint))]}};

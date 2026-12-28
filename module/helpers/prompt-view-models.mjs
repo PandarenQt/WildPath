@@ -35,7 +35,7 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
   const attacked = payload.attacked ?? attackedName(payload);
   const named = saver ? {title: "WILDPATH.PROMPT.Title.Save", titleData: {name: saver}}
     : drawer ? {title: "WILDPATH.PROMPT.Title.Draw", titleData: {label: payload.label || "WILDPATH.PROMPT.Title.Roll", name: drawer}}
-      : attacked ? {title: "WILDPATH.PROMPT.Title.Attack", titleData: {name: attacked}} : {title: promptTitle(normalized)};
+      : attacked ? {title: "WILDPATH.PROMPT.Title.Attack", titleData: {name: attacked}} : configurationTitle(normalized) ?? {title: promptTitle(normalized)};
   const base = {
     schemaVersion: PROMPT_VIEW_SCHEMA_VERSION,
     id: `prompt-view:${normalized.resolutionId ?? "resolution"}:${normalized.id ?? "request"}`,
@@ -298,6 +298,13 @@ function formulaForRollRequest(request) {
   } catch {
     return request.formula ?? null;
   }
+}
+
+/** "Chain Devil (1): Unnerving Gaze (Sister Maren)": an Action's choices asked by the authority; null for any other request. */
+function configurationTitle({type, payload}) {
+  if ( (type !== RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION) || !payload?.user || !payload.actionLabel ) return null;
+  const {user: name, actionLabel: label, onto: target} = payload;
+  return {title: `WILDPATH.PROMPT.Title.${(target && (target !== name)) ? "ActionOnto" : "ActionBy"}`, titleData: {name, label, target}};
 }
 
 function promptTitle(request) {

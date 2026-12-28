@@ -23,7 +23,8 @@ const ACTION_PATTERNS = Object.freeze([
   [/more than one canvas Token/i, "WILDPATH.REFUSAL.SeveralTokens"],
   [/^Areas need a square or hex grid/, "WILDPATH.AREA.NoGrid"],
   [/^Dependency .* was not satisfied|is required\.?$|choice was not supplied/i, "WILDPATH.REFUSAL.ChoiceMissing"],
-  [/^Choice value is (?:below|above) /, "WILDPATH.REFUSAL.InvalidChoice"]
+  [/^Choice value is (?:below|above) /, "WILDPATH.REFUSAL.InvalidChoice"],
+  [/^Not at level /, "WILDPATH.REFUSAL.SlotLevel"]
 ]);
 
 /**
