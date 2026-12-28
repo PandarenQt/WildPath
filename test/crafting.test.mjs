@@ -56,7 +56,7 @@ test("crafting from an item sheet gives back the coins when its item is refused,
     globalThis.game = {actors: Object.assign([actor], {get: id => (id === "hero" ? actor : undefined)}),
       i18n: {format: key => key, localize: key => key}};
     globalThis.ui = {notifications: {warn: () => {}, error: message => errors.push(message)}};
-    globalThis.ChatMessage = {create: async ({content}) => { cards.push(content); }};
+    globalThis.ChatMessage = {getSpeaker: () => ({}), create: async ({content}) => { cards.push(content); }};
     console.error = () => {};
     return {actor, cards, errors};
   };
@@ -148,7 +148,7 @@ test("buying from an item sheet spends the price and gives one, a bundle for amm
     update: async data => { actor.system.currency = data["system.currency"]; }};
   globalThis.game = {actors: Object.assign([actor], {get: () => actor}), i18n: {format: key => key, localize: key => key}};
   globalThis.ui = {notifications: {warn: message => void said.push(message), error: message => void said.push(message)}};
-  globalThis.ChatMessage = {create: async ({content}) => void said.push(content)};
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async ({content}) => void said.push(content)};
   const buy = (name, system, flags={}) => WildPathItemSheet.DEFAULT_OPTIONS.actions.buy.call({item: {name, system, flags,
     toObject: () => ({_id: "i", name, system})}});
   await buy("Rope", {price: 1, quantity: 5});

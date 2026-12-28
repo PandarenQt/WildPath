@@ -77,6 +77,27 @@ test("the actor sheet says no numbers of an unidentified weapon to its player", 
   finally { game.user.isGM = false; }
 });
 
+test("a player reads what their class is; its fields are the GM's", async () => {
+  const {name, type, system, ...rest} = packed("srd-classes", "cleric-");
+  const item = {...rest, id: "c", uuid: "Item.c", name, type, actor: null, flags: {}, system: {modifiers: [], ruleElements: [], ...system, levels: 5,
+    // The schema's defaults, which the pack leaves out.
+    spellcasting: {prepared: [], cantrips: [], spellbook: [], ...system.spellcasting}}, toObject() { return {system: structuredClone(this.system)}; }};
+  const facts = async () => (await sheetOf(item)._prepareContext({})).progression.facts;
+  assert.deepEqual(await facts(), [{label: "Levels", text: 5}, {label: "Hit Die", text: "d8"}, {label: "Spellcasting", text: "Full caster"},
+    {label: "Spellcasting ability", text: "Wits"}]);
+  game.user.isGM = true;
+  try { assert.equal(await facts(), undefined); } finally { game.user.isGM = false; }
+});
+
+test("a sheet drawn again takes the title its item's shown name now makes", () => {
+  const base = Object.getPrototypeOf(Object.getPrototypeOf(WildPathItemSheet.prototype));
+  base._configureRenderOptions = () => {};
+  const sheet = Object.assign(sheetOf(itemOf("longsword-")), {hasFrame: true, title: "Action: Longsword"});
+  const options = {window: {icon: "x"}};
+  sheet._configureRenderOptions(options);
+  assert.deepEqual(options.window, {icon: "x", title: "Action: Longsword"});
+});
+
 test("a class sheet names what each level gives once, in words", async () => {
   const {name, type, system, ...rest} = packed("srd-classes", "fighter-");
   const item = {...rest, id: "f", uuid: "Item.f", name, type, actor: null, flags: {}, system: {modifiers: [], ruleElements: [], ...system}, toObject: () => structuredClone({system})};

@@ -271,7 +271,7 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
   (`--wp-hud-bottom`), at most 70vw wide. The landing page stands on the same line. The carousel is fixed at top
   centre, at most 60vw wide, and scrolls sideways when turns overflow.
 - **Rules Inspector:** a 220px list beside the detail pane. The Bastion Map is a 15rem facility list beside a
-  square grid.
+  square grid. At 30rem or less, by the window's own width, the list stands above the detail or the grid.
 
 ## Elevation & Depth
 

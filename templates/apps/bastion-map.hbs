@@ -1,6 +1,6 @@
 <div class="bastion-map-body">
   <aside class="bastion-facilities">
-    <p class="hint">{{localize "WILDPATH.BASTION.MapHint" size=size}}</p>
+    {{#if editable}}<p class="hint">{{localize "WILDPATH.BASTION.MapHint" size=size}}</p>{{/if}}
     {{#each groups as |group|}}
     {{#if group.name}}<h4>{{group.name}}</h4>{{/if}}
     <ol>
@@ -20,7 +20,7 @@
     {{/each}}
     {{#each problems as |problem|}}<p class="wp-warning">{{problem}}</p>{{/each}}
     {{#if editable}}
-      <button type="button" data-action="clear">{{localize "WILDPATH.BASTION.MapClear"}}</button>
+      <button type="button" data-action="clear" {{disabled (not picked)}}>{{localize "WILDPATH.BASTION.MapClear"}}</button>
       <button type="button" data-action="save">{{localize "WILDPATH.BASTION.MapSave"}}</button>
     {{/if}}
     {{#if isGM}}<button type="button" data-action="makeScene">{{localize "WILDPATH.BASTION.MakeScene"}}</button>{{/if}}
