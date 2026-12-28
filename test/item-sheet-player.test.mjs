@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {srdItem} from "./fixtures/packed.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 import {WILDPATH} from "../module/config.mjs";
 
@@ -72,4 +72,13 @@ test("the actor sheet says no numbers of an unidentified weapon to its player", 
   game.user.isGM = true;
   try { assert.ok(itemActionLines(sword, {costs: false}).length, "the GM sees them"); }
   finally { game.user.isGM = false; }
+});
+
+test("a class sheet names what each level gives once, in words", async () => {
+  const {name, type, system, ...rest} = packed("srd-classes", "fighter-");
+  const item = {...rest, id: "f", uuid: "Item.f", name, type, actor: null, flags: {}, system: {modifiers: [], ruleElements: [], ...system}, toObject: () => structuredClone({system})};
+  const {levels} = (await sheetOf(item)._prepareContext({})).progression;
+  assert.match(levels[0].entries, /^Class Features, Saving Throw Proficiencies, Skill Proficiencies, .*, Starting equipment$/u);
+  assert.equal(levels[0].entries.split("Armor Training").length, 2);
+  assert.match(levels[2].entries, /^Subclass, Fighting Style$/u);
 });

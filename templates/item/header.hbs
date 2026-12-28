@@ -49,7 +49,7 @@
 {{#if progression.levels.length}}
 <ol class="progression-levels">
   {{#each progression.levels as |row|}}
-    <li><strong>{{localize "WILDPATH.ITEMSHEET.Level" level=row.level}}</strong> {{#each row.entries as |entry|}}<span class="progression-entry">{{entry}}</span>{{/each}}</li>
+    <li><strong>{{localize "WILDPATH.ITEMSHEET.Level" level=row.level}}</strong> {{row.entries}}</li>
   {{/each}}
 </ol>
 {{/if}}

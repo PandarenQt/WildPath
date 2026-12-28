@@ -579,7 +579,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       sizes: Object.fromEntries(CREATURE_SIZE_ORDER.map(size => [size, `WILDPATH.SIZES.${size}`])),
       levels: Object.entries(Object.groupBy(this.item.system.advancement ?? [], entry => Number(entry.level) || 1))
         .sort(([a], [b]) => Number(a) - Number(b))
-        .map(([level, entries]) => ({level, entries: entries.map(entry => entry.title ?? entry.type ?? "?")}))
+        .map(([level, entries]) => ({level, entries: [...new Set(entries.map(entry => entry.title
+          ?? (game.i18n.has(`WILDPATH.LEVELUP.Step.${entry.type}`) ? game.i18n.localize(`WILDPATH.LEVELUP.Step.${entry.type}`) : entry.type ?? "?")))].join(", ")}))
     } : null;
     context.actionCostResources = CONFIG.WILDPATH.ACTION_COST_RESOURCES.map(key => ({key,
       label: CONFIG.WILDPATH.RESOURCES[key]?.label ?? key}));
