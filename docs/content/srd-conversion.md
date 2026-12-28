@@ -321,7 +321,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Conjure Animals | spells24 | Conjure Animals (automated) | unread: its Advantage, which its text names, is by hand |
 | Conjure Celestial | spells24 | Conjure Celestial (Conjure Pillar) (automated) | area: what else its description says is by hand |
 | Conjure Elemental | spells24 | Conjure Elemental (automated) | unread: its repeated save, which its text names, is by hand; unread: what happens at the start of each turn, which its text names, is by hand; unread: the condition it gives, which its text names, is by hand |
-| Conjure Fey | spells24 | Conjure Fey (automated) | unread: the condition it gives, which its text names, is by hand |
+| Conjure Fey | spells24 | Conjure Fey (automated) | — |
 | Conjure Minor Elementals | spells24 | Conjure Minor Elementals (Cast) (automated) | — |
 | Conjure Woodland Beings | spells24 | Conjure Woodland Beings (Cast) (automated), Conjure Woodland Beings (Disengage) (automated) | — |
 | Conjured Air Elemental | actors24 | Conjured Air Elemental (1 items) | Air Element: "Initial Save" is passive or triggered (narrative): not automated; Air Element: "Save while Restrained" is passive or triggered (narrative): not automated |
@@ -1143,7 +1143,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Potion of Animal Friendship | equipment24 | Potion of Animal Friendship: Animal Friendship (automated) | unread: which creature type it can target, which its text names, is by hand |
 | Potion of Clairvoyance | equipment24 | Potion of Clairvoyance: Clairvoyance (automated) | activation: 10 minute is not an action-economy cost |
 | Potion of Climbing | equipment24 | Potion of Climbing (automated) | — |
-| Potion of Diminution | equipment24 | Potion of Diminution: Enlarge/Reduce (automated) | unread: its Advantage, which its text names, is by hand |
+| Potion of Diminution | equipment24 | Potion of Diminution: Enlarge/Reduce (automated) | — |
 | Potion of Flying | equipment24 | Potion of Flying (automated) | — |
 | Potion of Gaseous Form | equipment24 | Potion of Gaseous Form: Gaseous Form (automated) | effect: "Gaseous Form" change img (override) not converted |
 | Potion of Giant Strength | equipment24 | Potion of Giant Strength (gear) | — |
@@ -1153,7 +1153,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Potion of Giant Strength (Hill) | equipment24 | Potion of Giant Strength (Hill) (automated) | — |
 | Potion of Giant Strength (Stone) | equipment24 | Potion of Giant Strength (Stone) (automated) | — |
 | Potion of Giant Strength (Storm) | equipment24 | Potion of Giant Strength (Storm) (automated) | — |
-| Potion of Growth | equipment24 | Potion of Growth: Enlarge/Reduce (automated) | unread: its Disadvantage, which its text names, is by hand |
+| Potion of Growth | equipment24 | Potion of Growth: Enlarge/Reduce (automated) | — |
 | Potion of Healing | equipment24 | Potion of Healing (automated) | — |
 | Potion of Healing | equipment24 | Potion of Healing (automated) | — |
 | Potion of Healing (Greater) | equipment24 | Potion of Healing (Greater) (automated) | — |

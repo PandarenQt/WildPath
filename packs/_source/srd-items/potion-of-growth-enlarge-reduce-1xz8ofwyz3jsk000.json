@@ -170,9 +170,7 @@
         "castBy": "Potion of Growth"
       },
       "conversion": {
-        "notes": [
-          "unread: its Disadvantage, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 200,
       "rarity": "uncommon"

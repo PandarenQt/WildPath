@@ -202,9 +202,6 @@
     "unread: what happens at the start of each turn, which its text names, is by hand",
     "unread: the condition it gives, which its text names, is by hand"
   ],
-  "Conjure Fey [phbsplConjureFey]": [
-    "unread: the condition it gives, which its text names, is by hand"
-  ],
   "Conjured Air Elemental [phbsplConjuredEl]": [
     "Air Element: \"Initial Save\" is passive or triggered (narrative): not automated",
     "Air Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
