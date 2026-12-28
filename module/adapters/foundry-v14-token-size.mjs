@@ -47,9 +47,10 @@ export function createFoundryTokenSize({ game }) {
             const size = sized?.size ?? own.size ?? null;
             if ((token.width === target.width) && (token.height === target.height) && ((token.flags?.wildpath?.size ?? null) === size))
                 continue;
-            // Moved over first, as the movement authority takes no move and resize in one; no move of its own ("forced").
+            // Moved over first, as the movement authority takes no move and resize in one; no move of its own, nor a shove, which
+            // would shake its rider off.
             if (place && ((place.x !== (token.x ?? 0)) || (place.y !== (token.y ?? 0))))
-                await blink(token, place, "forced");
+                await blink(token, place);
             // A resize in place, not a move: an unmeasured displacement, which the movement authority approves as a resize.
             await token.update({ ...target, "flags.wildpath.ownSize": sized ? own : null, "flags.wildpath.size": size }, { animate: false,
                 movement: { [token.id]: { waypoints: [{ ...target, action: "displace" }], showRuler: false } } });

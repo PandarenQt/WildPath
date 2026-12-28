@@ -53,7 +53,8 @@ test("a creature grows into free squares only: it moves over within its reach, a
     const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: []};
     const token = (id, x, y, more={}) => ({id, x: x * 100, y: y * 100, width: 1, height: 1, elevation: 0, disposition: 1, flags: {}, parent: scene,
       actor: {system: {}, items: [], statuses: new Set(), getStatistic: ([domain]) => ({totalModifier: ((id === "grower") && (domain === "size")) ? steps : 0})},
-      moves: [], async update({x, y, width, height}) {
+      moves: [], async update({x, y, width, height}, operation) {
+        if ( operation?.wildpath ) this.kinds = [...(this.kinds ?? []), operation.wildpath.movementKind];
         if ( x !== undefined ) { Object.assign(this, {x, y}); this.moves.push([x / 100, y / 100]); }
         if ( width ) Object.assign(this, {width, height});
       }, ...more});
@@ -70,6 +71,13 @@ test("a creature grows into free squares only: it moves over within its reach, a
   };
   assert.deepEqual(await grown([]), [5, 5, 2], "nobody near: right and down, as before");
   assert.deepEqual(await grown([[6, 5]]), [4, 5, 2], "someone to its right: over to the left, its own square still in it");
+  const ridden = grower([[6, 5]]);
+  await size.onEffectChanged({parent: ridden.actor});
+  assert.deepEqual(ridden.kinds, ["teleport"], "no shove, which would shake a rider off");
+  const cornered = grower([[6, 5]]);
+  cornered.parent.dimensions.sceneRect = {contains: x => x >= 500};
+  await size.onEffectChanged({parent: cornered.actor});
+  assert.deepEqual([cornered.x / 100, cornered.width], [5, 1], "never moved off the Scene");
   assert.deepEqual(await grown([[6, 5], [4, 5]]), [5, 5, 1], "one on each side: no room, so it stays Medium");
   assert.deepEqual(await grown([[6, 5, {actor: {statuses: new Set(["dead"])}}]]), [5, 5, 2], "a dead one is not in the way");
   assert.deepEqual(await grown([[3, 5], [6, 5]], 2), [4, 5, 2], "no room for Huge: the largest that fits");

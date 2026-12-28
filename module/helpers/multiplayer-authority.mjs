@@ -565,7 +565,7 @@ export function rollLabel(request) {
   }
 }
 
-/** `label` with the creature that rolled this save (`creature`), by its public name: a hidden Token has none (publicTokenName). */
+/** `label` with the creature that rolled this save (`creature`), by its public name: a hidden Token has none (publicName). */
 function withSaver(label, request) {
   const saver = [ROLL_TYPES.SAVING_THROW, ROLL_TYPES.CONCENTRATION].includes(request?.type) ? (request.source?.target ?? request.source) : null;
   return (label && saver?.name && !saver.hidden) ? {...label, creature: saver.name} : label;

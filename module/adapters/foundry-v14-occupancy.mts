@@ -30,7 +30,8 @@ interface OccupantToken {
   id: string; x?: number; y?: number; width?: number; height?: number; hidden?: boolean; disposition?: number; elevation?: number; depth?: number; level?: string | null; actor?: OccupantActor | null;
   flags?: {wildpath?: {holds?: unknown}}; parent?: OccupantScene | null;
 }
-interface OccupantScene {tokens?: Iterable<OccupantToken>; grid?: {distance?: number; type?: number; size?: number} | null}
+interface OccupantScene {tokens?: Iterable<OccupantToken>; grid?: {distance?: number; type?: number; size?: number} | null;
+  dimensions?: {sceneRect?: {contains(x: number, y: number): boolean}} | null}
 interface Levels {bottom: number; top: number}
 interface Footprint {fieldKeys?: string[]; levels?: Levels}
 interface Occupant {token: OccupantToken; keys: Set<string>; levels: Levels | undefined; size: number; ally: boolean; hostile: boolean;
@@ -137,7 +138,7 @@ export function sharingSpace(token: OccupantToken | null | undefined, at?: Footp
 
 /**
  * Where `token` stands once it is `squares` wide (a creature growing): the top-left nearest its own, its own space still
- * within it, that puts it in no other creature's space; null when it has no such room. A creature already in its space (its
+ * within it, that puts it in no other creature's space and moves it over no edge of the Scene; null when it has no such room. A creature already in its space (its
  * rider) or that shares spaces takes none up. `seen` leaves out the creatures a user may not be told of.
  * shortcut: a wall takes no room up, a hex Token grows from its top-left only, and a gridless Scene, whose creatures fill no
  * fields, always has room; test the walls or boxes there if that shows in play.
@@ -155,7 +156,8 @@ export function roomToGrow(token: OccupantToken, squares: number, {seen = () => 
   const back = Array.from({length: (grid.type === 1) ? more + 1 : 1}, (_, steps) => steps);
   const places = back.flatMap(right => back.map(down => ({right, down}))).sort((a, b) => (a.right + a.down) - (b.right + b.down))
     .map(({right, down}) => ({x: here.x - (right * (Number(grid.size) || 100)), y: here.y - (down * (Number(grid.size) || 100))}));
-  return places.find(place => {
+  return places.find((place, index) => {
+    if ( index && (token.parent?.dimensions?.sceneRect?.contains(place.x, place.y) === false) ) return false;
     const {footprint} = adapter.tokenToFootprint(token, {position: {...place, width: squares, height: squares}, size: GROWN[squares]}) as {footprint?: Footprint};
     return !inside(occupants, footprint, footprint?.levels);
   }) ?? null;
