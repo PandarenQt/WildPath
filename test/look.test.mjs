@@ -36,6 +36,13 @@ test("the actor sheet's tabs stick to the top, its sections are panels, and its 
   assert.match(own(":is(.section-heading, .list-heading)"), /display: flex/u);
 });
 
+test("on a tablet the AC and Spell DC pills stay pills: their numbers reach 24px, not a button's 44px", () => {
+  const tall = rules.filter(([selector, body]) => selector.includes(".actor-sheet :is(button") && /min-height: 44px/u.test(body));
+  assert.equal(tall.length, 1);
+  assert.match(tall[0][0], /:not\(\.explained\)/u);
+  assert.match(bodyOf("button.explained"), /min-height: 24px/u);
+});
+
 test("a row that can't be used fades its picture only, and its reason shows whole", () => {
   const faded = rules.filter(([selector, body]) => selector.includes(".unavailable") && /opacity/u.test(body)).map(([selector]) => selector);
   assert.deepEqual(faded, [".wildpath.actor-sheet .sheet-row.unavailable .row-image"]);

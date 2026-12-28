@@ -1073,6 +1073,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
   .wildpath.actor button.row-name { min-height: 24px; }
+  .wildpath.actor button.explained { display: inline-flex; align-items: center; min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
   .resolution-card :is(.wildpath-inspect, .wildpath-take-back) { min-height: 24px; }
@@ -1084,7 +1085,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }
-  .wildpath.actor-sheet :is(button, .row-command):not(.condition):not(.icon-roll),
+  /* A number that explains itself is a word in a pill or a skill's line: 44px would make the pill a disc. */
+  .wildpath.actor-sheet :is(button, .row-command):not(.condition):not(.icon-roll):not(.explained),
   .wildpath.actor-sheet :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; }
   .wildpath.actor .icon-roll { min-width: 36px; height: 36px; }
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 32px; }

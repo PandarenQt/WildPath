@@ -267,7 +267,7 @@ An actor sheet scrolls to the edge of its window, so that padding is its only ma
   - Any touch screen (`any-pointer: coarse`), touchscreen laptops included: every target reaches 24px (WCAG 2.5.8).
   - A touch-first device (`pointer: coarse`, a tablet): action-bar buttons, sheet buttons, tabs, inputs and chat
     targets reach 44px. In the dense ability cells, roll buttons are at least 36px and checkboxes 32px, and the cells widen
-    to 190px.
+    to 190px. A number that explains itself (the AC and Spell DC pills, a skill's modifier) keeps to 24px, so a pill stays a pill.
   - Nothing works only on hover. A tooltip that explains a state also opens on a click or tap.
 - **HUD:** the action bar is fixed and centred 20px above Foundry's hotbar, whether that has one row or two
   (`--wp-hud-bottom`), at most 70vw wide. The landing page stands on the same line. The carousel is fixed at top
