@@ -76,6 +76,34 @@
                   "weapon:{{weapon}}"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "sacred-weapon-2",
+              "type": "RollOutcome",
+              "data": {
+                "domains": [
+                  "damage.weapon"
+                ],
+                "outcome": "damage-types",
+                "damageTypes": [
+                  "radiant"
+                ]
+              },
+              "predicate": {
+                "tagsAny": [
+                  "weapon:{{weapon}}"
+                ]
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "sacred-weapon-3",
+              "type": "GrantLight",
+              "data": {
+                "bright": 20,
+                "dim": 40
+              }
             }
           ],
           "duration": {

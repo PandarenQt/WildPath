@@ -57,6 +57,18 @@
                 ],
                 "mode": "advantage"
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "large-form-3",
+              "type": "Modifier",
+              "data": {
+                "domains": [
+                  "size"
+                ],
+                "modifierType": "untyped",
+                "value": 1
+              }
             }
           ],
           "duration": {

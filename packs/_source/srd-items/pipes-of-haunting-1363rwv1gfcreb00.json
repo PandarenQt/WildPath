@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: what happens at the end of each turn, which its text names, is by hand"
+        ]
       },
       "grants": [
         "dmgPipesOfHaunti"

@@ -196,6 +196,37 @@
                   "agility"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "pact-of-the-blade-5",
+              "type": "Proficiency",
+              "data": {
+                "domains": [
+                  "weapon.{{weapon}}"
+                ]
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "pact-of-the-blade-6",
+              "type": "RollOutcome",
+              "data": {
+                "domains": [
+                  "damage.weapon"
+                ],
+                "outcome": "damage-types",
+                "damageTypes": [
+                  "necrotic",
+                  "psychic",
+                  "radiant"
+                ]
+              },
+              "predicate": {
+                "tagsAny": [
+                  "weapon:{{weapon}}"
+                ]
+              }
             }
           ]
         }

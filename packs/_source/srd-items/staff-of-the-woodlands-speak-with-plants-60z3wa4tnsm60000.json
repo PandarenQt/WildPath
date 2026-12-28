@@ -192,7 +192,8 @@
       },
       "conversion": {
         "notes": [
-          "effect: \"Speaking with Plants\" marks its creature (narrative)"
+          "effect: \"Speaking with Plants\" marks its creature (narrative)",
+          "unread: its Difficult Terrain, which its text names, is by hand"
         ]
       },
       "price": 4000,

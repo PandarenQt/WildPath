@@ -19,10 +19,12 @@
         ]
       },
       "range": {
-        "type": "self"
+        "type": "special"
       },
       "targeting": {
-        "type": "self"
+        "type": "single",
+        "required": true,
+        "count": 1
       },
       "effects": [
         {
@@ -479,7 +481,9 @@
         "subtype": "eldritchInvocation"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "reaction: offering it when the familiar takes damage, and its type, is by hand"
+        ]
       },
       "prerequisites": {
         "level": 5,

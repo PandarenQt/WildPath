@@ -205,6 +205,69 @@
                   "agility"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "shillelagh-5",
+              "type": "ExtraDamage",
+              "data": {
+                "domains": [
+                  "damage.weapon"
+                ],
+                "replacesBase": true,
+                "expression": {
+                  "type": "table",
+                  "key": {
+                    "type": "character-level"
+                  },
+                  "rows": {
+                    "1": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 8
+                    },
+                    "5": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 10
+                    },
+                    "11": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 12
+                    },
+                    "17": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    }
+                  }
+                }
+              },
+              "predicate": {
+                "tagsAny": [
+                  "weapon:{{weapon}}"
+                ]
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "shillelagh-6",
+              "type": "RollOutcome",
+              "data": {
+                "domains": [
+                  "damage.weapon"
+                ],
+                "outcome": "damage-types",
+                "damageTypes": [
+                  "force"
+                ]
+              },
+              "predicate": {
+                "tagsAny": [
+                  "weapon:{{weapon}}"
+                ]
+              }
             }
           ],
           "duration": {

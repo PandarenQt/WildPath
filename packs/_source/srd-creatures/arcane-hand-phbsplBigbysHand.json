@@ -568,7 +568,8 @@
           },
           "conversion": {
             "notes": [
-              "effect: \"Interposed\" marks its creature (narrative)"
+              "effect: \"Interposed\" marks its creature (narrative)",
+              "unread: its Difficult Terrain, which its text names, is by hand"
             ]
           }
         }

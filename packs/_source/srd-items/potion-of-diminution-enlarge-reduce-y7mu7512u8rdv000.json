@@ -178,7 +178,9 @@
         "castBy": "Potion of Diminution"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its Advantage, which its text names, is by hand"
+        ]
       },
       "price": 2000,
       "rarity": "rare"

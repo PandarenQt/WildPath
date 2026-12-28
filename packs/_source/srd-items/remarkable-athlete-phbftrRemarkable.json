@@ -19,6 +19,87 @@
           ],
           "mode": "advantage"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "critical"
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-remarkable-athlete",
+            "label": "Remarkable Athlete",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "effect",
+                "name": "Remarkable Athlete",
+                "slug": "disengaged",
+                "img": "icons/svg/walk.svg",
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                },
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "withdraw",
+                    "type": "Modifier",
+                    "data": {
+                      "domains": [
+                        "resources.movement.max"
+                      ],
+                      "modifierType": "untyped",
+                      "valueExpression": {
+                        "type": "floor",
+                        "value": {
+                          "type": "divide",
+                          "numerator": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "context",
+                                "path": "actorSystem.resources.movement.base"
+                              },
+                              {
+                                "type": "context",
+                                "path": "actorSystem.resources.movement.bonus"
+                              }
+                            ]
+                          },
+                          "denominator": {
+                            "type": "constant",
+                            "value": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "policy": "always"
+        }
       }
     ]
   },

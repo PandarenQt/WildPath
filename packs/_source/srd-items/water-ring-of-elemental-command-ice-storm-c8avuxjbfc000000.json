@@ -141,7 +141,9 @@
         "castBy": "Water Ring of Elemental Command"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "unread: its Difficult Terrain, which its text names, is by hand"
+        ]
       },
       "price": 200000,
       "rarity": "legendary"

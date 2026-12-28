@@ -7,7 +7,196 @@
   "system": {
     "active": true,
     "description": "<p>You gain proficiency in another skill of your choice from the skill list available to Barbarians at level 1.</p><p>In addition, while your Rage is active, you can channel primal power when you attempt certain tasks; whenever you make an ability check using one of the following skills, you can make it as a Strength check even if it normally uses a different ability: Acrobatics, Intimidation, Perception, Stealth, or Survival. When you use this ability, your Strength represents primal power coursing through you, honing your agility, bearing, and senses.</p><section class=\"secret\" id=\"secret-himIRZuFGInNkZgU\"><p><strong>Foundry Note</strong></p><p>This feature includes an Active Effect which will cause those skills to automatically use your Strength modifier if it is higher than the normal Ability Score associated with the Skill.</p></section>",
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "primal-acrobatics",
+        "type": "Modifier",
+        "predicate": {
+          "all": [
+            {
+              "hasCondition": "raging"
+            },
+            {
+              "tagsAll": [
+                "agility"
+              ]
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "check.acrobatics"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "subtract",
+            "left": {
+              "type": "ability-modifier",
+              "ability": "might"
+            },
+            "right": {
+              "type": "ability-modifier",
+              "ability": "agility"
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "primal-intimidation",
+        "type": "Modifier",
+        "predicate": {
+          "all": [
+            {
+              "hasCondition": "raging"
+            },
+            {
+              "tagsAll": [
+                "presence"
+              ]
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "check.intimidation"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "subtract",
+            "left": {
+              "type": "ability-modifier",
+              "ability": "might"
+            },
+            "right": {
+              "type": "ability-modifier",
+              "ability": "presence"
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "primal-perception",
+        "type": "Modifier",
+        "predicate": {
+          "all": [
+            {
+              "hasCondition": "raging"
+            },
+            {
+              "tagsAll": [
+                "wits"
+              ]
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "check.perception"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "subtract",
+            "left": {
+              "type": "ability-modifier",
+              "ability": "might"
+            },
+            "right": {
+              "type": "ability-modifier",
+              "ability": "wits"
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "primal-stealth",
+        "type": "Modifier",
+        "predicate": {
+          "all": [
+            {
+              "hasCondition": "raging"
+            },
+            {
+              "tagsAll": [
+                "agility"
+              ]
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "check.stealth"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "subtract",
+            "left": {
+              "type": "ability-modifier",
+              "ability": "might"
+            },
+            "right": {
+              "type": "ability-modifier",
+              "ability": "agility"
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "primal-survival",
+        "type": "Modifier",
+        "predicate": {
+          "all": [
+            {
+              "hasCondition": "raging"
+            },
+            {
+              "tagsAll": [
+                "wits"
+              ]
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "check.survival"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "subtract",
+            "left": {
+              "type": "ability-modifier",
+              "ability": "might"
+            },
+            "right": {
+              "type": "ability-modifier",
+              "ability": "wits"
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "primal-advantage",
+        "type": "RollMode",
+        "predicate": {
+          "hasCondition": "raging"
+        },
+        "data": {
+          "domains": [
+            "check.acrobatics",
+            "check.intimidation",
+            "check.perception",
+            "check.stealth",
+            "check.survival"
+          ],
+          "mode": "advantage"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

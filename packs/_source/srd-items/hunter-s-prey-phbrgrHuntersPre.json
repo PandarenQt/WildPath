@@ -13,10 +13,17 @@
         "id": "colossus-slayer",
         "type": "ExtraDamage",
         "predicate": {
-          "equals": {
-            "path": "attack.targetDamaged",
-            "value": true
-          }
+          "all": [
+            {
+              "missingCondition": "hunters-prey"
+            },
+            {
+              "equals": {
+                "path": "attack.targetDamaged",
+                "value": true
+              }
+            }
+          ]
         },
         "data": {
           "domains": [
@@ -28,6 +35,17 @@
             "faces": 8
           },
           "once": "turn"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "hunters-prey-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "hunters-prey",
+          "label": "Hunter's Prey",
+          "maximum": 1,
+          "recovery": "shortRest"
         }
       }
     ]
@@ -47,7 +65,10 @@
       },
       "conversion": {
         "notes": []
-      }
+      },
+      "grants": [
+        "1qc6ol7q73km5000"
+      ]
     }
   }
 }

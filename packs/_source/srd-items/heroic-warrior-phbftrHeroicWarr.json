@@ -7,7 +7,40 @@
   "system": {
     "active": true,
     "description": "<p>The thrill of battle drives you toward victory. During combat, you can give yourself Heroic Inspiration whenever you start your turn without it.</p>",
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "heroic-warrior",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "turn.started",
+          "predicate": {
+            "poolEmpty": "heroic-inspiration"
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-heroic-warrior",
+            "label": "Heroic Warrior",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "restores": [
+              {
+                "resourceId": "heroic-inspiration",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

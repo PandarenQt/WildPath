@@ -189,7 +189,10 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "unread: the DC to escape it, which its text names, is by hand",
+              "unread: what happens at the start of each turn, which its text names, is by hand"
+            ]
           }
         }
       }

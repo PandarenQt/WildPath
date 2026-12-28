@@ -1,0 +1,150 @@
+{
+  "_id": "1qc6ol7q73km5000",
+  "_key": "!items!1qc6ol7q73km5000",
+  "name": "Hunter's Prey (Choose)",
+  "type": "action",
+  "img": "icons/creatures/magical/construct-iron-stomping-yellow.webp",
+  "system": {
+    "active": true,
+    "description": "",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-hunters-prey",
+      "label": "Hunter's Prey (Choose)",
+      "costs": {
+        "allOf": [
+          {
+            "capability": "hunters-prey",
+            "amount": 1
+          }
+        ]
+      },
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "effects": [
+        {
+          "id": "colossus-slayer",
+          "type": "effect",
+          "name": "Hunter's Prey (Colossus Slayer)",
+          "slug": "hunters-prey",
+          "img": "icons/creatures/magical/construct-iron-stomping-yellow.webp",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "colossus-slayer-chosen",
+              "type": "ExtraDamage",
+              "predicate": {
+                "equals": {
+                  "path": "attack.targetDamaged",
+                  "value": true
+                }
+              },
+              "data": {
+                "domains": [
+                  "damage.weapon"
+                ],
+                "expression": {
+                  "type": "dice",
+                  "number": 1,
+                  "faces": 8
+                },
+                "once": "turn"
+              }
+            }
+          ]
+        },
+        {
+          "id": "horde-breaker",
+          "type": "effect",
+          "name": "Hunter's Prey (Horde Breaker)",
+          "slug": "hunters-prey",
+          "img": "icons/creatures/magical/construct-iron-stomping-yellow.webp",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "horde-breaker",
+              "type": "AttackOpening",
+              "label": "Horde Breaker",
+              "data": {
+                "opener": {
+                  "tagsAny": [
+                    "melee",
+                    "ranged"
+                  ]
+                },
+                "attack": {
+                  "tagsAny": [
+                    "melee",
+                    "ranged"
+                  ]
+                },
+                "free": {
+                  "tagsAny": [
+                    "melee",
+                    "ranged"
+                  ]
+                },
+                "weapon": "same",
+                "near": 5,
+                "anyAttack": true,
+                "abilityDamage": true
+              }
+            }
+          ]
+        }
+      ],
+      "configuration": [
+        {
+          "id": "option",
+          "type": "select-one",
+          "label": "Option",
+          "required": true,
+          "options": [
+            {
+              "id": "colossus-slayer",
+              "label": "Colossus Slayer",
+              "value": "colossus-slayer"
+            },
+            {
+              "id": "horde-breaker",
+              "label": "Horde Breaker",
+              "value": "horde-breaker"
+            }
+          ],
+          "effects": [
+            {
+              "type": "keepEffect",
+              "effectIds": [
+                "colossus-slayer",
+                "horde-breaker"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "ruleElements": []
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "classes24",
+        "id": "phbrgrHuntersPre",
+        "type": "feat",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "hunters-prey",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      }
+    }
+  }
+}

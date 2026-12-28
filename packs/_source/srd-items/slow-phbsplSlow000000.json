@@ -154,6 +154,17 @@
                 ],
                 "maximum": 0
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "one-attack",
+              "type": "ResourceCap",
+              "data": {
+                "resources": [
+                  "attacks"
+                ],
+                "maximum": 1
+              }
             }
           ],
           "duration": {
@@ -257,7 +268,6 @@
       },
       "conversion": {
         "notes": [
-          "effect: its limit of one attack with the Attack action is by hand",
           "effect: the chance that its spells with a Somatic component fail is by hand"
         ]
       }
