@@ -2483,6 +2483,21 @@ test("a part one creature gets keeps its critical dice for the creature picked, 
     b: ["blade", "blade:critical"]}}, "A, no critical: the die alone, its critical copy nowhere");
 });
 
+test("the dead regain no Hit Points, save from what raises them (Healing Word, Revivify)", () => {
+  const plan = (ids, effects=[]) => planStagedActionResolution({id: "resolution:dead", actorSystem: userAt(10),
+    source: {...ownHealingSource, disposition: "friendly"}, targets: ids.map(name => target(name, {name, disposition: "friendly"})),
+    action: actionItem({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []}, targeting: {type: "multiple", required: true, count: ids.length},
+      healing: [{id: "cure", healingType: "healing", expression: {type: "constant", value: 5}}], effects}),
+    durability: {targetSystems: Object.fromEntries(ids.map(name => [`token-${name}`, {...targetActorSystem(0, 30),
+      resources: {health: {value: 0, max: 30, temp: 0}}}]))},
+    targetActors: Object.fromEntries(ids.map(name => [`token-${name}`, {statuses: new Set((name === "corpse") ? ["dead"] : [])}]))}).state;
+  const both = plan(["ally", "corpse"]);
+  assert.deepEqual(["token-ally", "token-corpse"].map(id => healingPlansOn(both, id)), [[[0, 5]], []]);
+  assert.equal(plan(["corpse"]).errors[0].reason, "NO_HEALABLE_TARGETS", "at a corpse alone it is refused, nothing spent");
+  const raised = plan(["corpse"], [{id: "alive", type: "condition", conditionId: "dead", levels: -1}]);
+  assert.deepEqual(healingPlansOn(raised, "token-corpse"), [[0, 5]]);
+});
+
 test("one roll, two creatures: one that regains the most any healing gives (Beacon of Hope) takes its maximum, the other the roll", () => {
   const plan = (id, {healing={maximumByTarget: {"token-ally": true}}, component={}}={}) => planStagedActionResolution({id, actorSystem: userAt(10),
     source: {...ownHealingSource, disposition: "friendly"}, targets: ["ally", "friend"].map(name => target(name, {name, disposition: "friendly"})),
