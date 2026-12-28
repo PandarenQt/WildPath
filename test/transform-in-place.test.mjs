@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {dataModelStubs} from "./fixtures/data-model-stubs.mjs";
+import {hookGame, runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 
 // Only the globals needed to import the real Actor and ActiveEffect; a field records what it holds.
 globalThis.Actor = class {};
@@ -16,7 +17,7 @@ globalThis.foundry = {
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathActiveEffect} = await import("../module/documents/active-effect.mjs");
 const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
-const {applyActionTransformation, endLostConcentration, registerFoundryV14MultiplayerResolution} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+const {applyActionTransformation, endLostConcentration} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 const {swapTokens} = await import("../module/adapters/foundry-v14-teleport.mjs");
 
 const GROUP = "action:possess|Actor.ana";
@@ -129,15 +130,8 @@ test("a swap back refused by a creature now in Ana's space is told to the GM; no
 });
 
 test("another client's ending is put back by the active GM's hook, once; the GM's own deletion is not put back again", async () => {
-  const handlers = [];
-  const previousHooks = globalThis.Hooks;
-  const game = {user: {id: "gm", isGM: true}, users: {activeGM: {id: "gm"}}, socket: {on() {}, emit() {}}, i18n: {localize: key => key}};
-  globalThis.Hooks = {callAll() { return false; }, on(name, fn) { if ( name === "deleteActiveEffect" ) handlers.push(fn); }};
-  try {
-    assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
-  } finally {
-    globalThis.Hooks = previousHooks;
-  }
+  const game = hookGame();
+  const {deleteActiveEffect: handlers} = await runtimeHooks(game);
   const fire = async (effect, userId) => { for ( const handler of handlers ) handler(effect, {}, userId); await new Promise(setImmediate); };
 
   const {log, ana, scene} = await ridden();

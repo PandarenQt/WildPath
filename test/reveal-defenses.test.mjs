@@ -1,13 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import "./fixtures/foundry-actor-globals.mjs";
 
 // Gap cluster p-reveal-defenses: a `Reveal` of `damage` (a creature's Immunities, Resistances and Vulnerabilities), shown on
 // the action bar; `toBearer: true` for what a creature's own feature lets it know of others (Hunter's Lore, on a creature
 // its own Hunter's Mark marks); the converter reads for both (Know Your Enemy's Bonus Action, Hunter's Lore). Synthetic
 // documents in dnd5e's shape; the wording is this project's own. Only the globals needed to import the real Actor class.
-globalThis.Actor = class {};
 globalThis.ActiveEffect = class { get isSuppressed() { return false; } };
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 const {default: WildPathActor, invalidateRules} = await import("../module/documents/actor.mjs");
 const {collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
 const {revealedTo} = await import("../module/helpers/effect-sources.mjs");

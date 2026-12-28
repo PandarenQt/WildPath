@@ -7,11 +7,8 @@ import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {createRollResultFromManualInput, rollFormulaForRequest, rollResultToResolverRoll} from "../module/helpers/rolls.mjs";
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class.
-globalThis.Actor = class {};
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {actionCombatStatistics, attackForcedOutcome, attackProficient} = await import("../module/helpers/combat-statistics.mjs");
 const {actionDefinitionToResolverInput, withRuleCriticalDice} = await import("../module/helpers/action-definitions.mjs");

@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals importing the real Actor class needs.
-globalThis.Actor = class {};
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 
 const game = {i18n: {format: (key, data) => `${key}:${Object.values(data).join(",")}`}};

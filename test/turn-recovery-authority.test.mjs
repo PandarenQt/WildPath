@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {hookGame, runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 import {
   TURN_RECOVERY_CODES,
   getCombatTurnStartLifecycleEvents
@@ -413,24 +414,15 @@ test("a turn start or end cut off by a reload is told once, and nothing of it ru
 });
 
 test("cut-off turns are told by the active GM's client as it is ready, and by the one that takes over", async () => {
-  const {registerFoundryV14MultiplayerResolution} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const previous = globalThis.Hooks;
-  try {
-    for ( const [user, activeAfter, expected] of [["gm", "gm", [1, 1]], ["gm2", "gm2", [0, 1]], ["player", "gm2", [0, 0]]] ) {
-      const handlers = [];
-      let told = 0;
-      globalThis.Hooks = {callAll() { return false; }, on(name, fn) { if ( name === "userConnected" ) handlers.push(fn); }};
-      const game = {user: {id: user, isGM: user !== "player"}, users: {activeGM: {id: "gm"}}, socket: {on() {}, emit() {}},
-        i18n: {localize: key => key}, combats: {contents: [{combatants: [], tellCutTurns: async () => { told += 1; }}]}};
-      assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
-      const ready = told;
-      game.users.activeGM = {id: activeAfter};
-      // While the first GM stays the active one, its own turn's work still runs.
-      for ( const handler of handlers ) handler({id: (user === "gm") ? "assistant" : "gm", isGM: true}, false);
-      assert.deepEqual([ready, told], expected, user);
-    }
-  } finally {
-    globalThis.Hooks = previous;
+  for ( const [user, activeAfter, expected] of [["gm", "gm", [1, 1]], ["gm2", "gm2", [0, 1]], ["player", "gm2", [0, 0]]] ) {
+    let told = 0;
+    const game = {...hookGame(), user: {id: user, isGM: user !== "player"}, combats: {contents: [{combatants: [], tellCutTurns: async () => { told += 1; }}]}};
+    const {userConnected: handlers} = await runtimeHooks(game);
+    const ready = told;
+    game.users.activeGM = {id: activeAfter};
+    // While the first GM stays the active one, its own turn's work still runs.
+    for ( const handler of handlers ) handler({id: (user === "gm") ? "assistant" : "gm", isGM: true}, false);
+    assert.deepEqual([ready, told], expected, user);
   }
 });
 

@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {dataModelStubs} from "./fixtures/data-model-stubs.mjs";
+import {hookGame, runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 
 // Only the globals needed to import the real Actor, ActiveEffect and vehicle model; a field records what it holds.
 globalThis.Actor = class {};
@@ -20,7 +21,7 @@ const {default: WildPathActiveEffect} = await import("../module/documents/active
 const {default: WildPathVehicle} = await import("../module/data/actor/vehicle.mjs");
 const {default: WildPathActorBase} = await import("../module/data/actor/base.mjs");
 const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
-const {applyActionTransformation, registerFoundryV14MultiplayerResolution} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+const {applyActionTransformation} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 
 const HEALTH = ["system.resources.health.value", "system.resources.health.temp"];
 /** A creature's Hit Points, stored and prepared alike, recording each update and its options. */
@@ -114,15 +115,8 @@ test("on a player's client the creature is restored there, and the body it doesn
   assert.deepEqual(deletes[0].operation.wildpath, {formLeft: {[effect.id]: {value: 2, temp: 3}}});
 
   // The runtime's deleteActiveEffect hook: only the active GM writes, only what an operation left it.
-  const handlers = [];
-  const game = {user: {id: "gm", isGM: true}, users: {activeGM: {id: "gm"}}, socket: {on() {}, emit() {}}, i18n: {localize: key => key}};
-  const previousHooks = globalThis.Hooks;
-  globalThis.Hooks = {callAll() { return false; }, on(name, fn) { if ( name === "deleteActiveEffect" ) handlers.push(fn); }};
-  try {
-    assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
-  } finally {
-    globalThis.Hooks = previousHooks;
-  }
+  const game = hookGame();
+  const {deleteActiveEffect: handlers} = await runtimeHooks(game);
   const fire = async options => { for ( const handler of handlers ) handler(effect, options, "player"); await new Promise(setImmediate); };
   await fire({});
   await fire({wildpath: {formLeft: {other: {value: 9, temp: 0}}}});
@@ -137,15 +131,8 @@ test("on a player's client the creature is restored there, and the body it doesn
 test("the active GM gives Hit Points back only to a body this possession holds: an effect a player wrote naming another gives it nothing", async () => {
   const {host, bandit, caster} = await possessing();
   assert.equal(host.flags.wildpath.possessedBy, `Actor.ana.ActiveEffect.${caster.effects[0].id}`, "the body names its possession");
-  const handlers = [];
-  const game = {user: {id: "gm", isGM: true}, users: {activeGM: {id: "gm"}}, socket: {on() {}, emit() {}}, i18n: {localize: key => key}};
-  const previousHooks = globalThis.Hooks;
-  globalThis.Hooks = {callAll() { return false; }, on(name, fn) { if ( name === "deleteActiveEffect" ) handlers.push(fn); }};
-  try {
-    assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
-  } finally {
-    globalThis.Hooks = previousHooks;
-  }
+  const game = hookGame();
+  const {deleteActiveEffect: handlers} = await runtimeHooks(game);
   // A player's own effect naming the Bandit, never possessed, and one naming the Guard, which another effect possesses.
   for ( const [id, form] of [["forged", bandit], ["other", host]] ) {
     const effect = {id, parent: caster, flags: {wildpath: {transformation: {formRef: form.uuid}}}};
