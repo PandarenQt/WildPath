@@ -1,6 +1,7 @@
 import {createFoundryV14DocumentPersistenceAdapter, foldArrayElementUpdates} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Only the globals needed to import the real Actor class; no Foundry schema emulation.
 globalThis.Actor = class {};
@@ -292,8 +293,7 @@ test("a partial refill on a rest: one use back on a short rest, a wand's rolled 
 });
 
 test("Bardic Inspiration comes back on a Short Rest from bard level 5, and not before", async () => {
-  const {readFileSync} = await import("node:fs");
-  const inspiration = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/bardic-inspiration-phbbrdBardicInsp.json", import.meta.url), "utf8"));
+  const inspiration = srdItem("bardic-inspiration-phbbrdBardicInsp");
   globalThis.game = {i18n: {format: key => key}};
   try {
     for ( const [level, value] of [[4, 0], [5, 4]] ) {

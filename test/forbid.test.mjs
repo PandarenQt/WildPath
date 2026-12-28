@@ -1,13 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class; no Foundry schema emulation.
-globalThis.Actor = class {};
-globalThis.foundry = {
-  data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0}
-};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor, invalidateRules, restTags} = await import("../module/documents/actor.mjs");
 const {evaluateRuleElement, actionFacts, actionTags} = await import("../module/helpers/rule-elements.mjs");
 const {WILDPATH} = await import("../module/config.mjs");

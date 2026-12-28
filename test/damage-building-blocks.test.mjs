@@ -13,11 +13,8 @@ import {compoundFormula, createDamageRollRequest, normalizeRollResponseValue, ro
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
 import {damageFacts} from "../module/helpers/damage-facts.mjs";
 import {ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class.
-globalThis.Actor = class {};
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 
 const dice = (number, faces) => ({type: "dice", number, faces});

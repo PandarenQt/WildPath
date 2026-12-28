@@ -4,6 +4,10 @@ import {
   commitConditionEffectMutationPlan,
   rollbackConditionEffectMutationPlan
 } from "../module/resolvers/condition-effect-commit-resolver.mjs";
+import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
+import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
+import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 
 test("a creature immune to a condition is not given it, and nothing needs rolling back", async () => {
   const actor = actorWithEffects();
@@ -149,7 +153,6 @@ test("a condition lasting until its source's next turn (Stunning Strike) shows V
 // An Action's custom effect names its Item as its source, so V14 starts its duration on the turn in progress (the monk's,
 // for Step of the Wind's Bonus Action): `turnEnd` is that turn's end. It must never start on the target's own Combatant.
 test("a custom effect lasting to turnEnd on another creature reaches V14 as turnEnd, never started on that creature's Combatant", async () => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const definition = {schemaVersion: 1, id: "action:carry", label: "Carry", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     effects: [{id: "carried", type: "effect", name: "Carried", slug: "carried", duration: {value: 0, units: "turns", expiry: "turnEnd"}, ruleElements: []}]};
   const mutation = planStagedActionResolution({id: "resolution:carry", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
@@ -176,7 +179,6 @@ test("a custom effect lasting to turnEnd on another creature reaches V14 as turn
 // A summon with no Combatant (an Arcane Eye, a spectral pack) takes its turns on its controller's: what its own Move gives it
 // "until the end of the turn" ends as that turn ends, where with no start V14 would never end it.
 test("a custom effect a creature with no Combatant gives itself starts on its controller's Combatant (Q33)", async () => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const definition = {schemaVersion: 1, id: "action:move", label: "Move", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
     effects: [{id: "effect-1", type: "effect", name: "Move", duration: {value: 0, units: "turns", expiry: "turnEnd"}, ruleElements: []}]};
   const mutation = planStagedActionResolution({id: "resolution:move", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
@@ -244,7 +246,6 @@ test("condition effect commit adapter restores deleted condition snapshots", asy
 });
 
 test("an Action's custom effect commits as an ordinary effect with its rules and a native duration, and refreshes when reapplied", async () => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const definition = {schemaVersion: 1, id: "action:bless", label: "Bless", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1},
     effects: [{id: "blessed", type: "effect", name: "Blessed", slug: "blessed", img: "icons/bless.svg",
@@ -278,10 +279,6 @@ test("an Action's custom effect commits as an ordinary effect with its rules and
 });
 
 test("a custom effect's content keys reach its committed effect, where their readers find them (magicWeapon, drawsAtTurnStart)", async () => {
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   const definition = {schemaVersion: 1, id: "action:hex-blade", label: "Hex Blade", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1},
     configuration: [{id: "weapon", type: "select-one", label: "Weapon", required: true,
@@ -321,7 +318,6 @@ test("a custom effect's content keys reach its committed effect, where their rea
 });
 
 test("a custom effect applied again with another content key value replaces it; an older one lacking the key does too", async () => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const plan = weapon => {
     const definition = {schemaVersion: 1, id: "action:blade", label: "Blessed Blade", costs: {allOf: []}, targeting: {type: "self"},
       effects: [{id: "blade", type: "effect", name: "Blessed Blade", ruleElements: [], magicWeapon: weapon}]};
@@ -376,7 +372,6 @@ test("rolling back a second separate effect (a second Dash) removes that copy, n
 });
 
 test("another choice of the same custom effect replaces it: Elemental Affinity's Cold after its Fire", async () => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const affinity = type => ({id: type, type: "effect", name: `Elemental Affinity (${type})`, slug: "elemental-affinity",
     ruleElements: [{schemaVersion: 1, id: `affinity-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]});
   const plan = type => {
@@ -405,7 +400,6 @@ test("another choice of the same custom effect replaces it: Elemental Affinity's
 });
 
 test("a custom effect's statuses go on it beside its own, and another option's statuses replace it (Rage of the Wilds)", async () => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const plan = option => {
     const definition = {schemaVersion: 1, id: "action:rage", label: "Rage", costs: {allOf: []}, targeting: {type: "self"},
       effects: [{id: "effect-1", type: "effect", name: "Rage", slug: "raging", ruleElements: [], statuses: [`rage-${option}`]}]};

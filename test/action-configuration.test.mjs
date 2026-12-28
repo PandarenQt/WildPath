@@ -11,6 +11,7 @@ import {
 } from "../module/helpers/action-configuration.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixtures/action-pipeline.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const actorSystem = ({resources, pools=[...slotPools(), {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1}]}={}) => baseSystem({resources, pools});
 
@@ -692,8 +693,7 @@ test("a number chosen for a summon is how many come, spent per creature when it 
 test("an enchantment picks one of its creature's own weapons, and binds it and the slot's level into its effect (Magic Weapon)", async () => {
   const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const fs = await import("node:fs");
-  const stored = JSON.parse(fs.readFileSync("packs/_source/srd-items/magic-weapon-phbsplMagicWeapo.json", "utf8")).system.definition;
+  const stored = srdItem("magic-weapon-phbsplMagicWeapo").system.definition;
   const weaponAction = (id, gear, base, type="melee") => ({id, type: "action", name: `${base} attack`, flags: {wildpath: {grantedBy: gear}},
     system: {definition: {attack: {type, statistic: "weapon", weapon: {base}}}}});
   const actor = {items: [{id: "sword", type: "gear", name: "Longsword"}, weaponAction("sword-attack", "sword", "longsword"),
@@ -748,10 +748,8 @@ test("Eldritch Hex adds its marker to Hex (synthetic): the hexed creature's save
 
 test("Restoring Touch adds its conditions to Lay on Hands: 5 points each, ended on the target, none of them healing", async () => {
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const fs = await import("node:fs");
-  const pack = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
-  const hands = pack("lay-on-hands-heal-phbpdnLayOnHands");
-  const touch = pack("restoring-touch-phbpdnRestoringT");
+  const hands = srdItem("lay-on-hands-heal-phbpdnLayOnHands");
+  const touch = srdItem("restoring-touch-phbpdnRestoringT");
   const read = active => actionDefinitionFromItem({id: "loh", type: "action", name: hands.name, flags: hands.flags, system: hands.system,
     actor: {items: [{...touch, system: {...touch.system, active}}]}});
   assert.equal(read(false).definition.configuration.some(choice => choice.id === "restoring-touch"), false, "not without the feature");
@@ -834,12 +832,10 @@ test("a declined \"you can\" area Action keeps its area's shape (still valid and
 
 test("Fast Hands (Q63) lets a magic item's Action-cost use cost a Bonus Action; never a spell, a weapon's attack, a feature's, or a Bonus Action", async () => {
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const fs = await import("node:fs");
-  const pack = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
-  const hands = pack("fast-hands-use-an-object-1zgmeh1lyy66t000");
+  const hands = srdItem("fast-hands-use-an-object-1zgmeh1lyy66t000");
   // Each Action as its creature holds it, brought by an Item of type `by` (`flags.wildpath.grantedBy`): a gear Item's own.
   const read = (file, items=[hands], by="gear") => {
-    const item = pack(file);
+    const item = srdItem(file);
     return actionDefinitionFromItem({id: item._id, type: "action", name: item.name, system: item.system,
       flags: {...item.flags, wildpath: {...item.flags.wildpath, ...(by ? {grantedBy: "granter"} : {})}},
       actor: {items: [...items, {id: "granter", type: by}]}}).definition;
@@ -870,8 +866,7 @@ test("Rage of the Wilds (Q62) is chosen as Rage starts: each option adds to Rage
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const fs = await import("node:fs");
-  const rage = JSON.parse(fs.readFileSync("packs/_source/srd-items/rage-phbbrbRage000000.json", "utf8"));
+  const rage = srdItem("rage-phbbrbRage000000");
   const [eagle] = convertItem({_id: "ragewilds0000001", name: "Rage of the Wilds", type: "feat", img: "icons/svg/walk.svg", effects: [],
     system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "rage-of-the-wilds", activation: {type: "bonus"}, range: {},
       target: {affects: {}, template: {}}, description: {value: "<p><strong>Eagle.</strong> While your Rage is active, you can take a Bonus "
@@ -932,8 +927,7 @@ test("Physician's Touch adds Poisoned, until the end of the monk's next turn, to
 });
 
 test("Font of Magic: a slot level's own effects cost its points and give back its slot; a full or missing slot is refused", async () => {
-  const fs = await import("node:fs");
-  const read = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.definition;
+  const read = file => srdItem(file).system.definition;
   const create = read("font-of-magic-regain-spell-slot-phbscrFontOfMagi");
   const convert = read("font-of-magic-regain-sorcery-points-1qw9xnc13fzrn000");
   const system = (slot2, points=5) => ({resources: {bonus: {value: 1, max: 1}},
@@ -1084,8 +1078,7 @@ test("spendAmount with one resourceId and faces keeps an add's flat terms and st
 });
 
 test("Arcane Recovery: after a Short Rest, slots whose levels add up to half its wizard level at most, none above 5", async () => {
-  const fs = await import("node:fs");
-  const recovery = JSON.parse(fs.readFileSync("packs/_source/srd-items/arcane-recovery-phbwzdArcaneReco.json", "utf8"));
+  const recovery = srdItem("arcane-recovery-phbwzdArcaneReco");
   const trigger = recovery.system.ruleElements.find(rule => rule.type === "Trigger");
   assert.deepEqual([trigger.data.event, trigger.data.predicate.all[0].equals.value], ["rest.completed", "shortRest"]);
   const definition = trigger.data.action;
@@ -1104,11 +1097,10 @@ test("Arcane Recovery: after a Short Rest, slots whose levels add up to half its
 test("Overchannel (synthetic feat) on a wizard spell: maximum damage; its first use free, then 2d12, 3d12... per slot level", async () => {
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
-  const fs = await import("node:fs");
   const [feature] = convertItem({_id: "overchannel00000", name: "Overchannel", type: "feat", effects: [], system: {
     source: {license: "CC-BY-4.0", rules: "2024", book: "SRD 5.2"}, identifier: "overchannel", activities: {},
     uses: {max: "20", recovery: [{period: "lr", type: "recoverAll"}]}, description: {value: ""}}}).items;
-  const fireball = JSON.parse(fs.readFileSync("packs/_source/srd-items/fireball-phbsplFireball00.json", "utf8"));
+  const fireball = srdItem("fireball-phbsplFireball00");
   const read = (system=fireball.system) => actionDefinitionFromItem({id: "fireball", type: "action", name: fireball.name, flags: fireball.flags,
     system, actor: {items: [feature]}}).definition;
   const definition = read();

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
+import {packed} from "./fixtures/packed.mjs";
 
 /* Making a character by dropping Items on the real sheet, with only the globals it, the level-up and the Ability Scores dialogs need. */
 globalThis.Actor = class {};
@@ -210,8 +211,6 @@ test("a background dropped first asks for untouched ability scores before its ow
 });
 
 test("a level 20 Barbarian's and Monk's ability scores rise by 4, to 25: shown in the window, no feat and no points asked", async () => {
-  const folder = "packs/_source/";
-  const packed = (pack, start) => JSON.parse(readFileSync(`${folder}${pack}/${readdirSync(folder + pack).find(file => file.startsWith(start))}`, "utf8"));
   const features = {phbbrbPrimalCham: packed("srd-items", "primal-champion-"), phbmnkBodyAndMin: packed("srd-items", "body-and-mind-")};
   const {fromUuid} = globalThis;
   globalThis.fromUuid = async uuid => features[uuid.split(".").pop()];
@@ -240,7 +239,6 @@ test("a level 20 Barbarian's and Monk's ability scores rise by 4, to 25: shown i
 });
 
 test("starting equipment: one option's Items and coins or none, a pick of its own, and nothing for a multiclass", async () => {
-  const packed = (pack, start) => JSON.parse(readFileSync(`packs/_source/${pack}/${readdirSync(`packs/_source/${pack}`).find(file => file.startsWith(start))}`, "utf8"));
   const goods = readdirSync("packs/_source/srd-items").map(file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}`, "utf8")));
   const pack = {getIndex: async () => goods, getDocument: async id => document(id)};
   const document = id => {

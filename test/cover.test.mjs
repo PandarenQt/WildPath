@@ -2,6 +2,12 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {COVER_BONUS, coverBetween} from "../module/adapters/foundry-v14-cover.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
+import {actionCover} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {coverFromFoes, placeContext, closeCombatContext, enemyNear} from "../module/adapters/foundry-v14-senses.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
+import {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
 // A square grid of 100 px; walls are segments a line must cross to be blocked.
 const scene = (walls=[], extra=[]) => {
@@ -83,8 +89,7 @@ test("the card shows each target's cover", () => {
   assert.equal(view.targets[0].cover.label, "WILDPATH.COVER.half");
 });
 
-test("a cover condition is its creature's cover wherever it stands, unless the walls give more", async () => {
-  const {actionCover} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+test("a cover condition is its creature's cover wherever it stands, unless the walls give more", () => {
   const target = statuses => ({id: "t", parent: null, actor: {statuses: new Set(statuses)}});
   assert.equal(actionCover({definition: {}, sourceToken: {id: "s"}, targetToken: target(["coverTotal"])}), "total", "swallowed");
   assert.equal(actionCover({definition: {}, sourceToken: {id: "s"}, targetToken: target(["coverHalf"])}), "half");
@@ -97,11 +102,8 @@ test("a cover condition is its creature's cover wherever it stands, unless the w
   assert.equal(actionCover({definition: {}, sourceToken: {id: "s", actor: {uuid: "Actor.other", id: "other"}}, targetToken: swallowed}), "total");
 });
 
-test("an attacker's rules may ignore cover: the Wand of the War Mage's spell attacks ignore Half Cover, nothing more", async () => {
-  const fs = await import("node:fs");
-  const {actionCover} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const [rule] = JSON.parse(fs.readFileSync("packs/_source/srd-items/wand-of-the-war-mage-1-2-or-3-dmg1WandOfTheWar.json", "utf8"))
+test("an attacker's rules may ignore cover: the Wand of the War Mage's spell attacks ignore Half Cover, nothing more", () => {
+  const [rule] = srdItem("wand-of-the-war-mage-1-2-or-3-dmg1WandOfTheWar")
     .system.definition.enchant.effects[0].ruleElements.filter(entry => entry.id === "war-mage-cover");
   // The attacker's statistic: its rule counts when the Action's tags meet its predicate.
   const caster = {id: "s", actor: {getStatistic: (domain, {tags}) => ({totalModifier: ((domain === "cover.ignored")
@@ -115,9 +117,7 @@ test("an attacker's rules may ignore cover: the Wand of the War Mage's spell att
   ["none", "threeQuarters", "half", "half"], "a spell attack only; Three-Quarters Cover stays; a save and a weapon attack keep Half Cover");
 });
 
-test("Sharpshooter's ranged weapon attacks ignore Half and Three-Quarters Cover; its melee attacks don't", async () => {
-  const {actionCover} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+test("Sharpshooter's ranged weapon attacks ignore Half and Three-Quarters Cover; its melee attacks don't", () => {
   const rule = {predicate: {tagsAll: ["weapon", "ranged"]}, data: {value: 2}};
   const archer = {id: "s", actor: {getStatistic: (domain, {tags}) => ({totalModifier: evaluatePredicate(rule.predicate, {tags}).ok ? 2 : 0})}};
   const target = statuses => ({id: "t", parent: null, actor: {statuses: new Set(statuses)}});
@@ -128,10 +128,7 @@ test("Sharpshooter's ranged weapon attacks ignore Half and Three-Quarters Cover;
     actionCover({definition: sword, sourceToken: archer, targetToken: target(["coverHalf"])})], ["none", "total", "half"]);
 });
 
-test("the least cover a creature has from its foes: walls between each foe and it, never an ally, a dead or a GM-hidden foe", async () => {
-  const {coverFromFoes, placeContext} = await import("../module/adapters/foundry-v14-senses.mjs");
-  const {commonAction} = await import("../module/helpers/common-actions.mjs");
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+test("the least cover a creature has from its foes: walls between each foe and it, never an ally, a dead or a GM-hidden foe", () => {
   // A wall document blocking sight between columns 0 and 1 (the hider stands at column 4, past it).
   const wall = {c: [350, -500, 350, 600], sight: 20};
   const world = (walls, others) => {
@@ -183,9 +180,7 @@ test("a hold's body lying on its creature (holds) gives no cover, and its creatu
   assert.equal(coverBetween({source: attacker, target: netted, collides: collidesIn(s)}), "half", "an unflagged Token on it covers it");
 });
 
-test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the attacker and isn't Incapacitated (enemyNear), lifted by enemyNear.ignored", async () => {
-  const {closeCombatContext, enemyNear} = await import("../module/adapters/foundry-v14-senses.mjs");
-  const {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
+test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the attacker and isn't Incapacitated (enemyNear), lifted by enemyNear.ignored", () => {
   // The archer at (0,4) on a square grid of 5 ft (row i, column j); each other creature at its own space and disposition.
   const world = (others, {walls=[], ignored=0}={}) => {
     const s = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, isSquare: true, isHexagonal: false, isGridless: false, size: 100, sizeX: 100,

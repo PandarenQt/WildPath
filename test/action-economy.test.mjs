@@ -52,37 +52,20 @@ test("Bonus Action fallback to Action is unavailable when disabled", () => {
   assert.equal(result.code, ECONOMY_AVAILABILITY.INSUFFICIENT_RESOURCE);
 });
 
-test("Bonus Action fallback to Action is enabled by default after Bonus Actions are depleted", () => {
+test("Bonus Action fallback to Action is offered once Bonus Actions are depleted, by default and when enabled", () => {
   const resources = [
     createBuiltinEconomyResource("economy.action", {current: 1, maximum: 1}),
     createBuiltinEconomyResource("economy.bonus-action", {current: 0, maximum: 1})
   ];
-  const result = resolvePaymentOptions({
-    resources,
-    cost: actionCost(ECONOMY_CAPABILITIES.BONUS_ACTION)
-  });
-  const selected = selectDefaultPaymentOption(result.options);
-
-  assert.equal(result.status, "available");
-  assert.equal(selected.mode, "alternative");
-  assert.equal(selected.resources[0].resourceId, "economy.action");
-  assert.equal(selected.resources[0].policy, "action-for-spent-bonus-action");
-});
-
-test("Bonus Action fallback to Action is offered only after Bonus Action is unavailable", () => {
-  const resources = [
-    createBuiltinEconomyResource("economy.action", {current: 1, maximum: 1}),
-    createBuiltinEconomyResource("economy.bonus-action", {current: 0, maximum: 1})
-  ];
-  const result = resolvePaymentOptions({
-    resources,
-    cost: actionCost(ECONOMY_CAPABILITIES.BONUS_ACTION),
-    policies: {allowActionForSpentBonusAction: true}
-  });
-  const selected = selectDefaultPaymentOption(result.options);
-  assert.equal(selected.mode, "alternative");
-  assert.equal(selected.resources[0].resourceId, "economy.action");
-  assert.equal(selected.resources[0].policy, "action-for-spent-bonus-action");
+  for ( const policies of [undefined, {allowActionForSpentBonusAction: true}] ) {
+    const result = resolvePaymentOptions({resources, cost: actionCost(ECONOMY_CAPABILITIES.BONUS_ACTION), policies});
+    const selected = selectDefaultPaymentOption(result.options);
+    const stated = policies ? "enabled" : "by default";
+    assert.equal(result.status, "available", stated);
+    assert.equal(selected.mode, "alternative", stated);
+    assert.equal(selected.resources[0].resourceId, "economy.action", stated);
+    assert.equal(selected.resources[0].policy, "action-for-spent-bonus-action", stated);
+  }
 });
 
 test("Bonus Action fallback waits until every eligible Bonus Action resource is depleted", () => {

@@ -1,14 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class; no Foundry schema emulation.
-globalThis.Actor = class {};
-globalThis.foundry = {
-  data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0}
-};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 
 const read = pack => readdirSync(new URL(`../packs/_source/${pack}/`, import.meta.url)).filter(file => file.endsWith(".json"))

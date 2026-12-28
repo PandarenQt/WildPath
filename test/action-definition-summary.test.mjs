@@ -2,10 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {summarizeActionDefinition} from "../module/helpers/action-definition-summary.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 
 const lang = JSON.parse(readFileSync("lang/en.json", "utf8"));
 const localize = key => key.split(".").reduce((node, part) => node?.[part], lang) ?? key;
-const source = name => JSON.parse(readFileSync(`packs/_source/actions/${name}.json`, "utf8")).system.definition;
+const source = name => packed("actions", `${name}.json`).system.definition;
 
 test("the item sheet summarizes what a definition does, one line per part", () => {
   assert.deepEqual(summarizeActionDefinition(source("venom-burst"), localize), [
@@ -20,7 +21,7 @@ test("the item sheet summarizes what a definition does, one line per part", () =
   assert.deepEqual(summarizeActionDefinition({transform: {formFrom: "target"}}, localize).at(-1), ["Transform", "body of target"]);
   assert.deepEqual(summarizeActionDefinition(null), []);
   // A count that grows (Eldritch Blast's beams by level, a table) is named as damage's expressions are, not "[object Object]".
-  const blast = JSON.parse(readFileSync("packs/_source/srd-items/eldritch-blast-phbsplEldritchBl.json", "utf8")).system.definition;
+  const blast = srdItem("eldritch-blast-phbsplEldritchBl").system.definition;
   assert.equal(new Map(summarizeActionDefinition(blast, localize)).get("Targets"), "multiple (table(level, 1: 1, 5: 2, 11: 3, 17: 4))");
   assert.deepEqual(summarizeActionDefinition({longUse: {value: 1, units: "hours"}}, localize), [["Cost", "Free"], ["Time", "1 hour"]]);
 });

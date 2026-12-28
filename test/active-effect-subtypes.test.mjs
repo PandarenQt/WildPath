@@ -2,6 +2,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {fileURLToPath} from "node:url";
+import {runInNewContext} from "node:vm";
 import {startupStatusEffects} from "./fixtures/foundry-document-persistence.mjs";
 
 const RESERVED_ACTIVE_EFFECT_SUBTYPES = new Set(["base"]);
@@ -49,20 +50,14 @@ function activeEffectManifestTypes() {
   return Object.keys(manifest.documentTypes?.ActiveEffect ?? {}).sort();
 }
 
-function activeEffectDataModelKeys() {
+/** CONFIG.ActiveEffect as wildpath.mjs's own lines set it, with stand-in classes. */
+function startupActiveEffect() {
   const source = readProjectText("wildpath.mjs");
-  const match = source.match(/CONFIG\.ActiveEffect\.dataModels\s*=\s*\{(?<body>[\s\S]*?)\n\s*\};/u);
-  assert.ok(match?.groups?.body, "wildpath.mjs should register CONFIG.ActiveEffect.dataModels");
-  return [...match.groups.body.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gm)]
-    .map(entry => entry[1])
-    .sort();
-}
-
-function activeEffectDefaultType() {
-  const source = readProjectText("wildpath.mjs");
-  const match = source.match(/CONFIG\.ActiveEffect\.defaultType\s*=\s*"([^"]+)"/u);
-  assert.ok(match, "wildpath.mjs should set CONFIG.ActiveEffect.defaultType");
-  return match[1];
+  const start = source.indexOf("  CONFIG.ActiveEffect.dataModels = {"), end = source.indexOf("  // Dragged Tokens", start);
+  assert.ok(start >= 0 && end > start, "wildpath.mjs sets CONFIG.ActiveEffect.dataModels, then comes to its Tokens");
+  const CONFIG = {ActiveEffect: {}};
+  runInNewContext(source.slice(start, end), {CONFIG, WildPathBaseEffect: "generic", WildPathConditionEffect: "condition"});
+  return {...CONFIG.ActiveEffect, dataModels: {...CONFIG.ActiveEffect.dataModels}};
 }
 
 function installFoundryDataModelStub() {
@@ -96,10 +91,10 @@ test("WildPath manifest does not register reserved ActiveEffect subtypes", () =>
 
 test("ActiveEffect runtime data models are the manifest's, and Foundry's own for an effect made without a type", () => {
   const activeEffectTypes = activeEffectManifestTypes();
-  const dataModelKeys = activeEffectDataModelKeys();
-  const defaultType = activeEffectDefaultType();
+  const {dataModels, defaultType} = startupActiveEffect();
 
-  assert.deepEqual(dataModelKeys, ["base", ...activeEffectTypes]);
+  assert.deepEqual(Object.keys(dataModels).sort(), ["base", ...activeEffectTypes]);
+  assert.deepEqual(dataModels, {base: "generic", effect: "generic", condition: "condition"}, "each type has its own model");
   assert.equal(defaultType, "effect");
   assert.equal(activeEffectTypes.includes(defaultType), true);
   assert.equal(RESERVED_ACTIVE_EFFECT_SUBTYPES.has(defaultType), false);
@@ -148,7 +143,7 @@ test("WildPath status effects create condition ActiveEffects", async () => {
 
 test("an effect whose duration runs out is deleted once by V14's registry, not left on its creature marked expired", () => {
   // V14's default "update" leaves it as an inactive document (Haste's lethargy Incapacitated stayed on the sheet).
-  assert.match(readProjectText("wildpath.mjs"), /CONFIG\.ActiveEffect\.expiryAction\s*=\s*"delete";/u);
+  assert.equal(startupActiveEffect().expiryAction, "delete");
   // No second, hand-rolled deletion of an expired effect beside the registry's own.
   assert.doesNotMatch(readProjectText("module/resolvers/foundry-multiplayer-runtime.mjs"), /duration\?\.expired/u);
 });

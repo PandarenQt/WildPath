@@ -5,12 +5,10 @@ import {conditionalHit, convertItem} from "../scripts/content/dnd5e-to-wildpath.
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
 // What a stat block's hit adds under a condition (conditionalHit), in its one attack. The converted SRD creatures are read
 // from packs/_source and worked out by the real Actor.
-globalThis.Actor = class {};
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
 

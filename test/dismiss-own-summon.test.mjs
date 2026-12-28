@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {convertItem, dismissedAsBonusAction, dismissesOwnSummon} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 
 // Gap cluster p-dismiss-own: an Action that dismisses its user's own summon (`ends.summons`), and the converter read for a
 // summoning item's utility that turns the creature back into its object (Baba Yaga's Dancing Broom). Synthetic documents in
@@ -61,7 +63,6 @@ test("ends.summons is validated as a boolean", () => {
 });
 
 test("ends.summons dismisses the targeted summon alone; with fromSource only its user's; other creatures untouched", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const dismissed = [];
   const cast = [];
   const tokens = {
@@ -94,7 +95,6 @@ test("ends.summons dismisses the targeted summon alone; with fromSource only its
 });
 
 test("ends.summons used on its user itself dismisses every creature it summoned, and nobody else's", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const summon = (id, casterUuid) => ({id, uuid: `Scene.s.Token.${id}`, name: id, actor: {uuid: `Actor.${id}`, effects: []},
     flags: {wildpath: {summon: {casterUuid}}}});
   const keeper = {id: "keeper", uuid: "Scene.s.Token.keeper", name: "Keeper", actor: {uuid: "Actor.keeper", effects: []}, flags: {}};
@@ -114,7 +114,6 @@ test("ends.summons used on its user itself dismisses every creature it summoned,
 });
 
 test("ends.summonedBy keeps it to what an Action with one of those tags summoned, on its user and targeted", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const summon = (id, tags) => ({id, uuid: `Scene.s.Token.${id}`, name: id, actor: {uuid: `Actor.${id}`, effects: []},
     flags: {wildpath: {summon: {casterUuid: "Actor.keeper", ...(tags ? {tags} : {})}}}});
   const keeper = {id: "keeper", uuid: "Scene.s.Token.keeper", name: "Keeper", actor: {uuid: "Actor.keeper", effects: []}, flags: {}};
@@ -208,8 +207,6 @@ test("ends.ownAreas is true or a list of tags, and not beside a lasting area of 
 });
 
 test("ends.ownAreas ends its user's own areas on any Scene, by tag or all; another's, a carried and a section's stay", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {createFoundryPersistentAreas} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
   const deleted = [];
   const fixture = () => {
     deleted.length = 0;

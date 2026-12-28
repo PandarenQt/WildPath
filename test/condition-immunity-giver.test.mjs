@@ -1,11 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import "./fixtures/foundry-actor-globals.mjs";
 
 // Gap-analysis fw-area-wards: a ConditionImmunity limited to some givers (`from`), Hallow's and Magic Circle's ward against
 // the chosen types' Charmed and Frightened. Only the globals needed to import the real Actor and ActiveEffect classes.
-globalThis.Actor = class {};
 globalThis.ActiveEffect = class { get isSuppressed() { return false; } };
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathActiveEffect} = await import("../module/documents/active-effect.mjs");
 const {collectRuleElementContributions, conditionImmunitiesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
