@@ -567,6 +567,26 @@ test("after a Long Rest a class changes its prepared spells: a Cleric any, a Pal
   assert.deepEqual([stale.items.some(item => item.name === "Spirit Guardians"), globalThis.ui.notifications.warned], [false, ["WILDPATH.REST.SwapStale"]]);
 });
 
+test("undoing a level takes a cantrip that replaced its own after a Long Rest", async () => {
+  const {changeRestPicks, levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+  const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 4, held: ["Light", "Mage Hand", "Mending"]});
+  globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+  actor.items.get = id => items.find(item => item.id === id);
+  actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const answer = (...entries) => { const form = new FormData(); for ( const entry of entries ) form.append(...entry);
+    globalThis.foundry.applications.api.DialogV2.wait = async () => form; };
+  const active = () => items.filter(item => (item.type === "action") && (item.system.active !== false)).map(item => item.name);
+  answer([`s${stepsForLevel(classItem, 4).findIndex(step => step.kind === "cantrips")}`, uuidOf("Fire Bolt")]);
+  await levelUp(actor, classItem, {level: 4});
+  assert.deepEqual(active(), ["Light", "Mage Hand", "Mending", "Fire Bolt"]);
+  answer(...items.filter(item => ["Light", "Mage Hand", "Mending"].includes(item.name)).map(item => ["spells0", item.id]), ["spells0", uuidOf("Ray of Frost")]);
+  await changeRestPicks(actor);
+  assert.deepEqual(active(), ["Light", "Mage Hand", "Mending", "Ray of Frost"]);
+  assert.equal(await undoLevel(actor, classItem), true);
+  assert.deepEqual(active(), ["Light", "Mage Hand", "Mending"]);
+});
+
 test("undoing a level leaves a spell picked at it that a species dropped since gives", async () => {
   const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
   const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 1});

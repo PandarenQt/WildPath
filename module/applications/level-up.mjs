@@ -804,7 +804,7 @@ export async function changeRestPicks(actor) {
     const entries = new Map((await offeredEntries()).filter(({ offered }) => offered).map(({ entry }) => [entry.uuid, entry]));
     const has = new Set(actor.items.filter(isActive).map(sourceOf));
     const heldOption = ({ items, name: label, level }, checked) => ({ value: items.map(({ id }) => id).join(","), label, level, checked,
-        uuids: items.map(item => sourceOf(item) || item.uuid).join(",") });
+        uuids: items.map(({ uuid }) => uuid).join(",") });
     const spellSections = spells.map(({ owner, kind, picked, held, pool, count, changes }, index) => {
         const options = [...picked.map(spell => heldOption(spell, true)), ...held.map(spell => heldOption(spell, false)),
             ...(pool ? spellChoiceOptions(entries.values(), pool, has) : [])].sort((a, b) => (a.level - b.level) || a.label.localeCompare(b.label));
@@ -855,7 +855,13 @@ export async function changeRestPicks(actor) {
         for (const item of again)
             await item.update({ "system.active": true, "system.prepared": true, "flags.wildpath.replaced": null });
         const known = new Set(again.flatMap(item => [item.id, sourceOf(item)]));
-        await addItems(actor, chosen.filter(value => !known.has(value)), owner, { changes: {} });
+        const made = await addItems(actor, chosen.filter(value => !known.has(value)), owner, { changes: {} });
+        // A cantrip in place of one a level gave goes with that level when it is undone.
+        const gone = new Set(dropped.flatMap(({ items }) => items.map(({ id }) => id)));
+        const levelUps = levelRecords(owner);
+        const record = (kind === "cantrips") && made.length ? levelUps.find(level => level.made.some(id => gone.has(id))) : null;
+        if (record)
+            await owner.update({ "flags.wildpath.levelUps": levelUps.map(level => (level !== record) ? level : { ...level, made: [...level.made, ...made.map(({ id }) => id)] }) });
     }
 }
 /**
