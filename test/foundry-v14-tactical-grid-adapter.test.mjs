@@ -2,9 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {resolveAreaTargetSet} from "../module/helpers/area-targeting.mjs";
 import {
-  AREA_SHAPES,
-  previewSourceBoundaryArea,
-  selectSourceBoundaryOrigin
+  createConeFootprint,
+  createLineFootprint
 } from "../module/helpers/tactical-areas.mjs";
 import {
   CREATURE_SIZES,
@@ -20,9 +19,10 @@ import {
   FOUNDRY_HEX_OFFSET_VARIANTS,
   FOUNDRY_TACTICAL_GRID_CODES,
   createFoundryV14TacticalGridAdapter,
+  foundryOffsetToGridField,
   sceneDistanceToGridFields
 } from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial} from "./fixtures/foundry-grids.mjs";
+import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial, v14HexGrid} from "./fixtures/foundry-grids.mjs";
 
 /** Foundry V14's own square convention: offset `i` is the row, `j` the column; vertices clockwise from top-left. */
 class FoundryOrderSquareGrid extends SnappingSquareGrid {
@@ -88,17 +88,6 @@ function fakeToken({id, scene, grid, offset={i: 0, j: 0}, size=CREATURE_SIZES.ME
       const base = grid.getOffset(explicitFoundryPosition(data) ? data : {x: this.x, y: this.y});
       return occupiedOffsetsForSize({grid, offset: base, size});
     }
-  };
-}
-
-function sourceFromAdapter(id, footprintResult) {
-  return {
-    id,
-    token: footprintResult.token,
-    actor: footprintResult.actor,
-    footprint: footprintResult.footprint,
-    controlled: true,
-    present: true
   };
 }
 
@@ -469,25 +458,22 @@ test("square vertical proof adapts source boundary line placement through existi
   });
   const sourceFootprint = adapter.tokenToFootprint(sourceToken);
   const targetFootprint = adapter.tokenToTargetFootprint(targetToken);
-  const source = sourceFromAdapter("dragon", sourceFootprint);
-  const rejected = selectSourceBoundaryOrigin({sources: [source], vertexId: "square-vertex:1,1"});
-  const placement = selectSourceBoundaryOrigin({sources: [source], vertexId: "square-vertex:2,0"});
-  const placedArea = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.LINE,
-    placement,
+  const source = sourceFootprint.footprint;
+  const edge = id => source.boundaryVertices.find(vertex => vertex.id === id);
+  const placedArea = createLineFootprint({
+    originVertex: edge("square-vertex:2,0"),
     directionVertex: {id: "square-vertex:3,0", x: 3, y: 0, incidentFields: []},
+    sourceFootprint: source,
     rangeDistance: 30,
     gridDistance: 5
   });
   const result = resolveAreaTargetSet({
-    footprint: placedArea.resolved,
+    footprint: placedArea.footprint,
     tokenFootprints: [targetFootprint.tokenFootprint]
   });
 
-  assert.equal(rejected.ok, false);
-  assert.equal(placement.ok, true);
-  assert.equal(placedArea.preview, placedArea.committed);
-  assert.equal(placedArea.committed, placedArea.resolved);
+  assert.equal(edge("square-vertex:1,1"), undefined, "the corner inside its space");
+  assert.equal(placedArea.ok, true);
   assert.equal(result.ok, true);
   assert.deepEqual(result.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.ogre`]);
   assert.equal(result.physical.candidates[0].intersectingFields.length, 3);
@@ -514,25 +500,23 @@ test("hex vertical proof adapts source boundary cone placement through existing 
   });
   const sourceFootprint = adapter.tokenToFootprint(sourceToken);
   const targetFootprint = adapter.tokenToTargetFootprint(targetToken);
-  const source = sourceFromAdapter("wyvern", sourceFootprint);
-  const origin = boundaryVertexWithOutsideField(source.footprint, {q: 2, r: 0});
-  const placement = selectSourceBoundaryOrigin({sources: [source], vertexId: origin.id});
-  const placedArea = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.CONE,
-    placement,
+  const source = sourceFootprint.footprint;
+  const origin = boundaryVertexWithOutsideField(source, {q: 2, r: 0});
+  const placedArea = createConeFootprint({
+    topology: GRID_TOPOLOGIES.HEX,
+    originVertex: origin,
     direction: {q: 1, r: 0},
+    sourceFootprint: source,
     rangeDistance: 15,
     gridDistance: 5
   });
   const result = resolveAreaTargetSet({
-    footprint: placedArea.resolved,
+    footprint: placedArea.footprint,
     tokenFootprints: [targetFootprint.tokenFootprint]
   });
 
   assert.equal(origin.external, true);
-  assert.equal(placement.ok, true);
   assert.equal(placedArea.ok, true);
-  assert.equal(placedArea.preview, placedArea.resolved);
   assert.equal(result.ok, true);
   assert.deepEqual(result.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.giant`]);
 });
@@ -622,4 +606,9 @@ test("square vertices map to their own canvas corners when Foundry's offset i is
   });
   // A click near the bottom-right corner picks that corner, not a neighbour that once shared its point.
   assert.equal(adapter.pointToVertex({x: 296, y: 507}).vertex.id, `square-vertex:${field.x + 1},${field.y + 1}`);
+});
+
+test("a hex offset is read as Foundry's grid counts it, from its Scene alone too", () => {
+  const read = [2, 3, 4, 5].map(type => foundryOffsetToGridField({i: 3, j: 4}, {scene: fakeScene(v14HexGrid(type))}).field);
+  assert.deepEqual(read, [{q: 3, r: 3}, {q: 2, r: 3}, {q: 4, r: 1}, {q: 4, r: 1}]);
 });

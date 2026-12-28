@@ -28,6 +28,13 @@ test("every WILDPATH.* key the system shows has English copy in lang/en.json", (
   assert.deepEqual(missing, []);
 });
 
+test("every reason an area can't be placed there has English copy", () => {
+  const text = readFileSync(new URL("module/adapters/foundry-v14-area-placement.mjs", root), "utf8");
+  const codes = [...new Set([...text.matchAll(/code: "(\w+)"/gu)].map(([, code]) => code))];
+  assert.equal(codes.length, 10);
+  assert.deepEqual(codes.filter(code => typeof lookup(`WILDPATH.AREA.${code}`) !== "string"), []);
+});
+
 test("the Foundry prompt adapter localizes titles and labels and fills in the formula", async t => {
   const strings = {"WILDPATH.CHAT.Roll.Damage": "Damage", "WILDPATH.PROMPT.Confirm": "Confirm",
     "WILDPATH.PROMPT.Roll.Total": "Total rolled ({formula})"};

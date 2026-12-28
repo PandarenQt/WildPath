@@ -310,8 +310,8 @@ preview footprint = committed footprint = resolved footprint
 ```
 
 Rendering follows mechanics. Mechanics must not approximate a decorative visual template.
-`previewSourceBoundaryArea()` returns the same `GridFootprint` structure for preview, commit, and
-resolution so a future renderer cannot accidentally preview different fields from the resolver.
+The client's preview and the authority's resolution both call `foundryAreaFootprint()`
+(`module/adapters/foundry-v14-area-placement.mts`), so a renderer cannot preview different fields from the resolver.
 
 ## Future Reuse
 

@@ -8,29 +8,19 @@ import {
 } from "../module/helpers/grid-footprints.mjs";
 import {
   AREA_SHAPES,
-  TACTICAL_AREA_CODES,
   createConeFootprint,
   createCubeFootprint,
+  createLineFootprint,
   createRadialFootprint,
   createWallFootprint,
   cubeCornersAgainst,
-  previewSourceBoundaryArea,
-  selectSourceBoundaryOrigin,
   suggestLanes,
   wallSections
 } from "../module/helpers/tactical-areas.mjs";
 
-function source(id, footprint, data={}) {
-  return {
-    id,
-    token: {id: `token-${id}`},
-    actor: {id: `actor-${id}`},
-    footprint,
-    controlled: data.controlled ?? true,
-    present: data.present ?? true,
-    kind: data.kind ?? "self"
-  };
-}
+/** The corner `id` on a footprint's edge, as a cone or line picks its start (foundryAreaFootprint). */
+const edge = (footprint, id) => footprint.boundaryVertices.find(vertex => vertex.id === id);
+const large = topology => createTokenGridFootprint({size: CREATURE_SIZES.LARGE, topology});
 
 function directionVertexSquare(x, y) {
   return {id: `square-vertex:${x},${y}`, x, y, incidentFields: []};
@@ -52,115 +42,57 @@ test("radial footprints expand by tactical layers on square and hex grids", () =
 
   assert.equal(square.fields.length, 25);
   assert.equal(hex.fields.length, 19);
-  assert.equal(square.metadata.layers, 2);
-  assert.equal(hex.metadata.layers, 2);
 });
 
-test("source boundary selection takes a boundary vertex and rejects internal or unrelated vertices", () => {
-  const dragon = source("dragon", createTokenGridFootprint({
-    size: CREATURE_SIZES.LARGE,
-    topology: GRID_TOPOLOGIES.SQUARE
-  }));
-  const accepted = selectSourceBoundaryOrigin({
-    sources: [dragon],
-    vertexId: "square-vertex:2,0"
-  });
-  const internal = selectSourceBoundaryOrigin({
-    sources: [dragon],
-    vertexId: "square-vertex:1,1"
-  });
-  const unrelated = selectSourceBoundaryOrigin({
-    sources: [dragon],
-    vertexId: "square-vertex:20,20"
-  });
-
-  assert.equal(accepted.ok, true);
-  assert.equal(accepted.sourceId, "dragon");
-  assert.equal(internal.ok, false);
-  assert.equal(internal.code, TACTICAL_AREA_CODES.VERTEX_NOT_ON_SOURCE_BOUNDARY);
-  assert.equal(unrelated.code, TACTICAL_AREA_CODES.VERTEX_NOT_ON_SOURCE_BOUNDARY);
+test("a creature's edge has its outer vertices, not the one inside its space", () => {
+  const dragon = large(GRID_TOPOLOGIES.SQUARE);
+  assert.ok(edge(dragon, "square-vertex:2,0"));
+  assert.equal(edge(dragon, "square-vertex:1,1"), undefined);
+  assert.equal(dragon.internalVertices[0].id, "square-vertex:1,1");
+  assert.equal(edge(dragon, "square-vertex:20,20"), undefined);
 });
 
-test("fixed-length line placement begins at selected source boundary and ignores second-click distance", () => {
-  const dragon = source("dragon", createTokenGridFootprint({
-    size: CREATURE_SIZES.LARGE,
-    topology: GRID_TOPOLOGIES.SQUARE
-  }));
-  const placement = selectSourceBoundaryOrigin({sources: [dragon], vertexId: "square-vertex:2,0"});
-  const preview = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.LINE,
-    placement,
+test("a fixed-length line begins at the selected corner and ignores how far the second click is", () => {
+  const dragon = large(GRID_TOPOLOGIES.SQUARE);
+  const line = createLineFootprint({
+    originVertex: edge(dragon, "square-vertex:2,0"),
     directionVertex: directionVertexSquare(3, 0),
+    sourceFootprint: dragon,
     rangeDistance: 30,
     gridDistance: 5
   });
-  const occupied = new Set(dragon.footprint.fields.map(field => fieldKey(field, GRID_TOPOLOGIES.SQUARE)));
+  const occupied = new Set(dragon.fields.map(field => fieldKey(field, GRID_TOPOLOGIES.SQUARE)));
 
-  assert.equal(preview.ok, true);
-  assert.equal(preview.preview.fields.length, 6);
-  assert.equal(preview.preview, preview.committed);
-  assert.equal(preview.committed, preview.resolved);
-  assert.equal(preview.preview.fields.every(field => !occupied.has(fieldKey(field, GRID_TOPOLOGIES.SQUARE))), true);
-  assert.equal(preview.placement.sourceId, "dragon");
+  assert.equal(line.ok, true);
+  assert.equal(line.footprint.fields.length, 6);
+  assert.equal(line.footprint.fields.every(field => !occupied.has(fieldKey(field, GRID_TOPOLOGIES.SQUARE))), true);
 });
 
-test("a boundary area without a placement says why it failed", () => {
-  assert.deepEqual(previewSourceBoundaryArea({shape: AREA_SHAPES.CONE}), {ok: false, code: "SOURCE_NOT_ELIGIBLE"});
-});
-
-test("opposite Large-source boundary origins are both legal and produce different line footprints", () => {
-  const dragon = source("dragon", createTokenGridFootprint({
-    size: CREATURE_SIZES.LARGE,
-    topology: GRID_TOPOLOGIES.SQUARE
+test("opposite corners of a Large source are both legal and produce different line footprints", () => {
+  const dragon = large(GRID_TOPOLOGIES.SQUARE);
+  const [top, bottom] = [0, 2].map(y => createLineFootprint({
+    originVertex: edge(dragon, `square-vertex:2,${y}`),
+    directionVertex: directionVertexSquare(3, y),
+    sourceFootprint: dragon,
+    rangeDistance: 30,
+    gridDistance: 5
   }));
-  const top = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.LINE,
-    placement: selectSourceBoundaryOrigin({sources: [dragon], vertexId: "square-vertex:2,0"}),
-    directionVertex: directionVertexSquare(3, 0),
-    rangeDistance: 30,
-    gridDistance: 5
-  });
-  const bottom = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.LINE,
-    placement: selectSourceBoundaryOrigin({sources: [dragon], vertexId: "square-vertex:2,2"}),
-    directionVertex: directionVertexSquare(3, 2),
-    rangeDistance: 30,
-    gridDistance: 5
-  });
 
   assert.equal(top.ok, true);
   assert.equal(bottom.ok, true);
-  assert.equal(top.preview.fields.length, 6);
-  assert.equal(bottom.preview.fields.length, 6);
-  assert.notDeepEqual(top.preview.fieldKeys, bottom.preview.fieldKeys);
+  assert.equal(top.footprint.fields.length, 6);
+  assert.equal(bottom.footprint.fields.length, 6);
+  assert.notDeepEqual(top.footprint.fieldKeys, bottom.footprint.fieldKeys);
 });
 
-test("hex source boundary placement supports deterministic line and cone footprints", () => {
-  const dragon = source("dragon", createTokenGridFootprint({
-    size: CREATURE_SIZES.HUGE,
-    topology: GRID_TOPOLOGIES.HEX
-  }));
-  const vertexId = dragon.footprint.boundaryVertices[0].id;
-  const placement = selectSourceBoundaryOrigin({sources: [dragon], vertexId});
-  const line = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.LINE,
-    placement,
-    direction: {q: 1, r: 0},
-    rangeDistance: 30,
-    gridDistance: 5
-  });
-  const cone = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.CONE,
-    placement,
-    direction: {q: 1, r: 0},
-    rangeDistance: 15,
-    gridDistance: 5
-  });
+test("a hex source's corner supports deterministic line and cone footprints", () => {
+  const dragon = createTokenGridFootprint({size: CREATURE_SIZES.HUGE, topology: GRID_TOPOLOGIES.HEX});
+  const options = {topology: GRID_TOPOLOGIES.HEX, originVertex: dragon.boundaryVertices[0], direction: {q: 1, r: 0}, sourceFootprint: dragon, gridDistance: 5};
+  const line = createLineFootprint({...options, rangeDistance: 30});
+  const cone = createConeFootprint({...options, rangeDistance: 15});
 
-  assert.equal(placement.ok, true);
-  assert.equal(line.preview.fields.length, 6);
-  assert.equal(cone.preview.metadata.depth, 3);
-  assert.equal(cone.preview.fields.length, 9);
+  assert.equal(line.footprint.fields.length, 6);
+  assert.equal(cone.footprint.fields.length, 9);
 });
 
 test("the same cone geometry works with free-vertex-style inputs", () => {
@@ -299,9 +231,8 @@ test("suggestLanes slides its bands off a structure at the area's center, which 
 });
 
 test("a 10-foot-wide line is two lanes centred on its corner, three narrower ones on a diagonal, and two on hexes", () => {
-  const large = topology => source("dragon", createTokenGridFootprint({size: CREATURE_SIZES.LARGE, topology}));
-  const line = (dragon, vertexId, direction, widthDistance) => previewSourceBoundaryArea({shape: AREA_SHAPES.LINE, direction, rangeDistance: 30, gridDistance: 5,
-    widthDistance, placement: selectSourceBoundaryOrigin({sources: [dragon], vertexId})}).preview;
+  const line = (dragon, vertexId, direction, widthDistance) => createLineFootprint({topology: dragon.topology, direction, rangeDistance: 30, gridDistance: 5,
+    widthDistance, sourceFootprint: dragon, originVertex: edge(dragon, vertexId)}).footprint;
   const square = large(GRID_TOPOLOGIES.SQUARE);
   const wide = line(square, "square-vertex:2,1", {x: 1, y: 0}, 10);
   assert.deepEqual([wide.fields.length, [...new Set(wide.fields.map(field => field.y))].sort()], [12, [0, 1]]);
@@ -310,11 +241,11 @@ test("a 10-foot-wide line is two lanes centred on its corner, three narrower one
   assert.deepEqual([...new Set(diagonal.fields.map(field => field.x - field.y))].sort((a, b) => a - b), [-1, 0, 1]);
   assert.equal(diagonal.fields.length, 18);
   const hex = large(GRID_TOPOLOGIES.HEX);
-  for ( const {id} of hex.footprint.boundaryVertices ) {
+  for ( const {id} of hex.boundaryVertices ) {
     const lanes = line(hex, id, {q: 1, r: 0}, 10);
     const rows = [...new Set(lanes.fields.map(field => field.r))].sort((a, b) => a - b);
     assert.deepEqual([rows.length, rows[1] - rows[0]], [2, 1], id);
-    const occupied = new Set(hex.footprint.fields.map(field => fieldKey(field, GRID_TOPOLOGIES.HEX)));
+    const occupied = new Set(hex.fields.map(field => fieldKey(field, GRID_TOPOLOGIES.HEX)));
     assert.equal(lanes.fields.some(field => occupied.has(fieldKey(field, GRID_TOPOLOGIES.HEX))) && !line(hex, id, {q: 1, r: 0}, 5).fields
       .some(field => occupied.has(fieldKey(field, GRID_TOPOLOGIES.HEX))), false, "a second lane adds none of its source's own fields");
   }

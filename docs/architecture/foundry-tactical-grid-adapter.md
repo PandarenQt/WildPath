@@ -177,8 +177,8 @@ Existing WildPath helpers consume adapter output:
 
 - `footprintDistance()` measures range from full footprint to full footprint.
 - `createReachFootprint()` expands from the source footprint by tactical layers.
-- `createRadialFootprint()`, `createLineFootprint()`, `createConeFootprint()`, and
-  `previewSourceBoundaryArea()` produce authoritative `GridFootprint` data.
+- `createRadialFootprint()`, `createLineFootprint()` and `createConeFootprint()` produce authoritative
+  `GridFootprint` data.
 - `resolveAreaTargetCandidates()` and `resolveAreaTargetSet()` intersect that `GridFootprint` with
   adapted token footprints and deduplicate multi-field targets.
 - Targeting/refinement decides logical eligibility and per-target overrides after physical

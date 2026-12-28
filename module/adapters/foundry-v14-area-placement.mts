@@ -1,7 +1,6 @@
 import {createFoundryV14TacticalGridAdapter, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {
-  AREA_SHAPES, createCubeFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst, previewSourceBoundaryArea,
-  selectSourceBoundaryOrigin
+  AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst
 } from "../helpers/tactical-areas.mjs";
 import {GRID_TOPOLOGIES, createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
@@ -22,8 +21,9 @@ export type AreaCode = "NoGrid" | "NoFootprint" | "NeedOrigin" | "OffGrid" | "Ou
 type AreaResult = {ok: true; footprint: Footprint} | {ok: false; code: AreaCode; reason: string; needs?: "origin" | "direction"};
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
 const radialFootprint = createRadialFootprint as unknown as (options: Data) => Footprint;
-const selectOrigin = selectSourceBoundaryOrigin as unknown as (options: Data) => {ok: boolean};
-const boundaryArea = previewSourceBoundaryArea as unknown as (options: Data) => {ok: boolean; resolved?: Footprint; reason?: string};
+type EdgeArea = (options: Data) => {ok: true; footprint: Footprint} | {ok: false; reason: string};
+const createCone = createConeFootprint as unknown as EdgeArea;
+const createLine = createLineFootprint as unknown as EdgeArea;
 const reachFootprint = createReachFootprint as unknown as (options: Data) => {fields: Field[]};
 const createCube = createCubeFootprint as unknown as (options: Data) => Footprint;
 const createWall = createWallFootprint as unknown as (options: Data) => Footprint;
@@ -50,16 +50,17 @@ export function areaPlacementHint(definition: AreaDefinition): string {
   return definition.area?.shape === AREA_SHAPES.WALL ? "WILDPATH.AREA.PlaceWall" : "WILDPATH.AREA.PlaceFromEdge";
 }
 
-/**
- * The grid fields an area Action covers, from the canvas points that placed it. The client's preview and the
- * authority's resolution both call this, so the highlighted fields are exactly the ones that resolve.
- * Radial: `points[0]` picks the center field, within the Action's range of the caster. Cone and line:
- * `points[0]` picks a corner on the caster's Token edge and `points[1]` the direction.
- */
+/** An Action's range in feet (`normal`, else `distance`); NaN without one. */
+const rangeFeet = (definition: AreaDefinition) => Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
+
+/** Whether `target` lies beyond the Action's range of its caster; never without a range. */
+const outOfRange = (definition: AreaDefinition, source: Footprint, target: Pick<Footprint, "topology" | "fields">, gridDistance: number) =>
+  footprintDistance(source, target) * gridDistance > rangeFeet(definition);
+const OUT_OF_RANGE = {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"} as const;
+
 /** Whether a canvas point's field is within the Action's range of the caster; true when the Action has no range. */
 export function foundryPointInRange({definition, sourceToken, point}: {definition: AreaDefinition; sourceToken: Token; point: Point}) {
-  const range = Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
-  if (!Number.isFinite(range)) return true;
+  if (!Number.isFinite(rangeFeet(definition))) return true;
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
   const scene = adapter.getSceneContext();
   if (!scene.ok || !("context" in scene)) return true;
@@ -67,9 +68,15 @@ export function foundryPointInRange({definition, sourceToken, point}: {definitio
   const source = adapter.tokenToFootprint(sourceToken);
   const field = adapter.pointToField(point) as {ok: boolean; field?: Field};
   if (!source.ok || !("footprint" in source) || !source.footprint || !field.ok || !field.field) return false;
-  return footprintDistance(source.footprint as Footprint, {topology, fields: [field.field]}) * gridDistance <= range;
+  return !outOfRange(definition, source.footprint as Footprint, {topology, fields: [field.field]}, gridDistance);
 }
 
+/**
+ * The grid fields an area Action covers, from the canvas points that placed it. The client's preview and the
+ * authority's resolution both call this, so the highlighted fields are exactly the ones that resolve.
+ * Radial: `points[0]` picks the center field, within the Action's range of the caster. Cone and line:
+ * `points[0]` picks a corner on the caster's Token edge and `points[1]` the direction.
+ */
 export function foundryAreaFootprint({definition, sourceToken, points}: {
   definition: AreaDefinition; sourceToken: Token; points: readonly Point[];
 }): AreaResult {
@@ -99,10 +106,7 @@ export function foundryAreaFootprint({definition, sourceToken, points}: {
   if (shape === AREA_SHAPES.RADIAL) {
     const fieldResult = adapter.pointToField(first) as {ok: boolean; field?: Field};
     if (!fieldResult.ok || !fieldResult.field) return {ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin"};
-    const range = Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
-    if (Number.isFinite(range) && (footprintDistance(source, {topology, fields: [fieldResult.field]}) * gridDistance > range)) {
-      return {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"};
-    }
+    if (outOfRange(definition, source, {topology, fields: [fieldResult.field]}, gridDistance)) return OUT_OF_RANGE;
     // With a `width`, a hollow ring or globe of that thickness (createRadialFootprint).
     return {ok: true, footprint: radialFootprint({topology, origin: fieldResult.field, radiusDistance: size, gridDistance,
       widthDistance: Number(definition.area?.width?.value) || 0})};
@@ -111,19 +115,18 @@ export function foundryAreaFootprint({definition, sourceToken, points}: {
   if (shape === AREA_SHAPES.WALL) return wallFootprint({definition, adapter, source, points: [first, second], topology, size, gridDistance});
   if ((shape !== AREA_SHAPES.CONE) && (shape !== AREA_SHAPES.LINE)) return {ok: false, code: "UnsupportedShape", reason: `Unsupported area shape: ${shape}.`};
 
-  const vertexResult = adapter.pointToVertex(first) as {ok: boolean; vertex?: {id: string}};
-  const placement = vertexResult.ok && vertexResult.vertex
-    ? selectOrigin({sources: [{id: sourceToken.id, footprint: source, token: {id: sourceToken.id}}], vertexId: vertexResult.vertex.id})
-    : {ok: false};
-  if (!placement.ok) return {ok: false, code: "NotOnEdge", reason: "Start the area at a corner on your Token's edge.", needs: "origin"};
+  const corner = (adapter.pointToVertex(first) as {vertex?: {id: string}}).vertex;
+  const originVertex = corner && source.boundaryVertices?.find(vertex => vertex.id === corner.id);
+  if (!originVertex) return {ok: false, code: "NotOnEdge", reason: "Start the area at a corner on your Token's edge.", needs: "origin"};
   if (!second) return {ok: false, code: "NeedDirection", reason: "Choose the area's direction.", needs: "direction"};
   const directionResult = adapter.pointToVertex(second) as {ok: boolean; vertex?: Data};
   if (!directionResult.ok || !directionResult.vertex) return {ok: false, code: "BadDirection", reason: "That direction is not on the grid.", needs: "direction"};
-  const preview = boundaryArea({shape, placement, directionVertex: directionResult.vertex,
-    rangeDistance: size, gridDistance, widthDistance: Number(definition.area?.width?.value) || 0, topology});
-  if (!preview.ok || !preview.resolved) return {ok: false, code: "BadDirection", reason: preview.reason ?? "That direction is not allowed.", needs: "direction"};
+  const options = {topology, originVertex, directionVertex: directionResult.vertex, sourceFootprint: source, rangeDistance: size, gridDistance};
+  const area = (shape === AREA_SHAPES.CONE) ? createCone(options)
+    : createLine({...options, widthDistance: Number(definition.area?.width?.value) || 0});
+  if (!area.ok) return {ok: false, code: "BadDirection", reason: area.reason, needs: "direction"};
   // Where it was aimed: a creature there, above or below, tilts it toward that height (foundryAreaTargetTokens).
-  return {ok: true, footprint: {...preview.resolved, aim: {x: second.x, y: second.y}}};
+  return {ok: true, footprint: {...area.footprint, aim: {x: second.x, y: second.y}}};
 }
 
 /**
@@ -155,11 +158,7 @@ function cubeFootprint({definition, adapter, source, point, topology, size, grid
     : {x: clicked.x - ((side - 1) / 2), y: clicked.y - ((side - 1) / 2)});
   // Its point (the clicked field) decides its height (areaHeights).
   const footprint = {...corner, point: clicked};
-  const range = Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
-  if (Number.isFinite(range) && (footprintDistance(source, footprint) * gridDistance > range)) {
-    return {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"};
-  }
-  return {ok: true, footprint};
+  return outOfRange(definition, source, footprint, gridDistance) ? OUT_OF_RANGE : {ok: true, footprint};
 }
 
 /**
@@ -172,10 +171,7 @@ function wallFootprint({definition, adapter, source, points, topology, size, gri
   const field = (point: Point) => (adapter.pointToField(point) as {ok: boolean; field?: {x: number; y: number}}).field ?? null;
   const start = points[0] ? field(points[0]) : null;
   if (!start) return {ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin"};
-  const range = Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
-  if (Number.isFinite(range) && (footprintDistance(source, {topology, fields: [start]}) * gridDistance > range)) {
-    return {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"};
-  }
+  if (outOfRange(definition, source, {topology, fields: [start]}, gridDistance)) return OUT_OF_RANGE;
   if (!points[1]) return {ok: false, code: "NeedDirection", reason: "Choose the area's direction.", needs: "direction"};
   const end = field(points[1]);
   if (!end) return {ok: false, code: "BadDirection", reason: "That direction is not on the grid.", needs: "direction"};
@@ -211,7 +207,8 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
     const standing = tokensOn({topology: footprint.topology, fields: [field]}).map(token => standingAt(token).elevation);
     return standing.length ? Math.max(0, ...standing) : null;
   };
-  const point = (footprint.point ?? footprint.origin) as Field | null | undefined;
+  // A cone or line (aimed) is level with its caster, or tilted from it, whatever stands at its corner.
+  const point = (footprint.aim ? null : (footprint.point ?? footprint.origin)) as Field | null | undefined;
   const pointHeight = point ? (heightOn(point) ?? 0) : 0;
   const {bottom, top} = areaHeights({definition, sourceToken, pointHeight, gridDistance});
   const tilt = aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn});
