@@ -213,10 +213,11 @@ test("an amount is exactly one of damage, formula or temporaryHealth, and tempor
 });
 
 test("raisesHealth (Heroes' Feast, Aid): its creature gains what its maximum rose by, after the effect, at full Hit Points too", () => {
-  const packedAction = (item, effectOption=null) => {
+  // `slot`: its slot choice as chosen (bindChoice), the resolver taking the configured definition.
+  const packedAction = (item, slot=null) => {
     const definition = {...item.system.definition, costs: {allOf: []}, range: undefined, targeting: {type: "single", required: true, count: 1},
       configuration: []};
-    return effectOption ? {...definition, effects: definition.effects.filter(effect => effect.id === effectOption)} : definition;
+    return slot ? {...definition, effects: JSON.parse(JSON.stringify(definition.effects).replaceAll('"{{spell-slot}}"', String(slot)))} : definition;
   };
   const gained = state => {
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
@@ -233,10 +234,10 @@ test("raisesHealth (Heroes' Feast, Aid): its creature gains what its maximum ros
   const eaten = health => gained(answer(plan(feast, health), {total: 11}));
   assert.deepEqual(eaten({value: 30, max: 30}), [11, 41], "at full Hit Points");
   assert.deepEqual(eaten({value: 12, max: 30}), [11, 23]);
-  const aid = packedAction(srdItem("aid-"), "effect-2");
+  const aid = packedAction(srdItem("aid-"), 3);
   assert.deepEqual(gained(plan(aid, {value: 30, max: 30})), [10, 40], "a level 3 slot's 10");
   // Cast again on one already under it, the maximum stays and so do its Hit Points.
-  const again = {id: "aided", statuses: new Set([`${aid.id}:effect-2`]), system: {ruleElements: aid.effects[0].ruleElements}};
+  const again = {id: "aided", statuses: new Set([`${aid.id}:effect-1`]), system: {ruleElements: aid.effects[0].ruleElements}};
   const recast = planStagedActionResolution({id: "resolution:aid", actorSystem: {resources: {}, pools: []},
     action: {id: aid.id, type: "action", name: aid.label, system: {definition: aid}}, source: {actorId: "actor-cleric"}, targets: [target],
     targetActors: {"token-foe": {id: "actor-foe", system: {resources: {health: {value: 10, max: 40}}}, effects: [again]}},
