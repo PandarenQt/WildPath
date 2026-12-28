@@ -2882,3 +2882,27 @@ test("the Resistance cantrip: a die off the damage of its type, without asking a
   assert.equal((await run(row, used))[0], 24, "its next hit this turn lands whole");
   assert.equal((await run(srdItem("resistance-phb").system.definition.effects.find(effect => effect.name === "Fire Protection")))[0], 24, "another type");
 });
+
+test("Shield answers a Magic Missile aimed at its creature: every dart's damage gone, and a hit's only its AC", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const free = name => {
+    const item = srdItem(name);
+    const {configuration: _slot, ...definition} = item.system.definition;
+    return {id: item._id, ...item, system: {...item.system, definition}, flags: {}};
+  };
+  const run = async (decision, darts) => {
+    const fixture = counterattackFixture(t, {holderItems: [free("shield-phbspl")], decision, gmQueue: []});
+    if ( darts ) {
+      const [item] = [...fixture.sourceActor.items.values()];
+      item.system.definition = {...free("magic-missile-phb").system.definition, damage: [{id: "damage-1", expression: {type: "constant", value: 4}, damageType: "force", provenance: "spell-base"}]};
+      delete item.system.definition.targeting.eligible;
+      fixture.intent.targetRefs = Array.from({length: 3}, () => fixture.intent.targetRefs[0]);
+    }
+    const declared = await fixture.player.declareActionIntent(fixture.intent);
+    const record = fixture.gm.getRecord(declared.resolutionId);
+    assert.equal(record?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record?.state.errors ?? declared).slice(0, 1500));
+    return [fixture.offers.length, fixture.targetActor.system.resources.health.value, fixture.targetActor.system.resources.reaction.value];
+  };
+  assert.deepEqual(await run("use", true), [1, 30, 0], "asked once, no damage");
+  assert.deepEqual(await run("decline", true), [1, 18, 1], "three darts of 4");
+});

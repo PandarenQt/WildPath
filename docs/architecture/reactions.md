@@ -624,7 +624,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     Fortitude modifier) is rolled when it is paid (`riderRoll`, as Cutting Words' die), and that much comes off the
     damage its own creature takes (`durability.reductionsByTarget`, by its Token), no one else's.
     `reduceDamage.types: ["fire"]` takes it off the damage of those types only, no more than there is of them, and
-    `reduceDamage: {all: true}` takes all of it (with `types`, all of those types) without a roll. `all` beside `dice` or
+    `reduceDamage: {all: true}` takes all of it (with `types`, all of those types) without a roll, of one hit of the Action it answers, or with `every: true` of
+    each (2026-12-28: every dart of a Magic Missile, for Shield). `all` beside `dice` or
     `bonus`, a `types` that is no list of damage types, or one with neither `dice` nor `all` is refused
     (`rider.reduceDamage.<key>`). Without either field it takes from the whole hit, as before. `dice` may also be an
     amount without dice, rounded down: half its fire is a `divide` of `event.data.damageByType.fire` by 2 with `types: ["fire"]`.

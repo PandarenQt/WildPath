@@ -562,7 +562,9 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
   a Bite's own "on a hit". Only a reaction's `match` binds it, not an automatic Trigger's.
 - `asOpportunity: true` offers it exactly when its creature's Opportunity Attack could be, beside that attack;
   `eachAction` (a predicate over `{tags: actionTags, action}`) makes one option of each matching Action Item of its
-  creature; `replaceCost: {from, to}` pays its Action's `from` capability as `to`. War Caster's reactive spell is the
+  creature; `rider: {...}` adds to its Action's `rider` for that Trigger alone (2026-12-28: Shield's second Trigger, on a
+  Magic Missile's damage, has `rider: {reduceDamage: {all: true, every: true}}`, which its first, on an attack, has not);
+  `replaceCost: {from, to}` pays its Action's `from` capability as `to`. War Caster's reactive spell is the
   three together (reactions.md). `besideOpportunity: true` (movement only) keeps the common Opportunity Attack offered
   beside a movement reaction of its own, which is offered when the mover enters its own Action's reach (Reactive Strike).
 

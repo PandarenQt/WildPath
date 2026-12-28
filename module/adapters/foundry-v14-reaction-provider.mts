@@ -401,6 +401,8 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
         // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
         // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
         if ( data.replaceCost ) definition.definition = (withReplacedCosts as (definition: unknown, swap: unknown) => Data)(definition.definition, data.replaceCost);
+        // What its Action does to the Action it answers for this Trigger alone (`rider`: Shield takes a Magic Missile's damage away).
+        if ( data.rider ) definition.definition = {...definition.definition, rider: {...(definition.definition.rider as Data | undefined), ...(data.rider as Data)}};
         // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
         if ( data.commonAction ) definition.definition = {...definition.definition,
           label: String((actionItem as {name?: string}).name ?? "")

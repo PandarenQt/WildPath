@@ -2718,10 +2718,11 @@ function validateRerollDamage(definition, errors) {
  * the damage of those types in a mixed hit, `all` takes all of it.
  */
 function validateReduceDamage(reduceDamage, errors) {
-  const {types, all, dice, bonus} = reduceDamage;
+  const {types, all, every, dice, bonus} = reduceDamage;
   const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.reduceDamage.${key}`, reason));
   if ( (types != null) && !(Array.isArray(types) && types.length && types.every(isValidDamageType)) ) fail("types", "reduceDamage's types is a list of damage types.");
   if ( (all != null) && (typeof all !== "boolean") ) fail("all", "reduceDamage's all is true or false.");
+  if ( (every != null) && ((typeof every !== "boolean") || (every && !all)) ) fail("every", "reduceDamage's every is true or false, beside all: true.");
   if ( (all === true) && ((dice != null) || (bonus != null)) ) fail("all", "reduceDamage takes all of the damage or an amount of it (dice, bonus), not both.");
   if ( isPlainObject(reduceDamage) && !all && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
 }

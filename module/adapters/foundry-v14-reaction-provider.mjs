@@ -353,6 +353,9 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                 // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
                 if (data.replaceCost)
                     definition.definition = withReplacedCosts(definition.definition, data.replaceCost);
+                // What its Action does to the Action it answers for this Trigger alone (`rider`: Shield takes a Magic Missile's damage away).
+                if (data.rider)
+                    definition.definition = { ...definition.definition, rider: { ...definition.definition.rider, ...data.rider } };
                 // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
                 if (data.commonAction)
                     definition.definition = { ...definition.definition,

@@ -160,3 +160,15 @@ test("an attack that grapples instead of dealing damage is one or the other, and
   const [hit, held] = [chosen("effect-option-1"), chosen("effect-option-2")];
   assert.deepEqual([hit.damage.length, hit.effects.length, held.damage.length, held.effects.length], [1, 0, 0, definition.effects.length]);
 });
+
+test("a Reaction to a hit \"or targeted by\" a named spell answers that spell's damage too, and leaves its creature Unaffected by it", () => {
+  const ward = condition => spell("Test Barrier", "You have a +5 bonus to AC, and you take no damage from <em>@UUID[Compendium.x.y.Item.z]{Force Darts}</em>.",
+    {a: spellActivity("act1", "utility", {effects: [{_id: "eff1"}]})}, [effect("eff1", "Barrier", {changes: [{key: "system.attributes.ac.bonus", mode: 2, value: "5"}]})],
+    {activation: {type: "reaction", condition}}).items[0].system;
+  const {definition, ruleElements} = ward("when you are hit by an attack roll or targeted by the Force Darts spell");
+  assert.deepEqual(definition.effects[0].ruleElements.at(-1).data, {actions: {tagsAny: ["spell:force-darts"]}});
+  const {event, match, rider} = ruleElements.at(-1).data;
+  assert.deepEqual([event, match.tagsAll, rider], ["damage.applied", ["spell:force-darts"], {reduceDamage: {all: true, every: true}}]);
+  valid(definition);
+  assert.ok(!JSON.stringify(ward("when you are hit by an attack roll")).includes("force-darts"));
+});

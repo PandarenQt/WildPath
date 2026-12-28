@@ -768,6 +768,22 @@ function reducedByDice(document, rules) {
         rider: {reduceDamage: {dice: {type: "dice", number: Number(number), faces: Number(faces)}, types: [...rule.data.damageTypes]}}}}});
 }
 
+/**
+ * A spell taken as a Reaction to a hit "or targeted by the Magic Missile spell", whose effect says "you take no damage from
+ * Magic Missile" (Shield): that effect leaves its creature Unaffected by the spell named (later casts), and a second Trigger
+ * offers it as that spell's damage, which no attack roll announces, is about to land, taking all of it.
+ */
+function shieldsFromSpell(document, definition) {
+  const spell = /\btargeted by the ([A-Z][\w’' ]*?) spell\b/u.exec(linkedText({system: {description: {value: String(document.system?.activation?.condition ?? "")}}}))?.[1];
+  const [carrier] = definition.effects ?? [];
+  if ( !spell || !carrier || !linkedText(document).includes(`you take no damage from ${spell}`) ) return {definition, triggers: []};
+  const tag = `spell:${slugify(spell)}`;
+  const shielded = {...definition, effects: definition.effects.map(effect => ((effect !== carrier) ? effect : {...effect, ruleElements: [...(effect.ruleElements ?? []),
+    {schemaVersion: 1, id: `no-${slugify(spell)}`, type: "Unaffected", data: {actions: {tagsAny: [tag]}}}]}))};
+  return {definition: shielded, triggers: [{schemaVersion: 1, id: `reaction-${slugify(spell)}`, type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "before", targetTokenId: "{self}", tagsAll: [tag]}, rider: {reduceDamage: {all: true, every: true}}}}]};
+}
+
 /** A reaction cancelling a spell as it is cast: "cancel a spell", "absorb a spell", "absorbs the magic of the spell". */
 const SPELL_ANSWER = /\b(?:cancel|absorb)s? (?:a spell|the magic of the spell)\b/iu;
 /** The level the spell it answers is cast at (the declared event's `castLevel`), what a level-scaled pool spends or gains. */
@@ -6150,6 +6166,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( breaksItself ) definition = {...definition, effects: [...(definition.effects ?? []), destroysOwn()]};
     const resisting = resistsDamageTaken(document, definition);
     ({definition} = resisting);
+    const shielding = shieldsFromSpell(document, definition);
+    ({definition} = shielding);
     const named = smite ? (/unholy/i.test(activity.name ?? "") ? " (Undead or Fiend)" : "") : suffix;
     const reacting = action(id, `${itemName}${named}${choices ? title(choices[0]) : ""}`, definition);
     // A spell's hit too, for an offer marked `spell` (Repelling Blast on Eldritch Blast).
@@ -6174,7 +6192,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...((trigger.ownTurn || bonusOnHit) ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
-    reacting.system.ruleElements.push(...resisting.triggers);
+    reacting.system.ruleElements.push(...resisting.triggers, ...shielding.triggers);
     if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( burst?.rule ) reacting.system.ruleElements.push(burst.rule);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));
