@@ -580,10 +580,11 @@ export function registerFoundryV14MultiplayerResolution({
 
 /**
  * A move held at checkpoints is one Token update a step, and Foundry keeps an undo for each: a later step's is dropped, so
- * Ctrl+Z takes back the whole move. One with another change between keeps its own.
+ * Ctrl+Z takes back the whole move. One with another change between keeps its own, and so does each step on a gridless
+ * Scene, which the authority approved, and gives back, by itself.
  */
 function joinMoveHistory(token, movement, history=globalThis.canvas?.tokens?.history) {
-  if ( !movement?.chain?.length || !(history?.length > 1) ) return;
+  if ( !movement?.chain?.length || !(history?.length > 1) || token.parent?.grid?.isGridless ) return;
   const [before, last] = history.slice(-2);
   if ( (last.data.length === 1) && last.options?.movement?.[token.id] && before.options?.movement?.[token.id] ) history.pop();
 }

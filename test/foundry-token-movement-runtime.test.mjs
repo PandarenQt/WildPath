@@ -3972,8 +3972,33 @@ test("on a gridless Scene each step of a route pays its own way, Difficult Terra
   const next = checkpointOperation(fixture.token, {id: "next", offsets: [{i: 3, j: 0}], passedCount: 1, chain: [route.id]});
   assert.equal((await fixture.drag(next))?.ok, true, fixture.warnings.at(-1));
   assert.equal(fixture.spent(), 20);
+  // Each step keeps its own undo in the mover's history, as each is given back by itself.
+  const canvas = globalThis.canvas;
+  const entry = () => ({data: [{_id: fixture.token.id}], options: {movement: {[fixture.token.id]: {}}}});
+  const history = [entry(), entry()];
+  try {
+    globalThis.canvas = {tokens: {history}};
+    await onFoundryV14MoveToken(fixture.token, next, {}, PLAYER, {game: fixture.playerGame, logger: {warn() {}, error() {}}});
+  } finally {
+    globalThis.canvas = canvas;
+  }
+  assert.equal(history.length, 2);
   assert.ok(await undoTo(fixture, {i: 1, j: 0}, {id: "back"}), fixture.warnings.at(-1));
   assert.equal(fixture.spent(), 5);
+  assert.ok(await undoTo(fixture, {i: 0, j: 0}, {id: "back-again"}), fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 0);
+});
+
+test("on a gridless Scene a change of height alone is free, as on a grid; a climb over ground is not", async () => {
+  const fixture = gridlessFixture({fighting: true});
+  const lifted = (id, i, elevation) => {
+    const movement = movementOperation(fixture.token, {id, offsets: [{i, j: 0}]});
+    for ( const point of [movement.destination, ...movement.passed.waypoints] ) point.elevation = elevation;
+    return movement;
+  };
+  assert.equal((await fixture.drag(lifted("cliff", 0, 40), GM))?.ok, true, fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 0);
+  assert.equal(await fixture.drag(lifted("leap", 1, 40), GM), null, "40 feet up while crossing 5");
 });
 
 test("on a gridless Scene a player moves only their own Token", async () => {

@@ -1565,6 +1565,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   the creature's: away from it, or toward it for a pull. On a square grid each step is one field on the longer axis,
   so a diagonal push crosses diagonals.
   - The creature stops before a wall, another living creature's field, or the Scene's edge. A dead one's is free, as for a walk.
+  - On a gridless Scene it goes a foot at a time and stops before its Token's box would overlap another creature's, height
+    aside (`overlapping`), so a pull ends against its source.
   - When several are pushed, the farthest moves first; when pulled, the nearest.
 - **From an area's centre (2026-12-25).** `from: "area"` measures the way from the centre of the Action's area (of several
   placements, the one nearest the creature), else of the lasting area whose trigger runs it (`parentArea`), not from its

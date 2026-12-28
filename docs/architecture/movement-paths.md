@@ -54,7 +54,7 @@ Once the undo commits, what the move paid is taken off `movement.spent`, once, a
 was paid in. Each operation keeps what it paid (`paidFeet`) and whether it is `undone`, so the move before can be undone next.
 
 In an encounter most moves are held at a checkpoint each step, which Foundry keeps as one undo a step. The mover's client
-joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move. Where another change
+joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move (not on a gridless Scene, below). Where another change
 came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The Token layer runs one
 undo at a time (`foundry-v14-undo-queue.mts`), so a second Ctrl+Z is judged once the first is done. The records are
 session-local, so a Player's move made before the active GM reloaded or changed can't be undone. When the GM undoes a move
@@ -711,7 +711,9 @@ A gridless Scene has no fields, so a move there has no path to judge (`authorize
   Token's centre at every foot). `movement.spent` holds whole feet, so the sum is rounded down, as the ruler's "left" is. More than
   the mode's remaining movement is refused (`MOVEMENT_UNAFFORDABLE`); it is always counted in feet, never in fields.
 - Of a route with waypoints each step is approved and paid by itself, once the whole of what remains is affordable.
-- A Player's own Ctrl+Z takes back the last step and its feet, as on a grid.
+- A change of height alone is free, as on a grid (`gridlessMoveFeet`): a height typed in the Token HUD.
+- A Player's own Ctrl+Z takes back the last step and its feet. The steps of a route keep an undo each, since each is a move of
+  its own to the authority: the next Ctrl+Z takes back the step before.
 - An Action at another creature is measured between their spaces (`feetApart`: tactical-grid.md); an area is refused (`NoGrid`).
 
 shortcuts: directed movement (Frightened) and creatures' spaces are not judged there, nothing is carried or dragged, no move

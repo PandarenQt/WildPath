@@ -56,6 +56,27 @@ test("a push steps a field at a time straight away from its source; a pull steps
   assert.deepEqual(forcedDestination(far.tokens.get("far"), from, 2, {toward: true, blocked: never}), {x: 1400, y: 1000});
 });
 
+test("without a grid a pull ends against its source and a push against a creature behind, never through either", async () => {
+  const world = scene([["balor", 0, 0, 3], ["hero", 430, 100], ["tiny", 1000, 0, 0.5], ["pixie", 1130, 0, 0.5], ["thug", 0, 1000], ["ally", 105, 1000], ["wall", 280, 1090]]);
+  Object.assign(world.grid, {type: 0, isSquare: false, isGridless: true});
+  for ( const token of world.tokens ) Object.assign(token, {getSnappedPosition: p => p, getOccupiedGridSpaceOffsets: () => [],
+    actor: {id: token.id, statuses: new Set(), system: {details: {size: "medium"}}}});
+  const at = id => [world.tokens.get(id).x, world.tokens.get(id).y];
+  const by = (source, target, push) => resolvePush(world, {source, actionDefinition: {save: {ability: "fortitude"}, push},
+    results: {saveResolution: {results: [failedSave(target)]}}});
+  await by("balor", "hero", {distance: 25, toward: true});
+  assert.ok((at("hero")[0] >= 300) && (at("hero")[0] < 320), `touching the balor's edge at 300, not past it: ${at("hero")}`);
+  await by("tiny", "pixie", {distance: 15, toward: true});
+  assert.ok((at("pixie")[0] >= 1050) && (at("pixie")[0] < 1070), `nor through a creature smaller than a step: ${at("pixie")}`);
+  await by("thug", "ally", {distance: 15});
+  assert.ok((at("ally")[0] <= 180) && (at("ally")[0] > 160), `against the creature behind it: ${at("ally")}`);
+  await by("thug", "wall", {distance: 10});
+  assert.ok(Math.abs(Math.hypot(at("wall")[0] - 280, at("wall")[1] - 1090) - 200) < 0.01, "10 feet with nothing in the way");
+  const hero = world.tokens.get("hero");
+  assert.deepEqual(forcedDestination(hero, hero.getCenterPoint({x: hero.x + 230, y: 100}), 6, {toward: true, blocked: never,
+    until: {x: hero.x + 230, y: 100}}), {x: hero.x + 230, y: 100}, "an aimed one ends on its landing");
+});
+
 test("a push starts where its creature arrived, not at the frame its move is drawn at", () => {
   const goblin = scene([["goblin", 1000, 1000]]).tokens.get("goblin");
   Object.assign(goblin, {_source: {x: 1400, y: 1000, elevation: 0}, object: {movementAnimationPromise: Promise.resolve()}});
@@ -537,6 +558,13 @@ test("push.impact.struck: the creature in the way is hurt too, on a failed save 
   const saved = await pushing(world(), {distance: 15, impact: {...slam, struck: {save}}}, ["orc"]);
   assert.deepEqual(saved.ran.map(entry => actionOf(entry).save?.ability ?? null), [null, "agility"]);
   assert.equal((await pushing(world(), {distance: 15, impact: slam}, ["orc"])).ran.length, 1, "the pushed one only");
+  const open = scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["goblin", 1240, 1000]]);
+  Object.assign(open.grid, {type: 0, isSquare: false, isGridless: true});
+  for ( const token of open.tokens ) Object.assign(token, {getSnappedPosition: p => p, getOccupiedGridSpaceOffsets: () => [],
+    actor: {uuid: `Actor.${token.id}`, statuses: new Set(), system: {details: {size: "medium"}}}});
+  const {ran: [hit]} = await pushing(open, {distance: 15, impact: {...slam, struck: true}}, ["orc"]);
+  assert.deepEqual([open.tokens.get("orc").x, actionOf(hit).targeting.count, actionOf(hit).damage[0].expression.number], [1140, 2, 2],
+    "without a grid: 2 of 15 feet walked, so 2 whole times 5 left");
 });
 
 test("push.impact: a die's bonus counts for each 5 feet too, and its Action carries the Triggers that led to it", async () => {

@@ -659,7 +659,10 @@ function authorizeGridlessMovement({documents, game}) {
     cost: {amount: passed?.length ? feet(passed) : whole, unit: grid.units || "ft"}})});
 }
 
-/** The whole feet of a move without a grid, as Foundry measures it from waypoint to waypoint, Difficult Terrain read at each foot. */
+/**
+ * The whole feet of a move without a grid, as Foundry measures it from waypoint to waypoint, Difficult Terrain read at each
+ * foot. Straight up or down (a height typed in the Token HUD) is free, as on a grid.
+ */
 function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
   const terrain = difficultTerrainPolicy(token);
   const {width, height} = token;
@@ -668,6 +671,10 @@ function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
   let from = origin;
   for ( const waypoint of waypoints ) {
     const to = {...from, ...waypoint};
+    if ( (to.x === from.x) && (to.y === from.y) ) {
+      from = to;
+      continue;
+    }
     const place = ({x, y, elevation}) => ({x, y, elevation: elevation ?? 0});
     const {distance} = scene.grid.measurePath([place(from), place(to)]);
     const steps = terrain ? Math.max(Math.ceil(distance), 1) : 1;

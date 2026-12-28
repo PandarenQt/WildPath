@@ -3,7 +3,7 @@ import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { outcomeTargets, pushDistance, pushable, pushedTargets } from "../helpers/forced-movement.mjs";
 import { castLevelOf } from "../helpers/action-definitions.mjs";
-import { foundryTokenCreatureSize, gridFieldToFoundryOffset } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, gridFieldToFoundryOffset } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { blink, spaceBeside, teleportDestination } from "./foundry-v14-teleport.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
@@ -49,7 +49,8 @@ export function movedToward(token, target) {
 /**
  * Where `token` ends up, pushed `fields` fields from `from` (or pulled toward it). Each step is one field along the
  * line between them: on a square grid the longer axis moves a whole field, so a diagonal push crosses diagonals.
- * `until` (a chosen landing's top-left, `from` its centre): it stops there rather than walking on past it.
+ * `until` (a chosen landing's top-left, `from` its centre): it stops there rather than walking on past it. Without a grid
+ * it goes a foot at a time, so it ends against what stops it and never jumps a small creature.
  */
 export function forcedDestination(token, from, fields, { toward = false, blocked, until }) {
     const centre = centreOf(token);
@@ -60,8 +61,11 @@ export function forcedDestination(token, from, fields, { toward = false, blocked
     const start = standingAt(token);
     let position = { x: start.x, y: start.y };
     const last = until ? Math.min(fields, Math.ceil(scale)) : fields;
-    for (let step = 1; step <= last; step++) {
-        const next = token.getSnappedPosition({ x: start.x + ((dx / scale) * step), y: start.y + ((dy / scale) * step) });
+    const { isGridless, distance } = token.parent.grid;
+    const parts = isGridless ? Math.max(Math.ceil(Number(distance) || 5), 1) : 1;
+    for (let step = 1; step <= last * parts; step++) {
+        const along = (isGridless && until) ? Math.min(step / parts, scale) : step / parts;
+        const next = token.getSnappedPosition({ x: start.x + ((dx / scale) * along), y: start.y + ((dy / scale) * along) });
         if ((next.x === position.x) && (next.y === position.y))
             continue;
         if (blocked(token.getCenterPoint(position), token.getCenterPoint(next), next, position))
@@ -80,6 +84,21 @@ function inTheWay(scene, token, except = []) {
         && (planeOf(creature(other)) === planeOf(creature(token))) && !deadCreature(creature(other)) && !liesOnCreature(other));
 }
 /**
+ * On a Scene without a grid, where no creature has fields: whether `token` with its top left at a position would overlap
+ * one of `others`, seen from above as fields are, by more than rounding. Never on a grid.
+ */
+function overlapping(scene, token, others) {
+    if (!scene.grid.isGridless)
+        return () => [];
+    const adapter = createFoundryV14TacticalGridAdapter({ scene: scene });
+    const boxOf = (each, position) => adapter.tokenToSpace(each, position && { position }).footprint?.box?.slice(0, 2);
+    const boxes = others.map(other => [other, boxOf(other)]);
+    return (position) => {
+        const own = boxOf(token, position);
+        return own ? boxes.filter(([, box]) => box?.every(([from, to], axis) => (Math.min(to, own[axis][1]) - Math.max(from, own[axis][0])) > 0.1)).map(([other]) => other) : [];
+    };
+}
+/**
  * Whether a forced step of `token` to `position` (its top left; `origin` to `destination` its centre's path) is stopped:
  * by the Scene's edge, a wall (on any Scene, viewed or not: foundry-v14-walls.mts), or another creature's space (a dead one
  * and one on another plane, planeOf, hold none). The `except` Tokens' spaces don't stop it (a carrier the creature moves along
@@ -88,10 +107,13 @@ function inTheWay(scene, token, except = []) {
  * `except` Token (its carrier's own emanation moves with it).
  */
 export function forcedStepBlocker(scene, token, { collides = sceneCollision(scene, { token }), except = [] } = {}) {
-    const others = new Set(inTheWay(scene, token, except).flatMap(other => spacesOf(other).map(key)));
+    const creatures = inTheWay(scene, token, except);
+    const others = new Set(creatures.flatMap(other => spacesOf(other).map(key)));
+    const overlapped = overlapping(scene, token, creatures);
     return (origin, destination, position, from) => !(scene.dimensions?.sceneRect?.contains(destination.x, destination.y) ?? true)
         || Boolean(collides(origin, destination, { type: "move" }))
         || (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => others.has(key(offset)))
+        || (overlapped(position).length > 0)
         || Boolean(from && areaBarsLanding(token, position, "forced", { from, along: except }));
 }
 /**
@@ -363,11 +385,15 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             if (!spec.impact || !stop)
                 continue;
             const spaces = new Set((token.getOccupiedGridSpaceOffsets?.(stop.position) ?? []).map(key));
-            const struck = inTheWay(scene, token).filter(other => spacesOf(other).some(offset => spaces.has(key(offset))));
+            const inWay = inTheWay(scene, token);
+            const struck = [...inWay.filter(other => spacesOf(other).some(offset => spaces.has(key(offset)))),
+                ...overlapping(scene, token, inWay)(stop.position)];
             // The Scene's edge, or a lasting area's, is nothing to run into.
             if (!struck.length && !collides(stop.origin, stop.destination, { type: "move" }))
                 continue;
-            const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y)) : 0;
+            // Whole fields, or whole feet without a grid.
+            const unit = scene.grid.isGridless ? gridDistance : 1;
+            const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y) * unit) / unit : 0;
             impacts.push([spec.impact, { source, token, struck, left: (fields - walked) * gridDistance, state }]);
         }
         // Once everyone stands where the push left them.
