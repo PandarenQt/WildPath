@@ -1,5 +1,6 @@
 import {addParts, refreshItems, removeItems, staleItems} from "../adapters/foundry-v14-pack-refresh.mjs";
 import type {MissingPart, StaleItem} from "../adapters/foundry-v14-pack-refresh.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 type Data = Record<string, any>;
 interface AppInstance {readonly element?: HTMLElement | null; render(options?: Data): Promise<unknown>; close(): Promise<unknown>}
@@ -63,8 +64,8 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     const {count, held} = await refreshItems(checked, {ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
       Item: globals.Item.implementation});
     ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", {count}));
-    for ( const {actor, label, by} of held ) ui.notifications?.warn(game.i18n.format("WILDPATH.REFRESH.Held",
-      {name: actor.name, pool: label, items: by.map(item => item.name).join(", ")}), {permanent: true});
+    for ( const {actor, label, by} of held ) ui.notifications?.warn(noticeText(game.i18n.format("WILDPATH.REFRESH.Held",
+      {name: actor.name, pool: label, items: by.map(item => item.name).join(", ")})), {permanent: true});
     await this.render();
   }
 

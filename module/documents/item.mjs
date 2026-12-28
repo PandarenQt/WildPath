@@ -25,6 +25,7 @@ import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {otherForms} from "../helpers/crafting.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
 async function chooseTestSkill(actor, skills, name) {
@@ -241,12 +242,12 @@ export default class WildPathItem extends Item {
     const ability = this.actor.system?.spellcasting?.ability || this.actor.system?.details?.spellcastingAbility || null;
     const level = spellLevelOf(definition);
     if ( !ability ) {
-      globalThis.ui?.notifications?.warn?.(game.i18n.format("WILDPATH.SCROLL.CannotRead", {name: this.actor.name}));
+      globalThis.ui?.notifications?.warn?.(noticeText(game.i18n.format("WILDPATH.SCROLL.CannotRead", {name: this.actor.name})));
       return false;
     }
     // 2024: "If the spell is on your class's spell list".
     if ( (this.actor.type === "character") && !onSpellList(this.actor, definition) ) {
-      globalThis.ui?.notifications?.warn?.(game.i18n.format("WILDPATH.SCROLL.NotOnList", {name: this.actor.name}));
+      globalThis.ui?.notifications?.warn?.(noticeText(game.i18n.format("WILDPATH.SCROLL.NotOnList", {name: this.actor.name})));
       return false;
     }
     if ( (level <= 0) || (level <= highestSpellLevel(this.actor)) ) return true;
@@ -254,7 +255,7 @@ export default class WildPathItem extends Item {
     // A check closed unrolled (physical dice) is no failure: the scroll is kept, unread.
     if ( total == null ) return false;
     if ( total >= (10 + level) ) return true;
-    globalThis.ui?.notifications?.warn?.(game.i18n.format("WILDPATH.SCROLL.Lost", {name: this.name, dc: 10 + level}));
+    globalThis.ui?.notifications?.warn?.(noticeText(game.i18n.format("WILDPATH.SCROLL.Lost", {name: this.name, dc: 10 + level})));
     await consumeScrollOf(this);
     return false;
   }
@@ -281,13 +282,13 @@ export default class WildPathItem extends Item {
     }
     // An unprepared spell is refused before its slot or area is asked (the authority refuses it too).
     if ( barredUnprepared(this) ) {
-      globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.ITEM.NotPrepared", {name: this.name}));
+      globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format?.("WILDPATH.ITEM.NotPrepared", {name: this.name})));
       return false;
     }
     // So is one switched off, as a replaced cantrip is.
     const off = switchedOffReason(this);
     if ( off ) {
-      globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.(off, {name: this.name}));
+      globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format?.(off, {name: this.name})));
       return false;
     }
     // An Action it can't pay for or its rules forbid is refused before any choice or area is asked, for the reason its
@@ -300,15 +301,15 @@ export default class WildPathItem extends Item {
     const unavailable = actionUnavailableReason({actor: this.actor, action: this, controller, localize: key => i18n?.localize?.(key) ?? key,
       targetInRange: definition => eligibleTargetInRange(definition, sourceToken), place: placeContext(sourceToken)});
     if ( unavailable ) {
-      globalThis.ui?.notifications?.warn?.(i18n.format("WILDPATH.ITEM.Unavailable", {name: this.name,
-        reason: i18n.format(unavailable.key, {name: unavailable.name, by: unavailable.by ?? ""})}));
+      globalThis.ui?.notifications?.warn?.(noticeText(i18n.format("WILDPATH.ITEM.Unavailable", {name: this.name,
+        reason: i18n.format(unavailable.key, {name: unavailable.name, by: unavailable.by ?? ""})})));
       return false;
     }
     // Another Action used while aiming is a change of mind: the half-chosen targets are not its own.
     cancelPicking();
     const built = buildFoundryActionUseIntent({actor: this.actor, action: this});
     if ( !built.ok ) {
-      globalThis.ui?.notifications?.warn?.(built.reason ?? globalThis.game?.i18n?.format?.("WILDPATH.ITEM.CannotUse", {name: this.name}));
+      globalThis.ui?.notifications?.warn?.(noticeText(built.reason ?? globalThis.game?.i18n?.format?.("WILDPATH.ITEM.CannotUse", {name: this.name})));
       return false;
     }
     // Several Tokens and not one selected: which acts is asked before any choice or area (the authority refuses it too).
@@ -356,7 +357,7 @@ export default class WildPathItem extends Item {
     // With no GM connected, what needs one is refused before a scroll is read or a spot is clicked (the authority refuses it too).
     if ( (globalThis.game?.users?.activeGM === null)
       && !(await foundryCanCommitLocallyForIntent({intent: built.intent, userId: globalThis.game.user?.id})) ) {
-      globalThis.ui?.notifications?.warn?.(refusalMessage({code: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE}));
+      globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage({code: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE})));
       return false;
     }
     // A Spell Scroll (helpers/spell-scrolls.mjs): a creature that casts no spells can't read it; above its highest level
@@ -453,7 +454,7 @@ export default class WildPathItem extends Item {
     }
     const declared = await runtime.executeActionIntent(built.intent);
     if ( !declared.ok ) {
-      globalThis.ui?.notifications?.warn?.(refusalMessage(declared));
+      globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage(declared)));
     }
     if ( declared.ok && skill ) {
       // A skill its test finds with (Search's Perception) also finds the hidden whose DC it meets: the GM searches from

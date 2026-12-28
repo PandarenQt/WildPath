@@ -18,7 +18,7 @@
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
 import { outcomeTargets } from "../helpers/forced-movement.mjs";
 import { claimCard } from "../helpers/chat-card-view-model.mjs";
-import { gmNotice } from "../helpers/gm-notice.mjs";
+import { gmNotice, noticeText } from "../helpers/gm-notice.mjs";
 export const GM_PROMPT_QUERY = "wildpath.gmPrompt";
 const OPENING_KINDS = ["roll", "open"];
 export function createFoundryGmPrompts({ game, coordinator, resolveAction, logger = console, fromUuid = () => null, openings = null }) {
@@ -199,7 +199,7 @@ export function createFoundryGmPrompts({ game, coordinator, resolveAction, logge
             button.addEventListener("click", async () => {
                 const targetIds = (entry.for === "picked") ? [...(game.user?.targets ?? [])].map(token => token.id) : [];
                 if ((entry.for === "picked") && !targetIds.length) {
-                    ui?.notifications?.warn?.(format("WILDPATH.GMPROMPT.NoTargets", { label: entry.label }));
+                    ui?.notifications?.warn?.(noticeText(format("WILDPATH.GMPROMPT.NoTargets", { label: entry.label })));
                     return;
                 }
                 button.disabled = true;

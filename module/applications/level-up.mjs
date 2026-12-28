@@ -11,6 +11,7 @@ import { giveItem } from "../helpers/crafting.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { askForm } from "./ability-scores.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
 const format = (key, data) => globals().game.i18n.format(key, data);
@@ -113,7 +114,7 @@ async function toggleInfo(button, form) {
     dialog?.setPosition({ top: dialog.position.top });
 }
 const nameOf = (uuid) => globals().fromUuidSync(uuid)?.name ?? uuid;
-const warnMissing = (uuid) => globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) }));
+const warnMissing = (uuid) => globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) })));
 /** Its name, with a prerequisite it can't check shown beside it ("Agonizing Blast (Warlock Cantrip That Deals Damage)"). */
 const labelOf = (uuid, view) => {
     const text = view.entries.get(uuid)?.flags?.wildpath?.prerequisites?.text;
@@ -359,7 +360,7 @@ export async function pickFromCompendiums(type) {
     const entries = (await offeredEntries()).flatMap(({ entry, offered }) => (offered && (entry.type === type)) ? [entry] : [])
         .sort((a, b) => a.name.localeCompare(b.name));
     if (!entries.length) {
-        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.NoneToPick", { type: label }));
+        globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.NoneToPick", { type: label })));
         return null;
     }
     const nameIn = ({ name, flags }) => {
@@ -491,7 +492,7 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
     if (isClass && otherLevels && (level === 1)) {
         const short = multiclassShortfalls(classes.map(entry => ({ name: entry.name, ...(entry.system.primaryAbility ? { primaryAbility: entry.system.primaryAbility } : {}) })), scores);
         if (short.length)
-            globals().ui.notifications.warn(format("WILDPATH.LEVELUP.Multiclass", { classes: short.join(", ") }));
+            globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.Multiclass", { classes: short.join(", ") })));
     }
     const hitDie = Number(item.system.hitDie) || 8;
     const fortitude = actorAbilityModifier(actor, "fortitude") ?? 0;
@@ -511,9 +512,9 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
     if (!form && !nested && (item.type !== "subclass"))
         return false;
     if (!form)
-        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", { name: item.name }));
+        globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.LeftOpen", { name: item.name })));
     if (isClass && (level > before) && ((Number(item.system.levels) || 1) !== before)) {
-        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
+        globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name })));
         return false;
     }
     if (isClass && stillLevelling(actor))
@@ -534,7 +535,7 @@ const levelling = new WeakSet();
 function stillLevelling(actor) {
     if (!levelling.has(actor))
         return false;
-    globals().ui.notifications.warn(format("WILDPATH.LEVELUP.StillOpen", { name: actor.name }));
+    globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.StillOpen", { name: actor.name })));
     return true;
 }
 /** Whether `entry` is what a class stores of `record`: not the same level undone and taken again on another client, which made other Items. */
@@ -569,7 +570,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         if (!record || await keepRecord(actor, record))
             return false;
         if (item.type === "class")
-            globals().ui.notifications.warn(format("WILDPATH.LEVELUP.UndoneMeanwhile", { name: actor.name }));
+            globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.UndoneMeanwhile", { name: actor.name })));
         return true;
     };
     const picked = (name) => form.getAll(name).map(String).filter(Boolean);
@@ -799,7 +800,7 @@ export async function undoLevel(actor, item) {
         return false;
     const record = undoableLevel(item, all());
     if (record?.level !== shown.level) {
-        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
+        globals().ui.notifications.warn(noticeText(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name })));
         return false;
     }
     const { value, max = value } = actor.system.resources.health;
@@ -897,7 +898,7 @@ export async function changeRestPicks(actor) {
         // What it has now, as a level may have been gained while the window was open.
         const now = owner.flags?.wildpath?.training ?? [];
         if (!picked.every(key => now.includes(key))) {
-            ui.notifications.warn(format("WILDPATH.REST.SwapStale", { name: actor.name }));
+            ui.notifications.warn(noticeText(format("WILDPATH.REST.SwapStale", { name: actor.name })));
             continue;
         }
         await owner.update({ "flags.wildpath.training": [...new Set([...now.filter(key => !picked.includes(key)), ...keys])] });
@@ -911,7 +912,7 @@ export async function changeRestPicks(actor) {
             continue;
         const held = new Map(actor.items.filter(() => true).map(item => [item.id, item]));
         if (!picked.every(({ items }) => items.every(({ id }) => held.has(id) && isActive(held.get(id)) && ((kind === "cantrips") || (held.get(id).system.prepared !== false))))) {
-            ui.notifications.warn(format("WILDPATH.REST.SwapStale", { name: actor.name }));
+            ui.notifications.warn(noticeText(format("WILDPATH.REST.SwapStale", { name: actor.name })));
             continue;
         }
         for (const { id } of dropped.flatMap(({ items }) => items))

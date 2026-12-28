@@ -1,4 +1,5 @@
 import { addParts, refreshItems, removeItems, staleItems } from "../adapters/foundry-v14-pack-refresh.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 const partKey = ({ actor, source, grantedBy }) => [actor.uuid, source.uuid, grantedBy].join(" ");
@@ -50,7 +51,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
             Item: globals.Item.implementation });
         ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", { count }));
         for (const { actor, label, by } of held)
-            ui.notifications?.warn(game.i18n.format("WILDPATH.REFRESH.Held", { name: actor.name, pool: label, items: by.map(item => item.name).join(", ") }), { permanent: true });
+            ui.notifications?.warn(noticeText(game.i18n.format("WILDPATH.REFRESH.Held", { name: actor.name, pool: label, items: by.map(item => item.name).join(", ") })), { permanent: true });
         await this.render();
     }
     static async #onAdd(_event, button) {

@@ -1,4 +1,4 @@
-import {gmNotice} from "../helpers/gm-notice.mjs";
+import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
@@ -751,7 +751,7 @@ async function observeFoundryMovementPrefix(document, movement, user, lifecycle,
 function notifyMovementHookFailure(result={}, {logger=globalThis.console}={}) {
   // A player is told in words; the GM sees the reason (refusal-messages.mjs).
   if ( typeof globalThis.ui?.notifications?.warn === "function" ) {
-    globalThis.ui.notifications.warn(movementMessage(result));
+    globalThis.ui.notifications.warn(noticeText(movementMessage(result)));
   } else {
     logger?.warn?.("Wild Path | Movement completion observation failed", result);
   }
@@ -886,7 +886,7 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
     return;
   }
   if ( typeof globalThis.ui?.notifications?.warn === "function" ) {
-    globalThis.ui.notifications.warn(refusalMessage(event.error));
+    globalThis.ui.notifications.warn(noticeText(refusalMessage(event.error)));
     logger?.debug?.("Wild Path | Action refused", event.error);
   } else {
     logger?.warn?.("Wild Path | Multiplayer action resolution failed", event.error);
@@ -895,14 +895,14 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
 
 function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}={}) {
   if ( event.type === "movementStoppedByArea" ) {
-    globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.format?.("WILDPATH.NOTIFY.MovementStoppedByArea", {area: event.area})
-      ?? `Wild Path | Stopped in ${event.area}`);
+    globalThis.ui?.notifications?.info?.(noticeText(globalThis.game?.i18n?.format?.("WILDPATH.NOTIFY.MovementStoppedByArea", {area: event.area})
+      ?? `Wild Path | Stopped in ${event.area}`));
     return;
   }
   // The mover's step ended one of its areas (the GM was told as it ended).
   if ( event.type === "areaPressed" ) {
-    globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.NOTICE.AreaPressed", {name: event.area})
-      ?? `Wild Path | ${event.area}`);
+    globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format?.("WILDPATH.NOTICE.AreaPressed", {name: event.area})
+      ?? `Wild Path | ${event.area}`));
     return;
   }
   const error = event.error ?? event.result;
@@ -2119,8 +2119,8 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
       continue;
     }
     if ( !capped && (creatureRank(form) > Math.max(creatureRank(target), 0)) ) {
-      globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.TooMighty",
-        {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`);
+      globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.TooMighty",
+        {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`));
       continue;
     }
     transformed.push(await target.transform(form, {...policy,

@@ -1,6 +1,7 @@
 import {movementTracked} from "./combat.mjs";
 import {ruleIssues} from "./rule-builder.mjs";
 import {spellChoiceProblem} from "./spellcasting.mjs";
+import {noticeText} from "./gm-notice.mjs";
 
 /** One problem in words: "Rule 2: …" (a list that is no list has no rule number). */
 function describe({index, text: english, key}, i18n) {
@@ -34,7 +35,7 @@ export function refuseBrokenRules(document, next, {game=globalThis.game, ui=glob
   const added = ruleIssues(next).filter(issue => !before.has(issue.text));
   if ( !added.length ) return false;
   const problems = added.map(issue => describe(issue, game?.i18n)).join(" ");
-  ui?.notifications?.warn?.(game?.i18n?.format?.("WILDPATH.RULES.Refused", {name: document.name ?? "", problems}) ?? problems);
+  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.("WILDPATH.RULES.Refused", {name: document.name ?? "", problems}) ?? problems));
   return true;
 }
 
@@ -54,7 +55,7 @@ export function refuseBrokenSpellChoice(document, next, {game=globalThis.game, u
     ? {...stored, ...next} : next;
   const problem = spellChoiceProblem({name: document.name, flags: {wildpath: {spellChoice}}});
   if ( !problem ) return false;
-  ui?.notifications?.warn?.(game?.i18n?.format?.("WILDPATH.RULES.Refused", {name: document.name ?? "", problems: problem}) ?? problem);
+  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.("WILDPATH.RULES.Refused", {name: document.name ?? "", problems: problem}) ?? problem));
   return true;
 }
 
@@ -82,7 +83,7 @@ function writes(changes, path) {
  */
 export function refusePlayerMechanics(document, changes, user, {game=globalThis.game, ui=globalThis.ui}={}) {
   if ( !user || user.isGM || !MECHANICS.some(path => writes(changes, path)) ) return false;
-  ui?.notifications?.warn?.(game?.i18n?.format?.("WILDPATH.RULES.GmOnly", {name: document.name ?? ""}) ?? "Only the GM can change that.");
+  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.("WILDPATH.RULES.GmOnly", {name: document.name ?? ""}) ?? "Only the GM can change that."));
   return true;
 }
 
@@ -110,8 +111,8 @@ export function refuseLockedEnding(effect, user, {changes=null, options=null, ga
   // Its own endsWhen ending (endEffects' `endedBy`) may commit on a player's client (a potion's `healed`).
   if ( (options?.wildpath?.ended === false) || (typeof options?.wildpath?.endedBy === "string") ) return false;
   if ( changes && !endsLocked(effect, changes) ) return false;
-  ui?.notifications?.warn?.(game?.i18n?.format?.(unpaid ? "WILDPATH.RULES.StandUp" : "WILDPATH.RULES.Locked", {name: effect.name ?? ""})
-    ?? "Only the GM can end that.");
+  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.(unpaid ? "WILDPATH.RULES.StandUp" : "WILDPATH.RULES.Locked", {name: effect.name ?? ""})
+    ?? "Only the GM can end that."));
   return true;
 }
 

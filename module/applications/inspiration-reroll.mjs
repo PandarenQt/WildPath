@@ -12,6 +12,7 @@ import { partyMembers } from "./party-rest.mjs";
 import { commitActorResourceMutationPlan, resolveActorResourcePayment } from "../resolvers/resource-resolver.mjs";
 import { serializeActorWrite } from "../resolvers/target-mutation-commit-resolver.mjs";
 import { foundryActorSystemSnapshot } from "../adapters/foundry-v14-actor-system-adapter.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 const globals = () => globalThis;
 const INSPIRATION = WILDPATH.HEROIC_INSPIRATION;
 const points = (actor) => actor.system.pools?.find(pool => pool.id === INSPIRATION.pool)?.value ?? 0;
@@ -88,7 +89,7 @@ async function reroll(message, actor, test, payers) {
     if (!payer)
         return false;
     if (!inspirationPayment(payer)) {
-        ui.notifications.warn(game.i18n.format("WILDPATH.INSPIRATION.NoPoints", { name: payer.name }));
+        ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.INSPIRATION.NoPoints", { name: payer.name })));
         return false;
     }
     const { user, users: { activeGM } } = game;

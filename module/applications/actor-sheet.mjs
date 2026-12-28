@@ -31,6 +31,7 @@ import {variantSelect} from "../helpers/variants.mjs";
 import {defenseParts} from "../helpers/action-bar-context.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {creatureDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
@@ -503,7 +504,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const facility = this.actor.items.get(event.target?.closest?.("[data-item-id]")?.dataset.itemId);
     if ( (facility?.type === "facility") && (facility.system.order === "craft") && (item.type !== "facility") && this.isEditable ) {
       if ( !canCraft(item) ) {
-        ui.notifications.warn(game.i18n.format("WILDPATH.BASTION.CantCraft", {name: this.actor.name, facility: facility.name, item: item.name}));
+        ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.BASTION.CantCraft", {name: this.actor.name, facility: facility.name, item: item.name})));
         return null;
       }
       await facility.update({"system.current.craft": item.uuid, "system.current.progress": 0});
@@ -515,7 +516,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
     const problem = (!moved && (item.type === "subclass")) ? subclassProblem(this.actor, item) : null;
     if ( problem ) {
-      ui.notifications.warn(game.i18n.format(`WILDPATH.LEVELUP.${problem}`, {name: item.name, actor: this.actor.name, class: item.system.classIdentifier}));
+      ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.LEVELUP.${problem}`, {name: item.name, actor: this.actor.name, class: item.system.classIdentifier})));
       return null;
     }
     // A feat's own choices (the ability it increases) are asked as when a level gives it.
@@ -545,7 +546,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const refused = !answered && !given;
     if ( refused ) {
       await created.delete();
-      ui.notifications.info(game.i18n.format("WILDPATH.LEVELUP.Closed", {name: created.name}));
+      ui.notifications.info(noticeText(game.i18n.format("WILDPATH.LEVELUP.Closed", {name: created.name})));
     }
     await refill();
     return refused ? null : created;
@@ -612,7 +613,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( this.actor.forbidsActivity(restTags(recovery)) ) return;
     const refusedInFight = () => {
       if ( game.user.isGM || !movementTracked(this.actor) ) return false;
-      ui.notifications.warn(game.i18n.format("WILDPATH.REST.InCombat", {name: this.actor.name}));
+      ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.REST.InCombat", {name: this.actor.name})));
       return true;
     };
     if ( refusedInFight() ) return;
@@ -634,7 +635,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   static async #onSpendHitDice() {
     if ( this.actor.forbidsActivity(restTags("shortRest")) ) return;
     if ( !this.actor.restBenefits("shortRest") ) {
-      ui.notifications.warn(game.i18n.format("WILDPATH.REST.NoBenefit", {name: this.actor.name}));
+      ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.REST.NoBenefit", {name: this.actor.name})));
       return;
     }
     const dice = await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.SpendHitDice");
@@ -673,7 +674,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const limit = preparedSpellLimit(this.actor.items.filter(entry => entry.type === "class"), [...this.actor.items]);
     const count = preparedSpellCount(this.actor.items);
     if ( prepared && (limit !== null) && (count > limit) ) {
-      ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.PreparedOver", {name: this.actor.name, count, limit}));
+      ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.SHEET.PreparedOver", {name: this.actor.name, count, limit})));
     }
   }
 
@@ -683,7 +684,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const choice = spellChoices(this.actor).find(entry => entry.id === target.dataset.featureId);
     if ( !item || !choice ) return;
     const toggled = spellChoiceToggle(choice, item, [...this.actor.items]);
-    if ( toggled.full ) return ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.SpellChoiceFull", {name: choice.name, count: choice.count}));
+    if ( toggled.full ) return ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.SHEET.SpellChoiceFull", {name: choice.name, count: choice.count})));
     await this.actor.updateEmbeddedDocuments("Item", toggled.updates);
   }
 
@@ -766,7 +767,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if ( !item ) return;
     const refusal = game.user.isGM ? null : await payDonning(item, this.actor);
-    if ( refusal ) return void ui.notifications.warn(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name}));
+    if ( refusal ) return void ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name})));
     await item.update({"system.active": !item.system.active});
   }
 
@@ -794,7 +795,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const unmet = attuning ? unmetAttunement(item, this.actor, binding) : [];
     if ( unmet.length ) {
       const text = game.i18n.format("WILDPATH.SHEET.AttuneUnmet", {name: item.name, who: unmet.join("; ")});
-      if ( !game.user.isGM ) return void ui.notifications.warn(text);
+      if ( !game.user.isGM ) return void ui.notifications.warn(noticeText(text));
       const {DialogV2} = foundry.applications.api;
       const anyway = await DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"], window: {title: "WILDPATH.SHEET.AttunementHeading"},
         content: `<p>${foundry.utils.escapeHTML(text)}</p><p>${game.i18n.localize("WILDPATH.SHEET.AttuneAnyway")}</p>`});

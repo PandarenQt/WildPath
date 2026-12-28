@@ -17,6 +17,7 @@ import { askForm } from "./ability-scores.mjs";
 import { format, localize } from "./gm-tool.mjs";
 import { receiveItem } from "./hand-over.mjs";
 import { partyMembers } from "./party-rest.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 /** How near both must stand, in feet. */
 const REACH = 5;
 /** How long a receiver has to answer, and how long its giver's client then waits for the GM's. */
@@ -342,7 +343,7 @@ export async function searchCreature(target, to = searcher(target), name = targe
     if (!ok)
         return;
     if (!items.length)
-        return void ui.notifications?.info(format("WILDPATH.HANDOVER.Empty", { name }));
+        return void ui.notifications?.info(noticeText(format("WILDPATH.HANDOVER.Empty", { name })));
     const form = await askForm({ title: format("WILDPATH.HANDOVER.SearchTitle", { name }), ok: localize("WILDPATH.HANDOVER.Take"),
         content: `<fieldset><legend>${escape(format("WILDPATH.HANDOVER.TakeFor", { name: to.name }))}</legend>${items.map(item => `<label class="checkbox"><input type="checkbox" name="item" value="${escape(item.id)}"> ${escape(item.name)}${item.quantity > 1 ? ` (${item.quantity})` : ""}</label>`).join("")}</fieldset>` });
     const itemIds = form?.getAll("item").map(String) ?? [];

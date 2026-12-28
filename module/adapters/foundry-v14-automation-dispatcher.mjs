@@ -14,7 +14,7 @@ import { ineligibleTarget } from "./foundry-v14-senses.mjs";
 import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
-import { gmNotice } from "../helpers/gm-notice.mjs";
+import { gmNotice, noticeText } from "../helpers/gm-notice.mjs";
 import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 import { atCastLevel } from "../helpers/spellcasting.mjs";
 import { configurationDeclined } from "../helpers/action-configuration.mjs";
@@ -1012,7 +1012,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         const { ui } = globalThis;
         const { i18n } = game;
         if (names.length)
-            ui?.notifications?.warn(i18n?.format?.("WILDPATH.NOTIFY.AutomationNoGM", { name: String(actor.name ?? ""), actions: [...new Set(names)].join(", ") }) ?? names.join(", "));
+            ui?.notifications?.warn(noticeText(i18n?.format?.("WILDPATH.NOTIFY.AutomationNoGM", { name: String(actor.name ?? ""), actions: [...new Set(names)].join(", ") }) ?? names.join(", ")));
         return [];
     }
     /** The GM's query handler: a reportable event, on an Actor the server-attested sender owns. */

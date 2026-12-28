@@ -12,6 +12,7 @@ import {cancelPicking, isPicking} from "./area-placement.mjs";
 import {movementLeft} from "../adapters/foundry-v14-movement-adapter.mjs";
 import {walkWithin, type WalkToken} from "../adapters/foundry-v14-walk-path.mjs";
 import {actionCover, foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 /**
  * Click an enemy to attack it: on its own turn, a player's plain click on a hostile creature targets it and uses the
@@ -186,7 +187,7 @@ export async function clickAttack(target: ClickToken) {
   if ( (attack.state === "outOfRange") && !way ) {
     attackedAt = Date.now();
     if ( !attack.walkable ) return void ui.notifications.warn(game.i18n.localize(attack.covered ? "WILDPATH.COVER.TotalRefused" : "WILDPATH.REFUSAL.OutOfRange"));
-    if ( !await planWalk(attack, target) ) return void ui.notifications.warn(game.i18n.format("WILDPATH.CLICKATTACK.NoWay", {name: target.document.name ?? ""}));
+    if ( !await planWalk(attack, target) ) return void ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.CLICKATTACK.NoWay", {name: target.document.name ?? ""})));
     return showCard(target);
   }
   attacking = true;

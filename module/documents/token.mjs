@@ -5,6 +5,7 @@ import {movementMessage} from "../helpers/refusal-messages.mjs";
 import {prepareFoundryReactionCheckpoints} from "../adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
 import {isStagedMovementWrite} from "../adapters/foundry-v14-staged-movement-commit.mjs";
 import {applyLightToToken, applySensesToToken, sensesKey} from "../adapters/foundry-v14-senses.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 const BaseTokenDocument = globalThis.TokenDocument ?? class {};
 
@@ -111,7 +112,7 @@ function currentUser() {
 function notifyMovementFailure(reason) {
   if ( !reason ) return;
   if ( typeof globalThis.ui?.notifications?.warn === "function" ) {
-    globalThis.ui.notifications.warn(movementMessage({reason}, globalThis.game));
+    globalThis.ui.notifications.warn(noticeText(movementMessage({reason}, globalThis.game)));
   } else if ( typeof globalThis.console?.warn === "function" ) {
     globalThis.console.warn("Wild Path | Movement", reason);
   }

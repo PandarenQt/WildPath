@@ -20,6 +20,7 @@ import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ItemSheetV2} = foundry.applications.sheets;
@@ -412,7 +413,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** Buy this gear for a player's character: its coins pay the price, and it gains the item. */
   static async #onBuy() {
     const cost = buyPrice(this.item);
-    if ( !(cost > 0) ) return ui.notifications.warn(game.i18n.format("WILDPATH.BUY.NoPrice", {name: this.item.name}));
+    if ( !(cost > 0) ) return ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.BUY.NoPrice", {name: this.item.name})));
     // shortcut: only ammunition is priced by its stack (20 Arrows for 1 GP); anything else is bought one at a time.
     const stack = AMMUNITION_KINDS.includes(this.item.flags?.wildpath?.source?.subtype);
     await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.BUY.${key}`, data),
@@ -429,12 +430,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     const actor = game.actors.get(answer?.actor ?? "");
     if ( !actor ) return;
     const coins = spendGold(actor.system.currency ?? {}, plan.cost);
-    if ( !coins ) return ui.notifications.warn(text("TooPoor", {name: actor.name, cost: plan.cost}));
+    if ( !coins ) return ui.notifications.warn(noticeText(text("TooPoor", {name: actor.name, cost: plan.cost})));
     try {
       await writeInOrder([[actor, {"system.currency": coins}], () => giveItem(actor, item, plan.quantity)]);
     } catch (error) {
       console.error(`Wild Path | paying for ${item.name} for ${actor.name} failed`, error);
-      return ui.notifications.error(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name}));
+      return ui.notifications.error(noticeText(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name})));
     }
     await ChatMessage.create({content: foundry.utils.escapeHTML(text("Done", {name: actor.name, item: item.name, ...plan}))});
   }
@@ -447,7 +448,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** A Spell Scroll of this spell, made in the Items directory (helpers/spell-scrolls.mjs). */
   static async #onMakeScroll() {
     const made = await Item.create(scrollItemData(this.item));
-    if ( made ) ui.notifications.info(game.i18n.format("WILDPATH.SCROLL.Made", {name: made.name}));
+    if ( made ) ui.notifications.info(noticeText(game.i18n.format("WILDPATH.SCROLL.Made", {name: made.name})));
   }
 
   /**
@@ -458,7 +459,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   async _onDropDocument(event, document) {
     if ( (this.item.type !== "gear") || !this.#mechanicsEditable || (document?.documentName !== "Item") ) return super._onDropDocument(event, document);
     if ( document.type !== "action" ) {
-      ui.notifications.warn(game.i18n.format("WILDPATH.ITEMSHEET.GrantedNotAction", {name: document.name}));
+      ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.ITEMSHEET.GrantedNotAction", {name: document.name})));
       return null;
     }
     const {_id, folder, sort, ownership, _stats, ...action} = document.toObject();

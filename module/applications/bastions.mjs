@@ -3,6 +3,7 @@ import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} f
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 /**
  * Bastions (2024 DMG, 2026-10-22). A character's Bastion is its facilities (Items) and `system.bastion` (its defenders and
@@ -224,7 +225,7 @@ export function admitFacility(actor, data, batch={special: 0, basic: 0, cost: 0}
   if ( (system.kind ?? "special") === "special" ) {
     const refusal = canAddSpecial({level, facilityLevel: system.level,
       specialCount: facilities.filter(item => item.system?.kind === "special").length + batch.special});
-    if ( refusal ) globalThis.ui?.notifications?.warn?.(format(refusal.key, refusal.data));
+    if ( refusal ) globalThis.ui?.notifications?.warn?.(noticeText(format(refusal.key, refusal.data)));
     if ( !refusal ) batch.special++;
     return {ok: !refusal, cost: 0};
   }
@@ -235,7 +236,7 @@ export function admitFacility(actor, data, batch={special: 0, basic: 0, cost: 0}
   }
   const [cost, days] = BUILD_COST[system.size || "cramped"] ?? BUILD_COST.cramped;
   if ( !spendGold(actor.system?.currency ?? {}, batch.cost + cost) ) {
-    globalThis.ui?.notifications?.warn?.(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost}));
+    globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
     return {ok: false, cost};
   }
   batch.basic++;
@@ -249,12 +250,22 @@ export function admitFacility(actor, data, batch={special: 0, basic: 0, cost: 0}
  */
 export async function payFacility(actor, name, {cost=0, days=0}={}) {
   if ( !cost ) return;
-  const paid = await serializeActorWrite(actor, async () => {
-    const coins = spendGold(actor.system?.currency ?? {}, cost);
-    if ( coins ) await actor.update({"system.currency": coins});
-    return Boolean(coins);
-  });
-  if ( !paid ) return void globalThis.ui?.notifications?.warn?.(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost}));
+  let paid = false;
+  try {
+    paid = await serializeActorWrite(actor, async () => {
+      const coins = spendGold(actor.system?.currency ?? {}, cost);
+      if ( coins ) await actor.update({"system.currency": coins});
+      return Boolean(coins);
+    });
+  } finally {
+    // The facility stays all the same, so the GM is told, also when the coins could not be saved.
+    if ( !paid ) {
+      globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
+      await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Unpaid", {name: actor.name, facility: name, cost})),
+        whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
+    }
+  }
+  if ( !paid ) return;
   await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days}))});
 }
 
@@ -266,7 +277,7 @@ export async function enlargeFacility(facility) {
   const [cost, days, size] = step;
   const coins = spendGold(actor.system?.currency ?? {}, cost);
   if ( !coins ) {
-    globalThis.ui?.notifications?.warn?.(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost}));
+    globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
     return false;
   }
   await writeInOrder([[actor, {"system.currency": coins}], [facility, {"system.size": size}]]);

@@ -3,6 +3,7 @@ import {donningOf, payDonning} from "../helpers/combat.mjs";
 import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {unattunedOnArrival} from "../helpers/effect-sources.mjs";
 import {grantedResourcesFromRuleElements} from "../helpers/rule-elements.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 /**
  * The stored pools of `items` (a wand's charges, a drunk potion's use), to go with them to another creature. Not one named
@@ -42,7 +43,7 @@ export async function receiveItem(actor, item, create) {
     && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
   const refusal = (given && (item.system?.active !== false) && !game.user?.isGM) ? await payDonning(item, from) : null;
   if ( refusal ) {
-    ui.notifications.warn(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name}));
+    ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name})));
     return {created: null, given};
   }
   // A weapon from a compendium comes with all its attacks and spells.

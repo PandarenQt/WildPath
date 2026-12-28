@@ -2965,6 +2965,7 @@
       "EnlargeShort": "Enlarge",
       "Enlarged": "{name} enlarges {facility} to {size} for {cost} gp; the work takes {days} days.",
       "CantBuild": "{name} can't pay the {cost} gp it costs.",
+      "Unpaid": "{name} didn't pay the {cost} gp for {facility}. The facility was added anyway: take the coins or remove it.",
       "Built": "{name} adds {facility} to their Bastion for {cost} gp; the work takes {days} days.",
       "TooYoung": "A Bastion opens at character level 5.",
       "TooLow": "This facility needs character level {level}.",

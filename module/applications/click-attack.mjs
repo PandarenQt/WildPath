@@ -12,6 +12,7 @@ import { cancelPicking, isPicking } from "./area-placement.mjs";
 import { movementLeft } from "../adapters/foundry-v14-movement-adapter.mjs";
 import { walkWithin } from "../adapters/foundry-v14-walk-path.mjs";
 import { actionCover, foundryActionOdds } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 const globals = globalThis;
 /** Beyond this distance between press and release it was a drag. */
 const CLICK_SLOP_PX = 6;
@@ -143,7 +144,7 @@ export async function clickAttack(target) {
         if (!attack.walkable)
             return void ui.notifications.warn(game.i18n.localize(attack.covered ? "WILDPATH.COVER.TotalRefused" : "WILDPATH.REFUSAL.OutOfRange"));
         if (!await planWalk(attack, target))
-            return void ui.notifications.warn(game.i18n.format("WILDPATH.CLICKATTACK.NoWay", { name: target.document.name ?? "" }));
+            return void ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.CLICKATTACK.NoWay", { name: target.document.name ?? "" })));
         return showCard(target);
     }
     attacking = true;

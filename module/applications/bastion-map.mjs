@@ -1,4 +1,5 @@
 import {FACILITY_SQUARES, mapProblems, mapSize, sharedGrid} from "../helpers/bastions.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 
@@ -319,6 +320,6 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
     }
     if ( drawings.length ) await scene.createEmbeddedDocuments("Drawing", drawings);
     if ( walls.length ) await scene.createEmbeddedDocuments("Wall", walls);
-    ui.notifications.info(game.i18n.format("WILDPATH.BASTION.SceneMade", {name: scene.name}));
+    ui.notifications.info(noticeText(game.i18n.format("WILDPATH.BASTION.SceneMade", {name: scene.name})));
   }
 }

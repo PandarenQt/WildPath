@@ -11,7 +11,7 @@ import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-cre
 import {requiresContext} from "../helpers/combat.mjs";
 import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
-import {gmNotice} from "../helpers/gm-notice.mjs";
+import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
@@ -158,7 +158,7 @@ export default class WildPathActor extends Actor {
     if ( Number.isFinite(raised) && Number.isFinite(health?.value) && (raised > health.value) && (this.system.resourceCaps?.healing === 0)
       && !options?.wildpath?.notHealing && !undo ) {
       foundry.utils.setProperty(changes, "system.resources.health.value", health.value);
-      ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name}));
+      ui.notifications?.info(noticeText(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name})));
     }
     if ( !options?.wildpath?.notHealing && !undo ) {
       const spent = await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true, ...(options?.wildpath?.healing ?? {})});
@@ -170,7 +170,7 @@ export default class WildPathActor extends Actor {
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
     if ( Number.isFinite(gained) && (gained > (Number(health?.temp) || 0)) && (this.system.resourceCaps?.temporaryHealth === 0) && !undo ) {
       foundry.utils.setProperty(changes, "system.resources.health.temp", Number(health?.temp) || 0);
-      ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoTemporaryHealth", {name: this.name}));
+      ui.notifications?.info(noticeText(game.i18n.format("WILDPATH.NOTIFY.NoTemporaryHealth", {name: this.name})));
     }
     const next = foundry.utils.getProperty(changes, "system.resources.health.value");
     const nextTemp = foundry.utils.getProperty(changes, "system.resources.health.temp");
@@ -443,8 +443,8 @@ export default class WildPathActor extends Actor {
    */
   forbidsActivity(tags) {
     const forbid = this.forbiddingRule({tags});
-    if ( forbid ) globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden",
-      {name: this.name ?? "", by: forbid.name ?? ""}));
+    if ( forbid ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format?.(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden",
+      {name: this.name ?? "", by: forbid.name ?? ""})));
     return forbid;
   }
 
@@ -1487,7 +1487,7 @@ export default class WildPathActor extends Actor {
     const long = recovery === "longRest";
     // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
     const benefits = this.restBenefits(recovery);
-    if ( !benefits ) globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name}));
+    if ( !benefits ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name})));
     await globalThis.game?.wildpath?.dying?.restHours?.(this, hours);
     if ( !benefits ) return true;
     // An effect that lasts some Long Rests (Resurrection Sickness, a Hit Point drain): one fewer, and it ends at none.

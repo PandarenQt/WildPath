@@ -6,6 +6,7 @@ import {effectGiverActor, sourceRefDocument, tokensOf} from "./related-creatures
 import {evaluateValueExpression} from "./value-expressions.mjs";
 // A cycle (action-definitions reaches this module through combat-statistics); read only inside functions.
 import {validateActionDefinition} from "./action-definitions.mjs";
+import {noticeText} from "./gm-notice.mjs";
 
 // Moved to related-creatures.mjs (predicates read them there); kept exported here for their readers.
 export {effectGiverActor, sourceRefDocument};
@@ -151,8 +152,8 @@ export function effectGrantedItems(effect, {fromUuidSync=globalThis.fromUuidSync
 export async function createEffectGrantedItems(effect, holder) {
   const {items, refused} = effectGrantedItems(effect);
   for ( const {name, reason, reasonKey} of refused ) {
-    globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.format("WILDPATH.NOTICE.GrantedActionRefused",
-      {effect: effect.name, name, reason: reasonKey ? globalThis.game.i18n.localize(reasonKey) : reason}));
+    globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game.i18n.format("WILDPATH.NOTICE.GrantedActionRefused",
+      {effect: effect.name, name, reason: reasonKey ? globalThis.game.i18n.localize(reasonKey) : reason})));
   }
   if ( items.length ) await holder.createEmbeddedDocuments("Item", items, {keepId: true});
 }
