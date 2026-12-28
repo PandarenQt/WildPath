@@ -789,7 +789,8 @@ walk, fly, swim, burrow, crawl, climb and jump at 2 and blink and displace at 1.
 ## The Scene's edge
 
 A player's own (voluntary) move whose destination centre is outside `scene.dimensions.sceneRect` is refused
-(`WILDPATH.REFUSAL.OffScene`), in and out of combat and with or without a grid: out there a creature sees nobody, and
+(`WILDPATH.REFUSAL.OffScene`), in and out of combat and with or without a grid, before the route is split at its
+checkpoints (or the Token would walk to the edge first): out there a creature sees nobody, and
 everything counts as behind Total Cover. Teleports, forced movement and summons check the same rectangle. The GM's drags do not.
 
 ## Creatures' spaces (2026-11-01, owner's Q5)

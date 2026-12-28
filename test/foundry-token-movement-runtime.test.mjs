@@ -4101,6 +4101,10 @@ test("a player's own move can't end outside the Scene; the GM's and a push can",
   const out = await authorize(checkpointOperation(fixture.token), PLAYER);
   assert.deepEqual([out.approved, out.reason], [false, "The move ends outside the Scene."]);
   assert.equal(movementMessage(out, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.OffScene");
+  // Asked of the whole route before Foundry splits it, so the Token does not walk to the edge first.
+  const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, movement: checkpointOperation(fixture.token), user: PLAYER, game: fixture.gmGame});
+  const prepared = await fixture.playerAuthority.requestMovementApproval({...intent, metadata: {reactionPreparation: true}});
+  assert.deepEqual([prepared.approved, prepared.reason], [false, "The move ends outside the Scene."]);
   assert.equal((await authorize(checkpointOperation(fixture.token), GM)).approved, true);
   assert.equal((await authorize(checkpointOperation(fixture.token, {kind: "forced"}), GM)).approved, true);
   fixture.scene.dimensions.sceneRect.contains = () => true;
