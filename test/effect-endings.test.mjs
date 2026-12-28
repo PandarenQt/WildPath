@@ -8,9 +8,17 @@ import {endEffectsOnActing, endEffectsWhenAttacked, endEffectsWhenChecked, endEf
   endEffectsWhenSaved, afterActionCancelled, endEffectsOnStatusChange, endEffectsWhenMoved, endEffects, endEffectsBeyondGiver} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {setGlobals, restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const applied = (id, {definition, metadata}={}) => ({id, flags: {wildpath: {conditionEffect: {
   ...(definition ? {definition} : {}), ...(metadata ? {metadata} : {})}}}});
+const help = commonAction({}, "help").system.definition;
+const row = help.effects[0];
+const prone = endsWhen => ({id: "p", type: "condition", conditionId: "prone", metadata: {endsWhen}});
+const charmedRow = endsWhen => ({id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}});
+/** What validation says of Help with these effects. */
+const validEffects = effects => validateActionDefinition({...help, effects});
+const scene = actor => ({tokens: {get: id => (id === "t" ? {actor} : null)}});
 const holder = effects => {
   const deleted = [];
   return {deleted, actor: {effects, deleteEmbeddedDocuments: async (_type, ids) => deleted.push(...ids)}};
@@ -30,13 +38,9 @@ test("effectEndings reads an effect's own endsWhen and its metadata.endsWhen, as
 });
 
 test("an effect's endings are validated in both places: one list, a {when} object, nothing else", () => {
-  const help = commonAction({}, "help").system.definition;
-  const row = help.effects[0];
-  const prone = endsWhen => ({id: "p", type: "condition", conditionId: "prone", metadata: {endsWhen}});
-  const valid = effects => validateActionDefinition({...help, effects});
-  const paths = effects => valid(effects).errors.map(error => error.path);
-  assert.equal(valid([{...row, endsWhen: ["attacked", {when: "damaged"}, "sourceDies"]}]).ok, true);
-  assert.equal(valid([row, prone("damaged"), prone("leavesArea"), prone(["damaged", {when: "sourceDies"}])]).ok, true,
+  const paths = effects => validEffects(effects).errors.map(error => error.path);
+  assert.equal(validEffects([{...row, endsWhen: ["attacked", {when: "damaged"}, "sourceDies"]}]).ok, true);
+  assert.equal(validEffects([row, prone("damaged"), prone("leavesArea"), prone(["damaged", {when: "sourceDies"}])]).ok, true,
     "every value shipped data writes in metadata.endsWhen");
   // The areas adapter asks endsOn (A16), so leavesArea is honoured in every form and either place.
   assert.deepEqual(paths([prone(["leavesArea", "sourceDies"]), prone({when: "leavesArea"}), {...row, endsWhen: "leavesArea"}]), [],
@@ -54,7 +58,6 @@ test("an effect's endings are validated in both places: one list, a {when} objec
 });
 
 test("each ending reader finds its ending in a list, in either place", async () => {
-  const scene = actor => ({tokens: {get: id => (id === "t" ? {actor} : null)}});
   const saved = holder([applied("saves", {definition: {endsWhen: ["attacked", {when: "saves"}]}}), applied("attacked", {definition: {endsWhen: "attacked"}})]);
   const saveState = {source: {tokenRef: "Scene.s.Token.c"}, results: {saveResolution: {results: [{ok: true, target: {tokenId: "t"}}]}}};
   assert.deepEqual(await endEffectsWhenSaved({state: saveState}, {fromUuid: async () => ({parent: scene(saved.actor)})}), ["saves"]);
@@ -102,10 +105,7 @@ test("an ending narrowed to some Actions (actions) matches only their tags, and 
   assert.equal(endsOn(effect, "acts"), null, "without the acting Action's tags");
   assert.deepEqual(endsOn(applied("plain", {metadata: {endsWhen: "acts"}}), "acts"), {when: "acts"}, "an unnarrowed one needs none");
 
-  const help = commonAction({}, "help").system.definition;
-  const row = help.effects[0];
-  const prone = endsWhen => ({id: "p", type: "condition", conditionId: "prone", metadata: {endsWhen}});
-  const paths = effects => validateActionDefinition({...help, effects}).errors.map(error => error.path);
+  const paths = effects => validEffects(effects).errors.map(error => error.path);
   assert.deepEqual(paths([{...row, endsWhen: [...INVISIBILITY, "forcesSave", {when: "healed", actions: {tagsAny: ["spell"]}},
     {when: "savedBySource", actions: {tagsAny: ["spell"]}}]}, prone(INVISIBILITY)]), [], "the new endings, narrowed or not, in both places");
   assert.equal(validateActionDefinition(commonAction({}, "hide").system.definition).ok, true, "the common Hide's");
@@ -116,7 +116,6 @@ test("an ending narrowed to some Actions (actions) matches only their tags, and 
 });
 
 test("every Action ending reader honours actions: a save, damage and an attack narrowed to other Actions end nothing", async () => {
-  const scene = actor => ({tokens: {get: id => (id === "t" ? {actor} : null)}});
   const saveState = tags => ({id: "now", source: {tokenRef: "Scene.s.Token.c"}, actionDefinition: {id: "x", tags},
     results: {saveResolution: {results: [{ok: true, target: {tokenId: "t"}}]}}});
   for ( const [tags, ended] of [[["spell"], ["strike"]], [["mastery"], []]] ) {
@@ -239,10 +238,7 @@ test("an effect ends once an Action restores Hit Points to its creature, narrowe
 });
 
 test("statusEnds takes a status (or a list) and of; temporaryHealthGone and sourceAway are plain endings", () => {
-  const help = commonAction({}, "help").system.definition;
-  const row = help.effects[0];
-  const paths = endsWhen => validateActionDefinition({...help, effects: [{...row, endsWhen},
-    {id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}}]}).errors.map(error => error.path);
+  const paths = endsWhen => validEffects([{...row, endsWhen}, charmedRow(endsWhen)]).errors.map(error => error.path);
   assert.deepEqual(paths(["temporaryHealthGone", "sourceAway", {when: "statusEnds", status: "raging", of: "source"},
     {when: "statusEnds", status: ["raging", "frenzied"]}, {when: "statusEnds", status: "raging", of: "self"}]), []);
   const refused = ["statusEnds", {when: "statusEnds", status: []}, {when: "statusEnds", status: "raging", of: "giver"},
@@ -356,30 +352,24 @@ test("sourceAway: a plane status coming or going ends the effects whose giver an
     "no plane status");
 });
 
-test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it, on the updating client, not on a rollback", async () => {
-  const base = globalThis.Actor;
-  globalThis.Actor = class { _onUpdate() {} };
+test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it, on the updating client, not on a rollback", async t => {
+  restoreGlobals(t, "game");
+  setGlobals(t, {Actor: class { _onUpdate() {} }});
   globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, documents: {}, utils: {}};
   globalThis.foundry.utils.getProperty ??= (object, path) => path.split(".").reduce((node, key) => node?.[key], object);
-  const game = globalThis.game;
   globalThis.game = {user: {id: "me"}};
-  try {
-    const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-    const update = (temp, {userId="me", options={}}={}) => {
-      const actor = creature("warlock", {effects: [{id: "agathys", endsWhen: ["temporaryHealthGone"]}, {id: "other", endsWhen: "damaged"}]});
-      actor.endTemporaryHealthEffects = WildPathActor.prototype.endTemporaryHealthEffects;
-      WildPathActor.prototype._onUpdate.call(actor, {system: {resources: {health: {temp}}}}, options, userId);
-      return actor.deleted;
-    };
-    assert.deepEqual(update(0), ["agathys"]);
-    assert.deepEqual(update(3), [], "some left");
-    assert.deepEqual(update(0, {userId: "other"}), [], "another client's update");
-    assert.deepEqual(update(0, {options: {wildpath: {rollback: true}}}), [], "a rollback setting them back");
-    assert.deepEqual(update(0, {options: {wildpath: {endsAfterCommit: true}}}), [], "an Action's damage, which ends it after its commit");
-  } finally {
-    globalThis.Actor = base;
-    globalThis.game = game;
-  }
+  const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+  const update = (temp, {userId="me", options={}}={}) => {
+    const actor = creature("warlock", {effects: [{id: "agathys", endsWhen: ["temporaryHealthGone"]}, {id: "other", endsWhen: "damaged"}]});
+    actor.endTemporaryHealthEffects = WildPathActor.prototype.endTemporaryHealthEffects;
+    WildPathActor.prototype._onUpdate.call(actor, {system: {resources: {health: {temp}}}}, options, userId);
+    return actor.deleted;
+  };
+  assert.deepEqual(update(0), ["agathys"]);
+  assert.deepEqual(update(3), [], "some left");
+  assert.deepEqual(update(0, {userId: "other"}), [], "another client's update");
+  assert.deepEqual(update(0, {options: {wildpath: {rollback: true}}}), [], "a rollback setting them back");
+  assert.deepEqual(update(0, {options: {wildpath: {endsAfterCommit: true}}}), [], "an Action's damage, which ends it after its commit");
 });
 
 test("healed: Hit Points regained without an Action (Hit Dice, an edit) end it on the updating client; an Action's, a rollback and a kept 1 do not", async () => {
@@ -409,10 +399,7 @@ test("healed: Hit Points regained without an Action (Hit Dice, an edit) end it o
 });
 
 test("moves takes feet (0 or more) and willing (a boolean), only on moves, in either place", () => {
-  const help = commonAction({}, "help").system.definition;
-  const row = help.effects[0];
-  const paths = endsWhen => validateActionDefinition({...help, effects: [{...row, endsWhen},
-    {id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}}]}).errors.map(error => error.path);
+  const paths = endsWhen => validEffects([{...row, endsWhen}, charmedRow(endsWhen)]).errors.map(error => error.path);
   assert.deepEqual(paths(["moves", {when: "moves"}, {when: "moves", feet: 5, willing: true}, {when: "moves", feet: 0, willing: false}]), []);
   const refused = [{when: "moves", feet: -5}, {when: "moves", feet: "5"}, {when: "moves", feet: null}, {when: "moves", willing: "yes"},
     {when: "attacks", feet: 5}, {when: "statusEnds", status: "raging", willing: true}, {when: "moves", status: "raging"}];
@@ -565,8 +552,7 @@ test("an effect.ended Trigger reads its ending's cause (event.data.endedBy), fro
 });
 
 test("sourceFar needs a positive feet and nothing else", () => {
-  const help = commonAction({}, "help").system.definition;
-  const paths = endsWhen => validateActionDefinition({...help, effects: [{...help.effects[0], endsWhen}]}).errors.map(error => error.path);
+  const paths = endsWhen => validEffects([{...row, endsWhen}]).errors.map(error => error.path);
   assert.deepEqual(paths(["sourceDies", {when: "sourceFar", feet: 60}]), []);
   const refused = ["sourceFar", {when: "sourceFar"}, {when: "sourceFar", feet: 0}, {when: "sourceFar", feet: "60"}, {when: "sourceFar", feet: 5, willing: true}];
   assert.deepEqual(paths(refused), refused.map((_, index) => `effects.0.endsWhen.${index}`));
@@ -631,7 +617,6 @@ test("damagedByAllyOfSource: a charm ends on damage from its giver or the giver'
   assert.deepEqual(await run("bard", {giverHere: false}), ["charm", "sleep"], "its giver, from another Scene");
   assert.deepEqual(await run("fighter", {giverHere: false}), ["sleep"], "allies are told by the giver's Token on this Scene");
   assert.deepEqual(await run("bard", {actions: {tagsAll: ["attack"]}}), ["sleep"], "narrowed to some Actions");
-  const help = commonAction({}, "help").system.definition;
-  const row = endsWhen => validateActionDefinition({...help, effects: [{id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}}]}).ok;
-  assert.deepEqual([row("damagedByAllyOfSource"), row({when: "damagedByAllyOfSource", actions: {tagsAll: ["spell"]}})], [true, true]);
+  const valid = endsWhen => validEffects([charmedRow(endsWhen)]).ok;
+  assert.deepEqual([valid("damagedByAllyOfSource"), valid({when: "damagedByAllyOfSource", actions: {tagsAll: ["spell"]}})], [true, true]);
 });

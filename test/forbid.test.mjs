@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor, invalidateRules, restTags} = await import("../module/documents/actor.mjs");
@@ -128,53 +129,48 @@ test("states forbid by rule: Gaseous Form attacks and spells, a transformation s
     "an untrained Shield doesn't stop casting");
 });
 
-test("Shapechange: a form that keeps spellcasting forbids no spell, and its creature's concentration ending ends the form", async () => {
-  const {sustainedEffects, endConcentrationOnIncapacitation} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const previous = {game: globalThis.game, setProperty: globalThis.foundry.utils.setProperty};
-  globalThis.game = {i18n: {format: (key, data) => `${key}:${data.form}`}, scenes: []};
-  globalThis.foundry.utils.setProperty = (object, path, value) => { object[path] = value; };
-  try {
-    const druid = creature({system: {resources: {health: {temp: 0}}}, isToken: true, token: null, deleted: [], copied: [],
-      async createEmbeddedDocuments(type, data) {
-        if ( type === "Item" ) this.copied.push(...data.map(({name}) => name));
-        const made = data.map((entry, index) => ({id: `${type}-${index}`, uuid: `Actor.caster.${type}.${index}`, disabled: false, ...entry}));
-        if ( type === "ActiveEffect" ) this.effects.push(...made);
-        return made;
-      },
-      async update(changes) { this.system.resources.health.temp = changes["system.resources.health.temp"]; },
-      async deleteEmbeddedDocuments(type, ids) { this.deleted.push(...ids); }});
-    const action = (name, summon) => ({type: "action", system: {definition: {summon}}, toObject: () => ({name, type: "action"})});
-    const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", toObject: () => ({system: {}}), items: [action("Split", {replacesSource: true}), action("Bite")]};
-    await druid.transform(bear, {temporaryHealth: 34, untilTemporaryHealthLost: false, concentrationRef: "token:caster-token",
-      concentrationOrigin: "Actor.caster.Item.shapechange", keepsSpellcasting: true, duration: {value: 1, units: "hours"}});
-    assert.deepEqual(druid.copied, ["Bite"], "never an Action that would replace its Token (Split)");
-    const [form] = druid.effects;
-    assert.deepEqual([form.flags.wildpath.transformation.keepsSpellcasting, form.flags.wildpath.transformation.temporaryHealthVanishes,
-      form.flags.wildpath.transformation.untilTemporaryHealthLost, form.duration], [true, 34, undefined, {value: 1, units: "hours"}]);
-    assert.equal(druid.system.resources.health.temp, 34);
-    assert.equal(druid.forbiddingRule(spell("verbal")), null, "it keeps its spellcasting");
-    form.flags.wildpath.transformation.keepsSpellcasting = false;
-    invalidateRules();
-    assert.equal(druid.forbiddingRule(spell("verbal"))?.reason, "WILDPATH.REFUSAL.Transformed", "a form without it can't cast");
+/** What a creature taking a form reads of Foundry. */
+const changingShape = t => setGlobals(t, {game: {i18n: {format: (key, data) => `${key}:${data.form}`}, scenes: []},
+  foundry: {...globalThis.foundry, utils: {...globalThis.foundry.utils, setProperty: (object, path, value) => { object[path] = value; }}}});
 
-    const scene = {id: "scene-a", tokens: [{id: "caster-token", uuid: "Scene.scene-a.Token.caster-token", actorLink: true,
-      actorId: "caster", actor: druid, parent: null}]};
-    scene.tokens[0].parent = scene;
-    const world = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [druid], scenes: [scene]};
-    assert.deepEqual(sustainedEffects(druid, world).map(({effect}) => effect.id), [form.id], "the form is what it concentrates on");
-    assert.deepEqual(sustainedEffects(druid, {...world, scenes: []}).map(({effect}) => effect.id), [form.id], "still, once that Token is gone");
-    await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: druid}, world);
-    assert.deepEqual(druid.deleted, [form.id], "Incapacitated: its concentration and the form end");
-  } finally {
-    globalThis.game = previous.game;
-    globalThis.foundry.utils.setProperty = previous.setProperty;
-  }
+test("Shapechange: a form that keeps spellcasting forbids no spell, and its creature's concentration ending ends the form", async t => {
+  const {sustainedEffects, endConcentrationOnIncapacitation} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  changingShape(t);
+  const druid = creature({system: {resources: {health: {temp: 0}}}, isToken: true, token: null, deleted: [], copied: [],
+    async createEmbeddedDocuments(type, data) {
+      if ( type === "Item" ) this.copied.push(...data.map(({name}) => name));
+      const made = data.map((entry, index) => ({id: `${type}-${index}`, uuid: `Actor.caster.${type}.${index}`, disabled: false, ...entry}));
+      if ( type === "ActiveEffect" ) this.effects.push(...made);
+      return made;
+    },
+    async update(changes) { this.system.resources.health.temp = changes["system.resources.health.temp"]; },
+    async deleteEmbeddedDocuments(type, ids) { this.deleted.push(...ids); }});
+  const action = (name, summon) => ({type: "action", system: {definition: {summon}}, toObject: () => ({name, type: "action"})});
+  const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", toObject: () => ({system: {}}), items: [action("Split", {replacesSource: true}), action("Bite")]};
+  await druid.transform(bear, {temporaryHealth: 34, untilTemporaryHealthLost: false, concentrationRef: "token:caster-token",
+    concentrationOrigin: "Actor.caster.Item.shapechange", keepsSpellcasting: true, duration: {value: 1, units: "hours"}});
+  assert.deepEqual(druid.copied, ["Bite"], "never an Action that would replace its Token (Split)");
+  const [form] = druid.effects;
+  assert.deepEqual([form.flags.wildpath.transformation.keepsSpellcasting, form.flags.wildpath.transformation.temporaryHealthVanishes,
+    form.flags.wildpath.transformation.untilTemporaryHealthLost, form.duration], [true, 34, undefined, {value: 1, units: "hours"}]);
+  assert.equal(druid.system.resources.health.temp, 34);
+  assert.equal(druid.forbiddingRule(spell("verbal")), null, "it keeps its spellcasting");
+  form.flags.wildpath.transformation.keepsSpellcasting = false;
+  invalidateRules();
+  assert.equal(druid.forbiddingRule(spell("verbal"))?.reason, "WILDPATH.REFUSAL.Transformed", "a form without it can't cast");
+
+  const scene = {id: "scene-a", tokens: [{id: "caster-token", uuid: "Scene.scene-a.Token.caster-token", actorLink: true,
+    actorId: "caster", actor: druid, parent: null}]};
+  scene.tokens[0].parent = scene;
+  const world = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [druid], scenes: [scene]};
+  assert.deepEqual(sustainedEffects(druid, world).map(({effect}) => effect.id), [form.id], "the form is what it concentrates on");
+  assert.deepEqual(sustainedEffects(druid, {...world, scenes: []}).map(({effect}) => effect.id), [form.id], "still, once that Token is gone");
+  await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: druid}, world);
+  assert.deepEqual(druid.deleted, [form.id], "Incapacitated: its concentration and the form end");
 });
 
-test("Shapechange's end clears only the Temporary Hit Points its form gave, not a larger pool from another source", async () => {
-  const previous = {game: globalThis.game, setProperty: globalThis.foundry.utils.setProperty};
-  globalThis.game = {i18n: {format: (key, data) => `${key}:${data.form}`}, scenes: []};
-  globalThis.foundry.utils.setProperty = (object, path, value) => { object[path] = value; };
+test("Shapechange's end clears only the Temporary Hit Points its form gave, not a larger pool from another source", async t => {
+  changingShape(t);
   const shapechanged = async temp => {
     const caster = creature({system: {resources: {health: {temp}}}, isToken: true, token: null,
       async createEmbeddedDocuments(type, data) {
@@ -186,25 +182,20 @@ test("Shapechange's end clears only the Temporary Hit Points its form gave, not 
     await caster.transform({uuid: "Actor.wolf", name: "Wolf", items: [], toObject: () => ({system: {}})}, {temporaryHealth: 34, keepsSpellcasting: true});
     return caster;
   };
-  try {
-    const kept = await shapechanged(60);
-    assert.equal(kept.effects[0].flags.wildpath.transformation.temporaryHealthVanishes, undefined, "the form gave none");
-    await kept.deleteTransformationCopies(kept.effects[0].id, kept.effects[0]);
-    assert.equal(kept.system.resources.health.temp, 60, "a larger pool from before the form stays");
+  const kept = await shapechanged(60);
+  assert.equal(kept.effects[0].flags.wildpath.transformation.temporaryHealthVanishes, undefined, "the form gave none");
+  await kept.deleteTransformationCopies(kept.effects[0].id, kept.effects[0]);
+  assert.equal(kept.system.resources.health.temp, 60, "a larger pool from before the form stays");
 
-    const given = await shapechanged(0);
-    given.system.resources.health.temp = 10;
-    await given.deleteTransformationCopies(given.effects[0].id, given.effects[0]);
-    assert.equal(given.system.resources.health.temp, 0, "what is left of the form's vanishes");
+  const given = await shapechanged(0);
+  given.system.resources.health.temp = 10;
+  await given.deleteTransformationCopies(given.effects[0].id, given.effects[0]);
+  assert.equal(given.system.resources.health.temp, 0, "what is left of the form's vanishes");
 
-    const gained = await shapechanged(0);
-    gained.system.resources.health.temp = 50;
-    await gained.deleteTransformationCopies(gained.effects[0].id, gained.effects[0]);
-    assert.equal(gained.system.resources.health.temp, 50, "a larger pool gained in the form (False Life) stays");
-  } finally {
-    globalThis.game = previous.game;
-    globalThis.foundry.utils.setProperty = previous.setProperty;
-  }
+  const gained = await shapechanged(0);
+  gained.system.resources.health.temp = 50;
+  await gained.deleteTransformationCopies(gained.effects[0].id, gained.effects[0]);
+  assert.equal(gained.system.resources.health.temp, 50, "a larger pool gained in the form (False Life) stays");
 });
 
 test("a transformation's copied Items go as no ending, so an enchantment copied from the form runs no effect.ended on its creator", async () => {
@@ -217,10 +208,8 @@ test("a transformation's copied Items go as no ending, so an enchantment copied 
   assert.deepEqual(deleted, [["Item", ["copied-gem"], {wildpath: {ended: false}}]]);
 });
 
-test("a transformation's status (Wild Shape's) is on its effect, so its creature has it while the form lasts; none without one", async () => {
-  const previous = {game: globalThis.game, setProperty: globalThis.foundry.utils.setProperty};
-  globalThis.game = {i18n: {format: (key, data) => `${key}:${data.form}`}, scenes: []};
-  globalThis.foundry.utils.setProperty = (object, path, value) => { object[path] = value; };
+test("a transformation's status (Wild Shape's) is on its effect, so its creature has it while the form lasts; none without one", async t => {
+  changingShape(t);
   const shaped = async policy => {
     const druid = creature({system: {resources: {health: {temp: 0}}}, isToken: true, token: null,
       async createEmbeddedDocuments(type, data) {
@@ -231,13 +220,8 @@ test("a transformation's status (Wild Shape's) is on its effect, so its creature
     await druid.transform({uuid: "Actor.wolf", name: "Wolf", items: [], toObject: () => ({system: {}})}, policy);
     return druid.effects[0];
   };
-  try {
-    assert.deepEqual((await shaped({status: "wild-shape"})).statuses, ["wild-shape"]);
-    assert.equal((await shaped({})).statuses, undefined, "Polymorph's form gives no status");
-  } finally {
-    globalThis.game = previous.game;
-    globalThis.foundry.utils.setProperty = previous.setProperty;
-  }
+  assert.deepEqual((await shaped({status: "wild-shape"})).statuses, ["wild-shape"]);
+  assert.equal((await shaped({})).statuses, undefined, "Polymorph's form gives no status");
 });
 
 test("Allow: a kept feature lifts the Forbid it names for the Actions it matches (Beast Spells), and nothing else", () => {
@@ -262,18 +246,15 @@ test("Allow: a kept feature lifts the Forbid it names for the Actions it matches
   assert.ok(lifted.forbiddingRule(spell("verbal")), "only for the Actions it matches");
 });
 
-test("a Quickened spell this combat turn forbids spells of level 1+, not cantrips, until the next turn", () => {
-  const previous = globalThis.game;
-  globalThis.game = {combat: {started: true, id: "c", round: 1, turn: 0}};
-  try {
-    const leveled = {id: "action:fireball", tags: ["spell"], metadata: {spellLevel: 3}};
-    const cantrip = {id: "action:fire-bolt", tags: ["spell"], metadata: {spellLevel: 0}};
-    assert.deepEqual(actionTags(leveled), ["spell", "spell:leveled", "id:action:fireball"]);
-    const quickened = creature({flags: {wildpath: {quickenedTurn: "c:1:0"}}});
-    assert.equal(quickened.forbiddingRule(leveled)?.reason, "WILDPATH.REFUSAL.Quickened");
-    assert.equal(quickened.forbiddingRule(cantrip), null);
-    assert.equal(creature({flags: {wildpath: {quickenedTurn: "c:0:3"}}}).forbiddingRule(leveled), null, "an earlier turn's");
-  } finally { globalThis.game = previous; }
+test("a Quickened spell this combat turn forbids spells of level 1+, not cantrips, until the next turn", t => {
+  setGlobals(t, {game: {combat: {started: true, id: "c", round: 1, turn: 0}}});
+  const leveled = {id: "action:fireball", tags: ["spell"], metadata: {spellLevel: 3}};
+  const cantrip = {id: "action:fire-bolt", tags: ["spell"], metadata: {spellLevel: 0}};
+  assert.deepEqual(actionTags(leveled), ["spell", "spell:leveled", "id:action:fireball"]);
+  const quickened = creature({flags: {wildpath: {quickenedTurn: "c:1:0"}}});
+  assert.equal(quickened.forbiddingRule(leveled)?.reason, "WILDPATH.REFUSAL.Quickened");
+  assert.equal(quickened.forbiddingRule(cantrip), null);
+  assert.equal(creature({flags: {wildpath: {quickenedTurn: "c:0:3"}}}).forbiddingRule(leveled), null, "an earlier turn's");
 });
 
 test("Unaffected: a feature's rule leaves its creature untouched by the spells it names or a school's, while the feature is on", () => {

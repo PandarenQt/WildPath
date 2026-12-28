@@ -10,6 +10,10 @@ import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-e
 /** The break of one caster's concentration, as ConcentrationResolver reports it. */
 const broken = ref => ({type: "concentration.broken", ref, sourceRef: ref});
 
+const ONE_TURN = {unit: "turn", value: 1, expires: "sourceTurnEnd"};
+const BY_CASTER = {required: true, sourceRef: "actor:caster", breakRemovesEffect: true};
+const lifecycle = options => planEffectLifecycle({actor: {id: "actor-target"}, ...options});
+
 function conditionEffect({
   id="effect-restrained",
   conditionId="restrained",
@@ -20,46 +24,14 @@ function conditionEffect({
   originRef="item:spell",
   target={actorId: "actor-target"}
 }={}) {
-  return {
-    id,
-    type: "condition",
-    name: conditionId,
-    target,
-    system: {
-      type: conditionId,
-      level
-    },
-    flags: {
-      wildpath: {
-        conditionEffect: {
-          conditionId,
-          level,
-          duration,
-          concentration,
-          sourceRef,
-          originRef,
-          metadata: {spellSlug: "test-spell"}
-        }
-      }
-    }
-  };
+  return {id, type: "condition", name: conditionId, target, system: {type: conditionId, level},
+    flags: {wildpath: {conditionEffect: {conditionId, level, duration, concentration, sourceRef, originRef,
+    metadata: {spellSlug: "test-spell"}}}}};
 }
 
 test("EffectLifecycleResolver plans condition removal when duration expires", () => {
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target", name: "Target"},
-    effects: [conditionEffect({
-      duration: {
-        unit: "turn",
-        value: 1,
-        expires: "sourceTurnEnd"
-      }
-    })],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.TURN_END,
-      actorId: "caster"
-    }]
-  });
+  const result = planEffectLifecycle({actor: {id: "actor-target", name: "Target"}, effects: [conditionEffect({duration: ONE_TURN})],
+    events: [{type: TIMELINE_EVENT_TYPES.TURN_END, actorId: "caster"}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.expired.length, 1);
@@ -67,39 +39,20 @@ test("EffectLifecycleResolver plans condition removal when duration expires", ()
   assert.equal(result.mutationPlans[0].action, "delete");
   assert.equal(result.mutationPlans[0].levels, -1);
   assert.equal(result.mutationPlans[0].target.actorId, "actor-target");
-  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [
-    EFFECT_LIFECYCLE_REASONS.DURATION_EXPIRED
-  ]);
+  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [EFFECT_LIFECYCLE_REASONS.DURATION_EXPIRED]);
 });
 
 test("a condition V14 marked expired on its own duration ends at the next turn start, whatever its flag's duration says", () => {
   const effect = {...conditionEffect({duration: {value: 1, units: "minutes"}}), duration: {value: 1, units: "minutes", expired: true}};
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [effect],
-    events: [{type: TIMELINE_EVENT_TYPES.TURN_START, actorId: "actor-target"}]
-  });
+  const result = lifecycle({effects: [effect], events: [{type: TIMELINE_EVENT_TYPES.TURN_START, actorId: "actor-target"}]});
   assert.equal(result.ok, true);
   assert.deepEqual([result.expired.length, result.unchanged.length], [1, 0]);
   assert.equal(result.mutationPlans[0].action, "delete");
 });
 
 test("EffectLifecycleResolver keeps durations when timeline events do not match", () => {
-  const effect = conditionEffect({
-    duration: {
-      unit: "turn",
-      value: 1,
-      expires: "sourceTurnEnd"
-    }
-  });
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [effect],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.TURN_END,
-      actorId: "someone-else"
-    }]
-  });
+  const effect = conditionEffect({duration: ONE_TURN});
+  const result = lifecycle({effects: [effect], events: [{type: TIMELINE_EVENT_TYPES.TURN_END, actorId: "someone-else"}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.mutationPlans.length, 0);
@@ -107,16 +60,8 @@ test("EffectLifecycleResolver keeps durations when timeline events do not match"
 });
 
 test("EffectLifecycleResolver defaults incomplete duration metadata to one tick", () => {
-  const effect = conditionEffect({
-    duration: {
-      unit: "turn",
-      expires: "sourceTurnEnd"
-    }
-  });
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [effect]
-  });
+  const effect = conditionEffect({duration: {unit: "turn", expires: "sourceTurnEnd"}});
+  const result = lifecycle({effects: [effect]});
 
   assert.equal(result.ok, true);
   assert.equal(result.mutationPlans.length, 0);
@@ -124,84 +69,35 @@ test("EffectLifecycleResolver defaults incomplete duration metadata to one tick"
 });
 
 test("EffectLifecycleResolver plans concentration-bound condition removal when concentration breaks", () => {
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [conditionEffect({
-      concentration: {
-        required: true,
-        sourceRef: "actor:caster",
-        originRef: "item:spell",
-        breakRemovesEffect: true
-      }
-    })],
-    events: [broken("actor:caster")]
-  });
+  const result = lifecycle({effects: [conditionEffect({concentration: {required: true, sourceRef: "actor:caster", originRef: "item:spell",
+    breakRemovesEffect: true}})], events: [broken("actor:caster")]});
 
   assert.equal(result.ok, true);
   assert.equal(result.concentrationBroken.length, 1);
   assert.equal(result.mutationPlans[0].conditionId, "restrained");
   assert.equal(result.mutationPlans[0].action, "delete");
-  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [
-    EFFECT_LIFECYCLE_REASONS.CONCENTRATION_BROKEN
-  ]);
+  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [EFFECT_LIFECYCLE_REASONS.CONCENTRATION_BROKEN]);
 });
 
 test("EffectLifecycleResolver accepts concentration break events", () => {
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [conditionEffect({
-      concentration: {
-        required: true,
-        sourceRef: "actor:caster",
-        breakRemovesEffect: true
-      }
-    })],
-    events: [{
-      type: "concentration.broken",
-      sourceRef: "actor:caster"
-    }]
-  });
+  const result = lifecycle({effects: [conditionEffect({concentration: BY_CASTER})],
+    events: [{type: "concentration.broken", sourceRef: "actor:caster"}]});
 
   assert.equal(result.ok, true);
-  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [
-    EFFECT_LIFECYCLE_REASONS.CONCENTRATION_BROKEN
-  ]);
+  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [EFFECT_LIFECYCLE_REASONS.CONCENTRATION_BROKEN]);
 });
 
 test("EffectLifecycleResolver respects concentration metadata that keeps effects after breaks", () => {
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [conditionEffect({
-      concentration: {
-        required: true,
-        sourceRef: "actor:caster",
-        breakRemovesEffect: false
-      }
-    })],
-    events: [broken("actor:caster")]
-  });
+  const result = lifecycle({effects: [conditionEffect({concentration: {required: true, sourceRef: "actor:caster",
+    breakRemovesEffect: false}})], events: [broken("actor:caster")]});
 
   assert.equal(result.ok, true);
   assert.equal(result.mutationPlans.length, 0);
 });
 
 test("EffectLifecycleResolver removes all stacks for expired stacking conditions", () => {
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [conditionEffect({
-      id: "effect-exhaustion",
-      conditionId: "exhaustion",
-      level: 3,
-      duration: {
-        unit: "round",
-        value: 1,
-        expires: "roundEnd"
-      }
-    })],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.ROUND_END
-    }]
-  });
+  const result = lifecycle({effects: [conditionEffect({id: "effect-exhaustion", conditionId: "exhaustion", level: 3,
+    duration: {unit: "round", value: 1, expires: "roundEnd"}})], events: [{type: TIMELINE_EVENT_TYPES.ROUND_END}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.mutationPlans[0].conditionId, "exhaustion");
@@ -211,57 +107,36 @@ test("EffectLifecycleResolver removes all stacks for expired stacking conditions
 });
 
 test("EffectLifecycleResolver deduplicates duration and concentration removal into one plan", () => {
-  const result = planEffectLifecycle({
-    actor: {id: "actor-target"},
-    effects: [conditionEffect({
-      duration: {
-        unit: "turn",
-        value: 1,
-        expires: "sourceTurnEnd"
-      },
-      concentration: {
-        required: true,
-        sourceRef: "actor:caster",
-        breakRemovesEffect: true
-      }
-    })],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.TURN_END,
-      actorId: "caster"
-    }, broken("actor:caster")]
-  });
+  const result = lifecycle({effects: [conditionEffect({duration: ONE_TURN, concentration: BY_CASTER})],
+    events: [{type: TIMELINE_EVENT_TYPES.TURN_END, actorId: "caster"}, broken("actor:caster")]});
 
   assert.equal(result.ok, true);
   assert.equal(result.mutationPlans.length, 1);
-  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, [
-    EFFECT_LIFECYCLE_REASONS.DURATION_EXPIRED,
-    EFFECT_LIFECYCLE_REASONS.CONCENTRATION_BROKEN
-  ]);
+  assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons,
+    [EFFECT_LIFECYCLE_REASONS.DURATION_EXPIRED, EFFECT_LIFECYCLE_REASONS.CONCENTRATION_BROKEN]);
 });
 
 test("lifecycle plans keep a Token's identity, not just the base Actor id its copies share", () => {
-  const result = planEffectLifecycle({
-    target: {id: "Scene.s.Token.v1", actorId: "base", actorRef: "Scene.s.Token.v1.Actor.base", uuid: "Scene.s.Token.v1.Actor.base", tokenId: "v1"},
-    effects: [{id: "held", type: "condition", system: {type: "stunned"}, flags: {wildpath: {conditionEffect: {
-      conditionId: "stunned", concentration: {required: true, sourceRef: "token:caster", breakRemovesEffect: true}}}}}],
-    events: [{type: "concentration.broken", ref: "token:caster", sourceRef: "token:caster"}]
-  });
+  const result = planEffectLifecycle({target: {id: "Scene.s.Token.v1", actorId: "base", actorRef: "Scene.s.Token.v1.Actor.base",
+    uuid: "Scene.s.Token.v1.Actor.base", tokenId: "v1"}, effects: [{id: "held", type: "condition", system: {type: "stunned"},
+    flags: {wildpath: {conditionEffect: {conditionId: "stunned",
+    concentration: {required: true, sourceRef: "token:caster", breakRemovesEffect: true}}}}}],
+    events: [{type: "concentration.broken", ref: "token:caster", sourceRef: "token:caster"}]});
   assert.equal(result.mutationPlans.length, 1);
   assert.equal(result.mutationPlans[0].target.uuid, "Scene.s.Token.v1.Actor.base");
   assert.equal(result.mutationPlans[0].target.tokenId, "v1");
 });
 
 test("a custom effect (an Action's buff) ends when its concentration breaks, and WildPath leaves its native duration to V14", () => {
-  const definition = {id: "blessed", name: "Blessed", custom: true, stacking: false, ruleElements: [], duration: {value: 10, units: "rounds"}};
+  const definition = {id: "blessed", name: "Blessed", custom: true, stacking: false, ruleElements: [],
+    duration: {value: 10, units: "rounds"}};
   const effect = {id: "effect-bless", uuid: "Actor.target.ActiveEffect.effect-bless", type: "effect", name: "Blessed",
     system: {ruleElements: []}, duration: {value: 10, units: "rounds", expiry: "turnStart"},
-    flags: {wildpath: {conditionEffect: {conditionId: "blessed", definition,
-      concentration: {required: true, sourceRef: "actor:caster", breakRemovesEffect: true}}}}};
-  const ended = planEffectLifecycle({actor: {id: "actor-target"}, effects: [effect], events: [broken("actor:caster")]});
+    flags: {wildpath: {conditionEffect: {conditionId: "blessed", definition, concentration: BY_CASTER}}}};
+  const ended = lifecycle({effects: [effect], events: [broken("actor:caster")]});
   assert.equal(ended.ok, true, JSON.stringify(ended.failures));
   assert.deepEqual(ended.mutationPlans.map(plan => [plan.conditionId, plan.action]), [["blessed", "delete"]]);
-  const turn = planEffectLifecycle({actor: {id: "actor-target"}, effects: [effect],
-    events: [{type: TIMELINE_EVENT_TYPES.TURN_START, actorId: "actor-target"}]});
+  const turn = lifecycle({effects: [effect], events: [{type: TIMELINE_EVENT_TYPES.TURN_START, actorId: "actor-target"}]});
   assert.equal(turn.mutationPlans.length, 0, "WildPath's turn ticks never expire it; V14 runs its duration");
 });
 
@@ -269,8 +144,9 @@ test("a concentration break ends its own instance of a condition, not another so
   const web = conditionEffect({id: "web", sourceRef: "actor:mage",
     concentration: {required: true, sourceRef: "actor:mage", originRef: "item:web", breakRemovesEffect: true}});
   const net = conditionEffect({id: "net", sourceRef: "actor:hunter", originRef: "item:net"});
-  const result = planEffectLifecycle({actor: {id: "actor-target"}, effects: [net, web], events: [broken("actor:mage")]});
-  assert.deepEqual(result.mutationPlans.map(plan => [plan.metadata.effectId, plan.existingEffectId, plan.allInstances]), [["web", "web", undefined]]);
+  const result = lifecycle({effects: [net, web], events: [broken("actor:mage")]});
+  assert.deepEqual(result.mutationPlans.map(plan => [plan.metadata.effectId, plan.existingEffectId, plan.allInstances]),
+    [["web", "web", undefined]]);
   const deleted = [];
   const actor = {effects: [net, web].map(effect => ({...effect, delete: async () => deleted.push(effect.id)}))};
   assert.equal((await commitConditionEffectMutationPlan(actor, result.mutationPlans[0])).ok, true);

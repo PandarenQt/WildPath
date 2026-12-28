@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {canAddSpecial, defendersLost, mapProblems, mapSize, recruited, specialSlots, tradeSale} from "../module/helpers/bastions.mjs";
 import {admitFacility, askBastionTurn, bastionTurn} from "../module/applications/bastions.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a Bastion's special facility slots and map size grow with its character's level", () => {
   assert.deepEqual([4, 5, 8, 9, 13, 17, 20].map(specialSlots), [0, 2, 2, 4, 5, 6, 6]);
@@ -54,7 +55,7 @@ test("facilities added together count against the slots and the gold, as one at 
   assert.equal(admitFacility(rich, basic("cramped"), batch).ok, false, "the batch already spends all 1,000 gp");
 });
 
-test("a Bastion turn runs only on the active GM, and an order its player gave while it ran stays for the next turn", async () => {
+test("a Bastion turn runs only on the active GM, and an order its player gave while it ran stays for the next turn", async t => {
   const {runBastionTurn} = await import("../module/applications/bastions.mjs");
   const updates = [];
   const facility = {name: "Workshop", system: {kind: "special", current: {order: "craft", craft: "Item.boots", progress: 0}},
@@ -68,17 +69,14 @@ test("a Bastion turn runs only on the active GM, and an order its player gave wh
   facility.type = "facility";
   const messages = [];
   const game = (self, active) => ({user: {id: self}, users: {activeGM: {id: active}}, actors: [actor], time: {advance: async () => {}}});
-  const previous = globalThis.fromUuid;
-  globalThis.fromUuid = async () => ({name: "Boots", type: "gear", system: {price: 5000, rarity: "rare"}, flags: {}});
-  try {
-    await runBastionTurn({game: game("gm2", "gm1"), ChatMessage: {create: async data => { messages.push(data); }}});
-    assert.deepEqual([updates.length, messages.length], [0, 0], "not the active GM: nothing runs");
-    await runBastionTurn({game: game("gm1", "gm1"), ChatMessage: {create: async data => { messages.push(data); }}});
-    assert.equal(messages.length, 1);
-    assert.equal(facility.system.current.order, "trade", "the order given mid-turn is not reset to Maintain");
-    assert.deepEqual(updates.map(data => Object.keys(data)), [["system.current.order"], ["system.current.progress"]],
-      "Maintain is written before the order is carried out, never over the player's new order after it");
-  } finally { globalThis.fromUuid = previous; }
+  setGlobals(t, {fromUuid: async () => ({name: "Boots", type: "gear", system: {price: 5000, rarity: "rare"}, flags: {}})});
+  await runBastionTurn({game: game("gm2", "gm1"), ChatMessage: {create: async data => { messages.push(data); }}});
+  assert.deepEqual([updates.length, messages.length], [0, 0], "not the active GM: nothing runs");
+  await runBastionTurn({game: game("gm1", "gm1"), ChatMessage: {create: async data => { messages.push(data); }}});
+  assert.equal(messages.length, 1);
+  assert.equal(facility.system.current.order, "trade", "the order given mid-turn is not reset to Maintain");
+  assert.deepEqual(updates.map(data => Object.keys(data)), [["system.current.order"], ["system.current.progress"]],
+    "Maintain is written before the order is carried out, never over the player's new order after it");
 });
 
 test("a shared Bastion pools its members' ground on a square grid just large enough", async () => {
@@ -129,7 +127,7 @@ const writer = target => async data => {
   }
 };
 
-test("an Attack that leaves a Bastion no defenders shuts a special facility down for its next turn", async () => {
+test("an Attack that leaves a Bastion no defenders shuts a special facility down for its next turn", async t => {
   const {runBastionTurn} = await import("../module/applications/bastions.mjs");
   const facility = name => {
     const item = {type: "facility", name, system: {kind: "special", current: {order: "maintain"}}};
@@ -146,29 +144,26 @@ test("an Attack that leaves a Bastion no defenders shuts a special facility down
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [actor], time: {advance: async () => {}},
     packs: [{documentName: "RollTable", getIndex: async () => [{name: "Bastion Events", _id: "t"}], getDocument: async () => table}]};
   const ChatMessage = {create: async data => { messages.push(data.content); }};
-  const previous = globalThis.Roll;
   const rolls = [];
   // Every d6 a 1, and the d2 picking the facility a 2: the Garden.
-  globalThis.Roll = class {
+  setGlobals(t, {Roll: class {
     constructor(formula) { this.formula = formula; }
     async evaluate() {
       rolls.push(this.formula);
       Object.assign(this, {total: 2, dice: [{results: Array.from({length: 6}, () => ({result: 1}))}]});
       return this;
     }
-  };
-  try {
-    await runBastionTurn({game, ChatMessage});
-    assert.deepEqual([actor.system.bastion.defenders, garden.system.current.shutDown, workshop.system.current.shutDown, rolls],
-      [0, true, undefined, ["6d6", "1d2"]]);
-    assert.match(messages[0], /WILDPATH\.BASTION\.ShutDown/);
-    garden.system.current.order = "craft";
-    await runBastionTurn({game, ChatMessage});
-    assert.equal(garden.system.current.shutDown, false, "repaired after the turn it sat out");
-    assert.equal(garden.system.current.order, "craft", "its order was not carried out, and waits");
-    assert.match(messages[1], /WILDPATH\.BASTION\.Repaired/);
-    assert.match(messages[1], /WILDPATH\.BASTION\.EventDrawn/, "a shut facility counts as maintaining: the Bastion still has its event");
-  } finally { globalThis.Roll = previous; }
+  }});
+  await runBastionTurn({game, ChatMessage});
+  assert.deepEqual([actor.system.bastion.defenders, garden.system.current.shutDown, workshop.system.current.shutDown, rolls],
+    [0, true, undefined, ["6d6", "1d2"]]);
+  assert.match(messages[0], /WILDPATH\.BASTION\.ShutDown/);
+  garden.system.current.order = "craft";
+  await runBastionTurn({game, ChatMessage});
+  assert.equal(garden.system.current.shutDown, false, "repaired after the turn it sat out");
+  assert.equal(garden.system.current.order, "craft", "its order was not carried out, and waits");
+  assert.match(messages[1], /WILDPATH\.BASTION\.Repaired/);
+  assert.match(messages[1], /WILDPATH\.BASTION\.EventDrawn/, "a shut facility counts as maintaining: the Bastion still has its event");
 });
 
 test("a shared Bastion map edits only this user's members, keeps squares off the grid, and saves each its own", async t => {
@@ -518,26 +513,23 @@ test("a Bastion turn asks first: closed it does nothing, and 0 days carries the 
   } finally { [globalThis.fromUuid, globalThis.foundry, globalThis.game] = previous; }
 });
 
-test("a facility crafts only an object with a price: a stored spell or artifact, and an order with no Item, say so", async () => {
+test("a facility crafts only an object with a price: a stored spell or artifact, and an order with no Item, say so", async t => {
   const {carryOut} = await import("../module/applications/bastions.mjs");
   const items = {
     spell: {name: "Fireball", type: "action", system: {}, flags: {wildpath: {source: {type: "spell"}}}},
     artifact: {name: "Orb", type: "gear", system: {price: 0, rarity: "artifact"}, flags: {}},
     ring: {name: "Ring", type: "gear", system: {price: 0, rarity: "rare"}, flags: {}}
   };
-  const previous = globalThis.fromUuid;
-  globalThis.fromUuid = async uuid => items[uuid];
-  try {
-    const order = async craft => {
-      const facility = {type: "facility", name: "Smithy", system: {current: {craft, progress: 0}}};
-      facility.update = writer(facility);
-      const line = await carryOut({name: "Ana", system: {currency: {gp: 0}}, update: () => assert.fail("nothing is paid"),
-        createEmbeddedDocuments: () => assert.fail("nothing is made")}, facility, "craft");
-      return [line, facility.system.current.progress];
-    };
-    assert.deepEqual([await order("spell"), await order("artifact"), await order(""), await order("ring")], [["WILDPATH.BASTION.CantCraft", 0],
-      ["WILDPATH.BASTION.CantCraft", 0], ["WILDPATH.BASTION.CraftNothing", 0], ["WILDPATH.BASTION.Crafting", 7]]);
-  } finally { globalThis.fromUuid = previous; }
+  setGlobals(t, {fromUuid: async uuid => items[uuid]});
+  const order = async craft => {
+    const facility = {type: "facility", name: "Smithy", system: {current: {craft, progress: 0}}};
+    facility.update = writer(facility);
+    const line = await carryOut({name: "Ana", system: {currency: {gp: 0}}, update: () => assert.fail("nothing is paid"),
+      createEmbeddedDocuments: () => assert.fail("nothing is made")}, facility, "craft");
+    return [line, facility.system.current.progress];
+  };
+  assert.deepEqual([await order("spell"), await order("artifact"), await order(""), await order("ring")], [["WILDPATH.BASTION.CantCraft", 0],
+    ["WILDPATH.BASTION.CantCraft", 0], ["WILDPATH.BASTION.CraftNothing", 0], ["WILDPATH.BASTION.Crafting", 7]]);
 });
 
 test("founding, joining and leaving a shared Bastion writes only the character's own id, and says so in chat", async () => {

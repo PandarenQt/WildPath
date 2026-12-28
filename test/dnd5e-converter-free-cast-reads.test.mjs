@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import {convertItem, speciesSpells} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {grantedResourcesFromRuleElements} from "../module/helpers/rule-elements.mjs";

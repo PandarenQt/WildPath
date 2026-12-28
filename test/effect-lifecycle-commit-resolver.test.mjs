@@ -12,13 +12,13 @@ import {
 } from "../module/resolvers/effect-lifecycle-commit-resolver.mjs";
 import {TARGET_MUTATION_COMMIT_CODES} from "../module/resolvers/target-mutation-commit-resolver.mjs";
 
+const ONE_TURN = {unit: "turn", value: 1, expires: "sourceTurnEnd"};
+const BY_CASTER = {required: true, sourceRef: "actor:caster", breakRemovesEffect: true};
+/** Committed by the active GM. */
+const commit = options => executeEffectLifecycleCommit({authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}, ...options});
+
 function actorWithCondition({duration, concentration=null}={}) {
-  const actor = {
-    id: "target",
-    uuid: "Actor.target",
-    name: "Target",
-    effects: []
-  };
+  const actor = {id: "target", uuid: "Actor.target", name: "Target", effects: []};
   const effect = {
     id: "effect-restrained",
     uuid: "Actor.target.ActiveEffect.effect-restrained",
@@ -48,21 +48,8 @@ function actorWithCondition({duration, concentration=null}={}) {
 }
 
 test("EffectLifecycleCommitResolver commits expired condition removals through a transaction", async () => {
-  const {actor, effect} = actorWithCondition({
-    duration: {
-      unit: "turn",
-      value: 1,
-      expires: "sourceTurnEnd"
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.TURN_END,
-      actorId: "caster"
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
+  const {actor, effect} = actorWithCondition({duration: ONE_TURN});
+  const result = await commit({actors: [actor], events: [{type: TIMELINE_EVENT_TYPES.TURN_END, actorId: "caster"}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.OK);
@@ -72,21 +59,8 @@ test("EffectLifecycleCommitResolver commits expired condition removals through a
 });
 
 test("EffectLifecycleCommitResolver noops when no lifecycle mutation is due", async () => {
-  const {actor, effect} = actorWithCondition({
-    duration: {
-      unit: "turn",
-      value: 1,
-      expires: "sourceTurnEnd"
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.TURN_END,
-      actorId: "someone-else"
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
+  const {actor, effect} = actorWithCondition({duration: ONE_TURN});
+  const result = await commit({actors: [actor], events: [{type: TIMELINE_EVENT_TYPES.TURN_END, actorId: "someone-else"}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.NO_MUTATION_PLANS);
@@ -95,22 +69,9 @@ test("EffectLifecycleCommitResolver noops when no lifecycle mutation is due", as
 });
 
 test("EffectLifecycleCommitResolver commits rest-duration condition removals", async () => {
-  const {actor, effect} = actorWithCondition({
-    duration: {
-      unit: DURATION_UNITS.LONG_REST,
-      value: 1
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.REST_COMPLETE,
-      restType: DURATION_UNITS.LONG_REST,
-      actorIds: ["target"],
-      actorId: "target"
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
+  const {actor, effect} = actorWithCondition({duration: {unit: DURATION_UNITS.LONG_REST, value: 1}});
+  const result = await commit({actors: [actor], events: [{type: TIMELINE_EVENT_TYPES.REST_COMPLETE, restType: DURATION_UNITS.LONG_REST,
+    actorIds: ["target"], actorId: "target"}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.OK);
@@ -119,22 +80,10 @@ test("EffectLifecycleCommitResolver commits rest-duration condition removals", a
 });
 
 test("EffectLifecycleCommitResolver removes linked effects when a concentration save fails", async () => {
-  const {actor, effect} = actorWithCondition({
-    concentration: {
-      required: true,
-      sourceRef: "actor:caster",
-      originRef: "item:spell",
-      breakRemovesEffect: true
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
-      data: {actorId: "caster", success: false, dc: 10, total: 7}
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
+  const {actor, effect} = actorWithCondition({concentration: {required: true, sourceRef: "actor:caster", originRef: "item:spell",
+    breakRemovesEffect: true}});
+  const result = await commit({actors: [actor], events: [{type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
+    data: {actorId: "caster", success: false, dc: 10, total: 7}}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.OK);
@@ -145,21 +94,9 @@ test("EffectLifecycleCommitResolver removes linked effects when a concentration 
 });
 
 test("EffectLifecycleCommitResolver keeps linked effects when concentration is maintained", async () => {
-  const {actor, effect} = actorWithCondition({
-    concentration: {
-      required: true,
-      sourceRef: "actor:caster",
-      breakRemovesEffect: true
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
-      data: {sourceRef: "actor:caster", success: true}
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
+  const {actor, effect} = actorWithCondition({concentration: BY_CASTER});
+  const result = await commit({actors: [actor], events: [{type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
+    data: {sourceRef: "actor:caster", success: true}}]});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.NO_MUTATION_PLANS);
@@ -169,45 +106,18 @@ test("EffectLifecycleCommitResolver keeps linked effects when concentration is m
 });
 
 test("EffectLifecycleCommitResolver accepts concentration save events", async () => {
-  const {actor, effect} = actorWithCondition({
-    concentration: {
-      required: true,
-      sourceRef: "actor:caster",
-      breakRemovesEffect: true
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
-      data: {
-        sourceRef: "actor:caster",
-        outcome: "failed"
-      }
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
+  const {actor, effect} = actorWithCondition({concentration: BY_CASTER});
+  const result = await commit({actors: [actor], events: [{type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
+    data: {sourceRef: "actor:caster", outcome: "failed"}}]});
 
   assert.equal(result.ok, true);
   assert.equal(effect.deleted, true);
 });
 
 test("EffectLifecycleCommitResolver rejects lifecycle commits without authority", async () => {
-  const {actor} = actorWithCondition({
-    duration: {
-      unit: "turn",
-      value: 1,
-      expires: "sourceTurnEnd"
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: TIMELINE_EVENT_TYPES.TURN_END,
-      actorId: "caster"
-    }],
-    authority: {isGM: false, userId: "player-a"}
-  });
+  const {actor} = actorWithCondition({duration: ONE_TURN});
+  const result = await executeEffectLifecycleCommit({actors: [actor], events: [{type: TIMELINE_EVENT_TYPES.TURN_END, actorId: "caster"}],
+    authority: {isGM: false, userId: "player-a"}});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.COMMIT_PREP_FAILED);

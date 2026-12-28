@@ -47,6 +47,19 @@ const answer = (state, suffix, value) => {
 // Each creature's damage results (one per damage instance), read by `read`.
 const perToken = (state, read) => state.results.damageResolution.results.reduce((out, result) =>
   ({...out, [result.target.tokenId]: [...(out[result.target.tokenId] ?? []), read(result)]}), {});
+const rolledDamage = state => state.rollRequests.filter(request => request.metadata?.rollKind === "damage").map(request => request.metadata.componentId);
+const conditionsGiven = state => state.results.effectResolution.conditionPlans.map(entry => [entry.target?.tokenId, entry.conditionId]);
+const concentratingOrc = {concentration: {states: {"token-orc": {concentrating: true, actorId: "actor-orc", sourceRef: "token:token-orc"}}, dependents: []}};
+const withOptions = (definition, change) => ({...definition, configuration: [{...definition.configuration[0],
+  options: definition.configuration[0].options.map(change)}]});
+/** Each `[label, definition]` is refused for its draw. */
+const refusedAtDraw = cases => {
+  for ( const [label, draft] of cases ) {
+    const result = validateActionDefinition(draft);
+    assert.equal(result.ok, false, label);
+    assert.equal(result.errors[0].path, "draw", label);
+  }
+};
 // Every save fails, every damage roll is its dice's count.
 const finish = state => {
   for ( let guard = 0; state.pendingRequests.length && (guard < 20); guard++ ) {
@@ -70,12 +83,12 @@ test("Prismatic Spray's shape: each creature's d8 picks its ray, and only its ra
     "token-kobold": ["special", "yellow", "orange"]});
   state = finish(state);
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
-  const rolled = state.rollRequests.filter(request => request.metadata?.rollKind === "damage").map(request => request.metadata.componentId);
+  const rolled = rolledDamage(state);
   assert.deepEqual(rolled.sort(), ["damage-1-acid", "damage-1-fire", "damage-1-lightning"], "no die for a color nobody drew (Green, Blue)");
   const damage = perToken(state, result => result.components.map(component => component.damageType));
   assert.deepEqual(damage, {"token-orc": [["fire"]], "token-goblin": [[]], "token-kobold": [["acid"], ["lightning"]]},
     "Indigo deals no damage; the kobold's two rays are two damages");
-  const conditions = state.results.effectResolution.conditionPlans.map(entry => [entry.target?.tokenId, entry.conditionId]);
+  const conditions = conditionsGiven(state);
   assert.deepEqual(conditions, [["token-goblin", "restrained"]], "Violet was drawn by nobody");
 });
 
@@ -90,7 +103,7 @@ test("unlinked Tokens of one Actor each take only their own ray, though they sha
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   const damage = perToken(state, result => result.components.map(component => component.damageType));
   assert.deepEqual(damage, {"token-a": [["fire"]], "token-b": [[]], "token-c": [["acid"]]}, "Red on A and Orange on C only");
-  const conditions = state.results.effectResolution.conditionPlans.map(entry => [entry.target?.tokenId, entry.conditionId]);
+  const conditions = conditionsGiven(state);
   assert.deepEqual(conditions, [["token-b", "restrained"]], "Indigo on B only");
 });
 
@@ -157,7 +170,7 @@ test("a shared draw (no perTarget) is one roll for every creature; an Unaffected
   assert.deepEqual(pendingIds(state), ["draw:all"]);
   assert.equal(createPromptViewModel(state.pendingRequests[0]).title, "Rays", "its label, with no one creature to name");
   state = finish(answer(state, "draw:all", {total: 7}));
-  assert.deepEqual(state.results.effectResolution.conditionPlans.map(entry => [entry.target?.tokenId, entry.conditionId]),
+  assert.deepEqual(conditionsGiven(state),
     [["token-orc", "blinded"], ["token-goblin", "blinded"]]);
   assert.equal(state.results.damageResolution, undefined, "no damage at all: no die rolled");
 
@@ -192,10 +205,9 @@ test("a rolled choice is not asked of its user, nor missing; a keepEffect listin
 
 test("a draw is a table or a formula and names its choice; a rolled option has a range, and its again leaves a result", () => {
   const definition = spray();
-  const valid = draft => validateActionDefinition(draft);
+  const valid = validateActionDefinition;
   assert.equal(valid(definition).ok, true, JSON.stringify(valid(definition).errors));
-  const options = change => ({...definition, configuration: [{...definition.configuration[0],
-    options: definition.configuration[0].options.map(change)}]});
+  const options = change => withOptions(definition, change);
   // A 9 on a d8 is never rolled: with every other option drawn this turn, a noRepeat draw would reroll forever.
   const unreachable = options(option => ((option.id === "red") ? {...option, range: [9, 9]} : option));
   // The draw stage keeps only the Action's own parts, so a lasting area's trigger named in its keep would stay (S2).
@@ -203,7 +215,7 @@ test("a draw is a table or a formula and names its choice; a rolled option has a
   const zone = ids => ({...definition, area: {shape: "sphere", size: {value: 10, unit: "ft"}, persistence: {triggers: [{id: "zone",
     on: ["turn.ended"], action: {schemaVersion: 1, id: "action:zone", costs: {allOf: []}, effects: [{id: "effect-1", type: "condition", conditionId: "restrained"}]}}]}},
     configuration: [{...definition.configuration[0], effects: [{...keep, effectIds: [...keep.effectIds, ...ids]}]}]});
-  for ( const [label, draft] of [
+  refusedAtDraw([
     ["no choice", {...definition, draw: {choiceId: "missing", formula: "1d8"}}],
     ["both", {...definition, draw: {...definition.draw, table: "RollTable.x"}}],
     ["neither", {...definition, draw: {choiceId: "drawn"}}],
@@ -214,11 +226,7 @@ test("a draw is a table or a formula and names its choice; a rolled option has a
     ["noRepeat on a table", {...definition, draw: {table: "RollTable.x", choiceId: "drawn", noRepeat: "turn"}}],
     ["noRepeat option out of reach", {...unreachable, draw: {...definition.draw, noRepeat: "turn"}}],
     ["a lasting area's trigger kept", zone(["zone"])]
-  ] ) {
-    const result = valid(draft);
-    assert.equal(result.ok, false, label);
-    assert.equal(result.errors[0].path, "draw", label);
-  }
+  ]);
   assert.equal(valid({...definition, draw: {table: "RollTable.x", choiceId: "drawn"}}).ok, true, "a table draw needs no ranges");
   assert.equal(valid({...definition, draw: {...definition.draw, noRepeat: "turn"}}).ok, true, "noRepeat on a formula draw");
   assert.equal(valid(unreachable).ok, true, "an unreachable option is refused only on a noRepeat draw");
@@ -252,22 +260,18 @@ test("a draw reads the keep-effect spelling configuration reads, and the prompt 
   let state = plan("resolution:spray-alias", ["orc"], {definition}).state;
   assert.deepEqual(createPromptViewModel(state.pendingRequests[0]).titleData, {label: "WILDPATH.PROMPT.Title.Roll", name: "orc"});
   state = finish(answer(state, "draw:token-orc", {total: 1}));
-  assert.deepEqual(state.rollRequests.filter(request => request.metadata?.rollKind === "damage").map(request => request.metadata.componentId),
+  assert.deepEqual(rolledDamage(state),
     ["damage-1-fire"], "only the drawn ray's damage");
 });
 
 test("a rolled choice does only its keepEffect: any other effect, on it or an option, is refused", () => {
   const definition = spray();
   const choice = definition.configuration[0];
-  for ( const [label, draft] of [
+  refusedAtDraw([
     ["choice effect", {...definition, configuration: [{...choice, effects: [...choice.effects, {type: "replaceDamageType", damageType: "fire"}]}]}],
     ["option effect", {...definition, configuration: [{...choice, options: choice.options.map(option => ((option.id === "red")
       ? {...option, effects: [{type: "add-effects", effects: []}]} : option))}]}]
-  ] ) {
-    const result = validateActionDefinition(draft);
-    assert.equal(result.ok, false, label);
-    assert.equal(result.errors[0].path, "draw", label);
-  }
+  ]);
 });
 
 test("two rays of one colour on a creature are two damage rolls for it alone, two damages and two concentration checks; a condition twice is one", () => {
@@ -286,7 +290,7 @@ test("two rays of one colour on a creature are two damage rolls for it alone, tw
     state = answer(state, suffix, (suffix in totals) ? {total: totals[suffix]} : {natural: 2, total: 2});
   }
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
-  const rolled = state.rollRequests.filter(request => request.metadata?.rollKind === "damage").map(request => request.metadata.componentId);
+  const rolled = rolledDamage(state);
   assert.deepEqual(rolled, ["damage-1-fire", "damage-1-acid", "damage-1-fire:2", "damage-1-fire:3"],
     "each creature's second red ray is its own roll");
   const damage = perToken(state, result => result.components.map(component => component.amount));
@@ -294,7 +298,7 @@ test("two rays of one colour on a creature are two damage rolls for it alone, tw
     "token-ogre": [[12], [4]]}, "the orc shares the first red roll only; each second ray is its own damage");
   const plans = state.mutationPlans.filter(entry => (entry.resolver === "DurabilityResolver") && (entry.target?.tokenId === "token-kobold"));
   assert.equal(plans.length, 2, "two damages, so its death saves and damage hooks see two hits");
-  const conditions = state.results.effectResolution.conditionPlans.map(entry => [entry.target?.tokenId, entry.conditionId]);
+  const conditions = conditionsGiven(state);
   assert.deepEqual(conditions, [["token-goblin", "restrained"]], "Indigo twice restrains the goblin once");
   const checks = state.results.concentrationResolution.checks.decisions.map(check => [check.checkRequest.target.tokenId, check.damageTaken]);
   assert.deepEqual(checks, [["token-orc", 12], ["token-kobold", 12], ["token-kobold", 9], ["token-ogre", 12], ["token-ogre", 4]],
@@ -306,13 +310,12 @@ test("a shared draw's repeated ray is one more roll for everyone; two colours on
   for ( const [suffix, total] of [["draw:all", 8], ["draw:all:2", 2], ["draw:all:3", 2]] ) state = answer(state, suffix, {total});
   state = finish(state);
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
-  assert.deepEqual(state.rollRequests.filter(request => request.metadata?.rollKind === "damage").map(request => request.metadata.componentId),
+  assert.deepEqual(rolledDamage(state),
     ["damage-1-acid", "damage-1-acid:2"]);
   assert.deepEqual(perToken(state, result => result.components.map(component => component.metadata?.damageInstance)),
     {"token-orc": [["orange"], ["orange:2"]], "token-goblin": [["orange"], ["orange:2"]]});
 
-  let mixed = plan("resolution:spray-two-colours", ["orc"], {extra: {concentration: {
-    states: {"token-orc": {concentrating: true, actorId: "actor-orc", sourceRef: "token:token-orc"}}, dependents: []}}}).state;
+  let mixed = plan("resolution:spray-two-colours", ["orc"], {extra: concentratingOrc}).state;
   for ( const [suffix, total] of [["draw:token-orc", 8], ["draw:token-orc:2", 1], ["draw:token-orc:3", 2]] ) mixed = answer(mixed, suffix, {total});
   mixed = finish(mixed);
   assert.deepEqual(mixed.results.concentrationResolution.checks.decisions.map(check => check.damageTaken), [7, 7], "Red and Orange: two checks");
@@ -322,8 +325,7 @@ test("one ray keeping a part another option also keeps is one damage, not two", 
   const definition = spray();
   const keep = definition.configuration[0].effects[0].keep;
   keep.orange = ["damage-1-acid", "damage-1-fire"];
-  let state = plan("resolution:spray-shared-part", ["orc"], {definition, extra: {concentration: {
-    states: {"token-orc": {concentrating: true, actorId: "actor-orc", sourceRef: "token:token-orc"}}, dependents: []}}}).state;
+  let state = plan("resolution:spray-shared-part", ["orc"], {definition, extra: concentratingOrc}).state;
   state = finish(answer(state, "draw:token-orc", {total: 2}));
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.deepEqual(perToken(state, result => result.components.map(component => component.damageType)), {"token-orc": [["fire", "acid"]]});
@@ -436,11 +438,11 @@ test("a picked draw nobody picks a save for rolls no save; a shared pick is one 
 
 test("a picked choice is not asked by the configuration; a draw is one of table, formula and pick, a picked option an id alone", () => {
   assert.deepEqual(discoverActionConfigurationChoices({definition: pillar()}).requests.map(request => request.id), []);
-  const valid = draft => validateActionDefinition(draft);
+  const valid = validateActionDefinition;
   const definition = pillar();
   assert.equal(valid(definition).ok, true, JSON.stringify(valid(definition).errors));
-  const options = change => ({...definition, configuration: [{...definition.configuration[0], options: definition.configuration[0].options.map(change)}]});
-  for ( const [label, draft] of [
+  const options = change => withOptions(definition, change);
+  refusedAtDraw([
     ["pick and formula", {...definition, draw: {...definition.draw, formula: "1d8"}}],
     ["pick not true", {...definition, draw: {...definition.draw, pick: "yes"}}],
     ["a ranged option", options(option => ({...option, range: [1, 4]}))],
@@ -448,9 +450,5 @@ test("a picked choice is not asked by the configuration; a draw is one of table,
     ["noRepeat on a pick", {...definition, draw: {...definition.draw, noRepeat: "turn"}}],
     ["another effect on the choice", {...definition, configuration: [{...definition.configuration[0],
       effects: [...definition.configuration[0].effects, {type: "add-effects", effects: []}]}]}]
-  ] ) {
-    const result = valid(draft);
-    assert.equal(result.ok, false, label);
-    assert.equal(result.errors[0].path, "draw", label);
-  }
+  ]);
 });

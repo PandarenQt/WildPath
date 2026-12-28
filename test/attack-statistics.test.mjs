@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {srdItem} from "./fixtures/packed.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor, classRecordsFromItems, untrainedArmor} = await import("../module/documents/actor.mjs");
@@ -613,15 +614,12 @@ test("ignored Resistances: a feature's flag, and an ignore-resistance rule namin
   assert.deepEqual(ignoredResistances(storm, {tags: ["weapon"]}), ["lightning", "thunder"], "a weapon attack too");
 });
 
-test("a companion's controller's proficiency bonus is its first controller's (Primal Bond); none without one", () => {
+test("a companion's controller's proficiency bonus is its first controller's (Primal Bond); none without one", t => {
   const ranger = actorOf({id: "ranger", system: {details: {level: 9}}});
-  const previous = globalThis.fromUuidSync;
-  globalThis.fromUuidSync = uuid => ((uuid === "Actor.ranger") ? ranger : null);
-  try {
-    const beast = Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: ["Actor.ranger"]}}});
-    assert.equal(beast.controllerProficiencyBonus, 4, "a 9th-level ranger's +4");
-    assert.equal(Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: []}}}).controllerProficiencyBonus, null);
-  } finally { globalThis.fromUuidSync = previous; }
+  setGlobals(t, {fromUuidSync: uuid => ((uuid === "Actor.ranger") ? ranger : null)});
+  const beast = Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: ["Actor.ranger"]}}});
+  assert.equal(beast.controllerProficiencyBonus, 4, "a 9th-level ranger's +4");
+  assert.equal(Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: []}}}).controllerProficiencyBonus, null);
 });
 
 test("a pool its base Actor's new Item grants reaches its unlinked Tokens too (their own stored pools), not linked or unowned ones", async () => {

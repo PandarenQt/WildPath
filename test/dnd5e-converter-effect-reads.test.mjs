@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import {castOnHit, compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, sentToDemiplane,
   sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses, readConditionGainedRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads, SRD, id, valid} from "./fixtures/converter-reads.mjs";

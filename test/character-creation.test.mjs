@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
 import {packed} from "./fixtures/packed.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 /* Making a character by dropping Items on the real sheet, with only the globals it, the level-up and the Ability Scores dialogs need. */
 globalThis.Actor = class {};
@@ -210,32 +211,27 @@ test("a background dropped first asks for untouched ability scores before its ow
   assert.deepEqual(await asked({fortitude: 14}, form({"s0.fortitude": 2})), [["LEVELUP"], ["Soldier"], 16], "scores already set are kept");
 });
 
-test("a level 20 Barbarian's and Monk's ability scores rise by 4, to 25: shown in the window, no feat and no points asked", async () => {
+test("a level 20 Barbarian's and Monk's ability scores rise by 4, to 25: shown in the window, no feat and no points asked", async t => {
   const features = {phbbrbPrimalCham: packed("srd-items", "primal-champion-"), phbmnkBodyAndMin: packed("srd-items", "body-and-mind-")};
-  const {fromUuid} = globalThis;
-  globalThis.fromUuid = async uuid => features[uuid.split(".").pop()];
-  try {
-    const reach20 = async (name, scores) => {
-      const {actor, sheet, names} = character({fortitude: 20, others: 18});
-      for ( const [ability, value] of Object.entries(scores) ) actor.system.abilities[ability].value = value;
-      const document = packed("srd-classes", `${name}-`);
-      const owned = actor.add({...document, system: {...document.system, levels: 19, original: true}});
-      let content;
-      answers.push(config => { content = config.content; return form({}); });
-      await actions.levelUp.call(sheet, {}, {dataset: {itemId: owned.id}});
-      assert.equal(answers.length, 0);
-      return {names: names().slice(1), content, scores: Object.fromEntries(Object.entries(actor.system.abilities).map(([key, {value}]) => [key, value]))};
-    };
-    const rest = {might: 18, agility: 18, wits: 18, intellect: 18, presence: 18, fortitude: 20};
-    const barbarian = await reach20("barbarian", {might: 22});
-    assert.deepEqual([barbarian.names, barbarian.scores], [["Primal Champion"], {...rest, might: 25, fortitude: 24}]);
-    const monk = await reach20("monk", {agility: 20});
-    assert.deepEqual([monk.names, monk.scores], [["Body and Mind"], {...rest, agility: 24, wits: 22}]);
-    assert.match(monk.content, /IncreaseFixed/u);
-    assert.doesNotMatch(monk.content, /<(?:input|select)/u);
-  } finally {
-    globalThis.fromUuid = fromUuid;
-  }
+  setGlobals(t, {fromUuid: async uuid => features[uuid.split(".").pop()]});
+  const reach20 = async (name, scores) => {
+    const {actor, sheet, names} = character({fortitude: 20, others: 18});
+    for ( const [ability, value] of Object.entries(scores) ) actor.system.abilities[ability].value = value;
+    const document = packed("srd-classes", `${name}-`);
+    const owned = actor.add({...document, system: {...document.system, levels: 19, original: true}});
+    let content;
+    answers.push(config => { content = config.content; return form({}); });
+    await actions.levelUp.call(sheet, {}, {dataset: {itemId: owned.id}});
+    assert.equal(answers.length, 0);
+    return {names: names().slice(1), content, scores: Object.fromEntries(Object.entries(actor.system.abilities).map(([key, {value}]) => [key, value]))};
+  };
+  const rest = {might: 18, agility: 18, wits: 18, intellect: 18, presence: 18, fortitude: 20};
+  const barbarian = await reach20("barbarian", {might: 22});
+  assert.deepEqual([barbarian.names, barbarian.scores], [["Primal Champion"], {...rest, might: 25, fortitude: 24}]);
+  const monk = await reach20("monk", {agility: 20});
+  assert.deepEqual([monk.names, monk.scores], [["Body and Mind"], {...rest, agility: 24, wits: 22}]);
+  assert.match(monk.content, /IncreaseFixed/u);
+  assert.doesNotMatch(monk.content, /<(?:input|select)/u);
 });
 
 test("starting equipment: one option's Items and coins or none, a pick of its own, and nothing for a multiclass", async () => {

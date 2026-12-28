@@ -96,27 +96,28 @@ test("a nonmagical weapon only (optionsFrom.magical: false): no magic item's, bo
   assert.deepEqual(options({type: "weapons", magical: false}), ["club"], "Magic Weapon's own choice: any binding counts");
 });
 
-test("an enchantment of several options applies the one chosen (Shield, +1, +2, or +3)", async () => {
+/** The effects an Action's enchantment makes on its creature's Item `itemId`, picked in the "item" choice. */
+async function bindOn(itemId, actionDefinition, {choices=[], configuration, items={}, action}={}) {
   const created = [];
-  const shield = {id: "shield", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
-  const actor = {uuid: "Actor.a", system: {details: {level: 1}}, items: {get: id => (id === "shield" ? shield : null)}};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []};
+  const item = {id: itemId, effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
+  const actor = {uuid: "Actor.a", system: {details: {level: 5}}, items: {get: id => ({[itemId]: item, ...items})[id] ?? null}};
+  await createFoundryEnchantments({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []}})
+    .afterResolution({options: {actor, action}, state: {actionDefinition,
+      configuration: {choices: [{id: "item", value: itemId}, ...choices], ...configuration}}});
+  return created;
+}
+
+test("an enchantment of several options applies the one chosen (Shield, +1, +2, or +3)", async () => {
   const bonus = value => ({name: `Shield +${value}`, ruleElements: [{type: "Modifier", data: {domains: ["defense.ac"], value}}]});
-  const state = {actionDefinition: {id: "action:shield", enchant: {choiceId: "item", optionChoiceId: "enchantment", key: "shield",
-    effects: [bonus(1), bonus(2), bonus(3)]}}, configuration: {choices: [{id: "item", value: "shield"}, {id: "enchantment", value: "1"}]}};
-  await createFoundryEnchantments({game}).afterResolution({options: {actor}, state});
+  const created = await bindOn("shield", {id: "action:shield", enchant: {choiceId: "item", optionChoiceId: "enchantment", key: "shield",
+    effects: [bonus(1), bonus(2), bonus(3)]}}, {choices: [{id: "enchantment", value: "1"}]});
   assert.deepEqual(created.map(effect => [effect.name, effect.system.ruleElements[0].data.value]), [["Shield +2", 2]]);
 });
 
 test("a spell's enchantment keeps the level it was cast at, so Dispel Magic can end it; one that is no spell keeps none", async () => {
   const enchant = async (tags, configuration) => {
-    const created = [];
-    const sword = {id: "sword", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
-    const actor = {uuid: "Actor.a", system: {details: {level: 5}}, items: {get: id => (id === "sword" ? sword : null)}};
-    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []};
-    const state = {actionDefinition: {id: "action:magic-weapon", tags, metadata: {spellLevel: 2}, enchant: {choiceId: "item", key: "magic-weapon",
-      effects: [{name: "Magic Weapon", ruleElements: []}]}}, configuration: {choices: [{id: "item", value: "sword"}], ...configuration}};
-    await createFoundryEnchantments({game}).afterResolution({options: {actor}, state});
+    const created = await bindOn("sword", {id: "action:magic-weapon", tags, metadata: {spellLevel: 2}, enchant: {choiceId: "item", key: "magic-weapon",
+      effects: [{name: "Magic Weapon", ruleElements: []}]}}, {configuration});
     return created[0].flags.wildpath.enchantment.spellLevel;
   };
   assert.equal(await enchant(["spell"], {castingLevel: 4}), 4, "the slot it was cast with");
@@ -126,13 +127,8 @@ test("a spell's enchantment keeps the level it was cast at, so Dispel Magic can 
 
 test("an enchantment that needs attunement is made unattuned, and gives nothing until attuned (Q43)", async () => {
   const bind = async attunement => {
-    const created = [];
-    const sword = {id: "sword", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
-    const actor = {uuid: "Actor.a", system: {details: {level: 5}}, items: {get: id => (id === "sword" ? sword : null)}};
-    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []};
-    const state = {actionDefinition: {id: "action:luck-blade", enchant: {choiceId: "item", key: "luck-blade", ...attunement,
-      effects: [{name: "Luck Blade", ruleElements: []}]}}, configuration: {choices: [{id: "item", value: "sword"}]}};
-    await createFoundryEnchantments({game}).afterResolution({options: {actor}, state});
+    const created = await bindOn("sword", {id: "action:luck-blade", enchant: {choiceId: "item", key: "luck-blade", ...attunement,
+      effects: [{name: "Luck Blade", ruleElements: []}]}});
     return created[0].flags.wildpath.enchantment;
   };
   assert.equal((await bind({attunement: true})).attunement, "required");
@@ -147,14 +143,9 @@ test("an enchantment that needs attunement is made unattuned, and gives nothing 
 
 test("a binding brought by gear that needs attunement counts only while that gear is attuned on its creature (Q43, Armor of Resistance)", async () => {
   const bind = async gearAttunement => {
-    const created = [];
     const gear = {id: "resistance", system: {attunement: gearAttunement}};
-    const plate = {id: "plate", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
-    const actor = {uuid: "Actor.a", system: {details: {level: 5}}, items: {get: id => ({plate, resistance: gear})[id] ?? null}};
-    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []};
-    const state = {actionDefinition: {id: "action:resistance", enchant: {choiceId: "item", key: "armor-of-resistance",
-      effects: [{name: "Fire", ruleElements: []}]}}, configuration: {choices: [{id: "item", value: "plate"}]}};
-    await createFoundryEnchantments({game}).afterResolution({options: {actor, action: {flags: {wildpath: {grantedBy: "resistance"}}}}, state});
+    const created = await bindOn("plate", {id: "action:resistance", enchant: {choiceId: "item", key: "armor-of-resistance",
+      effects: [{name: "Fire", ruleElements: []}]}}, {items: {resistance: gear}, action: {flags: {wildpath: {grantedBy: "resistance"}}}});
     return created[0].flags.wildpath.enchantment;
   };
   assert.equal((await bind("attuned")).attunedWith, "resistance");

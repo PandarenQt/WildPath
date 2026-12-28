@@ -2,6 +2,7 @@ import {createFoundryV14DocumentPersistenceAdapter, foldArrayElementUpdates} fro
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {srdItem} from "./fixtures/packed.mjs";
+import {setGlobals, restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 // Only the globals needed to import the real Actor class; no Foundry schema emulation.
 globalThis.Actor = class {};
@@ -246,14 +247,14 @@ test("2024 long rest: all health back, but only for a creature with at least 1 h
   assert.deepEqual(down.calls, [], "at 0 health a long rest gives no benefit");
 });
 
-test("a partial refill on a rest: one use back on a short rest, a wand's rolled charges on a long one", async () => {
+test("a partial refill on a rest: one use back on a short rest, a wand's rolled charges on a long one", async t => {
   const messages = [];
-  globalThis.Roll = class Roll { static fromData(data) { return Object.assign(new Roll(data.formula), data); }
+  restoreGlobals(t, "game");
+  setGlobals(t, {Roll: class Roll { static fromData(data) { return Object.assign(new Roll(data.formula), data); }
     constructor(formula) { this.formula = formula; }
     async evaluate() { this.total = 4; return this; }
     toJSON() { return {formula: this.formula, total: this.total}; }
-    async toMessage(data, options) { messages.push({formula: this.formula, flavor: data.flavor, options}); } };
-  globalThis.ChatMessage = {getSpeaker: () => ({})};
+    async toMessage(data, options) { messages.push({formula: this.formula, flavor: data.flavor, options}); } }, ChatMessage: {getSpeaker: () => ({})}});
   // Rolled by the dice policy (digital here), as every roll outside an Action is.
   const asked = [];
   globalThis.game = {i18n: {format: (key, data) => `${key}:${data.name}:${data.amount}`}, wildpath: {requestRoll: rollRequest => {
@@ -262,55 +263,47 @@ test("a partial refill on a rest: one use back on a short rest, a wand's rolled 
   }}};
   const grant = (resourceId, regain, recovery="none") => ({id: resourceId, type: "gear", system: {active: true, ruleElements: [{schemaVersion: 1,
     id: `${resourceId}-uses`, type: "GrantResource", data: {resourceId, label: resourceId, maximum: 6, recovery, regain}}]}});
-  try {
-    const wand = fixture({recovery: "none"});
-    wand.actor.items = [grant("first", {longRest: {type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "constant", value: 1}]}})];
-    wand.source.system.pools[0].value = 0;
-    wand.actor.system = {...wand.actor.system, pools: wand.actor.system.pools.map((pool, index) => (index ? pool : {...pool, value: 0}))};
-    await wand.actor.rest("shortRest");
-    assert.deepEqual(wand.calls, [], "a wand's charges come back at dawn, not on a short rest");
-    await wand.actor.rest("longRest");
-    assert.equal(wand.source.system.pools[0].value, 4, "1d6 + 1 rolled 3 + 1, within its maximum of 4");
-    assert.deepEqual(messages, [{formula: "1d6", flavor: "WILDPATH.REST.Regained:first:4", options: {messageMode: "gm"}}]);
-    assert.deepEqual(asked, ["1d6"], "its die is a RollRequest");
+  const wand = fixture({recovery: "none"});
+  wand.actor.items = [grant("first", {longRest: {type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "constant", value: 1}]}})];
+  wand.source.system.pools[0].value = 0;
+  wand.actor.system = {...wand.actor.system, pools: wand.actor.system.pools.map((pool, index) => (index ? pool : {...pool, value: 0}))};
+  await wand.actor.rest("shortRest");
+  assert.deepEqual(wand.calls, [], "a wand's charges come back at dawn, not on a short rest");
+  await wand.actor.rest("longRest");
+  assert.equal(wand.source.system.pools[0].value, 4, "1d6 + 1 rolled 3 + 1, within its maximum of 4");
+  assert.deepEqual(messages, [{formula: "1d6", flavor: "WILDPATH.REST.Regained:first:4", options: {messageMode: "gm"}}]);
+  assert.deepEqual(asked, ["1d6"], "its die is a RollRequest");
 
-    // Its die closed unrolled (physical dice): no charge comes back, not even the + 1.
-    globalThis.game.wildpath.requestRoll = async () => null;
-    const closed = fixture({recovery: "none"});
-    closed.actor.items = wand.actor.items;
-    closed.source.system.pools[0].value = 0;
-    closed.actor.system = {...closed.actor.system, pools: closed.actor.system.pools.map((pool, index) => (index ? pool : {...pool, value: 0}))};
-    await closed.actor.rest("longRest");
-    assert.equal(closed.source.system.pools[0].value, 0);
+  // Its die closed unrolled (physical dice): no charge comes back, not even the + 1.
+  globalThis.game.wildpath.requestRoll = async () => null;
+  const closed = fixture({recovery: "none"});
+  closed.actor.items = wand.actor.items;
+  closed.source.system.pools[0].value = 0;
+  closed.actor.system = {...closed.actor.system, pools: closed.actor.system.pools.map((pool, index) => (index ? pool : {...pool, value: 0}))};
+  await closed.actor.rest("longRest");
+  assert.equal(closed.source.system.pools[0].value, 0);
 
-    const wind = fixture({recovery: "none"});
-    wind.actor.items = [grant("second", {shortRest: 1}, "longRest")];
-    await wind.actor.rest("shortRest");
-    assert.equal(wind.source.system.pools[2].value, 4, "Second Wind: one use back on a short rest");
-  } finally {
-    delete globalThis.Roll; delete globalThis.ChatMessage; delete globalThis.game;
-  }
+  const wind = fixture({recovery: "none"});
+  wind.actor.items = [grant("second", {shortRest: 1}, "longRest")];
+  await wind.actor.rest("shortRest");
+  assert.equal(wind.source.system.pools[2].value, 4, "Second Wind: one use back on a short rest");
 });
 
-test("Bardic Inspiration comes back on a Short Rest from bard level 5, and not before", async () => {
+test("Bardic Inspiration comes back on a Short Rest from bard level 5, and not before", async t => {
   const inspiration = srdItem("bardic-inspiration-phbbrdBardicInsp");
-  globalThis.game = {i18n: {format: key => key}};
-  try {
-    for ( const [level, value] of [[4, 0], [5, 4]] ) {
-      const {actor, source} = fixture({recovery: "none"});
-      actor.items = [{id: "inspiration", type: "action", system: {active: true, ruleElements: inspiration.system.ruleElements}}];
-      source.system.pools[0] = {...source.system.pools[0], id: "bardic-inspiration", value: 0};
-      actor.system = {...actor.system, classes: [{id: "bard", level}], abilities: {presence: {value: 18}},
-        pools: actor.system.pools.map((pool, index) => (index ? pool : {...pool, id: "bardic-inspiration", value: 0}))};
-      await actor.rest("shortRest");
-      assert.equal(source.system.pools[0].value, value, `bard ${level}`);
-    }
-  } finally {
-    delete globalThis.game;
+  setGlobals(t, {game: {i18n: {format: key => key}}});
+  for ( const [level, value] of [[4, 0], [5, 4]] ) {
+    const {actor, source} = fixture({recovery: "none"});
+    actor.items = [{id: "inspiration", type: "action", system: {active: true, ruleElements: inspiration.system.ruleElements}}];
+    source.system.pools[0] = {...source.system.pools[0], id: "bardic-inspiration", value: 0};
+    actor.system = {...actor.system, classes: [{id: "bard", level}], abilities: {presence: {value: 18}},
+      pools: actor.system.pools.map((pool, index) => (index ? pool : {...pool, id: "bardic-inspiration", value: 0}))};
+    await actor.rest("shortRest");
+    assert.equal(source.system.pools[0].value, value, `bard ${level}`);
   }
 });
 
-test("an Action whose effect grants a pool and whose payment is on the same creature keeps both pools (Potion of Speed)", async () => {
+test("an Action whose effect grants a pool and whose payment is on the same creature keeps both pools (Potion of Speed)", async t => {
   const {executeResolutionTransaction, createActorUpdateTransactionOperation} = await import("../module/resolvers/resolution-transaction-resolver.mjs");
   const source = {system: {pools: [{id: "potion-uses", label: "Uses", base: 1, bonus: 0, max: 1, value: 1, recovery: "none"}]}};
   const granted = [];
@@ -334,22 +327,18 @@ test("an Action whose effect grants a pool and whose payment is on the same crea
     }
   });
   Object.getPrototypeOf(WildPathActor.prototype)._onCreateDescendantDocuments ??= () => {};
-  globalThis.game = {user: {id: "user"}};
-  try {
-    const persistencePort = createFoundryV14DocumentPersistenceAdapter();
-    const transaction = await executeResolutionTransaction({persistencePort, operations: [
-      {id: "target:0", commit: async () => (await persistencePort.createEmbeddedDocuments({actor, embeddedName: "ActiveEffect",
-        documents: [{name: "Hasted"}]})).ok},
-      createActorUpdateTransactionOperation({id: "source:0:resourcePayment", actor, persistencePort,
-        updates: {"system.pools.0.value": 0}, rollbackUpdates: {"system.pools.0.value": 1}})
-    ]});
-    assert.equal(transaction.ok, true);
-    await actor.recordsSettled();
-    assert.deepEqual(source.system.pools.map(pool => [pool.id, pool.value]), [["potion-uses", 0], ["haste-extra-action", 1]],
-      "the payment's write starts from the pools the effect's record sync stored");
-  } finally {
-    delete globalThis.game;
-  }
+  setGlobals(t, {game: {user: {id: "user"}}});
+  const persistencePort = createFoundryV14DocumentPersistenceAdapter();
+  const transaction = await executeResolutionTransaction({persistencePort, operations: [
+    {id: "target:0", commit: async () => (await persistencePort.createEmbeddedDocuments({actor, embeddedName: "ActiveEffect",
+      documents: [{name: "Hasted"}]})).ok},
+    createActorUpdateTransactionOperation({id: "source:0:resourcePayment", actor, persistencePort,
+      updates: {"system.pools.0.value": 0}, rollbackUpdates: {"system.pools.0.value": 1}})
+  ]});
+  assert.equal(transaction.ok, true);
+  await actor.recordsSettled();
+  assert.deepEqual(source.system.pools.map(pool => [pool.id, pool.value]), [["potion-uses", 0], ["haste-extra-action", 1]],
+    "the payment's write starts from the pools the effect's record sync stored");
 });
 
 test("a payment and a refill of one creature at the same moment both land, whichever is on its way first", async () => {

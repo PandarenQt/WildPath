@@ -22,6 +22,8 @@ const CONDITION_DEFINITIONS = {
   }
 };
 
+const planEffect = options => planConditionEffect({conditionDefinitions: CONDITION_DEFINITIONS, ...options});
+
 function conditionEffect(conditionId, level=null) {
   return {
     id: `effect-${conditionId}`,
@@ -36,17 +38,8 @@ function conditionEffect(conditionId, level=null) {
 }
 
 test("EffectResolver plans applying and removing a binary condition", () => {
-  const apply = planConditionEffect({
-    conditionId: "prone",
-    levels: 1,
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
-  const remove = planConditionEffect({
-    conditionId: "prone",
-    levels: -1,
-    existingConditions: [conditionEffect("prone")],
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
+  const apply = planEffect({conditionId: "prone", levels: 1});
+  const remove = planEffect({conditionId: "prone", levels: -1, existingConditions: [conditionEffect("prone")]});
 
   assert.equal(apply.ok, true);
   assert.equal(apply.action, CONDITION_EFFECT_ACTIONS.CREATE);
@@ -57,17 +50,8 @@ test("EffectResolver plans applying and removing a binary condition", () => {
 });
 
 test("EffectResolver treats redundant binary condition changes as no-ops", () => {
-  const alreadyActive = planConditionEffect({
-    conditionId: "prone",
-    levels: 1,
-    existingConditions: [conditionEffect("prone")],
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
-  const alreadyInactive = planConditionEffect({
-    conditionId: "prone",
-    levels: -1,
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
+  const alreadyActive = planEffect({conditionId: "prone", levels: 1, existingConditions: [conditionEffect("prone")]});
+  const alreadyInactive = planEffect({conditionId: "prone", levels: -1});
 
   assert.equal(alreadyActive.action, CONDITION_EFFECT_ACTIONS.NOOP);
   assert.equal(alreadyActive.toLevel, 1);
@@ -76,45 +60,17 @@ test("EffectResolver treats redundant binary condition changes as no-ops", () =>
 });
 
 test("EffectResolver ignores non-condition ActiveEffects when finding existing conditions", () => {
-  const result = planConditionEffect({
-    conditionId: "prone",
-    levels: 1,
-    existingConditions: [{
-      id: "effect-buff",
-      type: "effect",
-      slug: "prone"
-    }],
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
+  const result = planEffect({conditionId: "prone", levels: 1, existingConditions: [{id: "effect-buff", type: "effect", slug: "prone"}]});
 
   assert.equal(result.action, CONDITION_EFFECT_ACTIONS.CREATE);
   assert.equal(result.existingCondition, null);
 });
 
 test("EffectResolver plans leveled condition creation, update, clamp, and deletion", () => {
-  const create = planConditionEffect({
-    conditionId: "exhaustion",
-    levels: 3,
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
-  const update = planConditionEffect({
-    conditionId: "exhaustion",
-    levels: 2,
-    existingConditions: [conditionEffect("exhaustion", 3)],
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
-  const clamped = planConditionEffect({
-    conditionId: "exhaustion",
-    levels: 2,
-    existingConditions: [conditionEffect("exhaustion", 6)],
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
-  const remove = planConditionEffect({
-    conditionId: "exhaustion",
-    levels: -3,
-    existingConditions: [conditionEffect("exhaustion", 2)],
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
+  const create = planEffect({conditionId: "exhaustion", levels: 3});
+  const update = planEffect({conditionId: "exhaustion", levels: 2, existingConditions: [conditionEffect("exhaustion", 3)]});
+  const clamped = planEffect({conditionId: "exhaustion", levels: 2, existingConditions: [conditionEffect("exhaustion", 6)]});
+  const remove = planEffect({conditionId: "exhaustion", levels: -3, existingConditions: [conditionEffect("exhaustion", 2)]});
 
   assert.equal(create.action, CONDITION_EFFECT_ACTIONS.CREATE);
   assert.equal(create.toLevel, 3);
@@ -128,15 +84,8 @@ test("EffectResolver plans leveled condition creation, update, clamp, and deleti
 });
 
 test("EffectResolver reports invalid condition ids and invalid level deltas", () => {
-  const unknown = planConditionEffect({
-    conditionId: "not-real",
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
-  const invalidDelta = planConditionEffect({
-    conditionId: "prone",
-    levels: 1.5,
-    conditionDefinitions: CONDITION_DEFINITIONS
-  });
+  const unknown = planEffect({conditionId: "not-real"});
+  const invalidDelta = planEffect({conditionId: "prone", levels: 1.5});
 
   assert.equal(unknown.ok, false);
   assert.equal(unknown.code, EFFECT_RESOLVER_CODES.INVALID_CONDITION);
@@ -145,46 +94,20 @@ test("EffectResolver reports invalid condition ids and invalid level deltas", ()
 });
 
 test("EffectResolver carries duration, concentration, source, and origin metadata on condition plans", () => {
-  const result = planConditionEffect({
-    conditionId: "prone",
-    levels: 1,
-    conditionDefinitions: CONDITION_DEFINITIONS,
-    duration: {
-      unit: "round",
-      value: 1,
-      expires: "sourceTurnEnd"
-    },
-    concentration: true,
-    source: "actor:caster",
-    origin: "item:hold-person",
-    metadata: {
-      spell: "hold-person"
-    }
-  });
+  const result = planEffect({conditionId: "prone", levels: 1, duration: {unit: "round", value: 1, expires: "sourceTurnEnd"},
+    concentration: true, source: "actor:caster", origin: "item:hold-person", metadata: {spell: "hold-person"}});
 
   assert.equal(result.ok, true);
-  assert.deepEqual(result.duration, {
-    unit: "round",
-    value: 1,
-    expires: "sourceTurnEnd"
-  });
-  assert.deepEqual(result.concentration, {
-    required: true,
-    sourceRef: "actor:caster",
-    originRef: "item:hold-person",
-    breakRemovesEffect: true
-  });
+  assert.deepEqual(result.duration, {unit: "round", value: 1, expires: "sourceTurnEnd"});
+  assert.deepEqual(result.concentration, {required: true, sourceRef: "actor:caster", originRef: "item:hold-person",
+    breakRemovesEffect: true});
   assert.equal(result.sourceRef, "actor:caster");
   assert.equal(result.originRef, "item:hold-person");
   assert.equal(result.mutationPlan.metadata.spell, "hold-person");
 });
 
 test("EffectResolver execution requires an explicit commit adapter for mutating condition plans", async () => {
-  const result = await executeConditionEffect({
-    actor: {effects: []},
-    conditionId: "prone",
-    levels: 1
-  });
+  const result = await executeConditionEffect({actor: {effects: []}, conditionId: "prone", levels: 1});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, EFFECT_RESOLVER_CODES.COMMIT_ADAPTER_REQUIRED);
@@ -207,12 +130,7 @@ test("EffectResolver execution invokes the supplied commit adapter for condition
   assert.equal(result.ok, true);
   assert.equal(result.committed, true);
   assert.equal(result.effect, effect);
-  assert.deepEqual(calls, [{
-    actorId: "actor-a",
-    conditionId: "prone",
-    levels: 1,
-    action: CONDITION_EFFECT_ACTIONS.CREATE
-  }]);
+  assert.deepEqual(calls, [{actorId: "actor-a", conditionId: "prone", levels: 1, action: CONDITION_EFFECT_ACTIONS.CREATE}]);
 });
 
 test("EffectResolver execution does not invoke the commit adapter for no-op condition plans", async () => {
@@ -238,33 +156,32 @@ test("a non-stacking condition is one instance per source: another source's or t
   const sourced = (id, sourceRef, actionDefinitionId) => ({...conditionEffect("prone"), id,
     flags: {wildpath: {conditionEffect: {sourceRef, metadata: {actionDefinitionId}}}}});
   const existingConditions = [sourced("shoved", "uuid:Actor.ogre", "common:shove"), {...conditionEffect("prone"), id: "gm"}];
-  const plan = (source, actionDefinitionId) => planConditionEffect({conditionId: "prone", levels: 1, existingConditions, source,
-    metadata: {actionDefinitionId}, conditionDefinitions: CONDITION_DEFINITIONS});
+  const plan = (source, actionDefinitionId) => planEffect({conditionId: "prone", levels: 1, existingConditions, source,
+    metadata: {actionDefinitionId}});
   const other = plan("uuid:Actor.monk", "action:topple");
-  assert.deepEqual([other.action, other.mutationPlan.existingEffectId], [CONDITION_EFFECT_ACTIONS.CREATE, null], "another source: a new instance");
+  assert.deepEqual([other.action, other.mutationPlan.existingEffectId], [CONDITION_EFFECT_ACTIONS.CREATE, null],
+    "another source: a new instance");
   const again = plan("uuid:Actor.ogre", "common:shove");
   assert.deepEqual([again.action, again.mutationPlan.existingEffectId], [CONDITION_EFFECT_ACTIONS.NOOP, "shoved"], "its own: refreshed");
-  const unsourced = planConditionEffect({conditionId: "prone", levels: 1, existingConditions, conditionDefinitions: CONDITION_DEFINITIONS});
+  const unsourced = planEffect({conditionId: "prone", levels: 1, existingConditions});
   assert.equal(unsourced.action, CONDITION_EFFECT_ACTIONS.NOOP, "no source: already there, nothing changes");
-  assert.equal(planConditionEffect({conditionId: "prone", levels: 1, existingConditions: [existingConditions[1]], source: "uuid:Actor.ogre",
-    metadata: {actionDefinitionId: "common:shove"}, conditionDefinitions: CONDITION_DEFINITIONS}).action, CONDITION_EFFECT_ACTIONS.CREATE,
-  "the GM's unflagged Prone is its own instance");
+  assert.equal(planEffect({conditionId: "prone", levels: 1, existingConditions: [existingConditions[1]], source: "uuid:Actor.ogre",
+    metadata: {actionDefinitionId: "common:shove"}}).action, CONDITION_EFFECT_ACTIONS.CREATE,
+    "the GM's unflagged Prone is its own instance");
 });
 
 test("a removal naming no instance ends them all; one naming its instance ends that one; a stacking or custom one is one effect (Q19)", () => {
   const existingConditions = [{...conditionEffect("prone"), id: "first"}, {...conditionEffect("prone"), id: "second"}];
-  const cure = planConditionEffect({conditionId: "prone", levels: -1, existingConditions, source: "uuid:Actor.cleric",
-    conditionDefinitions: CONDITION_DEFINITIONS});
+  const cure = planEffect({conditionId: "prone", levels: -1, existingConditions, source: "uuid:Actor.cleric"});
   assert.deepEqual([cure.action, cure.mutationPlan.allInstances], [CONDITION_EFFECT_ACTIONS.DELETE, true]);
-  const named = planConditionEffect({conditionId: "prone", levels: -1, existingConditions, metadata: {effectId: "second"},
-    conditionDefinitions: CONDITION_DEFINITIONS});
-  assert.deepEqual([named.action, named.mutationPlan.existingEffectId, named.mutationPlan.allInstances], [CONDITION_EFFECT_ACTIONS.DELETE, "second", undefined]);
-  const gone = planConditionEffect({conditionId: "prone", levels: -1, existingConditions, metadata: {effectId: "third"},
-    conditionDefinitions: CONDITION_DEFINITIONS});
+  const named = planEffect({conditionId: "prone", levels: -1, existingConditions, metadata: {effectId: "second"}});
+  assert.deepEqual([named.action, named.mutationPlan.existingEffectId, named.mutationPlan.allInstances],
+    [CONDITION_EFFECT_ACTIONS.DELETE, "second", undefined]);
+  const gone = planEffect({conditionId: "prone", levels: -1, existingConditions, metadata: {effectId: "third"}});
   assert.equal(gone.action, CONDITION_EFFECT_ACTIONS.NOOP, "the instance it names is gone: nothing to end");
-  const exhausted = planConditionEffect({conditionId: "exhaustion", levels: -1, existingConditions: [conditionEffect("exhaustion", 2)],
-    conditionDefinitions: CONDITION_DEFINITIONS});
+  const exhausted = planEffect({conditionId: "exhaustion", levels: -1, existingConditions: [conditionEffect("exhaustion", 2)]});
   assert.equal(exhausted.mutationPlan.allInstances, undefined);
-  const custom = planConditionEffect({conditionId: "blessed", levels: -1, conditionDefinitions: {blessed: {id: "blessed", custom: true}}});
+  const custom = planConditionEffect({conditionId: "blessed", levels: -1,
+    conditionDefinitions: {blessed: {id: "blessed", custom: true}}});
   assert.equal(custom.mutationPlan.allInstances, undefined);
 });

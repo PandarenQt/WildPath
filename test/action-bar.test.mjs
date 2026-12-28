@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
-import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
 
 const action = (id, capability) => ({id, type: "action", name: id, img: `icons/${id}.svg`,
   system: {getActivationCost: () => ({allOf: [{capability, amount: 1}]})}});
@@ -299,22 +299,17 @@ test("an Action requiring an eligible creature in its range asks its caller of i
     "with no Token to look from, none");
 });
 
-test("Reckless Attack (SRD) is greyed once its creature has made an attack roll this combat turn", async () => {
+test("Reckless Attack (SRD) is greyed once its creature has made an attack roll this combat turn", async t => {
   const reckless = srdItem("reckless-attack-18a07pfv69929000");
-  const previous = globalThis.game;
-  globalThis.game = {combat: {id: "c", round: 2, turn: 1, started: true}};
-  try {
-    const actor = {name: "Barbarian", flags: {}, items: [{id: "reckless", type: "action", name: reckless.name, system: reckless.system}],
-      effects: [], system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1},
-        movement: {value: 30, max: 30, spent: 0}}, pools: []}};
-    const entry = () => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "reckless");
-    actor.flags = {wildpath: {attackTurn: "c:2:0"}};
-    assert.equal(entry().enabled, true, "an attack on an earlier turn doesn't count");
-    actor.flags = {wildpath: {attackTurn: "c:2:1"}};
-    assert.deepEqual([entry().enabled, entry().disabledCode], [false, "REQUIRES_NOT_MET"], "it already attacked this turn");
-  } finally {
-    globalThis.game = previous;
-  }
+  setGlobals(t, {game: {combat: {id: "c", round: 2, turn: 1, started: true}}});
+  const actor = {name: "Barbarian", flags: {}, items: [{id: "reckless", type: "action", name: reckless.name, system: reckless.system}],
+    effects: [], system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1},
+      movement: {value: 30, max: 30, spent: 0}}, pools: []}};
+  const entry = () => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "reckless");
+  actor.flags = {wildpath: {attackTurn: "c:2:0"}};
+  assert.equal(entry().enabled, true, "an attack on an earlier turn doesn't count");
+  actor.flags = {wildpath: {attackTurn: "c:2:1"}};
+  assert.deepEqual([entry().enabled, entry().disabledCode], [false, "REQUIRES_NOT_MET"], "it already attacked this turn");
 });
 
 test("an Action's unavailability is the reason its bar button gives: spent, forbidden, a common action's, or none", async () => {
@@ -337,18 +332,13 @@ test("an Action's unavailability is the reason its bar button gives: spent, forb
     "WILDPATH.ACTIONBAR.Reason.Spent");
 });
 
-test("a Bonus Action an Action could pay instead names both spent resources as alternatives, in the game's language", () => {
+test("a Bonus Action an Action could pay instead names both spent resources as alternatives, in the game's language", t => {
   const hero = {...creature({action: 0}), system: {...creature().system, resources: {...creature().system.resources,
     action: {value: 0, max: 1}, bonus: {value: 0, max: 1}}}};
   const jab = () => actionBarContext({actor: hero}).groups.flatMap(group => group.actions).find(entry => entry.id === "Jab").reason;
   assert.deepEqual(jab(), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.BonusAction or WILDPATH.RESOURCES.Action"});
-  const previous = globalThis.game;
-  globalThis.game = {i18n: {lang: "fr"}};
-  try {
-    assert.equal(jab().name, "WILDPATH.RESOURCES.BonusAction ou WILDPATH.RESOURCES.Action");
-  } finally {
-    globalThis.game = previous;
-  }
+  setGlobals(t, {game: {i18n: {lang: "fr"}}});
+  assert.equal(jab().name, "WILDPATH.RESOURCES.BonusAction ou WILDPATH.RESOURCES.Action");
 });
 
 test("an Action nothing on its creature can pay says so: the choice it lacks by name (no spell slot of any level), else its cost", async () => {

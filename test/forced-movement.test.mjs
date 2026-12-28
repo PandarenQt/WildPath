@@ -5,6 +5,7 @@ import {brokenConcentrationTargets, outcomeTargets, pushable, pushedTargets, pus
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {fillContextPaths} from "../module/helpers/value-expressions.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, x, y, width]`), and a wall document along `wallX` if given. */
 function scene(tokens, {wallX=null}={}) {
@@ -24,6 +25,14 @@ function scene(tokens, {wallX=null}={}) {
   return world;
 }
 const never = () => false;
+const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+/** The Tokens an Action by `source` moved on `world`; the rest is its resolution's state. */
+const resolvePush = (world, {source="caster", options, ...state}) => createFoundryForcedMovement({game, fromUuid: () => world.tokens.get(source)})
+  .afterResolution({options, state: {source: {tokenRef: source}, ...state}});
+const [failedSave, savedSave] = [false, true].map(success => tokenId => ({ok: true, success, target: {tokenId}}));
+/** Where the kraken's throw of what it holds, aimed at a point, lands. */
+const throwOn = world => point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
+  push: {distance: 60, choose: "space", thrown: true}, definition: {}});
 
 /**
  * A lasting area over `fields` (`[row, column]`: the tactical grid adapter's reading of Foundry's `{i, j}` offsets) of
@@ -57,12 +66,9 @@ test("an Action's push moves the creatures it hit or that failed their saves, as
   const world = scene([["caster", 1000, 1000], ["failed", 1100, 1000], ["saved", 900, 1000], ["blocked", 1000, 1100],
     ["wall", 1000, 900], ["giant", 1000, 1300, 3]]);
   world.tokens.get("blocked").getOccupiedGridSpaceOffsets = (p=world.tokens.get("blocked")) => [{i: p.y / 100, j: p.x / 100}];
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const pushes = createFoundryForcedMovement({game, fromUuid: uuid => (uuid === "caster" ? world.tokens.get("caster") : null)});
   const state = {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "fortitude"}, push: {distance: 10, maxSize: "large"}},
-    results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "failed"}},
-      {ok: true, success: true, target: {tokenId: "saved"}}, {ok: true, success: false, target: {tokenId: "giant"}},
-      {ok: true, success: false, target: {tokenId: "blocked"}}]}}};
+    results: {saveResolution: {results: [failedSave("failed"), savedSave("saved"), failedSave("giant"), failedSave("blocked")]}}};
   const moved = await pushes.afterResolution({state});
   assert.deepEqual(moved.map(token => token.id).sort(), ["blocked", "failed"], "a success, and one too big, stay");
   assert.deepEqual(world.tokens.get("failed").updates, [{data: {x: 1300, y: 1000}, operation: {wildpath: {movementKind: "forced"}}}]);
@@ -78,22 +84,19 @@ test("an Action's push moves the creatures it hit or that failed their saves, as
   assert.deepEqual(walled.tokens.get("target").updates[0].data, {x: 1200, y: 1000}, "a wall stops it");
   // Repelling Blast: each beam that hits pushes its creature (one hit result per beam).
   const beams = scene([["caster", 1000, 1000], ["target", 1100, 1000]]);
-  await createFoundryForcedMovement({game, fromUuid: () => beams.tokens.get("caster")}).afterResolution({state: {source: {tokenRef: "caster"},
-    actionDefinition: {attack: {type: "ranged"}, push: {distance: 10}}, results: {attackResolution: {hits: [{target: {tokenId: "target"}},
-      {target: {tokenId: "target"}}]}}}});
+  await resolvePush(beams, {actionDefinition: {attack: {type: "ranged"}, push: {distance: 10}},
+    results: {attackResolution: {hits: [{target: {tokenId: "target"}}, {target: {tokenId: "target"}}]}}});
   assert.deepEqual(beams.tokens.get("target").updates.map(update => update.data), [{x: 1300, y: 1000}, {x: 1500, y: 1000}], "10 feet a beam");
   assert.deepEqual(await createFoundryForcedMovement({game: {user: {id: "player"}, users: {activeGM: {id: "gm"}}},
     fromUuid: () => walled.tokens.get("caster")}).afterResolution({state}), [], "only the active GM moves them");
 });
 
 test("a reaction shortens the push on its own creature only (Dwarven Plate: input.pushReduction by Token id)", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const push = async (reduction, definition={save: {ability: "fortitude"}, push: {distance: 10}}, input={}) => {
     const world = scene([["caster", 1000, 1000], ["failed", 1100, 1000], ["other", 1000, 1100]]);
-    const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({state: {
-      source: {tokenRef: "caster"}, actionDefinition: definition, input: {...input, pushReduction: reduction},
-      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "failed"}},
-        {ok: true, success: false, target: {tokenId: "other"}}]}, attackResolution: {hits: [{target: {tokenId: "failed"}}]}}}});
+    const moved = await resolvePush(world, {actionDefinition: definition, input: {...input, pushReduction: reduction},
+      results: {saveResolution: {results: [failedSave("failed"), failedSave("other")]},
+      attackResolution: {hits: [{target: {tokenId: "failed"}}]}}});
     return {world, moved: moved.map(token => token.id).sort()};
   };
   const full = await push({failed: 10});
@@ -109,13 +112,11 @@ test("a reaction shortens the push on its own creature only (Dwarven Plate: inpu
 });
 
 test("a push judges size as the before-push window does: an actor's size on a 1x1 Token, not the Token's fields", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const world = scene([["caster", 1000, 1000], ["giant", 1100, 1000], ["ogre", 900, 1000]]);
   world.tokens.get("giant").actor = {system: {traits: {size: "huge"}}};
   world.tokens.get("ogre").actor = {system: {traits: {size: "large"}}};
-  const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({state: {
-    source: {tokenRef: "caster"}, actionDefinition: {attack: {type: "melee"}, push: {distance: 10, maxSize: "large"}},
-    results: {attackResolution: {hits: [{target: {tokenId: "giant"}}, {target: {tokenId: "ogre"}}]}}}});
+  const moved = await resolvePush(world, {actionDefinition: {attack: {type: "melee"}, push: {distance: 10, maxSize: "large"}},
+    results: {attackResolution: {hits: [{target: {tokenId: "giant"}}, {target: {tokenId: "ogre"}}]}}});
   assert.deepEqual(moved.map(token => token.id), ["ogre"], "a Huge creature on a 1x1 Token is too big to push");
   assert.deepEqual(world.tokens.get("giant").updates, []);
   assert.equal(pushable("medium", "small"), false, "a Medium creature is bigger than Small");
@@ -136,13 +137,10 @@ test("an aimed push stops on its landing (until), straight or diagonal; without 
 });
 
 test("an aimed push (choose) moves only its aimed creature to options.pushTo, as forced movement; walls stop it; none without a landing", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const run = async (options, {wallX=null}={}) => {
     const world = scene([["caster", 1000, 1000], ["failed", 1200, 1000], ["other", 1000, 1200]], {wallX});
-    const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({options, state: {
-      source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: {distance: 30, choose: "space"}},
-      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "failed"}},
-        {ok: true, success: false, target: {tokenId: "other"}}]}}}});
+    const moved = await resolvePush(world, {options, actionDefinition: {save: {ability: "might"}, push: {distance: 30, choose: "space"}},
+      results: {saveResolution: {results: [failedSave("failed"), failedSave("other")]}}});
     return {world, moved: moved.map(token => token.id)};
   };
   const aimed = await run({pushTo: {tokenId: "failed", x: 1200, y: 1300}});
@@ -155,17 +153,16 @@ test("an aimed push (choose) moves only its aimed creature to options.pushTo, as
 });
 
 test("a push with no save or attack moves its targets (Reel)", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const world = scene([["roper", 1000, 1000], ["held", 1500, 1000]]);
-  const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("roper")}).afterResolution({state: {
-    source: {tokenRef: "roper"}, actionDefinition: {push: {distance: 30, toward: true}}, targets: [{tokenId: "held"}]}});
+  const moved = await resolvePush(world, {source: "roper", actionDefinition: {push: {distance: 30, toward: true}},
+    targets: [{tokenId: "held"}]});
   assert.deepEqual(moved.map(token => token.id), ["held"]);
   assert.equal(world.tokens.get("held").x, 1100, "pulled until the roper's own space stops it");
 });
 
 test("outcomeTargets: with on and a save, the targets whose rolled save had that outcome; otherwise every completed target", () => {
   const state = {targets: [{tokenId: "a"}, {tokenId: "b"}, {tokenId: "c"}], results: {saveResolution: {results: [
-    {ok: true, success: false, target: {tokenId: "a"}}, {ok: true, success: true, target: {tokenId: "b"}},
+    failedSave("a"), savedSave("b"),
     {ok: false, success: false, target: {tokenId: "c"}}]}}};
   const ids = targets => targets.map(target => target.tokenId);
   const save = {save: {ability: "dexterity"}};
@@ -215,14 +212,13 @@ test("pushLanding: a free field on the Scene within the push's distance, within 
 test("pushLanding refuses a landing its creature's walk could not reach: a creature or a wall on the straight way stops it first", async () => {
   // A free space past the ogre beside it was accepted, and the walk, stopped at once, moved nothing (the suspected
   // cause of a live 2026-11-14 report; the live Tokens' positions were not checked).
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const world = scene([["caster", 1000, 1000], ["target", 1200, 1000], ["ogre", 1300, 1000]], {wallX: 1190});
   const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
   const land = (point, push={distance: 30, choose: "space"}) => pushLanding({token, sourceToken, point, push, definition: {}});
   assert.deepEqual(land({x: 1550, y: 1050}), {ok: false, key: "WILDPATH.PUSH.Blocked"}, "the ogre stands on the way");
-  const moved = await createFoundryForcedMovement({game, fromUuid: () => sourceToken}).afterResolution({options: {pushTo: {tokenId: "target", x: 1500, y: 1000}},
-    state: {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: {distance: 30, choose: "space"}},
-      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "target"}}]}}}});
+  const moved = await resolvePush(world, {options: {pushTo: {tokenId: "target", x: 1500, y: 1000}},
+    actionDefinition: {save: {ability: "might"}, push: {distance: 30, choose: "space"}},
+    results: {saveResolution: {results: [failedSave("target")]}}});
   assert.deepEqual(moved, [], "which is why: its walk there moves it nowhere");
   assert.deepEqual(land({x: 1150, y: 1150}), {ok: false, key: "WILDPATH.PUSH.Blocked"}, "a wall on the way");
   assert.deepEqual(land({x: 1550, y: 1350}), {ok: true, position: {x: 1500, y: 1300}}, "a way around the ogre's space");
@@ -232,15 +228,14 @@ test("pushLanding refuses a landing its creature's walk could not reach: a creat
 });
 
 test("a creature on another plane (planeOf) does not stop a push's walk nor its aimed landing; one on the pushed creature's plane does", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const world = scene([["caster", 1000, 1000], ["target", 1100, 1000], ["ghost", 1200, 1000]]);
   world.tokens.get("ghost").actor = {statuses: new Set(["ethereal"])};
   const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
   const land = point => pushLanding({token, sourceToken, point, push: {distance: 10, choose: "space"}, definition: {}});
   assert.deepEqual(land({x: 1250, y: 1050}), {ok: true, position: {x: 1200, y: 1000}}, "the landing and the walk agree on its space");
   assert.deepEqual(land({x: 1350, y: 1050}), {ok: true, position: {x: 1300, y: 1000}}, "nor is it on the way");
-  await createFoundryForcedMovement({game, fromUuid: () => sourceToken}).afterResolution({state: {source: {tokenRef: "caster"},
-    actionDefinition: {attack: {type: "melee"}, push: {distance: 10}}, results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}}});
+  await resolvePush(world, {actionDefinition: {attack: {type: "melee"}, push: {distance: 10}},
+    results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}});
   assert.deepEqual(token.updates[0].data, {x: 1300, y: 1000}, "an unaimed push walks through it");
   token.actor = {statuses: new Set(["ethereal"])};
   Object.assign(token, {x: 1100, y: 1000});
@@ -248,14 +243,13 @@ test("a creature on another plane (planeOf) does not stop a push's walk nor its 
 });
 
 test("a reaction's aimed landing (input.pushTo, from its chooser's client) is checked before it moves anyone; a refused one moves nobody", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const warned = [];
   const run = async pushTo => {
     const world = scene([["ranger", 1000, 1000], ["hit", 1100, 1000], ["ogre", 1100, 1300]]);
     const moved = await createFoundryForcedMovement({game, logger: {warn: (...args) => warned.push(args)},
       fromUuid: () => world.tokens.get("ranger")}).afterResolution({state: {source: {tokenRef: "ranger"}, input: {pushTo},
       actionDefinition: {save: {ability: "might"}, push: {distance: 15, choose: "space"}},
-      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "hit"}}]}}}});
+      results: {saveResolution: {results: [failedSave("hit")]}}}});
     return {world, moved: moved.map(token => token.id)};
   };
   const near = await run({tokenId: "hit", x: 1150, y: 1250});
@@ -268,12 +262,10 @@ test("a reaction's aimed landing (input.pushTo, from its chooser's client) is ch
 });
 
 test("an aimed push on a self-targeted Action moves its own creature (Gathered Swarm's move); walls stop it", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const run = async (pushTo, {wallX=null}={}) => {
     const world = scene([["ranger", 1000, 1000]], {wallX});
-    const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("ranger")}).afterResolution({state: {
-      source: {tokenRef: "ranger"}, input: {pushTo}, actionDefinition: {targeting: {type: "self"}, push: {distance: 5, choose: "space"}},
-      targets: [{tokenId: "ranger"}]}});
+    const moved = await resolvePush(world, {source: "ranger", input: {pushTo}, actionDefinition: {targeting: {type: "self"},
+      push: {distance: 5, choose: "space"}}, targets: [{tokenId: "ranger"}]});
     return {world, moved: moved.map(token => token.id)};
   };
   const free = await run({tokenId: "ranger", x: 1050, y: 1150});
@@ -307,14 +299,13 @@ test("a thrown landing (push.thrown): from its thrower, over creatures and walls
 });
 
 test("a thrown creature is set down on its landing, on its Level's floor, whether or not it saved, without walking", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["wall", 1200, 1000]]);
   world.levels = {get: id => (id === "deck" ? {elevation: {bottom: 10}} : undefined)};
   Object.assign(world.tokens.get("held"), {elevation: 40, level: "deck"});
   const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("kraken")}).afterResolution({
     options: {pushTo: {tokenId: "held", x: 1500, y: 1000}}, state: {source: {tokenRef: "kraken"}, targets: [{tokenId: "held"}],
       actionDefinition: {save: {ability: "agility"}, push: {distance: 60, choose: "space", thrown: true, seen: true}},
-      results: {saveResolution: {results: [{ok: true, success: true, target: {tokenId: "held"}}]}}}});
+      results: {saveResolution: {results: [savedSave("held")]}}}});
   assert.deepEqual(moved.map(token => token.id), ["held"], "it saved and is thrown all the same");
   assert.deepEqual(world.tokens.get("held").updates, [{data: {x: 1500, y: 1000, elevation: 10}, operation: {movement: {held: {
     waypoints: [{x: 1500, y: 1000, elevation: 10, action: "blink"}], showRuler: false}}, wildpath: {movementKind: "forced"}}}],
@@ -323,8 +314,7 @@ test("a thrown creature is set down on its landing, on its Level's floor, whethe
 
 test("a throw reaches from its thrower's space, not its centre: a Gargantuan kraken's 60 feet", () => {
   const world = scene([["kraken", 1000, 1000, 4], ["held", 1400, 1000]]);
-  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
-    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  const land = throwOn(world);
   assert.equal(land({x: 2550, y: 1050}).ok, true, "60 feet from its edge (67.5 from its centre)");
   assert.deepEqual(land({x: 2650, y: 1050}), {ok: false, key: "WILDPATH.PUSH.OutOfRange"}, "65 feet from its edge");
 });
@@ -335,8 +325,7 @@ test("a throw's landing counts only living creatures on its Level and plane; the
   Object.assign(world.tokens.get("upstairs"), {level: "upper"});
   world.tokens.get("corpse").actor = {statuses: new Set(["dead"])};
   world.tokens.get("ghost").actor = {statuses: new Set(["ethereal"])};
-  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
-    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  const land = throwOn(world);
   assert.deepEqual(land({x: 1650, y: 1050}), {ok: true, position: {x: 1600, y: 1000}, occupants: []},
     "another Level's creature, a dead one and an ethereal one are not where it lands");
   // On the ally, its nearest field beside (x 1500) is behind the wall from the landing: the next nearest, on its side.
@@ -373,13 +362,11 @@ test("stepOut moves a creature to the nearest free space beside an area's fields
 });
 
 test("push.out steps each creature its push gates out of the Action's own area to the nearest free space, its caster too", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   // A fissure two fields wide: rows 8 to 12 of columns 10 and 11 (a field {x, y} is the offset {i: x, j: y}).
   const fissure = [8, 9, 10, 11, 12].flatMap(i => [10, 11].map(j => ({x: i, y: j})));
   const world = scene([["caster", 1000, 1000], ["saved", 1100, 900], ["failed", 1100, 1100], ["outside", 1500, 1000]]);
   const state = {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "agility"}, push: {out: true, on: "success"}},
-    results: {saveResolution: {results: ["caster", "saved", "outside"].map(tokenId => ({ok: true, success: true, target: {tokenId}}))
-      .concat([{ok: true, success: false, target: {tokenId: "failed"}}])}}};
+    results: {saveResolution: {results: ["caster", "saved", "outside"].map(savedSave).concat(failedSave("failed"))}}};
   const pushes = createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")});
   const moved = await pushes.afterResolution({state, options: {persistentArea: {footprint: {fields: fissure}}}});
   assert.deepEqual(moved.map(token => token.id), ["saved", "caster"], "one that failed, and one outside it, stay");
@@ -405,11 +392,9 @@ test("push.out steps each creature its push gates out of the Action's own area t
 });
 
 test("a push stops at the edge of an area whose bars judge forced moves, as at a wall; one barring only voluntary moves lets it in", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const shove = async (bars, fields=[[10, 13], [10, 14]], at=1100) => {
     const world = ward(scene([["caster", 1000, 1000], ["goblin", at, 1000]]), fields, bars);
-    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({state: {
-      source: {tokenRef: "caster"}, actionDefinition: {push: {distance: 25}}, targets: [{tokenId: "goblin"}]}});
+    await resolvePush(world, {actionDefinition: {push: {distance: 25}}, targets: [{tokenId: "goblin"}]});
     return world.tokens.get("goblin").x;
   };
   assert.equal(await shove({moves: ["voluntary", "forced"]}), 1200, "stopped beside its edge");
@@ -427,8 +412,7 @@ test("an aimed push's walk and a throw are refused across the edge of an area ba
   assert.deepEqual(walk({x: 1550, y: 1050}), {ok: false, key: "WILDPATH.PUSH.Blocked"}, "its walk stops at the edge");
   assert.equal(walk({x: 1350, y: 1050}).ok, true, "up to the edge");
   const world = ward(scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["ally", 1600, 1000]]), [[10, 15]], forced);
-  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
-    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  const land = throwOn(world);
   assert.deepEqual(land({x: 1550, y: 1050}), {ok: false, key: "WILDPATH.TELEPORT.Barred"}, "thrown into it");
   assert.deepEqual(land({x: 1750, y: 1050}), {ok: true, position: {x: 1700, y: 1000}, occupants: []}, "past it: it flies over");
   const beside = land({x: 1650, y: 1050});
@@ -439,11 +423,10 @@ test("an aimed push's walk and a throw are refused across the edge of an area ba
 });
 
 test("a hold's body (holds) does not stop a push's walk", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const world = scene([["caster", 1000, 1000], ["target", 1100, 1000], ["net", 1200, 1000]]);
   const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
-  const push = () => createFoundryForcedMovement({game, fromUuid: () => sourceToken}).afterResolution({state: {source: {tokenRef: "caster"},
-    actionDefinition: {attack: {type: "melee"}, push: {distance: 10}}, results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}}});
+  const push = () => resolvePush(world, {actionDefinition: {attack: {type: "melee"}, push: {distance: 10}},
+    results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}});
   await push();
   assert.equal(token.updates.length, 0, "an unflagged Token stops it");
   world.tokens.get("net").flags = {wildpath: {holds: {effectUuid: "Actor.y.ActiveEffect.hold", tokenId: "y"}}};
@@ -455,22 +438,19 @@ test("a throw landing on a netted creature lands beside it with the creature, no
   const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["netted", 1600, 1300], ["net", 1600, 1300], ["alone", 1600, 1600]]);
   world.tokens.get("net").flags = {wildpath: {holds: {effectUuid: "Actor.netted.ActiveEffect.hold", tokenId: "netted"}}};
   world.tokens.get("alone").flags = {wildpath: {holds: {effectUuid: "Actor.moved.ActiveEffect.hold", tokenId: "moved"}}};
-  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
-    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  const land = throwOn(world);
   assert.deepEqual(land({x: 1650, y: 1350}).occupants.map(other => other.id), ["netted"]);
   assert.deepEqual(land({x: 1650, y: 1650}), {ok: true, position: {x: 1600, y: 1600}, occupants: []},
     "a body its creature was moved away from holds no space");
 });
 
 test("a push from its area's centre, half as far on a success; a pull toward it; the lasting area's own when that ran it", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   // An area over the 4 fields around (1000, 1000); its caster is far off.
   const fields = [[9, 9], [9, 10], [10, 9], [10, 10]].map(([x, y]) => ({x, y, topology: "square"}));
   const push = async (spec, options, reduction={}) => {
     const world = scene([["caster", 100, 1000], ["failed", 1000, 1000], ["saved", 900, 900]]);
-    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({options, state: {source: {tokenRef: "caster"},
-      actionDefinition: {save: {ability: "might"}, push: spec}, input: {pushReduction: reduction}, results: {saveResolution: {results: [
-        {ok: true, success: false, target: {tokenId: "failed"}}, {ok: true, success: true, target: {tokenId: "saved"}}]}}}});
+    await resolvePush(world, {options, actionDefinition: {save: {ability: "might"}, push: spec}, input: {pushReduction: reduction},
+      results: {saveResolution: {results: [failedSave("failed"), savedSave("saved")]}}});
     return ["failed", "saved"].map(id => [world.tokens.get(id).x, world.tokens.get(id).y]);
   };
   const area = {areaFootprints: {footprints: [{fields}]}};
@@ -492,7 +472,7 @@ test("push.from and push.half are validated", () => {
 test("push.self moves its user away from, or toward, the nearest creature it would have pushed; nobody else moves", async () => {
   const run = async (push, hits, definition={attack: {type: "melee"}}) => {
     const world = scene([["caster", 1000, 1000], ["east", 1200, 1000], ["far", 1000, 1900]]);
-    const pushes = createFoundryForcedMovement({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, fromUuid: () => world.tokens.get("caster")});
+    const pushes = createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")});
     await pushes.afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {...definition, push},
       results: {attackResolution: {hits: hits.map(tokenId => ({target: {tokenId}}))}}}});
     return world.tokens.map(token => token.updates.map(entry => entry.data));
@@ -631,13 +611,11 @@ test("a throw with on: only who failed is set down, on a free space near its use
 });
 
 test("push.distanceExpression: the feet worked out for its user (5 feet plus five times its spellcasting modifier), distance when unreadable", async () => {
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const fivePlus = mod => ({type: "add", terms: [{type: "constant", value: 5}, {type: "multiply", terms: [{type: "constant", value: 5}, mod]}]});
   const push = async (spec, input={}) => {
     const world = scene([["caster", 1000, 1000], ["failed", 1100, 1000]]);
-    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({state: {
-      source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: spec}, input,
-      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "failed"}}]}}}});
+    await resolvePush(world, {actionDefinition: {save: {ability: "might"}, push: spec}, input,
+      results: {saveResolution: {results: [failedSave("failed")]}}});
     return world.tokens.get("failed").x;
   };
   assert.equal(await push({distance: 5, distanceExpression: fivePlus({type: "spellcasting-modifier"})},
@@ -661,7 +639,7 @@ test("push.distanceExpression is a ValueExpression on a straight push only", () 
   assert.deepEqual(paths({distanceExpression: expression}), ["push.distance"], "its distance stays the fallback");
 });
 
-test("a push, its landing and a step out read the walls of each moved creature's own Level", async () => {
+test("a push, its landing and a step out read the walls of each moved creature's own Level", async t => {
   // A wall upstairs only, at x = 1390; one creature on each floor, 5 feet apart from it.
   const world = scene([["caster", 1000, 1000], ["below", 1200, 1000], ["above", 1200, 1200]], {wallX: 1390});
   world.levels = new Map([["ground", {id: "ground"}], ["upper", {id: "upper"}]]);
@@ -680,9 +658,9 @@ test("a push, its landing and a step out read the walls of each moved creature's
   token("caster").level = "upper";
   assert.equal(seen(), false);
   token("caster").level = "ground";
-  const pushes = createFoundryForcedMovement({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, fromUuid: () => token("caster")});
+  const pushes = createFoundryForcedMovement({game, fromUuid: () => token("caster")});
   await pushes.afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "fortitude"}, push: {distance: 15}},
-    results: {saveResolution: {results: ["below", "above"].map(tokenId => ({ok: true, success: false, target: {tokenId}}))}}}});
+    results: {saveResolution: {results: ["below", "above"].map(failedSave)}}}});
   assert.equal(token("below").x, 1500, "past where the wall stands upstairs");
   assert.equal(token("above").x, 1300, "stopped by it");
   const stepped = async level => {
@@ -691,10 +669,7 @@ test("a push, its landing and a step out read the walls of each moved creature's
     const fields = [9, 10, 11].flatMap(x => [12, 13, 14].map(y => ({x, y}))).filter(({x, y}) => (x !== 10) || (y !== 14));
     return stepOut(token("above"), fields, "forced");
   };
-  const notifications = globalThis.ui;
-  globalThis.ui = {notifications: {warn() {}, info() {}}};
-  try {
-    assert.equal(await stepped("upper"), null);
-    assert.deepEqual(await stepped("ground"), {x: 1400, y: 1000});
-  } finally { globalThis.ui = notifications; }
+  setGlobals(t, {ui: {notifications: {warn() {}, info() {}}}});
+  assert.equal(await stepped("upper"), null);
+  assert.deepEqual(await stepped("ground"), {x: 1400, y: 1000});
 });
