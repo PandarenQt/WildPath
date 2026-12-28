@@ -396,6 +396,8 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   for ( const {resourceId, amount} of preview.costs?.payment?.selectedPaymentPlan?.resources ?? [] ) spent.set(resourceId, (spent.get(resourceId) ?? 0) + amount);
   const spends = [...spent].map(([id, amount]) => `${labelOf(id)}${amount > 1 ? ` ×${amount}` : ""}`);
   if ( spends.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Spends"), spends.join(", ")]);
+  if ( definition.metadata?.openedAttack ) lines.push([localize("WILDPATH.PROMPT.Configure.ExtraAttack"),
+    localize(definition.metadata.openedAttack.label ?? "WILDPATH.PROMPT.Configure.ExtraAttackOther")]);
   const range = rangeText(preview.range);
   if ( range ) lines.push([localize("WILDPATH.PROMPT.Configure.Range.Label"), range]);
   const size = preview.area?.size?.value;

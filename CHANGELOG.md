@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fighting with two Light weapons works. After you attack with a Light weapon using your Action, an attack with a different Light weapon costs a Bonus Action, once a turn, and leaves your ability modifier out of its damage unless it is negative. The Two-Weapon Fighting feat adds the modifier. If you have mastered a weapon with Nick, that extra attack costs nothing. The weapon moves to Bonus Actions (or free Actions) on the action bar when its extra attack is open. Under the 2014 rules, only melee weapons count. Use Refresh items on characters with Two-Weapon Fighting. Before, the second weapon cost another Action.
 - A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
 - On a hex map, a lasting area whose Region the GM drags covers the hexes it is drawn on, and the drag ruler counts the extra cost of a grappled creature from the right hex. Before, both read the hex's row as its column.
 - A converted book's feature that recharges when you roll Initiative now lists what it leaves by hand, such as healing the converter could not read. Before, the list left it out.

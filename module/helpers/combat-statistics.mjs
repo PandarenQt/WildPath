@@ -347,7 +347,6 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const damageStatistic = components.length
     ? resolveActorDamageStatistic(actor, attackDefinition, {item, context, tags: [...tags, statistic?.ability].filter(Boolean)}) : null;
   const bonus = damageStatistic?.totalModifier ?? 0;
-  const modifierTotal = (weapon ? statistic.abilityModifier : 0) + bonus;
   // Its part only one damage roll of the Action gets (a Modifier's `metadata.oneRoll`: Empowered Evocation), not each of
   // several hits' (Scorching Ray's rays).
   const modifierOneRoll = normalizeArray(damageStatistic?.trace?.applied).filter(entry => entry?.metadata?.oneRoll === true)
@@ -357,6 +356,9 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const extraTags = attackTags(actor, definition, {item, ability: statistic?.ability ?? null}).tags;
   const damageOutcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
     {item, context: {...context, tags: extraTags}}) ?? []) : [];
+  // An attack another one opened adds a negative ability modifier only, unless a rule adds it all (`ability-damage`).
+  const abilityLeftOut = (attackDefinition?.abilityDamage === false) && !damageOutcomes.some(outcome => outcome.outcome === "ability-damage");
+  const modifierTotal = (!weapon ? 0 : abilityLeftOut ? Math.min(statistic.abilityModifier, 0) : statistic.abilityModifier) + bonus;
   const typesOf = force => [...new Set(damageOutcomes.filter(outcome => (outcome.outcome === "damage-types") && ((outcome.force === true) === force))
     .flatMap(outcome => outcome.damageTypes))];
   // The types its weapon's damage deals in place of its own (`damage-types` with `force`): what follows, extra damage with

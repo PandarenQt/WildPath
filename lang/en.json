@@ -341,6 +341,9 @@
       "Configure": {
         "Title": "Use {name}",
         "Spends": "Spends",
+        "ExtraAttack": "Extra attack",
+        "ExtraAttackLight": "with another Light weapon",
+        "ExtraAttackOther": "with another weapon",
         "Range": {
           "Label": "Range",
           "touch": "Touch",
@@ -1360,6 +1363,7 @@
         "critical-widen": "Critical Hit range grows by",
         "critical-dice": "Extra damage dice on a Critical Hit",
         "critical-undoubled": "A Critical Hit does not double the weapon's own dice",
+        "ability-damage": "The extra attack with a Light weapon adds the ability modifier",
         "critical-on-doubles": "Critical Hit when both d20s show the same number",
         "no-critical": "Never a Critical Hit",
         "automatic-miss": "Always misses",

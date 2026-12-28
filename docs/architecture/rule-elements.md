@@ -1716,6 +1716,9 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
 - `critical-undoubled` (2026-12-25) on the same domains: a Critical Hit does not double the weapon's own dice (its
   `weapon-base` part); extra damage is doubled still, and `critical-dice` still adds, so the two together are "roll N more
   dice instead of doubling": `{outcome: "critical-undoubled", domains: ["damage.weapon"]}`.
+- `ability-damage` (2026-12-28) on the same domains, `damage.spell` aside: an attack that another one opened
+  (`AttackOpening`, below) adds its ability modifier to its damage. Two-Weapon Fighting:
+  `{outcome: "ability-damage", domains: ["damage.weapon"]}`.
 - Both are read only when the Action's damage has one of `damageTypes` (`actionCombatStatistics`: `criticalDice`,
   `rerollDice`).
 - `reroll` (2026-12-06, leftover healing-received-max-dice) on `healing.spell` or `healing` (the healer's), `{threshold:
@@ -1912,6 +1915,25 @@ Divinity is one pool too, of the larger class's number of uses, not a pool per c
   Action limited to `attack` tags (Haste's) does not pay for it, as it is not tagged `attack`. Used with its Action paid
   otherwise (a reaction's `replaceCost`, a `replace-cost` choice), or free by another Action, it replaces no attack: it
   neither draws on the pool nor fills it.
+
+**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?}`, each a predicate over
+the attack's tags (`attackTags`: `light`, `melee-weapon`, `category:martial`, `base:dagger`, ...) and `mastery:<name>`, the
+mastery its creature uses with that weapon:
+- Once its creature makes an attack `opener` fits as part of the Attack action (paid with the Action or from the pool that
+  Action fills, hit or miss), one attack `attack` fits, **with another weapon** (`weaponForms`: a Dagger and the same Dagger
+  thrown are one), costs a Bonus Action for the rest of that combat turn. Where `free` fits it costs nothing.
+- Its damage leaves out the ability modifier unless that is negative (`attack.abilityDamage: false`, which an authored
+  attack may set too); the `ability-damage` outcome adds it.
+- It is what a weapon's own Action becomes once its creature can no longer pay it as an attack of its own, so Extra Attack's
+  attacks come first, and no Action is added to the sheet. `withAttackOpenings` works it out as the Action is read, so
+  the bar (where it moves to Bonus Actions, or to the free ones), the odds and the authority agree. A reaction's attack
+  is never one.
+- The payment records both in `flags.wildpath.onceUsed`, as `opens:<rule id>:<weapon Item id>` and `opened:<rule id>`, so
+  each rule opens one attack a turn. Outside combat no Action is counted and nothing opens.
+- Every creature has the rule `light` (`WildPathActor#getAttackOpenings`): any Light weapon in 2024, Light melee weapons
+  under the 2014 rules, `free` on `mastery:nick`. A feature opening another attack (a Dual Wielder feat; the SRD has none)
+  is one more rule with an id of its own. shortcut: WildPath does not know what is in which hand, so any other
+  Light weapon Action the creature has counts as held; upgrade when gear has hands.
 
 Live (GM): a Rogue 5 duelist with Extra Attack and a Rapier attacked the Bandit Captain three times in one turn.
 The first was paid with the Action and filled the pool (it missed). The second was paid from the pool, hit, and

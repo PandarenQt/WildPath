@@ -19,6 +19,7 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   CONDITION_IMMUNITY: "ConditionImmunity",
   AVOID_OPPORTUNITY_ATTACKS: "AvoidOpportunityAttacks",
   EXTRA_ATTACK: "ExtraAttack",
+  ATTACK_OPENING: "AttackOpening",
   ARMOR_CLASS: "ArmorClass",
   REVEAL: "Reveal",
   GRANT_MOVEMENT: "GrantMovement",
@@ -135,6 +136,7 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.CONDITION_IMMUNITY, conditionImmunityRuleElement],
     [RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS, avoidOpportunityAttacksRuleElement],
     [RULE_ELEMENT_TYPES.EXTRA_ATTACK, extraAttackRuleElement],
+    [RULE_ELEMENT_TYPES.ATTACK_OPENING, attackOpeningRuleElement],
     [RULE_ELEMENT_TYPES.ARMOR_CLASS, armorClassRuleElement],
     [RULE_ELEMENT_TYPES.REVEAL, revealRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_MOVEMENT, grantMovementRuleElement],
@@ -466,6 +468,11 @@ export function opportunityAttackAvoidanceFromRuleElements(owners=[], context={}
 /** The pools a creature's further attacks of an Attack action are paid from (`ExtraAttack`), as resource ids. */
 export function extraAttacksFromRuleElements(owners=[], context={}) {
   return [...new Set(contributionsOf(owners, [RULE_ELEMENT_TYPES.EXTRA_ATTACK], "extraAttacks", context))];
+}
+
+/** The attacks a creature's weapon attacks open (`AttackOpening`), as `{key, label, opener, attack, free}`. */
+export function attackOpeningsFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.ATTACK_OPENING], "attackOpenings", context);
 }
 
 /** The ways a creature's owners give it to work out its Armor Class (`ArmorClass`), as `{id, label, value, armor}`. */
@@ -864,6 +871,22 @@ function extraAttackRuleElement(ruleElement) {
   const resourceId = ruleElement.data.resourceId ?? ruleElement.data.resource ?? null;
   if ( !resourceId ) return handlerFailure("ExtraAttack RuleElement requires a resourceId.");
   return success({extraAttacks: [String(resourceId)]});
+}
+
+/**
+ * A weapon attack that opens another (the Light property): once its creature makes an attack `opener` fits as part of the
+ * Attack action, one attack `attack` fits, with another weapon, costs a Bonus Action that turn, or nothing where `free`
+ * fits (Nick). Its damage leaves out the ability modifier unless that is negative (the `ability-damage` RollOutcome keeps
+ * it). All three are predicates over the attack's tags (attackTags) and `mastery:<name>`, the mastery its creature uses.
+ */
+function attackOpeningRuleElement(ruleElement) {
+  const {opener, attack, free=null} = ruleElement.data;
+  const predicate = value => isPlainObject(value) && (evaluatePredicate(value, {tags: []}).code !== PREDICATE_CODES.INVALID);
+  if ( !predicate(opener) || !predicate(attack) || ((free !== null) && !predicate(free)) ) {
+    return handlerFailure("AttackOpening RuleElement requires opener and attack predicates, and free, if set, is one.");
+  }
+  return success({attackOpenings: [{key: ruleElement.id.replace(/[.:]/g, "_"), label: ruleElement.label ?? null,
+    opener: clonePlain(opener), attack: clonePlain(attack), free: clonePlain(free)}]});
 }
 
 /**
@@ -1315,12 +1338,13 @@ function abilityScoreRuleElement(ruleElement, context) {
   });
 }
 
-const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled"]);
+const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"]);
 /** The domains each of these outcomes is read on: a RollOutcome on none of its own is refused, a new outcome's on any other. */
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
-  "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/
+  "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
+  "ability-damage": /^damage(\.|$)/
 });
 
 /**
@@ -1360,6 +1384,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // it wins over `critical-on-hit`. `critical-on-doubles`: on `attack`, its hit is a Critical Hit when both d20s of its
   // Advantage or Disadvantage show the same number. `critical-undoubled`: on `damage.*`, a Critical Hit does not double the
   // weapon's own dice (`critical-dice` still adds its own; extra damage is doubled as ever).
+  // `ability-damage`: on `damage.*`, an attack another one opened (`AttackOpening`) adds its ability modifier to its damage
+  // too (Two-Weapon Fighting).
   // `automatic-failure` and `automatic-success` on `check` too: an Action's check then fails or succeeds unrolled.
   // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
   // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `maximum` on `damage.*`:
@@ -1375,10 +1401,10 @@ function rollOutcomeRuleElement(ruleElement) {
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
-    "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled"].includes(data.outcome) ) {
+    "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"].includes(data.outcome) ) {
     return handlerFailure("RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
-      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles or critical-undoubled.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled or ability-damage.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
   const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
@@ -1762,6 +1788,7 @@ function emptyContributions() {
     giverConditionImmunities: [],
     opportunityAttackAvoidance: [],
     extraAttacks: [],
+    attackOpenings: [],
     armorClasses: [],
     reveals: [],
     knows: [],

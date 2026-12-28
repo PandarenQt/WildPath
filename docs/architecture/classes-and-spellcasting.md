@@ -141,7 +141,9 @@ its mastery (`helpers/weapon-mastery.mts`), applied automatically:
   has the Prone condition, as its own Action after the attack (`foundry-v14-weapon-mastery.mts`).
 - **Graze:** a missed creature takes damage equal to the attack's ability modifier, of the weapon's type, as its
   own Action.
-- **Cleave and Nick** are extra attacks: the player makes them.
+- **Nick** (2026-12-28): the Light property's extra attack, made with the Nick weapon, costs no Bonus Action, once a turn
+  (`AttackOpening`, rule-elements.md).
+- **Cleave** is an extra attack: the player makes it.
 - **Another mastery for one attack (2026-11-29, gap-analysis mastery-sub).** The `{type: "weapon-mastery", mastery}`
   configuration effect (action-configuration.md) swaps the attack's mastery rider for another's and sets
   `attack.mastery`, so a Topple or Graze chosen still follows the attack. 2024 Tactical Master is a `choiceFor` whose
