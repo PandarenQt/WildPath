@@ -4764,6 +4764,11 @@ test("a giver-paid zero-HP rule (Gift of the Protectors) registers its giver to 
     data: {event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, instantDeath: true}}}]}});
   const dying = await resolve({effects: [{id: "effect-1", type: "condition", conditionId: "dead"}], label: "Kill", tags: ["spell"]});
   assert.equal(dying.options.durability.deathWardsByTarget?.[allyToken.id]?.effectUuid, `${ally.uuid}.ActiveEffect.ward`);
+  // And massive damage: an Action with damage alone brings it too, and so does a creature the damage may move to.
+  assert.equal((await resolve({})).options.durability.deathWardsByTarget?.[allyToken.id]?.effectUuid, `${ally.uuid}.ActiveEffect.ward`);
+  const {redirectCandidates} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  assert.equal(redirectCandidates(scene, fakeGame({actors: [ally], scenes: [scene]}), {}, {tokenIds: [allyToken.id]})[0]?.deathWard?.effectUuid,
+    `${ally.uuid}.ActiveEffect.ward`);
 });
 
 test("a saver's d20 floor (Trance of Order: minimum-natural on save) rides its save input by Token, beside its bonus", () => {

@@ -544,18 +544,19 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /**
-   * Damage outside an Action that dropped `actor` from above 0 to 0, not by massive damage: its drop-to-0 rule
-   * (Relentless Endurance, Relentless Rage, Undead Fortitude; zeroHpFor) may keep it up. Its use is paid; a save is a
+   * Damage outside an Action that dropped `actor` from above 0 to 0: its drop-to-0 rule (Relentless Endurance,
+   * Relentless Rage, Undead Fortitude; zeroHpFor) may keep it up, against massive damage only one that also stops an
+   * instant death (Death Ward). Its use is paid; a save is a
    * save-only authority Action on it, so the dice policy prompts its controller or rolls. True when it stayed up.
    */
   async function rescueAtZero(actor: DyingActor, change: DurabilityChange & Data, critical = false,
     definition: Data | null = null): Promise<boolean> {
-    if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0)
-      || ((Number(change.overflow) || 0) >= (Number(change.max) || 0)) ) return false;
+    if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0) ) return false;
+    const massive = (Number(change.overflow) || 0) >= (Number(change.max) || 0);
     let system: Data;
     try { system = foundryActorSystemSnapshot(actor as never) as Data; } catch { return false; }
     // The damaging Action's definition, so a rule its outright kill bars (notOn killed) is passed over as in planning.
-    const rule = zeroHpFor(actor as unknown as Data, system, {definition});
+    const rule = zeroHpFor(actor as unknown as Data, system, {definition, instantDeath: massive});
     if ( !rule ) return false;
     const metadata = (change.metadata ?? {}) as {damageType?: string; damageResult?: {byDamageType?: Record<string, number>}};
     const byType = metadata.damageResult?.byDamageType ?? {};

@@ -27,7 +27,7 @@ function payerOf(spec: Data, effect: Data | null, actor: Data, actorSystem: Data
  * "source"`) names it as `payerRef`, and `register` is given that Actor, so an Action's commit can pay on it. A rule
  * whose `notOn` lists `killed` is passed over when `definition`, the damaging Action, kills this creature outright at 0
  * (killsAtZeroFor: Relentless Endurance's "but not killed outright" against Disintegrate). With `instantDeath`, only a rule
- * that also stops an effect killing its creature with no damage (`zeroHp.instantDeath`: Death Ward).
+ * that also stops an effect killing its creature with no damage, and massive damage (`zeroHp.instantDeath`: Death Ward).
  * shortcut: such a rule paying a pool or asking for a save is passed over there; upgrade when one exists.
  */
 export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | null | undefined,
@@ -78,12 +78,12 @@ export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | nu
 
 /**
  * What `actor`, a target of `definition` (a declared Action or a reaction), brings against it: what keeps it up when its
- * damage drops it to 0 Hit Points, and what negates an effect of it that kills with no damage.
+ * damage drops it to 0 Hit Points, and what negates an effect of it that kills with no damage and answers its massive damage.
  */
 export function zeroHpAgainst(actor: Data | null | undefined, actorSystem: Data | null | undefined, definition: Data | null | undefined,
   register?: (payer: Data) => void): {zeroHp: Data | null; deathWard: Data | null} {
   return {zeroHp: definition?.damage?.length ? zeroHpFor(actor, actorSystem, {definition, ...(register ? {register} : {})}) : null,
-    deathWard: definition?.effects?.length ? zeroHpFor(actor, actorSystem, {instantDeath: true}) : null};
+    deathWard: (definition?.effects?.length || definition?.damage?.length) ? zeroHpFor(actor, actorSystem, {instantDeath: true}) : null};
 }
 
 /**

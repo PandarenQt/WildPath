@@ -99,7 +99,7 @@ import {
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
-import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
+import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
@@ -4180,7 +4180,8 @@ function startingConcentration(state, input) {
 }
 
 /**
- * A creature the damage would drop to 0 Hit Points from above, not by massive damage, with a rule keeping it up
+ * A creature the damage would drop to 0 Hit Points from above, with a rule keeping it up; massive damage only its ward
+ * against instant death answers (`durability.deathWardsByTarget`: Death Ward, not Relentless Endurance)
  * (`durability.zeroHpByTarget`, worked out by the runtime): `set` keeps it at its hit points for a use (Relentless
  * Endurance); `save` asks its controller for a save, as concentration does, so the dice policy prompts or rolls it (DC:
  * its own, or `dcPlusDamage` + the damage: Undead Fortitude, which radiant damage or a critical hit bars). A use it pays
@@ -4190,10 +4191,11 @@ function startingConcentration(state, input) {
  */
 function zeroHpOutcomes(state, input, durabilityResolution) {
   const byTarget = input.durability?.zeroHpByTarget ?? {};
+  const wards = input.durability?.deathWardsByTarget ?? {};
   const onReduce = input.durability?.onReduce ?? null;
   const entries = durabilityResolution?.mutationPlans ?? [];
   const none = {durabilityResolution, plans: [], records: [], state, rolled: null};
-  if ( !entries.length || (!Object.keys(byTarget).length && !onReduce) ) return none;
+  if ( !entries.length || (!Object.keys(byTarget).length && !Object.keys(wards).length && !onReduce) ) return none;
   const critical = new Set((state.results?.attackResolution?.hits ?? []).filter(hit => hit.outcome === "criticalHit")
     .map(hit => rollModeTargetKey(hit.target)));
   const rolled = {...(input.zeroHpRolled ?? {})};
@@ -4210,12 +4212,12 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
     || ((entry.from - (spent.get(spentKey(payment, entry)) ?? 0)) >= (entry.from - entry.to)));
   for ( const entry of entries ) {
     const plan = entry.plan;
-    if ( (entry.type !== "durabilityDamage") || !plan || !dropsToZero(plan) ) {
+    if ( (entry.type !== "durabilityDamage") || !plan || !fallsToZero(plan) ) {
       mutationPlans.push(entry);
       continue;
     }
     const key = rollModeTargetKey(entry.target);
-    const rule = byTarget[key];
+    const rule = (dropsToZero(plan) ? byTarget : wards)[key];
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
     const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
     let kept = false;
@@ -4263,7 +4265,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       continue;
     }
     mutationPlans.push(entry);
-    if ( onReduce && !rewarded && (!onReduce.hostileOnly || (onReduce.hostileKeys ?? []).includes(key)) ) {
+    if ( onReduce && !rewarded && dropsToZero(plan) && (!onReduce.hostileOnly || (onReduce.hostileKeys ?? []).includes(key)) ) {
       rewarded = true;
       const amount = Number(onReduce.temporaryHitPoints) || 0;
       const reward = createActorHealingMutationPlan(input.actorSystem ?? {}, {healingResult: {total: amount,
@@ -5704,7 +5706,8 @@ function withCandidateDurability(options, candidate) {
     targetSystems: {...(options.targetSystems ?? {}), ...Object.fromEntries(keys.map(key => [key, candidate.actorSystem]))},
     ...(candidate.profile ? {adjustmentProfiles: {...(options.adjustmentProfiles ?? {}),
       ...Object.fromEntries(keys.map(key => [key, candidate.profile]))}} : {}),
-    ...(candidate.zeroHp ? {zeroHpByTarget: {...(options.zeroHpByTarget ?? {}), [candidate.target.tokenId]: candidate.zeroHp}} : {})};
+    ...(candidate.zeroHp ? {zeroHpByTarget: {...(options.zeroHpByTarget ?? {}), [candidate.target.tokenId]: candidate.zeroHp}} : {}),
+    ...(candidate.deathWard ? {deathWardsByTarget: {...(options.deathWardsByTarget ?? {}), [candidate.target.tokenId]: candidate.deathWard}} : {})};
 }
 
 /**

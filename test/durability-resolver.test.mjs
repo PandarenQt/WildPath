@@ -255,7 +255,7 @@ test("rebase: Temporary Hit Points gained since planning absorb first; ones lost
   assert.equal(lost.temporary, undefined);
 });
 
-test("rebase: a planned drop to 0 that the live health survives is plain damage; a new drop is flagged unless massive", () => {
+test("rebase: a planned drop to 0 that the live health survives is plain damage; a new drop is flagged, massive damage too", () => {
   const planned = hurt(health(4), 6);
   assert.deepEqual([planned.to, planned.overflow], [0, 2]);
   const survived = rebaseActorDurabilityMutationPlan(health(10), planned);
@@ -265,7 +265,7 @@ test("rebase: a planned drop to 0 that the live health survives is plain damage;
   assert.deepEqual([dropped.to, dropped.zeroHpUnchecked], [0, true], "planning saw no drop: its rescue is checked after commit");
   // Planned against 10 Temporary Hit Points that are gone by commit: all 9 reach its 4 Hit Points.
   const massive = rebaseActorDurabilityMutationPlan(health(4, 4, 0), hurt(health(4, 4, 10), 9));
-  assert.deepEqual([massive.to, massive.overflow, massive.zeroHpUnchecked], [0, 5, undefined], "massive damage kills: no rescue");
+  assert.deepEqual([massive.to, massive.overflow, massive.zeroHpUnchecked], [0, 5, true], "after commit only a ward against instant death answers it");
 });
 
 test("rebase: a creature kept up at 0 (to raised) stays kept while it still drops, and takes plain damage once it no longer does", () => {
@@ -274,6 +274,18 @@ test("rebase: a creature kept up at 0 (to raised) stays kept while it still drop
   const still = rebaseActorDurabilityMutationPlan(health(3), kept);
   assert.deepEqual(fromTo(still), [3, 1, {"system.resources.health.value": 1}]);
   assert.equal(still.zeroHpUnchecked, undefined);
+  // Kept from an ordinary drop (Relentless Endurance) that is massive damage by commit: checked again, for its ward.
+  const small = {...hurt(health(4, 6), 9), to: 1, updates: {"system.resources.health.value": 1}};
+  const worse = rebaseActorDurabilityMutationPlan(health(3, 6), small);
+  assert.deepEqual([worse.to, worse.zeroHpUnchecked], [0, true]);
+  // Kept from massive damage (Death Ward): kept from either kind.
+  const warded = {...hurt(health(4, 6), 17), to: 1, updates: {"system.resources.health.value": 1}};
+  assert.deepEqual([health(3, 6), health(4, 20)].map(live => {
+    const {to, zeroHpUnchecked} = rebaseActorDurabilityMutationPlan(live, warded);
+    return [to, zeroHpUnchecked];
+  }), [[1, undefined], [1, undefined]]);
+  // Nothing kept it from massive damage at planning: not checked again.
+  assert.equal(rebaseActorDurabilityMutationPlan(health(3, 6), hurt(health(4, 6), 17)).zeroHpUnchecked, undefined);
   const natural = rebaseActorDurabilityMutationPlan(health(12), kept);
   assert.deepEqual(fromTo(natural), [12, 6, {"system.resources.health.value": 6}]);
 });

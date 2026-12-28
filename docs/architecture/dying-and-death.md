@@ -16,7 +16,8 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   - Any other creature dies at once. This is the usual 2024 table practice and also PF2e's default for most
     foes.
   - **Massive damage** kills either one: the damage left over after reaching 0 is at least the creature's
-    maximum health.
+    maximum health. A Death Ward still keeps its creature at 1 (`zeroHp.instantDeath`, 2026-12-28); Relentless
+    Endurance does not.
 - **Death saves.** At the start of each of its turns, a character at 0 health that is neither stable nor
   dead rolls a d20 against DC 10.
   - A creature lying Unconscious at 0 that no longer makes death saves (a companion no Player controls any more, such as

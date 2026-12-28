@@ -386,6 +386,25 @@ test("drop to 0 outside an Action (a condition's damage): Relentless Endurance k
   assert.deepEqual(orc.effects.map(effect => effect.system.type), ["unconscious"], "no use left: it drops");
 });
 
+test("massive damage outside an Action: Relentless Endurance does not answer it, Death Ward keeps 1 Hit Point and ends", async t => {
+  const dying = dyingRules();
+  const hit = async warded => {
+    const mage = creature();
+    const rules = zeroHp => ({active: true, ruleElements: [{type: "Trigger", data: {kind: "zero-hp", event: "health.zero", zeroHp}}]});
+    mage.items = [{name: "Relentless Endurance", system: rules({mode: "set", hitPoints: 1, pool: "relentless-endurance"})}];
+    mage.system.pools = [{id: "relentless-endurance", value: 1, max: 1}];
+    mage.toObject = function () { return {system: structuredClone(this.system)}; };
+    const ward = {uuid: "Actor.hero.ActiveEffect.ward", name: "Death Ward", system: rules({mode: "set", hitPoints: 1, instantDeath: true}),
+      async delete() { mage.effects = mage.effects.filter(effect => effect !== ward); }};
+    if ( warded ) mage.effects.push(ward);
+    setGlobals(t, {fromUuid: async uuid => ((uuid === ward.uuid) ? ward : null)});
+    const died = await dying.afterPlans(mage, [damage(4, 17, 6)], {rescue: true});
+    return [died, mage.system.resources.health.value, mage.effects.map(effect => effect.system.type ?? effect.name), mage.system.pools[0].value];
+  };
+  assert.deepEqual(await hit(true), [false, 1, [], 1], "kept at 1, the ward gone, the other use not spent");
+  assert.deepEqual((await hit(false)).filter((_, index) => index !== 2), [true, 0, 1], "massive damage kills");
+});
+
 test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked) gets its rescue; a planned drop does not", async () => {
   const dying = dyingRules();
   const resolved = async (zeroHpUnchecked, {notOn=[], critical=false, actionDefinition}={}) => {
