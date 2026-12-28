@@ -776,6 +776,12 @@ Live (two browsers, 14.369): in combat, Player1's QA Caster walked two squares i
 each and one square out of it for 5. With a `terrain.ignore` effect, a square into it cost 5. A Web area's Region had
 walk, fly, swim, burrow, crawl, climb and jump at 2 and blink and displace at 1.
 
+## The Scene's edge
+
+A player's own (voluntary) move whose destination centre is outside `scene.dimensions.sceneRect` is refused
+(`WILDPATH.REFUSAL.OffScene`), in and out of combat and with or without a grid: out there a creature sees nobody, and
+everything counts as behind Total Cover. Teleports, forced movement and summons check the same rectangle. The GM's drags do not.
+
 ## Creatures' spaces (2026-11-01, owner's Q5)
 
 2024 "Moving Around Other Creatures" (`adapters/foundry-v14-occupancy.mts`), supplied by the movement authority as the

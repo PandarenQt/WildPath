@@ -2,6 +2,27 @@
 
 These are for the GM. Most sit among the Token controls on the left of the canvas, as buttons.
 
+## A first fight
+
+1. Give the party their characters: **Making a character** on the page Your character. Make each player **Owner** of theirs.
+2. Make a Scene with a square grid of 5 ft, and light it: see **Lighting a Scene** below.
+3. Drag the characters from the Actors sidebar onto it. Open the **SRD 5.2: Creatures** compendium and drag monsters onto the Scene.
+4. Select all the Tokens, right-click one, and press the crossed swords button to add them to the combat.
+5. In the combat tracker, roll initiative for everyone and press **Start Combat**.
+6. On its turn, a creature acts from the action bar above the hotbar: see the page Playing a turn. For your monsters, select the monster's Token first.
+
+## Lighting a Scene
+
+A new Scene is dark to the players, even by day: each sees only their own Token's space, and black around it. You see everything, so you may not notice. WildPath tells you when you open a Scene that nothing lights.
+
+- **Daylight or a lit building**: open the Scene's configuration, and on its **Visibility** tab turn on **Global Illumination**.
+- **A dungeon or a night**: leave it off. Place lights with the lighting tool on the left, or let the characters light a torch: see the page Exploring and gear. Creatures with Darkvision see without any.
+- **No walls, no fog**: turn off **Token Vision** on the same tab, and every player sees the whole map.
+
+To see what a player sees, select only their character's Token.
+
+A player can't end a move outside the map: out there a creature sees nobody and nobody sees it. You can put a Token there.
+
 ## After an update
 
 Characters, monsters and items already in your world keep the rules they were made with. When an update, or a converted book, changes the compendiums, a chat card tells the GM how many items differ. Its **Refresh items** button opens the list; it is also in the system's settings.

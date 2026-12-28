@@ -1,6 +1,7 @@
 import {gmNotice} from "./module/helpers/gm-notice.mjs";
-import {runMigrations} from "./module/helpers/migrations.mjs";
+import {isNewWorld, runMigrations} from "./module/helpers/migrations.mjs";
 import {announceStale, onRefreshCardRender} from "./module/adapters/foundry-v14-pack-refresh.mjs";
+import {onWelcomeCardRender, registerGuideMenu, welcome} from "./module/applications/welcome.mjs";
 import {tokenFormCreatures} from "./module/helpers/transformations.mjs";
 import {WILDPATH} from "./module/config.mjs";
 import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14-status-effects-adapter.mjs";
@@ -67,6 +68,7 @@ import {
   registerFoundryV14MultiplayerResolution
 } from "./module/resolvers/foundry-multiplayer-runtime.mjs";
 import {warnSceneUnits} from "./module/adapters/foundry-v14-scene-units.mjs";
+import {warnUnlitScene} from "./module/adapters/foundry-v14-scene-light.mjs";
 import {collectionContents} from "./module/helpers/collections.mjs";
 
 /* -------------------------------------------- */
@@ -146,6 +148,7 @@ Hooks.once("init", () => {
     const {WildPathRefreshItems} = await import("./module/applications/refresh-items.mjs");
     await new WildPathRefreshItems().render({force: true});
   }}));
+  Hooks.on("renderChatMessageHTML", (message, html) => onWelcomeCardRender(message, html));
   registerConcentration();
   registerEncounters();
   registerJourney();
@@ -343,6 +346,7 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", async () => {
   const contentStamp = game.settings.get("wildpath", "contentStamp");
+  const firstStart = isNewWorld(game);
   await runMigrations();
   for ( const actor of tokenFormCreatures(game.actors ?? []) ) actor.reset();
   const registration = registerFoundryV14MultiplayerResolution();
@@ -366,7 +370,9 @@ Hooks.once("ready", async () => {
   const {WildPathRefreshItems} = await import("./module/applications/refresh-items.mjs");
   game.settings.registerMenu("wildpath", "refreshItems", {name: "WILDPATH.REFRESH.Title", label: "WILDPATH.REFRESH.Open",
     hint: "WILDPATH.REFRESH.MenuHint", icon: "fa-solid fa-rotate", type: WildPathRefreshItems, restricted: true});
+  registerGuideMenu();
   await announceStale(game, contentStamp, {fromUuid, ChatMessage});
+  if ( firstStart ) await welcome();
 });
 
 /* -------------------------------------------- */
@@ -403,7 +409,10 @@ registerInspirationRerolls();
 registerPortent();
 registerSearch();
 registerTestOfferCards();
-Hooks.on("canvasReady", canvas => warnSceneUnits(canvas.scene));
+Hooks.on("canvasReady", canvas => {
+  warnSceneUnits(canvas.scene);
+  warnUnlitScene(canvas.scene);
+});
 Hooks.on("moveToken", (document, movement, operation, user) => onFoundryV14MoveToken(document, movement, operation, user));
 Hooks.on("pauseToken", document => onFoundryV14PauseToken(document));
 Hooks.on("stopToken", document => onFoundryV14StopToken(document));

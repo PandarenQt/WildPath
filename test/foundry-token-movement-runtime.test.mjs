@@ -4007,3 +4007,18 @@ test("on a gridless Scene a player moves only their own Token", async () => {
   theirs.actor.testUserPermission = user => user?.isGM === true;
   assert.equal(await theirs.drag(movementOperation(theirs.token, {offsets: [{i: 3, j: 2}]})), null, "the owner's alone, as on a grid");
 });
+
+test("a player's own move can't end outside the Scene; the GM's and a push can", async () => {
+  const fixture = createMovementRuntimeFixture();
+  fixture.scene.dimensions = {...fixture.scene.dimensions, sceneRect: {contains: x => x < 150}};
+  fixture.token.getCenterPoint = ({x, y}) => ({x: x + 50, y: y + 50});
+  const authorize = async (movement, user) => authorizeFoundryMovementIntent({game: fixture.gmGame,
+    intent: buildFoundryMovementIntent({tokenDocument: fixture.token, movement, user, game: fixture.gmGame}).intent});
+  const out = await authorize(checkpointOperation(fixture.token), PLAYER);
+  assert.deepEqual([out.approved, out.reason], [false, "The move ends outside the Scene."]);
+  assert.equal(movementMessage(out, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.OffScene");
+  assert.equal((await authorize(checkpointOperation(fixture.token), GM)).approved, true);
+  assert.equal((await authorize(checkpointOperation(fixture.token, {kind: "forced"}), GM)).approved, true);
+  fixture.scene.dimensions.sceneRect.contains = () => true;
+  assert.equal((await authorize(checkpointOperation(fixture.token), PLAYER)).approved, true);
+});
