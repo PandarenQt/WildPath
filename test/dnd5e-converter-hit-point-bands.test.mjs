@@ -131,7 +131,8 @@ test("repeated saves in other words: another save, each of the target's or creat
   const failed = "On a failed save, a creature has the Blinded condition for 1 minute.";
   for ( const said of ["A creature Blinded by this spell makes another [[/save ability=con format=long]] at the end of each of its turns, ending the effect on itself on a success.",
     "At the end of each of the target's turns, it repeats the save, ending the effect on itself on a success.",
-    "At the end of each of the &amp;Reference[Blinded] creature's turns, the creature repeats the save, ending the effect on itself on a success."] ) {
+    "At the end of each of the &amp;Reference[Blinded] creature's turns, the creature repeats the save, ending the effect on itself on a success.",
+    "A creature that fails the save repeats it at the end of each of its turns, ending the effect on itself on a success."] ) {
     const {repeatSave, duration} = row(`${failed} ${said}`);
     assert.deepEqual([repeatSave, duration], ["turnEnd", {value: 1, units: "minutes"}], said);
   }
