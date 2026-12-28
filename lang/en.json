@@ -91,7 +91,7 @@
       },
       "RulesVersion": {
         "Name": "Rules",
-        "Hint": "Which edition this world plays by. The 2014 rules change the conditions (Exhaustion's six levels, Grappled, Incapacitated, Invisible, Stunned, Petrified), surprise, Help on a check, Hit Dice on a rest, Short Rests at 0 Hit Points, high Concentration DCs and suffocating. Grapple, Shove and Hide stay as in 2024. Takes effect after a reload; conditions change for those applied from then on.",
+        "Hint": "Which edition this world plays by. The 2014 rules change the conditions (Exhaustion's six levels, Grappled, Incapacitated, Invisible, Stunned, Petrified), surprise, Help on a check, Hit Dice on a rest, Short Rests at 0 Hit Points, high Concentration DCs, suffocating, Grapple, Shove and Escape. Hide stays as in 2024. Takes effect after a reload; conditions change for those applied from then on.",
         "Modern": "2024 rules",
         "Legacy": "2014 rules"
       },
@@ -142,6 +142,7 @@
         "Attack": "Attack",
         "Save": "Save",
         "Check": "Check",
+        "Opposed": "Opposing check",
         "Damage": "Damage",
         "TypedDamage": "{type} damage",
         "NamedDamage": "{type} damage ({name})",
@@ -630,6 +631,7 @@
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
+      "EscapeHoldContest": "{condition} (contest)",
       "Assist": "Help (a check)",
       "AssistSkill": "Which of your skills",
       "Stabilize": "Stabilize",
@@ -833,6 +835,10 @@
       "Rerolled": "rerolled with Heroic Inspiration",
       "ChoosePayer": "Whose point pays for the reroll?",
       "NoPoints": "{name} has no Heroic Inspiration left."
+    },
+    "CONTEST": {
+      "Title": "Choose a skill",
+      "Ask": "{name}: which skill?"
     },
     "SITUATION": {
       "Title": "Before the roll",

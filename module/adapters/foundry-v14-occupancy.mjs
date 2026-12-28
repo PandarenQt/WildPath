@@ -24,7 +24,7 @@ import { CREATURE_SIZE_ORDER, footprintLevels } from "../helpers/grid-footprints
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { deadCreature, liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 // The conditions that leave a creature Incapacitated (2024), so it can be moved through.
-const INCAPACITATING = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"];
+export const INCAPACITATING = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"];
 const has = (actor, domain) => (Number(actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
 const sizeOf = (token) => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(token));
 const overlaps = (a, b) => !a || !b || ((a.bottom <= b.top) && (b.bottom <= a.top));

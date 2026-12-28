@@ -884,6 +884,26 @@ test("Cutting Words on an ability check: a successful check is lowered by its di
     "16 less 5 is 11 against DC 13: the escape fails");
 });
 
+test("Cutting Words on a contest: the opponent's check that held is lowered, and the lost contest is won", async () => {
+  const mover = actorDocument("mover", {system: actorSystem({action: 1, reaction: 1, ac: 14})});
+  const holder = actorDocument("holder", {system: actorSystem({action: 1, reaction: 1, ac: 14})});
+  const bard = actorDocument("bard", {system: actorSystem({action: 1, reaction: 1, hp: 20, ac: 12})});
+  const targetActors = targetActorsFor(mover, holder, bard);
+  const tug = {schemaVersion: 1, id: "action:test-tug", label: "Tug", costs: actionCost(), targeting: {type: "single", required: true, count: 1},
+    check: {skill: "athletics", contest: {skills: ["athletics"]}}};
+  const services = bystanderServices({reactor: bard, trigger: reactorTrigger(bard, words, AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED), targetActors,
+    targets: [targetRef(holder.id)]});
+  const waiting = planStagedActionResolution({id: "resolution:cutting-contest", actor: mover, action: actionItem(tug),
+    source: {actorId: mover.id, actorRef: mover.uuid}, targets: [targetRef(holder.id)], targetActors, services,
+    check: {roll: {total: 15, die: 12}, opponent: {roller: targetRef(holder.id), skill: "athletics", roll: {total: 17, die: 14}}}});
+  assert.equal(waiting.state.currentStageId, ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME, resultDiagnostic(waiting));
+  assert.equal(waiting.state.results.checkResolution.success, false);
+  assert.equal(waiting.state.pendingRequests[0].payload.event.source.id, "holder", "the check that held is its opponent's");
+  const {resumed} = await react(waiting.state, {services, reactor: bard, action: words});
+  const {success, contest} = resumed.state.results.checkResolution;
+  assert.deepEqual([success, contest.total, contest.success], [true, 12, false], "17 less 5 is 12 against 15");
+});
+
 /** Scorching Ray at the fixture's defender, its rays rolled. */
 function raysAt(fixture, id, totals, services) {
   let state = planStrike(fixture, id, services, {action: actionItem(rays), attack: {modifierTotal: 0, defenseKey: "ac"}}).state;

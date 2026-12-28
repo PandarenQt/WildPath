@@ -83,9 +83,11 @@ export function brokenConcentrationTargets(state: Data) {
  * its hits, else (no roll at all: a Roper's Reel) its targets.
  */
 export function rolledTargets(state: Data, definition: {save?: unknown; attack?: unknown}, on?: string | null) {
-  const results = (state.results ?? {}) as {attackResolution?: {hits?: Array<{target?: Data}>}};
+  const results = (state.results ?? {}) as {attackResolution?: {hits?: Array<{target?: Data}>}; checkResolution?: {success?: boolean}};
   if ( definition.save ) return outcomeTargets(state, definition, on ?? "failure");
   if ( definition.attack ) return (results.attackResolution?.hits ?? []).map(entry => entry.target);
+  // A failed check (a lost contest) moves nobody.
+  if ( (results.checkResolution?.success === false) ) return [];
   return completedTargetRefs(state) as Data[];
 }
 
