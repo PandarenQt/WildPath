@@ -53,6 +53,27 @@ for ( const [health, offered, free, extra] of [[6, false, false], [7, true, fals
   assert.equal(targetActor.system.resources.health.value, health - 6, "the Action's own damage lands either way");
 });
 
+// One Reaction pays once in an Action, whichever option takes it first; a second Reaction pays for the reaction too.
+for ( const [kind, flags, half] of [
+  ["a failed save made a success (Ring of Evasion)", {testOffer: {tests: ["save"], succeed: true, reaction: true}}, true],
+  ["Advantage on the save before its d20", {rollModeOffer: {tests: ["save"], side: "self", add: "advantage", pool: "reaction"}}, false]
+] ) for ( const reactions of [1, 2] ) test(`a creature whose Reaction paid for ${kind} is ${(reactions === 1) ? "not " : ""}asked for a reaction to the damage with ${reactions} Reaction${(reactions === 1) ? "" : "s"}`, async t => {
+  const {gm, player, intent, offers, sourceActor, targetActor, targetSource, action} = counterattackFixture(t, {event: "damage.applied", decision: "option-0"});
+  delete action.system.definition.attack;
+  Object.assign(action.system.definition, {save: {ability: "fortitude", dc: {value: 25}},
+    damage: [{id: "breath", expression: {type: "constant", value: 8}, damageType: "fire", provenance: "spell-base",
+      saveOutcomePolicy: {success: "half", failure: "full"}}]});
+  targetActor.items = [...targetActor.items, {id: "ward", name: "Ward", system: {active: true}, flags: {wildpath: flags}}];
+  // One counted Reaction (or two), as the Actor's own data keeps it.
+  const reaction = {max: reactions, spent: 0, get value() { return this.max - this.spent; }};
+  targetSource.resources.reaction = targetActor.system.resources.reaction = reaction;
+  await completed({player, gm}, intent);
+  assert.equal(offers.length, reactions, "the option, then the reaction only with a Reaction left");
+  assert.equal(reaction.spent, reactions);
+  assert.equal(targetActor.system.resources.health.value, half ? 26 : 22, "the Action's own damage lands");
+  assert.equal(sourceActor.system.resources.health.value, (reactions === 1) ? 20 : 17);
+});
+
 /** A hand-written reaction spell with a save (Hellish Rebuke's shape): 10 Fire, half on a success against DC 13. */
 function reactionSaveSpell(ability, extra={}) {
   return {id: "rebuke", type: "action", name: "Hellish Rebuke", system: {active: true, definition: {schemaVersion: 1,

@@ -5223,13 +5223,25 @@ function actionReactionDiscoveryOptions({state, services, event, timing}) {
 const payerKey = source => source?.actorRef ?? source?.actorId ?? null;
 
 /**
- * What this Action and those it answers, none of them committed yet, will pay: `[{actorId, resources, slot}]` (`slot`: it
- * casts with a spell slot, the one of that turn with `oneSpellSlotPerTurn` on). A reaction's state
- * keeps its parents' (`metadata.unpaid`), so one Reaction, or a last spell slot, is not spent twice in a chain of reactions.
+ * What the options taken on this Action's rolls will pay, each its payer's (a Ring of Evasion's Reaction), as unpaidCosts
+ * lists it. The payment stage plans the roll-mode ones together with the Action's own cost, so they are read from the input
+ * only until that cost, which names no payer, is planned.
+ */
+function takenOptionCosts(state, input) {
+  const planned = normalizeArray(state.results?.actionResult?.mutationPlans).filter(plan => plan?.type === "resourcePayment");
+  return [...planned, ...(planned.some(plan => !plan.payerRef) ? [] : rollModeCancelPayments(input))]
+    .filter(plan => plan.payerRef && plan.plan?.payments?.length)
+    .map(({payerRef, plan}) => ({actorId: payerRef, resources: plan.payments.map(({resourceId, amount}) => ({resourceId, amount})), slot: false}));
+}
+
+/**
+ * What this Action, the options taken on its rolls and the Actions it answers, none of them committed yet, will pay:
+ * `[{actorId, resources, slot}]` (`slot`: it casts with a spell slot, the one of that turn with `oneSpellSlotPerTurn` on).
+ * A reaction's state keeps its parents' (`metadata.unpaid`), so one Reaction, or a last spell slot, is not spent twice in a chain of reactions.
  */
 function unpaidCosts(state) {
-  const unpaid = normalizeArray(state.metadata?.unpaid);
   const input = preparedResolverInput(state);
+  const unpaid = [...normalizeArray(state.metadata?.unpaid), ...takenOptionCosts(state, input)];
   const actorId = payerKey(input.source ?? state.source);
   if ( !state.actionDefinition || !input.actorSystem || !actorId ) return unpaid;
   const {paymentPlan} = actionPayment(state, input, actionRef(input.action, state.actionDefinition),
