@@ -157,8 +157,10 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
         if (barred(landing.position))
             return { ok: false, key: "WILDPATH.TELEPORT.Barred" };
         // Only a creature in the way on its Level is where it lands.
-        const there = inTheWay(scene, token).filter(other => ((other.level ?? null) === (token.level ?? null))
-            && spacesOf(other).some(offset => spaces.has(key(offset))));
+        const inWay = inTheWay(scene, token);
+        const under = overlapping(scene, token, inWay)(landing.position);
+        const there = inWay.filter(other => ((other.level ?? null) === (token.level ?? null))
+            && (under.includes(other) || spacesOf(other).some(offset => spaces.has(key(offset)))));
         if (there.some(other => other === sourceToken))
             return { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
         // Those in the air above it are not where it lands.
@@ -168,7 +170,8 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
         if (push.on)
             return { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
         // The space beside is one the throw reaches too: within its distance, seen with `seen`, and no wall from the landing.
-        const beside = spaceBeside(token, { getOccupiedGridSpaceOffsets: () => token.getOccupiedGridSpaceOffsets?.(landing.position) ?? [] }, position => !refusal(token.getCenterPoint(position)) && !barred(position) && !collides(at, token.getCenterPoint(position), { type: "move" }));
+        const beside = spaceBeside(token, token, position => !refusal(token.getCenterPoint(position)) && !barred(position)
+            && !collides(at, token.getCenterPoint(position), { type: "move" }), landing.position);
         return beside ? { ok: true, position: beside, occupants } : { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
     }
     const fields = Math.floor((Number(push.distance) || 0) / (Number(token.parent?.grid.distance) || 5));

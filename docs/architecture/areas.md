@@ -1492,6 +1492,9 @@ Dimension Door's 500).
   - it is off the Scene;
   - another Token is on it, unless that Token's creature is on another plane than the teleporting one's (`planeOf`,
     rule-elements.md "Planes"; 2026-11-21).
+- **Without a grid (2026-12-28)** the Token is centered on the click, and refused where its box would overlap another Token's
+  (`boxesOverlap`, tactical-grid.md). A swap reads the same test. `spaceBeside` tries the eight places touching the
+  creature's box: each side's middle and each corner.
 - **Moving.** Once the Action completes, the active GM moves the Token with V14's Blink (`movementKind: "teleport"`):
   no movement spent, no path walked, no Opportunity Attack.
 - **Converted:** dnd5e teleport activities with a distance in feet. SRD: Misty Step, Dimension Door, Tree Stride, the

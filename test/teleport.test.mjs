@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {blinkAll, createFoundryTeleports, swapLandings, swapTokens, teleportDestination} from "../module/adapters/foundry-v14-teleport.mjs";
+import {blinkAll, createFoundryTeleports, spaceBeside, swapLandings, swapTokens, teleportDestination} from "../module/adapters/foundry-v14-teleport.mjs";
 import {sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -34,6 +34,53 @@ function scene(positions) {
   };
   return result;
 }
+
+/** The same Scene without a grid, as Foundry's GridlessGrid answers: an offset is a pixel, and no Token fills any. */
+function gridless(positions) {
+  const result = scene(positions);
+  Object.assign(result.grid, {type: 0, isGridless: true, size: 100, distance: 5, getOffset: ({x, y}) => ({i: Math.floor(y), j: Math.floor(x)}),
+    getTopLeftPoint: ({i, j}) => ({x: j, y: i}), measurePath: ([a, b]) => ({distance: Math.hypot(a.x - b.x, a.y - b.y) / 100 * 5})});
+  positions.forEach(([, , , size=1], index) => Object.assign(result.tokens[index], {width: size, height: size, elevation: 0,
+    getOccupiedGridSpaceOffsets: () => []}));
+  return result;
+}
+
+test("without a grid a teleport is centered on the click, and refused where it would overlap a creature", () => {
+  const {tokens: [caster, ogre]} = gridless([["caster", 500, 500], ["ogre", 700, 500, 2]]);
+  const at = (x, y, distance=30) => teleportDestination({token: caster, point: {x, y}, distance});
+  assert.deepEqual(at(601.3, 851), {ok: true, position: {x: 551, y: 801}});
+  assert.deepEqual(at(960, 750), {ok: true, position: {x: 910, y: 700}}, "touching the ogre's space");
+  assert.deepEqual(at(860, 730), {ok: false, code: "Occupied"}, "partly inside it");
+  assert.deepEqual(at(550, 1160), {ok: false, code: "OutOfRange"}, "30.5 feet, centre to centre");
+  ogre.actor = {statuses: new Set(["ethereal"])};
+  assert.equal(at(860, 730).ok, true, "on another plane it holds no space");
+});
+
+test("without a grid the free space beside a creature touches it: the nearest one, another when that is taken, none when all are", () => {
+  const beside = (positions, at) => { const {tokens: [friend, ogre]} = gridless(positions); return spaceBeside(friend, ogre, undefined, at); };
+  const pair = [["friend", 500, 550], ["ogre", 1000, 500, 2]];
+  assert.deepEqual(beside(pair), {x: 900, y: 550});
+  assert.deepEqual(beside(pair, {x: 1500, y: 1500}), {x: 1400, y: 1400}, "with the ogre standing there");
+  assert.deepEqual(beside([...pair, ["orc", 860, 550]]), {x: 900, y: 400});
+  const ring = [900, 1050, 1200].flatMap(x => [400, 550, 700].map(y => [`${x}.${y}`, x, y]));
+  assert.equal(beside([...pair, ...ring.filter(([id]) => id !== "1050.550")]), null);
+});
+
+test("without a grid a companion and a Protective Bond land beside, and a swap is refused where it overlaps", async () => {
+  const where = gridless([["caster", 500, 500], ["friend", 600, 600]]);
+  const [caster, friend] = where.tokens;
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: Object.assign([where], {get: () => where})};
+  await createFoundryTeleports({game}).afterResolution({options: {teleport: {sceneId: "scene", tokenId: "caster", x: 1507, y: 1503}},
+    state: {actionDefinition: {teleport: {distance: 500, withTargets: true}}, targets: [{tokenId: "friend"}]}});
+  assert.deepEqual([friend.x, friend.y], [1407, 1403]);
+  Object.assign(friend, {x: 500, y: 1503});
+  await createFoundryTeleports({game}).afterResolution({state: {input: {riderTeleport: {tokenId: "friend", nextTo: "caster"}}}});
+  assert.deepEqual([friend.x, friend.y, caster.x], [1407, 1503, 1507]);
+  const swap = positions => { const {tokens: [a, b]} = gridless(positions); return swapLandings(a, b); };
+  assert.deepEqual(swap([["a", 500, 500], ["b", 640, 500]]), {ok: true, a: {x: 640, y: 500}, b: {x: 500, y: 500}});
+  assert.equal(swap([["a", 500, 500], ["b", 620, 500, 2]]).code, "Occupied", "the two over each other");
+  assert.equal(swap([["a", 500, 500], ["b", 1000, 500, 2], ["c", 610, 610]]).code, "Occupied", "over a third creature");
+});
 
 test("a teleport lands on a free field within its distance, on the Scene", () => {
   const {tokens: [caster]} = scene([["caster", 500, 500], ["ogre", 700, 500]]);

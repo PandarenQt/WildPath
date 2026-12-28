@@ -92,6 +92,10 @@ test("without a grid an aimed push lands in range of its user, and a push along 
   const {ok, position} = land(560, 30, line);
   assert.deepEqual([ok, position.y], [true, 0], "slid onto the line through its user");
   assert.equal(land(450, 180, line).key, "WILDPATH.PUSH.OffLine");
+  // A throw onto a creature lands beside it, touching where it was aimed.
+  const thrown = land(960, 60, {distance: 60, choose: "space", thrown: true});
+  assert.deepEqual([thrown.ok, thrown.occupants.map(other => other.id), Math.max(Math.abs(thrown.position.x - 910), Math.abs(thrown.position.y - 10))],
+    [true, ["goblin"], 100]);
 });
 
 test("a push starts where its creature arrived, not at the frame its move is drawn at", () => {
