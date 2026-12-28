@@ -101,7 +101,9 @@ test("Refresh items on a character from before: each class's own pool starts wit
       return {item: Object.assign(item, {parent: made.actor, toObject: () => structuredClone({system: item.system})}), changes};
     });
     made.actor.updateEmbeddedDocuments = async (_type, updates) => {
-      for ( const {_id, ...data} of updates ) made.actor.items.find(item => item.id === _id).system.ruleElements = data["system.ruleElements"];
+      for ( const {_id, ...data} of updates ) {
+        for ( const [path, value] of Object.entries(data) ) made.actor.items.find(item => item.id === _id).system[path.slice("system.".length)] = value;
+      }
       void made.actor.syncItemRecords();
     };
     return made;
@@ -114,4 +116,25 @@ test("Refresh items on a character from before: each class's own pool starts wit
   const some = old();
   await refreshItems(some.stale.filter(({item}) => item.name === "Channel Divinity"), {});
   assert.deepEqual(some.stored(), {"channel-divinity": 1, "channel-divinity-paladin": 1}, "one still granted by an unchecked Item stays");
+
+  // An Item whose book is not converted again, or homebrew: its cost would have no pool left.
+  const extra = (made, name, definition) => {
+    const item = {id: name, name, type: "action", parent: made.actor, system: {definition}};
+    item.toObject = () => structuredClone({system: item.system});
+    made.actor.items.push(item);
+    return item;
+  };
+  const mixed = old();
+  const homebrew = extra(mixed, "Homebrew", {costs: {allOf: [{type: "resource", capability: "channel-divinity", amount: 1}]}});
+  const other = {item: extra(mixed, "Other", {id: "old"}), changes: {system: {definition: {id: "new"}}, flags: {}}};
+  const before = mixed.stale.map(({item}) => structuredClone(item.system));
+  const result = await refreshItems([...mixed.stale, other], {ForcedReplacement: {create: value => value}});
+  assert.deepEqual([result.count, result.held], [1, [{actor: mixed.actor, label: "Channel Divinity", by: [homebrew]}]]);
+  assert.deepEqual(mixed.stale.map(({item}) => item.system), before, "those using the shared pool stay as they were");
+  assert.deepEqual(mixed.stored(), {"channel-divinity": 1});
+  assert.equal(other.item.system.definition.id, "new", "an Item that has nothing to do with it is refreshed");
+  // Only a tag of that name: nothing spends it, so nothing is held.
+  homebrew.system.definition = {tags: ["channel-divinity"]};
+  assert.deepEqual(await refreshItems(mixed.stale, {}), {count: 4, held: []});
+  assert.deepEqual(mixed.stored(), {"channel-divinity-cleric": 1, "channel-divinity-paladin": 1});
 });

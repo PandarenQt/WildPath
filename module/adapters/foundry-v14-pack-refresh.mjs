@@ -199,14 +199,59 @@ function renamedPools(entries) {
     });
 }
 /**
+ * The entries that would take a renamed pool (`renamedPools`) from another of `parent`'s Items: one this refresh leaves
+ * spending the old pool (its book not converted again, homebrew), when no Item would grant that pool any more. With the
+ * pool's label and those Items (`by`).
+ */
+function heldEntries(parent, entries) {
+    const held = new Set();
+    const pools = [];
+    const renamed = new Set(renamedPools(entries).map(pool => pool.from));
+    if (!renamed.size)
+        return { held, pools };
+    const changed = new Map(entries.map(({ item, changes }) => [item.id, changes]));
+    const after = (item) => {
+        const { system, flags } = item.toObject();
+        const changes = changed.get(item.id);
+        return { system: { ...system, ...changes?.system }, flags: { ...flags?.wildpath, ...changes?.flags } };
+    };
+    const items = [...parent.items].map((item) => ({ item, next: after(item) }));
+    for (const from of renamed) {
+        if (items.some(({ next }) => grantsOf(next.system.ruleElements).has(from)))
+            continue;
+        // Only where a pool is spent: a tag or a source identifier may have the same name.
+        const spends = ({ system, flags }) => ["capability", "resourceId", "from"].some(key => JSON.stringify([system, flags]).includes(`"${key}":"${from}"`));
+        const by = items.filter(({ next }) => spends(next)).map(({ item }) => item);
+        if (!by.length)
+            continue;
+        for (const entry of entries)
+            if (!by.some(item => item.id === entry.item.id)) {
+                const { system, flags } = entry.item.toObject();
+                if (spends({ system, flags: flags?.wildpath }))
+                    held.add(entry);
+            }
+        pools.push({ label: parent.toObject(true).system.pools?.find((pool) => pool.id === from)?.label ?? from, by });
+    }
+    return { held, pools };
+}
+/**
  * Refresh `stale` Items, a batch per parent (none for world Items; a synthetic Actor's write its delta). An object is replaced whole (ForcedReplacement): V14 merges nested
  * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced. A pool
- * the converter renamed keeps the uses it has left.
+ * the converter renamed keeps the uses it has left. Returns how many it refreshed, and the pools whose Items it left as
+ * they were (`heldEntries`).
  * shortcut: an unlinked Token's own copy of a renamed pool starts full; carry it over too when a creature's pool is renamed.
  */
 export async function refreshItems(stale, { ForcedReplacement, Item }) {
     const value = (entry) => ((entry && (typeof entry === "object") && !Array.isArray(entry)) ? ForcedReplacement.create(entry) : entry);
-    for (const [parent, entries] of Map.groupBy(stale, entry => entry.item.parent ?? null)) {
+    const held = [];
+    let count = 0;
+    for (const [parent, all] of Map.groupBy(stale, entry => entry.item.parent ?? null)) {
+        const back = parent ? heldEntries(parent, all) : null;
+        held.push(...(back?.pools ?? []).map(pool => ({ actor: parent, ...pool })));
+        const entries = all.filter(entry => !back?.held.has(entry));
+        if (!entries.length)
+            continue;
+        count += entries.length;
         const updates = entries.map(({ item, changes }) => ({ _id: item.id,
             ...(changes.type ? { type: changes.type, system: ForcedReplacement.create(changes.system) }
                 : Object.fromEntries(Object.entries(changes.system).map(([field, entry]) => [`system.${field}`, value(entry)]))),
@@ -228,7 +273,7 @@ export async function refreshItems(stale, { ForcedReplacement, Item }) {
                 await parent.update({ "system.pools": kept });
         }
     }
-    return stale.length;
+    return { count, held };
 }
 /**
  * Create the `missing` parts, a batch per creature, each brought by its Item, or granted and prepared as the form it

@@ -491,6 +491,7 @@
       "Retyped": "Is now a different kind of item ({type}). All of its rules are replaced, with any changes made to them by hand.",
       "UpToDate": "Every item matches its compendium.",
       "Done": "Refreshed {count} items.",
+      "Held": "{name}: items using {pool} were not refreshed. These items would lose their uses: {items}. Check them too if they are listed. If not, convert their book again, change what they cost or remove them, then refresh again.",
       "MissingHint": "The compendium has new parts for these creatures' attacks, features, spells and items. A part you deleted yourself is listed too: clear its checkbox.",
       "Add": "Add checked parts",
       "AddDone": "Added {count} parts.",

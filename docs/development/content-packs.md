@@ -29,8 +29,10 @@ Foundry's Compendium Packs sidebar tab.
     setting, training, Arcanum, replaced, grantedBy, build cost). An Item with no reaction setting takes the pack's: a
     table's own Ask or Never is always stored.
   - A pool the converter renamed keeps the uses it has left (2026-12-28, `renamedPools`): each new one starts with the old
-    one's number, and the old one goes once no Item grants it. A feature of the same class not refreshed with it (one of a
-    book not converted again) still spends the old pool, which nothing grants then.
+    one's number, and the old one goes once no Item grants it. When an Item not refreshed with it (one of a
+    book not converted again, homebrew) still spends the old pool and nothing would grant that any more, the creature's
+    Items using it are left as they are (`heldEntries`), and a warning names what holds them back. A class feature added
+    to that creature meanwhile spends the new pool, which it lacks until then.
   - An Item whose entry is now of another type (a Balor's Fire Aura, once an Action, now a feature) becomes that type in
     place: Foundry allows it when the whole `system` is replaced, and what play changes stays. If its id now belongs to
     another form (Adamantine Armor's new Action), it refreshes from the entry of its own type, source and name;

@@ -47,7 +47,7 @@ test("the world's stale Items are found through their compendium source and refr
   assert.deepEqual(stale.map(entry => entry.item.id), ["w"], "the owned copy already matches; an Item with no source is skipped");
   assert.equal(loads, 1, "each compendium copy is loaded once");
   const replaced = [];
-  const count = await refreshItems([...stale, {item: owned, changes: {system: {description: "x"}, flags: {}}}], {
+  const {count} = await refreshItems([...stale, {item: owned, changes: {system: {description: "x"}, flags: {}}}], {
     ForcedReplacement: {create: value => (replaced.push(value), {replaced: value})},
     Item: {updateDocuments: async data => updates.push(["world", data])}});
   assert.equal(count, 2);
@@ -279,6 +279,18 @@ test("Refresh items refreshes only the checked Items, and none when none is chec
   assert.deepEqual([updates, noted], [[], []]);
   await click(["1"]);
   assert.deepEqual([updates, noted], [[["bow"]], ["WILDPATH.REFRESH.Done 1"]]);
+
+  // A renamed pool another Item still spends: a warning names the creature, the pool and that Item.
+  const pool = resourceId => ({...oldSystem, ruleElements: [{type: "GrantResource", data: {resourceId}}]});
+  const cleric = {name: "Cleric", toObject: () => ({system: {pools: [{id: "shared", label: "Shared"}]}}), updateEmbeddedDocuments: async () => assert.fail("held")};
+  cleric.items = [fromPack("prayer", pool("shared"), cleric), {id: "strike", name: "Strike", toObject: () => ({system: {definition: {costs: {allOf: [{capability: "shared"}]}}}})}];
+  Object.assign(globalThis.game, {items: [], actors: [cleric]});
+  globalThis.game.i18n.format = (key, data) => [key, ...Object.values(data)].join(" ");
+  globalThis.ui.notifications.warn = message => noted.push(message);
+  globalThis.fromUuid = async () => ({toObject: () => ({system: pool("own")})});
+  await app._prepareContext();
+  await click(["0"]);
+  assert.deepEqual(noted.slice(1), ["WILDPATH.REFRESH.Done 0", "WILDPATH.REFRESH.Held Cleric Shared Strike"]);
 });
 
 test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists shift", async t => {
