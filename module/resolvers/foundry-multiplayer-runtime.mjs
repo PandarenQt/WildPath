@@ -22,7 +22,7 @@ import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-tra
 import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card-adapter.mjs";
 import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
-import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
+import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat} from "../helpers/combat.mjs";
@@ -534,6 +534,7 @@ export function registerFoundryV14MultiplayerResolution({
     areas,
     tookAlong: carry.tookAlong,
     reactionPauseAdapter: createFoundryV14ReactionPauseAdapter(),
+    beforeStepReaction: step => foundryBeforeStepReaction({...step, prepareSave: preparedSaveInput}),
     reactionServices: context => typeof game.wildpath?.reactionServices === "function"
       ? game.wildpath.reactionServices(context) : {},
     onAutomationEvent: (event, context) => globalThis.Hooks.callAll("wildpath.automationEvent", event, context)

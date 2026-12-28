@@ -268,6 +268,21 @@ Reaction child creation uses `createChildResolutionState()`, so existing depth l
 trigger identity checks apply to reaction chains. Nested reactions are possible, but repeated
 candidate/event/action identities are rejected structurally instead of recursing forever.
 
+**What a chain has yet to pay (2026-12-28).** An Action pays when it commits, after its reactions. Each window's discovery
+therefore takes off a creature's resources what the Action it opens on, and every Action above that one, will pay
+(`unpaidCosts`, `afterUnpaidCosts`); a reaction's state keeps the list as `metadata.unpaid` (`[{actorId, resources}]`), and
+its own `actorSystem` starts without that part. So a creature in the middle of a Counterspell isn't offered another
+Reaction, and the slot a spell is being cast with isn't offered for a Counterspell. It holds for every cost: a Bonus Action
+attack's hit no longer offers its creature a reaction that costs a Bonus Action. The commit works out each payment on the
+live Actor as before. shortcuts: a companion's `controllerCosts` are not counted; a slot Boon of Spell Recall may keep counts as spent.
+
+A caster may answer a reaction to its own spell: `ownActionReactions` keeps its triggers with `notSourceTokenId: "{self}"`,
+which its own Action never matches (Counterspell on the Counterspell, or on an enemy's Shield). A reaction another one
+counters runs the coordinator's `afterCancelled` on its own state: its Reaction is wasted, its slot kept, a chat line says so.
+A reaction to an Opportunity Attack, or another reaction to a move's step, gets the same prepared state as one to an
+ordinary Action (`foundryMovementReactionServices`), its save included (`prepareSave`, native moves). Before 2026-12-28 it was
+offered (the mover's Shield) and then failed without a payment. Tests: `test/counter-chain.test.mjs`.
+
 ## Current Tests
 
 `test/reaction-resolver.test.mjs` covers:
