@@ -8,6 +8,7 @@ import { actorAbilityModifier, attackProficient } from "../helpers/combat-statis
 import { classRecordsFromItems } from "../documents/actor.mjs";
 import { giveItem } from "../helpers/crafting.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { askForm } from "./ability-scores.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
 const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
@@ -345,7 +346,7 @@ async function addItems(actor, uuids, item, changes) {
  * Returns whether it was applied.
  */
 export async function levelUp(actor, item, { level, confirm = true, nested = false, replacing = [] }) {
-    const { foundry: { applications: { api: { DialogV2 } } }, game } = globals();
+    const { game } = globals();
     const classes = actor.items.filter(entry => entry.type === "class");
     const isClass = item.type === "class";
     const before = Number(item.system.levels) || 1;
@@ -376,28 +377,17 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
     if (!confirm && !/<(?:input|select)\b/u.test(sections) && !view.hitPoints)
         return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
     const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
-    const form = await DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"],
-        window: { title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }) },
-        position: { width: 520 },
-        content,
-        buttons: [{ action: "ok", label: localize("WILDPATH.LEVELUP.Confirm"), default: true,
-                callback: (_event, button) => (button.form ? new FormData(button.form) : null) }],
-        render: (_event, dialog) => {
-            const element = dialog.element.querySelector("form");
-            if (element)
-                watchForm(element, element.querySelector('button[data-action="ok"]'));
-        },
-        rejectClose: false });
-    const left = !(form instanceof FormData);
-    if (left && !nested && (item.type !== "subclass"))
+    const form = await askForm({ title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }),
+        content, ok: localize("WILDPATH.LEVELUP.Confirm"), width: 520, watch: watchForm });
+    if (!form && !nested && (item.type !== "subclass"))
         return false;
-    if (left)
+    if (!form)
         globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", { name: item.name }));
     if (isClass && (level > before) && ((Number(item.system.levels) || 1) !== before)) {
         globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
         return false;
     }
-    return apply(actor, item, { level, steps, form: left ? new FormData() : form, first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
+    return apply(actor, item, { level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
 }
 /** What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps. */
 async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing }) {
@@ -564,7 +554,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
  * an earlier rest closes; one answered on another client first leaves this one's answer unused, with a warning.
  */
 export async function changeRestPicks(actor) {
-    const { foundry: { applications: { api: { DialogV2 }, instances } }, CONFIG: { WILDPATH }, ui } = globals();
+    const { foundry: { applications: { instances } }, CONFIG: { WILDPATH }, ui } = globals();
     const id = `wildpath-rest-picks-${actor.uuid.replaceAll(".", "-")}`;
     await instances.get(id)?.close();
     const swaps = restSwapsOf(actor.items.filter(() => true), { skills: Object.keys(WILDPATH.SKILLS) }).map(swap => ({ ...swap,
@@ -573,19 +563,11 @@ export async function changeRestPicks(actor) {
         return;
     const sections = swaps.map(({ feature, owner, picked, options, count }, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${format("WILDPATH.REST.Swap", { count: picked.length, swaps: count })}</p>${[...picked, ...options].map(key => ({ key, label: traitLabel(key, { kindless: true }) }))
         .sort((a, b) => a.label.localeCompare(b.label)).map(({ key, label }) => checkbox(`s${index}`, key, label, picked.includes(key))).join("")}</fieldset>`).join("");
-    const form = await DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"], id,
-        window: { title: format("WILDPATH.REST.LongRestTitle", { name: actor.name }) }, position: { width: 520 },
+    const form = await askForm({ title: format("WILDPATH.REST.LongRestTitle", { name: actor.name }), id, width: 520, watch: watchForm, ok: localize("WILDPATH.REST.Change"),
         content: `<div class="wildpath level-up">${sections}</div><p class="level-up-missing" role="status"></p>`,
         // Keep first: Enter in a checkbox presses a form's first button.
-        buttons: [{ action: "keep", label: localize("WILDPATH.REST.Keep"), default: true }, { action: "ok", label: localize("WILDPATH.REST.Change"),
-                callback: (_event, button) => (button.form ? new FormData(button.form) : null) }],
-        render: (_event, dialog) => {
-            const element = dialog.element.querySelector("form");
-            if (element)
-                watchForm(element, element.querySelector('button[data-action="ok"]'));
-        },
-        rejectClose: false });
-    if (!(form instanceof FormData))
+        before: [{ action: "keep", label: localize("WILDPATH.REST.Keep"), default: true }] });
+    if (!form)
         return;
     for (const [index, { owner, picked }] of swaps.entries()) {
         const keys = form.getAll(`s${index}`).map(String);
@@ -605,7 +587,6 @@ export async function changeRestPicks(actor) {
  * Rest) has the rows of its kept choice up to the level just reached; one just added is asked its choice now.
  */
 async function levelChoiceGrants(actor) {
-    const { foundry: { applications: { api: { DialogV2 } } } } = globals();
     await actor.recordsSettled?.();
     for (const owner of actor.items.filter(entry => entry.system.active !== false)) {
         for (const action of (owner.system.ruleElements ?? []).map(rule => rule?.data?.action)) {
@@ -616,13 +597,9 @@ async function levelChoiceGrants(actor) {
             if (!value) {
                 const choice = action.configuration?.find(entry => entry.id === spec.choiceId);
                 const options = (choice?.options ?? []).map(option => `<option value="${escape(option.value)}">${escape(option.label ?? option.value)}</option>`).join("");
-                const form = await DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"],
-                    window: { title: format("WILDPATH.LEVELUP.Origin", { name: action.label ?? owner.name }) }, position: { width: 400 },
-                    content: `<div class="wildpath level-up"><label>${escape(choice?.label ?? "")} <select name="value">${options}</select></label></div>`,
-                    buttons: [{ action: "ok", label: localize("WILDPATH.LEVELUP.Confirm"), default: true,
-                            callback: (_event, button) => (button.form ? new FormData(button.form) : null) }],
-                    rejectClose: false });
-                value = (form instanceof FormData) ? String(form.get("value") ?? "") : "";
+                const form = await askForm({ title: format("WILDPATH.LEVELUP.Origin", { name: action.label ?? owner.name }), width: 400, ok: localize("WILDPATH.LEVELUP.Confirm"),
+                    content: `<div class="wildpath level-up"><label>${escape(choice?.label ?? "")} <select name="value">${options}</select></label></div>` });
+                value = String(form?.get("value") ?? "");
                 if (!value)
                     continue;
                 await owner.update({ [`flags.wildpath.grantChoice.${spec.choiceId}`]: value });

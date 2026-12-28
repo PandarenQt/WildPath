@@ -85,21 +85,29 @@ function watch(form, abilities, actor) {
     fill();
     check();
 }
-/** Ask for a creature's six ability scores and set them; false when the dialog is closed. */
-export async function chooseAbilityScores(actor) {
-    const abilities = Object.keys(globals().CONFIG.WILDPATH.ABILITIES);
-    const form = await globals().foundry.applications.api.DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"],
-        window: { title: format("WILDPATH.ABILITYSCORES.Title", { name: actor.name }) },
-        content: content(abilities),
-        buttons: [{ action: "ok", label: localize("WILDPATH.ABILITYSCORES.Confirm"), default: true,
+/**
+ * A dialog whose OK button gives its form's answers; null when it is closed or another button (`before`, shown first) is
+ * pressed. `watch` gets the form and its OK button once drawn.
+ */
+export async function askForm({ title, content, ok, width, id, watch, before = [] }) {
+    const form = await globals().foundry.applications.api.DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"], ...(id ? { id } : {}),
+        window: { title }, ...(width ? { position: { width } } : {}), content,
+        buttons: [...before, { action: "ok", label: ok, default: !before.length,
                 callback: (_event, button) => (button.form ? new FormData(button.form) : null) }],
         render: (_event, dialog) => {
             const element = dialog.element.querySelector("form");
             if (element)
-                watch(element, abilities, actor);
+                watch?.(element, element.querySelector('button[data-action="ok"]'));
         },
         rejectClose: false });
-    if (!(form instanceof FormData))
+    return (form instanceof FormData) ? form : null;
+}
+/** Ask for a creature's six ability scores and set them; false when the dialog is closed. */
+export async function chooseAbilityScores(actor) {
+    const abilities = Object.keys(globals().CONFIG.WILDPATH.ABILITIES);
+    const form = await askForm({ title: format("WILDPATH.ABILITYSCORES.Title", { name: actor.name }), content: content(abilities),
+        ok: localize("WILDPATH.ABILITYSCORES.Confirm"), watch: element => watch(element, abilities, actor) });
+    if (!form)
         return false;
     const prefix = form.get("method") === "pointBuy" ? "buy" : "pick";
     await actor.update(Object.fromEntries(abilities.map(ability => [`system.abilities.${ability}.value`, Number(form.get(`${prefix}.${ability}`))])));

@@ -245,7 +245,7 @@ export function collectTriggeredAutomations({triggers=[], event, context={}, use
   }
 
   return {
-    matches: matches.sort(compareDispatchPlans),
+    matches: matches.sort(byPriority),
     rejected
   };
 }
@@ -327,7 +327,7 @@ export function collectReactionWindows({
   }
 
   return {
-    windows: windows.sort(compareReactionWindows),
+    windows: windows.sort(byPriority),
     rejected
   };
 }
@@ -459,13 +459,7 @@ function targetActorIds(event) {
   return new Set((event.targets ?? []).map(target => target.actorId).filter(Boolean));
 }
 
-function compareDispatchPlans(a, b) {
-  const priority = (a.priority ?? 100) - (b.priority ?? 100);
-  if ( priority ) return priority;
-  return String(a.triggerId).localeCompare(String(b.triggerId));
-}
-
-function compareReactionWindows(a, b) {
+function byPriority(a, b) {
   const priority = (a.priority ?? 100) - (b.priority ?? 100);
   if ( priority ) return priority;
   return String(a.triggerId).localeCompare(String(b.triggerId));

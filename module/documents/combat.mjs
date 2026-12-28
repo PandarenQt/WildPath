@@ -411,7 +411,8 @@ async function offerTurnEndActions(actor, token) {
   return false;
 }
 
-function foundryManagedCombatAuthority() {
+/** The commit authority of the active GM's own client, which alone runs a Combat's turns and end. */
+export function foundryManagedCombatAuthority() {
   const user = globalThis.game?.user ?? null;
   const userId = user?.id ?? null;
   return {
