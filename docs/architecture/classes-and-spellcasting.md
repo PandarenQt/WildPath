@@ -215,6 +215,9 @@ only what one level asks, and adds what it grants:
   level is stored before the Hit Points are rolled, so this holds during the roll too. A subclass just chosen that asks
   its own choices (College of Lore) still gives the rest of its level when its window is closed, and a notice says so: its class
   has the level by then. Whatever a level gives that the compendiums don't have (a book turned off) is named in a notice.
+- **Spells the subclass gives (2026-12-28).** While a subclass is chosen in the dialog, a spell it always gives at that level can't
+  be picked: its box is cleared and disabled, and a line under the spells names it (`givenBy`, `data-gives`). A book's subclass
+  counts the SRD's copy of its spell too, by source id (`copiesOf`), and so does what the level itself grants.
 - **What it shows.** That level's entries from the class and its subclass, or the species' or background's: features
   granted (listed), choices of features, skills, training and Weapon Mastery (checkboxes; what the creature already
   has is not offered; Expertise in a skill not yet proficient waits until this dialog grants or picks the skill), an Ability Score Improvement (points to spend, or a feat from the compendiums' origin and

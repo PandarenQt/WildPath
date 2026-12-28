@@ -119,6 +119,8 @@ interface View {feats: IndexEntry[]; subclasses: IndexEntry[]; hitPoints: string
   entries: Map<string, IndexEntry>; allows(uuid: string, level: number): boolean;
   /** What this level grants without asking, by uuid: a spell among it is not offered too (a Druid's Speak with Animals). */
   granted: ReadonlySet<string>;
+  /** The spells each subclass offered always gives at this level, by its uuid: not to pick while it is the one chosen. */
+  gives: ReadonlyMap<string, readonly string[]>;
   /** Its creature's Items, and the training it loses (`skills:insight`), both without what an Item being replaced gave. */
   items: LevelItem[]; freed: ReadonlySet<string>;
   /** What an Item being replaced added to each ability score, which goes with it. */
@@ -208,7 +210,7 @@ function spellChoiceHtml(entry: LevelStep["entry"], name: string, legend: string
   if ( !options.length ) return noOptions(legend);
   return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${
     entry.count ? format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, {count: entry.count}) : localize("WILDPATH.LEVELUP.ReplaceOnly")}</p>${replace}
-    ${spellBoxes(options, name, !!entry.pool?.maxSpellLevel)}</fieldset>`;
+    ${spellBoxes(options, name, !!entry.pool?.maxSpellLevel)}<p class="hint" role="status" data-given></p></fieldset>`;
 }
 
 /** One step's form section, or "" when it neither gives nor asks anything. */
@@ -283,8 +285,8 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
         {points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20})}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
     }
     // None offered (a homebrew class without one, its source turned off): the level can still be taken.
-    case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset>${legend}<div class="level-up-pick"><select name="${name}" required><option value=""></option>${
-      view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select>${infoButton(localize("WILDPATH.LEVELUP.Step.subclass"), {select: name})}</div></fieldset>`;
+    case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset>${legend}<div class="level-up-pick"><select name="${name}" data-subclass required><option value=""></option>${
+      view.subclasses.map(entry => `<option value="${escape(entry.uuid)}" data-gives="${escape((view.gives.get(entry.uuid) ?? []).join(","))}">${escape(entry.name)}</option>`).join("")}</select>${infoButton(localize("WILDPATH.LEVELUP.Step.subclass"), {select: name})}</div></fieldset>`;
     case "size": {
       const sizes = entry.sizes ?? [];
       if ( sizes.length < 2 ) return "";
@@ -313,7 +315,8 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
 /**
  * A count is met exactly (a `data-optional` one at most, but at least `data-min` and the one taken in place of another), points are spent exactly (or a feat is taken), a required select is set, one
  * of a `data-one` step's options is chosen: then OK. An option
- * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. At most
+ * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. A spell the
+ * subclass chosen here always gives can't be picked, and a line under the spells says so. At most
  * `data-swaps` of a group's picks are new ones (a Long Rest's changes). Until then a line beside OK names the steps still open.
  */
 function watchForm(form: HTMLFormElement, ok: HTMLButtonElement | null) {
@@ -328,10 +331,15 @@ function watchForm(form: HTMLFormElement, ok: HTMLButtonElement | null) {
     // One option is picked once: a Fighting Style in its own step or in a subclass's other one.
     const chosen = (box: HTMLInputElement) => [...form.querySelectorAll<HTMLInputElement>("input[type=checkbox]:checked")]
       .some(other => (other !== box) && (other.value === box.value) && (other.name !== box.name));
-    const blocked = (box: HTMLInputElement) => (!!box.dataset.needs && !given.has(box.dataset.needs)) || (!box.checked && chosen(box));
+    const gives = new Set(form.querySelector<HTMLSelectElement>("select[data-subclass]")?.selectedOptions?.[0]?.dataset.gives?.split(","));
+    const always = (box: HTMLInputElement) => box.value.split(",").some(uuid => gives.has(uuid));
+    const blocked = (box: HTMLInputElement) => (!!box.dataset.needs && !given.has(box.dataset.needs)) || always(box) || (!box.checked && chosen(box));
     for ( const group of form.querySelectorAll<HTMLElement>("[data-count]") ) {
       const boxes = [...group.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
       for ( const box of boxes ) if ( blocked(box) ) box.checked = false;
+      const told = group.querySelector<HTMLElement>("[data-given]");
+      const names = boxes.filter(always).map(box => box.closest("label")?.textContent?.trim() ?? "").join(", ");
+      if ( told ) told.textContent = names && format("WILDPATH.LEVELUP.SubclassGives", {spells: names});
       // Replacing one it has picks one more in its place.
       const replacing = group.querySelector<HTMLSelectElement>("select[data-replace]")?.value ? 1 : 0;
       const wanted = Math.min((Number(group.dataset.count) || 0) + replacing, boxes.filter(box => !blocked(box)).length);
@@ -434,7 +442,7 @@ export async function pickFromCompendiums(type: string): Promise<unknown> {
  * itself `granted` (a Fighting Style feat needs the feature its own level gives).
  */
 async function compendiumOptions(item: LevelItem, totalLevel: number, actor: LevelActor, held: LevelItem[], granted: ReadonlySet<string>):
-  Promise<Pick<View, "feats" | "subclasses" | "entries" | "allows">> {
+  Promise<Pick<View, "feats" | "subclasses" | "entries" | "allows" | "granted">> {
   const feats = new Map<string, IndexEntry>();
   const subclasses = new Map<string, IndexEntry>();
   const entries = new Map<string, IndexEntry>();
@@ -467,7 +475,24 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
   facts = prerequisiteFacts(actor, [...held, ...given as unknown as LevelItem[]]);
   const byName = (a: IndexEntry, b: IndexEntry) => a.name.localeCompare(b.name);
   return {feats: [...feats.values()].filter(feat => allows(feat.uuid, totalLevel)).sort(byName), subclasses: [...subclasses.values()].sort(byName),
-    entries, allows};
+    entries, allows, granted: copiesOf(granted, entries)};
+}
+
+/** These compendium uuids, with every package's copy of the spells among them (a book's subclass gives the book's, while the SRD's is offered). */
+function copiesOf(uuids: Iterable<string>, entries: View["entries"]): ReadonlySet<string> {
+  const all = new Set(uuids);
+  const spellId = (entry?: IndexEntry) => ((entry?.flags?.wildpath?.source?.type === "spell") ? entry.flags.wildpath.source.id : undefined);
+  const ids = new Set([...all].map(uuid => spellId(entries.get(uuid))).filter(Boolean));
+  return new Set([...all, ...[...entries.values()].filter(entry => ids.has(spellId(entry))).map(({uuid}) => uuid)]);
+}
+
+/** What each of these subclasses gives at `level` without asking, by its uuid. */
+async function givenBy(subclasses: readonly IndexEntry[], level: number, entries: View["entries"]): Promise<View["gives"]> {
+  return new Map(await Promise.all(subclasses.map(async ({uuid}) => {
+    const document = await globals().fromUuid(uuid) as LevelItem | null;
+    const grants = document ? stepsForLevel(document, level).flatMap(({kind, entry}) => (((kind === "grant") && !entry.optional) ? (entry.items ?? []) : [])) : [];
+    return [uuid, [...copiesOf(grants, entries)]] as const;
+  })));
 }
 
 /** An Item as spellSwapsOf reads it. */
@@ -552,7 +577,9 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
   const rolled = isClass && !first && (game.settings.get("wildpath", "rollHitPoints") === true);
   const held = without(actor, replacing);
   const granted = new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : []));
-  const view: View = {...held, ...await compendiumOptions(item, otherLevels + level, actor, held.items, granted), granted,
+  const offered = await compendiumOptions(item, otherLevels + level, actor, held.items, granted);
+  const view: View = {...held, ...offered,
+    gives: steps.some(({kind}) => kind === "subclass") ? await givenBy(offered.subclasses, level, offered.entries) : new Map(),
     weapons: steps.flatMap(step => step.entry.grants ?? []).filter(key => key.startsWith("weapons:")).map(key => key.slice("weapons:".length)),
     hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", {die: `d${hitDie}`, fortitude})
       : format("WILDPATH.LEVELUP.HitPoints", {value: hitPointsForLevel({hitDie, first, fortitude})})) : null};

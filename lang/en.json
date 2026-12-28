@@ -1025,6 +1025,7 @@
       "NoDescription": "It has no description.",
       "NoneToPick": "The compendiums this world uses have nothing of this kind: {type}.",
       "PickItem": "Pick one",
+      "SubclassGives": "Your subclass always gives you {spells}, so there is no need to pick it here.",
       "NoEquipment": "None of this",
       "EquipmentMissing": "{name} was not found in the compendiums, so it was not added.",
       "Save": "{ability} saving throws",

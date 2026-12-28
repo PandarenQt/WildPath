@@ -524,6 +524,48 @@ test("a replaced spell or cantrip needs another in its place before OK", async (
   assert.deepEqual([ok.disabled, boxes[1].disabled], [false, false], "one in its place, and the new one");
 });
 
+test("a spell the subclass chosen in the same window always gives can't be picked, also when the subclass changes after the pick", async () => {
+  const {actor, classItem, uuidOf} = await srdCreature("Cleric", {level: 3});
+  // A book's copy of the subclass and of a spell it gives, beside the SRD's.
+  const bookSpell = "Compendium.wildpath-book.items.Item.aid";
+  const {fromUuid} = globalThis;
+  const [srdPack] = globalThis.game.packs;
+  const aid = await fromUuid(uuidOf("Aid"));
+  const book = {uuid: "Compendium.wildpath-book.items.Item.life", name: "Book Domain", type: "subclass", flags: {wildpath: {source: {id: "life"}}},
+    system: {classIdentifier: "cleric", advancement: [{type: "grant", level: 3, items: [bookSpell]}, {type: "grant", level: 5, items: [uuidOf("Bless")]}]}};
+  globalThis.game.packs = [srdPack, {documentName: "Item", metadata: {packageName: "wildpath-book"}, getIndex: async () => [{...aid, uuid: bookSpell}, book]}];
+  globalThis.fromUuid = async uuid => (uuid === book.uuid) ? book : fromUuid(uuid);
+  let config = null;
+  globalThis.game.settings.get = () => true;
+  globalThis.foundry.applications.api.DialogV2.wait = async asked => { config = asked; return null; };
+  await (await import("../module/applications/level-up.mjs")).levelUp(actor, classItem, {level: 3});
+  const gives = Object.fromEntries([...config.content.matchAll(/<option value="[^"]*" data-gives="([^"]*)">([^<]+)</gu)].map(([, uuids, name]) => [name, uuids]));
+  assert.ok(["Aid", "Bless", "Cure Wounds", "Lesser Restoration"].every(name => gives["Life Domain"].split(",").includes(uuidOf(name))));
+  assert.deepEqual(gives["Book Domain"].split(",").sort(), [bookSpell, uuidOf("Aid")].sort(), "the SRD's copy too, not what a later level gives");
+  assert.match(config.content, /<select name="s\d+" data-subclass required>/u);
+  const box = name => ({value: uuidOf(name), name: "s1", dataset: {}, checked: false, defaultChecked: false, disabled: false, closest: () => ({textContent: ` ${name}`})});
+  const boxes = ["Aid", "Bless", "Augury"].map(box);
+  const [aidBox, bless, augury] = boxes;
+  const subclass = {selectedOptions: [{dataset: {}}]};
+  const told = {textContent: ""};
+  const group = {dataset: {count: "2", optional: ""}, querySelectorAll: () => boxes, querySelector: selector => (selector === "[data-given]") ? told : null, closest: () => group};
+  let change = null;
+  const form = {addEventListener: (_type, check) => { change = check; }, querySelector: selector => (selector === "select[data-subclass]") ? subclass : null,
+    querySelectorAll: selector => (selector === "[data-count]") ? [group] : selector.startsWith("input[type=checkbox]:checked") ? boxes.filter(({checked}) => checked) : []};
+  globalThis.game.i18n.format = (key, data) => data?.spells ? `${key}:${data.spells}` : key;
+  config.render(null, {element: {querySelector: () => form}});
+  aidBox.checked = bless.checked = true;
+  change();
+  assert.deepEqual([aidBox.checked, bless.checked, augury.disabled, told.textContent], [true, true, true, ""], "no subclass chosen yet");
+  subclass.selectedOptions = [{dataset: {gives: gives["Life Domain"]}}];
+  change();
+  assert.deepEqual(boxes.map(({checked, disabled}) => [checked, disabled]), [[false, true], [false, true], [false, false]]);
+  assert.equal(told.textContent, "WILDPATH.LEVELUP.SubclassGives:Aid, Bless");
+  subclass.selectedOptions = [{dataset: {gives: gives["Book Domain"]}}];
+  change();
+  assert.deepEqual([aidBox.disabled, bless.disabled, told.textContent], [true, false, "WILDPATH.LEVELUP.SubclassGives:Aid"]);
+});
+
 /** The window after a Long Rest for a level `level` caster holding `held` (`unprepared` some of them): what it shows, and what its answer (`change`) leaves. */
 async function restSpells(name, {level, held, unprepared=[], change=null}) {
   const {actor, classItem, items, uuidOf} = await srdCreature(name, {level: level + 1, held});
