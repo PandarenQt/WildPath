@@ -13,7 +13,7 @@ export const OBJECT_AC = Object.freeze({cloth: 11, crystal: 13, wood: 15, stone:
 export const OBJECT_SIZES = Object.freeze({tiny: {hp: [2, 5], width: 0.5}, small: {hp: [3, 10], width: 1},
   medium: {hp: [4, 18], width: 1}, large: {hp: [5, 27], width: 2}});
 
-/** The Actor of the object the GM's `answer` describes. Every Token of it leaves the Scene when it breaks. */
+/** The Actor of the object the GM's `answer` describes. Its Token leaves the Scene when it breaks, unless it holds gear. */
 export function placedObjectData({name, material="wood", size="medium", resilient=true, ac, hp}={}) {
   const typed = value => (Number(value) >= 1) ? Math.floor(Number(value)) : null;
   const {hp: points, width} = OBJECT_SIZES[size];

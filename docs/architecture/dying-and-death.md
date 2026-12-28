@@ -143,7 +143,9 @@ it are done, in this order:
    Simulacrum copy among them; a Wall of Ice section), through the `removeTokens` port, which the runtime wires to the
    summons adapter's `dismiss`: the Token leaves with its Combatants, and a summon's caster's marker with it; a copy's
    other Tokens and its world Actor go too (companions.md "A copy of its target"). Its other Tokens stay. A section
-   Token's deletion opens its section (areas.md, Sections).
+   Token's deletion opens its section (areas.md, Sections). A broken object (`details.type: "object"`: a chest from Place an
+   Object) that still holds gear (`isObject`) keeps its Token, as an unlinked Token's Items go with it; players search it
+   as they do a dead creature.
 
 A summon whose flag says `endsWithSummoner` (a Homunculus Servant) is a separate, older path: the summons adapter
 dismisses it as soon as its caster's Dead status is created (companions.md), not here.
