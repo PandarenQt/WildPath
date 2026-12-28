@@ -329,6 +329,10 @@ export const MIGRATIONS = Object.freeze([
   {version: 8, name: "WILDPATH.MIGRATION.StalePools", run: pruneStalePools}
 ]);
 
+/** Whether nothing has been made or migrated in this world yet: its first start. True until `runMigrations` notes a version. */
+export const isNewWorld = game => !(Number(game.settings.get("wildpath", "migrationVersion")) > 0)
+  && ![...(game.actors ?? []), ...(game.items ?? [])].length;
+
 /**
  * Run the migrations this world has not had, on the active GM's client only.
  * @param {{game?: any, ui?: any, migrations?: ReadonlyArray<{version: number, name: string, run(game: any): Promise<void>}>}} [options]
@@ -349,7 +353,9 @@ export async function runMigrations({game=globalThis.game, ui=globalThis.ui, mig
     if ( changed ) await game.settings.set("wildpath", "contentStamp", stamp);
     return done;
   }
-  ui?.notifications?.info?.(game.i18n.localize("WILDPATH.MIGRATION.Start"));
+  // A new world has nothing to update, so its GM is not told to wait: the migrations run through it and note their version.
+  const quiet = isNewWorld(game);
+  if ( !quiet ) ui?.notifications?.info?.(game.i18n.localize("WILDPATH.MIGRATION.Start"));
   let version = done;
   for ( const migration of [...again, ...pending] ) {
     try {
@@ -365,7 +371,7 @@ export async function runMigrations({game=globalThis.game, ui=globalThis.ui, mig
   }
   // Only once all ran: a failure leaves the old stamp, so they run again at the next start.
   if ( changed ) await game.settings.set("wildpath", "contentStamp", stamp);
-  ui?.notifications?.info?.(game.i18n.localize("WILDPATH.MIGRATION.Done"));
+  if ( !quiet ) ui?.notifications?.info?.(game.i18n.localize("WILDPATH.MIGRATION.Done"));
   return version;
 }
 

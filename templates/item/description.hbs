@@ -1,4 +1,9 @@
 <section class="tab description {{tab.cssClass}}" data-group="sheet" data-tab="description">
+  {{#if facts.length}}
+  <dl class="definition-summary">
+    {{#each facts as |line|}}<dt>{{line.label}}</dt><dd>{{line.text}}</dd>{{/each}}
+  </dl>
+  {{/if}}
   <prose-mirror name="system.description" role="group" aria-label="{{localize "WILDPATH.ITEMSHEET.Tab.description"}}" value="{{system.description}}" toggled data-document-uuid="{{item.uuid}}" {{disabled lookOnly}}>{{{enrichedDescription}}}</prose-mirror>
   {{#if canDisguise}}
   <fieldset>

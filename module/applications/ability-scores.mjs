@@ -8,10 +8,11 @@ import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs"
 const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
 const format = (key, data) => globals().game.i18n.format(key, data);
+const tooltip = (key) => (key ? ` data-tooltip="${key}"` : "");
 /** The dialog's form: a method, and per ability a value from the pool (array, rolls) or a bought score. */
 function content(abilities) {
     const { ABILITIES } = globals().CONFIG.WILDPATH;
-    const rows = abilities.map(ability => `<label class="ability-score-row">${localize(ABILITIES[ability]?.label ?? ability)}
+    const rows = abilities.map(ability => `<label class="ability-score-row"${tooltip(ABILITIES[ability]?.hint)}>${localize(ABILITIES[ability]?.label ?? ability)}
     <select name="pick.${ability}" data-pool></select>
     <input type="number" name="buy.${ability}" value="8" min="8" max="15" step="1" data-buy hidden></label>`).join("");
     return `<div class="wildpath ability-scores">

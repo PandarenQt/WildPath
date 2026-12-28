@@ -61,6 +61,7 @@ const MOVEMENT_PATTERNS = Object.freeze([
   [/^AUTHORITY_RESTARTED$/, "WILDPATH.NOTIFY.GMReloaded"],
   [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
+  [/ends outside the Scene/, "WILDPATH.REFUSAL.OffScene"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
   [/MOVEMENT_MODE_NOT_SUPPORTED/, "WILDPATH.REFUSAL.MovementMode"],
   [/MOVEMENT_NOT_ON_ITS_TURN/, "WILDPATH.REFUSAL.MovementTurn"],

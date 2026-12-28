@@ -11,7 +11,22 @@
 
 Your subclass comes in the dialog of the level that gives it. One you drop on the sheet yourself needs its class there first, and brings no features of levels you already have.
 
-The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
+The order is up to you: your Hit Points end up full either way. **Leveling up** below says what each dialog asks.
+
+## What the abilities are called
+
+WildPath has its own names for the six abilities. The text of spells, features and monsters uses the standard ones. They are the same abilities: a "Dexterity saving throw" is an Agility save. Hover an ability on the sheet to see its other name.
+
+| In WildPath | In the rules text |
+| --- | --- |
+| Might | Strength |
+| Agility | Dexterity |
+| Fortitude | Constitution |
+| Intellect | Intelligence |
+| Wits | Wisdom |
+| Presence | Charisma |
+
+## Changing what you chose
 
 **Another species or background.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features, training and ability score increases, once you confirm the new one's choices. Close that window and you keep the old one. Starting equipment and coins from the old background stay: remove them yourself if you take the new one's.
 
@@ -42,7 +57,7 @@ Confirm stays disabled until every choice but the spells is made, and closing th
 
 **Starting equipment.** Take one of the sets, the gold alone, or **None of this**. The items and coins go on your sheet. Armor arrives not worn: equip it. A weapon is on your sheet once, however many the set names, because throws are not counted. A second class gives no equipment. A Wizard's spellbook is not in the compendium, so it is not listed.
 
-**Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.
+**Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. A weapon's attack says its range, attack bonus and damage there; click any name to read what it does. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.
 
 **Where a number comes from.** On your sheet, an ability's check and save buttons show their bonus. Hover one, your Armor Class, spell DC or a skill's bonus to see what adds up to it. You can also click the Armor Class, spell DC or skill bonus. Your Passive Perception is under the Perception skill.
 

@@ -7,6 +7,9 @@
 - The world setting `wildpath.migrationVersion` (hidden, default 0) records the last migration done.
 - At `ready`, the active GM's client runs every migration newer than that, oldest first, and records each one as it
   ends. The GM sees a notice at the start and at the end. No other client migrates.
+- A new world (`isNewWorld`: no version noted, no Actor and no Item) shows neither notice. Its active GM gets one
+  whispered card instead, with links into the guide (`welcome`, module/applications/welcome.mjs). The noted version is
+  what keeps the card to the first start, so it has no setting of its own.
 - A migration that throws stops the run. The GM is told which one (`WILDPATH.MIGRATION.Failed`), the console has the
   error, and the run starts again from that migration at the next start.
 - A migration goes through every world Actor, then each unlinked Token's own Actor on every Scene (after its base

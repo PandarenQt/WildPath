@@ -13,16 +13,16 @@ export const WILDPATH = {};
 /**
  * The baseline set of abilities used to derive resource pools and modifiers.
  * Kept intentionally small and generic - homebrew content can add more via
- * `CONFIG.WILDPATH.ABILITIES` before `init` completes.
- * @type {Record<string, {label: string}>}
+ * `CONFIG.WILDPATH.ABILITIES` before `init` completes. `hint`: the name the SRD's text has for it, where the two differ.
+ * @type {Record<string, {label: string, hint?: string}>}
  */
 WILDPATH.ABILITIES = {
-  might: {label: "WILDPATH.ABILITIES.Might"},
-  agility: {label: "WILDPATH.ABILITIES.Agility"},
-  fortitude: {label: "WILDPATH.ABILITIES.Fortitude"},
-  intellect: {label: "WILDPATH.ABILITIES.Intellect"},
-  wits: {label: "WILDPATH.ABILITIES.Wits"},
-  presence: {label: "WILDPATH.ABILITIES.Presence"}
+  might: {label: "WILDPATH.ABILITIES.Might", hint: "WILDPATH.ABILITY_HINTS.Might"},
+  agility: {label: "WILDPATH.ABILITIES.Agility", hint: "WILDPATH.ABILITY_HINTS.Agility"},
+  fortitude: {label: "WILDPATH.ABILITIES.Fortitude", hint: "WILDPATH.ABILITY_HINTS.Fortitude"},
+  intellect: {label: "WILDPATH.ABILITIES.Intellect", hint: "WILDPATH.ABILITY_HINTS.Intellect"},
+  wits: {label: "WILDPATH.ABILITIES.Wits", hint: "WILDPATH.ABILITY_HINTS.Wits"},
+  presence: {label: "WILDPATH.ABILITIES.Presence", hint: "WILDPATH.ABILITY_HINTS.Presence"}
 };
 
 /* -------------------------------------------- */

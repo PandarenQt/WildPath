@@ -9,7 +9,7 @@ import {pathToFileURL} from "node:url";
  *   node scripts/build-release.mjs [tag]     With a tag, it must be v + system.json's version.
  */
 export const RELEASE_PATHS = ["system.json", "wildpath.mjs", "module", "lang", "styles", "templates", "fonts", "packs", "docs/guide",
-  "docs/content/srd-conversion.md", "README.md", "CHANGELOG.md", "LICENSE"];
+  "docs/content/srd-conversion.md", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE"];
 
 /** Whether a path under one of those ships: not the TypeScript sources, nor the packs' JSON sources. */
 export const ships = path => !/\.m?ts$/u.test(path) && !/(^|[\\/])_source([\\/]|$)/u.test(path);

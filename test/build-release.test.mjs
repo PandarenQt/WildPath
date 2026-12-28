@@ -33,3 +33,17 @@ test("system.json's download is its own version's, and its manifest the latest r
   assert.equal(system.download, `${system.url}/releases/download/v${system.version}/system.zip`);
   assert.equal(system.manifest, `${system.url}/releases/latest/download/system.json`);
 });
+
+test("a release says how to report a problem, and which of its parts are under another licence", () => {
+  assert.equal(system.bugs, `${system.url}/issues`);
+  assert.equal(system.changelog, `${system.url}/releases`);
+  assert.ok(RELEASE_PATHS.includes("NOTICE"));
+  const notice = readFileSync("NOTICE", "utf8");
+  const licensed = system.packs.filter(pack => pack.flags?.wildpath?.license === "CC-BY-4.0");
+  assert.equal(licensed.length, 4);
+  for ( const pack of licensed ) assert.ok(notice.includes(pack.path), pack.path);
+  for ( const text of [notice, readFileSync("docs/guide/01-overview.md", "utf8")] ) {
+    assert.ok(text.includes("https://creativecommons.org/licenses/by/4.0/legalcode") && text.includes("https://www.dndbeyond.com/srd"));
+    assert.match(text, /converted and adapted for WildPath/u);
+  }
+});

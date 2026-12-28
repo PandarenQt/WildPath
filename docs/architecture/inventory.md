@@ -241,7 +241,8 @@ nothing stored changes). Without an unidentified name it is "Unidentified item".
 when it is identified (the item sheet's Identified box; the unidentified text is on its Description tab): Identify, a Short Rest's study, or using it. Live (two browsers,
 14.369): Player1 saw "Plain Wand" for a GM's unidentified Wand of Secrets and its Action, and its real names once the GM
 identified it. The player's sheet disables the name and description it shows then (`lookOnly`, 2026-12-27): its form, sent
-on any other change, would have stored them over the real ones.
+on any other change, would have stored them over the real ones. Nor do that sheet and the actor sheet's row say its range,
+attack bonus or damage (`itemActionLines`).
 
 An object that is an Action (a potion, most magic weapons) has the same two optional fields (2026-12-27;
 `identificationFields`, no migration: one stored before is identified). `hiddenBy` (effect-sources.mjs) says which Item

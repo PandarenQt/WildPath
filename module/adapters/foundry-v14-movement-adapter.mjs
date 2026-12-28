@@ -525,6 +525,14 @@ export async function authorizeFoundryMovementIntent({
     intent: sanitizeMovementIntent(intent)
   });
 
+  // Off the map a creature sees and is seen by nobody, so a player's own move ends within it, as a teleport does.
+  const {token, scene, intent: move} = documents;
+  const landing = token.getCenterPoint?.(move.destination);
+  if ( landing && (move.movementKind === MOVEMENT_KINDS.VOLUNTARY) && !game?.users?.get?.(move.sourceUserId)?.isGM
+    && !(scene.dimensions?.sceneRect?.contains(landing.x, landing.y) ?? true) ) {
+    return movementApproval(false, {code: FOUNDRY_MOVEMENT_CODES.MOVEMENT_REJECTED, reason: "The move ends outside the Scene.", intent: move});
+  }
+
   const gridless = authorizeGridlessMovement({documents, game});
   if ( gridless ) return gridless;
 
