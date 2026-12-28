@@ -131,21 +131,30 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
         if (!created)
             throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
     };
-    /**
-     * Part of a stack: onto the receiver's own stack of the very same thing (as identified, as lasting), or a new one, with a copy of its other forms (a Silver
-     * Raven's summon), first: a write that fails leaves no stack behind.
-     */
+    const formsOf = otherForms;
+    const enchanted = (each) => [...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
+    /** What makes two Items the very same thing (as identified, as lasting). */
+    const kind = (each) => {
+        const { name, system: { quantity: _quantity, active: _active, ...system }, flags } = each.toObject();
+        return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+    };
+    /** The receiver's own stack that `item`, some or all of a stack, can join. */
+    const ownStack = (item, to) => {
+        const plain = (each) => (each.type === "gear") && (each.system.attunement !== "attuned") && !ownPools(each).length && !enchanted(each);
+        return plain(item) ? [...to.items].find(each => plain(each) && (kind(each) === kind(item))) : undefined;
+    };
+    /** Whether `own` has all the other forms of `item`, so none is lost when the last of `item` joins it. Gear is no mere form: its number counts. */
+    const hasForms = (own, item) => {
+        const has = formsOf(own).map(kind);
+        return formsOf(item).every(form => (form.type !== "gear") && !enchanted(form) && has.includes(kind(form)));
+    };
+    const joined = (own, quantity) => ({ "system.quantity": (Number(own.system.quantity) || 0) + quantity });
+    /** Part of a stack: onto the receiver's own, or a new one, with a copy of its other forms (a Silver Raven's summon) first: a write that fails leaves no stack behind. */
     const copyPart = async (item, quantity, to) => {
-        const plain = (each) => (each.system.attunement !== "attuned") && !ownPools(each).length
-            && ![...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
-        const kind = (each) => {
-            const { name, system: { quantity: _quantity, active: _active, ...system }, flags } = each.toObject();
-            return JSON.stringify([name, system, flags?.wildpath ?? {}]);
-        };
-        const own = plain(item) && [...to.items].find(each => (each.type === "gear") && plain(each) && (kind(each) === kind(item)));
+        const own = ownStack(item, to);
         if (own)
-            return void await own.update({ "system.quantity": (Number(own.system.quantity) || 0) + quantity });
-        for (const form of otherForms(item))
+            return void await own.update(joined(own, quantity));
+        for (const form of formsOf(item))
             await giveItem(to, form);
         await giveItem(to, item, quantity);
     };
@@ -187,8 +196,13 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
                 const unpaid = comesOff ? await payDonning(item, from, { game }) : null;
                 if (unpaid)
                     return refused(unpaid);
+                // The last of a stack joins the receiver's own first; then it and its forms go in one write, all or none.
+                const stack = (item && !split) ? ownStack(item, to) : undefined;
+                const own = (item && stack && hasForms(stack, item)) ? stack : undefined;
+                const leave = (gone) => from.deleteEmbeddedDocuments("Item", [gone, ...formsOf(gone)].map(({ id }) => id), { wildpath: { ended: false } });
                 const handed = writeInOrder([...(paying ? [purse(from, -1), purse(to, 1)] : []), ...(split ? [[item, { "system.quantity": held - quantity }]] : []),
-                    ...(item ? [() => (split ? copyPart(item, quantity, to) : move(item, from, to))] : [])]);
+                    ...(own ? [[own, joined(own, quantity)]] : []),
+                    ...(item ? [() => (split ? copyPart(item, quantity, to) : own ? leave(item) : move(item, from, to))] : [])]);
                 await handed.catch(async (error) => {
                     if (comesOff)
                         await from.spendResource("action", -1);

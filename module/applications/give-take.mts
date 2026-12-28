@@ -35,6 +35,7 @@ interface Item {id: string; name: string; img?: string; type: string; parent?: A
 interface Actor {id: string; uuid: string; name: string; type: string; isOwner?: boolean; hasPlayerOwner?: boolean; statuses?: Iterable<string>;
   flags?: {wildpath?: Record<string, unknown>}; items: Iterable<Item> & {get(id: string): Item | undefined; has?(id: string): boolean};
   system: {currency?: Coins; details?: {type?: string}}; canAfford?(costs: Record<string, number>): boolean; spendResource(id: string, amount: number): Promise<boolean>;
+  deleteEmbeddedDocuments(type: string, ids: string[], options?: object): Promise<unknown>;
   testUserPermission(user: User, level: string): boolean}
 interface Token {id: string; name?: string; hidden?: boolean; actor?: Actor | null; parent?: Scene | null}
 interface Scene {id: string; tokens: Iterable<Token>}
@@ -155,20 +156,30 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
     if ( !created ) throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
   };
 
-  /**
-   * Part of a stack: onto the receiver's own stack of the very same thing (as identified, as lasting), or a new one, with a copy of its other forms (a Silver
-   * Raven's summon), first: a write that fails leaves no stack behind.
-   */
+  const formsOf = otherForms as (item: Item) => Item[];
+  const enchanted = (each: Stack) => [...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
+  /** What makes two Items the very same thing (as identified, as lasting). */
+  const kind = (each: Item) => {
+    const {name, system: {quantity: _quantity, active: _active, ...system}, flags} = each.toObject() as Item & {system: {active?: boolean}};
+    return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+  };
+  /** The receiver's own stack that `item`, some or all of a stack, can join. */
+  const ownStack = (item: Item, to: Actor): Stack | undefined => {
+    const plain = (each: Stack) => (each.type === "gear") && (each.system.attunement !== "attuned") && !ownPools(each as never).length && !enchanted(each);
+    return plain(item as Stack) ? ([...to.items] as Stack[]).find(each => plain(each) && (kind(each) === kind(item))) : undefined;
+  };
+  /** Whether `own` has all the other forms of `item`, so none is lost when the last of `item` joins it. Gear is no mere form: its number counts. */
+  const hasForms = (own: Item, item: Item) => {
+    const has = formsOf(own).map(kind);
+    return formsOf(item).every(form => (form.type !== "gear") && !enchanted(form as Stack) && has.includes(kind(form)));
+  };
+  const joined = (own: Item, quantity: number) => ({"system.quantity": (Number(own.system.quantity) || 0) + quantity});
+
+  /** Part of a stack: onto the receiver's own, or a new one, with a copy of its other forms (a Silver Raven's summon) first: a write that fails leaves no stack behind. */
   const copyPart = async (item: Item, quantity: number, to: Actor) => {
-    const plain = (each: Stack) => (each.system.attunement !== "attuned") && !ownPools(each as never).length
-      && ![...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
-    const kind = (each: Item) => {
-      const {name, system: {quantity: _quantity, active: _active, ...system}, flags} = each.toObject() as Item & {system: {active?: boolean}};
-      return JSON.stringify([name, system, flags?.wildpath ?? {}]);
-    };
-    const own = plain(item as Stack) && ([...to.items] as Stack[]).find(each => (each.type === "gear") && plain(each) && (kind(each) === kind(item)));
-    if ( own ) return void await own.update({"system.quantity": (Number(own.system.quantity) || 0) + quantity});
-    for ( const form of (otherForms as (item: Item) => Item[])(item) ) await giveItem(to, form);
+    const own = ownStack(item, to);
+    if ( own ) return void await own.update(joined(own, quantity));
+    for ( const form of formsOf(item) ) await giveItem(to, form);
     await giveItem(to, item, quantity);
   };
 
@@ -202,8 +213,13 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
         const goods = goodsText(item, quantity, coins);
         const unpaid = comesOff ? await (payDonning as (item: unknown, actor: unknown, options: object) => Promise<string | null>)(item, from, {game}) : null;
         if ( unpaid ) return refused(unpaid);
+        // The last of a stack joins the receiver's own first; then it and its forms go in one write, all or none.
+        const stack = (item && !split) ? ownStack(item, to) : undefined;
+        const own = (item && stack && hasForms(stack, item)) ? stack : undefined;
+        const leave = (gone: Item) => from.deleteEmbeddedDocuments("Item", [gone, ...formsOf(gone)].map(({id}) => id), {wildpath: {ended: false}});
         const handed = writeInOrder([...(paying ? [purse(from, -1), purse(to, 1)] : []), ...(split ? [[item, {"system.quantity": held - quantity}]] : []),
-          ...(item ? [() => (split ? copyPart(item, quantity, to) : move(item, from, to))] : [])] as never);
+          ...(own ? [[own, joined(own, quantity)]] : []),
+          ...(item ? [() => (split ? copyPart(item, quantity, to) : own ? leave(item) : move(item, from, to))] : [])] as never);
         await handed.catch(async error => {
           if ( comesOff ) await from.spendResource("action", -1);
           throw error;
