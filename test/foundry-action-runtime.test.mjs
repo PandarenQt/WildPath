@@ -502,6 +502,26 @@ test("an attack sees its target as a related creature (its statuses), the combat
   assert.equal(await mode(null), "normal", "outside combat");
 });
 
+test("a hit dealing no damage of its own (a Rug of Smothering's Grapple instead) still lands: its bonus to damage is none, what rides on the hit stays", async () => {
+  const strike = meleeStrikeDefinition();
+  const smother = {...strike, effects: [{id: "hold", type: "condition", conditionId: "grappled"}],
+    configuration: [{id: "effect-choice", type: "option", label: "On a hit", required: true, options: ["weapon", "hold"].map(id => ({id, label: id, value: id})),
+      effects: [{type: "keepEffect", effectIds: ["weapon", "hold"]}]}]};
+  const hit = async (choice, extraDamage=[]) => {
+    const {state} = await plannedWithConditions(smother, {attackRoll: {total: 25, natural: 15, die: 15}, configuration: {choices: {"effect-choice": choice}},
+      prepareSource: actor => {
+        const {getStatistic} = actor;
+        actor.getStatistic = (domain, ...rest) => ([domain].flat().includes("damage.weapon") ? runtimeStatistic("damage.weapon", 3)
+          : getStatistic.call(actor, domain, ...rest));
+        actor.getExtraDamage = () => extraDamage;
+      }});
+    return [state.status, state.results.damageResolution?.results?.[0]?.total ?? null, state.results.effectResolution?.ok ?? null];
+  };
+  assert.deepEqual(await hit("weapon"), ["ready-to-commit", 9, null]);
+  assert.deepEqual(await hit("hold"), ["ready-to-commit", null, true]);
+  assert.deepEqual(await hit("hold", [{id: "hex", expression: {type: "constant", value: 2}, damageType: "necrotic"}]), ["ready-to-commit", 2, true]);
+});
+
 test("Legendary Resistance: a failed save succeeds instead, at once or when its controller chooses, paid from its own pool", async () => {
   const legendary = policy => actor => {
     actor.system.pools = [{id: "legendary-resistance", label: "Legendary Resistance", value: 3, max: 3, recovery: "longRest"}];
