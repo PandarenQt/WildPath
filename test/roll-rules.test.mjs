@@ -95,9 +95,10 @@ test("the roll dialog asks a physical roller of doubles with a checkbox, and its
 
 test("critical-dice naming several types adds its dice once, to the first part it names that is dealt; an absent type to none", () => {
   const formulas = damageTypes => strike(creature([outcome("critical-dice", ["damage"], {dice: 1, damageTypes})]), {rolls: [{natural: 20}]}).asked;
-  assert.ok(["3d8", "2d6"].every(formula => formulas(["fire", "slashing"]).includes(formula)));
-  assert.ok(["2d8", "3d6"].every(formula => formulas(["fire", "cold"]).includes(formula)));
-  assert.ok(["2d8", "2d6"].every(formula => formulas(["cold"]).includes(formula)));
+  for ( const [damageTypes, expected] of [[["fire", "slashing"], ["3d8", "2d6"]], [["fire", "cold"], ["2d8", "3d6"]], [["cold"], ["2d8", "2d6"]]] ) {
+    const asked = formulas(damageTypes);
+    assert.ok(expected.every(formula => asked.includes(formula)));
+  }
 });
 
 test("critical-dice worked out again after a draw: the first part left gets them, and a part drawn twice gets them once", () => {

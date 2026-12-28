@@ -21,15 +21,16 @@ import {
 
 const SQUARE_GRID = {type: GRID_TOPOLOGIES.SQUARE, distance: 5};
 const HEX_GRID = {type: GRID_TOPOLOGIES.HEX, distance: 5};
+const FIELDS = {measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS, grid: SQUARE_GRID};
+const DISTANCE = {measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE, grid: SQUARE_GRID};
+const budget30 = () => deriveMovementBudget({capability: createMovementCapability({distance: 30}),
+  measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE}).budget;
 
 test("medium square movement path anchors include origin and measure ordered transitions", () => {
   const path = createMovementPath({
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}, {x: 2, y: 0}]
   });
-  const result = evaluateMovementPath(path, {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  const result = evaluateMovementPath(path, FIELDS);
 
   assert.equal(path.anchorConvention, MOVEMENT_PATH_ANCHOR_CONVENTIONS.ANCHORS_INCLUDE_ORIGIN);
   assert.equal(result.ok, true);
@@ -44,10 +45,7 @@ test("medium square movement path anchors include origin and measure ordered tra
 test("one-square diagonal movement is a valid square-grid step with default distance cost", () => {
   const result = evaluateMovementPath(createMovementPath({
     anchors: [{x: 0, y: 0}, {x: 1, y: 1}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID
-  });
+  }), DISTANCE);
 
   assert.equal(result.ok, true);
   assert.equal(result.valid, true);
@@ -59,10 +57,7 @@ test("one-square diagonal movement is a valid square-grid step with default dist
 test("two-square diagonal movement remains two ordered square-grid steps", () => {
   const result = evaluateMovementPath(createMovementPath({
     anchors: [{x: 0, y: 0}, {x: 1, y: 1}, {x: 2, y: 2}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID
-  });
+  }), DISTANCE);
 
   assert.equal(result.ok, true);
   assert.equal(result.valid, true);
@@ -76,10 +71,7 @@ test("large square movement reconstructs complete footprints and charges one tra
   const result = evaluateMovementPath(createMovementPath({
     size: CREATURE_SIZES.LARGE,
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  }), FIELDS);
 
   assert.equal(result.ok, true);
   assert.equal(result.footprints[0].fields.length, 4);
@@ -113,10 +105,7 @@ test("large hex movement uses full footprint and hex adjacency", () => {
 test("ordinary movement rejects non-adjacent anchor transitions", () => {
   const result = evaluateMovementPath(createMovementPath({
     anchors: [{x: 0, y: 0}, {x: 2, y: 0}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  }), FIELDS);
 
   assert.equal(result.ok, false);
   assert.equal(result.valid, false);
@@ -131,10 +120,7 @@ test("ordered detours cost the walked route rather than endpoint distance", () =
     {x: 2, y: 1},
     {x: 2, y: 0}
   ];
-  const result = evaluateMovementPath(createMovementPath({anchors}), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  const result = evaluateMovementPath(createMovementPath({anchors}), FIELDS);
 
   assert.equal(result.ok, true);
   assert.equal(fieldDistance(anchors[0], anchors.at(-1), GRID_TOPOLOGIES.SQUARE), 2);
@@ -147,8 +133,7 @@ test("step cost policy can alter per-transition route cost without changing path
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}, {x: 2, y: 0}]
   });
   const result = evaluateMovementPath(path, {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID,
+    ...FIELDS,
     stepCostPolicy: ({transitionIndex, defaultAmount}) => ({
       amount: transitionIndex === 1 ? defaultAmount + 1 : defaultAmount,
       reason: transitionIndex === 1 ? "test-difficult-field" : null,
@@ -169,8 +154,7 @@ test("occupancy policy validates complete footprints at every anchor", () => {
     size: CREATURE_SIZES.LARGE,
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}]
   }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID,
+    ...FIELDS,
     occupancyPolicy: ({footprint}) => ({
       ok: !footprint.fieldKeys.some(key => blocked.has(key)),
       reason: "blocked-field"
@@ -185,15 +169,8 @@ test("occupancy policy validates complete footprints at every anchor", () => {
 
 test("valid paths can be unaffordable without becoming geometrically invalid", () => {
   const anchors = Array.from({length: 8}, (_, x) => ({x, y: 0}));
-  const budget = deriveMovementBudget({
-    capability: createMovementCapability({distance: 30}),
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE
-  }).budget;
-  const result = evaluateMovementPath(createMovementPath({anchors}), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID,
-    budget
-  });
+  const budget = budget30();
+  const result = evaluateMovementPath(createMovementPath({anchors}), {...DISTANCE, budget});
 
   assert.equal(result.valid, true);
   assert.equal(result.ok, true);
@@ -205,18 +182,11 @@ test("valid paths can be unaffordable without becoming geometrically invalid", (
 });
 
 test("partial movement budget spends through the existing movement budget helper", () => {
-  const derived = deriveMovementBudget({
-    capability: createMovementCapability({distance: 30}),
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE
-  }).budget;
+  const derived = budget30();
   const budget = {...derived, current: 20};
   const result = evaluateMovementPath(createMovementPath({
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}, {x: 2, y: 0}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID,
-    budget
-  });
+  }), {...DISTANCE, budget});
 
   assert.equal(result.ok, true);
   assert.equal(result.affordable, true);
@@ -226,18 +196,11 @@ test("partial movement budget spends through the existing movement budget helper
 });
 
 test("forced movement uses route mechanics but does not spend normal movement budget", () => {
-  const budget = deriveMovementBudget({
-    capability: createMovementCapability({distance: 30}),
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE
-  }).budget;
+  const budget = budget30();
   const result = evaluateMovementPath(createMovementPath({
     movementKind: MOVEMENT_KINDS.FORCED,
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}, {x: 2, y: 0}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID,
-    budget
-  });
+  }), {...DISTANCE, budget});
 
   assert.equal(result.ok, true);
   assert.equal(result.routeCost.amount, 10);
@@ -252,18 +215,10 @@ test("teleport permits non-adjacent destination while preserving destination leg
     movementKind: MOVEMENT_KINDS.TELEPORT,
     anchors: [{x: 0, y: 0}, {x: 8, y: 0}]
   });
-  const budget = deriveMovementBudget({
-    capability: createMovementCapability({distance: 30}),
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE
-  }).budget;
-  const allowed = evaluateMovementPath(path, {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID,
-    budget
-  });
+  const budget = budget30();
+  const allowed = evaluateMovementPath(path, {...DISTANCE, budget});
   const blocked = evaluateMovementPath(path, {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE,
-    grid: SQUARE_GRID,
+    ...DISTANCE,
     budget,
     occupancyPolicy: ({stepIndex}) => stepIndex !== 1
   });
@@ -285,10 +240,7 @@ test("MovementPath and evaluation result are plain JSON-serializable data", () =
     anchors: [{x: 0, y: 0}, {x: 1, y: 0}],
     metadata: {source: {type: "test"}}
   });
-  const result = evaluateMovementPath(path, {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  const result = evaluateMovementPath(path, FIELDS);
 
   assert.deepEqual(JSON.parse(JSON.stringify(path)), path);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
@@ -329,10 +281,7 @@ test("distance-mode movement requires grid distance or a custom step-cost policy
 });
 
 test("origin-only paths are valid zero-transition routes", () => {
-  const result = evaluateMovementPath(createMovementPath({origin: {x: 3, y: 4}}), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  const result = evaluateMovementPath(createMovementPath({origin: {x: 3, y: 4}}), FIELDS);
 
   assert.equal(result.ok, true);
   assert.equal(result.valid, true);
@@ -342,16 +291,10 @@ test("origin-only paths are valid zero-transition routes", () => {
 });
 
 test("empty paths and repeated anchors fail explicitly", () => {
-  const empty = evaluateMovementPath(createMovementPath({anchors: []}), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  const empty = evaluateMovementPath(createMovementPath({anchors: []}), FIELDS);
   const repeated = evaluateMovementPath(createMovementPath({
     anchors: [{x: 0, y: 0}, {x: 0, y: 0}]
-  }), {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID
-  });
+  }), FIELDS);
 
   assert.equal(empty.ok, false);
   assert.equal(empty.failures[0].code, MOVEMENT_PATH_CODES.MISSING_ANCHORS);
@@ -365,8 +308,7 @@ test("invalid custom step cost fails without mutating the MovementPath", () => {
   });
   const before = JSON.stringify(path);
   const result = evaluateMovementPath(path, {
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.FIELDS,
-    grid: SQUARE_GRID,
+    ...FIELDS,
     stepCostPolicy: () => -1
   });
 

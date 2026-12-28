@@ -96,24 +96,7 @@ test("manual startTurn cannot refresh or fire turn-start triggers", async () => 
   assert.equal(actor.updateCalls.length, 0);
 });
 
-test("player-initiated turn advance recovers through Foundry managed GM start-turn lifecycle", async () => {
-  const actorA = fakeActor("actor-a");
-  const actorB = fakeActor("actor-b");
-  const {combat, combatantB} = managedTurnContext({actorA, actorB, turn: 1});
-
-  await combat._onStartTurn(combatantB, {round: 1, turn: 1, skipped: false});
-
-  assert.equal(actorB.system.resources.action.value, 1);
-  assert.equal(actorB.system.resources.movement.value, 30);
-  assert.equal(actorB.system.resources.reaction.value, 1);
-  assert.equal(actorB.system.pools.find(pool => pool.id === "focus").value, 3);
-  assert.equal(actorA.system.resources.action.value, 0);
-  assert.equal(actorA.system.resources.movement.value, 10);
-  assert.equal(actorB.updateCalls.length, 1);
-  assert.equal(combat.superStartTurnCalls.length, 1);
-});
-
-test("GM-initiated turn advance recovers only the incoming combatant exactly once", async () => {
+test("a turn advance recovers only the incoming combatant, exactly once, through Foundry's managed start-turn lifecycle", async () => {
   const actorA = fakeActor("actor-a");
   const actorB = fakeActor("actor-b");
   const {combat, combatantB} = managedTurnContext({actorA, actorB, turn: 1});
@@ -124,10 +107,12 @@ test("GM-initiated turn advance recovers only the incoming combatant exactly onc
   assert.equal(actorB.system.resources.action.value, 1);
   assert.equal(actorB.system.resources.movement.value, 30);
   assert.equal(actorB.system.resources.reaction.value, 1);
+  assert.equal(actorB.system.pools.find(pool => pool.id === "focus").value, 3);
   assert.equal(actorA.system.resources.action.value, 0);
   assert.equal(actorA.system.resources.movement.value, 10);
   assert.equal(actorB.updateCalls.length, 1);
   assert.equal(actorA.updateCalls.length, 0);
+  assert.equal(combat.superStartTurnCalls.length, 1);
 });
 
 test("combat start recovers the first combatant through managed start-turn lifecycle", async () => {

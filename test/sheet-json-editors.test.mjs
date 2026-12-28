@@ -1,8 +1,23 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
-import {ADVANCEMENT_TYPES, advancementProblems} from "../module/helpers/level-up.mjs";
-import {SPELLCASTING_PROGRESSIONS} from "../module/helpers/spellcasting.mjs";
+import {ADVANCEMENT_TYPES, advancementProblems, stepsForLevel} from "../module/helpers/level-up.mjs";
+import {SPELLCASTING_PROGRESSIONS, preparedSpellLimit} from "../module/helpers/spellcasting.mjs";
+
+const setProperty = (object, path, value) => { object[path] = value; };
+/** The item sheet's class under the Foundry globals it reads, put back after the test. The module is cached, so its base class is the first call's. */
+async function itemSheet(t, {economy={}, i18n={}, enrichHTML=async text => text, utils={}}={}) {
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
+  t.after(() => void Object.assign(globalThis, previous));
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: [], ...economy}};
+  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key, ...i18n}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
+    _processFormData(event, form, {object}) { return object; }
+    async _processSubmitData() {}
+    async _prepareContext() { return {}; }
+  }}, ux: {TextEditor: {implementation: {enrichHTML}}}}, utils};
+  return (await import("../module/applications/item-sheet.mjs")).default;
+}
 
 test("the sheets' RuleElement editors accept known types only, in a list", async t => {
   const previous = globalThis.foundry;
@@ -69,16 +84,7 @@ test("an entry the dialog could do nothing with, or never finish, is refused by 
 });
 
 test("the item sheet stores a valid advancement list, keeps an invalid one as a draft, and leaves an unchanged one alone", async t => {
-  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
-  t.after(() => void Object.assign(globalThis, previous));
-  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
-  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
-  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
-    _processFormData(event, form, {object}) { return object; }
-    async _processSubmitData() {}
-    async _prepareContext() { return {}; }
-  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}}, utils: {setProperty: (object, path, value) => { object[path] = value; }}};
-  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const WildPathItemSheet = await itemSheet(t, {utils: {setProperty}});
   const stored = [{level: 1, type: "subclass"}];
   const sheet = new WildPathItemSheet();
   sheet.item = {type: "class", name: "Blood Mage", system: {modifiers: [], advancement: stored}, toObject: () => ({system: {ruleElements: [], advancement: stored}})};
@@ -105,22 +111,15 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
 });
 
 test("the Builder tab: a new Action opens with no error, and its creature's own pools are suggested and known", async t => {
-  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
   const {capitalize} = String.prototype;
   t.after(() => {
-    Object.assign(globalThis, previous);
     if ( capitalize ) String.prototype.capitalize = capitalize;
     else delete String.prototype.capitalize;
   });
   // Foundry's own.
   String.prototype.capitalize = function() { return this.charAt(0).toUpperCase() + this.slice(1); };
-  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: [],
-    ECONOMY_CAPABILITIES: {action: "action"}}};
-  globalThis.game = {user: {isGM: true}, i18n: {format: (key, data) => `${key} ${data.pool ?? ""}`.trim(), localize: key => key, has: () => false}};
-  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
-    async _prepareContext() { return {}; }
-  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}}, utils: {fromUuidSync: () => null}};
-  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const WildPathItemSheet = await itemSheet(t, {economy: {ECONOMY_CAPABILITIES: {action: "action"}}, utils: {fromUuidSync: () => null},
+    i18n: {format: (key, data) => `${key} ${data.pool ?? ""}`.trim(), has: () => false}});
   const item = (id, definition, ruleElements=[], actor=null) => ({id, type: "action", name: id, actor, flags: {}, system: {modifiers: [], definition, ruleElements},
     toObject: () => ({system: {definition, ruleElements}})});
   const pool = resourceId => ({schemaVersion: 1, id: resourceId, type: "GrantResource", data: {resourceId, maximum: 2}});
@@ -140,13 +139,7 @@ test("the Builder tab: a new Action opens with no error, and its creature's own 
 });
 
 test("the GM writes what unidentified gear looks like; a player's sheet shows it and can't send it back as the real text", async t => {
-  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
-  t.after(() => void Object.assign(globalThis, previous));
-  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
-  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
-    async _prepareContext() { return {}; }
-  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => `<p>${text}</p>`}}}}, utils: {}};
-  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const WildPathItemSheet = await itemSheet(t, {enrichHTML: async text => `<p>${text}</p>`});
   const shown = async (isGM, {type="gear", identified=false}={}) => {
     globalThis.game = {user: {isGM}, i18n: {format: key => key, localize: key => key}};
     const system = {identified, unidentified: {name: "Plain Ring", description: "Tarnished."}, description: "Real.", modifiers: [], ruleElements: []};
@@ -176,20 +169,7 @@ test("the GM writes what unidentified gear looks like; a player's sheet shows it
 });
 
 test("a class's spell tables are typed as numbers by level: they give its limit and level-up steps, and a bad one stays with its error", async t => {
-  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
-  t.after(() => void Object.assign(globalThis, previous));
-  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
-  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
-  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
-    _processFormData(event, form, {object}) { return object; }
-    async _processSubmitData() {}
-    async _prepareContext() { return {}; }
-  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}},
-  utils: {setProperty: (object, path, value) => { object[path] = value; }}};
-  // A module imported by an earlier test keeps its base class, which does the same.
-  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
-  const {preparedSpellLimit} = await import("../module/helpers/spellcasting.mjs");
-  const {stepsForLevel} = await import("../module/helpers/level-up.mjs");
+  const WildPathItemSheet = await itemSheet(t, {utils: {setProperty}});
   const made = (type, progression="full") => {
     const system = {identifier: "shaman", levels: 2, modifiers: [], advancement: [], spellcasting: {progression, ability: "wits", prepared: [], cantrips: [], spellbook: []}};
     return Object.assign(new WildPathItemSheet(), {render: async () => {}, item: {type, id: "x", name: "Shaman", system, toObject: () => ({system})}});

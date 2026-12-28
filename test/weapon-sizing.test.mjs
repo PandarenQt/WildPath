@@ -37,21 +37,9 @@ test("2014 WeaponSizePolicy scales only explicitly weapon-size-scalable damage d
 });
 
 test("weapon-size scaling handles Large, Huge, Gargantuan, and multiple base dice", () => {
-  const large = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    effectiveWeaponSize: CREATURE_SIZES.LARGE,
-    damageComponents: [component("greatsword", 2, 6, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
-  const huge = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    effectiveWeaponSize: CREATURE_SIZES.HUGE,
-    damageComponents: [component("greatsword", 2, 6, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
-  const gargantuan = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    effectiveWeaponSize: CREATURE_SIZES.GARGANTUAN,
-    damageComponents: [component("greatsword", 2, 6, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
+  const large = sized(CREATURE_SIZES.LARGE, ["greatsword", 2, 6, "slashing"]);
+  const huge = sized(CREATURE_SIZES.HUGE, ["greatsword", 2, 6, "slashing"]);
+  const gargantuan = sized(CREATURE_SIZES.GARGANTUAN, ["greatsword", 2, 6, "slashing"]);
 
   assert.deepEqual(diceOf(large.scaledComponents, "greatsword"), {number: 4, faces: 6});
   assert.deepEqual(diceOf(huge.scaledComponents, "greatsword"), {number: 6, faces: 6});
@@ -59,11 +47,7 @@ test("weapon-size scaling handles Large, Huge, Gargantuan, and multiple base dic
 });
 
 test("a ruleset stored as {id} scales as its id does", () => {
-  const scaled = ruleset => resolveWeaponDamageScaling({
-    ruleset,
-    effectiveWeaponSize: CREATURE_SIZES.LARGE,
-    damageComponents: [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
+  const scaled = ruleset => sized(CREATURE_SIZES.LARGE, ["base", 1, 8, "slashing"], {ruleset});
   for ( const id of Object.values(WEAPON_SIZE_POLICY_IDS) ) {
     assert.deepEqual(scaled({id}), {...scaled(id), ruleset: {id}});
   }
@@ -92,18 +76,8 @@ test("natural weapons and unchanged carried weapons do not scale automatically",
     weapon: {kind: "natural"},
     damageComponents: [component("bite", 2, 10, "piercing")]
   });
-  const enlargedActorOnly = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    effectiveWielderSize: CREATURE_SIZES.LARGE,
-    effectiveWeaponSize: CREATURE_SIZES.MEDIUM,
-    damageComponents: [component("longsword", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
-  const actorAndWeaponEnlarged = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    effectiveWielderSize: CREATURE_SIZES.LARGE,
-    effectiveWeaponSize: CREATURE_SIZES.LARGE,
-    damageComponents: [component("longsword", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
+  const enlargedActorOnly = sized(CREATURE_SIZES.MEDIUM, ["longsword", 1, 8, "slashing"], {effectiveWielderSize: CREATURE_SIZES.LARGE});
+  const actorAndWeaponEnlarged = sized(CREATURE_SIZES.LARGE, ["longsword", 1, 8, "slashing"], {effectiveWielderSize: CREATURE_SIZES.LARGE});
 
   assert.deepEqual(diceOf(natural.scaledComponents, "bite"), {number: 2, faces: 10});
   assert.deepEqual(diceOf(enlargedActorOnly.scaledComponents, "longsword"), {number: 1, faces: 8});
@@ -111,24 +85,15 @@ test("natural weapons and unchanged carried weapons do not scale automatically",
 });
 
 test("2024 WeaponSizePolicy is independent from 2014 oversized scaling", () => {
-  const rules2014 = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    effectiveWeaponSize: CREATURE_SIZES.HUGE,
-    damageComponents: [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
-  const rules2024 = resolveWeaponDamageScaling({
-    ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2024,
-    effectiveWeaponSize: CREATURE_SIZES.HUGE,
-    damageComponents: [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
-  });
+  const rules2014 = sized(CREATURE_SIZES.HUGE, ["base", 1, 8, "slashing"]);
+  const rules2024 = sized(CREATURE_SIZES.HUGE, ["base", 1, 8, "slashing"], {ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2024});
 
   assert.deepEqual(diceOf(rules2014.scaledComponents, "base"), {number: 3, faces: 8});
   assert.deepEqual(diceOf(rules2024.scaledComponents, "base"), {number: 1, faces: 8});
 });
 
 test("a house rule may bring its own multipliers, and says so", () => {
-  const scale = policyOptions => resolveWeaponDamageScaling({ruleset: WEAPON_SIZE_POLICY_IDS.HOUSE, effectiveWeaponSize: CREATURE_SIZES.LARGE, policyOptions,
-    damageComponents: [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]});
+  const scale = policyOptions => sized(CREATURE_SIZES.LARGE, ["base", 1, 8, "slashing"], {ruleset: WEAPON_SIZE_POLICY_IDS.HOUSE, policyOptions});
   const own = scale({damageMultipliers: {large: 5}});
   assert.deepEqual([own.multiplier, scale({}).multiplier, own.policyId, own.sourcePolicy], [5, 2, "house", "rules-2014"]);
   assert.deepEqual([own.appliedPolicies, own.reasonCodes], [["rules-2014", "house"], ["WEAPON_SIZE_DAMAGE_SCALING", "HOUSE_RULE_OVERRIDE"]]);
@@ -150,6 +115,12 @@ test("WeaponSizePolicy context and damage scaling do not mutate inputs", () => {
   assert.equal(weapon.nested.value, 1);
   assert.equal(damage[0].dice.number, 1);
 });
+
+/** A weapon of this size whose one damage part grows with it, scaled under the 2014 rules unless `extra` says otherwise. */
+function sized(effectiveWeaponSize, part, extra={}) {
+  return resolveWeaponDamageScaling({ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014, effectiveWeaponSize,
+    damageComponents: [component(...part, WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)], ...extra});
+}
 
 function component(id, number, faces, damageType, scalingCategory=WEAPON_DAMAGE_SCALING_CATEGORIES.NONE) {
   return {
