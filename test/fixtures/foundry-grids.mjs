@@ -1,3 +1,4 @@
+import {CREATURE_SIZES} from "../../module/helpers/grid-footprints.mjs";
 import {FOUNDRY_GRID_TYPES, FOUNDRY_HEX_OFFSET_VARIANTS} from "../../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
 /** A square grid whose offset `i` is the column and `j` the row. */
@@ -100,6 +101,11 @@ export function offsetToAxial({i, j}, variant) {
 export function axialToOffset({q, r}, variant) {
   return isColumns(variant) ? {i: q, j: r + hexShift(q, variant)} : {i: q + hexShift(r, variant), j: r};
 }
+
+/** Whether `data` names a place of its own, as Foundry reads a position given to a Token. */
+export const explicitFoundryPosition = data => data && typeof data === "object" && Number.isFinite(Number(data.x)) && Number.isFinite(Number(data.y));
+
+export const tokenGridUnitsForSize = size => ({[CREATURE_SIZES.LARGE]: 2, [CREATURE_SIZES.HUGE]: 3, [CREATURE_SIZES.GARGANTUAN]: 4})[size] ?? 1;
 
 export function fakeScene(grid, {id="scene-a", uuid=`Scene.${id}`, name="Test Scene", tokens=[]}={}) {
   return {id, uuid, name, grid, tokens,

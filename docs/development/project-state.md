@@ -25,7 +25,7 @@
   `dnd5e-converter` test fail on the missing package. Done on this machine.
 - Speed fix (2026-12-23, `module/helpers/resolution-state.mjs`): every update of a ResolutionState checked and copied
   the whole state several times. It now checks and copies in one pass, and the pipeline copies only the changed fields of
-  a state nobody else holds. The Hellish Rebuke test of `test/foundry-action-runtime.test.mjs` went from 18.5 s to under
+  a state nobody else holds. The Hellish Rebuke test of `test/foundry-action-triggers.test.mjs` went from 18.5 s to under
   3 s; that file (392 tests) had not finished in ten minutes. Not yet timed in Foundry. What remains is mostly the size
   of the state (about 800 KB at its largest in that test, half of it `results`).
 - SRD gap census (2026-12-23): 95 real gaps. The books' conversion notes are not on this machine; the last count with
