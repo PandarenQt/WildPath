@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {carryingLoad, carryingRules, carryingSizeFactor} from "../module/helpers/carrying.mjs";
+import {carriedWeight, carryingLoad, carryingRules, carryingSizeFactor} from "../module/helpers/carrying.mjs";
 
 test("2024 carrying capacity: Might × 15 lb by size; carrying more caps Speed at 5 feet", () => {
   assert.deepEqual([carryingSizeFactor(0.5), carryingSizeFactor(1), carryingSizeFactor(2), carryingSizeFactor(3), carryingSizeFactor(4)],
@@ -25,4 +25,17 @@ test("an unburdened creature keeps its Speed under any load: no cap, no variant 
   assert.deepEqual(rules("variant", true), ["RollMode"]);
   assert.deepEqual([rules("capacity", false), rules("capacity", true)], [["ResourceCap"], []]);
   assert.equal("unburdened" in carryingLoad({weight: 151, might: 10}), false);
+});
+
+test("weapons, consumables and coins weigh: an object of several Actions once, one gear grants never", () => {
+  const action = (id, definitionId, source, weight, more={}) => ({id, type: "action", name: definitionId,
+    system: {definition: {id: definitionId}}, flags: {wildpath: {source: {id: source}, weight, ...more}}});
+  const items = [
+    {id: "rope", type: "gear", system: {quantity: 2, weight: 5}},
+    action("a", "longsword", "s1", 3), action("b", "longsword-two-handed", "s1", 3), action("c", "longsword", "s1", 3),
+    action("d", "torch", "s2", 1), action("e", "torch-light", "s2", 1),
+    action("f", "staff", "s3", 4, {grantedBy: "rope"}), {id: "g", type: "action", system: {}, flags: {}}
+  ];
+  assert.equal(carriedWeight(items, {gp: 100, cp: 25}), 10 + 6 + 1 + 2.5);
+  assert.equal(carriedWeight(), 0);
 });

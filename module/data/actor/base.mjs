@@ -8,7 +8,7 @@ import {abilityScoreAfter} from "../../helpers/rule-elements.mjs";
 import {movementTracked} from "../../helpers/combat.mjs";
 import {mergeTraining} from "../../helpers/level-up.mjs";
 import {bestSenses, brightestLight} from "../../helpers/senses.mjs";
-import {carryingLoad, carryingSizeFactor} from "../../helpers/carrying.mjs";
+import {carriedWeight, carryingLoad, carryingSizeFactor} from "../../helpers/carrying.mjs";
 
 /** The world's carrying rule (`encumbrance`), "capacity" before settings exist. */
 function carryingMode() {
@@ -274,8 +274,7 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     this.#applyAbilityScores();
     // What it carries, against its Might (helpers/carrying.mjs): its load's rules join its own (actor.mjs grantOwners).
     this.carrying = (this.parent?.type === "character") ? carryingLoad({
-      weight: [...(this.parent?.items ?? [])].filter(item => item.type === "gear")
-        .reduce((total, item) => total + ((Number(item.system?.quantity ?? 1) || 0) * (Number(item.system?.weight) || 0)), 0),
+      weight: carriedWeight(this.parent?.items, this.currency),
       // Counting as larger (Powerful Build: `carrying.size` +1) doubles it per size.
       might: this.abilities?.might?.value, sizeFactor: carryingSizeFactor(this.parent?.prototypeToken?.width)
         * (2 ** Math.max(Number(this.parent?.getStatistic?.(["carrying.size"])?.totalModifier) || 0, 0)),

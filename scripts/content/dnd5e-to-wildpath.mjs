@@ -6646,8 +6646,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // What it costs and how rare it is, on Actions that stand for it with no gear (an SRD Longbow, a Potion of Healing).
   const price = priceInGold(system.price);
-  if ( price || system.rarity ) for ( const item of items.filter(entry => entry.type === "action") ) {
-    item.flags.wildpath = {...item.flags.wildpath, price, ...(system.rarity ? {rarity: system.rarity} : {})};
+  // And its weight (helpers/carrying.mjs carriedWeight), unless its gear has it; a natural weapon is no object.
+  const weight = (creature || (system.type?.value === "natural") || items.some(entry => entry.type === "gear")) ? 0
+    : (number(system.weight?.value ?? system.weight) ?? 0);
+  if ( price || weight || system.rarity ) for ( const item of items.filter(entry => entry.type === "action") ) {
+    item.flags.wildpath = {...item.flags.wildpath, ...((price || system.rarity) ? {price} : {}), ...(weight ? {weight} : {}), ...(system.rarity ? {rarity: system.rarity} : {})};
   }
   // What it asks of its creature (a feat's, an Invocation's), on each Item it became (the level-up dialog offers it only then).
   const chosen = (system.type?.value === "feat") || ["eldritchInvocation", "artificerInfusion", "maneuver", "metamagic", "fightingStyle"]

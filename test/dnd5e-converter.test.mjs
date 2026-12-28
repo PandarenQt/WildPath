@@ -6102,6 +6102,12 @@ test("the books' silent features, first batch: movement equal to Speed, Advantag
   assert.match(narrative.join(" "), /narrative/u);
 });
 
+test("a weapon's Actions keep its weight beside its price; a natural weapon weighs nothing", () => {
+  const weights = system => convertItem({...weapon, system: {...weapon.system, ...system}}).items.map(item => item.flags.wildpath.weight);
+  assert.deepEqual([...new Set(weights({weight: {value: 3}}))], [3]);
+  assert.deepEqual([...new Set(weights({weight: {value: 3}, type: {value: "natural"}}))], [undefined]);
+});
+
 test("the books' silent features, second batch: third-person saves, Fey Ancestry's sleep, ranged feats, thrown weapons, Sacred Weapon", () => {
   const feat = (identifier, name, description="<p>Rule text.</p>") => ({_id: `${identifier.replace(/-/g, "")}`.padEnd(16, "0").slice(0, 16),
     name, type: "feat", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, identifier, activities: {}, description: {value: description}}});
