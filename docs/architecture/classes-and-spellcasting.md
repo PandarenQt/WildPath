@@ -284,8 +284,9 @@ only what one level asks, and adds what it grants:
     none. The replaced one goes inactive before the new ones come, so its place among the prepared spells is free, and Undo
     brings it back. After a Long Rest the window of `changeRestPicks` has a section for each class (`spellSwapsOf`): its
     prepared spells ticked, with those its table still leaves open to fill; a class with a spellbook prepares only what it
-    has. A spell put away stays on the sheet, unprepared, and is prepared again, not added again. shortcut: a spell on the
-    lists of two of its classes counts for the first; upgrade when a spell keeps its class.
+    has. A spell put away stays on the sheet, unprepared, and is prepared again, not added again. A spell on the
+    lists of two of its classes counts for one that can cast its level, up to that class's table. shortcut: which one is a
+    guess; upgrade when a spell keeps its class.
   - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per

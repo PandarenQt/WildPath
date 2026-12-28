@@ -182,6 +182,8 @@ export function ownSpells(items, spellLists, { cantrips = false } = {}) {
 /**
  * The cantrips and prepared spells a creature's classes let it replace after a Long Rest (`spellcasting.swaps`): those it
  * `picked`, how many it may have (`count`, with those its tables still leave open) and how many of them may be new (`changes`).
+ * A spell another of its classes could have picked too counts for a class only while that class's table has room.
+ * shortcut: which of those are whose is a guess; upgrade when a spell keeps its class.
  */
 export function spellSwapsOf(items) {
     const all = [...items];
@@ -189,22 +191,30 @@ export function spellSwapsOf(items) {
     const limit = preparedSpellLimit(classes, all) ?? 0;
     let free = Math.max(limit - preparedSpellCount(all), 0);
     const taken = new Set();
+    const asked = new Set();
+    const fits = ({ level }, pool) => level <= (pool.maxSpellLevel ?? 0);
     return classes.flatMap(owner => ["cantrips", "spells"].flatMap((kind) => {
         const when = owner.system.spellcasting?.swaps?.[kind] ?? "";
         const level = Number(owner.system.levels) || 1;
         const pool = classPools(owner, level)?.[kind];
         if (!when.startsWith("longRest") || !pool)
             return [];
-        const own = ownSpells(all, pool.spellLists, { cantrips: kind === "cantrips" }).filter(spell => !taken.has(spell.items[0]));
-        const picked = own.filter(spell => (kind === "cantrips") || spell.prepared);
+        asked.add(owner);
+        const others = classes.flatMap(other => (!asked.has(other) && classPools(other, Number(other.system.levels) || 1)?.[kind]) || []);
+        const shared = (spell) => others.some(other => fits(spell, other)
+            && spell.items.some(({ system }) => system.definition?.metadata?.spellLists?.includes(other.spellLists[0])));
+        const own = ownSpells(all, pool.spellLists, { cantrips: kind === "cantrips" }).filter(spell => fits(spell, pool) && !taken.has(spell.items[0]));
+        const now = own.filter(spell => (kind === "cantrips") || spell.prepared);
+        const table = owner.system.spellcasting?.[(kind === "cantrips") ? "cantrips" : "prepared"]?.[level - 1] ?? 0;
+        const sole = now.filter(spell => !shared(spell));
+        const picked = [...sole, ...now.filter(shared).slice(0, Math.max(table - sole.length, 0))];
         for (const { items: [first] } of picked)
             taken.add(first);
-        const table = owner.system.spellcasting?.[(kind === "cantrips") ? "cantrips" : "prepared"]?.[level - 1] ?? 0;
         const open = Math.min(Math.max(table - picked.length, 0), (kind === "cantrips") ? Infinity : free);
         if (kind === "spells")
             free -= open;
         const count = picked.length + open;
-        return count ? [{ owner, kind, picked, held: own.filter(spell => !picked.includes(spell) && (spell.level <= (pool.maxSpellLevel ?? 0))),
+        return count ? [{ owner, kind, picked, held: own.filter(spell => !now.includes(spell)),
                 pool: ((kind === "spells") && owner.system.spellcasting?.spellbook?.length) ? null : pool, count,
                 changes: (when === "longRestAll") ? count : Math.min(open + 1, count) }] : [];
     }));

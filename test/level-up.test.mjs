@@ -567,6 +567,17 @@ test("after a Long Rest a class changes its prepared spells: a Cleric any, a Pal
   assert.deepEqual([stale.items.some(item => item.name === "Spirit Guardians"), globalThis.ui.notifications.warned], [false, ["WILDPATH.REST.SwapStale"]]);
 });
 
+test("after a Long Rest a multiclass caster's shared spells count for a class that can cast them, up to its table", async () => {
+  const {spellSwapsOf} = await import("../module/helpers/level-up.mjs");
+  const caster = (id, levels, spells) => ({id, type: "class", system: {identifier: id, levels, spellcasting: {progression: "full", prepared: [2, 3, 4], swaps: {spells}}}});
+  const spell = (id, spellLevel, ...spellLists) => ({id, name: id, type: "action", system: {definition: {tags: ["spell"], configuration: [{id: "spell-slot"}], metadata: {spellLists, spellLevel}}}});
+  const swaps = (...items) => spellSwapsOf(items).map(({owner, picked, count, changes}) => [owner.id, picked.map(({name}) => name).join(), count, changes]);
+  const spells = [spell("a", 1, "x", "y"), spell("b", 1, "x", "y"), spell("c", 1, "x", "y"), spell("d", 1, "x"), spell("e", 2, "x", "y")];
+  assert.deepEqual(swaps(caster("x", 1, "longRest"), caster("y", 3, "longRestAll"), ...spells), [["x", "d,a", 2, 1], ["y", "b,c,e", 4, 4]], "the 2nd-level one is y's");
+  assert.deepEqual(swaps(caster("y", 3, "level"), caster("x", 1, "longRest"), ...spells), [["x", "d,a", 2, 1]], "y changes its own at a level");
+  assert.deepEqual(swaps(caster("x", 1, "longRest"), spell("a", 1, "x"), spell("b", 1, "x"), spell("c", 1, "x")), [["x", "a,b,c", 3, 1]], "one class: all of them");
+});
+
 test("undoing a level takes a cantrip that replaced its own after a Long Rest", async () => {
   const {changeRestPicks, levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
   const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 4, held: ["Light", "Mage Hand", "Mending"]});

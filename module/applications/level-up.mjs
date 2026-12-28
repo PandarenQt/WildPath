@@ -136,6 +136,7 @@ function spellChoiceHtml(entry, name, legend, view, { optional = false } = {}) {
     const owned = new Set([...view.granted, ...view.items.filter(isActive).map(sourceOf)]);
     const options = spellChoiceOptions(view.entries.values(), entry.pool, owned);
     const replace = entry.replacement ? replaceList(name, ownSpells(view.items, entry.pool?.spellLists ?? [], { cantrips: entry.pool?.spellLevel === 0 })
+        .filter(({ level }) => level <= (entry.pool?.maxSpellLevel ?? 0))
         .map(({ items, name: label }) => ({ value: items.map(({ id }) => id).join(","), label }))) : "";
     if (!entry.count && (!replace || !options.length))
         return "";
