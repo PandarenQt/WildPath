@@ -137,14 +137,11 @@ export function buildFoundryMovementIntent({
       chain: movementChain(movement),
       split: movement?.split === true,
       constrained: movement?.constrained === true || operation?.constrained === true,
-      waypointCount: waypoints.length,
-      passedWaypoints: normalizeMovementWaypoints(movement?.passed?.waypoints ?? []),
-      completePathRequired: true
+      passedWaypoints: normalizeMovementWaypoints(movement?.passed?.waypoints ?? [])
     },
     metadata: {
       source: "foundry-v14-token-movement",
-      foundryLifecycle: "_preUpdateMovement",
-      wildpathAuthority: "active-gm"
+      foundryLifecycle: "_preUpdateMovement"
     }
   };
 
@@ -194,7 +191,6 @@ export function buildFoundryMovementCompletion({
   const completion = {
     type: "MovementCompletion",
     schemaVersion: 1,
-    completionId: `movement-completion:${movementId}:${sourceUserId ?? "unknown"}`,
     resolutionId: movementResolutionId(movementId),
     movementId,
     sceneRef: plainSceneRef(scene),
@@ -214,8 +210,7 @@ export function buildFoundryMovementCompletion({
     },
     metadata: {
       source: "foundry-v14-token-movement",
-      foundryLifecycle,
-      wildpathAuthority: "active-gm"
+      foundryLifecycle
     }
   };
 
@@ -252,7 +247,6 @@ export function buildFoundryMovementProgressObservation({tokenDocument, movement
   completion.foundry.progressStatus = status;
   completion.foundry.state = stringOrNull(movement.state);
   completion.foundry.constrained = movement.constrained === true;
-  completion.foundry.passedWaypointCount = passed.length;
   return built;
 }
 
@@ -285,7 +279,6 @@ export function sanitizeMovementCompletion(completion={}) {
   return {
     type: "MovementCompletion",
     schemaVersion: finiteInteger(data.schemaVersion) ?? 1,
-    completionId: stringOrNull(data.completionId) ?? (movementId ? `movement-completion:${movementId}` : null),
     resolutionId: stringOrNull(data.resolutionId) ?? movementResolutionId(movementId),
     movementId,
     sceneRef: normalizeEntityRef(data.sceneRef),
@@ -364,13 +357,13 @@ export function foundryMovementIntentToMovementPath({
   const sceneContext = adapter.getSceneContext();
   if ( !sceneContext.ok ) return gridFailure(sceneContext);
 
-  const sourceState = authoritativeTokenSourceState(token);
+  const sourceState = tokenSourceFootprintPosition(token);
   if ( !sourceState.ok ) return sourceState;
 
   const footprintResult = tokenFootprintAtMovementState({
     adapter,
     tokenDocument: token,
-    state: sourceState.state
+    state: sourceState.position
   });
   if ( !footprintResult.ok ) return footprintResult;
 
@@ -379,12 +372,12 @@ export function foundryMovementIntentToMovementPath({
     adapter,
     tokenDocument: token,
     origin: footprintResult,
-    sourceState: sourceState.state
+    sourceState: sourceState.position
   });
   if ( !originCheck.ok ) return originCheck;
 
   return translateFoundryMovementWaypoints({
-    intent: sanitized, token, adapter, sceneContext, originState: sourceState.state, footprintResult
+    intent: sanitized, token, adapter, sceneContext, originState: sourceState.position, footprintResult
   });
 }
 
@@ -459,9 +452,7 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
       source: "foundry-v14-token-movement",
       movementId: sanitized.movementId,
       sceneRef: sanitized.sceneRef?.ref ?? sanitized.sceneRef?.id ?? null,
-      tokenRef: sanitized.tokenRef?.ref ?? sanitized.tokenRef?.id ?? null,
-      foundryCompleteWaypointCount: complete.waypoints.length,
-      foundryRawWaypointCount: sanitized.waypoints.length
+      tokenRef: sanitized.tokenRef?.ref ?? sanitized.tokenRef?.id ?? null
     }
   });
 
@@ -473,8 +464,7 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
     tokenFootprint: footprintResult.footprint,
     originState: clonePlain(originState),
     anchors: clonePlain(anchors),
-    path: movementPath,
-    completeWaypointCount: complete.waypoints.length
+    path: movementPath
   };
 }
 
@@ -622,18 +612,12 @@ export async function authorizeFoundryMovementIntent({
     ? FOUNDRY_MOVEMENT_CODES.OK
     : movementRejectionCode(evaluation);
   const reason = approved ? null : movementRejectionReason(evaluation);
-  const signature = movementPathSignature({
-    intent: documents.intent,
-    path: evaluation.path ?? translated.path
-  });
-
   return movementApproval(approved, {
     code,
     reason,
     intent: documents.intent,
     path: translated.path,
     evaluation,
-    signature,
     foundryOriginState: translated.originState,
     payment: movementPaymentFromEvaluation(evaluation)
   });
@@ -669,7 +653,7 @@ function authorizeFoundryTokenResizeIntent({documents={}}={}) {
     intent
   });
 
-  const sourceState = authoritativeTokenSourceState(documents.token);
+  const sourceState = tokenSourceFootprintPosition(documents.token);
   if ( !sourceState.ok ) return movementApproval(false, {
     code: sourceState.code,
     reason: sourceState.reason,
@@ -679,7 +663,7 @@ function authorizeFoundryTokenResizeIntent({documents={}}={}) {
   const origin = tokenFootprintAtMovementState({
     adapter,
     tokenDocument: documents.token,
-    state: sourceState.state,
+    state: sourceState.position,
     fallbackSize: creatureSizeForMovementState(intent.origin, documents.token)
   });
   if ( !origin.ok ) return movementApproval(false, {
@@ -690,7 +674,7 @@ function authorizeFoundryTokenResizeIntent({documents={}}={}) {
 
   const originCheck = validateIntentOrigin({
     intent,
-    sourceState: sourceState.state,
+    sourceState: sourceState.position,
     origin,
     adapter,
     tokenDocument: documents.token
@@ -719,7 +703,7 @@ function authorizeFoundryTokenResizeIntent({documents={}}={}) {
     type: "TokenFootprintTransition",
     operationType: FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE,
     origin: resizeEndpoint({
-      state: sourceState.state,
+      state: sourceState.position,
       footprintResult: origin
     }),
     destination: resizeEndpoint({
@@ -739,7 +723,6 @@ function authorizeFoundryTokenResizeIntent({documents={}}={}) {
     code: FOUNDRY_MOVEMENT_CODES.OK,
     intent,
     evaluation,
-    signature: movementFootprintTransitionSignature({intent, transition}),
     payment: movementPaymentFromEvaluation(evaluation),
     footprintTransition: transition,
     foundryOperation: intent.foundry?.tokenOperation ?? {type: FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE}
@@ -747,45 +730,6 @@ function authorizeFoundryTokenResizeIntent({documents={}}={}) {
 }
 
 /* -------------------------------------------- */
-
-export function movementPathSignature({intent={}, path={}}={}) {
-  const sanitized = sanitizeMovementIntent(intent);
-  const anchors = path?.anchors ?? [];
-  return stableStringify({
-    movementId: sanitized.movementId,
-    sceneRef: sanitized.sceneRef?.ref ?? sanitized.sceneRef?.id ?? null,
-    tokenRef: sanitized.tokenRef?.ref ?? sanitized.tokenRef?.id ?? null,
-    actorRef: sanitized.actorRef?.ref ?? sanitized.actorRef?.id ?? null,
-    sourceUserId: sanitized.sourceUserId,
-    movementKind: sanitized.movementKind,
-    movementMode: sanitized.movementMode,
-    anchors
-  });
-}
-
-export function movementFootprintTransitionSignature({intent={}, transition=null}={}) {
-  const sanitized = sanitizeMovementIntent(intent);
-  return stableStringify({
-    movementId: sanitized.movementId,
-    sceneRef: sanitized.sceneRef?.ref ?? sanitized.sceneRef?.id ?? null,
-    tokenRef: sanitized.tokenRef?.ref ?? sanitized.tokenRef?.id ?? null,
-    actorRef: sanitized.actorRef?.ref ?? sanitized.actorRef?.id ?? null,
-    sourceUserId: sanitized.sourceUserId,
-    foundryOperationType: transition?.operationType ?? foundryTokenOperationTypeFromIntent(sanitized),
-    origin: transition?.origin ? {
-      state: transition.origin.state,
-      anchor: transition.origin.anchor,
-      size: transition.origin.footprint?.size ?? null,
-      fieldKeys: transition.origin.footprint?.fieldKeys ?? []
-    } : null,
-    destination: transition?.destination ? {
-      state: transition.destination.state,
-      anchor: transition.destination.anchor,
-      size: transition.destination.footprint?.size ?? null,
-      fieldKeys: transition.destination.footprint?.fieldKeys ?? []
-    } : null
-  });
-}
 
 export function movementKey(value={}) {
   const movementId = stringOrNull(value.movementId);
@@ -836,7 +780,6 @@ export function movementPaymentFromEvaluation(evaluation={}, {paid=0}={}) {
     amount,
     actorResourceAmount,
     unit: cost.unit ?? null,
-    actorResourceUnit: evaluation.budget?.metadata?.distanceUnit ?? "ft",
     measurementMode,
     gridDistance: gridDistance || null,
     resourceId: "economy.movement",
@@ -929,6 +872,7 @@ export function currentTokenAnchor({tokenDocument=null, scene=null, position=nul
   };
 }
 
+/** A Token's persisted state: approval and completion must agree on it even while prepared values lag. */
 export function tokenSourceFootprintPosition(tokenDocument=null) {
   const token = resolveTokenDocument(tokenDocument);
   if ( !token ) return failure(FOUNDRY_MOVEMENT_CODES.TOKEN_NOT_FOUND, "A TokenDocument is required to read completed movement source position.");
@@ -949,7 +893,7 @@ export function tokenSourceFootprintPosition(tokenDocument=null) {
     );
   }
 
-  const position = plainTokenFootprintPosition(source);
+  const position = plainTokenMovementState(source);
   if ( !position ) return failure(
     FOUNDRY_MOVEMENT_CODES.INVALID_COMPLETION,
     "TokenDocument#toObject(true) did not provide finite source x and y values for completed movement verification."
@@ -1000,17 +944,6 @@ export function createMovementPaymentPlan({movementId=null, payment=null}={}) {
 }
 
 /* -------------------------------------------- */
-
-function authoritativeTokenSourceState(tokenDocument=null) {
-  // Approval and completion must agree on persisted state even while prepared values lag.
-  const source = tokenSourceFootprintPosition(tokenDocument);
-  if ( !source.ok ) return source;
-  return {
-    ok: true,
-    code: FOUNDRY_MOVEMENT_CODES.OK,
-    state: source.position
-  };
-}
 
 function tokenFootprintAtMovementState({adapter=null, tokenDocument=null, state=null, fallbackSize=null}={}) {
   const normalizedState = plainTokenMovementState(state);
@@ -1312,20 +1245,15 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
   const budget = clonePlain(derivation.budget);
   budget.metadata.movementMode = movementMode;
   budget.metadata.costMultiplier = allowance.costMultiplier;
+  budget.metadata.actorResourceCurrent = current;
   if ( freeFeet ) budget.metadata.freeFeet = freeFeet;
   if ( measurementMode === MOVEMENT_MEASUREMENT_MODES.FIELDS ) {
     // Whole fields of movement, then what the mode makes of them: a crawl of 5 fields' movement goes 2.5.
     const fields = distance => Math.floor((distance * allowance.costMultiplier) / Number(grid?.distance ?? 1)) / allowance.costMultiplier;
     budget.maximum = fields(maximum);
     budget.current = Math.min(fields(current), budget.maximum);
-    budget.metadata.actorResourceCurrent = current;
-    budget.metadata.actorResourceMax = maximum;
-    budget.metadata.actorResourceUnit = grid?.units || "ft";
   } else {
     budget.current = Math.min(current, budget.maximum);
-    budget.metadata.actorResourceCurrent = current;
-    budget.metadata.actorResourceMax = maximum;
-    budget.metadata.actorResourceUnit = grid?.units || "ft";
   }
 
   return {
@@ -1386,50 +1314,24 @@ function plainMovementWaypoint(value, index=0) {
   };
 }
 
+const MOVEMENT_STATE_KEYS = ["x", "y", "elevation", "width", "height", "depth", "shape"];
+
+/** The finite numbers of a Token's movement state, each as `read` finds it; null without a place. */
+function movementState(read) {
+  const state = {};
+  for ( const key of MOVEMENT_STATE_KEYS ) {
+    const value = finiteNumber(read(key));
+    if ( value != null ) state[key] = value;
+  }
+  return ("x" in state) && ("y" in state) ? state : null;
+}
+
 function plainTokenMovementState(value) {
   if ( !value || typeof value !== "object" ) return null;
-  const x = finiteNumber(value.x ?? value.position?.x);
-  const y = finiteNumber(value.y ?? value.position?.y);
-  if ( x == null || y == null ) return null;
-  const elevation = finiteNumber(value.elevation ?? value.z ?? value.position?.elevation);
-  const width = finiteNumber(value.width ?? value.position?.width);
-  const height = finiteNumber(value.height ?? value.position?.height);
-  const depth = finiteNumber(value.depth ?? value.position?.depth);
-  const shape = finiteNumber(value.shape ?? value.position?.shape);
-  return {
-    x,
-    y,
-    ...(elevation != null ? {elevation} : {}),
-    ...(width != null ? {width} : {}),
-    ...(height != null ? {height} : {}),
-    ...(depth != null ? {depth} : {}),
-    ...(shape != null ? {shape} : {})
-  };
+  return movementState(key => value[key] ?? (key === "elevation" ? value.z : null) ?? value.position?.[key]);
 }
 
-function plainTokenFootprintPosition(value) {
-  return plainTokenMovementState(value);
-}
-
-function tokenPositionState(token) {
-  const x = finiteNumber(token?.x ?? token?._source?.x ?? token?.object?.x);
-  const y = finiteNumber(token?.y ?? token?._source?.y ?? token?.object?.y);
-  if ( x == null || y == null ) return null;
-  const elevation = finiteNumber(token?.elevation ?? token?._source?.elevation ?? token?.object?.elevation);
-  const width = finiteNumber(token?.width ?? token?._source?.width ?? token?.object?.width);
-  const height = finiteNumber(token?.height ?? token?._source?.height ?? token?.object?.height);
-  const depth = finiteNumber(token?.depth ?? token?._source?.depth ?? token?.object?.depth);
-  const shape = finiteNumber(token?.shape ?? token?._source?.shape ?? token?.object?.shape);
-  return {
-    x,
-    y,
-    ...(elevation != null ? {elevation} : {}),
-    ...(width != null ? {width} : {}),
-    ...(height != null ? {height} : {}),
-    ...(depth != null ? {depth} : {}),
-    ...(shape != null ? {shape} : {})
-  };
-}
+const tokenPositionState = token => movementState(key => token?.[key] ?? token?._source?.[key] ?? token?.object?.[key]);
 
 function mergeTokenMovementState(base=null, override=null) {
   const normalizedBase = plainTokenMovementState(base);
@@ -1464,11 +1366,6 @@ export function classifyFoundryTokenOperation({
   });
   const hasPositiveMetrics = metrics.cost > 0 || metrics.distance > 0 || metrics.spaces > 0;
   const hasMovementAction = actions.some(action => action !== "displace");
-  const hasPositionChange = movementPositionChanges({
-    origin: normalizedOrigin,
-    destination: normalizedDestination,
-    waypoints: normalizedWaypoints
-  });
   const ignoreCost = movement?.constrainOptions?.ignoreCost === true
     || operation?.constrainOptions?.ignoreCost === true
     || operation?.movement?.constrainOptions?.ignoreCost === true;
@@ -1485,12 +1382,8 @@ export function classifyFoundryTokenOperation({
   return clonePlain({
     type,
     hasFootprintChange,
-    hasTranslation: type === FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION
-      || type === FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION_RESIZE,
-    hasPositionChange,
     metrics,
     ignoreCost,
-    waypointActions: actions,
     method: stringOrNull(movement?.method ?? operation?.movement?.method ?? operation?.method)
   });
 }
@@ -1518,15 +1411,6 @@ function movementFootprintChanges({origin=null, destination=null, waypoints=[]}=
     .map(plainTokenMovementState)
     .filter(Boolean)
     .some(state => !sameFootprintDimensions(baseline, state));
-}
-
-function movementPositionChanges({origin=null, destination=null, waypoints=[]}={}) {
-  const baseline = plainTokenMovementState(origin);
-  if ( !baseline ) return false;
-  return [destination, ...waypoints]
-    .map(plainTokenMovementState)
-    .filter(Boolean)
-    .some(state => !samePoint(state, baseline));
 }
 
 function sameFootprintDimensions(left=null, right=null) {
@@ -1718,7 +1602,6 @@ function movementApproval(approved, {
   intent=null,
   path=null,
   evaluation=null,
-  signature=null,
   payment=null,
   footprintTransition=null,
   foundryOperation=null,
@@ -1726,45 +1609,26 @@ function movementApproval(approved, {
   foundryOriginState=null
 }={}) {
   const sanitizedIntent = intent ? sanitizeMovementIntent(intent) : null;
-  const payload = {
+  const {anchorConvention: _convention, budgetDerivation: _derivation, ...summary} = evaluation ?? {};
+  // The one copy: nothing in the message is shared with what it was made from.
+  return clonePlain({
     ok: true,
     approved: approved === true,
     code,
     reason,
-    ...(diagnostics ? {diagnostics: clonePlain(diagnostics)} : {}),
+    ...(diagnostics ? {diagnostics} : {}),
     movementId: sanitizedIntent?.movementId ?? null,
     resolutionId: sanitizedIntent?.resolutionId ?? null,
     sceneRef: sanitizedIntent?.sceneRef ?? null,
     tokenRef: sanitizedIntent?.tokenRef ?? null,
     actorRef: sanitizedIntent?.actorRef ?? null,
     sourceUserId: sanitizedIntent?.sourceUserId ?? null,
-    intentSignature: signature ?? (path ? movementPathSignature({intent: sanitizedIntent, path}) : null),
-    path: path ? clonePlain(path) : null,
-    footprintTransition: footprintTransition ? clonePlain(footprintTransition) : null,
-    evaluation: evaluation ? summarizeMovementEvaluation(evaluation) : null,
-    payment: payment ? clonePlain(payment) : null,
-    foundryOperation: foundryOperation ? clonePlain(foundryOperation) : null,
-    foundryOriginState: foundryOriginState ? clonePlain(foundryOriginState) : null
-  };
-  return clonePlain(payload);
-}
-
-function summarizeMovementEvaluation(evaluation) {
-  return clonePlain({
-    ok: evaluation.ok,
-    code: evaluation.code,
-    valid: evaluation.valid,
-    path: evaluation.path,
-    footprints: evaluation.footprints,
-    transitions: evaluation.transitions,
-    routeCost: evaluation.routeCost,
-    cost: evaluation.cost,
-    budget: evaluation.budget,
-    spend: evaluation.spend,
-    affordable: evaluation.affordable,
-    failures: evaluation.failures,
-    trace: evaluation.trace,
-    grid: evaluation.grid
+    path,
+    footprintTransition,
+    evaluation: evaluation ? summary : null,
+    payment,
+    foundryOperation,
+    foundryOriginState
   });
 }
 
@@ -1807,16 +1671,4 @@ function finiteNumber(value) {
 function finiteInteger(value) {
   const number = finiteNumber(value);
   return number == null ? null : Math.floor(number);
-}
-
-function stableStringify(value) {
-  return JSON.stringify(sortPlain(value));
-}
-
-function sortPlain(value) {
-  if ( value == null || typeof value !== "object" ) return value;
-  if ( Array.isArray(value) ) return value.map(sortPlain);
-  return Object.fromEntries(
-    Object.keys(value).sort().map(key => [key, sortPlain(value[key])])
-  );
 }

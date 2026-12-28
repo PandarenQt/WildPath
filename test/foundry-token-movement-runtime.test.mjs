@@ -2830,7 +2830,6 @@ test("live-shaped zero-cost config displace payload is classified as footprint r
 
   assert.equal(classified.type, FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE);
   assert.equal(classified.hasFootprintChange, true);
-  assert.equal(classified.hasTranslation, false);
   assert.equal(built.intent.movementKind, MOVEMENT_KINDS.VOLUNTARY);
   assert.equal(built.intent.foundry.tokenOperationType, FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE);
 });
