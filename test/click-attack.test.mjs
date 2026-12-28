@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
@@ -10,6 +9,8 @@ import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs"
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
 import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const candidate = (action, type, band) => ({action, type, band});
 const choose = (attacks, {fallback=null, spent=[]}={}) => chooseClickAttack({attacks, fallback, usable: action => !spent.includes(action)});
@@ -61,9 +62,7 @@ test("only a plain weapon attack is a click's: never a spell, a limited use, an 
 
 /** A player's hero (selected, on its turn) and a hostile creature `apart` squares away. */
 function table(t, {apart=1}={}) {
-  const keys = ["canvas", "game", "ui", "CONFIG", "Hooks", "document", "window"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "canvas", "game", "ui", "CONFIG", "Hooks", "document", "window");
   const used = [];
   const warned = [];
   const resources = {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}};
@@ -93,7 +92,7 @@ function table(t, {apart=1}={}) {
   globalThis.game = {activeTool: "select", user: {isGM: false}, combats: [combat], combat, settings: {get: (_scope, key) => (key === "clickToAttack") || undefined},
     i18n: {localize: key => key, format: key => key}};
   globalThis.ui = {notifications: {warn: message => warned.push(message), info: () => {}}};
-  globalThis.CONFIG = {...saved.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
+  globalThis.CONFIG = {...globalThis.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
   globalThis.Hooks = {on: () => 0};
   const body = {dataset: {}, append: () => {}};
   globalThis.document = {body, createElement: () => ({dataset: {}, style: {}, getBoundingClientRect: () => ({width: 0, height: 0}), append() {}, replaceChildren(...lines) { this.lines = lines; }})};
@@ -119,7 +118,6 @@ test("on its turn a player's click attacks the enemy in reach; beyond it, it say
   t.after(() => toggleKnockOut("Actor.hero"));
   const sparing = table(t);
   sparing.combat.id = "sparing";
-  await new Promise(resolve => setTimeout(resolve, 450));
   await clickAttack(sparing.foe);
   assert.deepEqual(sparing.used, ["Sword, knocking out"], "with Knock out on, on its bar");
   const far = table(t, {apart: 4});
@@ -291,8 +289,9 @@ test("the attack waits for the release: a drag, a long press, a key held and a d
   assert.equal(token._canControl({}, at(0)), true, "a player's press on an enemy arrives");
   assert.equal(token._canControl({}), false, "but never controls it");
   assert.equal(token._canControl({}, at(0, {shiftKey: true})), false);
-  // Earlier tests attacked just now, so wait out the double click.
-  await new Promise(resolve => setTimeout(resolve, 420));
+  // Earlier tests attacked just now: the double click's time is over.
+  const now = Date.now() + 420;
+  t.mock.method(Date, "now", () => now);
   token._onClickLeft(at(0)); token._onUnclickLeft(at(40)); await settle();
   assert.deepEqual(used, [], "a drag");
   token._onClickLeft(at(0)); token._onLongPress(at(0), {}); token._onUnclickLeft(at(0)); await settle();
@@ -361,16 +360,14 @@ test("aiming takes the next creature clicked in range, and Escape cancels", asyn
 
 test("Item#use casts an unprepared Ritual only with Ritual Adept, outside combat", async t => {
   const {hero, warned} = table(t);
-  const savedItem = globalThis.Item;
-  t.after(() => { globalThis.Item = savedItem; });
+  restoreGlobals(t, "Item");
   globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
-  const read = name => JSON.parse(readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
   const declared = [];
   Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}, combat: null, combats: []});
   game.user.targets = new Set();
   hero.toObject = () => ({system: hero.system});
-  const detect = read("detect-magic-phbsplDetectMagi");
+  const detect = srdItem("detect-magic-phbsplDetectMagi");
   detect.system.prepared = false;
   const spell = new WildPathItem({...detect, id: "detect", uuid: "Actor.hero.Item.detect", actor: hero});
   spell.system.getActivationCost = () => spell.system.definition.costs;
@@ -378,7 +375,7 @@ test("Item#use casts an unprepared Ritual only with Ritual Adept, outside combat
   const cast = () => spell.use({configuration: {choices: {}}});
   assert.equal(await cast(), false);
   assert.deepEqual(warned.splice(0), ["WILDPATH.ITEM.NotPrepared"]);
-  hero.items.push({...read("ritual-adept-phbwzdRitualAdep"), id: "adept"});
+  hero.items.push({...srdItem("ritual-adept-phbwzdRitualAdep"), id: "adept"});
   assert.equal(await cast(), true, warned.join());
   assert.equal(declared.length, 1);
   game.combat = {id: "c", started: true, round: 1, turn: 0, combatants: []};
@@ -389,8 +386,7 @@ test("Item#use casts an unprepared Ritual only with Ritual Adept, outside combat
 test("Item#use aims with the chosen slot's count and sends each creature's darts; with targets already it aims at nothing", async t => {
   const {me, foe, hero} = table(t);
   const {heard, event} = board(t);
-  const savedItem = globalThis.Item;
-  t.after(() => { globalThis.Item = savedItem; });
+  restoreGlobals(t, "Item");
   globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
   const targets = new Set();
@@ -400,7 +396,7 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   game.user.targets = targets;
   hero.system.pools = [1, 2].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}));
   hero.toObject = () => ({system: hero.system});
-  const spell = JSON.parse(readFileSync("packs/_source/srd-items/magic-missile-phbsplMagicMissi.json", "utf8"));
+  const spell = srdItem("magic-missile-phbsplMagicMissi");
   const missile = new WildPathItem({...spell, id: "missile", uuid: "Actor.hero.Item.missile", actor: hero});
   missile.system.getActivationCost = () => spell.system.definition.costs;
   const {options} = discoverActionConfigurationChoices({definition: spell.system.definition, actorSystem: hero.system}).requests[0];

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const action = (id, capability) => ({id, type: "action", name: id, img: `icons/${id}.svg`,
   system: {getActivationCost: () => ({allOf: [{capability, amount: 1}]})}});
@@ -154,8 +155,7 @@ test("a magic item's Action is unavailable while its item is unequipped or not a
 
 test("what a magic item's binding carries is ready only while a binding of its key gives its benefits (an Oathbow's Swear Oath, Q43)", async () => {
   // A template's own (Luck Blade's Wish) are its binding's grantedActions instead (enchantment-content.test.mjs).
-  const {readFileSync} = await import("node:fs");
-  const packed = JSON.parse(readFileSync("packs/_source/srd-items/oathbow-swear-oath-hewrl9312fht0000.json", "utf8")).system.definition;
+  const packed = srdItem("oathbow-swear-oath-hewrl9312fht0000").system.definition;
   const binding = {flags: {wildpath: {enchantment: {key: "oathbow"}}}, disabled: false, isSuppressed: true};
   const longsword = {id: "longsword", type: "action", name: "Longsword", effects: [],
     system: {active: true, definition: {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []}}}};
@@ -262,8 +262,7 @@ test("a spell's bar level is its metadata.spellLevel, else its spell-slot choice
 });
 
 test("Steady Aim (SRD) is greyed once its creature has moved this turn (`requires`)", async () => {
-  const fs = await import("node:fs");
-  const aim = JSON.parse(fs.readFileSync("packs/_source/srd-items/steady-aim-phbrgeSteadyAim0.json", "utf8"));
+  const aim = srdItem("steady-aim-phbrgeSteadyAim0");
   const actor = {name: "Rogue", items: [{id: "aim", type: "action", name: aim.name, system: aim.system}], effects: [],
     system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1},
       movement: {value: 30, max: 30, spent: 0}}, pools: []}};
@@ -301,8 +300,7 @@ test("an Action requiring an eligible creature in its range asks its caller of i
 });
 
 test("Reckless Attack (SRD) is greyed once its creature has made an attack roll this combat turn", async () => {
-  const fs = await import("node:fs");
-  const reckless = JSON.parse(fs.readFileSync("packs/_source/srd-items/reckless-attack-18a07pfv69929000.json", "utf8"));
+  const reckless = srdItem("reckless-attack-18a07pfv69929000");
   const previous = globalThis.game;
   globalThis.game = {combat: {id: "c", round: 2, turn: 1, started: true}};
   try {
@@ -373,17 +371,18 @@ test("an Action nothing on its creature can pay says so: the choice it lacks by 
     {key: "WILDPATH.ACTIONBAR.Reason.CantPay", name: ""}, "a cost no resource of its own pays");
 });
 
-test("Item#use refuses an Action it can't pay for or is forbidden before any choice or area is asked", async t => {
-  const keys = ["Item", "game", "ui"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+/** Foundry as Item#use reads it: `declared` lists what goes to the authority, `warnings` what the user is told. */
+async function itemUse(t, {i18n={localize: key => key, format: key => key}, warn}={}) {
+  restoreGlobals(t, "Item", "game", "ui");
   globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
-  const {default: WildPathItem} = await import("../module/documents/item.mjs");
-  const declared = [];
-  const warnings = [];
-  globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
-    i18n: {localize: key => `<${key}>`, format: (key, data) => `${key}${JSON.stringify(data)}`}};
-  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  const declared = [], warnings = [];
+  globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}, i18n};
+  globalThis.ui = {notifications: {warn: warn ?? (message => warnings.push(message))}};
+  return {WildPathItem: (await import("../module/documents/item.mjs")).default, declared, warnings};
+}
+
+test("Item#use refuses an Action it can't pay for or is forbidden before any choice or area is asked", async t => {
+  const {WildPathItem, declared, warnings} = await itemUse(t, {i18n: {localize: key => `<${key}>`, format: (key, data) => `${key}${JSON.stringify(data)}`}});
   const use = async actor => {
     // It would ask a choice first (a dialog this test has no Foundry for): only the early refusal keeps it from asking.
     const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});
@@ -399,15 +398,7 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
 });
 
 test("Item#use sends Knock out along with a melee attack, or an Action using others, only", async t => {
-  const keys = ["Item", "game", "ui"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
-  const {default: WildPathItem} = await import("../module/documents/item.mjs");
-  const declared = [];
-  globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
-    i18n: {localize: key => key, format: key => key}};
-  globalThis.ui = {notifications: {warn: message => assert.fail(message)}};
+  const {WildPathItem, declared} = await itemUse(t, {warn: message => assert.fail(message)});
   const use = async (type, options, uses=null) => {
     const actor = creature();
     const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});
@@ -422,16 +413,8 @@ test("Item#use sends Knock out along with a melee attack, or an Action using oth
 });
 
 test("Item#use asks for a selected Token when its Actor has several, before any choice or area is asked", async t => {
-  const keys = ["Item", "game", "ui", "canvas"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
-  const {default: WildPathItem} = await import("../module/documents/item.mjs");
-  const declared = [];
-  const warnings = [];
-  globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
-    i18n: {localize: key => key, format: key => key}};
-  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  restoreGlobals(t, "canvas");
+  const {WildPathItem, declared, warnings} = await itemUse(t);
   const use = async ({definition, selected=[], count=2}) => {
     const actor = creature();
     const tokens = Array.from({length: count}, (_, i) => ({id: `t${i}`, actor, actorLink: true, object: {controlled: selected.includes(i)}}));
@@ -456,9 +439,7 @@ test("Item#use asks for a selected Token when its Actor has several, before any 
 });
 
 test("Item#use, with no GM connected, refuses a teleport before its landing spot is asked", async t => {
-  const keys = ["Item", "game", "ui", "canvas", "fromUuid"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "Item", "game", "ui", "canvas", "fromUuid");
   globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
   const warnings = [];
@@ -482,15 +463,7 @@ test("Item#use, with no GM connected, refuses a teleport before its landing spot
 });
 
 test("Item#use asks its Token's Scene for an eligible creature in range, as the bar does (Sway Rats, Q18.6)", async t => {
-  const keys = ["Item", "game", "ui"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
-  const {default: WildPathItem} = await import("../module/documents/item.mjs");
-  const warnings = [];
-  globalThis.game = {wildpath: {executeActionIntent: async () => ({ok: true})},
-    i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`}};
-  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  const {WildPathItem, warnings} = await itemUse(t, {i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`}});
   const use = async others => {
     const actor = creature();
     const scene = {tokens: []};
@@ -508,9 +481,7 @@ test("Item#use asks its Token's Scene for an eligible creature in range, as the 
 });
 
 test("a Token's light change on the viewed Scene refreshes the bar (Shadow Stealth's light), as a move, a wall, a Region or a foe's death does (Hide's cover)", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "foundry", "game", "canvas", "Hooks");
   const renders = [];
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base,
     ApplicationV2: class { rendered = false; async render() { renders.push(1); this.rendered = true; } async close() {} }}}};
@@ -521,7 +492,8 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   globalThis.canvas = {scene, tokens: {controlled: [{actor: hero, document: {id: "t1", actor: hero}}]}};
   globalThis.game = {user: {targets: []}};
   const {registerActionBar} = await import("../module/applications/action-bar.mjs");
-  const settle = (ms=80) => new Promise(resolve => setTimeout(resolve, ms));
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const settle = async (ms=80) => { t.mock.timers.tick(ms); };
   registerActionBar();
   await settle();
   const rendersAfter = async (token, changes, hook="updateToken", ms=80) => {
@@ -590,15 +562,17 @@ test("a common action's own `requires` greys it out on the bar as the authority 
     entry({}).enabled], [true, true, true], "behind Three-Quarters Cover, Heavily Obscured, or with no foe or Token");
 });
 
-test("a controller's bar lists the Actions its summons take at its cost; a summon's own bar leaves them out (Q99 (h))", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
+/** What the bar's module needs of Foundry, with no Token controlled or listed. */
+function barGlobals(t, {ApplicationV2=class { rendered = false; async render() {} async close() {} }, escapeHTML=text => text, conditions={}}={}) {
+  restoreGlobals(t, "foundry", "game", "canvas", "Hooks", "CONFIG", "document");
+  globalThis.foundry = {utils: {escapeHTML}, applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2}}};
   globalThis.Hooks = {on: () => {}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: conditions}};
   globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+}
+
+test("a controller's bar lists the Actions its summons take at its cost; a summon's own bar leaves them out (Q99 (h))", async t => {
+  barGlobals(t);
   const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const paidMove = {id: "move", type: "action", name: "Move", system: {getActivationCost: () => ({allOf: []}),
     definition: {costs: {allOf: []}, controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}};
@@ -646,14 +620,7 @@ test("a controller's bar lists the Actions its summons take at its cost; a summo
 });
 
 test("a crew member's bar lists the vehicle's own Actions, not its cargo or what cargo brought", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
-  globalThis.Hooks = {on: () => {}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
-  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+  barGlobals(t);
   const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const action = (id, active, flags={}) => ({id, type: "action", name: id, flags: {wildpath: flags},
     system: {active, getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []}}}});
@@ -673,13 +640,7 @@ test("a crew member's bar lists the vehicle's own Actions, not its cargo or what
 });
 
 test("known defenses show on an Action that deals damage or applies a condition, not on one that does neither", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
-  globalThis.Hooks = {on: () => {}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {paralyzed: {id: "paralyzed", name: "Paralyzed", img: ""}}}};
+  barGlobals(t, {conditions: {paralyzed: {id: "paralyzed", name: "Paralyzed", img: ""}}});
   const ogre = {id: "ogre", uuid: "Actor.ogre", effects: [], getDamageProfile: () => ({immunities: [], resistances: [], vulnerabilities: []}),
     getConditionImmunities: () => ["paralyzed"]};
   globalThis.game = {user: {isGM: true, targets: [{document: {id: "o", name: "Ogre", actor: ogre}}]},
@@ -702,13 +663,7 @@ test("known defenses show on an Action that deals damage or applies a condition,
 });
 
 test("a pack's free Move is on its caster's bar, enabled once the caster has moved on its own turn, once (Q33)", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
-  globalThis.Hooks = {on: () => {}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  barGlobals(t);
   const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const marker = "action:pack-move:effect-1";
   const freeMove = {id: "move", type: "action", name: "Move", system: {getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []},
@@ -793,11 +748,7 @@ test("an Action that takes a minute or longer is greyed in a started combat, say
 });
 
 test("a group folded in this browser stays folded over a redraw, and unfolding it is remembered too", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG", "document"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class {}}}};
+  barGlobals(t);
   let folded = [];
   let rules = "2024";
   const writes = [];
@@ -805,7 +756,6 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
     set: async (_scope, key, value) => { writes.push(value); folded = value; }};
   globalThis.game = {user: {targets: []}, settings, i18n: {localize: key => key, format: key => key}};
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
   const bar = new WildPathActionBar();
   bar.actor = {uuid: "Actor.a", name: "A", isOwner: true, items: Object.assign([], {get: () => undefined}), effects: [],
@@ -831,13 +781,8 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
 });
 
 test("Knock out is off until its button is pressed, for that creature only, and goes along with its Actions", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
-  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+  barGlobals(t);
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
   const used = [];
   const creatureOf = uuid => ({uuid, name: uuid, isOwner: true, items: Object.assign([], {get: () => ({use: async options => { used.push(options); }})}),
@@ -888,17 +833,12 @@ test("the counters: what each turn gives first, the spell slots as one entry by 
 });
 
 test("the bar has End Turn on its creature's own turn only, and it is the turn order's button, question and all", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG", "document"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
   t.mock.timers.enable({apis: ["setTimeout"]});
   let bar = null;
   let draws = 0;
-  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() { bar = this; draws++; this.shown = await this._prepareContext(); } async close() {} }}}};
+  barGlobals(t, {ApplicationV2: class { rendered = false; async render() { bar = this; draws++; this.shown = await this._prepareContext(); } async close() {} }});
   const hooks = {};
   globalThis.Hooks = {on: (name, callback) => { (hooks[name] ??= []).push(callback); }};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
   const hero = {...creature(), uuid: "Actor.hero", isOwner: true, items: Object.assign([], {get: () => undefined})};
   const mine = {isOwner: true, actor: hero};
@@ -938,15 +878,9 @@ test("the bar has End Turn on its creature's own turn only, and it is the turn o
 });
 
 test("an item's name with angle brackets is escaped in the bar's tooltips, and plain on its button", async t => {
-  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
   const escapeHTML = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  globalThis.foundry = {utils: {escapeHTML}, applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
-  globalThis.Hooks = {on: () => {}};
-  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  barGlobals(t, {escapeHTML});
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
-  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
   const vial = {id: "vial", type: "gear", name: "Vial <red>", system: {active: false}};
   const items = [action("Flask <full>", "action"), {...action("Sip", "action"), flags: {wildpath: {grantedBy: "vial"}}}, vial];
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?names");

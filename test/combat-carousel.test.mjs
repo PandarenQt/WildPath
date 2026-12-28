@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {combatCarouselContext} from "../module/helpers/combat-carousel-context.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const conditions = [{id: "prone", name: "Prone", img: "prone.svg"}, {id: "exhaustion", name: "Exhaustion", img: "ex.svg", stacking: true}];
 const creature = (isOwner, value, effects=[]) => ({isOwner, effects, system: {resources: {health: {value, max: 20}}}});
@@ -36,9 +37,7 @@ test("the GM sees every combatant with its health, the two Goblins apart, and ma
 });
 
 test("End Turn asks a player once while their creature's Action is unspent; the next click ends the turn", async t => {
-  const keys = ["foundry", "game", "CONFIG", "Hooks"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks");
   t.mock.timers.enable({apis: ["Date"], now: 10_000});
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async render() {} }}}};
   globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
@@ -85,9 +84,7 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
 });
 
 test("the turn order comes to a new turn's creature, and otherwise stays where the user scrolled it", async t => {
-  const keys = ["foundry", "game", "CONFIG", "Hooks"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks");
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onRender() {} async _onFirstRender() {} }}}};
   const combat = {id: "c", started: true, round: 1, turn: 0};
   globalThis.game = {combat};
@@ -186,9 +183,7 @@ test("a tooltip shows a creature's or an effect's name as text, not as HTML", as
   const template = file => readFileSync(new URL(`../templates/hud/${file}.hbs`, import.meta.url), "utf8");
   assert.doesNotMatch(template("combat-carousel"), /data-tooltip="(?:\{\{turn\.name|[^"]*condition\.name)/u);
   assert.doesNotMatch(template("landing-page"), /data-tooltip="[^"]*condition\.name/u);
-  const keys = ["foundry", "game", "CONFIG", "Hooks"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks");
   globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("<", "&lt;").replaceAll(">", "&gt;")},
     applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
   globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};

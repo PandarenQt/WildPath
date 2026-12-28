@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {companionOwnershipChanges} from "../module/adapters/foundry-v14-companions.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const users = [{id: "gm", isGM: true}, {id: "ana"}, {id: "bo"}, {id: "cy"}];
 // Ana owns the summoner, Bo the fighter, Cy nothing.
@@ -94,9 +95,7 @@ test("an effect giving control makes its creature its giver's companion while it
 });
 
 test("the GM ticks who controls a creature, those it has listed too; a cancel or a player changes nothing", async t => {
-  const keys = ["foundry", "game", "fromUuidSync"];
-  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
-  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  restoreGlobals(t, "foundry", "game", "fromUuidSync");
   const {askCompanion} = await import("../module/applications/companion-control.mjs");
   const party = ["Ana", "Bo"].map(name => ({uuid: `Actor.${name}`, name, type: "character", hasPlayerOwner: true, system: {}}));
   let answer = null, shown = null;
