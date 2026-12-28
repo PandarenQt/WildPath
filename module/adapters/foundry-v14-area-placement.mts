@@ -228,7 +228,7 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
   const point = (footprint.aim ? null : (footprint.point ?? footprint.origin)) as Field | null | undefined;
   const pointHeight = point ? fieldHeight(sourceToken, footprint.topology, point) : 0;
   const {bottom, top} = areaHeights({definition, sourceToken, pointHeight, gridDistance,
-    ground: point ? groundHeight(sourceToken, point) : 0});
+    ground: point ? groundHeight(sourceToken, point, pointHeight) : 0});
   const tilt = aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn});
   return tokens.filter(token => {
     const elevation = standingAt(token).elevation;
@@ -238,30 +238,28 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
 }
 
 /**
- * How high the floor of a field is for an area `sourceToken` places on it: the floor (foundryFloorCollision's) under the
- * caster's own height there, the caster's height when it is below ground under one, else 0.
+ * How high the ground of a field is for an area `sourceToken` places on it: the highest floor there at or under `from` (the
+ * caster's own height), whatever Level it is drawn on, `from` itself when that is below ground under one, else 0.
  * shortcut: on an empty platform above the caster's feet it is the ground beneath; upgrade if platforms need aiming at.
  */
-function groundHeight(sourceToken: Token, field: Field) {
+function groundHeight(sourceToken: Token, field: Field, from=standingAt(sourceToken).elevation) {
   const scene = sourceToken.parent as {testSurfaceCollision?(origin: Data, destination: Data, options: Data): {elevation: number} | null};
-  const caster = standingAt(sourceToken).elevation;
   const {point} = createFoundryV14TacticalGridAdapter({scene}).fieldToCenterPoint(field as never) as {point?: Point};
-  const {level, _source} = sourceToken as {level?: unknown; _source?: {level?: unknown}};
-  const floor = point ? scene.testSurfaceCollision?.({...point, elevation: caster}, {...point, elevation: 0},
-    {type: "sight", mode: "closest", level: _source?.level ?? level}) : null;
-  return floor ? Math.min(floor.elevation, caster) : 0;
+  const floor = point ? scene.testSurfaceCollision?.({...point, elevation: from}, {...point, elevation: 0},
+    {type: "sight", mode: "closest"}) : null;
+  return floor ? Math.min(floor.elevation, from) : 0;
 }
 
 /**
- * The height of the creature standing on a field, the highest of several and never under its ground; null with none. One
- * a floor hides from the caster (upstairs, over the same field) is not what it aims at.
+ * The height of the creature standing on a field, the highest of several, also in a pit or under a gallery; null with
+ * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at.
  */
 function heightStanding(sourceToken: Token, topology: string, field: Field) {
   const floors = foundryFloorCollision(sourceToken.parent);
   const standing = foundryAreaTokens({sourceToken, footprint: {topology, fields: [field]}})
     .filter(token => !floors || (coverBetween({source: sourceToken as never, target: token as never, collides: floors}) !== "total"))
     .map(token => standingAt(token).elevation);
-  return standing.length ? Math.max(groundHeight(sourceToken, field), ...standing) : null;
+  return standing.length ? Math.max(...standing) : null;
 }
 
 const fieldHeight = (sourceToken: Token, topology: string, field: Field) =>

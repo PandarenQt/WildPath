@@ -1695,8 +1695,9 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
     emanation its size around the caster, a Cube "originating from you" up from the caster's feet;
   - a point is as high as the creature standing on it, else the ground. Aiming a Fireball at a flying creature's
     field centers it on that creature. Where the Scene has floors (Define Surface, senses-and-cover.md "Floors"), the
-    ground is the floor under the caster's height at that field (`groundHeight`; in a cellar, the caster's own height),
-    and a creature a floor hides from the caster is not the one aimed at. Shortcut: an empty platform above the
+    ground is the floor under the caster's height at that field, on whichever Level it is drawn (`groundHeight`; in a
+    cellar, the caster's own height), and a creature a floor hides from the caster is not the one aimed at. One it sees
+    is, however low it stands: in a pit, or under a gallery's floor. A circle lies on the ground beneath it. Shortcut: an empty platform above the
     caster's feet counts as the ground beneath it;
   - Creatures at other elevations are no longer left out of every area (`strictElevation: false`).
 - **Aimed up or down (2026-10-21).** A cone or line aimed at a creature above or below its caster tilts toward it:
