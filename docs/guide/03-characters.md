@@ -11,7 +11,9 @@
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 
-**Another species.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features and training, once you confirm the new one's choices. Close that window and you keep the old one.
+**Another species or background.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features, training and ability score increases, once you confirm the new one's choices. Close that window and you keep the old one. Starting equipment and coins from the old background stay: remove them yourself if you take the new one's.
+
+**A wrong choice.** Delete the background, species, class or feat and drop it again. The ability score increases it gave are taken back, but a class's Hit Points are not: undo its levels instead (see **Undoing a level**). If you added it before WildPath kept track of increases, lower those scores yourself.
 
 ## Leveling up
 
@@ -27,6 +29,8 @@ The level-up dialog opens when you drop a class, species or background on your s
 Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature or your new subclass opens a window of its own afterwards, answer it: closed, you keep what needs no choice, but not the choices. A message names anything the compendiums no longer have, such as features from a book that is turned off.
 
 **Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are.
+
+**Undoing a level.** Took the wrong choice? Open the class from your sheet and press **Undo**, which names the class and its level. After you confirm, that level's Hit Points, Hit Die, features, spells, training and ability score increases go, and anything it replaced comes back. Then level up again. Only your character's last level can be undone; press it again for the one before. Undoing the level you added a class with removes the class. Starting equipment and coins stay. A level taken before WildPath kept this record, or typed into the class, has no button.
 
 **Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
 

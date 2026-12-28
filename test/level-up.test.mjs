@@ -395,6 +395,58 @@ test("a spell picked in the dialog that chooses the subclass giving it is not gi
   assert.equal(prepared, 0);
 });
 
+test("undoing a level: what it gave goes, a spell it took over is picked again, and a replaced Item comes back", async () => {
+  const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+  const cases = [
+    {name: "Cleric", level: 3, held: ["Bless"], picks: {subclass: "Life Domain", spells: "Aid"}, gives: ["Life Domain", "Aid", "Cure Wounds"]},
+    {name: "Fighter", level: 4, held: ["Defense"], picks: {choice: "Archery"}, replaces: "Defense", gives: ["Archery"]}];
+  for ( const {name, level, held, picks, replaces, gives} of cases ) {
+    const {actor, classItem, items, uuidOf} = await srdCreature(name, {level, held});
+    Object.assign(items.at(-1).system, {prepared: false});
+    actor.items.get = id => items.find(item => item.id === id);
+    actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); };
+    globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+    const shown = () => items.map(item => [item.name, item.system.levels ?? null, item.system.active !== false, item.system.prepared,
+      item.flags.wildpath.grantedBy ?? null, item.flags.wildpath.replaced ?? null, item.flags.wildpath.training ?? []]);
+    const before = shown();
+    const form = new FormData();
+    for ( const [kind, wanted] of Object.entries(picks) ) {
+      const at = stepsForLevel(classItem, level).findIndex(step => step.kind === kind);
+      form.append(`s${at}`, uuidOf(wanted));
+      if ( replaces ) form.append(`s${at}.replace`, items.find(item => item.name === replaces).id);
+    }
+    const answers = [form];
+    globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+    assert.equal(await levelUp(actor, classItem, {level}), true);
+    for ( const wanted of gives ) assert.ok(items.some(item => item.name === wanted), wanted);
+    if ( replaces ) assert.equal(items.find(item => item.name === replaces).system.active, false);
+    else assert.equal(items.find(item => item.name === "Bless").flags.wildpath.grantedBy !== undefined, true);
+    assert.equal(await undoLevel(actor, classItem), true);
+    assert.deepEqual(shown(), before, name);
+  }
+});
+
+test("undoing a level leaves a spell picked at it that a species dropped since gives", async () => {
+  const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+  const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 1});
+  classItem.system.levels = 1;
+  actor.items.get = id => items.find(item => item.id === id);
+  actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const form = new FormData();
+  const at = stepsForLevel(classItem, 1).findIndex(step => step.kind === "cantrips");
+  for ( const name of ["Prestidigitation", "Light"] ) form.append(`s${at}`, uuidOf(name));
+  const answers = [form];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+  assert.equal(await levelUp(actor, classItem, {level: 1}), true);
+  const [gnome] = await actor.createEmbeddedDocuments("Item", [globalThis.game.items.fromCompendium(await globalThis.fromUuid(uuidOf("Gnome, Rock")))]);
+  assert.equal(await levelUp(actor, gnome, {level: 0}), true);
+  const givers = name => items.filter(item => item.name === name).map(item => item.flags.wildpath.grantedBy ?? null);
+  assert.deepEqual([givers("Prestidigitation"), givers("Light")], [[gnome.id], [null]]);
+  assert.equal(await undoLevel(actor, classItem), true);
+  assert.deepEqual([givers("Prestidigitation"), givers("Light"), items.includes(classItem)], [[gnome.id], [], false]);
+});
+
 test("a second window open for the same level gives nothing more, not even while the first one's Hit Points are rolled", async () => {
   for ( const rolled of [false, true] ) {
     const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});

@@ -167,9 +167,35 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
-- **A second species (2026-12-27).** Dropped on a creature that has one, it asks whether to replace it; no adds nothing. The
+- **A second species or background (2026-12-27, 2026-12-28).** Dropped on a creature that has one of its type, it asks whether to replace it; no adds nothing. The
   old one is deleted after the new one's choices are confirmed (`levelUp`'s `replacing`), and a closed window leaves it. What
-  only the old one and the Items it gave hold (skills, feats, spells) is offered again. A background still joins the first.
+  only the old one and the Items it gave hold (skills, feats, spells) is offered again. The new one's increases are worked
+  out from the scores without the old one's. Starting equipment and coins stay, and the question says so.
+- **Increases given back (2026-12-28).** A level-up records on the Item a step comes from (background, species, class,
+  subclass, feat) what it really added to each stored score, after its maximum: `flags.wildpath.increases` `{ability: points}`
+  (additive, optional, no migration; a class's levels add up). When that Item is deleted, the deleting client takes it off
+  in the record-sync queue (`syncItemRecords`' `deleted`), so a class and the feats it gave never write over each other. An
+  Item created on a creature starts without the record (`WildPathItem#_preCreate`): a copied feat, or a form's, never
+  raised this creature's scores. The Ability Scores dialog adds the recorded increases to the scores it sets. An Item from
+  before the record takes nothing off; replaced, the question says that its increases stay. shortcut: a score typed on the
+  sheet counts as holding the increases, as nothing says whether it does.
+- **A level undone (2026-12-28).** A class level records on its class what it changed: `flags.wildpath.levelUps`, a list of
+  `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration), written once all its windows are answered. It
+  holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
+  Items it replaced, the training and increases each Item had before it, the Hit Points it added and the Fortitude modifier
+  they count. The class's own sheet has an "Undo" button (`undoLevel`) while its present level has a record and is its
+  creature's last one (`undoableLevel`: no other class has a later record, by `order`), so levels are undone newest first,
+  whatever class was deleted since.
+  - It asks first, then deletes what the level made, gives back what it replaced or took over, restores training and
+    scores, and takes off the Hit Points and one Hit Die. A Weapon Mastery changed at a rest since goes back too. A spell
+    list chosen by class level (Circle of the Land) loses the rows above the new level.
+  - The level a class was dropped with takes the class along. Starting equipment and coins stay.
+  - Full Hit Points stay full; others lose what the level added, down to 1. A base that counts another Fortitude modifier by
+    now is brought to the one before the level, for the levels left, so the maximum falls by this level's alone.
+  - A spell picked at a level that something dropped since (a species, background or feat) gives too became that Item's: the
+    records forget it (`addItems`), so undoing the level leaves it.
+  - A class copied to another creature starts without records (`WildPathItem#_preCreate`).
+  - shortcut: a species dropped after a level gives what it gives up to that level as its own, so undoing the level leaves it.
 - **Two windows, closed windows, missing content (2026-12-27).** A window for a class's next level applies nothing, with a
   notice, when the class's `levels` changed while it was open (a second click, or the GM and the player at once). The new
   level is stored before the Hit Points are rolled, so this holds during the roll too. A subclass just chosen that asks
@@ -225,7 +251,7 @@ only what one level asks, and adds what it grants:
     rested from its own sheet, and no one in a Party Rest.
   - A character made before this needs Refresh items for its feature's flag. Masteries typed on the sheet are not on a
     class, so they are changed there.
-- Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
+- Shortcuts: deleting a class does not take back its hit points (undoing its levels does); a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
   `spellcasting.spellbook`, or of `spellcasting.prepared` for a class without a spellbook. The tables are optional

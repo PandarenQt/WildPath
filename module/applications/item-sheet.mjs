@@ -7,7 +7,7 @@ import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_E
 import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
-import {advancementProblems, WEAPONS} from "../helpers/level-up.mjs";
+import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
@@ -52,6 +52,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       makeScroll: WildPathItemSheet.#onMakeScroll,
       craft: WildPathItemSheet.#onCraft,
       buy: WildPathItemSheet.#onBuy,
+      undoLevel: WildPathItemSheet.#onUndoLevel,
       grantedRemove: WildPathItemSheet.#onGrantedRemove
     }
   };
@@ -433,6 +434,11 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     await ChatMessage.create({content: text("Done", {name: actor.name, item: item.name, ...plan})});
   }
 
+  /** Take back this class's last level (applications/level-up.mts). */
+  static async #onUndoLevel() {
+    if ( this.item.actor ) await (await import("./level-up.mjs")).undoLevel(this.item.actor, this.item);
+  }
+
   /** A Spell Scroll of this spell, made in the Items directory (helpers/spell-scrolls.mjs). */
   static async #onMakeScroll() {
     const made = await Item.create(scrollItemData(this.item));
@@ -546,6 +552,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     // A magic item's rarity (GM), which also picks the tier its granted Actions offer (Q44).
     context.rarities = Object.fromEntries(["", "common", "uncommon", "rare", "veryRare", "legendary", "artifact"]
       .map(rarity => [rarity, `WILDPATH.ITEMSHEET.RarityKind.${rarity || "none"}`]));
+    const undoable = this.isEditable && this.item.actor && undoableLevel(this.item, this.item.actor.items);
+    context.undoLevel = undoable ? game.i18n.format("WILDPATH.LEVELUP.Undo", {name: this.item.name, level: undoable.level}) : null;
     // A class, subclass, species or background (G8): its own fields, and what each level gives.
     context.progression = ["class", "subclass", "species", "background"].includes(this.item.type) ? {
       casts: ["class", "subclass"].includes(this.item.type), isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", isSpecies: this.item.type === "species",

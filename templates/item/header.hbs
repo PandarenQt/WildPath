@@ -31,6 +31,7 @@
     <label>{{localize "WILDPATH.ITEMSHEET.Size"}} <select name="system.size">{{selectOptions progression.sizes selected=system.size localize=true}}</select></label>
   {{/if}}
 </div>
+{{#if undoLevel}}<button type="button" data-action="undoLevel">{{undoLevel}}</button>{{/if}}
 {{#if progression.tables.length}}
 <div class="progression-tables">
   <p class="hint">{{localize "WILDPATH.ITEMSHEET.SpellTables.Hint"}}</p>

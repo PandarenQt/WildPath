@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
@@ -152,7 +152,7 @@ function stepHtml(step, index, actor, view) {
             if (!entry.points)
                 return raises ? `<fieldset>${legend}${raises}</fieldset>` : "";
             const inputs = (entry.abilities ?? []).map(ability => `<label class="level-up-ability">${escape(localize(ABILITIES[ability]?.label ?? ability))}
-        <span>${storedScore(actor.system.abilities?.[ability])}</span> +
+        <span>${storedScore(actor.system.abilities?.[ability]) - (view.lost[ability] ?? 0)}</span> +
         <input type="number" name="${name}.${ability}" value="0" min="0" max="${entry.cap ?? 2}" step="1"></label>`).join("");
             const feats = entry.feat ? `<label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
                 .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>` : "";
@@ -299,7 +299,7 @@ async function compendiumOptions(item, totalLevel, actor, held) {
     return { feats: [...feats.values()].filter(feat => allows(feat.uuid, totalLevel)).sort(byName), subclasses: [...subclasses.values()].sort(byName),
         entries, allows };
 }
-/** The Items a creature keeps once `replacing` go, with all they gave, and the training only those gave. */
+/** The Items a creature keeps once `replacing` go, with all they gave, the training only those gave and what they added to its scores. */
 function without(actor, replacing) {
     const flagsOf = (entry) => entry.flags?.wildpath;
     const all = actor.items.filter(() => true);
@@ -311,13 +311,15 @@ function without(actor, replacing) {
                 leaving.add(entry.id);
     const items = all.filter(entry => !leaving.has(entry.id));
     const kept = new Set(items.flatMap(entry => flagsOf(entry)?.training ?? []));
-    return { items, freed: new Set(all.filter(entry => leaving.has(entry.id)).flatMap(entry => flagsOf(entry)?.training ?? []).filter(key => !kept.has(key))) };
+    const gone = all.filter(entry => leaving.has(entry.id));
+    return { items, lost: increasesOf(gone), freed: new Set(gone.flatMap(entry => flagsOf(entry)?.training ?? []).filter(key => !kept.has(key))) };
 }
 /**
  * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
  * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
+ * `record` learns which it made and which it took over. Without one, no class level's undoing takes back what was taken over.
  */
-async function addItems(actor, uuids, item, changes) {
+async function addItems(actor, uuids, item, { changes, record = null } = {}) {
     const { foundry: { utils }, game } = globals();
     const given = { "flags.wildpath.grantedBy": item.id };
     const picked = changes ? [] : actor.items.filter(entry => {
@@ -325,8 +327,15 @@ async function addItems(actor, uuids, item, changes) {
         return (type === "action") && (system.active !== false) && !!system.definition?.tags?.includes("spell")
             && !flags?.wildpath?.grantedBy && uuids.includes(_stats?.compendiumSource ?? "");
     });
+    record?.adopted.push(...picked.map(spell => ({ id: spell.id, prepared: spell.system.prepared !== false })));
     for (const spell of picked)
         await spell.update({ ...given, "system.prepared": true });
+    if (!record && picked.length)
+        for (const entry of actor.items.filter(({ type }) => type === "class")) {
+            const levelUps = levelRecords(entry).map(level => ({ ...level, made: level.made.filter(id => !picked.some(spell => spell.id === id)) }));
+            if (levelUps.length)
+                await entry.update({ "flags.wildpath.levelUps": levelUps });
+        }
     const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
     const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async (uuid) => ({ uuid, document: await globals().fromUuid(uuid) })));
     for (const { uuid, document } of found)
@@ -335,7 +344,9 @@ async function addItems(actor, uuids, item, changes) {
     const documents = found.flatMap(({ document }) => document ? [document] : []);
     if (!documents.length)
         return [];
-    return actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) })));
+    const made = await actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) })));
+    record?.made.push(...made.map(entry => entry.id));
+    return made;
 }
 /**
  * Apply `level` of a class (with its subclass's steps), or a species or background (level 0), to a creature: ask what
@@ -345,7 +356,7 @@ async function addItems(actor, uuids, item, changes) {
  * class has the level by then. What the Items `replacing` gave, which go once this is applied, can be chosen again.
  * Returns whether it was applied.
  */
-export async function levelUp(actor, item, { level, confirm = true, nested = false, replacing = [] }) {
+export async function levelUp(actor, item, { level, confirm = true, nested = false, replacing = [], record = null }) {
     const { game } = globals();
     const classes = actor.items.filter(entry => entry.type === "class");
     const isClass = item.type === "class";
@@ -375,7 +386,7 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
             : format("WILDPATH.LEVELUP.HitPoints", { value: hitPointsForLevel({ hitDie, first, fortitude }) })) : null };
     const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
     if (!confirm && !/<(?:input|select)\b/u.test(sections) && !view.hitPoints)
-        return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
+        return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record });
     const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
     const form = await askForm({ title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }),
         content, ok: localize("WILDPATH.LEVELUP.Confirm"), width: 520, watch: watchForm });
@@ -387,15 +398,29 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
         globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
         return false;
     }
-    return apply(actor, item, { level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
+    return apply(actor, item, { level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record });
 }
-/** What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps. */
-async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing }) {
+/**
+ * What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps.
+ * A class level records it all on the class, for undoLevel; `outer`: the record of the level that gave this Item.
+ */
+async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer }) {
+    const record = (item.type !== "class") ? outer : { level, order: 0, ...((level <= (Number(item.system.levels) || 1)) ? { dropped: true } : {}),
+        made: [], adopted: [], replaced: [], owners: {}, health: { value: 0, gained: 0, counted: fortitude, before: actor.system.resources.health.perLevelFortitude ?? null } };
+    const note = (owner) => {
+        const { training = [], increases = null } = owner.flags?.wildpath ?? {};
+        if (record)
+            record.owners[owner.id] ??= { training: [...training], increases: increases && { ...increases } };
+    };
     const picked = (name) => form.getAll(name).map(String).filter(Boolean);
     const uuids = [];
     // What each step's Item gives (its picks too), recorded on that Item (`flags.wildpath.training`), not on the creature.
     const traits = new Map();
-    const abilities = Object.fromEntries(Object.entries(actor.system.abilities ?? {}).map(([key, ability]) => [key, { value: storedScore(ability) }]));
+    // As they are without what it replaces, whose increases go when it is deleted.
+    const { lost } = without(actor, replacing);
+    const abilities = Object.fromEntries(Object.entries(actor.system.abilities ?? {}).map(([key, ability]) => [key, { value: storedScore(ability) - (lost[key] ?? 0) }]));
+    // What each step's Item really adds to them (`flags.wildpath.increases`), taken off when that Item is deleted.
+    const increases = new Map();
     let size = null;
     let subclass = null;
     const replaced = [];
@@ -427,6 +452,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             traits.set(owner, [...(traits.get(owner) ?? []), ...(entry.grants ?? []), ...(entry.choices ?? []).flatMap((_choice, at) => picked(`${name}.${at}`))]);
         }
         else if (kind === "improvement") {
+            const before = Object.entries(abilities).map(([ability, { value }]) => [ability, value]);
             for (const [ability, value] of Object.entries(entry.fixed ?? {})) {
                 if (abilities[ability])
                     abilities[ability].value = Math.max(abilities[ability].value, Math.min(abilities[ability].value + value, entry.max ?? 20));
@@ -442,6 +468,13 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
                         ability.value = Number(value);
                 }
             }
+            const added = increases.get(owner ?? item) ?? {};
+            for (const [ability, value] of before) {
+                const more = abilities[ability].value - value;
+                if (more)
+                    added[ability] = (added[ability] ?? 0) + more;
+            }
+            increases.set(owner ?? item, added);
         }
         else if (kind === "subclass")
             subclass = picked(name)[0] ?? null;
@@ -464,12 +497,15 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         await item.update({ "system.levels": level });
     for (const [owner, keys] of traits) {
         const known = (owner.flags?.wildpath?.training) ?? [];
-        if (keys.length)
-            await owner.update({ "flags.wildpath.training": [...new Set([...known, ...keys])] });
+        if (!keys.length)
+            continue;
+        note(owner);
+        await owner.update({ "flags.wildpath.training": [...new Set([...known, ...keys])] });
     }
     const updates = { ...Object.fromEntries(Object.entries(abilities)
-            .filter(([key, ability]) => ability.value !== storedScore(actor.system.abilities?.[key]))
-            .map(([key, ability]) => [`system.abilities.${key}.value`, ability.value])),
+            .map(([key, ability]) => [key, ability.value + (lost[key] ?? 0)])
+            .filter(([key, value]) => value !== storedScore(actor.system.abilities?.[key]))
+            .map(([key, value]) => [`system.abilities.${key}.value`, value])),
         ...Object.fromEntries(Object.entries(coins).map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count])) };
     const footprint = size ? TOKEN_SIZES[size] : undefined;
     if (footprint)
@@ -489,6 +525,8 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         const counted = Number.isInteger(health.perLevelFortitude) ? health.perLevelFortitude : fortitude;
         updates["system.resources.health.base"] = first ? gained : health.base + ((fortitude - counted) * Math.max(earlier, 0)) + gained;
         updates["system.resources.health.value"] = first ? gained : health.value + gained;
+        Object.assign(record.health, { gained: first ? gained - health.base : gained,
+            value: Number(updates["system.resources.health.value"]) - health.value });
         updates["system.resources.health.perLevelFortitude"] = fortitude;
         // One more Hit Die to spend (a new class's pool starts full; the maximum is its classes' levels), read once the
         // Actor has stored what the new level makes of it (its class records and pools), so this write isn't stale.
@@ -504,9 +542,14 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     }
     // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
     await actor.update(updates, { wildpath: { notHealing: true } });
+    for (const [owner, added] of increases) {
+        note(owner);
+        const known = increasesOf([owner]);
+        await owner.update({ "flags.wildpath.increases": { ...known, ...Object.fromEntries(Object.entries(added).map(([key, value]) => [key, (known[key] ?? 0) + value])) } });
+    }
     if (footprint)
         await Promise.all(actor.getActiveTokens(false, true).map(token => token.update({ width: footprint, height: footprint })));
-    const added = [...await addItems(actor, uuids, item)];
+    const added = [...await addItems(actor, uuids, item, { record })];
     // Not `grantedBy` its class: a spell something gave is always prepared, and these count against what it prepares. Those
     // past that number (a Wizard's spellbook) arrive unprepared.
     if (learned.cantrips.length || learned.spells.length) {
@@ -514,30 +557,35 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         const limit = preparedSpellLimit(items.filter(entry => entry.type === "class"), items);
         const room = (limit === null) ? learned.spells.length : Math.max(limit - preparedSpellCount(items), 0);
         const uuidsOf = (options) => options.flatMap(value => value.split(","));
-        await addItems(actor, uuidsOf([...learned.cantrips, ...learned.spells.slice(0, room)]), item, {});
-        await addItems(actor, uuidsOf(learned.spells.slice(room)), item, { "system.prepared": false });
+        await addItems(actor, uuidsOf([...learned.cantrips, ...learned.spells.slice(0, room)]), item, { changes: {}, record });
+        await addItems(actor, uuidsOf(learned.spells.slice(room)), item, { changes: { "system.prepared": false }, record });
     }
     for (const [owner, list] of originGrants) {
         // What its species already gave at that level (a class removed and taken again, or levels lowered) is not given twice.
         const had = new Set(actor.items.filter(entry => entry.flags?.wildpath?.grantedBy === owner.id)
             .map(entry => entry._stats?.compendiumSource).filter(Boolean));
-        added.push(...await addItems(actor, list.filter(uuid => !had.has(uuid)), owner));
+        added.push(...await addItems(actor, list.filter(uuid => !had.has(uuid)), owner, { record }));
     }
     // A feat that gives choices of its own (Eldritch Adept) asks them now, as its own level 0.
     for (const created of added)
         if ((created.type === "feature") && (created.system.advancement ?? []).length) {
-            await levelUp(actor, created, { level: 0, confirm: false, nested: true, replacing });
+            await levelUp(actor, created, { level: 0, confirm: false, nested: true, replacing, record });
         }
     // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back).
     for (const { id, by } of replaced)
         await actor.items.get?.(id)?.update({ "system.active": false,
             "flags.wildpath.replaced": { atLevel: level, by } });
+    record?.replaced.push(...replaced.map(({ id }) => id));
     if (subclass) {
-        const [created] = await addItems(actor, [subclass], item);
+        const [created] = await addItems(actor, [subclass], item, { record });
         if (created)
-            await levelUp(actor, created, { level, confirm: false });
+            await levelUp(actor, created, { level, confirm: false, record });
     }
     await levelChoiceGrants(actor);
+    if (record && (item.type === "class")) {
+        record.order = 1 + Math.max(0, ...actor.items.filter(entry => entry.type === "class").flatMap(entry => levelRecords(entry)).map(({ order }) => order));
+        await item.update({ "flags.wildpath.levelUps": [...levelRecords(item, level), record] });
+    }
     // Its own from now on, not `grantedBy` its class: it stays when the class goes, and can be handed over.
     for (const { uuid, count } of equipment) {
         const document = await globals().fromUuid(uuid);
@@ -546,6 +594,77 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         else
             warnMissing(uuid);
     }
+    return true;
+}
+/**
+ * Take back a class's last level (undoableLevel), once its player confirms. The creature is as before it, but keeps its
+ * starting equipment and coins; full Hit Points stay full, others lose what the level added. A class that came with that
+ * level goes. Returns whether it was undone.
+ */
+export async function undoLevel(actor, item) {
+    const all = () => actor.items.filter(() => true);
+    const shown = undoableLevel(item, all());
+    if (!shown)
+        return false;
+    const names = { name: item.name, level: shown.level };
+    const yes = await globals().foundry.applications.api.DialogV2.confirm({ classes: ["wildpath", "themed", "theme-light"],
+        window: { title: format("WILDPATH.LEVELUP.Undo", names) }, rejectClose: false,
+        content: ["UndoText", ...(shown.dropped ? ["UndoClass"] : [])].map(key => `<p>${escape(format(`WILDPATH.LEVELUP.${key}`, names))}</p>`).join("") });
+    if (!yes)
+        return false;
+    const record = undoableLevel(item, all());
+    if (record?.level !== shown.level) {
+        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
+        return false;
+    }
+    const { value, max = value } = actor.system.resources.health;
+    const levels = all().reduce((sum, entry) => sum + ((entry.type === "class") ? (Number(entry.system.levels) || 0) : 0), 0);
+    // First, so a second window's undo finds nothing left to take back.
+    await item.update({ "flags.wildpath.levelUps": levelRecords(item, record.level), ...(record.dropped ? {} : { "system.levels": record.level - 1 }) });
+    const held = new Map(all().map(entry => [entry.id, entry]));
+    const gone = new Set([...record.made, ...(record.dropped ? [item.id] : [])].filter(id => held.has(id)));
+    // Its player's own again before what took it over goes, and takes along what it gave.
+    for (const { id, prepared } of record.adopted)
+        await held.get(id)?.update({ "flags.wildpath.grantedBy": null, "system.prepared": prepared });
+    for (const id of record.replaced)
+        await held.get(id)?.update({ "system.active": true, "flags.wildpath.replaced": null });
+    // An Item that goes takes its increases off the scores itself (WildPathActor#syncItemRecords).
+    const lost = {};
+    for (const [id, earlier] of Object.entries(record.owners)) {
+        const owner = held.get(id);
+        if (!owner || gone.has(id))
+            continue;
+        const had = increasesOf([{ flags: { wildpath: earlier } }]);
+        const has = increasesOf([owner]);
+        for (const [ability, points] of Object.entries(has))
+            lost[ability] = (lost[ability] ?? 0) + points - (had[ability] ?? 0);
+        // An update merges objects, so an ability it had none of is set to 0.
+        await owner.update({ "flags.wildpath.training": earlier.training, "flags.wildpath.increases": earlier.increases
+                && Object.fromEntries(Object.keys(has).map(ability => [ability, had[ability] ?? 0])) });
+    }
+    if (gone.size)
+        await actor.deleteEmbeddedDocuments("Item", [...gone]);
+    await levelChoiceGrants(actor, { ask: false });
+    await actor.recordsSettled?.();
+    const { health } = actor.system.resources;
+    const { gained, counted, before } = record.health;
+    const updates = { ...Object.fromEntries(Object.entries(lost).filter(([key, points]) => points && actor.system.abilities?.[key])
+            .map(([key, points]) => [`system.abilities.${key}.value`, Math.max(storedScore(actor.system.abilities[key]) - points, 0)])),
+        // The maximum falls by this level's alone: the levels left (a class may have been deleted since) count the modifier from before.
+        "system.resources.health.base": health.base - gained + counted + ((before ?? counted) * (levels - 1)) - ((health.perLevelFortitude ?? counted) * levels),
+        "system.resources.health.perLevelFortitude": before };
+    const pools = actor.toObject(true).system.pools;
+    const hitDie = Number(item.system.hitDie) || 8;
+    const pool = pools.find(entry => entry.id === hitDiePoolId(hitDie));
+    if (pool) {
+        pool.value = Math.max(pool.value - 1, 0);
+        updates["system.pools"] = pools;
+    }
+    await actor.update(updates, { wildpath: { notHealing: true } });
+    // The maximum is known now; no one goes down by this.
+    const most = actor.system.resources.health.max ?? value;
+    if (value > 0)
+        await actor.update({ "system.resources.health.value": (value >= max) ? most : Math.min(Math.max(value - record.health.value, 1), most) }, { wildpath: { notHealing: true } });
     return true;
 }
 /**
@@ -584,9 +703,9 @@ export async function changeRestPicks(actor) {
 }
 /**
  * A feature whose choice gives Items by class level (`grantItems`: Circle of the Land Spells, chosen again at each Long
- * Rest) has the rows of its kept choice up to the level just reached; one just added is asked its choice now.
+ * Rest) has the rows of its kept choice up to its class's level; one just added is asked its choice now (`ask`).
  */
-async function levelChoiceGrants(actor) {
+async function levelChoiceGrants(actor, { ask = true } = {}) {
     await actor.recordsSettled?.();
     for (const owner of actor.items.filter(entry => entry.system.active !== false)) {
         for (const action of (owner.system.ruleElements ?? []).map(rule => rule?.data?.action)) {
@@ -594,6 +713,8 @@ async function levelChoiceGrants(actor) {
             if (!spec)
                 continue;
             let value = owner.flags?.wildpath?.grantChoice?.[spec.choiceId] ?? null;
+            if (!value && !ask)
+                continue;
             if (!value) {
                 const choice = action.configuration?.find(entry => entry.id === spec.choiceId);
                 const options = (choice?.options ?? []).map(option => `<option value="${escape(option.value)}">${escape(option.label ?? option.value)}</option>`).join("");

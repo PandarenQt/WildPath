@@ -483,6 +483,42 @@ export function improvementUpdates(increases: Record<string, number>, system: Da
   return updates;
 }
 
+/** What `items` added to each ability score, together, as a level-up recorded it on them (`flags.wildpath.increases`). */
+export function increasesOf(items: Iterable<unknown>): Record<string, number> {
+  const sum: Record<string, number> = {};
+  for ( const item of items ) {
+    const {increases} = (item as {flags?: {wildpath?: {increases?: Record<string, number> | null}}}).flags?.wildpath ?? {};
+    for ( const [ability, value] of Object.entries(increases ?? {}) ) sum[ability] = (sum[ability] ?? 0) + (Number(value) || 0);
+  }
+  return sum;
+}
+
+/**
+ * What one class level changed on its creature, for undoing it (`flags.wildpath.levelUps`, oldest first, on the class):
+ * the `made` Items; the spells it took over (`adopted`) and Items it switched off (`replaced`); the training and
+ * increases its Items (`owners`, by id) had before it; and what it added to the Hit Points (`value`) and, for
+ * this level alone, their base (`gained`), the Fortitude modifier that base counts since (`counted`) and counted before
+ * (`before`). `order`: higher than every level its creature had recorded by then. `dropped`: the class came with it.
+ */
+export interface LevelRecord {level: number; order: number; dropped?: boolean; made: string[]; adopted: Array<{id: string; prepared: boolean}>;
+  replaced: string[]; owners: Record<string, {training: string[]; increases: Record<string, number> | null}>;
+  health: {value: number; gained: number; counted: number; before: number | null}}
+
+/** The levels recorded on a class, those below `level`. */
+export const levelRecords = (item: unknown, level=Infinity): LevelRecord[] =>
+  ((item as {flags?: {wildpath?: {levelUps?: LevelRecord[] | null}}}).flags?.wildpath?.levelUps ?? []).filter(record => record.level < level);
+
+/**
+ * The record of a class's level that can be undone: its present one, when no other class's level was recorded later. Else
+ * null. Levels typed above or below a record don't count.
+ */
+export function undoableLevel(item: {type?: string; system: {levels?: number}}, items: Iterable<{type?: string; system: {levels?: number}}>): LevelRecord | null {
+  const last = levelRecords(item).at(-1);
+  if ( !last || (last.level !== item.system.levels) ) return null;
+  const later = [...items].some(entry => (entry.type === "class") && levelRecords(entry, (Number(entry.system.levels) || 0) + 1).some(({order}) => order > last.order));
+  return later ? null : last;
+}
+
 /** Multiclassing (2024): the classes whose primary abilities are below 13 (all of them, or one when `all` is false). */
 export function multiclassShortfalls(classes: ReadonlyArray<{name: string; primaryAbility?: {abilities?: string[]; all?: boolean}}>,
   scores: Record<string, number>): string[] {

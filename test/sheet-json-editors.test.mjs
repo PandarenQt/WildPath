@@ -194,6 +194,20 @@ test("a class's spell tables are typed as numbers by level: they give its limit 
   assert.match(read("templates/item/header.hbs"), /name="wildpath\.tables\.\{\{table\.key\}\}"/u);
 });
 
+test("a class's sheet offers to undo its last recorded level, and not without a record or without permission", async t => {
+  const WildPathItemSheet = await itemSheet(t, {utils: {setProperty}});
+  const shown = async ({levelUps, editable=true}) => {
+    const system = {identifier: "shaman", levels: 2, modifiers: [], advancement: [], spellcasting: {progression: "none"}};
+    const item = {type: "class", id: "x", name: "Shaman", system, flags: {wildpath: {levelUps}}, toObject: () => ({system})};
+    item.actor = {items: [item]};
+    return (await Object.assign(new WildPathItemSheet(), {isEditable: editable, item})._prepareContext({})).undoLevel;
+  };
+  const levelUps = [{level: 2, order: 1}];
+  assert.match(await shown({levelUps}), /WILDPATH\.LEVELUP\.Undo/u);
+  assert.deepEqual([await shown({}), await shown({levelUps, editable: false}), await shown({levelUps: [{level: 1, order: 1}]})], [null, null, null]);
+  assert.match(read("templates/item/header.hbs"), /\{\{#if undoLevel\}\}<button type="button" data-action="undoLevel">/u);
+});
+
 test("a subclass has the spellcasting choices a class has, a third caster among them", () => {
   const header = read("templates/item/header.hbs").replace(/\r\n/g, "\n");
   const casts = header.match(/\{\{#if progression\.casts\}\}[\s\S]*?\{\{\/if\}\}/)?.[0] ?? "";

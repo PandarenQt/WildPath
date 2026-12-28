@@ -446,6 +446,29 @@ export function improvementUpdates(increases, system, { cap = 2, points = 2, max
     }
     return updates;
 }
+/** What `items` added to each ability score, together, as a level-up recorded it on them (`flags.wildpath.increases`). */
+export function increasesOf(items) {
+    const sum = {};
+    for (const item of items) {
+        const { increases } = item.flags?.wildpath ?? {};
+        for (const [ability, value] of Object.entries(increases ?? {}))
+            sum[ability] = (sum[ability] ?? 0) + (Number(value) || 0);
+    }
+    return sum;
+}
+/** The levels recorded on a class, those below `level`. */
+export const levelRecords = (item, level = Infinity) => (item.flags?.wildpath?.levelUps ?? []).filter(record => record.level < level);
+/**
+ * The record of a class's level that can be undone: its present one, when no other class's level was recorded later. Else
+ * null. Levels typed above or below a record don't count.
+ */
+export function undoableLevel(item, items) {
+    const last = levelRecords(item).at(-1);
+    if (!last || (last.level !== item.system.levels))
+        return null;
+    const later = [...items].some(entry => (entry.type === "class") && levelRecords(entry, (Number(entry.system.levels) || 0) + 1).some(({ order }) => order > last.order));
+    return later ? null : last;
+}
 /** Multiclassing (2024): the classes whose primary abilities are below 13 (all of them, or one when `all` is false). */
 export function multiclassShortfalls(classes, scores) {
     return classes.filter(({ primaryAbility }) => {
