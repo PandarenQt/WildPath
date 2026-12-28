@@ -14,6 +14,7 @@ class ActorBase {
 class SheetBase {
   async _onDropItem(_event, item) { return (refuses || !this.actor.isOwner) ? null : this.actor.add(item.toObject()); }
   async _prepareContext() { return {}; }
+  async _onDragStart(event) { event.dataTransfer.setData("text/plain", JSON.stringify({type: "Item"})); }
 }
 globalThis.Actor = ActorBase;
 globalThis.foundry = {
@@ -254,6 +255,17 @@ test("cargo that can't be loaded stays where it was: a failed copy, a player who
   assert.deepEqual([theirs.sheet._canDragStart(), hero.sheet._canDragStart()], [false, true], "an observer drags nothing off it");
 });
 
+test("an Action another Item brought is dragged to the hotbar alone; the creature's own as an Item", async () => {
+  const hero = creature("hero");
+  hero.actor.add({name: "Second Wind", type: "action", system: {}, flags: {wildpath: {grantedBy: "fighter"}}});
+  hero.actor.add({name: "Club", type: "action", system: {}, flags: {}});
+  const dragged = [];
+  const drag = name => hero.sheet._onDragStart({currentTarget: {dataset: {itemId: hero.item(name).id}}, dataTransfer: {setData: (_type, data) => dragged.push(JSON.parse(data).type)}});
+  await drag("Second Wind");
+  await drag("Club");
+  assert.deepEqual(dragged, ["WildPathHotbarAction", "Item"]);
+});
+
 test("the rows of both sheets can be dragged (V14 binds `.draggable`), but not what another Item brought", () => {
   const rows = file => [...readFileSync(`templates/actor/${file}`, "utf8").matchAll(/<li class="(sheet-row[^>]*)" data-item-id="\{\{item\.id\}\}"/gu)].map(match => match[1]);
   const [character, vehicle] = [rows("actor-sheet.hbs"), rows("vehicle-sheet.hbs")];
@@ -261,5 +273,5 @@ test("the rows of both sheets can be dragged (V14 binds `.draggable`), but not w
   assert.deepEqual([character.length, vehicle.length], [3, 2]);
   assert.equal(readFileSync("templates/actor/actor-sheet.hbs", "utf8").split("{{> itemRow item=item}}").length - 1, 2);
   assert.ok([...character, ...vehicle].every(row => row.includes("draggable")));
-  assert.equal([...character, ...vehicle].filter(row => row.includes("{{#unless item.granted}} draggable{{/unless}}")).length, 3, "not gear or cargo");
+  assert.equal([...character, ...vehicle].filter(row => row.includes("{{#unless item.granted}} draggable{{/unless}}")).length, 2, "not gear or cargo; a character's Action goes to the hotbar");
 });

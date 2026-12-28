@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {onHotbarDrop, useItem} from "../module/applications/item-macro.mjs";
+import {HOTBAR_DRAG, onHotbarDrop, useItem} from "../module/applications/item-macro.mjs";
 
 test("a creature's Action dropped on the hotbar becomes a macro that uses it; anything else is Foundry's", async t => {
   const before = Object.fromEntries(["game", "ui", "fromUuid", "fromUuidSync", "Macro"].map(key => [key, globalThis[key]]));
@@ -28,7 +28,7 @@ test("a creature's Action dropped on the hotbar becomes a macro that uses it; an
   const drop = {type: "Item", uuid: "Actor.pia.Item.bolt"};
   assert.equal(onHotbarDrop(null, drop, 3), false, "answered at once, as the hook needs");
   await new Promise(resolve => setImmediate(resolve));
-  onHotbarDrop(null, drop, 4);
+  onHotbarDrop(null, {...drop, type: HOTBAR_DRAG}, 4);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(assigned, [["Fire Bolt", 3], ["Fire Bolt", 4]]);
   assert.equal(macros.length, 2, "the same Action's macro is used again");

@@ -9,6 +9,7 @@ import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
+import {HOTBAR_DRAG} from "./item-macro.mjs";
 import {levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
 import {announceRest, earlyRestText, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
@@ -483,6 +484,13 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   /** Only its owner hands over what a creature holds: dragged by an observer, it would arrive as a second one. */
   _canDragStart() {
     return this.actor.isOwner;
+  }
+
+  /** What another Item gave its creature stays with that Item, so its row can be dragged to the hotbar alone. */
+  async _onDragStart(event) {
+    const item = this.actor.items.get(event.currentTarget.dataset.itemId);
+    if ( !item?.flags.wildpath?.grantedBy ) return super._onDragStart(event);
+    event.dataTransfer.setData("text/plain", JSON.stringify({type: HOTBAR_DRAG, uuid: item.uuid}));
   }
 
   /**
