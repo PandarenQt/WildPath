@@ -6243,9 +6243,13 @@ function withAimedShares(targeting) {
 function needsTargetRefinement(targeting) {
   if ( !targeting ) return false;
   const policy = targeting.refinementPolicy ?? {};
-  const candidates = targeting.candidates ?? targeting.targetSet?.candidates ?? [];
-  // An area that caught no one has no one to choose among ("each creature of your choice in" it).
-  if ( policy.requiresSelection === true ) return !!candidates.length && !(targeting.decisions ?? []).length;
+  const all = targeting.candidates ?? targeting.targetSet?.candidates ?? [];
+  // Asked as if no one kept from its chooser (`undisclosed`) were there: a prompt for them alone would tell of them.
+  const candidates = all.filter(candidate => candidate?.undisclosed !== true);
+  // An area that caught no one has no one to choose among ("each creature of your choice in" it), nor one that must keep
+  // all those shown (as runAuthorityAction works it out, counting the undisclosed ones).
+  const mustKeepAll = (candidates.length < all.length) && (finiteNumber(policy.minSelections) >= candidates.length);
+  if ( policy.requiresSelection === true ) return !!candidates.length && !mustKeepAll && !(targeting.decisions ?? []).length;
   if ( !candidates.length || (targeting.decisions ?? []).length ) return false;
   const min = positiveLimit(policy.minSelections ?? policy.minChoices);
   if ( (policy.defaultSelection ?? TARGET_DEFAULT_SELECTION.ALL) === TARGET_DEFAULT_SELECTION.NONE && min ) return true;

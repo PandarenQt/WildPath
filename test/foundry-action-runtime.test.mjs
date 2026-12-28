@@ -4643,6 +4643,34 @@ test("each creature of a player's choice in an area: a GM-hidden one is not offe
     .map(candidate => candidate.target.tokenId), ["target-token", "far-token"], "the GM's creature's choice lists it");
 });
 
+test("up to a number of creatures of a player's choice in an area: a GM-hidden one takes only the room left, and no prompt or refusal tells of it", async t => {
+  const hide = (...tokens) => fixture => {
+    for ( const token of tokens ) fixture[token].hidden = true;
+    fixture.sourceActor.hasPlayerOwner = true;
+  };
+  const upTo = count => ({count, refinementPolicy: {requiresSelection: true}});
+  const ready = RESOLUTION_STATE_STATUS.READY_TO_COMMIT;
+  const result = ({state}, plans) => [state.status, plans(state, "durabilityDamage").map(([tokenId]) => tokenId)];
+  const one = await chosenAreaPlan(t, upTo(1), hide("farToken"));
+  assert.deepEqual(result(one.answer([]), one.plans), [ready, ["target-token"]], "the one shown and kept fills the count");
+  assert.deepEqual(result(one.answer([["select", "target-token"]]), one.plans), [ready, ["target-token"]]);
+  assert.deepEqual(result(one.answer([["deselect", "target-token"]]), one.plans), [ready, ["far-token"]], "room for the hidden one");
+  const two = await chosenAreaPlan(t, upTo(2), hide("farToken"));
+  assert.deepEqual(result(two.answer([]), two.plans), [ready, ["target-token", "far-token"]], "room for both");
+  // Without a choice asked for, one shown within the count is no more a question than with nobody hidden.
+  const plain = await chosenAreaPlan(t, {count: 1}, hide("farToken"));
+  assert.deepEqual([plain.request, ...result(plain.planned, plain.plans)], [null, ready, ["target-token"]]);
+  // Nobody shown: asked nothing, as for an empty area, never an empty list.
+  const none = await chosenAreaPlan(t, upTo(1), hide("targetToken", "farToken"));
+  assert.deepEqual([none.request, ...result(none.planned, none.plans)], [null, ready, ["target-token"]]);
+  // One that must keep everyone shown leaves no choice (a storm's "six creatures" over fewer): not asked because of a hidden one.
+  const all = await chosenAreaPlan(t, {count: 1, refinementPolicy: {requiresSelection: true, minSelections: 1}}, hide("farToken"));
+  assert.deepEqual([all.request, ...result(all.planned, all.plans)], [null, ready, ["target-token"]]);
+  // The GM's own creature is shown both, and still told when it keeps too many.
+  const gm = await chosenAreaPlan(t, upTo(1), fixture => { fixture.farToken.hidden = true; });
+  assert.equal(gm.answer([]).ok, false);
+});
+
 test("an area's from: \"area\" healing goes to a creature it covered, chosen or not, though none was chosen (Land's Aid, Q77, Q105 (b))", async t => {
   const aid = fixture => {
     fixture.action.system.definition.healing = [{id: "aid", healingType: "healing", expression: {type: "constant", value: 5},

@@ -228,3 +228,18 @@ test("selection request previews excluded, protected, and cannot-change states",
   assert.equal(request.candidates.find(c => c.targetId === "protected").protected, true);
   assert.equal(request.candidates.find(c => c.targetId === "locked").cannotChange, true);
 });
+
+test("a candidate its chooser is not shown never changes the answer about those shown", () => {
+  const refine = (shown, hidden, policy, spared=[]) => refineTargetSet({policy,
+    targetSet: resolveTargetEligibility(createTargetSet([...hidden.map(id => ({...candidate(id), undisclosed: true})), ...shown.map(id => candidate(id))])),
+    decisions: spared.map(targetId => ({operation: TARGET_OPERATIONS.DESELECT, targetId}))});
+  const kept = result => [result.ok, result.finalTargets.map(target => target.id)];
+  const exactly = {minSelections: 2, maxSelections: 2};
+  assert.deepEqual(kept(refine(["a", "b", "c"], ["x", "y"], exactly, ["a"])), [true, ["b", "c"]], "the hidden ones are spared");
+  assert.deepEqual(kept(refine(["a", "b", "c"], ["x", "y"], {maxSelections: 2}, ["a", "b"])), [true, ["x", "c"]], "the first takes the room left");
+  for ( const hidden of [[], ["x"]] ) {
+    assert.equal(refine(["a", "b", "c"], hidden, exactly).code, TARGET_CODES.SELECTION_LIMIT_REACHED, "too many of those shown");
+    assert.equal(refine(["a", "b", "c"], hidden, exactly, ["a", "b"]).code, TARGET_CODES.SELECTION_MINIMUM_NOT_MET, "too few");
+  }
+  assert.deepEqual(kept(refine(["a"], ["x"], exactly)), [true, ["x", "a"]], "fewer shown than the least kept: a hidden one still fills it");
+});

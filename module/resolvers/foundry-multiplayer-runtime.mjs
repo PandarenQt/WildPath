@@ -1597,7 +1597,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       // A throw's landing creatures (above) join its one chosen target, as a reflection's user does: its count is all of
       // them, none for its user to pick.
       // A GM-hidden creature is never offered to a player's choice among them ("each creature of your choice in" an area,
-      // `refinementPolicy`); left unoffered, it stays chosen.
+      // `refinementPolicy`); left unoffered, it stays chosen while the count has room (spareUndisclosed).
       targeting: spatial?.targetFootprints.length ? {candidates: spatial.targetFootprints.map(footprint => ((footprint?.metadata?.foundry?.hidden
         && actor?.hasPlayerOwner) ? {...footprint, undisclosed: true} : footprint)), ...((landingIds.size || reflected.length)
         ? {refinementPolicy: {minSelections: targets.length, maxSelections: targets.length}} : {}),
