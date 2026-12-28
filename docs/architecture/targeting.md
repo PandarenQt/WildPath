@@ -197,6 +197,8 @@ above:
   Not yet read: a turn aura's "that can hear it" (Whispering Aura), which its Trigger's Action could carry but the
   converter does not write yet.
   The Action Builder keeps it on edit but does not show it.
+  Since 2026-12-28 it also sees `tokenId` (the creature's Token) and `feetTo.<Token id>` (its distance to another Token of
+  its Scene).
   Since 2026-12-25 it also sees `immune.<condition>` (what the user can't give it: `{not: {equals: {path: "immune.charmed",
   value: true}}}` is "a creature that can be charmed"), `place` (`light`, `inSunlight`, `inBrightLight`, `environment.<tag>`:
   where it stands), `{proficientTool: "<name>"}` and its Items (`wearing`, `itemCount`, `hasFeature`).

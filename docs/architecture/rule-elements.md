@@ -1458,6 +1458,9 @@ Modifiers").
   keeps its Hit Points where they are on any raise, and says so. Losing them is unchanged.
 - `{resources: ["deathSaves"], maximum: 0}` (2026-12-25): it rolls no death save at the start of its turns while that
   lasts (dying-and-death.md). Only 0 does anything.
+- `{resources: ["attacks"], maximum: 1}` (2026-12-28) is Slow's "can't make more than one attack": its Extra Attack gives
+  nothing, no attack opens another, and once it has attacked this turn what its Multiattack's pools have left pays for no
+  more (`withAttackLimit`). shortcut: only a maximum of 1 does anything.
 
 **Forced outcomes.** A `RollOutcome` RuleElement forces a roll's outcome:
 - `automatic-failure` on the creature's saves in its domains (`save.might`). No roll is requested, and the
@@ -1758,8 +1761,7 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   types it may deal, not the types it needs, so the rule is read whatever its damage's type. Exceptional Training:
   `{domains: ["damage.melee", "damage.ranged"], outcome: "damage-types", damageTypes: ["force"]}` in a `SummonRules` on
   the feature, for its Primal Companion beast's hits. Other uses: a homebrew blessed blade whose hits may be Radiant, a
-  monk's strikes that may be Force on every attack (2024 Empowered Strikes is still its own Action with a damage-type
-  choice).
+  monk's strikes that may be Force (2024 Empowered Strikes: `damage.weapon`, predicate `{tagsAny: ["unarmed"]}`).
   **`force: true` (2026-12-24)** replaces instead of offers: the weapon's own parts deal the first of `damageTypes`, never
   their own type (`withForcedDamageType`; a weapon's added parts keep theirs, and an attack with no weapon part changes
   every part). With several types, each creature takes the one that deals it the most. What reads the attack's type
@@ -1919,7 +1921,8 @@ of one name each have a pool of their own (Channel Divinity: `channel-divinity-c
   otherwise (a reaction's `replaceCost`, a `replace-cost` choice), or free by another Action, it replaces no attack: it
   neither draws on the pool nor fills it.
 
-**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?}`, each a predicate over
+**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?, weapon?, near?, anyAttack?,
+abilityDamage?}`, the first three each a predicate over
 the attack's tags (`attackTags`: `light`, `melee-weapon`, `category:martial`, `base:dagger`, ...) and `mastery:<name>`, the
 mastery its creature uses with that weapon:
 - Once its creature makes an attack `opener` fits as part of the Attack action (paid with the Action or from the pool that
@@ -1931,6 +1934,11 @@ mastery its creature uses with that weapon:
   attacks come first, and no Action is added to the sheet. `withAttackOpenings` works it out as the Action is read, so
   the bar (where it moves to Bonus Actions, or to the free ones), the odds and the authority agree. A reaction's attack
   is never one, nor is one another Action uses (`useActions`: True Strike's weapon), so it keeps its ability modifier.
+- Four optional fields change that (Horde Breaker is all four). `weapon: "same"`: with the opener's own weapon instead of
+  another. `near: 5`: only against a creature within that many feet of one an opener attacked this turn, and not attacked
+  by one itself (the opened attack's `targeting.eligible`, by `tokenId` and `feetTo.<Token id>`). `anyAttack: true`: any
+  attack on its turn opens it, not only the Attack action's. `abilityDamage: true`: its damage keeps the ability modifier.
+  An opener of a `near` rule records its targets after the turn: `"<turn> <Token id> <Token id>"`.
 - The payment records both in `flags.wildpath.onceUsed`, as `opens:<rule id>:<weapon Item id>` and `opened:<rule id>`, so
   each rule opens one attack a turn. Outside combat no Action is counted and nothing opens.
 - Every creature has the rule `light` (`WildPathActor#getAttackOpenings`): any Light weapon in 2024, Light melee weapons
@@ -2850,7 +2858,8 @@ Points" stops it. Damage that ignores the Immunity heals nothing.
 It is a level, not a bonus: the highest of the creature's own training and its rules' counts, once (`skillProficiency`,
 `saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
 `prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
-Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, which attacks count (`attackProficient`). The predicate
+Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, and since 2026-12-28 `weapon.<Item id>` for one
+weapon of the creature's own (Pact of the Blade: `weapon.{{weapon}}`), which attacks count (`attackProficient`). The predicate
 `{proficientTool: "<key or name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
 or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
 A `tool.<key or name>` counts in an Action's check that names that tool (`check.tool`, classes-and-spellcasting.md "Tools";

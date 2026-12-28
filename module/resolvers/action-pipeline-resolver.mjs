@@ -4552,7 +4552,7 @@ function createPaymentStage() {
           resolver: "ResourceResolver",
           plan: controllerPayment.mutationPlan,
           payerRef: input.controller.actorRef
-        }] : []), ...oncePerTurnPlans(state.metadata?.once), ...attackOpeningPlans(state.actionDefinition, payment.paymentPlan),
+        }] : []), ...oncePerTurnPlans(state.metadata?.once), ...attackOpeningPlans(state.actionDefinition, payment.paymentPlan, input.targets),
         // One spell slot per turn: a slot Boon of Spell Recall kept was not expended.
         ...((castsWithSlot(payment.paymentPlan, state.actionDefinition?.tags) && !recall?.kept) ? oncePerTurnPlans(input.actorSystem?.slotTurn) : []),
         // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
@@ -4943,13 +4943,21 @@ function oncePerTurnPlans(once) {
 
 /**
  * What a weapon attack records of the attacks others open (withAttackOpenings), with its payment: that it was the opened
- * one, or that it opens one, being part of the Attack action (paid with the Action or a pool that Action fills).
+ * one, or that it opens one, being part of the Attack action (paid with the Action or a pool that Action fills) unless any
+ * attack does (`anyAttack`). One limited to creatures near those attacked records whom: "<turn> <Token id> ...".
  */
-function attackOpeningPlans(definition, paymentPlan) {
+function attackOpeningPlans(definition, paymentPlan, attacked=[]) {
   const {opensAttack, openedAttack} = definition?.metadata ?? {};
   const attackAction = new Set(["action", ...normalizeArray(definition?.restores).map(entry => entry?.resourceId)]);
   const paid = (paymentPlan?.resources ?? []).some(entry => attackAction.has(entry.capability) && !entry.alternativeFor);
-  return [openedAttack, ...(paid ? normalizeArray(opensAttack) : [])].flatMap(oncePerTurnPlans);
+  const opens = normalizeArray(opensAttack).filter(entry => paid || entry.anyAttack);
+  return [...[openedAttack, ...opens.filter(entry => !entry.targets)].flatMap(oncePerTurnPlans), ...opens.filter(entry => entry.targets)
+    .map(({key, turn, targets}) => {
+      const path = `flags.wildpath.onceUsed.${key}`;
+      const now = [...new Set([...targets, ...normalizeArray(attacked).map(target => target?.tokenId).filter(Boolean)])];
+      return {type: "sourceUpdate", resolver: "ActionPipeline", updates: {[path]: [turn, ...now].join(" ")},
+        rollbackUpdates: {[path]: targets.length ? [turn, ...targets].join(" ") : null}};
+    })];
 }
 
 /**

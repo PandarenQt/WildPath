@@ -878,7 +878,7 @@ while Persistent Rage's use was spent. In a second combat, with Rage at 0 again,
   Action and a Focus Point): the monk is Disengaged and Dashing (`appliesTo: "source"`), and one creature within 5 ft,
   Large or smaller, is Carried until the end of the monk's turn. The active GM walks a Carried creature along its
   carrier's moves ([movement paths](movement-paths.md#carrying-a-creature-2026-10-31)).
-- **shortcuts:** monk weapons keep their own die and ability. Step of the Wind's doubled jump distance is by hand, as
+- **shortcuts:** Step of the Wind's doubled jump distance is by hand, as
   is Push's Size limit.
 - **Live (two browsers, 14.369):** QA Caster as monk 5 used Flurry of Blows (Bonus Action, Focus 5 to 4, 2 strikes).
   A Flurry strike hit the Bandit Captain for 1d8. Open Hand offered Addle, Push and Topple, and Player1 chose Topple;
@@ -887,7 +887,9 @@ while Persistent Rage's use was spent. In a second combat, with Rage at 0 again,
 ## Extra weapon damage (2026-10-20)
 
 - **Colossus Slayer (Hunter's Prey):** an `ExtraDamage` of 1d8 on `damage.weapon`, once a turn, while
-  `attack.targetDamaged` (a new attack fact: the target is missing Hit Points). shortcut: Horde Breaker is by hand.
+  `attack.targetDamaged` (a new attack fact: the target is missing Hit Points). The
+  Hunter keeps it until it uses Hunter's Prey (Choose), once a Short or Long Rest, which keeps Colossus Slayer or Horde
+  Breaker as an effect on it. Horde Breaker is an `AttackOpening` (rule-elements.md, "An attack that opens another").
 - **Frenzy:** an `ExtraDamage` of its Rage Damage in d6s on `damage.weapon`, once a turn, for a Might attack while
   `raging` and `reckless`. Rage's effect is now the `raging` status.
 - Divine Strike, Primal Strike and Lifedrinker are own-hit offers (reactions.md).
@@ -912,7 +914,7 @@ Its creature's rules read these tags:
   shortcut: the choice is not tied to the
   Draconic ancestry.
 - **Disciple of Life:** 2 + the slot's level on `healing.spell`, only when a slot was spent (rule-elements.md, "Healing
-  and context"). shortcut: Blessed Healer's self-heal is by hand.
+  and context"). Blessed Healer's self-heal is a Trigger on its own feature.
 - **Overchannel (2026-11-01):** a choice on its wizard's spells of level 1+ that deal damage (`choiceFor.spell`), cast
   with a slot of level 1 to 5: the spell deals its maximum damage, and a use of its `overchannel` pool (20, back on a
   Long Rest) is spent. The first use since a Long Rest is free; each later one deals the wizard Necrotic damage that
@@ -944,7 +946,7 @@ source Item lists what it gives in `flags.wildpath.training`, as trait keys (`sk
 - **Sheet.** Skills, saves and training lists edit the creature's own values; what its Items give shows beside them
   ("from its features"), so saving the sheet never copies it in.
 - No migration: what earlier level-ups wrote stays the creature's own.
-- shortcut: the extra cantrip (Thaumaturge, Magician) is by hand.
+- The extra cantrip (Thaumaturge, Magician) is a choice of the feature's own at level up.
 
 Live (two browsers, 14.369): Player1 added Divine Order: Protector to QA Caster: heavy armor and martial weapons while
 it was there, none once deleted, its own training untouched. The Acolyte background gave Insight, Religion and
@@ -1029,7 +1031,7 @@ It matches the `cantrip` tag, never one spell.
 - **Agonizing Blast:** its Charisma modifier on `damage.spell` for `cantrip`.
 - **Repelling Blast:** an offer on any cantrip's attack hit that pushes the creature 10 ft (reactions.md).
 
-Eldritch Spear (range) stays by hand. Live (two browsers, 14.369): QA Caster's Fire Bolt with Agonizing Blast rolled
+Eldritch Spear is a `Modifier` on `range.spell`. Live (two browsers, 14.369): QA Caster's Fire Bolt with Agonizing Blast rolled
 "2d10 + 3" (Presence 16), and Repelling Blast was offered on its hit.
 
 ## Dropping to 0 Hit Points (2026-10-20)

@@ -470,7 +470,7 @@ export function extraAttacksFromRuleElements(owners=[], context={}) {
   return [...new Set(contributionsOf(owners, [RULE_ELEMENT_TYPES.EXTRA_ATTACK], "extraAttacks", context))];
 }
 
-/** The attacks a creature's weapon attacks open (`AttackOpening`), as `{key, label, opener, attack, free}`. */
+/** The attacks a creature's weapon attacks open (`AttackOpening`), as `{key, label, opener, attack, free, weapon?, near?, anyAttack?, abilityDamage?}`. */
 export function attackOpeningsFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.ATTACK_OPENING], "attackOpenings", context);
 }
@@ -878,15 +878,23 @@ function extraAttackRuleElement(ruleElement) {
  * Attack action, one attack `attack` fits, with another weapon, costs a Bonus Action that turn, or nothing where `free`
  * fits (Nick). Its damage leaves out the ability modifier unless that is negative (the `ability-damage` RollOutcome keeps
  * it). All three are predicates over the attack's tags (attackTags) and `mastery:<name>`, the mastery its creature uses.
+ * Optional: `weapon: "same"`, the opener's own weapon instead of another; `near`, only a creature within that many feet of
+ * one the opener attacked, and not attacked itself this turn; `anyAttack`, opened by any attack on its turn, not only the
+ * Attack action's; `abilityDamage`, its damage keeps the ability modifier (Horde Breaker is all four).
  */
 function attackOpeningRuleElement(ruleElement) {
-  const {opener, attack, free=null} = ruleElement.data;
+  const {opener, attack, free=null, weapon="other", near=null, anyAttack=false, abilityDamage=false} = ruleElement.data;
   const predicate = value => isPlainObject(value) && (evaluatePredicate(value, {tags: []}).code !== PREDICATE_CODES.INVALID);
   if ( !predicate(opener) || !predicate(attack) || ((free !== null) && !predicate(free)) ) {
     return handlerFailure("AttackOpening RuleElement requires opener and attack predicates, and free, if set, is one.");
   }
+  if ( !["same", "other"].includes(weapon) || ((near !== null) && !(Number.isFinite(near) && (near > 0)))
+    || (typeof anyAttack !== "boolean") || (typeof abilityDamage !== "boolean") ) {
+    return handlerFailure("AttackOpening RuleElement weapon is same or other, near a distance in feet, anyAttack and abilityDamage true or false.");
+  }
   return success({attackOpenings: [{key: ruleElement.id.replace(/[.:]/g, "_"), label: ruleElement.label ?? null,
-    opener: clonePlain(opener), attack: clonePlain(attack), free: clonePlain(free)}]});
+    opener: clonePlain(opener), attack: clonePlain(attack), free: clonePlain(free), ...((weapon === "same") ? {weapon} : {}),
+    ...(near ? {near} : {}), ...(anyAttack ? {anyAttack} : {}), ...(abilityDamage ? {abilityDamage} : {})}]});
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient, attackTags, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
+import {ATTACK_POOL} from "./click-attack.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
 import {combatTurnKey, movementTurn} from "./combat.mjs";
@@ -479,7 +480,7 @@ export function actionDefinitionFromItem(item, options={}) {
   // Before Extra Attack's pool: a readied attack is one attack.
   const bound = withFreeBinding(written, actor);
   const stored = (options.readied === false) ? bound : withReadiedCost(bound, actor);
-  const mastered = withWeaponMastery(withExtraAttacks(stored, item), actor);
+  const mastered = withWeaponMastery(withAttackLimit(withExtraAttacks(stored, item), actor), actor);
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(attacking, actor), item), item), actor), actor);
@@ -622,7 +623,7 @@ function withOwnWeapons(raw, actor) {
       if ( (melee && (attack.type !== "melee"))
         || (thrown && ((attack.type !== "ranged") || !(attack.properties ?? []).includes("thrown")))
         || (bases.length && !bases.includes(attack.weapon.base))
-        || (proficient && !attackProficient(actor, attack)) ) continue;
+        || (proficient && !attackProficient(actor, attack, attackTags(actor, action.system.definition, {item: action}).own)) ) continue;
       const weapon = action.flags?.wildpath?.grantedBy ?? action.id;
       const id = (each === "attack") ? action.id : weapon;
       if ( options.has(id) || ((each !== "attack") && weaponForms(action, items).some(form => options.has(form.id))) ) continue;
@@ -951,18 +952,36 @@ function withExtraAttacks(stored, item) {
     || !allOf.some(cost => cost?.capability === "action") || (typeof actor?.getExtraAttacks !== "function") ) return raw;
   const resourceId = actor.getExtraAttacks()[0];
   const pool = (actor.system?.pools ?? []).find(entry => entry.id === resourceId);
-  if ( !pool ) return raw;
+  if ( !pool || oneAttackOnly(actor) ) return raw;
   const others = allOf.filter(cost => cost?.capability !== "action");
   return {...raw, costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]},
     restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}]};
+}
+
+/** Whether its creature makes only one attack with an Attack action (a `ResourceCap` of 1 on `attacks`: Slow). */
+const oneAttackOnly = actor => (actor?.system?.resourceCaps?.attacks ?? Infinity) <= 1;
+
+/**
+ * With only one attack an Attack action, a monster's attack once it has attacked this turn costs an Action of its own: what
+ * its Multiattack's pools have left pays for nothing. shortcut: a cap of 2 or more limits nothing; upgrade by counting the
+ * turn's attacks when content needs it.
+ */
+function withAttackLimit(raw, actor) {
+  if ( !raw?.attack || !oneAttackOnly(actor) || (actor.flags?.wildpath?.attackTurn !== combatTurnKey(actor)) ) return raw;
+  const ways = (raw.costs?.anyOf ?? [raw.costs?.allOf]).map(normalizeArray);
+  const kept = ways.filter(way => !way.some(cost => ATTACK_POOL.test(cost?.capability ?? "")));
+  if ( kept.length === ways.length ) return raw;
+  return {...raw, costs: (kept.length > 1) ? {anyOf: kept} : {allOf: kept[0] ?? [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}};
 }
 
 /**
  * A weapon attack by what others open (`AttackOpening`), this combat turn. One that opens another says so
  * (`metadata.opensAttack`: what its payment records in `flags.wildpath.onceUsed` when it is part of the Attack action).
  * One an attack with another weapon opened, once its creature can't pay it as an attack of its own, is that extra attack:
- * a Bonus Action, or nothing (`free`), without a positive ability modifier in its damage (`attack.abilityDamage: false`),
- * its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority agree.
+ * a Bonus Action, or nothing (`free`), without a positive ability modifier in its damage (`attack.abilityDamage: false`)
+ * unless the rule keeps it, its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority
+ * agree. A rule with `near` records whom its openers attacked too, and limits the opened attack to creatures that near one
+ * of them, none attacked already.
  */
 function withAttackOpenings(raw, item) {
   const actor = item?.actor ?? null;
@@ -970,28 +989,40 @@ function withAttackOpenings(raw, item) {
   const ways = (raw?.costs?.anyOf ?? [raw?.costs?.allOf]).map(normalizeArray).filter(way => way.some(isAction));
   if ( (raw?.attack?.statistic !== "weapon") || !raw.attack.weapon || !ways.length || (typeof actor?.getAttackOpenings !== "function") ) return raw;
   const turn = combatTurnKey(actor);
-  if ( !turn ) return raw;
+  if ( !turn || oneAttackOnly(actor) ) return raw;
   const used = actor.flags?.wildpath?.onceUsed ?? {};
   const {weaponId, weaponFormIds, tags} = attackTags(actor, raw, {item});
   const facts = {tags: raw.attack.mastery ? [...tags, `mastery:${raw.attack.mastery}`] : tags};
   const fits = predicate => evaluatePredicate(predicate, facts).ok;
   const openings = actor.getAttackOpenings();
-  const byAnother = ({key}) => Object.entries(used).some(([record, when]) => (when === turn) && record.startsWith(`opens:${key}:`)
-    && ![weaponId, ...weaponFormIds].includes(record.slice(`opens:${key}:`.length)));
-  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && byAnother(opening));
+  // This turn's openers of a rule: each one's weapon, and the Tokens it attacked (attackOpeningPlans' record).
+  const openers = ({key}) => Object.entries(used).flatMap(([record, when]) => {
+    const [then, ...targets] = String(when).split(" ");
+    return ((then === turn) && record.startsWith(`opens:${key}:`)) ? [{weapon: record.slice(`opens:${key}:`.length), targets}] : [];
+  });
+  const answering = opening => openers(opening).filter(({weapon, targets}) =>
+    ([weaponId, ...weaponFormIds].includes(weapon) === (opening.weapon === "same")) && (!opening.near || targets.length));
+  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && answering(opening).length);
   if ( opened.length && !resolvePaymentOptions({cost: raw.costs, resources: economyResourcesFromActorResources(actor.system),
     action: {tags: actionTags(raw)}}).options.length ) {
     const free = opened.find(opening => opening.free && fits(opening.free));
-    const {key, label} = free ?? opened[0];
+    const opening = free ?? opened[0];
+    const {key, label, near} = opening;
+    const eligible = near ? {all: [...(raw.targeting?.eligible ? [raw.targeting.eligible] : []),
+      {not: {oneOf: {path: "tokenId", values: openers(opening).flatMap(({targets}) => targets)}}},
+      {any: answering(opening).flatMap(({targets}) => targets).map(id => ({atMost: {path: `feetTo.${id}`, value: near}}))}]} : null;
     const costs = ways.map(way => way.flatMap(cost => (!isAction(cost) ? [cost] : free ? [] : [{...cost, capability: ECONOMY_CAPABILITIES.BONUS_ACTION}])));
     // It is no Attack action of its own, so it fills none of the pools that one's other attacks are paid from.
     const pools = new Set(normalizeArray(raw.costs.anyOf).flat().map(cost => cost?.capability));
-    return {...raw, costs: (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]}, attack: {...raw.attack, abilityDamage: false},
+    return {...raw, costs: (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]},
+      ...(opening.abilityDamage ? {} : {attack: {...raw.attack, abilityDamage: false}}), ...(eligible ? {targeting: {...raw.targeting, eligible}} : {}),
       restores: normalizeArray(raw.restores).filter(entry => !pools.has(entry?.resourceId)),
       metadata: {...raw.metadata, openedAttack: {key: `opened:${key}`, turn, label}}};
   }
-  const opens = openings.filter(opening => fits(opening.opener)).map(({key}) => ({key: `opens:${key}:${weaponId}`, turn}))
-    .filter(({key}) => used[key] !== turn);
+  const opens = openings.filter(opening => fits(opening.opener)).map(opening => ({key: `opens:${opening.key}:${weaponId}`, turn,
+    ...(opening.anyAttack ? {anyAttack: true} : {}),
+    ...(opening.near ? {targets: openers(opening).find(({weapon}) => weapon === weaponId)?.targets ?? []} : {})}))
+    .filter(({key, targets}) => targets || (used[key] !== turn));
   return opens.length ? {...raw, metadata: {...raw.metadata, opensAttack: opens}} : raw;
 }
 

@@ -360,6 +360,7 @@ test("a limit on regaining Hit Points or Temporary Hit Points can only be 0: ano
   const cap = (resources, maximum) => ruleIssues([{id: "c", type: "ResourceCap", data: {resources, maximum}}]).length;
   assert.deepEqual([cap(["healing"], 5), cap(["reaction", "temporaryHealth"], 1), cap(["healing"], {type: "constant", value: 5})], [1, 1, 1]);
   assert.deepEqual([cap(["healing", "temporaryHealth"], 0), cap(["movement"], 5)], [0, 0]);
+  assert.deepEqual([cap(["attacks"], 1), cap(["attacks"], 2)], [0, 1], "one attack an Attack action, no other number");
 });
 
 test("a bonus to attacks or damage may ask what kind of creature is attacked, as its engine reads it; a check's may not", () => {
