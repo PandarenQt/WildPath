@@ -248,18 +248,20 @@ in.
 ## Layout
 
 Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap and 0.75rem padding.
+An actor sheet scrolls to the edge of its window, so that padding is its only margin.
 
 - **Spacing rhythm:** 0.25rem, 0.35rem, 0.5rem and 0.75rem. Tight groups (pills, rows, cells) use 0.35–0.4rem, and
   sections use 0.75rem.
 - **Actor sheet:** a 72px portrait beside the name and summary pills. Below it is a sticky five-tab nav, then
-  bordered sections. The overview fits as many 240px columns as the sheet has room for (two on a
-  normal sheet, one on a narrow one). An ability cell has the name and score on its first line; the save checkbox and the two
+  bordered sections. The overview fits its abilities and resources side by side where each gets 240px (one column on a
+  narrow sheet); the skills below them fill as many 240px columns as fit. An ability cell has the name and score on its first line; the save checkbox and the two
   roll buttons, each with its total, on its second. Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 230px
   minimums); a resource's name wraps rather than being cut.
-- **Rows:** a three-part grid of icon, name and detail, then the commands as one group. Long names truncate with an
-  ellipsis rather than wrapping. The commands wrap as a group before a name gets less than 9rem; at 30rem or less they
-  sit below it.
-- **Narrow sheets (30rem or less):** a 56px portrait and the nav on two columns. This is a container query on the
+- **Rows:** one line of icon, name and detail, then the commands as one group. Long names truncate with an
+  ellipsis rather than wrapping; the detail wraps, so a damage formula or a reason always shows whole. The commands go
+  below the name as a group before it gets less than 9rem.
+- **Narrow sheets (30rem or less):** a 56px portrait, narrower commands, and a nav whose tabs are each as
+  wide as their label (0.85rem), so all five stay on one row at 380px. This is a container query on the
   sheet, not a media query: the sheet is a window, so its width has nothing to do with the screen's.
 - **Touch:** sizes follow the pointer, never the screen width, so mouse users keep today's density.
   - Any touch screen (`any-pointer: coarse`), touchscreen laptops included: every target reaches 24px (WCAG 2.5.8).
@@ -321,7 +323,7 @@ Tactile and confident: a control you press.
 - **Error:** a 2px Oxblood outline (`aria-invalid`), with the message in Oxblood below the field.
 
 ### Navigation (sheet tabs)
-- A sticky Vellum bar with 8px corners and five equal tabs in bold text.
+- A sticky Vellum bar with 8px corners and five equal tabs in bold text. It sticks to the top edge of the window's content.
 - Hover and focus give a Verdigris Tint fill, and the text stays Ink.
 - The item and effect sheets use Foundry's own tab bar. The open tab has a Verdigris Tint fill, a 1px Verdigris border
   and bold text.
@@ -338,8 +340,9 @@ Tactile and confident: a control you press.
   pill is bold Verdigris.
 
 ### Sheet Rows and Sections
-- **Section:** an 8px-cornered bordered panel on a light wash, with a Title heading over a ruled line.
-- **Row:** a Parchment Light row 2.6rem tall, with an icon, a name over a detail line, and its command buttons.
+- **Section:** an 8px-cornered bordered panel on a light wash, with a Title heading over a ruled line. A heading's count is a pill beside
+  the name of what it counts, and its commands end the line; a list inside a section has the same line under a Label.
+- **Row:** a Parchment Light row at least 2.6rem tall, with an icon, a name over a detail line, and its command buttons.
   Delete is the narrowest (2.75rem).
 - **Unavailable action, switched-off effect:** a dashed border, a Faded Ink name and a picture at 55% opacity. The text
   and buttons never fade. The engine's reason is the row's detail line, which wraps so it shows whole. Gear that isn't

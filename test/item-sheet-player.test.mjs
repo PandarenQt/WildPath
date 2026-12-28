@@ -61,7 +61,7 @@ test("above the text a player reads what the Action does: as written in a compen
   sword.system.identified = false;
   assert.deepEqual((await sheetOf(sword)._prepareContext({})).facts, [], "not of an unidentified one");
   assert.match(readFileSync("templates/item/description.hbs", "utf8"), /\{\{#each facts/u);
-  assert.match(readFileSync("templates/actor/actor-sheet.hbs", "utf8"), /\{\{item\.facts\}\}/u);
+  assert.match(readFileSync("templates/actor/actor-sheet.hbs", "utf8"), /\{\{#each item\.facts as \|fact\|\}\}/u);
 });
 
 test("the actor sheet says no numbers of an unidentified weapon to its player", async () => {

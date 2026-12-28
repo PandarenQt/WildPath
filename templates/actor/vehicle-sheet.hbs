@@ -60,9 +60,11 @@
         {{#each aboard as |entry|}}
           <li class="sheet-row" data-aboard-index="{{entry.index}}">
             <div class="row-main"><span class="row-name">{{entry.name}}</span></div>
-            <select data-aboard-index="{{entry.index}}" aria-label="{{localize "WILDPATH.VEHICLE.RoleLabel"}}: {{entry.name}}">
-              {{selectOptions @root.roles selected=entry.role localize=true}}</select>
-            <button type="button" class="row-command" data-action="leave" aria-label="{{localize "WILDPATH.VEHICLE.Leave"}}: {{entry.name}}">{{localize "WILDPATH.VEHICLE.Leave"}}</button>
+            <div class="row-commands">
+              <select data-aboard-index="{{entry.index}}" aria-label="{{localize "WILDPATH.VEHICLE.RoleLabel"}}: {{entry.name}}">
+                {{selectOptions @root.roles selected=entry.role localize=true}}</select>
+              <button type="button" class="row-command" data-action="leave" aria-label="{{localize "WILDPATH.VEHICLE.Leave"}}: {{entry.name}}">{{localize "WILDPATH.VEHICLE.Leave"}}</button>
+            </div>
           </li>
         {{else}}
           <li class="empty-row">{{localize "WILDPATH.VEHICLE.NobodyAboard"}}</li>

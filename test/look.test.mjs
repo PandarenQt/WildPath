@@ -27,8 +27,7 @@ test("windows are flat: Foundry's shadows are reset and none is added", () => {
 test("a row that can't be used fades its picture only, and its reason shows whole", () => {
   const faded = rules.filter(([selector, body]) => selector.includes(".unavailable") && /opacity/u.test(body)).map(([selector]) => selector);
   assert.deepEqual(faded, [".wildpath.actor-sheet .sheet-row.unavailable .row-image"]);
-  assert.match(bodyOf(".unavailable .row-detail"), /white-space: normal/u);
-  assert.doesNotMatch(bodyOf(".row-detail"), /capitalize/u);
+  assert.doesNotMatch(bodyOf(".row-detail"), /capitalize|nowrap|ellipsis/u);
 });
 
 test("the action bar has a height limit, and its groups scroll before the rest", () => {

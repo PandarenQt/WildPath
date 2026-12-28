@@ -140,6 +140,9 @@
   list-style: none;
 }
 
+/* The sheet has its own padding, and scrolls to the window's edge. */
+.application.wildpath.actor .window-content { padding: 0; }
+
 .wildpath.actor-sheet {
   display: flex;
   flex-direction: column;
@@ -147,6 +150,8 @@
   min-height: 100%;
   padding: 0.75rem;
   overflow: auto;
+  /* The sticky tabs' height: neither a section nor a field the keyboard reaches stops under them. */
+  scroll-padding-top: 3.4rem;
   /* The sheet is a window, so it narrows on its own: layout follows the sheet's width, not the screen's. */
   container-type: inline-size;
 }
@@ -154,7 +159,7 @@
 .wildpath.actor-sheet .sheet-header {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 0.75rem;
   margin: 0;
 }
@@ -213,7 +218,7 @@
 .wildpath.actor-sheet .actor-xp input { width: 6rem; }
 
 .wildpath.actor-sheet .actor-summary span,
-.wildpath.actor-sheet .section-heading > span {
+.wildpath.actor-sheet :is(.section-heading, .list-heading) > span {
   display: inline-flex;
   min-height: 1.35rem;
   align-items: center;
@@ -223,6 +228,10 @@
   background: var(--wp-surface);
   white-space: nowrap;
 }
+.wildpath.actor-sheet :is(.section-heading, .list-heading) > span { color: var(--wp-muted); font-size: 0.75rem; }
+
+/* A list of any length: it wraps inside its pill. */
+.wildpath.actor-sheet .actor-summary .actor-defenses { border-radius: 8px; white-space: normal; }
 
 .wildpath.actor-sheet .actor-pill {
   color: var(--wp-accent);
@@ -238,7 +247,8 @@
 
 .wildpath.actor-sheet .sheet-nav {
   position: sticky;
-  top: 0;
+  /* Over the sheet's own padding, so nothing shows above it. */
+  top: -0.75rem;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -277,19 +287,22 @@
 .wildpath.actor-sheet .sheet-section {
   display: grid;
   gap: 0.65rem;
-  scroll-margin-top: 3.75rem;
   border: 1px solid var(--wp-border);
   border-radius: 8px;
   padding: 0.75rem;
   background: rgba(255, 255, 255, 0.38);
 }
 
-.wildpath.actor-sheet .section-heading {
+/* A list's name, what it counts, and its commands at the end of the line. */
+.wildpath.actor-sheet :is(.section-heading, .list-heading) {
   display: flex;
-  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.35rem 0.5rem;
+}
+.wildpath.actor-sheet :is(.section-heading, .list-heading) > .row-command { margin-left: auto; }
+
+.wildpath.actor-sheet .section-heading {
   border-bottom: 1px solid var(--wp-border);
   padding-bottom: 0.45rem;
 }
@@ -412,9 +425,10 @@
   gap: 0.35rem;
 }
 
+/* The commands share the name's line, and go below it as a group before they leave it less than 9rem. */
 .wildpath.actor-sheet .sheet-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.6rem;
@@ -426,20 +440,19 @@
 
 .wildpath.actor-sheet .action-filter { margin-bottom: 0.35rem; }
 .wildpath.actor-sheet .sheet-row[hidden] { display: none; }
+.wildpath.actor-sheet [data-action-group] > h4 { margin-bottom: 0.35rem; }
 
 /* Foundry's own icons are drawn white, for its dark interface. */
 .wildpath.actor-sheet :is(.condition img, .row-image)[src*="icons/svg/"] { filter: brightness(0); }
 
-.wildpath.actor-sheet .wp-coins { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin: 0.25rem 0; }
+.wildpath.actor-sheet .wp-coins { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
 .wildpath.actor-sheet .wp-coins label { display: flex; align-items: center; gap: 0.25rem; }
 .wildpath.actor-sheet .wp-coins input { width: 4.5rem; }
 
-/* The commands share the name's line, and wrap as a group before they leave the name less than 9rem. */
-.wildpath.actor-sheet :is(.action-row, .gear-row, .effect-row) {
-  grid-template-columns: auto minmax(9rem, 1fr) auto;
-}
+.wildpath.actor-sheet .sheet-row :is(select, .row-command) { flex: none; width: auto; }
 
 .wildpath.actor-sheet .row-commands {
+  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -456,27 +469,28 @@
 }
 
 .wildpath.actor-sheet .row-main {
+  flex: 1 1 9rem;
   display: grid;
   gap: 0.1rem;
   min-width: 0;
 }
 
-.wildpath.actor-sheet .row-name,
-.wildpath.actor-sheet .row-detail {
+.wildpath.actor-sheet .row-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.wildpath.actor-sheet .row-name {
   font-weight: 700;
 }
 
+/* What a row says shows whole: only its name is cut. */
 .wildpath.actor-sheet .row-detail {
   font-size: 0.75rem;
-  text-transform: none;
+  overflow-wrap: anywhere;
 }
+/* A line breaks between an attack's facts, inside one only when it is wider than the row. */
+.wildpath.actor-sheet .row-fact { display: inline-block; }
+.wildpath.actor-sheet .row-enchantment { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 
 /* What a load does (over capacity, encumbered): read as a warning. */
 .wildpath.actor-sheet .row-detail.wp-warning {
@@ -487,7 +501,7 @@
   min-width: 4.25rem;
 }
 
-.wildpath.actor-sheet .row-command[data-action^="delete"] {
+.wildpath.actor-sheet .row-command:is([data-action^="delete"], [data-action="endEnchantment"]) {
   min-width: 2.75rem;
 }
 
@@ -495,7 +509,6 @@
 .wildpath.actor-sheet .sheet-row.unavailable { border-style: dashed; }
 .wildpath.actor-sheet .sheet-row.unavailable .row-image { opacity: 0.55; }
 .wildpath.actor-sheet .sheet-row.unavailable .row-name { color: var(--wp-muted); }
-.wildpath.actor-sheet .sheet-row.unavailable .row-detail { white-space: normal; }
 
 .wildpath.actor-sheet .row-command:disabled {
   cursor: not-allowed;
@@ -522,7 +535,6 @@
   min-height: 12rem;
 }
 
-/* Below 30rem the five tab labels no longer fit on one row. */
 @container (max-width: 30rem) {
   .wildpath.actor-sheet .sheet-header {
     grid-template-columns: 56px minmax(0, 1fr);
@@ -533,15 +545,20 @@
     height: 56px;
   }
 
+  /* Each tab as wide as its label: five equal ones no longer fit on one row. */
   .wildpath.actor-sheet .sheet-nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
   }
 
-  .wildpath.actor-sheet .sheet-section { scroll-margin-top: 8rem; }
-
-  .wildpath.actor-sheet .row-commands {
-    grid-column: 1 / -1;
+  .wildpath.actor-sheet .sheet-nav .section-link {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 0;
+    font-size: 0.85rem;
   }
+
+  .wildpath.actor-sheet .row-command { min-width: 2.75rem; }
 }
 
 .wildpath.resolution-card .card-header {
@@ -692,11 +709,11 @@
 :is(.wildpath.actor, #wildpath-action-bar) .death-saves .pip { width: 0.8rem; height: 0.8rem; border: 1px solid var(--wp-muted); border-radius: 50%; }
 :is(.wildpath.actor, #wildpath-action-bar) .death-saves .pip.marked { background: var(--wp-success); }
 :is(.wildpath.actor, #wildpath-action-bar) .death-saves .pip.failure.marked { background: var(--wp-danger); }
-.wildpath.actor .dying-mode { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
+.wildpath.actor .dying-mode { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; white-space: nowrap; }
 /* Names that open their Item or effect: buttons (keyboard-reachable) that read as text. */
 /* Not core's flex button, which centres the name and cuts a long one at both ends. */
 .wildpath.actor button.row-name {
-  display: block; background: none; border: none; padding: 0; margin: 0; width: auto; height: auto; line-height: inherit;
+  display: block; background: none; border: none; padding: 0; margin: 0; width: auto; height: auto; min-height: 0; line-height: inherit;
   color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer;
 }
 .wildpath.actor button.row-name:focus-visible, .wildpath.actor button.condition:focus-visible { outline: 2px solid var(--wp-focus); }
@@ -954,14 +971,14 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 #wildpath-action-bar .bar-slots { display: inline-flex; gap: 1px; margin-left: -2px; }
 #wildpath-action-bar .bar-slot { width: auto; min-width: 18px; padding: 0 3px; line-height: 1.2; font-size: var(--font-size-11, 11px); }
 /* Skills (G8): a proficiency select, the skill and its ability, and the check bonus. */
-.wildpath.sheet .skills-block .skill-list { list-style: none; margin: 0; padding: 0; }
-.wildpath.sheet .skills-block .skill-row { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 4px; align-items: center; }
+.wildpath.sheet .skills-block .skill-list { list-style: none; margin: 0; padding: 0; columns: 240px; column-gap: 0.75rem; }
+.wildpath.sheet .skills-block .skill-row { break-inside: avoid; display: grid; grid-template-columns: 7.5em 1fr auto; gap: 4px; align-items: center; }
 .wildpath.sheet .skills-block .skill-ability { color: var(--wp-muted); font-size: var(--font-size-11, 11px); }
 .wildpath.sheet .skills-block .skill-modifier { font-weight: bold; }
 .wildpath.sheet .skills-block .training { display: grid; grid-template-columns: 7.5em 1fr; gap: 4px; align-items: center; }
 .wildpath.sheet .granted { font-size: var(--font-size-11, 11px); color: var(--wp-muted); }
 .wildpath.sheet .skills-block .training .granted { grid-column: 2; }
-.wildpath.sheet .skills-block .skill-passive { grid-column: 2 / -1; }
+.wildpath.sheet .skills-block .skill-row .granted { grid-column: 2 / -1; }
 
 /* Language text (applications/languages.mts): a passage its reader doesn't know shows in its script (Noto, OFL: fonts/). */
 @font-face { font-family: "WildPath Runic"; src: url("../fonts/noto-sans-runic.woff2") format("woff2"); font-display: swap; }
@@ -1012,7 +1029,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* Touch. Any touch screen, a touchscreen laptop included: every target reaches 24px (WCAG 2.5.8); mouse sizes stay. */
 @media (any-pointer: coarse) {
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
-  .wildpath.actor button.skill-name { display: inline-flex; align-items: center; min-height: 24px; }
+  .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
+  .wildpath.actor button.row-name { min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
   .resolution-card :is(.wildpath-inspect, .wildpath-take-back) { min-height: 24px; }

@@ -16,6 +16,15 @@ test("the commands of an Action, gear or effect row are one group, so they never
   }
 });
 
+test("each list says what its count counts, and the header's counts read right for one", () => {
+  const sheet = read(sheets[0]);
+  for ( const [label, count] of [["Features", "featureCount"], ["Gear", "gearCount"]] ) {
+    assert.match(sheet, new RegExp(`<h4>\\{\\{localize "WILDPATH\\.SHEET\\.${label}"\\}\\}</h4>\\s*<span>\\{\\{summary\\.${count}\\}\\}</span>`, "u"));
+  }
+  const {ActionCount, ConditionCount} = JSON.parse(read("lang/en.json")).WILDPATH.SHEET;
+  assert.deepEqual([ActionCount, ConditionCount], ["Actions {count}", "Conditions {count}"]);
+});
+
 const {WildPathActorSheet, WildPathVehicleSheet} = await (async () => {
   // Only the globals needed to import the real sheets; the base disables every control, as Foundry's does.
   class SheetBase {

@@ -371,7 +371,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       // spell's are on its sheet and the action bar. Upgrade when they are kept between redraws.
       const definition = item?.system?.definition;
       row.facts = (definition?.attack && !definition.tags?.includes("spell"))
-        ? itemActionLines(item, {costs: false}).map(line => line.join(" ")).join(" · ") : null;
+        ? itemActionLines(item, {costs: false}).map(line => line.join(" ")) : null;
       row.prepares = preparesSpell(item);
       row.prepared = item?.system?.prepared !== false;
       row.barredUnprepared = barredUnprepared(item);

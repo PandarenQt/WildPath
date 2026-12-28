@@ -2368,6 +2368,7 @@
       "Failures": "Failures",
       "Stable": "Stable",
       "DyingModeLabel": "At 0 health",
+      "DyingModeHint": "By default, characters and Player companions make death saves; other creatures die.",
       "Sections": "Character sheet sections",
       "Section": {
         "Overview": "Overview",
@@ -2384,7 +2385,6 @@
       "Gear": "Gear",
       "Other": "Other",
       "ActiveEffects": "Active Effects",
-      "Defenses": "Defenses: {list}",
       "FilterActions": "Find an Action by name",
       "TimeLeft": "{time} left",
       "Creation": {
@@ -2410,10 +2410,10 @@
         "Burrow": "Burrow {distance} ft",
         "Other": "{mode} {distance} ft"
       },
-      "ActionCount": "{count} Actions",
-      "ConditionCount": "{count} Conditions",
+      "ActionCount": "Actions {count}",
+      "ConditionCount": "Conditions {count}",
       "DyingMode": {
-        "auto": "Default (characters and Player companions make death saves)",
+        "auto": "Default",
         "deathSaves": "Makes death saves",
         "dies": "Dies"
       },
@@ -2431,7 +2431,7 @@
       },
       "BrokenRules": "Some rules can't be read and are skipped; open these to fix them:",
       "PipCount": "{count} of 3",
-      "CarriedOf": "Carried: {weight} / {capacity} lb",
+      "CarriedOf": "{weight} / {capacity} lb. carried",
       "OverCapacity": "Over capacity: Speed at most 5 ft",
       "Encumbered": "Encumbered: Speed −10 ft",
       "HeavilyEncumbered": "Heavily encumbered: Speed −20 ft, Disadvantage on Might, Agility and Fortitude tests",

@@ -1,7 +1,7 @@
 {{!-- An Item's enchantments (gear or a weapon Action): each ended by hand, and attuned when its binding needs it (Q43). --}}
 {{#*inline "enchantments"}}
   {{#each item.enchantments as |enchantment|}}
-    <span class="row-detail">{{enchantment.name}}
+    <span class="row-detail row-enchantment">{{enchantment.name}}
       {{#if enchantment.attunement}}
         <button type="button" class="row-command" data-action="toggleAttuned" data-effect-id="{{enchantment.id}}" title="{{localize "WILDPATH.SHEET.AttunementHint"}}"
                 aria-pressed="{{#if enchantment.attuned}}true{{else}}false{{/if}}"
@@ -100,7 +100,7 @@
         {{/if}}
         {{#if portent}}<span>{{localize "WILDPATH.PORTENT.Dice"}} {{portent}}</span>{{/if}}
         {{#if controllers}}<span>{{localize "WILDPATH.COMPANION.ControlledBy" names=controllers}}</span>{{/if}}
-        {{#if defenses}}<span>{{localize "WILDPATH.SHEET.Defenses" list=defenses}}</span>{{/if}}
+        {{#if defenses}}<span class="actor-defenses">{{defenses}}</span>{{/if}}
         <span>{{localize "WILDPATH.SHEET.ActionCount" count=summary.actionCount}}</span>
         <span>{{localize "WILDPATH.SHEET.ConditionCount" count=summary.activeConditionCount}}</span>
       </div>
@@ -196,32 +196,32 @@
             {{/each}}
           </div>
         </div>
+      </div>
 
-        <div class="field-block skills-block">
-          <h4>{{localize "WILDPATH.SHEET.Skills"}}</h4>
-          <ol class="skill-list">
-            {{#each skills as |skill|}}
-              <li class="skill-row">
-                <select name="system.skills.{{skill.key}}.proficiency" aria-label="{{localize skill.label}}: {{localize "WILDPATH.SHEET.SkillProficiency.Label"}}">
-                  {{selectOptions @root.proficiencyLevels selected=skill.proficiency localize=true}}
-                </select>
-                <button type="button" class="skill-name" data-action="rollTest" data-skill="{{skill.key}}"
-                        title="{{localize "WILDPATH.SHEET.RollSkill"}}">{{localize skill.label}} <span class="skill-ability">({{localize skill.abilityLabel}})</span></button>
-                <button type="button" class="explained skill-modifier" data-action="explain" data-tooltip="{{skill.parts}}">{{skill.modifierText}}</button>
-                {{#if skill.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=(localize skill.granted)}}</span>{{/if}}
-                {{#if skill.passive}}<span class="granted skill-passive">{{localize "WILDPATH.SHEET.PassivePerception" score=skill.passive}}</span>{{/if}}
-              </li>
-            {{/each}}
-          </ol>
-          <h4>{{localize "WILDPATH.SHEET.Training.Label"}}</h4>
-          {{#each training as |entry|}}
-            <label class="training">
-              <span>{{localize entry.label}}</span>
-              <input type="text" name="system.training.{{entry.key}}" value="{{entry.value}}" placeholder="{{localize entry.hint}}">
-              {{#if entry.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=entry.granted}}</span>{{/if}}
-            </label>
+      <div class="field-block skills-block">
+        <h4>{{localize "WILDPATH.SHEET.Skills"}}</h4>
+        <ol class="skill-list">
+          {{#each skills as |skill|}}
+            <li class="skill-row">
+              <select name="system.skills.{{skill.key}}.proficiency" aria-label="{{localize skill.label}}: {{localize "WILDPATH.SHEET.SkillProficiency.Label"}}">
+                {{selectOptions @root.proficiencyLevels selected=skill.proficiency localize=true}}
+              </select>
+              <button type="button" class="skill-name" data-action="rollTest" data-skill="{{skill.key}}"
+                      title="{{localize "WILDPATH.SHEET.RollSkill"}}">{{localize skill.label}} <span class="skill-ability">({{localize skill.abilityLabel}})</span></button>
+              <button type="button" class="explained skill-modifier" data-action="explain" data-tooltip="{{skill.parts}}">{{skill.modifierText}}</button>
+              {{#if skill.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=(localize skill.granted)}}</span>{{/if}}
+              {{#if skill.passive}}<span class="granted skill-passive">{{localize "WILDPATH.SHEET.PassivePerception" score=skill.passive}}</span>{{/if}}
+            </li>
           {{/each}}
-        </div>
+        </ol>
+        <h4>{{localize "WILDPATH.SHEET.Training.Label"}}</h4>
+        {{#each training as |entry|}}
+          <label class="training">
+            <span>{{localize entry.label}}</span>
+            <input type="text" name="system.training.{{entry.key}}" value="{{entry.value}}" placeholder="{{localize entry.hint}}">
+            {{#if entry.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=entry.granted}}</span>{{/if}}
+          </label>
+        {{/each}}
       </div>
 
       <div class="field-block conditions-block">
@@ -253,8 +253,9 @@
         {{/if}}
         <label class="dying-mode">
           <span>{{localize "WILDPATH.SHEET.DyingModeLabel"}}</span>
-          <select name="system.dyingMode">{{selectOptions dyingModes selected=header.dyingMode localize=true}}</select>
+          <select name="system.dyingMode" aria-describedby="wildpath-{{actor.id}}-dying-hint">{{selectOptions dyingModes selected=header.dyingMode localize=true}}</select>
         </label>
+        <span class="row-detail" id="wildpath-{{actor.id}}-dying-hint">{{localize "WILDPATH.SHEET.DyingModeHint"}}</span>
       </div>
     </section>
 
@@ -283,8 +284,8 @@
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main">
               <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
-              <span class="row-detail">{{localize item.availability.reason name=item.availability.reasonData.name by=item.availability.reasonData.by armor=item.availability.reasonData.by}}</span>
-              {{#if item.facts}}<span class="row-detail">{{item.facts}}</span>{{/if}}
+              {{#unless (and item.facts.length item.availability.enabled)}}<span class="row-detail">{{localize item.availability.reason name=item.availability.reasonData.name by=item.availability.reasonData.by armor=item.availability.reasonData.by}}</span>{{/unless}}
+              {{#if item.facts}}<span class="row-detail">{{#each item.facts as |fact|}}<span class="row-fact">{{fact}}{{#unless @last}} ·{{/unless}}</span> {{/each}}</span>{{/if}}
               {{#if item.longUse}}<span class="row-detail">{{item.longUse}}</span>{{/if}}
               {{> enchantments item=item}}
             </div>
@@ -316,14 +317,15 @@
     <section data-section="inventory" class="sheet-section">
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.Section.Inventory"}}</h3>
-        <span>{{summary.featureCount}} / {{summary.gearCount}}</span>
       </div>
 
       <div class="inventory-columns">
         <div class="field-block">
-          <h4>{{localize "WILDPATH.SHEET.Features"}}
+          <div class="list-heading">
+            <h4>{{localize "WILDPATH.SHEET.Features"}}</h4>
+            <span>{{summary.featureCount}}</span>
             <button type="button" class="row-command" data-action="createItem" data-type="feature">{{localize "WILDPATH.SHEET.Create"}}</button>
-          </h4>
+          </div>
           <ol class="sheet-list">
             {{#each featureItems as |item|}}
               {{> itemRow item=item}}
@@ -334,22 +336,22 @@
         </div>
 
         <div class="field-block">
-          <h4>{{localize "WILDPATH.SHEET.Gear"}}
-            {{#if summary.carryingCapacity}}
-              <span class="row-detail">{{localize "WILDPATH.SHEET.CarriedOf" weight=summary.carriedWeight capacity=summary.carryingCapacity}}</span>
-            {{else}}
-              <span class="row-detail">{{localize "WILDPATH.SHEET.Carried" weight=summary.carriedWeight}}</span>
-            {{/if}}
-            {{#if summary.carryingStatus}}<span class="row-detail wp-warning">{{localize summary.carryingStatus}}</span>{{/if}}
-            {{#if coins}}<span class="wp-coins">{{#each coins as |coin|}}<label>{{localize coin.label}}
-              <input type="number" name="system.currency.{{coin.id}}" value="{{coin.value}}" min="0" step="1" {{disabled (not ../editable)}}></label>{{/each}}</span>{{/if}}
-            {{#if openToTake}}<label class="row-detail" title="{{localize "WILDPATH.HANDOVER.OpenHint"}}"><input type="checkbox" name="flags.wildpath.openToTake" {{checked openToTake.on}}> {{localize "WILDPATH.HANDOVER.Open"}}</label>{{/if}}
-            {{#if editable}}
-              <button type="button" class="row-command" data-action="give" aria-label="{{localize "WILDPATH.HANDOVER.GiveButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.GiveHint"}}">{{localize "WILDPATH.HANDOVER.GiveButton"}}</button>
-              <button type="button" class="row-command" data-action="search" aria-label="{{localize "WILDPATH.HANDOVER.SearchButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.SearchHint"}}">{{localize "WILDPATH.HANDOVER.SearchButton"}}</button>
-            {{/if}}
-            <button type="button" class="row-command" data-action="createItem" data-type="gear">{{localize "WILDPATH.SHEET.Create"}}</button>
-          </h4>
+          <div class="list-heading">
+            <h4>{{localize "WILDPATH.SHEET.Gear"}}</h4>
+            <span>{{summary.gearCount}}</span>
+            <span>{{#if summary.carryingCapacity}}{{localize "WILDPATH.SHEET.CarriedOf" weight=summary.carriedWeight capacity=summary.carryingCapacity}}{{else}}{{localize "WILDPATH.SHEET.Carried" weight=summary.carriedWeight}}{{/if}}</span>
+            <div class="row-commands">
+              {{#if editable}}
+                <button type="button" class="row-command" data-action="give" aria-label="{{localize "WILDPATH.HANDOVER.GiveButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.GiveHint"}}">{{localize "WILDPATH.HANDOVER.GiveButton"}}</button>
+                <button type="button" class="row-command" data-action="search" aria-label="{{localize "WILDPATH.HANDOVER.SearchButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.SearchHint"}}">{{localize "WILDPATH.HANDOVER.SearchButton"}}</button>
+              {{/if}}
+              <button type="button" class="row-command" data-action="createItem" data-type="gear">{{localize "WILDPATH.SHEET.Create"}}</button>
+            </div>
+          </div>
+          {{#if summary.carryingStatus}}<span class="row-detail wp-warning">{{localize summary.carryingStatus}}</span>{{/if}}
+          {{#if coins}}<div class="wp-coins">{{#each coins as |coin|}}<label>{{localize coin.label}}
+            <input type="number" name="system.currency.{{coin.id}}" value="{{coin.value}}" min="0" step="1" {{disabled (not ../editable)}}></label>{{/each}}</div>{{/if}}
+          {{#if openToTake}}<label title="{{localize "WILDPATH.HANDOVER.OpenHint"}}"><input type="checkbox" name="flags.wildpath.openToTake" {{checked openToTake.on}}> {{localize "WILDPATH.HANDOVER.Open"}}</label>{{/if}}
           <ol class="sheet-list">
             {{#each gearItems as |item|}}
               <li class="sheet-row gear-row draggable" data-item-id="{{item.id}}">
@@ -425,6 +427,7 @@
                 <button type="button" class="row-name" data-action="openItem">{{facility.name}}</button>
                 <span class="row-detail">{{localize facility.kindLabel}} · {{localize facility.size}}{{#if facility.crafting}} · {{localize "WILDPATH.BASTION.Making" item=facility.crafting progress=facility.progress}}{{else if (eq facility.crafting "")}} · {{localize "WILDPATH.BASTION.DropToCraft"}}{{/if}}</span>
               </div>
+              <div class="row-commands">
               {{#if (and facility.enlarge ../editable)}}
                 <button type="button" class="row-command" data-action="enlargeFacility" aria-label="{{localize "WILDPATH.BASTION.EnlargeShort"}}: {{facility.name}}" title="{{localize "WILDPATH.BASTION.Enlarge" cost=facility.enlarge}}">{{localize "WILDPATH.BASTION.EnlargeShort"}}</button>
               {{/if}}
@@ -432,6 +435,7 @@
                 <select data-item-order aria-label="{{localize "WILDPATH.BASTION.IssueOrder"}}: {{facility.name}}" {{disabled (not ../editable)}}>
                   {{selectOptions facility.orders selected=facility.current localize=true}}</select>
               {{/if}}
+              </div>
             </li>
           {{/each}}
         </ol>
