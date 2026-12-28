@@ -33,6 +33,7 @@ import {sceneCollision} from "./foundry-v14-walls.mjs";
 type Data = Record<string, unknown>;
 interface RideEffect {id?: string; parent?: MountActor | null; statuses?: Iterable<string>; delete?(): Promise<unknown>;
   flags?: {wildpath?: {conditionEffect?: {metadata?: {ridden?: boolean; control?: boolean; actionDefinitionId?: string}}}}}
+type RiderFlags = {wildpath?: {mount?: string | null}} | undefined;
 interface MountActor {uuid: string; type?: string; statuses?: Iterable<string>; effects?: Iterable<RideEffect>;
   isToken?: boolean; getGrantedMovement?(): Array<{mode?: string}>; refillTurn?(): Promise<unknown>}
 type MountToken = Omit<TeleportToken, "actor"> & {actor?: MountActor | null; name?: string; sort?: number; hidden?: boolean; actorId?: string | null;
@@ -92,6 +93,8 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
   const shaken = new Set<string>();
   // One rider's move at a time, each to where its mount stands by then.
   let queue: Promise<unknown> = Promise.resolve();
+  // One at a time too: two Tokens of one creature would each end the same ride.
+  let tidying: Promise<unknown> = Promise.resolve();
 
   const ridden = (effect: RideEffect) => effect.flags?.wildpath?.conditionEffect?.metadata?.ridden === true;
   const rides = (mount: MountToken, rider: MountToken) => (effectsFrom(mount.actor as never, rider.actor as never, game as never) as RideEffect[])
@@ -135,12 +138,28 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     if ( moved && (combatOf(rider, game as never) as MountCombat | null)?.started ) await mount.actor?.refillTurn?.();
   }
 
+  /** `rider` names no mount any more; where it stands is left alone. */
+  const forgetMount = (rider: MountToken) => rider.update({"flags.wildpath.mount": null}, {wildpath: OF_RIDE});
+
+  function tidy(run: () => Promise<unknown>) {
+    const done = tidying.then(run);
+    tidying = done.catch(() => undefined);
+    return done;
+  }
+
+  /** The rides of `token`'s creature, when none of its Tokens carries a rider. */
+  async function endEmptyRide(token: MountToken) {
+    const given = [...(token.actor?.effects ?? [])].filter(ridden);
+    if ( !given.length || (creatureTokens(token.actor as never) as unknown as MountToken[]).some(each => ridersOf(each).length) ) return;
+    for ( const effect of given ) await effect.delete?.();
+  }
+
   /**
    * `rider` off `mount`: beside it, nearest where it sits and no wall between, or where it stands when it is off already or
    * nothing is free. Off a flying mount, one that `fell` or can't fly itself drops from there.
    */
   async function getOff(rider: MountToken, mount: MountToken, {fell=false} = {}) {
-    await rider.update({"flags.wildpath.mount": null}, {wildpath: OF_RIDE});
+    await forgetMount(rider);
     // A mount whose Token is gone was seen to by onTokenDeleted: an unlinked one's effects went with it and can't be deleted.
     const stands = Boolean(rider.parent?.tokens.get?.(mount.id));
     if ( stands ) for ( const effect of rides(mount, rider) ) await effect.delete?.();
@@ -238,8 +257,24 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
       for ( const effect of [...(left.effects ?? [])].filter(ridden) ) await effect.delete?.();
     }
     for ( const rider of [...(token.parent?.tokens ?? [])] as MountToken[] ) {
-      if ( (rider.flags as {wildpath?: {mount?: string}} | undefined)?.wildpath?.mount === token.id ) await getOff(rider, token);
+      if ( (rider.flags as RiderFlags)?.wildpath?.mount === token.id ) await getOff(rider, token);
     }
+  }
+
+  /**
+   * A Token made here (placed, pasted, or its deletion undone), never one on its way from another Scene (V14 makes it with its
+   * id kept, before the old one goes: onTokenDeleted sees to that). A mount it names that its creature doesn't ride, and a
+   * ride of its creature with nobody on it, go without a dismount: nothing moves or falls. Its hook runs with every Token
+   * made along with it in place.
+   * shortcut: a pasted linked rider passes for its original; upgrade when a ride names its rider's Token.
+   */
+  function onTokenCreated(token: MountToken, {keepId=false, isUndo=false}: {keepId?: boolean; isUndo?: boolean} = {}) {
+    if ( !isActiveGM() || (keepId && !isUndo) ) return Promise.resolve();
+    return tidy(async () => {
+      const mount = mountOf(token);
+      if ( (token.flags as RiderFlags)?.wildpath?.mount && !(mount && rides(mount, token).length) ) await forgetMount(token);
+      await endEmptyRide(token);
+    });
   }
 
   /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */
@@ -276,5 +311,5 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     }
   }
 
-  return {afterResolution, onTokenUpdated, onTokenDeleted, onEffectCreated, onEffectDeleted, onInitiative};
+  return {afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onEffectCreated, onEffectDeleted, onInitiative};
 }

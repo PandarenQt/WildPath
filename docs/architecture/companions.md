@@ -582,5 +582,8 @@ summon dismissed the first.
 - **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride, and
   so does taking either to another Scene (the effect goes from the mount's new Token too). Off a flying
   mount, a rider that fell or can't fly drops.
+- **Tokens made** (`onTokenCreated`: placed, pasted, a deletion undone). One that names a mount its creature doesn't ride
+  forgets it, and a mount's `ridden` effects go when no Token of its creature carries a rider. Neither is a dismount: nothing
+  moves or falls. A Token on its way from another Scene (V14 makes it with `keepId`) is left to the deletion of the old one.
 - shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a rider stays behind
-  when its mount is taken to another Scene.
+  when its mount is taken to another Scene; a pasted linked rider sits on its original's mount.

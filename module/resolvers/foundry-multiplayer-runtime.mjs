@@ -479,6 +479,7 @@ export function registerFoundryV14MultiplayerResolution({
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
     settled: () => carry.settled()});
   globalThis.Hooks?.on?.("updateToken", (token, changed, options) => void mounts.onTokenUpdated(token, changed, options).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("createToken", (token, options) => void mounts.onTokenCreated(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteToken", (token, options) => void mounts.onTokenDeleted(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => mounts.onEffectCreated(effect), "moved").catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void mounts.onEffectDeleted(effect).catch(stepFailed("Mount")));

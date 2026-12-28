@@ -305,6 +305,46 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
   assert.deepEqual([deleted, taken.hero.flags.wildpath.mount], [["ride"], null]);
 });
 
+test("a Token pasted or restored keeps no half of a ride; a pair restored together rides on", async () => {
+  const {scene, hero, horse, other, ride, mounts, mount, falls} = world({movement: [{mode: "fly"}]});
+  await mount();
+  await turns();
+  const before = [at(hero), at(horse)];
+  // The pair copied: both unlinked, the new rider naming the first mount, the new mount carrying the first rider's effect.
+  const copy = (token, id) => {
+    const made = {...token, id, uuid: `Scene.scene.Token.${id}`, flags: structuredClone(token.flags), updates: []};
+    made.actor = {...token.actor, uuid: `${made.uuid}.Actor.${token.id}`, id, isToken: true, token: made, effects: []};
+    made.actor.effects = token.actor.effects.map(({flags, statuses}) => {
+      const effect = {flags, statuses, parent: made.actor, async delete() { made.actor.effects = made.actor.effects.filter(each => each !== effect); await mounts.onEffectDeleted(effect); }};
+      return effect;
+    });
+    made.update = async (data, operation) => { made.updates.push({data, operation}); made.flags = {wildpath: {mount: data["flags.wildpath.mount"]}}; };
+    scene.tokens.push(made);
+    return made;
+  };
+  const [rider, steed] = [copy(hero, "hero2"), copy(horse, "horse2")];
+  await Promise.all([rider, steed].map(token => mounts.onTokenCreated(token, {})));
+  assert.deepEqual([mountOf(rider), steed.actor.effects, rider.updates.length], [null, [], 1]);
+  assert.deepEqual(rider.updates[0], {data: {"flags.wildpath.mount": null}, operation: {wildpath: {ofRide: true}}}, "nothing moves it");
+  assert.deepEqual([mountOf(hero), horse.actor.effects, at(hero), at(horse), falls], [horse, [ride], ...before, []], "the first ride goes on");
+  // A linked creature's second Token here: its creature is ridden still. Both of the first pair restored: they ride on.
+  for ( const token of [horse, hero, other] ) await mounts.onTokenCreated(token, {keepId: true, isUndo: true});
+  assert.deepEqual([mountOf(hero), horse.actor.effects], [horse, [ride]]);
+  // On its way from another Scene: onTokenDeleted's to end.
+  const arriving = copy(horse, "horse3");
+  await mounts.onTokenCreated(arriving, {keepId: true});
+  assert.equal(arriving.actor.effects.length, 1);
+  // Restored alone, its rider off since.
+  await hero.update({"flags.wildpath.mount": null});
+  await mounts.onTokenCreated(arriving, {keepId: true, isUndo: true});
+  assert.deepEqual(arriving.actor.effects, []);
+  // The rider restored, its ride ended with its Token.
+  horse.actor.effects.length = 0;
+  await hero.update({"flags.wildpath.mount": "horse"});
+  await mounts.onTokenCreated(hero, {keepId: true, isUndo: true});
+  assert.deepEqual([mountOf(hero), at(hero), falls], [null, before[0], []]);
+});
+
 test("the GM's Ctrl+Z takes back the mount's move, its rider with it, and never the ride's own changes alone", async t => {
   restoreGlobals(t, "canvas");
   const own = {type: "update", data: [{_id: "hero", x: 100}]};
