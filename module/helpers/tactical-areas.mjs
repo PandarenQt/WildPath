@@ -304,6 +304,10 @@ export function createLineFootprint({
 
 /* -------------------------------------------- */
 
+/**
+ * A cone from its origin vertex: layer k has 2k + 1 fields, each k steps from its first field, so it is never longer than
+ * its range and has no gaps (coneLayerFields). Never on its source's own fields.
+ */
 export function createConeFootprint({
   topology=GRID_TOPOLOGIES.SQUARE,
   originVertex,
@@ -327,8 +331,10 @@ export function createConeFootprint({
     topology: normalizedTopology,
     originVertex,
     sourceFootprint,
-    direction: resolvedDirection.direction
+    direction: resolvedDirection.direction,
+    project: alongDirection
   });
+  const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, normalizedTopology)));
   const fields = [];
   for ( let layer = 0; layer < depth; layer++ ) {
     const center = offsetGridField(firstField, multiplyDirection(resolvedDirection.direction, layer), normalizedTopology);
@@ -339,7 +345,7 @@ export function createConeFootprint({
     ok: true,
     footprint: createGridFootprint({
       topology: normalizedTopology,
-      fields,
+      fields: fields.filter(field => !occupied.has(fieldKey(field, normalizedTopology))),
       shape: AREA_SHAPES.CONE,
       origin: originVertex,
       direction: resolvedDirection.direction
@@ -371,13 +377,13 @@ export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, origi
 
 /* -------------------------------------------- */
 
-function selectFirstAreaField({topology, originVertex, sourceFootprint, direction}) {
+function selectFirstAreaField({topology, originVertex, sourceFootprint, direction, project=dotDirection}) {
   const incident = (originVertex.incidentFields ?? []).map(field => normalizeGridField(field, topology));
   const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, topology)));
   const outside = incident.filter(field => !occupied.has(fieldKey(field, topology)));
   const candidates = outside.length ? outside : incident;
   return candidates.sort((a, b) => {
-    const projection = dotDirection(b, direction, topology) - dotDirection(a, direction, topology);
+    const projection = project(b, direction, topology) - project(a, direction, topology);
     if ( projection ) return projection;
     return fieldKey(a, topology).localeCompare(fieldKey(b, topology));
   })[0];
@@ -401,9 +407,13 @@ function lineLanes({topology, direction, firstField, originVertex, count}) {
   return Array.from({length: lanes}, (_, index) => (index ? lane(sides[(index - 1) % 2], Math.ceil(index / 2)) : firstField));
 }
 
+/**
+ * A cone's layer: its center and `layer` fields to each side. Straight on squares it runs across the direction; on a
+ * diagonal it bends back along the two axes, and on hexes along the two sides of a hexagon, so each field is `layer` steps out.
+ */
 function coneLayerFields(center, direction, layer, topology) {
   if ( layer === 0 ) return [center];
-  const sideDirections = lateralDirections(direction, topology);
+  const sideDirections = coneSides(direction, topology);
   const fields = [center];
   for ( let distance = 1; distance <= layer; distance++ ) {
     for ( const side of sideDirections ) fields.push(offsetGridField(center, multiplyDirection(side, distance), topology));
@@ -411,7 +421,15 @@ function coneLayerFields(center, direction, layer, topology) {
   return fields;
 }
 
-/** The two directions beside a line's or cone's own (resolveTacticalDirection's). */
+/** The two directions a cone's layer runs from its center (coneLayerFields). */
+function coneSides(direction, topology) {
+  if ( topology === GRID_TOPOLOGIES.SQUARE ) return (direction.x && direction.y)
+    ? [{x: -direction.x, y: 0}, {x: 0, y: -direction.y}] : lateralDirections(direction, topology);
+  // The hex direction two around from its own on each side.
+  return lateralDirections(direction, topology).map((side, index) => lateralDirections(side, topology)[index]);
+}
+
+/** The two directions beside a line's own, or across a straight cone's on squares (resolveTacticalDirection's). */
 function lateralDirections(direction, topology) {
   if ( topology === GRID_TOPOLOGIES.SQUARE ) return [{x: -direction.y, y: direction.x}, {x: direction.y, y: -direction.x}];
   const directions = getGridDirections(topology);
@@ -462,6 +480,12 @@ function hexVertexCentroid(vertex) {
 function dotDirection(a, b, topology) {
   if ( topology === GRID_TOPOLOGIES.HEX ) return Number(a.q ?? 0) * Number(b.q ?? 0) + Number(a.r ?? 0) * Number(b.r ?? 0);
   return Number(a.x ?? 0) * Number(b.x ?? 0) + Number(a.y ?? 0) * Number(b.y ?? 0);
+}
+
+/** How far a field lies along a direction on the canvas; on hexes dotDirection leaves out that the axes lean together. */
+function alongDirection(a, b, topology) {
+  const lean = (topology === GRID_TOPOLOGIES.HEX) ? ((a.q * b.r) + (a.r * b.q)) / 2 : 0;
+  return dotDirection(a, b, topology) + lean;
 }
 
 function directionKey(direction, topology) {

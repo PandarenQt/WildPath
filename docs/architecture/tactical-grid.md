@@ -257,6 +257,16 @@ Square and hex cone shapes may differ. That is correct.
 The current pure cone policy widens by tactical layer and is deliberately isolated so later rules
 can replace the widening profile without changing targeting or rendering.
 
+A cone's first field touches the chosen corner, and its layer k (from 0) is 2k + 1 fields, each k steps from the first,
+so a cone of n fields' length covers n x n fields and none of them lies farther than its size (2026-12-28; before, a
+diagonal cone was a checkerboard and a hex cone reached almost twice its size):
+
+- straight on squares, a layer runs across the direction: 1, 3, 5 fields wide;
+- diagonally on squares, it bends back along both axes, so a 15 ft cone is a 3 by 3 block;
+- on hexes, it bends back along the two sides of a hexagon: two wedges sharing the direction's own line.
+
+The source's own fields are left out, whatever the shape: a cone aimed back past a large source covers fewer fields.
+
 ## Radial Areas
 
 Radial areas are grid-native field expansions:

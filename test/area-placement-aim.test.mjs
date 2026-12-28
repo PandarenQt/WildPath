@@ -38,7 +38,9 @@ test("a cone aimed a little off an axis keeps that axis; one aimed nearer a diag
   const east = cone({x: 1000, y: 100});
   assert.equal(east.ok, true);
   assert.deepEqual(east.footprint.direction, {x: 0, y: 1}, "east, along the columns");
-  assert.deepEqual(cone({x: 1000, y: 1000}).footprint.direction, {x: 1, y: 1});
+  const diagonal = cone({x: 1000, y: 1000}).footprint;
+  assert.deepEqual(diagonal.direction, {x: 1, y: 1});
+  assert.deepEqual([diagonal.fields.length, range(diagonal.fields)], [9, [[0, 2], [1, 3]]], "a 3 by 3 block, no farther than 15 feet");
 });
 
 test("a direction from two vertices is the grid direction nearest its angle, on square and hex grids", () => {
