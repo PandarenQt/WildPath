@@ -22,11 +22,11 @@
         "type": "single",
         "required": true,
         "count": 1,
-        "sourceCondition": "restrained"
+        "sourceCondition": "action:srd-rope-of-entanglement-entangle"
       },
       "ends": {
         "statuses": [
-          "restrained"
+          "action:srd-rope-of-entanglement-entangle"
         ],
         "fromSource": true
       },

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {bindingOf, convertItem, namedArmor, situationalCheckRules, withUseInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
+import {markedBy} from "../module/helpers/effect-sources.mjs";
+import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {activity, assertReads, SRD, valid} from "./fixtures/converter-reads.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
@@ -119,9 +121,29 @@ test("Chain, Rope, Manacles and Dimensional Shackles bind one creature that fits
   assert.deepEqual(bind("manacles-bind").costs.allOf, [{capability: "action", amount: 1}], "not used up");
   const shackled = bind("dimensional-shackles-place").effects[0];
   assert.deepEqual([shackled.metadata.escapeItem, shackled.metadata.escapeAdds.escape.effects[0].duration], ["destroy", {value: 30, units: "days"}]);
-  assert.deepEqual(bind("dimensional-shackles-release").ends, {statuses: [shackled.slug], fromSource: true});
+  assert.deepEqual(bind("dimensional-shackles-release").ends, {statuses: [bind("dimensional-shackles-place").id], fromSource: true});
   assert.deepEqual(costs("dimensional-shackles-release"), ["action"]);
-  assert.deepEqual([costs("rope-of-entanglement-release"), bind("rope-of-entanglement-release").targeting.sourceCondition], [["bonus-action"], "restrained"]);
+  assert.deepEqual(costs("rope-of-entanglement-release"), ["bonus-action"]);
+});
+
+test("a Release ends only its own Item's hold, and reaches only a creature with that hold", async () => {
+  const holds = {rope: "rope-of-entanglement-entangle", bands: "iron-bands-throw", shackles: "dimensional-shackles-place", chain: "chain-wrap"};
+  const effects = Object.entries(holds).map(([id, prefix]) => {
+    const {id: actionDefinitionId, effects: [row]} = srdItem(prefix).system.definition;
+    return {id, name: id, statuses: new Set([row.conditionId ?? row.slug]), flags: {wildpath: {conditionEffect: {sourceRef: "Actor.fighter", metadata: {actionDefinitionId}}}}};
+  });
+  const fighter = {uuid: "Actor.fighter", id: "fighter"};
+  for ( const [hold, prefix] of [["rope", "rope-of-entanglement-release"], ["bands", "iron-bands-release"], ["shackles", "dimensional-shackles-release"]] ) {
+    const ended = [];
+    const ogre = {id: "ogre", uuid: "Actor.ogre", name: "Ogre", effects, deleteEmbeddedDocuments: async (_type, ids) => ended.push(...ids)};
+    const parent = {tokens: {get: () => ({id: "ogre", name: "Ogre", hidden: true, actor: ogre})}};
+    const {definition} = srdItem(prefix).system;
+    await endEffectsOnTargets({options: {}, state: {actionDefinition: definition, source: {tokenRef: "fighter"}, targets: [{tokenId: "ogre"}]}},
+      {fromUuid: async () => ({parent, actor: fighter}), game: {scenes: []}});
+    assert.deepEqual(ended, [hold], prefix);
+    const reached = held => markedBy({effects: effects.filter(effect => held(effect.id))}, fighter, definition.targeting.sourceCondition, {scenes: []});
+    assert.deepEqual([reached(id => id === hold), reached(id => id !== hold)], [true, false], `${prefix}: its own hold only`);
+  }
 });
 
 test("Escape rolls the skill with the best chance when each has its own DC (a Chain burst by Athletics DC 20)", () => {

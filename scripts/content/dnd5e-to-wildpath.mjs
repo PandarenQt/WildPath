@@ -13997,25 +13997,23 @@ function escapeConsumed(document, activity, activities, creature) {
  * Entanglement; shortcut: letting go of the rope, at no cost, is this too), "can take a Utilize action to remove them"
  * (Dimensional Shackles; shortcut: a creature its user designated is the GM's to let): its holder letting go, an Action of its own beside the
  * one applying the hold (on the same activity). It costs that much
- * movement or a Bonus Action and ends, on one creature, the hold conditions its own user gave (`ends.fromSource`), each
+ * movement or a Bonus Action and ends, on one creature, the hold its own user gave with that Action (`ends.fromSource`),
  * with its group. Null for none.
  */
 function releaseOf(document, definition) {
-  const held = [...new Set((definition.effects ?? []).filter(effect => (effect.metadata?.escapeDC != null))
-    .flatMap(effect => effect.conditionId ?? effect.slug ?? []))];
-  if ( !held.length ) return null;
+  if ( !(definition.effects ?? []).some(effect => effect.metadata?.escapeDC != null) ) return null;
   const moved = /\bcan detach itself by (?:spending|using) (\d+) feet of (?:its )?movement\b/iu.exec(plainText(document));
   const commanded = /\btake a Bonus Action to issue a command that releases it\b|\brelease the target by [^.]*\busing a Bonus Action to repeat the command\b/iu.test(plainText(document));
   const removed = /\bcan take a Utilize action to remove them\b/iu.test(plainText(document));
   if ( !moved && !commanded && !removed ) return null;
   const name = moved ? "Detach" : "Release";
-  // Only a creature it holds (`sourceCondition`, when one condition holds it); a command's release reaches it at any distance,
-  // so only a detach keeps the hold's range.
+  // Only the hold of that Action, never another its user has on the creature (a Chain beside the rope). A command's
+  // release reaches it at any distance, so only a detach keeps the hold's range.
   return {name, definition: {schemaVersion: 1, id: `${definition.id}-${name.toLowerCase()}`,
     costs: {allOf: [moved ? {capability: "movement", amount: Number(moved[1])} : {capability: commanded ? "bonus-action" : "action", amount: 1}]},
     ...(((moved || removed) && definition.range) ? {range: structuredClone(definition.range)} : {}),
-    targeting: {type: "single", required: true, count: 1, ...((held.length === 1) ? {sourceCondition: held[0]} : {})},
-    ends: {statuses: held, fromSource: true}}};
+    targeting: {type: "single", required: true, count: 1, sourceCondition: definition.id},
+    ends: {statuses: [definition.id], fromSource: true}}};
 }
 
 /**

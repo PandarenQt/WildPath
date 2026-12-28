@@ -1828,11 +1828,15 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   target is dismissed only when its user summoned it (its summon flag's `casterUuid`). Another creature's Blinded on
   the same target stays, and so does everything when the user cannot be found. Validation refuses a value that is not
   a boolean.
+  - One hold only (2026-12-28): `statuses` also takes an Action's id, the effects that Action gave (`effectMarks`), as
+    does `targeting.sourceCondition`. The converter's releases use it: with a creature held by a Rope of Entanglement
+    and a Chain of the same user, the rope's Release leaves the Chain's Restrained.
   - shortcut: a lasting area or enchanted object chosen through `areas: true` is not limited by it; upgrade when a
     release or homebrew Action pairs the two.
   - It is how a holder lets go: a release Action is ordinary data that costs movement or a Bonus Action and targets
     the held creature. A Darkmantle detaching itself:
-    `{"costs": {...}, "targeting": {"type": "single", "count": 1}, "ends": {"statuses": ["blinded"], "fromSource": true}}`.
+    `{"costs": {...}, "targeting": {"type": "single", "count": 1, "sourceCondition": "action:crush"},
+    "ends": {"statuses": ["action:crush"], "fromSource": true}}`.
   - Other uses: Iron Bands' command that releases it; a homebrew vampire letting go of its bite's Grappled.
 - `summons: true` (2026-12-06, gap cluster p-dismiss-own): a summoned creature the Action targets (a Token with a
   summon flag) is dismissed, that Token alone (the summons adapter's `dismiss`, so its `creature.dismissed` triggers

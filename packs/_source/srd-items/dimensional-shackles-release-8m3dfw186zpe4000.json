@@ -29,11 +29,11 @@
         "type": "single",
         "required": true,
         "count": 1,
-        "sourceCondition": "dimensionally-bound"
+        "sourceCondition": "action:srd-dimensional-shackles-place-shackles"
       },
       "ends": {
         "statuses": [
-          "dimensionally-bound"
+          "action:srd-dimensional-shackles-place-shackles"
         ],
         "fromSource": true
       },

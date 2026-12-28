@@ -997,8 +997,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     `escape:<the hold's Action id>`, for N hours; Q147 (b) default). Iron Bands' note narrows to its destruction.
   - Read 8 (`releaseOf`): "can detach itself by (spending|using) N feet of [its] movement" and "take a Bonus Action to
     issue a command that releases it" give a Detach or Release Action beside the one applying the hold, costing that
-    movement or a Bonus Action, with `ends: {statuses: <its hold conditions>, fromSource: true}` (Cloaker, Darkmantle,
-    Iron Bands). A hold with a status of its own counts by that status (a Stirge's `attached`).
+    movement or a Bonus Action, with `ends: {statuses: [<the hold's Action id>], fromSource: true}` (Cloaker, Darkmantle,
+    Stirge, Iron Bands, Rope of Entanglement, Dimensional Shackles) and that id as `sourceCondition`: only that Action's
+    hold, never another its user has on the creature.
   - Read 9 (`PULLER`, `pullers` after `moveThenAttack`): a stat block's "As an action, a creature within N ft. of the X
     can pull a creature ... out ... by succeeding on a DC N ... check, and the puller takes N (XdY) <Type> damage" gives
     its holds of that DC `escapeByOthers` and `escapeAdds.free.sourceDamage` (Q147 (a) default), and its passive check

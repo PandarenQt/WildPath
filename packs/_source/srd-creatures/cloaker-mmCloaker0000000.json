@@ -326,11 +326,11 @@
             "type": "single",
             "required": true,
             "count": 1,
-            "sourceCondition": "blinded"
+            "sourceCondition": "action:srd-attach"
           },
           "ends": {
             "statuses": [
-              "blinded"
+              "action:srd-attach"
             ],
             "fromSource": true
           },

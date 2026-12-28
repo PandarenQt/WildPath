@@ -157,7 +157,7 @@ test("an attack that attaches its creature: a hold, its damage on its creature's
   assert.deepEqual([drain.data.event, drain.data.around, drain.data.action.damage[0].damageType],
     ["turn.started", {condition: "attached", from: "it"}, "necrotic"]);
   assert.deepEqual([detach.system.definition.costs, detach.system.definition.targeting.sourceCondition, detach.system.definition.ends],
-    [{allOf: [{capability: "movement", amount: 5}]}, "attached", {statuses: ["attached"], fromSource: true}]);
+    [{allOf: [{capability: "movement", amount: 5}]}, attack.system.definition.id, {statuses: [attack.system.definition.id], fromSource: true}]);
   for ( const {system} of [attack, detach] ) assert.equal(validateActionDefinition(system.definition).ok, true);
   // Nobody said to pull it off: no hold read, and its damage stays an Action.
   const bare = leech("").items;

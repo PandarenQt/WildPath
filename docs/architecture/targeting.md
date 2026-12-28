@@ -114,6 +114,8 @@ above:
   condition's config names a `plane` (Trapped's `"removed"`; [rule-elements.md](rule-elements.md)), a target holding
   it from the source is not refused as being on another plane (2026-11-21, wave D) and has no cover from walls around
   where it was caught: a mirror's Free reaches its own prisoner; another's stays out of reach, refused for its plane.
+  It may be an Action's id (2026-12-28): the creature must bear an effect that Action gave (`effectMarks`), so a rope's
+  Release reaches only what the rope holds. Its refusal is that of a mark.
   A mark (wave E C6a): the condition may be a custom effect's `slug`, the marker an earlier Action of the same source
   left; its refusal is `WILDPATH.COMMON.NotMarked`, a slug being no name to show. The converter composes two shapes from it, data only. A mark and its ending: a hit offer leaves the mark
   (Quivering Palm's Instill Vibrations, `slug: "lethal-vibrations"`, `replacesEarlier` when one creature at a time),

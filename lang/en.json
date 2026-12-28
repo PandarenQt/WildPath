@@ -643,7 +643,7 @@
       "NotEligible": "That creature isn't a valid target for this action.",
       "NotSeen": "Only a creature you can see.",
       "NotHeld": "Only a creature {condition} by you.",
-      "NotMarked": "Only a creature you marked.",
+      "NotMarked": "Only a creature you marked or hold with this.",
       "ChooseSkill": "{name}: which skill?"
     },
     "SUNLIGHT": {

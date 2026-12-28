@@ -22,11 +22,11 @@
         "type": "single",
         "required": true,
         "count": 1,
-        "sourceCondition": "restrained"
+        "sourceCondition": "action:srd-iron-bands-throw-bands"
       },
       "ends": {
         "statuses": [
-          "restrained"
+          "action:srd-iron-bands-throw-bands"
         ],
         "fromSource": true
       },
