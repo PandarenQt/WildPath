@@ -465,9 +465,11 @@ prepared spell for one an Item holds; Contingency keeps its `storedCast` and the
 takes. In a started combat the authority refuses it and the action bar greys it (`tooLongForCombat`,
 `WILDPATH.REFUSAL.LongUse`), as a Ritual is not offered there. The sheet's row and the Builder's summary show the time.
 An Action the authority runs itself (a Trigger's) is not checked. shortcut: the world clock does not move; the GM
-advances it. A module's conversion writes it from an activation in minutes, hours or days (`withLongUses`); the SRD's
-keeps its note, but an oil's "Applying the oil takes 10 minutes" is one. So does a spell's attack or damage Action beside a long one with neither (the cast): it happens later,
-in combat too.
+advances it. The conversion writes it from an activation in minutes, hours or days (`withLongUses`: the SRD's since
+2026-12-28, a module's before), and from an oil's "Applying the oil takes 10 minutes". These keep their note instead, and
+are used in combat too: a cast an item or stat block pays with an Action; a spell's attack or damage Action beside a long
+one with neither (the cast), which happens later; and a spell's follow-up with only its cast's own time (Instant Summons'
+Recall Object, Control Weather's Change Conditions).
 
 ## Requires (2026-10-20)
 

@@ -94,7 +94,11 @@
         ],
         "contagions": true
       },
-      "label": "True Resurrection"
+      "label": "True Resurrection",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -112,9 +116,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 hour is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

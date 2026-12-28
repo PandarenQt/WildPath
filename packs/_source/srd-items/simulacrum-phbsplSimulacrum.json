@@ -144,7 +144,11 @@
           "wizard"
         ]
       },
-      "label": "Simulacrum"
+      "label": "Simulacrum",
+      "longUse": {
+        "value": 12,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -163,7 +167,6 @@
       },
       "conversion": {
         "notes": [
-          "activation: 12 hour is not an action-economy cost",
           "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
         ]
       }

@@ -102,7 +102,11 @@
           "wizard"
         ]
       },
-      "label": "Magic Mouth"
+      "label": "Magic Mouth",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -121,9 +125,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "activation: 1 minute is not an action-economy cost",
-          "activation: 1 minute is not an action-economy cost"
+          "not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

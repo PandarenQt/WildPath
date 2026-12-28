@@ -434,7 +434,8 @@ needing Warlock levels was offered. Armor of Shadows was added.
   up to its own (`paymentCapabilities` `spell-slot.1` to `spell-slot.<level>`), so every spell's slot choice offers it
   once, and the spell is cast at the pool's level (its `castingLevel`), upcast like any slot.
   - **Magical Cunning** restores `spell-slot.pact` by half its maximum rounded up, all of it at Warlock level 20
-    (Eldritch Master); it is refused while none is spent. shortcut: its 1-minute rite is not timed.
+    (Eldritch Master); it is refused while none is spent, and in a started
+    combat (its 1-minute rite is a `longUse`).
   - **Spell choices (`flags.wildpath.spellChoice`, 2026-10-31).** A feature that lets its creature mark spells carries
     `{flag, levels, count?, costs?, tagsAny?, resourceId?}` (spellcasting.mts `spellChoices`). A spell is marked by its own
     `flags.wildpath.<flag>`: `true` with `count` 1 (the default; one spell a level), or its number 1 to `count`. It fits

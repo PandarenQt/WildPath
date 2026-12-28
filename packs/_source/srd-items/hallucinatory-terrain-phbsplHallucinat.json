@@ -87,7 +87,11 @@
           "wizard"
         ]
       },
-      "label": "Hallucinatory Terrain"
+      "label": "Hallucinatory Terrain",
+      "longUse": {
+        "value": 10,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -106,9 +110,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "activation: 10 minute is not an action-economy cost",
-          "activation: 10 minute is not an action-economy cost"
+          "not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

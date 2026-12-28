@@ -14,8 +14,7 @@
         "spell",
         "school:enchantment",
         "spell:geas",
-        "component:verbal",
-        "damage:psychic"
+        "component:verbal"
       ],
       "costs": {
         "allOf": []
@@ -58,22 +57,6 @@
           }
         }
       },
-      "damage": [
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "dice",
-            "number": 5,
-            "faces": 10
-          },
-          "damageType": "psychic",
-          "provenance": "spell-base",
-          "saveOutcomePolicy": {
-            "success": "none",
-            "failure": "full"
-          }
-        }
-      ],
       "effects": [
         {
           "id": "effect-1",
@@ -166,7 +149,11 @@
           "wizard"
         ]
       },
-      "label": "Geas"
+      "label": "Geas",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -184,9 +171,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 minute is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

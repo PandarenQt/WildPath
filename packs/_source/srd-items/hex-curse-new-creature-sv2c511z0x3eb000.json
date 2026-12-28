@@ -38,6 +38,7 @@
           "type": "effect",
           "name": "Hexed Strength",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
@@ -98,14 +99,14 @@
             "tags": [
               "curse"
             ]
-          },
-          "replacesEarlier": true
+          }
         },
         {
           "id": "effect-2",
           "type": "effect",
           "name": "Hexed Dexterity",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
@@ -166,14 +167,14 @@
             "tags": [
               "curse"
             ]
-          },
-          "replacesEarlier": true
+          }
         },
         {
           "id": "effect-3",
           "type": "effect",
           "name": "Hexed Constitution",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/heal.svg",
           "ruleElements": [
             {
@@ -234,14 +235,14 @@
             "tags": [
               "curse"
             ]
-          },
-          "replacesEarlier": true
+          }
         },
         {
           "id": "effect-4",
           "type": "effect",
           "name": "Hexed Intelligence",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/book.svg",
           "ruleElements": [
             {
@@ -302,14 +303,14 @@
             "tags": [
               "curse"
             ]
-          },
-          "replacesEarlier": true
+          }
         },
         {
           "id": "effect-5",
           "type": "effect",
           "name": "Hexed Wisdom",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
@@ -370,14 +371,14 @@
             "tags": [
               "curse"
             ]
-          },
-          "replacesEarlier": true
+          }
         },
         {
           "id": "effect-6",
           "type": "effect",
           "name": "Hexed Charisma",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
@@ -438,8 +439,7 @@
             "tags": [
               "curse"
             ]
-          },
-          "replacesEarlier": true
+          }
         }
       ],
       "configuration": [

@@ -86,6 +86,7 @@
         "type": "grant",
         "items": [
           "Compendium.wildpath.srd-items.Item.phbsplGeas000000",
+          "Compendium.wildpath.srd-items.Item.1a07t97simna7000",
           "Compendium.wildpath.srd-items.Item.phbsplInsectPlag"
         ],
         "optional": false

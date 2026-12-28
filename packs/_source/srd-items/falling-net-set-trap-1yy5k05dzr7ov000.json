@@ -22,7 +22,11 @@
           "value": 13
         }
       },
-      "label": "Falling Net (Set Trap)"
+      "label": "Falling Net (Set Trap)",
+      "longUse": {
+        "value": 10,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -40,9 +44,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 10 minute is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

@@ -38,6 +38,7 @@
           "type": "effect",
           "name": "Hunter's Mark",
           "slug": "hunters-mark",
+          "replacesEarlier": true,
           "img": "icons/skills/targeting/crosshair-scope-sniper-green.webp",
           "ruleElements": [
             {
@@ -87,8 +88,7 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true,
-          "replacesEarlier": true
+          "concentration": true
         }
       ],
       "configuration": [

@@ -56,7 +56,11 @@
           }
         }
       ],
-      "label": "Magical Cunning"
+      "label": "Magical Cunning",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": [
       {

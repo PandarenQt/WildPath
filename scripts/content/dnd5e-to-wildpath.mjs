@@ -3080,7 +3080,7 @@ const OWN_HIT = Object.freeze({
   "repelling-blast/Make Repelling": {tagsAll: ["cantrip"], spell: true, triggerPredicate: sizeAtMost("large"),
     rider: {push: {distance: 10, maxSize: "large"}}, definition: definition => definition},
   "open-hand-technique/Addle": openHand({definition: definition => ({...definition, effects: [{id: "effect-1", type: "effect",
-    name: "Addled", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg", duration: {value: 1, units: "rounds", expiry: "turnStart"},
+    name: "Addled", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"},
     ruleElements: []}]})}),
   // The feature's one text gives both its push and its Prone: Push pushes, Topple knocks Prone.
   "open-hand-technique/Push": openHand({definition: definition => ({...definition, effects: []})}),
@@ -3709,10 +3709,10 @@ const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-ec
 
 /**
  * A converted result (convertItem's, convertActor's) whose Actions activated in minutes, hours or days say so (`longUse`,
- * refused in a started combat) instead of noting it. For a module's documents: the SRD run does not call it, so the SRD's
- * conversion stays as it is. An Action with several such times, or one paid from the action economy, keeps its notes, and
+ * refused in a started combat) instead of noting it, in the SRD's run and a module's. An Action with several such times, or one paid from the action economy, keeps its notes, and
  * so does a spell's damage or attack beside another of its Actions that has neither: that one is the cast, this what the
- * spell does later (a rune that goes off), which takes no such time.
+ * spell does later (a rune that goes off), which takes no such time. A follow-up with only its cast's own time (dnd5e's
+ * default: Instant Summons' Recall Object) keeps its note too.
  */
 export function withLongUses(result) {
   const economy = new Set(Object.values(ACTIVATION_COST));
@@ -3724,6 +3724,9 @@ export function withLongUses(result) {
   const strikes = definition => Boolean(definition.attack || definition.damage?.length);
   const castApart = new Set(items.filter(item => item.system?.definition && !strikes(item.system.definition)
     && long(item.flags?.wildpath?.conversion?.notes).length).map(item => spellOf(item.system.definition)).filter(Boolean));
+  const castTimes = new Set(items.filter(item => item.system?.definition && !item.system.definition.metadata?.followUp)
+    .map(item => [spellOf(item.system.definition), long(item.flags?.wildpath?.conversion?.notes)])
+    .filter(([, notes]) => notes.length === 1).map(([spell, [note]]) => `${spell} ${note}`));
   for ( const item of items ) {
     const definition = item.system?.definition;
     const conversion = item.flags?.wildpath?.conversion;
@@ -3731,6 +3734,7 @@ export function withLongUses(result) {
     const {allOf=[], anyOf=[]} = definition?.costs ?? {};
     if ( (times.length !== 1) || [...allOf, ...anyOf.flat()].some(cost => economy.has(cost?.capability)) ) continue;
     if ( strikes(definition) && castApart.has(spellOf(definition)) ) continue;
+    if ( definition.metadata?.followUp && castTimes.has(`${spellOf(definition)} ${times[0]}`) ) continue;
     const [, value, unit] = LONG_ACTIVATION.exec(times[0]);
     definition.longUse = {value: Number(value), units: `${unit}s`};
     conversion.notes = conversion.notes.filter(note => note !== times[0]);
@@ -5837,7 +5841,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( identifierOf(document) === "magical-cunning" ) {
       definition = {...definition, range: {type: "self"}, targeting: {type: "self"},
         restores: [...(definition.restores ?? []), structuredClone(MAGICAL_CUNNING_RESTORE)]};
-      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated|^consumption: attribute|^activation: 1 minute/.test(note)));
+      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated|^consumption: attribute/.test(note)));
     }
     const push = forcedMovement(document, definition, {creature});
     if ( push ) definition = {...definition, push};
@@ -6126,6 +6130,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Its holder letting go of the hold it applied (releaseOf: a Cloaker's Detach, Iron Bands' Release).
     const release = releaseOf(document, definition);
     if ( release ) items.push(action(stableId(`${id}:${release.name.toLowerCase()}`), `${document.name} (${release.name})`, release.definition));
+    const ifItActs = damageIfItActsDefinition(document, definition);
+    if ( ifItActs ) {
+      items.push(action(stableId(`${id}:if-it-acts`), `${document.name} (Damage)`, ifItActs));
+      // Its cast's own notes (a minute to cast) are not its.
+      items.at(-1).flags.wildpath.conversion.notes = [];
+    }
     for ( const step of away?.actions ?? [] ) items.push(action(stableId(`${id}:${step.name.toLowerCase()}`), `${document.name} (${step.name})`, step.definition));
     const selfMove = (onHit && trigger && !onHit.always && !selfMoved) ? selfMoveOffer(document, definition) : null;
     if ( selfMove ) {
@@ -11297,7 +11307,8 @@ const EFFECTS_BY_HAND = Object.freeze({
     ruleElements: [{schemaVersion: 1, id: "vicious-mockery", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"}}]},
   // "You deal an extra 1d6 Force damage to the target whenever you hit it with an attack roll." The mark is its own
   // effect (slug), so only its caster's attacks see it. Its die: HUNTERS_MARK_DIE.
-  "hunters-mark": {slug: "hunters-mark", bonusDamage: "Bonus Mark Damage", ruleElements: [markDamage("hunters-mark", "force", 6,
+  // One per caster (`replacesEarlier`): another's cast on the same creature leaves this one's.
+  "hunters-mark": {slug: "hunters-mark", replacesEarlier: true, bonusDamage: "Bonus Mark Damage", ruleElements: [markDamage("hunters-mark", "force", 6,
     structuredClone(HUNTERS_MARK_DIE))]},
   // A Stars druid's form is the `starry-form` status (Full of Stars reads it).
   "starry-form": {slug: "starry-form"},
@@ -11305,7 +11316,7 @@ const EFFECTS_BY_HAND = Object.freeze({
   "rage": {slug: "raging"},
   // Hex: the same, Necrotic, and Disadvantage on checks of one ability the caster chooses (its six effects, one kept).
   // Its check rules apply to saves of that ability too while its creature bears Eldritch Hex's marker (`savesToo`).
-  "hex": {slug: "hex", bonusDamage: "Bonus Hex Damage", extraRules: [markDamage("hex", "necrotic")], chooseOne: "Ability",
+  "hex": {slug: "hex", replacesEarlier: true, bonusDamage: "Bonus Hex Damage", extraRules: [markDamage("hex", "necrotic")], chooseOne: "Ability",
     savesToo: {hasCondition: "hex-saves"}},
   // Bestow Curse, by activity: "Disadvantage on attack rolls against you" (its caster: the curse's source) ...
   "bestow-curse/Curse Attacks": {slug: "cursed-attacks", ruleElements: [{schemaVersion: 1, id: "cursed-attacks", type: "RollMode",
@@ -11833,10 +11844,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const castIdOf = spellAction => `${base.id}-${slugify((spellAction === action) ? spellDocument.name : spellAction.name)}`;
   const spellActions = new Map(converted.items.filter(item => item.type === "action").map(item => [item.system.definition?.id, item]));
   // A later use with no cost of its own would be free and unlimited: by hand, unless its cast's marker gates it
-  // (gateFollowUps: Control Weather's 10-minute Change Conditions).
+  // (gateFollowUps: Control Weather's 10-minute Change Conditions) or it reaches only what its cast is on (Geas' damage).
   const later = item => !effectOf && item.system.definition?.metadata?.followUp;
   const unpaid = converted.items.filter(item => (item !== action) && (item.type === "action") && later(item)
-    && !requiresMarker(item.system.definition.requires) && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
+    && !requiresMarker(item.system.definition.requires) && !spellActions.has(item.system.definition.targeting?.sourceCondition)
+    && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
   const followUps = converted.items.filter(item => (item !== action) && (item.type === "action") && !unpaid.includes(item)
     && ((item.system.definition?.costs?.allOf ?? []).some(cost => filled.has(cost.capability))
       || requiresMarker(item.system.definition?.requires) || later(item) || spellActions.has(item.system.definition?.moveArea?.of)));
@@ -11892,6 +11904,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     // The area it moves is the one this cast leaves, under this cast's id.
     const moved = spellActions.get(clone.system.definition.moveArea?.of);
     if ( moved ) clone.system.definition.moveArea.of = castIdOf(moved);
+    const gave = spellActions.get(clone.system.definition.targeting?.sourceCondition);
+    if ( gave ) clone.system.definition.targeting.sourceCondition = castIdOf(gave);
     return {...clone, _id: followUpId, _key: `!items!${followUpId}`,
       // Its own notes come with it: what it leaves by hand is still by hand (Prismatic Spray's Indigo save).
       name: options.creature ? item.name : `${document.name}: ${item.name}`,
@@ -14016,6 +14030,39 @@ function releaseOf(document, definition) {
     ends: {statuses: [definition.id], fromSource: true}}};
 }
 
+const DAMAGE_IF_IT_ACTS = /\bWhile \w+, the (?:creature|target) takes (\d+)d(\d+) (\w+) damage if it\b[^.]*\.(\s+It takes this damage no more than once each day\b)?/iu;
+
+/**
+ * "While Charmed, the creature takes 5d10 Psychic damage if it acts in a manner directly counter to your command. It takes
+ * this damage no more than once each day" (Geas): damage dealt later, as its caster judges, not on the failed save.
+ * `{number, faces, damageType, daily}`, or null.
+ */
+export function damageIfItActs(text) {
+  const match = DAMAGE_IF_IT_ACTS.exec(text);
+  return match ? {number: Number(match[1]), faces: Number(match[2]), damageType: match[3].toLowerCase(), daily: Boolean(match[4])} : null;
+}
+
+/**
+ * That damage's own Action (damageIfItActs): no slot and no cost, on a creature this Action's own condition is on from its
+ * user (`targeting.sourceCondition`), at any distance. No casting (`spell-effect`): what bars casting lets it be. Once a day: it leaves its creature Unaffected by it for 24 hours.
+ * Null for a document that says no such thing. shortcut: a creature behind Total Cover, or on another Scene, is out of its
+ * reach; upgrade when a follow-up can name a creature its caster can't see.
+ */
+function damageIfItActsDefinition(document, definition) {
+  const later = (definition.save && definition.effects?.length) ? damageIfItActs(describedText(document)) : null;
+  if ( !later ) return null;
+  const own = `${identifierOf(document)}-damage`;
+  return {schemaVersion: 1, id: `${definition.id}-damage`, tags: [...(definition.tags ?? []).filter(tag => !/^(?:component|damage):/u.test(tag)), "component:none", `damage:${later.damageType}`, "spell-effect", own],
+    costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1, sourceCondition: definition.id},
+    damage: [{id: "damage-1", expression: dice(later.number, later.faces), damageType: later.damageType, provenance: "spell-base"}],
+    ...(later.daily ? {effects: [{id: "effect-1", type: "effect", name: `${document.name} (Damage)`, duration: {value: 24, units: "hours"},
+      ruleElements: [{schemaVersion: 1, id: "once-a-day", type: "Unaffected", data: {actions: {tagsAll: [own]}}}]}]} : {}),
+    metadata: {...(definition.metadata ?? {}), followUp: true}};
+}
+
+/** "If you deal damage to the target with an attack roll or a spell, the target takes an extra 1d8 Necrotic damage" (Bestow Curse). */
+export const extraWhenDamaged = text => /\bIf you deal damage to the target\b[^.]*?\btakes an extra \d+d\d+ \w+ damage\b/iu.test(text);
+
 /**
  * Read 9: "As an action, a creature within 5 ft. of the gelatinous cube can pull a creature or an object out of the
  * gelatinous cube by succeeding on a DC 12 Strength (Athletics) check, and the puller takes 10 (3d6) Acid damage" (on its
@@ -14225,7 +14272,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   "No Reaction": {ruleElements: [turnCap("no-reaction", ["reaction"])]},
   "Cursed: No Reaction": {ruleElements: [turnCap("no-reaction", ["reaction"])]},
   // Shocking Grasp (2024): "it can't make Opportunity Attacks until the start of its next turn" (the engine's own slug).
-  "Shocked": {slug: "no-opportunity-attacks", duration: {value: 1, units: "rounds", expiry: "turnStart"}, ruleElements: []},
+  "Shocked": {slug: "no-opportunity-attacks", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, ruleElements: []},
   // Aim, a Scout Captain's: "Advantage on its next attack roll".
   "Aiming: Attack Advantage": {endsWhen: "attacks", ruleElements: [rollModeRule("next-attack", ["attack"], "advantage")]},
   // Sap (weapon mastery), Pesky Swarm: "Disadvantage on its next attack roll".
@@ -16804,6 +16851,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
     .some(part => new RegExp(`\\b${part.number}d${part.denomination} \\w+ damage\\b`, "iu").test(sentence)));
   if ( definition.save && dealt.length && dealt.every(sentence => /\bat the start of each of its turns\b/iu.test(sentence))
     && Object.values(system.activities ?? {}).some(entry => turnStartDamage(document, entry)) ) damage.length = 0;
+  // Nor what its text deals once its creature acts against it (damageIfItActs, its own Action), or each time its caster damages
+  // it later, where its effect's own rule deals that (Bestow Curse's Curse Resilience).
+  const later = definition.save ? damageIfItActs(describedText(document)) : null;
+  if ( later && (activity.damage?.parts ?? []).every(part => (number(part.number) === later.number) && (number(part.denomination) === later.faces)) ) damage.length = 0;
+  if ( definition.save && extraWhenDamaged(plainText(document))
+    && effectsByHand(document, activity)?.ruleElements?.some(rule => rule.type === "ExtraDamage") ) damage.length = 0;
 
   const healing = [];
   // Healing paid with the healed creature's own Hit Point Die (Battle Medic) would be free without that payment: by hand.
@@ -17008,7 +17061,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // As many Long Rests as it lasts: Raise Dead's "Resurrection Sickness (Day 3)" (each rest lifts 1 of its -4).
       const restsLeft = (hand ?? named)?.restsLeft ?? (Number(/\(Day (\d+)\)$/u.exec(effect.name ?? "")?.[1]) || null);
       effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: effect.name, ...(slug ? {slug} : {}),
-        ...(restsLeft ? {restsLeft} : {}), ...((hand ?? named)?.replacesEarlier ? {replacesEarlier: true} : {}),
+        ...(restsLeft ? {restsLeft} : {}), ...((byHand?.replacesEarlier || named?.replacesEarlier) ? {replacesEarlier: true} : {}),
         ...(effect.img ? {img: effect.img} : {}),
         ruleElements: rules, ...(duration ? {duration} : {}), ...(((hand ?? named)?.endsWhen ?? (nextAttack ? "attacked" : null))
           ? {endsWhen: (hand ?? named)?.endsWhen ?? "attacked"} : {}),

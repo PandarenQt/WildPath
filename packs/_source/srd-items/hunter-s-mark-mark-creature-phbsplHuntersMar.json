@@ -48,6 +48,7 @@
           "type": "effect",
           "name": "Hunter's Mark",
           "slug": "hunters-mark",
+          "replacesEarlier": true,
           "img": "icons/skills/targeting/crosshair-scope-sniper-green.webp",
           "ruleElements": [
             {

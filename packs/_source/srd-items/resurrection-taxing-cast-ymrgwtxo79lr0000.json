@@ -366,7 +366,11 @@
           "cleric"
         ]
       },
-      "label": "Resurrection (Taxing Cast)"
+      "label": "Resurrection (Taxing Cast)",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -384,9 +388,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 hour is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

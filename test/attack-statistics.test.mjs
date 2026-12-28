@@ -16,6 +16,8 @@ const {createDamageRollRequest, rollFormulaForRequest} = await import("../module
 const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
 const {ROLL_OUTCOMES, ruleDomains} = await import("../module/helpers/rule-builder.mjs");
 const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+const {commitConditionEffectMutationPlan} = await import("../module/resolvers/condition-effect-commit-resolver.mjs");
 const {commonAction} = await import("../module/helpers/common-actions.mjs");
 
 const modifier = (id, domains, value, extra={}) => ({id, label: id, domains, type: "untyped", value, enabled: true, ...extra});
@@ -346,6 +348,34 @@ test("two casters' marks on one creature: each adds only their own die (Hunter's
       .map(entry => entry.metadata.effectId);
     const goblin = creature("goblin", ["first", "second"]);
     assert.deepEqual(["first", "second", "other"].map(id => dice(creature(id), goblin)), [["by-first"], ["by-second"], []], slug);
+  }
+});
+
+test("two casters casting Hunter's Mark or Hex on one creature: each keeps their own mark and die, and a second cast is one mark", async () => {
+  const bow = {attack: {type: "ranged", statistic: "weapon"},
+    damage: [{id: "arrow", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
+  for ( const [file, slug] of [["hunter-s-mark-mark-creature", "hunters-mark"], ["favored-enemy-hunter-s-mark-ptz9", "hunters-mark"], ["hex-place-curse", "hex"]] ) {
+    const cast = srdItem(file).system.definition.effects[0];
+    const definition = {schemaVersion: 1, id: `action:${slug}`, label: slug, costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1}, effects: [cast]};
+    const goblin = actorOf({id: "goblin"});
+    goblin.createEmbeddedDocuments = async (_name, documents) => {
+      const created = documents.map(data => ({id: `by-${data.flags.wildpath.conditionEffect.sourceRef}`, ...structuredClone(data),
+        statuses: new Set(data.statuses), async update() { return this; }}));
+      goblin.effects.push(...created);
+      return created;
+    };
+    for ( const caster of ["first", "second", "first"] ) {
+      const {state} = planStagedActionResolution({id: `resolution:${caster}`, actorSystem: {resources: {}, pools: []},
+        action: {id: definition.id, type: "action", name: slug, system: {definition}}, source: {actorId: caster},
+        targets: [{id: "goblin", actorId: "goblin", tokenId: "token-goblin", disposition: "enemy"}]});
+      for ( const plan of state.mutationPlans.filter(entry => entry.type === "conditionEffect") ) {
+        assert.equal((await commitConditionEffectMutationPlan(goblin, plan)).ok, true);
+      }
+    }
+    const dice = id => (actionCombatStatistics(actorOf({id}), bow, {target: goblin,
+      context: {attack: {type: "ranged", fromAttacker: conditionsFrom(goblin, actorOf({id}))}}}).damage?.extraComponents ?? []).length;
+    assert.deepEqual([goblin.effects.length, dice("first"), dice("second"), dice("other")], [2, 1, 1, 0], file);
   }
 });
 

@@ -165,7 +165,11 @@
           "wizard"
         ]
       },
-      "label": "Planar Binding"
+      "label": "Planar Binding",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -184,7 +188,6 @@
       },
       "conversion": {
         "notes": [
-          "activation: 1 hour is not an action-economy cost",
           "effect: \"Bound to Service\" marks its creature only; its rules are by hand"
         ]
       }

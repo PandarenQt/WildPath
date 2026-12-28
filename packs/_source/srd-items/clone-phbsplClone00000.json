@@ -58,7 +58,11 @@
           "wizard"
         ]
       },
-      "label": "Clone"
+      "label": "Clone",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -77,9 +81,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "activation: 1 hour is not an action-economy cost",
-          "activation: 1 hour is not an action-economy cost"
+          "not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

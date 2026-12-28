@@ -4,6 +4,12 @@ import {castOnHit, compelRules, convertItem, corpseEscape, damageTakenRider, dro
   sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses, readConditionGainedRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads, SRD, id, valid} from "./fixtures/converter-reads.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
+import {answerRoll, rollReply} from "./fixtures/roll-reply.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
+import {markedBy} from "../module/helpers/effect-sources.mjs";
+import {unaffectingRule} from "../module/helpers/rule-elements.mjs";
+import {damageIfItActs, extraWhenDamaged} from "../scripts/content/dnd5e-to-wildpath.mjs";
 
 // Wave E C6a (srd-effect-reads R1-R4, R6-R9): what an effect does after it lands, read from wording.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
@@ -752,4 +758,72 @@ test("a bonus its caster shares in an Emanation is one Aura for its allies (Pass
     {name: "creatures inside only", text: "in a 30-foot Emanation for the duration. While in the aura, creatures of your choice have Advantage on saving throws."},
     {name: "its caster alone", text: "For the duration, you have a +10 bonus to Dexterity (Stealth) checks."}
   ]});
+});
+
+// The reconverted SRD packs (convert-dnd5e-srd.mjs), read from packs/_source.
+test("the SRD's own long casts take their time (longUse); an item's cast, a rune's burst and a later use of the spell stay usable in combat", () => {
+  const read = prefix => { const {system, flags} = srdItem(prefix); return [system.definition.longUse ?? null,
+    flags.wildpath.conversion.notes.some(note => /not an action-economy cost/.test(note))]; };
+  assert.deepEqual(read("prayer-of-healing"), [{value: 10, units: "minutes"}, false]);
+  assert.deepEqual(read("animate-dead"), [{value: 1, units: "minutes"}, false]);
+  assert.deepEqual(read("glyph-of-warding-spell-glyph"), [{value: 1, units: "hours"}, false]);
+  assert.deepEqual(read("heroes-feast-consume-feast"), [{value: 1, units: "hours"}, false], "a time of its own");
+  assert.deepEqual(read("glyph-of-warding-explosive-rune"), [null, true]);
+  assert.deepEqual(read("instant-summons-recall-object"), [null, true], "only its cast's time");
+  assert.deepEqual(read("magical-cunning"), [{value: 1, units: "minutes"}, false], "a feature's rite too");
+  assert.deepEqual(read("crystal-ball-scrying-11x9")[0], null, "paid with an Action");
+});
+
+test("damage a spell deals later is not dealt on its failed save: its wordings", () => {
+  assertReads(damageIfItActs, {reads: [
+    {name: "Geas", text: "While Charmed, the creature takes 5d10 Psychic damage if it acts in a manner directly counter to your command. It takes this damage no more than once each day.",
+      expected: {number: 5, faces: 10, damageType: "psychic", daily: true}},
+    {name: "no limit", text: "While Cursed, the target takes 1d6 Fire damage if it speaks.", expected: {number: 1, faces: 6, damageType: "fire", daily: false}}
+  ], misses: [
+    {name: "each turn", text: "While Restrained, the target takes 1d6 Piercing damage at the start of each of its turns."},
+    {name: "at once", text: "On a failed save, the creature takes 5d10 Psychic damage and has the Charmed condition."}
+  ]});
+  assertReads(text => extraWhenDamaged(text) || null, {reads: [
+    {name: "Bestow Curse", text: "If you deal damage to the target with an attack roll or a spell, the target takes an extra 1d8 Necrotic damage.", expected: true}
+  ], misses: [{name: "a weapon's hit", text: "When you hit with an attack roll, the target takes an extra 1d6 Fire damage."}]});
+});
+
+test("Geas and Curse Resilience deal nothing as they are cast; Geas' damage is a free later use on a creature its caster charmed with it, once a day", async () => {
+  const [geas, later, curse] = ["geas-phbspl", "geas-damage", "bestow-curse-curse-resilience"].map(prefix => srdItem(prefix).system.definition);
+  assert.deepEqual([geas.damage, curse.damage], [undefined, undefined]);
+  assert.equal(curse.effects[0].ruleElements[0].type, "ExtraDamage", "its later damage is its effect's");
+  assert.deepEqual([later.costs, later.configuration, later.metadata.followUp, later.targeting.sourceCondition], [{allOf: []}, undefined, true, geas.id]);
+  valid(later);
+
+  const actor = id => ({id, uuid: `Actor.${id}`, documentName: "Actor", effects: []});
+  const [bard, other, noble, bystander] = ["bard", "other", "noble", "bystander"].map(actor);
+  noble.createEmbeddedDocuments = async (_name, documents) => {
+    const created = documents.map((data, index) => ({...structuredClone(data), id: `effect-${noble.effects.length + index}`, statuses: new Set(data.statuses ?? [])}));
+    noble.effects.push(...created);
+    return created;
+  };
+  const use = definition => planStagedActionResolution({id: `resolution:${definition.id}`, actorSystem: {resources: {}, pools: []},
+    action: {id: "used", uuid: "Actor.bard.Item.used", type: "action", name: "Used", system: {definition}}, source: {actorId: "bard", tokenId: "T1"},
+    targets: [{id: "noble", actorId: "noble", tokenId: "token-noble", disposition: "enemy"}]}).state;
+  const land = async state => {
+    for ( const plan of state.mutationPlans.filter(entry => entry.type === "conditionEffect") ) await commitConditionEffectMutationPlan(noble, plan);
+  };
+  // The slot, its range and sight are the runtime's.
+  const {configuration: _slot, range: _range, ...cast} = geas;
+  const failed = rollReply(use({...cast, targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 15}}}), 2).state;
+  assert.deepEqual([failed.pendingRequests, failed.mutationPlans.map(plan => plan.type)], [[], ["conditionEffect", "resourcePayment"]], "Charmed, unhurt");
+  await land(failed);
+  const world = (tokenId, caster) => ({scenes: [{id: "S", tokens: [{id: tokenId, actorLink: true, actorId: caster.id, actor: caster}]}]});
+  const reached = game => [[noble, bard], [noble, other], [bystander, bard]].map(([holder, source]) => markedBy(holder, source, later.targeting.sourceCondition, game));
+  assert.deepEqual(reached(world("T1", bard)), [true, false, false], "only the creature this caster has under it");
+  assert.deepEqual(reached(world("T2", bard)), [true, false, false], "still, once the Token that cast it is gone (the party's new Tokens)");
+  assert.equal(reached(world("T1", other))[0], false, "while that Token stands, it is its own creature's");
+
+  const untouched = () => Boolean(unaffectingRule(noble.effects.map(effect => ({ruleElements: effect.system.ruleElements ?? [], source: {type: "effect", id: effect.id}})), later, {actor: noble}));
+  assert.equal(untouched(), false);
+  const {range: _special, ...used} = later;
+  const asked = use(used);
+  assert.deepEqual(asked.pendingRequests.map(request => request.payload.rollRequest.type), ["damage"]);
+  await land(answerRoll(asked, {total: 30}).state);
+  assert.equal(untouched(), true, "not again that day");
 });

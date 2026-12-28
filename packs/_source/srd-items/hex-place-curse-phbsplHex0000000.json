@@ -50,6 +50,7 @@
           "type": "effect",
           "name": "Hexed Strength",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
@@ -117,6 +118,7 @@
           "type": "effect",
           "name": "Hexed Dexterity",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
@@ -184,6 +186,7 @@
           "type": "effect",
           "name": "Hexed Constitution",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/heal.svg",
           "ruleElements": [
             {
@@ -251,6 +254,7 @@
           "type": "effect",
           "name": "Hexed Intelligence",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/book.svg",
           "ruleElements": [
             {
@@ -318,6 +322,7 @@
           "type": "effect",
           "name": "Hexed Wisdom",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
@@ -385,6 +390,7 @@
           "type": "effect",
           "name": "Hexed Charisma",
           "slug": "hex",
+          "replacesEarlier": true,
           "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
