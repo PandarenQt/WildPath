@@ -2175,6 +2175,56 @@ test("Daylight cast on an object follows it with that Token's own light, and end
   assert.ok(scene.regions.includes(deep), "Darkness cast at level 4 outlasts Daylight");
 });
 
+test("several areas of light on one Token: it shows the last made one left, and its own light once none is, whichever ends first", async t => {
+  const {scene, areas, sourceToken, farToken} = lastingAreaFixture(t);
+  const own = {bright: 5, dim: 10};
+  Object.assign(farToken, {light: own, flags: {}, toObject() { return {light: structuredClone(this.light)}; },
+    async update(changes) {
+      this.light = changes.light;
+      this.flags = {wildpath: {sunlight: changes["flags.wildpath.sunlight"]}};
+    }});
+  // Three of a kind, so none ends another; only the second is sunlight.
+  const cast = index => areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 5, y: 0}]},
+    definition: {id: `action:light-${index}`, label: `Light ${index}`, area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence: {light: {bright: 10 * index, sunlight: index === 2}, onObject: "on-object"}}}, sourceTokenId: sourceToken.id,
+    sceneId: scene.id}}, state: {configuration: {choices: [{id: "on-object", value: true}]}}});
+  const shown = () => [farToken.light.bright, farToken.flags.wildpath?.sunlight];
+  const states = [[5, false], [10, false], [20, true], [30, false]];
+  const lit = async count => {
+    const regions = [];
+    for ( let index = 1; index <= count; index++ ) regions.push(await cast(index));
+    assert.deepEqual(shown(), states[count], "the last made one shows");
+    return regions;
+  };
+  const orders = [[1, 2], [2, 1], [1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]];
+  for ( const order of orders ) {
+    const regions = await lit(order.length);
+    // A Scene's Regions in any order (a reload).
+    scene.regions.reverse();
+    for ( const [index, ended] of order.entries() ) {
+      await regions[ended - 1].delete();
+      await areas.onRegionDeleted(regions[ended - 1]);
+      assert.deepEqual(shown(), states[Math.max(0, ...order.slice(index + 1))], `${order} ended, up to ${ended}`);
+    }
+    assert.deepEqual(farToken.light, own, "all of its own light");
+  }
+  // One made after the first ended still knows the Token's own light.
+  const [first, second] = await lit(2);
+  await first.delete();
+  await areas.onRegionDeleted(first);
+  const third = await cast(3);
+  for ( const region of [third, second] ) {
+    await region.delete();
+    await areas.onRegionDeleted(region);
+    assert.deepEqual(shown(), (region === third) ? states[2] : states[0]);
+  }
+  // Ended at once: Foundry takes them all from the Scene before the first one's hook.
+  const together = await lit(3);
+  scene.regions.length = 0;
+  await Promise.all(together.map(region => areas.onRegionDeleted(region)));
+  assert.deepEqual(shown(), states[0]);
+});
+
 test("a lasting area with dispellable: false keeps no cast level: Dispel Magic never lists it and no light ends it (S7)", async t => {
   const {scene, sourceToken, areas} = lastingAreaFixture(t);
   const cast = (label, persistence, castingLevel) => areas.create({options: {persistentArea: {footprint: {topology: "square",

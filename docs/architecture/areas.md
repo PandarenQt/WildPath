@@ -884,8 +884,10 @@ Scene's units):
   Region. The Region keeps the light's id (`flags.wildpath.area.lightId`), and deleting the Region deletes the light.
 - **Darkness:** `darkness: true` makes it a darkness source (`negative`).
 - **Attached areas:** an attached area (an emanation, or one cast on an object) uses its Token's own light instead,
-  so the light moves with the Token. The Token's own light is kept in `flags.wildpath.area.lightToken` and restored
-  when the area ends.
+  so the light moves with the Token. The Token's own light is kept in `flags.wildpath.area.lightToken.previous` and
+  restored when the area ends. With several areas on one Token (Darkness from two casters, Daylight cast again), each
+  keeps the light from before the first of them, the Token shows the last made (`lightToken.order`), and its own light
+  comes back when none is left, whichever ends first.
 - **Cast on an object:** `persistence.onObject: <choice id>` names a yes/no configuration choice. When it is chosen,
   the area surrounds the Token at its center and follows it (`anchorTokenId`, and the Region's attachment).
 - **Dispelling:** `dispels: N` ends each overlapping area of the opposite kind, light against darkness, cast at level N
