@@ -40,7 +40,7 @@
           {{/if}}
           {{#if @root.isGM}}
             <button type="button" class="landing-remove" data-action="remove" data-tooltip="{{localize "WILDPATH.LANDING.Remove"}}"
-                    aria-label="{{localize "WILDPATH.LANDING.Remove"}}"><i class="fa-solid fa-xmark" inert></i></button>
+                    aria-label="{{localize "WILDPATH.LANDING.Remove"}}{{#if link.name}}: {{link.name}}{{/if}}"><i class="fa-solid fa-xmark" inert></i></button>
           {{/if}}
         </li>
       {{else}}

@@ -359,6 +359,7 @@ Tactile and confident: a control you press.
 
 ### Action Choices
 - A label with its field beside it. With an option too long for that, each label sits above its field.
+- What to do with no creature targeted: the reaction prompt's stacked buttons.
 
 ### Bastion Map
 - A grid of squares in the facilities' colours; another member's squares are hatched. The square with the keyboard's focus
@@ -382,7 +383,7 @@ Tactile and confident: a control you press.
   end it: that it is there says whose turn it is. Its question is bold.
 - The scrollbars of the bar and the carousel are HUD Faded.
 - **Groups** run on like words: a group begins where the last one ends, so no line stays half empty. A line never ends with a
-  group's name, and a spell keeps its slot buttons beside it.
+  group's name (only a vehicle's or companion's own, which can be long), and a spell keeps its slot buttons beside it.
 - Common actions are icons only, named in their tooltips, so each has an icon of its own. A spent resource shows at 50% opacity with a
   strikethrough, dimmed from full HUD Parchment also among the pools. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
   tapping it opens that tooltip and spends nothing.

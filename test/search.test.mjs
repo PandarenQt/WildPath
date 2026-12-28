@@ -144,7 +144,7 @@ test("Item#use: a Search checked with a skill it finds with asks the active GM t
   globalThis.game = {user: {id: "player"}, users: {activeGM: {id: "gm", query: async (name, data) => { queries.push([name, data]); return {ok: true}; }}},
     wildpath: {executeActionIntent: async () => ({ok: true})}, i18n: {localize: key => key, format: key => key}};
   let picked = "perception";
-  globalThis.foundry = {applications: {api: {DialogV2: {input: async () => ({skill: picked})}}}};
+  globalThis.foundry = {applications: {api: {DialogV2: {input: async () => ({skill: picked})}}}, utils: {escapeHTML: String}};
   const rolls = [];
   const token = {uuid: "Scene.s.Token.hero"};
   const actor = {uuid: "Actor.hero", name: "Hero", items: [], effects: [], statuses: new Set(), token,

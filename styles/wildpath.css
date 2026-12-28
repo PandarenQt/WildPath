@@ -765,8 +765,8 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar :is(.bar-entry:last-child, .bar-group-count) { margin-right: 8px; }
 #wildpath-action-bar .bar-group:not([open])::details-content { display: none; }
 #wildpath-action-bar .bar-group-label { display: inline-block; list-style: disclosure-closed inside; min-height: 24px; align-content: center;
-  padding: 0 4px; border-radius: 3px; color: var(--wp-hud-muted); cursor: pointer; white-space: nowrap; }
-#wildpath-action-bar .bar-group-label > span { display: list-item; }
+  max-width: 100%; padding: 0 4px; border-radius: 3px; color: var(--wp-hud-muted); cursor: pointer; }
+#wildpath-action-bar .bar-group-label > span { display: list-item; overflow: hidden; text-overflow: ellipsis; }
 #wildpath-action-bar .bar-group[open] > .bar-group-label { list-style-type: disclosure-open; }
 #wildpath-action-bar .bar-group-label:hover { color: var(--wp-hud-text); }
 #wildpath-action-bar .bar-group[open] .bar-group-count { display: none; }
@@ -954,9 +954,9 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A long label wraps with text spacing, not an input's height. */
 .wildpath-prompt .form-group > label { line-height: 1.4; }
-/* A reaction's options, one full-width button each, a long name wrapping. */
-.wildpath.reaction-prompt .form-footer { flex-direction: column; align-items: stretch; }
-.wildpath.reaction-prompt .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
+/* A reaction's options, and what to do with no target: one full-width button each, a long name wrapping. */
+.wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer { flex-direction: column; align-items: stretch; }
+.wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
 /* First for the keyboard, below the reactions to the eye; the GM's "give it back" stays last. */
 .wildpath.reaction-prompt .form-footer .decline { order: 1; }
 .wildpath.reaction-prompt .form-footer [data-action="passBack"] { order: 2; }

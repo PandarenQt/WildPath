@@ -2,6 +2,7 @@ import {startsConcentration} from "../helpers/action-definitions.mjs";
 import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigurationChoices, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {PACT_SLOT_POOL} from "../helpers/spellcasting.mjs";
 import {finiteNumber} from "../helpers/values.mjs";
 import {firstTableRows} from "../helpers/action-definition-summary.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
@@ -74,7 +75,7 @@ function reactionButtons(viewModel) {
   const pools = option => globalThis.game?.actors?.get(option.metadata?.reactor?.actorId)?.system?.pools ?? [];
   const cost = option => [...option.resources.map(({resourceId, amount}) => {
     const label = globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[resourceId]?.label
-      ?? pools(option).find(pool => pool.id === resourceId)?.label;
+      ?? slotCost(resourceId) ?? pools(option).find(pool => pool.id === resourceId)?.label;
     return label ? `${localize(label)}${amount > 1 ? ` ×${amount}` : ""}` : null;
   }), option.metadata?.slot ? localize(option.metadata.slot.label, option.metadata.slot.labelData) : null].filter(Boolean).join(", ");
   const text = option => {
@@ -415,6 +416,13 @@ const worded = formula => formula.replace(/\bspellmod\b/gu, () => localize("WILD
   })
   .replace(/\blevel\(([\w-]+)\)/gu, (_, name) => localize("WILDPATH.PROMPT.Configure.Term.ClassLevel", {class: name.capitalize()}));
 
+/** One spell slot as a cost ("Level 3 spell slot"): its pool's name is plural. Undefined for any other resource. */
+function slotCost(id) {
+  if ( id === PACT_SLOT_POOL ) return localize("WILDPATH.SPELLCASTING.PactCost");
+  const level = /^spell-slot\.(\d+)$/u.exec(id)?.[1];
+  return level && localize("WILDPATH.SPELLCASTING.SlotCost", {level});
+}
+
 function previewLines({definition, actorSystem, preview, numbers={}}) {
   const pools = new Map((actorSystem?.pools ?? []).map(pool => [pool.id, pool.label ?? pool.id]));
   // The configured types (a Breath Weapon's chosen fire), and each formula at the creature's own levels ("2d10", not a table).
@@ -425,7 +433,7 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   };
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.
-  const labelOf = id => pools.get(id) ?? localize(globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[id]?.label ?? id);
+  const labelOf = id => slotCost(id) ?? pools.get(id) ?? localize(globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[id]?.label ?? id);
   // One line for each, though a choice adds to what the Action already spends of it (a wand's further charges).
   const spent = new Map();
   for ( const {resourceId, amount} of preview.costs?.payment?.selectedPaymentPlan?.resources ?? [] ) spent.set(resourceId, (spent.get(resourceId) ?? 0) + amount);

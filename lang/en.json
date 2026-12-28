@@ -1196,7 +1196,7 @@
     },
     "UNTARGETED": {
       "Title": "No confirmed target",
-      "Text": "No creature is targeted. {name} is still spent and its dice are rolled, but nothing is applied to anyone. To use it on a creature you can see, cancel and target it first.",
+      "Text": "No creature is targeted. {name} still spends its cost and rolls its dice, but nothing is applied to anyone. To use it on a creature you can see, cancel and target it first.",
       "Roll": "Roll without a target",
       "Unseen": "Attack an unseen creature (Disadvantage)",
       "Cancel": "Cancel"
@@ -2458,7 +2458,9 @@
     },
     "SPELLCASTING": {
       "SlotPool": "Level {level} spell slots",
-      "PactPool": "Pact Magic slots"
+      "SlotCost": "Level {level} spell slot",
+      "PactPool": "Pact Magic slots",
+      "PactCost": "Pact Magic slot"
     },
     "NOTIFY": {
       "RollRejected": "That result is not possible for these dice. Check the roll and enter it again.",

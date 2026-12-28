@@ -55,7 +55,7 @@ test("a higher slot that needs no Concentration says so in the choices", () => {
 test("an Action's lines say its range, area, save and dice, with its lowest slot chosen", () => {
   const fireball = linesOf(spell("fireball-phbsplFireball00"), slot(3));
   assert.deepEqual([fireball.Range, fireball.Area, fireball.Damage], ["150 ft.", "20 ft. radius", "8d6 Fire"]);
-  assert.match(fireball.Spends, /Level 3 slot/u);
+  assert.match(fireball.Spends, /Level 3 spell slot/u);
   const broke = linesOf(spell("fireball-phbsplFireball00"), {resources: {action: {value: 0, max: 1}}, pools: []});
   assert.deepEqual([broke.Range, broke.Damage, broke.Spends], ["150 ft.", "8d6 Fire", undefined], "with no slot left it still says what it does");
 });

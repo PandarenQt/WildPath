@@ -3,7 +3,7 @@
   <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.capped}} data-tooltip="{{localize "WILDPATH.ACTIONBAR.Capped"}}"{{/if}}>{{resource.label}} {{resource.current}}/{{resource.maximum}}
     {{#if resource.policy}}
       <button type="button" class="bar-policy policy-{{resource.policy.id}}" name="policy:resource:{{resource.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
-              data-tooltip="{{resource.policy.label}}" aria-label="{{localize resource.policy.label}}">
+              data-tooltip="{{resource.policy.label}}" aria-label="{{resource.label}}: {{localize resource.policy.label}}">
         <i class="fa-solid {{resource.policy.icon}}" inert></i></button>
     {{/if}}
   </span>
@@ -64,10 +64,10 @@
     <div class="bar-groups">
       {{#each groups as |group|}}
         <details class="bar-group" data-group="{{group.id}}"{{#if group.actorUuid}} data-actor-uuid="{{group.actorUuid}}"{{/if}}{{#unless group.folded}} open{{/unless}}>
-          <summary class="bar-group-label" id="wildpath-bar-{{group.id}}"><span>{{localize group.label}} <span class="bar-group-count">({{group.actions.length}})</span></span></summary>
+          <summary class="bar-group-label" id="wildpath-bar-{{group.id}}"><span>{{localize group.label}} <span class="bar-group-count">({{group.actions.length}})</span></span></summary>{{#if group.actorUuid}}<wbr>{{/if}}
           <div class="bar-group-actions">
           {{#each group.actions as |action|}}
-            {{!-- A line breaks only at a <wbr>, so a group's name stays with its first Action. --}}
+            {{!-- A line breaks only at a <wbr>, so a group's name stays with its first Action; a creature's name, of any length, may not (above). --}}
             {{#unless @first}}<wbr>{{/unless}}
             <span class="bar-entry">
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
@@ -87,7 +87,7 @@
             {{/if}}
             {{#if action.policy}}
               <button type="button" class="bar-policy policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
-                      data-tooltip="{{action.policy.label}}" aria-label="{{localize action.policy.label}}">
+                      data-tooltip="{{action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
                 <i class="fa-solid {{action.policy.icon}}" inert></i></button>
             {{/if}}
             </span>

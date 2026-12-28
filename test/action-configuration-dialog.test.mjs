@@ -25,7 +25,7 @@ test("an Action's choices are asked before use, and the answer is the authority'
 
 test("the preview shows what a choice makes: the slot it spends and the scaled dice", () => {
   const html = renderConfigurationPreview({definition, actorSystem, choices: {"casting-resource": {resourceId: "spell-slot.2"}}});
-  assert.match(html, /2nd-level slot/u);
+  assert.match(html, /WILDPATH\.SPELLCASTING\.SlotCost/u);
   assert.match(html, /3d6 fire/u);
   const first = renderConfigurationPreview({definition, actorSystem, choices: {"casting-resource": {resourceId: "spell-slot.1"}}});
   assert.match(first, /2d6 fire/u);
@@ -92,13 +92,14 @@ test("the preview shows the chosen damage type and a table's dice at the creatur
 test("the preview names a damage type, an economy resource and a pool in words, not by their ids", t => {
   const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
   const find = key => key.split(".").reduce((node, part) => node?.[part], lang);
-  globalThis.game = {i18n: {has: key => typeof find(key) === "string", localize: key => find(key) ?? key, format: key => find(key) ?? key}};
+  globalThis.game = {i18n: {has: key => typeof find(key) === "string", localize: key => find(key) ?? key,
+    format: (key, data={}) => (find(key) ?? key).replace(/\{(\w+)\}/gu, (_, name) => data[name] ?? "")}};
   globalThis.CONFIG = {WILDPATH};
   t.after(() => { delete globalThis.game; delete globalThis.CONFIG; });
   const bolt = {...definition, costs: {allOf: [...(definition.costs?.allOf ?? []), {capability: "action", amount: 1}]}};
   const html = renderConfigurationPreview({definition: bolt, actorSystem, choices: {"casting-resource": {resourceId: "spell-slot.2"}}});
   assert.match(html, /3d6 Fire/u, "the damage type's lang label");
-  assert.match(html, /2nd-level slot/u, "the pool's own name");
+  assert.match(html, /Level 2 spell slot\b/u, "one slot, not its pool's plural name");
   assert.match(html, /<dd>[^<]*\bAction\b/u, "the economy resource's lang label");
   assert.doesNotMatch(html, /economy\.|spell-slot\.|\bfire\b/u, "no id shows");
 });
