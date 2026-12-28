@@ -111,14 +111,24 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
 
   /**
    * The pools its Actions can name: those its creature's Items grant (worn and attuned or not) and those it has, or, in no
-   * creature's hands, those it grants itself.
+   * creature's hands, those it grants itself: each id with its pool's name.
    */
-  get #pools() {
+  get #poolNames() {
     const {actor} = this.item;
     const granted = [this.item, ...(actor?.items ?? [])].flatMap(item => (item.system.ruleElements ?? [])
       .filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource")
-      .map(rule => String(rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id).replaceAll("{item}", item.id)));
-    return [...new Set([...granted, ...(actor?.system.pools ?? []).flatMap(pool => [pool.id, ...(pool.pays ?? [])])])];
+      .map(rule => ({id: String(rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id).replaceAll("{item}", item.id), label: rule.data?.label})));
+    const own = actor?.system.pools ?? [];
+    const names = new Map();
+    // A pool's own name comes before that of another which pays for it.
+    for ( const {id, label} of [...granted, ...own, ...own.flatMap(pool => (pool.pays ?? []).map(id => ({id, label: pool.label})))] ) {
+      if ( !names.get(id) ) names.set(id, label);
+    }
+    return names;
+  }
+
+  get #pools() {
+    return [...this.#poolNames.keys()];
   }
 
   /**
@@ -663,6 +673,11 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     const sectionLabel = section => game.i18n.localize(`WILDPATH.BUILDER.Section.${section}`);
     const issues = (draft?.issues ?? this.#issuesOf(definition)).map(issue => ({level: issue.level,
       text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.format(`WILDPATH.BUILDER.Issue.${issue.key}`, issue.data ?? {}) : issue.text}`}));
+    // A creature's name, when its UUID resolves here.
+    const creatureName = uuid => {
+      try { return foundry.utils.fromUuidSync(uuid, {strict: false})?.name ?? null; }
+      catch { return null; } // text that is not a UUID
+    };
     const {basics, range, targets, area, roll, slot} = values;
     const conditions = CONFIG.WILDPATH.CONDITIONS;
     // A stored value the choices do not list is still shown, as itself.
@@ -680,18 +695,14 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       editable: this.#mechanicsEditable,
       listId: this.id,
       values,
-      summary: summarizeActionDefinition(definition, key => game.i18n.localize(key)).map(([label, text]) => ({label, text})),
+      summary: summarizeActionDefinition(definition, key => game.i18n.localize(key), {pools: this.#poolNames, creatureName}).map(([label, text]) => ({label, text})),
       issues: draft ? [{level: "error", text: game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved")}, ...issues] : issues,
       templates: Object.fromEntries(Object.keys(ACTION_TEMPLATES).map(key => [key, `WILDPATH.BUILDER.Template.${key}`])),
       capabilities: [...new Set([...this.#pools, ...Object.values(CONFIG.WILDPATH.ECONOMY_CAPABILITIES),
         ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"])],
       damageTypes: DAMAGE_TYPES,
       weapons: [...WEAPONS.simple, ...WEAPONS.martial],
-      // The summoned creature's name, when its UUID resolves here.
-      summonName: (() => {
-        try { return foundry.utils.fromUuidSync(values.summon.creature, {strict: false})?.name ?? ""; }
-        catch { return ""; } // text that is not a UUID
-      })(),
+      summonName: creatureName(values.summon.creature) ?? "",
       showSpell: basics.spell || Boolean(basics.school),
       conditionIds: Object.keys(conditions),
       ammunition: AMMUNITION_KINDS,

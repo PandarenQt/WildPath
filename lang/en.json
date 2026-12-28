@@ -371,6 +371,8 @@
         },
         "Term": {
           "Spellcasting": "spellcasting modifier",
+          "Proficiency": "proficiency bonus",
+          "Level": "character level",
           "Ability": "{ability} modifier",
           "ClassLevel": "{class} level"
         },
@@ -1821,7 +1823,21 @@
         "Choices": "Choices",
         "Transform": "Transform",
         "Summon": "Summon",
-        "Stabilize": "Stabilize"
+        "Stabilize": "Stabilize",
+        "SlotOrHigher": "Level {level} spell slot or higher",
+        "AdvancedFormula": "a formula on the Advanced tab",
+        "AtLevel": "{value} at {level}",
+        "Lasting": "lasting",
+        "Against": "{type}, against {defense}",
+        "Proficient": "proficient",
+        "Contest": "against the target's check",
+        "Item": "the item itself",
+        "Revert": "back to its own form",
+        "TargetBody": "the target's body",
+        "TargetCopy": "a copy of the target",
+        "Chosen": "chosen when used",
+        "Concentration": "concentration",
+        "Dying": "dying targets"
       },
       "Issue": {
         "NoTargets": "it has outcomes but no targets.",

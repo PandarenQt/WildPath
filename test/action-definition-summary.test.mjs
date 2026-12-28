@@ -10,20 +10,41 @@ const source = name => packed("actions", `${name}.json`).system.definition;
 
 test("the item sheet summarizes what a definition does, one line per part", () => {
   assert.deepEqual(summarizeActionDefinition(source("venom-burst"), localize), [
-    ["Cost", "1 action"], ["Targets", "single (1)"], ["Range", "ranged 30 ft"], ["Save", "fortitude DC 13"],
-    ["Damage", "2d6 poison"], ["Effects", "poisoned"]]);
+    ["Cost", "Action"], ["Targets", "One creature"], ["Range", "Ranged 30 ft."], ["Save", "Fortitude DC 13"],
+    ["Damage", "2d6 Poison"], ["Effects", "Poisoned"]]);
   assert.deepEqual(summarizeActionDefinition(source("burning-ground"), localize).map(([label]) => label),
     ["Cost", "Targets", "Range", "Area", "Damage"]);
   assert.deepEqual(summarizeActionDefinition({costs: {anyOf: [[{capability: "spell-slot.1", amount: 1}],
     [{capability: "spell-slot.2", amount: 1}]]}, summon: {actorRef: "Actor.wolf", count: 2, concentration: true}}, localize), [
-    ["Cost", "1 spell-slot.1 or 1 spell-slot.2"], ["Summon", "Actor.wolf ×2, concentration"]]);
-  assert.deepEqual(summarizeActionDefinition({summon: {copyTarget: true}}, localize).at(-1), ["Summon", "copy of target ×1"]);
-  assert.deepEqual(summarizeActionDefinition({transform: {formFrom: "target"}}, localize).at(-1), ["Transform", "body of target"]);
+    ["Cost", "Level 1 spell slot or Level 2 spell slot"], ["Summon", "Actor.wolf ×2, concentration"]]);
+  assert.deepEqual(summarizeActionDefinition({summon: {copyTarget: true}}, localize).at(-1), ["Summon", "a copy of the target ×1"]);
+  assert.deepEqual(summarizeActionDefinition({transform: {formFrom: "target"}}, localize).at(-1), ["Transform", "the target's body"]);
   assert.deepEqual(summarizeActionDefinition(null), []);
   // A count that grows (Eldritch Blast's beams by level, a table) is named as damage's expressions are, not "[object Object]".
   const blast = srdItem("eldritch-blast-phbsplEldritchBl").system.definition;
-  assert.equal(new Map(summarizeActionDefinition(blast, localize)).get("Targets"), "multiple (table(level, 1: 1, 5: 2, 11: 3, 17: 4))");
+  assert.equal(new Map(summarizeActionDefinition(blast, localize)).get("Targets"), "Several creatures (1 at character level 1, 2 at character level 5, 3 at character level 11, 4 at character level 17)");
   assert.deepEqual(summarizeActionDefinition({longUse: {value: 1, units: "hours"}}, localize), [["Cost", "Free"], ["Time", "1 hour"]]);
+});
+
+test("the summary speaks the Builder's words, and names every cost: a spell's slot, a pool, and another way to pay", () => {
+  const said = (definition, options) => Object.fromEntries(summarizeActionDefinition(definition, localize, options));
+  assert.deepEqual(said(srdItem("fireball-phbsplFireball00").system.definition), {Cost: "Action + Level 3 spell slot or higher", Targets: "Everyone in an area",
+    Range: "Ranged 150 ft.", Area: "20 ft. radius", Save: "Agility DC 8 + proficiency bonus + spellcasting modifier", Damage: "8d6 Fire", Choices: "Spell slot"});
+  const cost = (costs, pools) => said({costs}, {pools}).Cost;
+  assert.equal(cost({allOf: [{capability: "bonus-action", amount: 1}, {capability: "ki", amount: 2}, {capability: "movement", amount: 15}]},
+    new Map([["ki", "Focus Points"]])), "Bonus Action + Focus Points ×2 + 15 ft of movement");
+  assert.equal(cost({allOf: [{capability: "ki", amount: 1}]}), "ki", "a pool nobody named keeps its id");
+  assert.equal(cost({anyOf: [[{capability: "action", amount: 1}], [{capability: "spell-slot.pact", amount: 1}], [{capability: "spell-slot.9", amount: 1}]]}),
+    "Action, Pact Magic slot, or Level 9 spell slot");
+  const sword = said(srdItem("longsword-phbwepLongsword0").system.definition);
+  assert.equal(sword.Attack, "Melee, against Armor Class, proficient");
+  assert.equal(said({attack: {type: "ranged", properties: ["two-handed", "odd"]}}).Attack, "Ranged, against Armor Class (Two-handed, odd)");
+  assert.equal(said({area: {shape: "cone", size: {value: 15}, persistence: {}}}).Area, "15 ft. cone, lasting");
+  assert.equal(said({check: {skill: "sleight-of-hand", dc: {value: 12}}}).Check, "Sleight of Hand DC 12");
+  assert.equal(said({check: {ability: "agility", skill: "stealth", contest: {}}}).Check, "Agility (Stealth) against the target's check");
+  assert.equal(said({save: {ability: "wits", dc: {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "constant", value: 4}]}}}}).Save, "Wits DC 12");
+  assert.equal(said({damage: [{expression: {type: "context", path: "summon.mod"}, damageType: "force"}]}).Damage, "a formula on the Advanced tab Force");
+  assert.equal(said({summon: {actorRef: "Actor.wolf"}}, {creatureName: () => "Wolf"}).Summon, "Wolf ×1");
 });
 
 test("a spell a player may choose is told by its school, a weapon by its mastery", () => {
