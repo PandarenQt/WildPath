@@ -254,9 +254,17 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.25rem;
+  padding: calc(0.25rem + 1px);
+  background: var(--wp-bg);
+}
+/* The bar itself, on that square of page: a section's border scrolling under it would show at its round corners. */
+.wildpath.actor-sheet .sheet-nav::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   border: 1px solid var(--wp-border);
   border-radius: 8px;
-  padding: 0.25rem;
   background: var(--wp-surface-strong);
 }
 

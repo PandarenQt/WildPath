@@ -27,6 +27,10 @@ test("windows are flat: Foundry's shadows are reset and none is added", () => {
 test("the actor sheet's tabs stick to the top, its sections are panels, and its headings are lines", () => {
   const own = selector => rules.find(([entry]) => entry === `.wildpath.actor-sheet ${selector}`)?.[1] ?? "";
   assert.match(own(".sheet-nav"), /position: sticky;[^}]*grid-template-columns: repeat\(5/u);
+  // What scrolls under it must not show at its round corners, so the rounded bar lies on a square of the page's colour.
+  assert.match(own(".sheet-nav"), /background: var\(--wp-bg\)/u);
+  assert.doesNotMatch(own(".sheet-nav"), /border-radius/u);
+  assert.match(own(".sheet-nav::before"), /z-index: -1;[^}]*border-radius: 8px/u);
   assert.match(own(".sheet-nav .section-link"), /background: transparent/u);
   assert.match(own(".sheet-section"), /border: 1px solid var\(--wp-border\)/u);
   assert.match(own(":is(.section-heading, .list-heading)"), /display: flex/u);

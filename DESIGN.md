@@ -323,7 +323,8 @@ Tactile and confident: a control you press.
 - **Error:** a 2px Oxblood outline (`aria-invalid`), with the message in Oxblood below the field.
 
 ### Navigation (sheet tabs)
-- A sticky Vellum bar with 8px corners and five equal tabs in bold text. It sticks to the top edge of the window's content.
+- A sticky Vellum bar with 8px corners and five equal tabs in bold text. It sticks to the top edge of the window's content, on a
+  square of Parchment, so what scrolls under it doesn't show at its corners.
 - Hover and focus give a Verdigris Tint fill, and the text stays Ink.
 - The item and effect sheets use Foundry's own tab bar. The open tab has a Verdigris Tint fill, a 1px Verdigris border
   and bold text.
