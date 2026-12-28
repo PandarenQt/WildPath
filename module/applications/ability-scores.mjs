@@ -3,7 +3,7 @@
  * 4d6 keeping the highest three, assigned to the six abilities. Typing scores on the sheet stays possible. A
  * background's increases come after, when it is added (applications/level-up.mts).
  */
-import { POINT_BUY, STANDARD_ARRAY, pointBuySpent, usesPool } from "../helpers/level-up.mjs";
+import { increasesOf, POINT_BUY, STANDARD_ARRAY, pointBuySpent, usesPool } from "../helpers/level-up.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
 const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
@@ -102,7 +102,7 @@ export async function askForm({ title, content, ok, width, id, watch, before = [
         rejectClose: false });
     return (form instanceof FormData) ? form : null;
 }
-/** Ask for a creature's six ability scores and set them; false when the dialog is closed. */
+/** Ask for a creature's six ability scores and set them, with what its Items added to them; false when the dialog is closed. */
 export async function chooseAbilityScores(actor) {
     const abilities = Object.keys(globals().CONFIG.WILDPATH.ABILITIES);
     const form = await askForm({ title: format("WILDPATH.ABILITYSCORES.Title", { name: actor.name }), content: content(abilities),
@@ -110,6 +110,8 @@ export async function chooseAbilityScores(actor) {
     if (!form)
         return false;
     const prefix = form.get("method") === "pointBuy" ? "buy" : "pick";
-    await actor.update(Object.fromEntries(abilities.map(ability => [`system.abilities.${ability}.value`, Number(form.get(`${prefix}.${ability}`))])));
+    const increases = increasesOf(actor.items ?? []);
+    await actor.update(Object.fromEntries(abilities.map(ability => [`system.abilities.${ability}.value`,
+        Number(form.get(`${prefix}.${ability}`)) + (increases[ability] ?? 0)])));
     return true;
 }

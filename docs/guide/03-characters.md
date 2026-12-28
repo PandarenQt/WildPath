@@ -11,7 +11,9 @@
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 
-**Another species.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features and training, once you confirm the new one's choices. Close that window and you keep the old one.
+**Another species or background.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features, training and ability score increases, once you confirm the new one's choices. Close that window and you keep the old one. Starting equipment and coins from the old background stay: remove them yourself if you take the new one's.
+
+**A wrong choice.** Delete the background, species, class or feat and drop it again. The ability score increases it gave are taken back, but a class's Hit Points are not. If you added it before WildPath kept track of increases, lower those scores yourself.
 
 ## Leveling up
 

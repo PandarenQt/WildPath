@@ -446,6 +446,16 @@ export function improvementUpdates(increases, system, { cap = 2, points = 2, max
     }
     return updates;
 }
+/** What `items` added to each ability score, together, as a level-up recorded it on them (`flags.wildpath.increases`). */
+export function increasesOf(items) {
+    const sum = {};
+    for (const item of items) {
+        const { increases } = item.flags?.wildpath ?? {};
+        for (const [ability, value] of Object.entries(increases ?? {}))
+            sum[ability] = (sum[ability] ?? 0) + (Number(value) || 0);
+    }
+    return sum;
+}
 /** Multiclassing (2024): the classes whose primary abilities are below 13 (all of them, or one when `all` is false). */
 export function multiclassShortfalls(classes, scores) {
     return classes.filter(({ primaryAbility }) => {

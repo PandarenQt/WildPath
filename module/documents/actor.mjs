@@ -25,7 +25,7 @@ import {
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, formOverrides,
   itemContributesWhileTransformed} from "../helpers/transformations.mjs";
-import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
+import {increasesOf, trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
@@ -742,11 +742,17 @@ export default class WildPathActor extends Actor {
    * `classes` (a class or subclass Item changed; a creature with no such Items keeps the records it was given), with the
    * class pools the data model's `_preUpdate` adds to that write, then any pool a grant newly needs (`GrantResource`),
    * and, after a deletion (`prune`), drop the pools nothing names any more. Syncs run one after another, so no write
-   * starts from a stale copy of the pools. Its rolled starts are rolled beside the queue (storeRolledPools).
+   * starts from a stale copy of the pools. What `deleted` Items added to its ability scores is taken off first. Its rolled starts are rolled beside the queue (storeRolledPools).
    * @returns {Promise<void>} once this sync (and every one before it) and its rolled starts are stored
    */
-  syncItemRecords({classes=false, prune=false}={}) {
+  syncItemRecords({classes=false, prune=false, deleted=[]}={}) {
     this.#recordSync = this.#recordSync.then(async () => {
+      const lost = Object.entries(increasesOf(deleted));
+      if ( lost.length ) {
+        const {abilities} = this.toObject(true).system;
+        await this.update(Object.fromEntries(lost.filter(([key]) => abilities?.[key])
+          .map(([key, value]) => [`system.abilities.${key}.value`, Math.max(abilities[key].value - value, 0)])));
+      }
       // Its class records first (their pools come with them), so a granted pool is sized at its new level (a
       // Proficiency Bonus of uses), then full.
       const records = classes ? classRecordsFromItems([...this.items]) : null;
@@ -840,7 +846,7 @@ export default class WildPathActor extends Actor {
   /** @inheritDoc */
   _onDeleteDescendantDocuments(parent, collection, documents, ids, options, userId) {
     super._onDeleteDescendantDocuments(parent, collection, documents, ids, options, userId);
-    if ( userId === globalThis.game?.user?.id ) void this.syncItemRecords({classes: documents.some(isClassDocument), prune: true});
+    if ( userId === globalThis.game?.user?.id ) void this.syncItemRecords({classes: documents.some(isClassDocument), prune: true, deleted: documents});
   }
 
   /**

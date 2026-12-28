@@ -16,7 +16,7 @@ import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
-import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
+import {LANGUAGES, ORIGIN_TYPES, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {keepEdited, KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
@@ -441,7 +441,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   /**
    * A class, species or background dropped from elsewhere asks its level's choices (G8), and a feat its own; closed
-   * unanswered, it is not added. A creature has one species: another replaces it, if its player says so.
+   * unanswered, it is not added. A creature has one species and one background: another replaces it, if its player says so.
    */
   async _onDropItem(event, item) {
     // An Item dropped on a facility that crafts is what its next Craft orders make.
@@ -460,12 +460,15 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
     // A feat's own choices (the ability it increases) are asked as when a level gives it.
     const asks = !moved && (LEVELLED.has(item.type) || ((item.type === "feature") && !!item.system.advancement?.length));
-    const old = (!moved && (item.type === "species")) ? [...this.actor.items].filter(entry => entry.type === item.type) : [];
+    const old = (!moved && ORIGIN_TYPES.has(item.type)) ? [...this.actor.items].filter(entry => entry.type === item.type) : [];
     if ( old.length ) {
       const names = {old: old.map(entry => entry.name).join(", "), name: item.name};
+      const gives = type => old.filter(entry => entry.system.advancement?.some(step => step.type === type));
+      const lines = ["Swap", ...(gives("equipment").length ? ["SwapKeeps"] : []),
+        ...(gives("improvement").some(entry => !entry.flags?.wildpath?.increases) ? ["SwapUnrecorded"] : [])];
       const yes = await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
         window: {title: game.i18n.format("WILDPATH.LEVELUP.SwapTitle", names)},
-        content: `<p>${foundry.utils.escapeHTML(game.i18n.format("WILDPATH.LEVELUP.Swap", names))}</p>`, rejectClose: false});
+        content: lines.map(key => `<p>${foundry.utils.escapeHTML(game.i18n.format(`WILDPATH.LEVELUP.${key}`, names))}</p>`).join(""), rejectClose: false});
       if ( !yes ) return null;
     }
     const refill = asks ? keepingFull(this.actor) : null;
