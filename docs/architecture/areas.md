@@ -174,7 +174,9 @@ that many ("up to six creatures of your choice in": Slow). An `appliesTo: {from:
 outcome or `share` may go to any creature the area covered, chosen or not, and comes even when none was chosen (Land's
 Aid, Q77): only the healing stages run with no chosen target; attacks, saves, damage and effects do not. The converter
 writes it on "each creature of your choice in a/an/the/that ..." and "... within N feet of" (Land's Aid, Sleep, Weird,
-Intimidating Presence, Wave of Terror, Pipes of Haunting), with the count on "up to <n> creatures of your choice in";
+Intimidating Presence, Wave of Terror, Pipes of Haunting), with the count on "up to <n> creatures of your choice in"
+and "Choose up to <n> creatures in a" (Mass Cure Wounds); also on "While in the aura, creatures of your choice" (Holy Aura) and on a
+cast whose text says "you can force that creature to" save (Conjure Woodland Beings, its later triggers `affects: "enemies"`);
 a plain "each creature" stays every creature (Q74). Other uses: any homebrew blast or blessing that spares or picks
 creatures in its area. Shortcut: a lasting area's later triggers (entering, a turn in it) affect every creature (or
 `persistence.affects`), not asked again, unless a trigger's own Action opts in with its own

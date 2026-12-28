@@ -3979,7 +3979,13 @@ function rangeOf({activity, system, document, attack, creature=null}) {
 // subject, not a rider after every creature in it saves; not "in that area", which Land's Aid's heal says beside its
 // save on each creature of its choice.
 const ONE_IN_AREA = /\b(?:choose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)|one creature of your choice in the (?:Line|Cone|Cube|Sphere|Cylinder) (?:must|makes))\b/iu;
-const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
+// "While in the aura, creatures of your choice have Advantage on all saving throws" (Holy Aura) too.
+const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)|\bWhile in the aura, creatures of your choice\b/iu;
+/** "up to six creatures of your choice in a 40-foot Cube" (Slow), "Choose up to six creatures in a 30-foot-radius Sphere" (Mass Cure Wounds): how many at most. */
+export function chosenUpTo(text) {
+  const match = /\b(?:up to (\w+) creatures of your choice|choose up to (\w+) creatures) in (?:a|an|the)\b/iu.exec(text);
+  return COUNTS[(match?.[1] ?? match?.[2])?.toLowerCase()] ?? null;
+}
 /** "Each creature of your choice that you can see within range", "Choose any number of creatures within range" (targetingOf). */
 const CHOSEN_IN_RANGE = /\b(?:each creature of your choice|choose any number of creatures) (?:that you can see )?(?:(?:with)?in range\b|within \d+ feet of yourself\b)/iu;
 /** "itself and each creature of your choice within 10 feet of it" (targetingOf): its user among the creatures near it. */
@@ -4148,7 +4154,7 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
       // "Each creature of your choice in" it: its user leaves creatures it covers out of its targets (target refinement,
       // Q105 (b)), "up to six" at most that many; a plain "each creature" stays every creature (Q74).
       // "You can choose another creature you can see in the Emanation" (Wrath of the Sea) is one of them.
-      const upTo = COUNTS[/\bup to (\w+) creatures of your choice in (?:a|an|the)\b/iu.exec(text)?.[1]?.toLowerCase()]
+      const upTo = chosenUpTo(text)
         ?? (ONE_IN_AREA.test(text) ? 1 : null);
       const chosen = (upTo != null) || CHOSEN_IN_AREA.test(text);
       // shortcut: a size growing with its creature is built only as its own Emanation its text has the user choose
@@ -9902,6 +9908,8 @@ function heldTurnDamage(document, activities) {
   return activity ? {activity, conditionId} : null;
 }
 
+/** "ends its turn there, you can force that creature to make a Wisdom saving throw" (Conjure Woodland Beings): its caster's choice. */
+const FORCES_IN_AREA = /\b(?:starts|ends) its turn there, you can force that creature to\b/iu;
 /** "A creature that ends its turn in the Line must make the same save" (Gust of Wind): its save again, on no entering. */
 const SAME_SAVE = /\bA creature that (starts|ends) its turn in the \w+ must make the same save\b/iu;
 /** "If an ally with 0 Hit Points starts its turn in the aura, that ally regains 1 Hit Point" (Aura of Life). */
@@ -10169,14 +10177,16 @@ export function lastingArea({document, system, definition, activity=null, repeat
   if ( structures?.cast ) acting.gmPrompt = [...(definition.gmPrompt ?? []), ...structures.entries];
   const upcast = [...several, ...(sectioned?.leaves ? [sectioned.leaves] : []), ...(blast ? [blast] : [])];
   const floor = FLOOR_SPACE.exec(text);
+  const forces = FORCES_IN_AREA.test(text);
   const sourceRules = (definition.area?.shape === "emanation") ? ownAreaHitRules(text, definition.area.size?.value) : null;
   const persistence = {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
     concentration: (system.properties ?? []).includes("concentration"),
     // "Whenever an enemy you can see enters", or "you can designate creatures to be unaffected" (Spirit Guardians): its
     // caster's side is spared. shortcut: the designated creatures are always the caster's allies.
-    // So is it for Difficult Terrain "for your enemies" (Conjure Minor Elementals).
+    // So is it for Difficult Terrain "for your enemies" (Conjure Minor Elementals), and where its caster "can force" the
+    // save (Q30's default, as Conjure Animals' pack: its enemies, not asked at each one); the cast itself asks (below).
     ...((/\benem(?:y|ies)\b/iu.test(wording?.[0] ?? "") || /designate creatures to be unaffected/iu.test(text)
-      || (terrain && ENEMY_TERRAIN.test(text))) ? {affects: "enemies"} : {}),
+      || (terrain && ENEMY_TERRAIN.test(text)) || forces) ? {affects: "enemies"} : {}),
     // "you" among them: an emanation's own creature is inside it (Rod of Alertness's planter).
     ...(allies ? {affects: "allies", ...((definition.area?.shape === "emanation") ? {includesAnchor: true} : {})} : {}),
     ...(terrain ? {difficultTerrain: terrain} : {}), ...(obscures ? {obscures} : {}),
@@ -10202,6 +10212,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
     && !own.some(entry => entry.id === choice.id)),
   ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
   return bindSlot({...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
+    ...((forces && castActs) ? {targeting: {...definition.targeting, refinementPolicy: {requiresSelection: true}}} : {}),
     area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}});
 }
 

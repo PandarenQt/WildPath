@@ -1,7 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {darkvisionRange, failedUntilLongRest, summonerCondition} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {chosenUpTo, darkvisionRange, failedUntilLongRest, summonerCondition} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
+import {areaSpares} from "../module/adapters/foundry-v14-hostility.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {selectTableRows} from "../module/helpers/value-expressions.mjs";
 import {actorSystem} from "./fixtures/action-pipeline.mjs";
@@ -10,21 +12,35 @@ import {packed, srdItem} from "./fixtures/packed.mjs";
 
 const SELF = {id: "mage", actorId: "mage", tokenId: "token-mage", disposition: "friendly"};
 
-/** An SRD spell cast with a slot of `slot`, its d20 a `d20` and its damage 20: its final state. No distances are measured. */
-function cast(definition, {slot, d20=1, targets=[]}={}) {
+/**
+ * An SRD spell cast with a slot of `slot`, its d20s a `d20` and its other dice 20, sparing the `leaves` (by id) it asks about: its
+ * final state. No distances are measured, so an area covers its `targets`.
+ */
+function cast(definition, {slot, d20=1, targets=[], leaves=[]}={}) {
   valid(definition);
-  let {state} = planStagedActionResolution({id: "resolution:cast", source: SELF, targets,
-    actorSystem: actorSystem({pools: [2, 3, 4, 5, 6].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}))}),
+  const wounded = {resources: {health: {value: 5, max: 40}}};
+  let {state} = planStagedActionResolution({id: "resolution:cast", source: SELF,
+    ...((definition.targeting?.type === "area") ? {targeting: {...definition.targeting, candidates: targets.map(target => ({id: target.id, target}))}} : {targets}),
+    durability: {targetSystems: Object.fromEntries(targets.map(({actorId}) => [`actor:${actorId}`, wounded]))},
+    actorSystem: actorSystem({pools: [2, 3, 4, 5, 6, 8].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}))}),
     action: {id: definition.id, type: "action", name: definition.label, system: {definition: {...definition, range: {type: "special"}}}},
     configuration: {choices: {"spell-slot": {resourceId: `spell-slot.${slot}`}}}});
   for ( let [request] = state.pendingRequests; request; [request] = state.pendingRequests ) {
+    if ( request.type === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT ) {
+      ({state} = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: {decisions: leaves.map(targetId => ({operation: "deselect", targetId}))}}}));
+      continue;
+    }
     const {id, type} = request.payload.rollRequest;
     ({state} = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: id, resolutionId: state.id, type, ...((type === "damage") ? {total: 20} : {natural: d20, total: d20})}}}));
+      value: {requestId: id, resolutionId: state.id, type, ...(["damage", "healing"].includes(type) ? {total: 20} : {natural: d20, total: d20})}}}));
   }
   assert.deepEqual(state.errors, []);
   return state;
 }
+const FIGHTER = {id: "fighter", actorId: "fighter", tokenId: "token-fighter", disposition: "friendly"};
+const OGRE = {id: "ogre", actorId: "ogre", tokenId: "token-ogre", disposition: "hostile"};
+const changed = (state, type) => state.mutationPlans.filter(plan => plan.type === type).map(plan => [plan.target.actorId, plan.plan.to]);
 const landed = state => state.mutationPlans.filter(plan => plan.type === "conditionEffect");
 
 test("Mislead makes its caster Invisible until it attacks, deals damage or casts, though it has no target", () => {
@@ -73,4 +89,34 @@ test("Acid Arrow's later damage grows with the slot, a dragon's with the level i
     const arrow = packed("srd-creatures", dragon).items.find(item => item.name.startsWith("Acid Arrow")).system.definition;
     assert.equal(later(arrow, `level-${level}`), `${level}d4`, dragon);
   }
+});
+
+test("Mass Cure Wounds heals only the creatures its caster picks, at most six", () => {
+  for ( const file of ["mass-cure-wounds-", "staff-of-healing-mass-cure-wounds-"] ) {
+    assert.deepEqual(srdItem(file).system.definition.targeting, {type: "area", count: 6, refinementPolicy: {requiresSelection: true}}, file);
+  }
+  const state = cast(srdItem("mass-cure-wounds-").system.definition, {slot: 5, targets: [FIGHTER, OGRE], leaves: ["ogre"]});
+  assert.deepEqual(changed(state, "durabilityHealing"), [["fighter", 25]], "not the ogre in the Sphere");
+  assertReads(chosenUpTo, {
+    reads: [{text: "Choose up to six creatures in a 30-foot-radius Sphere centered on that point.", expected: 6},
+      {text: "You alter time around up to six creatures of your choice in a 40-foot Cube within range.", expected: 6}],
+    misses: [{text: "Up to six creatures in a 30-foot Cone make a save."}, {text: "Choose up to three creatures within range."}]});
+});
+
+test("Conjure Woodland Beings spares its caster's side, and its cast the creatures its caster leaves out", () => {
+  const {definition} = srdItem("conjure-woodland-beings-cast-").system;
+  definition.save.dc = {value: 13};
+  const {affects} = definition.area.persistence;
+  const token = (id, disposition) => ({id, disposition});
+  assert.deepEqual([token("fighter", 1), token("ogre", -1)].map(other => areaSpares(affects, token("druid", 1), other)), [true, false]);
+  const spared = cast(definition, {slot: 4, targets: [FIGHTER], leaves: ["fighter"]});
+  assert.deepEqual(landed(spared).map(plan => plan.target), ["token:token-mage"], "nobody saves, and the spell still stands");
+  const forced = cast(definition, {slot: 4, targets: [FIGHTER, OGRE], leaves: ["fighter"]});
+  assert.deepEqual(changed(forced, "durabilityDamage"), [["ogre", 0]]);
+});
+
+test("Holy Aura protects the creatures its caster picks", () => {
+  const {definition} = srdItem("holy-aura-create-aura-").system;
+  const state = cast(definition, {slot: 8, targets: [FIGHTER, OGRE], leaves: ["ogre"]});
+  assert.deepEqual(landed(state).map(plan => plan.target.id), ["fighter"]);
 });

@@ -615,6 +615,11 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   `test.resolved` Trigger gives that back on a failed check while it draws the table (`restores`, `draw`). A result giving a
   condition gives it; any other is named on the card, a nested "rolling 1d10" split into its own results where the totals
   share out evenly. By hand: the spell cast on a success, and those named results.
+- **Areas that take sides (2026-12-28).** "Choose up to six creatures in a 30-foot-radius Sphere" (Mass Cure Wounds, a Staff of
+  Healing's too) asks for at most that many (`chosenUpTo`). "ends its turn there, you can force that creature to make" (Conjure
+  Woodland Beings) spares its caster's side later on and asks at the cast (`FORCES_IN_AREA`). Holy Aura's cast asks which
+  creatures it protects. By hand: its Emanation going with its caster (one who comes in later gets nothing, one who leaves
+  keeps it), and its caster's own protection.
 - **Spell facts from the text (2026-12-28).** "You gain the Invisible condition at the same time that an illusory double of you
   appears" (Mislead) is that condition on the caster beside the summon, ending as Invisibility does (`summonerCondition`).
   "take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest" (Contact Other Plane) is a
@@ -833,7 +838,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Magic Circle (the chosen types can't willingly enter; its gating-nothing save dropped), Conjure Minor Elementals (Cast)
   (Difficult Terrain for enemies only), Nature's Sanctuary (Spectral Trees and Vines) and Rod of Alertness (Plant Rod)
   (held on "you and your allies" only) and Nature's Sanctuary (Move) (`moveArea` of its sibling). Unchanged: Holy Aura
-  (no side read), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
+  (no side read; since 2026-12-28 its cast asks which creatures, below), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
   - By hand ("area:" notes): Hallow's Extra Effect and charm suppression, Forbiddance's password, portals and
     permanence, Magic Circle's teleport save, Disadvantage, charm protection and reverse direction, Conjure Minor
     Elementals' extra 2d8, Nature's Sanctuary's ending on Incapacitated or death and where its Move may take the Cube

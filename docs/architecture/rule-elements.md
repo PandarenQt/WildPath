@@ -593,7 +593,7 @@ type its text gives each effect by name ("2d8 Fire damage from a warm shield": W
 gets one for its duration to carry it (Armor of Agathys). SRD: Fire Shield's two shields and Holy Aura's Holy Protection,
 which also takes "other creatures have Disadvantage on attack rolls against them" as an `attacked` Disadvantage RollMode.
 By hand: Armor of Agathys ending early when its Temporary Hit Points are gone (noted), Holy Aura's Emanation following
-its caster (the effect is given when cast), and Fire Shield's light. Not yet checked in live Foundry.
+its caster (the effect is given when cast, to the creatures its caster picks in it, never the caster itself), and Fire Shield's light. Not yet checked in live Foundry.
 
 An opportunity attack is authored as:
 
