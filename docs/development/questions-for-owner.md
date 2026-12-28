@@ -1958,3 +1958,14 @@ A: (a) yes; (b) count from an intersection, just like a even square grid (if it 
 - **(a) built 2026-12-28**: `attack.spell` counts on a set attack bonus (`attack.fixedBonus`), a Spell Scroll's too, not on a held spell.
 - **(b) built 2026-12-28**: an even Cube is the hexes around the corner nearest the click (10 feet: 3, 20 feet: 12). Its width is then exact, so nothing is rounded.
 - **(c) built 2026-12-28**: it asks first, then spends and rolls; nothing is applied (`intent.untargeted`). Added: "Attack an unseen creature" rolls with Disadvantage.
+
+### Q168. Rules from the end of the ninth gap round and the tenth search (2026-12-28)
+- (a) Wall of Fire and Wall of Thorns should block sight. May creatures still attack through them with Disadvantage, or is that refused
+  as Total Cover, as with any other wall that blocks sight?
+- (b) Should a floor (Define Surface) also stop lasting areas and auras, such as Spirit Guardians? Now only their height counts.
+- (c) On 10-foot squares a 5-foot push moves nobody, and a 15-foot cone is one square deep. Round up, or leave it?
+- (d) Elven Chain's enchantment costs an Action to apply, as other armor templates do. Should applying a template be free?
+- (e) A monster only a premium book knows keeps a blank spellcasting ability if that book is converted again later. Should the
+  migration run again after each conversion? It would then also refill a field a GM had blanked on purpose.
+- Default until answered: (a) nothing is built; (b) height only; (c) as it is; (d) an Action; (e) once.
+- Recommendation: (a) with Disadvantage; (b) yes; (c) round a push up to one square, leave areas; (d) free outside combat; (e) once.
