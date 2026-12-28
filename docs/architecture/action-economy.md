@@ -115,10 +115,22 @@ Reaction, tagged `readied` (`withReadiedCost`), so the bar, the prompts and the 
 - The bar keeps it in its usual group. Without a Reaction it is refused as any Action that can't be paid.
 - A creature's own reactions (`readied: false`: its Opportunity Attack, War Caster's spells) read their Actions at their
   own costs.
-- Which Action was readied, and for what, is said at the table: nothing stores it.
+- Which Action was readied, and for what, is said at the table: nothing stores it but a held spell.
 
-By hand: moving as the response, and holding a readied spell (its slot spent on readying it, Concentration until it is
-released). The slot is spent as the spell is cast on the other creature's turn.
+**A readied move (2026-12-28).** The common `readymove`, offered only while its creature is Readied on another's turn, costs
+the Action, so the Reaction, and gives its Speed once as `movement.free` with `endsWhen: "moves"` until that turn ends; its
+player drags the Token.
+
+**A readied spell (2026-12-28).** The common `readyspell`, offered to a creature with a spell to hold, chooses a spell that
+costs the Action (`optionsFrom: {type: "spells"}`) and pays its slot at once. Its Readied is a Concentration effect with
+`storedCast: {action, level}` (action-definitions.md, "A stored cast"):
+
+- A creature holding a spell may answer with that spell alone (`readiedFor`, `helpers/combat.mjs`), which then costs the
+  Reaction and is cast free at the held level (`atCastLevel`); its targets and other choices are picked at the release.
+- Completing it ends Readied as any readied Action does. Losing Concentration, or its next turn starting, loses the spell
+  and its slot. The GM's Release of a stored cast does not show on it (`storedCastOf`).
+- shortcut: only a spell slot or a cantrip. A spell paid another way (a feature's free cast, a monster's daily use) is
+  readied with Ready and paid as it is cast, without Concentration; Ready does not refuse a spell for that reason.
 
 `WildPathActor#canUseAction` still passes raw tags.
 

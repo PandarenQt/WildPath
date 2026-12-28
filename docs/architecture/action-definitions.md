@@ -202,7 +202,7 @@ debuff with its own rules.
       by data alone: a potion whose effect gives its drinker a breath for an hour (Potion of Fire Breath), a boon
       granting a one-use Action with its own `boon.{item}` pool, a banner's Emanation giving each ally a Bonus Action
       heal.
-  - **The GM's release (2026-11-21, wave D A12).** An enabled effect with a bound record (`storedCastOf`, in the
+  - **The GM's release (2026-11-21, wave D A12).** An enabled effect with a bound record, but a readied spell (`storedCastOf`, in the
     automation dispatcher: a `{{token}}` its casting never bound reads as none) shows a GM-only **Release** command on
     its row of the actor sheet, its title naming the stored spell and level. Deciding that the circumstance arose stays
     the GM's (Q18.8: no event list). The press runs `releaseStored(effect)` on the dispatcher, routed like `report`: on
@@ -951,6 +951,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Disengage | Disengaged until the end of the turn |
 | Dodge | Dodging until the start of its next turn: attacks against it by an attacker it can see have disadvantage, its Agility saves advantage; neither while it is Incapacitated (any condition that brings it), Grappled or Restrained. shortcut: a Speed of 0 from anything else keeps them |
 | Ready | On its own turn: Readied until the start of its next turn. On another's turn each Action it takes costs its Reaction instead, and the first ends Readied (action-economy.md, "A readied Action"; 2026-12-27) |
+| Ready a Spell | On its own turn: pays the chosen spell's slot and holds it with Concentration; that spell alone is then cast for the Reaction (action-economy.md, "A readied spell") |
+| Readied Move | While Readied on another's turn: its Speed once, for the Reaction (action-economy.md, "A readied move") |
 | Help | An enemy within 5 ft is Distracted until the start of your next turn: an ally's next attack against it has advantage |
 | Help (a check) | `assist`: an ally within 30 ft has advantage on its next check with one of the helper's skill proficiencies, until the start of the helper's next turn (2026-10-20). In a 2014 world (`legacyRules`): any creature but a foe or itself, at any distance, on its next check of any kind, with no proficiency (`HELP_CHECK`, Q119 (a) default, 2026-12-27) |
 | Stabilize | While its user targets another creature within 5 ft that is dying (`isDying`: at 0 Hit Points, making death saves, neither stable nor dead): a DC 10 Wits (Medicine) check; a success makes it stable, a failure only spends the Action (2026-12-27) |

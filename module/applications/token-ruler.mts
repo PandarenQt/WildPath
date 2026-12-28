@@ -6,7 +6,8 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
 import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {willingCostMultiplier} from "../helpers/movement-modes.mjs";
+import {freeMovementFeet, willingCostMultiplier} from "../helpers/movement-modes.mjs";
+import {movementTurn} from "../helpers/combat.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
 import type {TokenGridFootprint} from "../types/contracts.js";
@@ -21,7 +22,7 @@ import type {TokenGridFootprint} from "../types/contracts.js";
 
 type Data = Record<string, unknown>;
 interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data; statuses?: Set<string>} | null; toObject(source: boolean): Data}
-interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}} | null;
+interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}; getStatistic?(domain: string): {applied?: {domains?: string[]; value?: unknown}[]} | null} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
 interface Waypoint {x: number; y: number; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
 interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
@@ -147,7 +148,11 @@ export function registerTokenRuler() {
       const context = super._getWaypointLabelContext(waypoint, state);
       if ( !context || waypoint.next || (waypoint.stage === "passed") ) return context;
       const {i18n} = globals.game;
-      const value = this.token.actor?.system?.resources?.movement?.value;
+      const actor = this.token.actor;
+      const speed = actor?.system?.resources?.movement?.value;
+      // On another creature's turn a player's creature has only the feet an effect gives it (movementBudgetForActor).
+      const own = globals.game.user?.isGM || !actor || movementTurn(actor);
+      const value = Number.isFinite(speed) ? (own ? speed! : 0) + freeMovementFeet(actor) : undefined;
       // Without a grid the authority charges whole feet (authorizeGridlessMovement).
       const start = pathStart(waypoint);
       const planned = waypoint.measurement.cost - ((start === waypoint) || (start.stage !== "passed") ? 0 : start.measurement.cost);

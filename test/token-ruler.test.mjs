@@ -92,6 +92,16 @@ test("a second drag in a turn: only the planned part is charged and warned of, a
   Object.assign(last, {previous: origin});
   assert.deepEqual(ruler._getWaypointLabelContext(last, {}).wildpath, {left: 10, over: false, threats: []});
   assert.equal(ruler._getWaypointLabelContext(walked, {}).wildpath, undefined);
+  // On another creature's turn a player's creature has only the feet an effect gives it (a readied move), beside its Speed on its own.
+  const {actor} = ruler.token;
+  scene.regions = [];
+  Object.assign(actor, {uuid: "Actor.ana", getStatistic: domain => ({applied: [{domains: [domain], value: 15}]})});
+  const combatants = ["Actor.ana", "Actor.ogre"].map(uuid => ({actor: {uuid}}));
+  const left = (isGM, combatant) => {
+    Object.assign(globalThis.game, {user: {isGM}, combats: [{started: true, combatants, combatant}]});
+    return ruler._getWaypointLabelContext(last, {}).wildpath.left;
+  };
+  assert.deepEqual([left(false, combatants[0]), left(false, combatants[1]), left(true, combatants[1])], [25, 5, 25]);
 });
 
 test("a large creature's step costs what the authority charges: Difficult Terrain under any space, a drag from every space", () => {

@@ -6,7 +6,8 @@ import { rulesVersion } from "../helpers/rules-version.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
 import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
 import { foundryOffsetToGridField } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
-import { willingCostMultiplier } from "../helpers/movement-modes.mjs";
+import { freeMovementFeet, willingCostMultiplier } from "../helpers/movement-modes.mjs";
+import { movementTurn } from "../helpers/combat.mjs";
 import { onGround, perceives } from "../helpers/senses.mjs";
 ;
 const globals = globalThis;
@@ -115,7 +116,11 @@ export function registerTokenRuler() {
             if (!context || waypoint.next || (waypoint.stage === "passed"))
                 return context;
             const { i18n } = globals.game;
-            const value = this.token.actor?.system?.resources?.movement?.value;
+            const actor = this.token.actor;
+            const speed = actor?.system?.resources?.movement?.value;
+            // On another creature's turn a player's creature has only the feet an effect gives it (movementBudgetForActor).
+            const own = globals.game.user?.isGM || !actor || movementTurn(actor);
+            const value = Number.isFinite(speed) ? (own ? speed : 0) + freeMovementFeet(actor) : undefined;
             // Without a grid the authority charges whole feet (authorizeGridlessMovement).
             const start = pathStart(waypoint);
             const planned = waypoint.measurement.cost - ((start === waypoint) || (start.stage !== "passed") ? 0 : start.measurement.cost);

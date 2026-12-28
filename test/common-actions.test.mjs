@@ -6,23 +6,25 @@ import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {endEffectsWhenEscaped, endEffectsWhenAttacked, bestSaveAbility, endEffectsWhenChecked, endEffectsOnActing} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
-import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {planConditionEffect} from "../module/resolvers/effect-resolver.mjs";
 import {conditionsFrom} from "../module/helpers/effect-sources.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 import {helpedByAlly} from "../module/adapters/foundry-v14-auras.mjs";
-import {requiresContext} from "../module/helpers/combat.mjs";
+import {requiresContext, waitsForTurn} from "../module/helpers/combat.mjs";
+import {storedCastOf} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {rollReply} from "./fixtures/roll-reply.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
-  assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
+  assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
     "search", "study", "influence", "escape", "free", "slip", "stand", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "assist", "stabilize"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);
@@ -774,4 +776,67 @@ test("the readied Action ends Readied; Ready itself, another reaction or the Act
   assert.deepEqual(await ended(usedDefinition(shot, {})), [], "used by another Action, free");
   assert.deepEqual(await ended(read("shield").definition), []);
   assert.deepEqual(await ended(commonAction(actor, "ready").system.definition, ["r"]), [], "the use that gave it");
+});
+
+test("a readied move: on another's turn, for the Reaction, its Speed once, spent by moving", async t => {
+  const {actor} = await readied(t);
+  const {definition} = commonAction(actor, "readymove").system;
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  assert.deepEqual(capabilities(commonAction(actor, "readymove").activationCost), [["reaction"]]);
+  const [effect] = definition.effects;
+  assert.deepEqual([effect.endsWhen, effect.duration, effect.ruleElements[0].data.domains], ["moves", {value: 1, units: "rounds", expiry: "turnStart"}, ["movement.free"]]);
+  assert.equal(evaluateValueExpression(effect.ruleElements[0].data.valueExpression, {actorSystem: actor.system}).value, 30);
+  assert.equal(commonAction((await readied(t, {running: ARCHER})).actor, "readymove"), null, "it moves with its Speed on its own turn");
+  assert.equal(commonAction((await readied(t, {statuses: []})).actor, "readymove"), null, "not Readied");
+});
+
+/** Fireball (3rd level) and Fire Bolt (a cantrip), as their Actions store them. */
+const SPELLS = {fireball: {label: "Fireball", tags: ["spell"], costs: {allOf: [{capability: "action", amount: 1}]},
+  configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true, cost: {anyOf: [3, 4].map(level => [{capability: `spell-slot.${level}`, amount: 1}])},
+    levelByResourceId: {"spell-slot.3": 3, "spell-slot.4": 4}}]},
+firebolt: {label: "Fire Bolt", tags: ["spell"], metadata: {spellLevel: 0}, costs: {allOf: [{capability: "action", amount: 1}]}}};
+
+test("Ready a Spell pays the slot and starts Concentration at once; the release is free at that level, for the Reaction", async t => {
+  const own = (await readied(t, {running: ARCHER, statuses: [], definitions: SPELLS})).actor;
+  own.system.resources.action.value = 1;
+  own.system.pools = [{id: "spell-slot.4", value: 1, max: 1}];
+  const ready = commonAction(own, "readyspell");
+  assert.equal(validateActionDefinition(ready.system.definition).ok, true, JSON.stringify(validateActionDefinition(ready.system.definition).errors));
+  const hold = choices => {
+    const waiting = planStagedActionResolution({id: "ready", action: ready, actor: own, source: {actorId: "archer"}, actorSystem: own.system,
+      targets: [{id: "archer", actorId: "archer", tokenId: "archer", disposition: "ally"}]});
+    return resumeStagedActionResolution({state: waiting.state, response: {resolutionId: "ready", requestId: waiting.state.pendingRequests[0].id,
+      type: waiting.state.pendingRequests[0].type, value: {choices}}}).state;
+  };
+  const state = hold({"readied-spell": "fireball", "readied-slot": {resourceId: "spell-slot.4"}});
+  assert.equal(state.status, "ready-to-commit", JSON.stringify(state.errors));
+  assert.deepEqual(Object.keys(state.mutationPlans.find(entry => entry.type === "resourcePayment").plan.updates).sort(),
+    ["system.pools.0.value", "system.resources.action.value"], "the slot and the Action");
+  const plan = state.mutationPlans.find(entry => entry.type === "conditionEffect");
+  assert.equal(Boolean(plan.concentration), true, "held with Concentration");
+
+  const [row] = state.actionDefinition.effects;
+  assert.deepEqual(row.storedCast, {action: "fireball", level: 4});
+  const effect = {id: "held", statuses: new Set(["readied"]), flags: {wildpath: {conditionEffect: {definition: row}}}};
+  assert.equal(storedCastOf(effect), null, "not the GM's to release");
+  const off = await readied(t, {definitions: SPELLS});
+  off.actor.effects = [effect];
+  const {definition} = off.read("fireball");
+  const slot = definition.configuration.find(choice => choice.id === "spell-slot");
+  assert.deepEqual([capabilities(definition.costs), slot.cost, slot.metadata.freeCastLevel], [[["reaction"]], {anyOf: [[]]}, 4]);
+  // It holds that spell, not the attack it might have readied.
+  assert.deepEqual([capabilities(off.read("bow").definition.costs), off.read("bow").definition.tags ?? [], commonAction(off.actor, "readymove")],
+    [[["extra-attack"], ["action"]], [], null]);
+  const player = {user: {isGM: false}, game: globalThis.game};
+  const waits = id => waitsForTurn(off.actor.items.find(item => item.id === id).system.definition, off.actor, player);
+  assert.deepEqual([waits("fireball"), waits("firebolt"), waits("bow")], [false, true, true]);
+  // The release ends it.
+  assert.deepEqual([row.endsWhen.actions.tagsAll, definition.tags], [["readied", "cost:reaction"], ["spell", "readied"]]);
+});
+
+test("Ready a Spell holds a cantrip without a slot, and is offered only with a spell to hold", async t => {
+  const {actor} = await readied(t, {running: ARCHER, statuses: [], definitions: SPELLS});
+  const {configuration} = actionDefinitionFromItem(commonAction(actor, "readyspell")).definition;
+  assert.deepEqual(configuration[0].options.map(option => [option.value, option.effects[0].min, option.effects[0].max]), [["fireball", 3, undefined], ["firebolt", 0, 0]]);
+  assert.equal(commonAction((await readied(t, {running: ARCHER, statuses: []})).actor, "readyspell"), null, "no spell");
 });

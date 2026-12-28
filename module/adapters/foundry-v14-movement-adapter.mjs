@@ -13,7 +13,7 @@ import {
   createMovementCapability,
   deriveMovementBudget
 } from "../helpers/movement.mjs";
-import {MOVEMENT_MODE_CODES, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
+import {freeMovementFeet, MOVEMENT_MODE_CODES, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
 import {movementTracked, movementTurn} from "../helpers/combat.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
@@ -1275,10 +1275,8 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
   const allowance = movementAllowance(mode, actor.system.speeds ?? {walk});
   if ( !allowance.ok ) return failure(allowance.code, allowance.reason);
   const spent = Number.isFinite(resource.spent) ? resource.spent : Math.max(walk - (Number(resource.value) || 0), 0);
-  // Feet of this one move that spend no Speed (`movement.free`; a wildcard `all` bonus is none), none for a creature that can't move.
-  const freeFeet = (voluntary && !free && (allowance.speed > 0))
-    ? Math.max((actor.getStatistic?.("movement.free")?.applied ?? []).filter(({domains}) => [...(domains ?? [])].includes("movement.free"))
-      .reduce((sum, {value}) => sum + (Number(value) || 0), 0), 0) : 0;
+  // None for a creature that can't move.
+  const freeFeet = (voluntary && !free && (allowance.speed > 0)) ? freeMovementFeet(actor) : 0;
   if ( voluntary && !free && !ownTurn && !freeFeet ) {
     return failure(FOUNDRY_MOVEMENT_CODES.NOT_ON_ITS_TURN, "A creature moves on its own turn.");
   }

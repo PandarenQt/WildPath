@@ -57,11 +57,13 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+O goes to the turn order, to the creature whose turn it is; there Enter moves the view to a creature. Shift+N presses End Turn. Change these keys in Foundry's Configure Controls.
 
-**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can.
+**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Ready a Spell, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can.
 
 **Hide** is greyed out until you are Heavily Obscured, or behind Three-Quarters or Total Cover from every foe that has a line to you. You make a Stealth check against DC 15; on a success you become Invisible. That ends when you make an attack roll, cast a spell with a Verbal component, or a foe's Search finds you. If you make a loud noise, end it by hand.
 
-**Ready** keeps your Action for later. Use it on your turn and say what you wait for. Until your next turn starts you are Readied: on another creature's turn, the first Action you use costs your Reaction instead, and Readied ends. A readied weapon attack is one attack, even with Extra Attack. Two things are by hand: moving instead of taking an Action, and a readied spell, which should spend its slot and need Concentration while you hold it.
+**Ready** keeps your Action for later. Use it on your turn and say what you wait for. Until your next turn starts you are Readied: on another creature's turn, the first Action you use costs your Reaction instead, and Readied ends. A readied weapon attack is one attack, even with Extra Attack. To move instead, use Readied Move, which appears in the Common group on another creature's turn: it costs your Reaction, and you then drag your token up to your Speed.
+
+**Ready a Spell** holds a spell. Choose the spell and its slot: the slot is spent now, and you hold the spell with Concentration. On another creature's turn, cast it for your Reaction without a slot. If you lose Concentration, or your next turn starts first, the spell and its slot are lost. A spell you cast without a slot, through a feature, is readied with Ready instead and paid for when you cast it.
 
 ## Reactions
 

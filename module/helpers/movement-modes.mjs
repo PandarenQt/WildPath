@@ -27,6 +27,11 @@ export function willingCostMultiplier(mode, actor) {
     const allowance = movementAllowance(willingMode(mode, actor), actor?.system?.speeds ?? {});
     return allowance.ok ? allowance.costMultiplier : 1;
 }
+/** Feet of one willing move that spend none of `actor`'s Speed (`movement.free`; a wildcard `all` bonus is none). */
+export function freeMovementFeet(actor) {
+    return Math.max((actor?.getStatistic?.("movement.free")?.applied ?? []).filter(({ domains }) => [...(domains ?? [])].includes("movement.free"))
+        .reduce((sum, { value }) => sum + (Number(value) || 0), 0), 0);
+}
 /** A creature's Speeds: its walking Speed, and the fastest grant for each mode (a walk grant can raise walking). */
 export function movementSpeeds(walk, grants = []) {
     const speeds = { walk: Math.max(Number(walk) || 0, 0) };

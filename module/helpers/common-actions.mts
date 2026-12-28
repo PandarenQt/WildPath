@@ -6,6 +6,7 @@
  */
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "./action-definitions.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency} from "./combat-statistics.mjs";
+import {movementTurn, readiedFor} from "./combat.mjs";
 import {isDying} from "./death-saves.mjs";
 import {shownName, sourceRefDocument} from "./effect-sources.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -45,6 +46,7 @@ const ABLE_TO_DODGE = ["incapacitated", "stunned", "paralyzed", "petrified", "un
 const HIDDEN_PLACE = {any: [{equals: {path: "obscured", value: "heavily"}}, {not: {oneOf: {path: "coverFromFoes", values: ["none", "half"]}}}]};
 const OWN_TURN = {equals: {path: "movementTurn", value: true}};
 const OWN_TURN_REASON = "WILDPATH.ACTIONBAR.Reason.OwnTurn";
+const SLOT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const UNTIL_NEXT_TURN = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "ability-modifier", ability: "might"},
@@ -99,11 +101,35 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
         {schemaVersion: 1, id: "dodge-agility", type: "RollMode", predicate: {all: ABLE_TO_DODGE}, data: {domains: ["save.agility"], mode: "advantage"}}]}]}},
   // 2024 Ready: on its own turn, an Action kept for later. Until the start of its next turn, while the turn is another's,
   // each of its Actions costs its Reaction instead (withReadiedCost, action-definitions.mjs), and using one ends Readied.
-  // shortcut: moving as the response, and holding a readied spell (its slot and Concentration), are by hand.
+  // Its response may be a move instead (readymove).
   ready: {name: "WILDPATH.COMMON.Ready", img: "icons/svg/clockwork.svg", definition: {costs: ACTION, ...SELF, requires: OWN_TURN,
     metadata: {requiresReason: OWN_TURN_REASON},
     effects: [{id: "readied", type: "effect", name: "WILDPATH.COMMON.Readied", slug: "readied", img: "icons/svg/clockwork.svg",
       duration: UNTIL_NEXT_TURN, endsWhen: {when: "acts", actions: {tagsAll: ["readied", "cost:reaction"]}}, ruleElements: []}]}},
+  // 2024 Ready a spell: "you cast it as normal (expending any resources used to cast it) but hold its energy", with
+  // Concentration, until its creature's next turn starts. Its Readied holds the spell and the slot's level (`storedCast`), and
+  // answers with that spell alone, free at that level (readiedCast); losing Concentration loses it, slot and all.
+  // Offered only to a creature with a spell to hold (commonAction).
+  // shortcut: paid with a spell slot (or a cantrip), not with a feature's free cast; such a spell is readied with Ready, and
+  // paid as it is cast. Upgrade when a choice can offer the chosen spell's own ways to pay.
+  readyspell: {name: "WILDPATH.COMMON.ReadySpell", img: "icons/svg/clockwork.svg", definition: {costs: ACTION, ...SELF, requires: OWN_TURN,
+    metadata: {requiresReason: OWN_TURN_REASON},
+    configuration: [
+      {id: "readied-spell", type: "select-one", label: "WILDPATH.COMMON.ReadySpellChoice", required: true, options: [], effects: [{type: "bindChoice"}],
+        optionsFrom: {type: "spells", slotChoice: "readied-slot", actions: {tagsAll: ["cost:action"]}}},
+      {id: "readied-slot", type: "resource", label: "WILDPATH.COMMON.ReadySpellSlot", required: true, effects: [{type: "bindChoice"}],
+        cost: {anyOf: [[], ...SLOT_LEVELS.map(level => [{capability: `spell-slot.${level}`, amount: 1}])]},
+        levelByResourceId: Object.fromEntries(SLOT_LEVELS.map(level => [`spell-slot.${level}`, level])), metadata: {freeCastLevel: 0}}],
+    effects: [{id: "readied", type: "effect", name: "WILDPATH.COMMON.ReadiedSpell", slug: "readied", img: "icons/svg/clockwork.svg",
+      concentration: true, storedCast: {action: "{{readied-spell}}", level: "{{readied-slot}}"},
+      duration: UNTIL_NEXT_TURN, endsWhen: {when: "acts", actions: {tagsAll: ["readied", "cost:reaction"]}}, ruleElements: []}]}},
+  // 2024 Ready: "you choose to move up to your Speed in response". Its Speed once, spent by dragging the Token (`movement.free`),
+  // for the Reaction (withReadiedCost). Offered only while Readied on another creature's turn (commonAction).
+  readymove: {name: "WILDPATH.COMMON.ReadyMove", img: "icons/svg/wingfoot.svg", definition: {costs: ACTION, ...SELF,
+    effects: [{id: "readied-move", type: "effect", name: "WILDPATH.COMMON.ReadyMove", slug: "readied-move", img: "icons/svg/wingfoot.svg",
+      duration: {value: 1, units: "rounds", expiry: "turnStart"}, endsWhen: "moves",
+      ruleElements: [{schemaVersion: 1, id: "free-move", type: "Modifier", data: {domains: ["movement.free"], modifierType: "untyped",
+        valueExpression: {type: "context", path: "actorSystem.resources.movement.max"}}}]}]}},
   // 2024 Help, assisting an attack: "the first attack roll that the ally makes against the enemy" beside you has
   // Advantage, until the start of your next turn: only an ally of the helper's (`attack.helpedByAlly`), and its attack
   // ends it (`attackedByAllyOfSource`).
@@ -333,6 +359,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     : ((id === "free") && other && (other.uuid !== creature.uuid)) ? escapable(other, {byOthers: true, attempter: creature, query}) : [];
   if ( ["escape", "free"].includes(id) && !holds.length ) return null;
   if ( (id === "stabilize") && ((other?.uuid === creature.uuid) || !isDying(other as Parameters<typeof isDying>[0])) ) return null;
+  if ( (id === "readymove") && (!readiedFor(creature, query) || movementTurn(creature)) ) return null;
   // Both end what they name for feet of movement.
   const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
   if ( ["slip", "stand"].includes(id) && !slipped ) return null;
@@ -449,6 +476,8 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     system: {active: true, definition}, actor};
   // What it costs, as the action bar reads it (an Item's data model would give `getActivationCost()`): as its creature
   // can pay it now (an Unarmed Strike from Extra Attack's pool).
-  action.activationCost = costOf(definitionOf(action).definition ?? definition);
+  const read = definitionOf(action).definition ?? definition;
+  if ( (id === "readyspell") && !((read.configuration as Array<{options?: unknown[]}>)[0]!.options?.length) ) return null;
+  action.activationCost = costOf(read);
   return action;
 }
