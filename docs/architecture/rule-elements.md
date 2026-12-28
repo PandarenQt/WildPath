@@ -2349,7 +2349,9 @@ can change it before the d20.
 - With marks of two casters on one creature, each mark's rule reads its own status there as "this effect is the
   attacker's" (`getExtraDamage` with `attacker`), so each caster adds only their own die (2026-12-27).
 - A save or a damage-only Action does not count: it is attack rolls only.
-- shortcut: an attack on several targets counts no target's mark; upgrade with per-target damage components.
+- An attack on several targets (Eldritch Blast's beams) collects each target's own, read with what the attack sees of that
+  target (`targets[].context`), as a component for it alone (`metadata.targetRefs`). A beam rolls only its own target's
+  (`onlyForHit`), whichever was picked first (2026-12-28).
 
 Live (two browsers, 14.369, 2026-10-19):
 - Player1's QA Caster cast the SRD Hunter's Mark on the Bandit Captain.

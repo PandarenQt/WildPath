@@ -1441,7 +1441,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: combatTurnKey(actor, game), context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
-    targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
+    targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index]),
+      context: seenOf(entry)})) : null})
     : combatStatistics;
   if ( untargeted && statistics.damage?.extraComponents ) {
     statistics.damage = {...statistics.damage, extraComponents: statistics.damage.extraComponents.filter(onEveryHit)};

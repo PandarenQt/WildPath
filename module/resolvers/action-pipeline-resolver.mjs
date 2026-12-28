@@ -2918,7 +2918,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       }
       const fixed = withFixedModifier(input[kind]);
       const rolled = rollEachComponent(state, input, {id, kind, rollType, request,
-        values: (kind === "damage") ? withCriticalDice(state, input, fixed) : fixed});
+        values: (kind === "damage") ? withCriticalDice(state, input, onlyForHit(fixed, damagedInstances(state, input)[0])) : fixed});
       if ( rolled.stop ) return rolled.stop;
       let {values, state: current} = rolled;
       // Empowered Spell, Piercer's Puncture: its lowest damage dice are rolled again, once all are rolled.
@@ -3051,25 +3051,43 @@ function ownHealingRolls(state, services, input, id) {
  * shortcut: Empowered Spell and a damage-die reroll (Piercer) reroll only the first hit's; upgrade if one should reach each.
  */
 function instanceHitRolls(state, input, values, {id, rollType}) {
-  // A missed ray whose damage deals some on a miss (Potent Cantrip) rolls its own too, after the hits: the Action's own
-  // roll is the first hit's, or the first miss's when none hit.
-  // shortcut: a missed roll still rolls the extra damage riding a hit, which the miss then leaves out; upgrade if it matters.
-  const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
-    .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
-  const further = [...instanceHits(state), ...missed].slice(1);
+  const further = damagedInstances(state, input).slice(1);
   if ( !further.length ) return null;
   let current = state;
   let byInstance = {...(values.byInstance ?? {})};
   for ( const hit of further ) {
     const instance = hit.targetContext.instance;
     const rolled = rollEachComponent(current, input, {id, kind: "damage", rollType, request: `damage-roll:hit-${instance + 1}`, hit,
-      values: byInstance[instance] ?? withFixedModifier(unrolledDamage(state)),
+      values: byInstance[instance] ?? onlyForHit(withFixedModifier(unrolledDamage(state)), hit),
       store: own => ({damage: {...values, byInstance: {...byInstance, [instance]: own}}})});
     if ( rolled.stop ) return rolled;
     byInstance = {...byInstance, [instance]: lessPenaltyDamage(rolled.values)};
     current = rolled.state;
   }
   return {values: {...values, byInstance}, state: current};
+}
+
+/**
+ * The attacks of a repeatable attack that each roll damage: its hits, then, when its damage deals some on a miss (Potent
+ * Cantrip), its missed ones. The Action's own roll is the first one's.
+ * shortcut: a missed roll still rolls the extra damage riding a hit, which the miss then leaves out; upgrade if it matters.
+ */
+function damagedInstances(state, input) {
+  const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
+    .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
+  return [...instanceHits(state), ...missed];
+}
+
+/**
+ * Its damage as this hit of a repeatable attack rolls it: a part meant for other creatures (`metadata.targetRefs`: another
+ * ray's target's Hex) is 0 and unrolled, kept in its place so each part keeps its request id. As it is without `hit`.
+ */
+function onlyForHit(damage, hit) {
+  if ( !hit ) return damage;
+  const refs = targetLookupRefs(hit.target);
+  return {...damage, components: normalizeArray(damage?.components).map(component => (((component?.amount == null)
+    && Array.isArray(component?.metadata?.targetRefs) && !sameTargetRefs(component.metadata.targetRefs, refs))
+    ? {...component, amount: 0} : component))};
 }
 
 /**
