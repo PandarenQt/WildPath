@@ -18675,11 +18675,10 @@ export function convertActor(document, options={}) {
     effects.push({_id, _key: `!actors.effects!${actorId}.${_id}`, name: source.name, img: `icons/svg/${status}.svg`, type: "effect", statuses: [status]});
   }
 
-  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it is,
-  // and no Multiattack takes it for that one.
+  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it is.
   for ( const item of items ) {
     const {castBy} = item.flags?.wildpath?.source ?? {};
-    if ( !castBy || !item.system.definition?.costs?.allOf?.some(cost => cost.capability === "legendary-action")
+    if ( !castBy || !costsLegendary(item)
       || !items.some(other => (other !== item) && (other.type === item.type) && (other.name === item.name)) ) continue;
     item.name = item.system.definition.label = `${item.name} (${castBy})`;
   }
@@ -19247,6 +19246,8 @@ export function multiattackExtras(description, actionNames=[]) {
 /** "Spellcasting" with no spell named: any spell its creature casts. */
 const SPELLS = "*spells*";
 
+const costsLegendary = action => (action.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === "legendary-action");
+
 /**
  * A creature's Multiattack (G4): using it spends the Action and fills its pools for this turn, which start empty and
  * empty at the start of each turn. Each group of attacks its text names has a pool of its own ("one Bite and two Claw
@@ -19297,11 +19298,12 @@ function multiattack(items, notes) {
   const drawn = new Set(items.flatMap(action => (action.system?.definition?.configuration ?? [])
     .flatMap(choice => (choice.options ?? []).map(option => option?.useAction))).filter(Boolean));
   // Nor a spell's later use (Telekinesis (Again), `metadata.followUp`), a Magic action rather than a use of Spellcasting, nor
-  // what an Action's victim rises as (a Vampire's Bite: its Vampire Spawn).
+  // what an Action's victim rises as (a Vampire's Bite: its Vampire Spawn), nor a Legendary Action (a dragon's Fiery Rays).
   const aftermath = action => action.system?.definition?.summon
     && items.some(other => (sourceOf(other) === sourceOf(action)) && other.system?.definition?.save);
   const others = items.filter(action => (action !== item) && (action.type === "action") && !action.name.startsWith("Multiattack")
-    && !drawn.has(action.system?.definition?.id) && !action.system?.definition?.metadata?.followUp && !aftermath(action));
+    && !drawn.has(action.system?.definition?.id) && !action.system?.definition?.metadata?.followUp && !aftermath(action)
+    && !costsLegendary(action));
   // A spell is named by the ability casting it too (a Succubus's "uses Charm": Dominate Person, cast by Charm).
   const extras = multiattackExtras(description, [...new Set(others.flatMap(action => [action.name, action.flags?.wildpath?.source?.castBy])
     .filter(Boolean))]);
