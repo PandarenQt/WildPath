@@ -1558,15 +1558,19 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
 
 - **The opponent** is the Action's target, or the Actor whose uuid `contest.by` names, target or not (an Escape's
   grappler). It rolls one of `contest.skills`, its controller's pick; a single skill is not asked.
-- **Who answers.** The opponent's own connected players or the active GM answer its questions and roll (`controllerAuthority`).
+- **Who answers.** The opponent's own connected player answers its questions and rolls, else the active GM (`controllerAuthority`:
+  a `specific` authority's users are asked in the order it names them).
   Each side sees only its own requests. The two d20s are asked for together unless a question comes first.
 - **The roll** has everything a check has on both sides: the creature's modifiers, dice, Advantage and Disadvantage, d20
   and total floors, `onlyWhen` situations, roll-mode offers, Portent, Heroic Inspiration, held dice (Bardic Inspiration) and
-  test offers. Digital and physical dice both go through the same roll request.
+  test offers. Digital and physical dice both go through the same roll request. The opponent's roll keeps its own roller's
+  message mode, as a save does, not the initiator's.
 - **The outcome.** The Action's creature must roll higher. A tie is its failure, so things stay as they were. After the
   rolls the losing side's offers are asked first, then the other side's, each side once.
-- **Forced outcomes** (`automatic-failure`, `automatic-success` on either side) settle it without a roll. With
-  `incapacitatedFails`, an Incapacitated opponent loses. An Unaffected target is not contested: nothing happens.
+- **Forced outcomes** (`automatic-failure`, `automatic-success` on either side) settle it without a roll, and before
+  either side is asked anything or pays. With `incapacitatedFails`, an Incapacitated opponent loses. An Unaffected target is not contested: nothing happens.
+- **Charmed.** A contest against its target is harmful, so a Charmed creature can't use one on its charmer. One naming its
+  opponent with `by` is not counted.
 - **Events.** `check.succeeded` also tells of the opponent's check when it held, so Cutting Words can lower it.
   `test.resolved` tells both checks. Effects that end on a check (Assisted) end on both creatures.
 - **In code:** `check.opponent` is the other side's prepared check input (`contestOpponentInput` in the runtime), the

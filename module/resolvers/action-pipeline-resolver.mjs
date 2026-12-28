@@ -1627,6 +1627,9 @@ function createCheckRollStage() {
       // Everyone it was aimed at is untouched by it (`Unaffected`): nobody contests it, and nothing happens.
       if ( opponent && (!opponent.roller || (!input.check.contest.by && targetedNobody(state))) ) return continueResolutionStage({
         state: updateResolutionState(state, {input: {...input, check: {...input.check, outcome: "automatic-failure"}}})});
+      // Settled before anyone is asked or pays. A situation still open may yet change what the initiator's rules force.
+      const forced = (opponent && !(input.check.outcome && input.check.situations?.length)) ? contestOutcome(input.check, opponent) : null;
+      if ( forced ) return continueResolutionStage({state: updateResolutionState(state, {input: {...input, check: {...input.check, outcome: forced}}})});
       const own = checkSide(state, input, services, {key: "check", check: input.check});
       // Its own questions come first: one paid with a Reaction leaves none for the same creature on the other side.
       if ( own.fail || (own.wait && !own.rolling) ) return own.fail ?? own.wait;
@@ -6098,7 +6101,8 @@ function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rer
     modifier: modifier.value,
     // Its first d20 with its mode cancelled (`mode`: rollModeCancel), never a reroll.
     rollMode: rerollMode(check, mode ?? check.rollMode, rollMode),
-    visibility: check.visibility ?? input.context?.messageMode,
+    // A contest's other side keeps `system`, as a save: its roller's own message mode decides, not the initiator's.
+    visibility: check.visibility ?? (check.roller ? undefined : input.context?.messageMode),
     dc: check.dc ?? null,
     source: check.roller ?? state.source ?? input.source ?? null,
     chooser: check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,

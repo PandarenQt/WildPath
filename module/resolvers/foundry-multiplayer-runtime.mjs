@@ -1277,7 +1277,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const usedTargeting = id => (String(id).startsWith("common:") ? commonAction(actor, String(id).slice("common:".length))
     : [...(actor.items ?? [])].find(item => (item.type === "action") && ((item.system?.definition?.id === id) || (item.id === id))))
     ?.system?.definition?.targeting?.type;
+  // A contest against its target harms it too (a 2014 Push), not one against another creature (`by`: an Escape's grappler).
   const harmful = definition && (definition.attack || definition.save || definition.damage.length
+    || (definition.check?.contest && !definition.check.contest.by)
     || definition.effects.some(effect => !((effect.type === "condition") && (Number(effect.levels) < 0)))
     || definition.configuration.some(choice => (choice?.id === definition.draw?.choiceId) && (choice.options ?? []).some(option => option?.useAction))
     || (definition.uses ?? []).some(use => ((use?.target ?? "same") === "same") && !["self", "none"].includes(usedTargeting(use?.action))));
@@ -4745,7 +4747,9 @@ function skillChecks(skills, numbersOf) {
     return [skill, {...numbers, label: `${name} (${signed(numbers.modifier ?? 0)})`}];
   }));
   const worth = skill => ((bySkill[skill].outcome === "automatic-failure") ? -Infinity : (bySkill[skill].modifier ?? 0));
-  return {skills, bySkill, skill: skills.reduce((best, skill) => ((worth(skill) > worth(best)) ? skill : best))};
+  // What every one of them is forced to (a grappler's only skill) settles it whichever is picked, unless a situation may change it.
+  const [forced, ...others] = new Set(skills.map(skill => (bySkill[skill].situations ? null : bySkill[skill].outcome ?? null)));
+  return {skills, bySkill, ...((forced && !others.length) ? {outcome: forced} : {}), skill: skills.reduce((best, skill) => ((worth(skill) > worth(best)) ? skill : best))};
 }
 
 /**
@@ -4764,13 +4768,13 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
   const portent = portentOffer(token, game, {register});
   const modeOffer = withRollModeOffers(token, game, "check", {chooser: authority.kind, register});
   const lost = contest.incapacitatedFails && INCAPACITATING.some(status => actor.statuses?.has(status));
-  return {roller, chooser: authority.kind, authority, labelKey: "WILDPATH.CHAT.Roll.Opposed", ...(lost ? {outcome: "automatic-failure"} : {}),
+  return {roller, chooser: authority.kind, authority, labelKey: "WILDPATH.CHAT.Roll.Opposed",
     ...(portent ? {portent} : {}), ...(modeOffer ? {rollModeOffer: {...modeOffer, authority}} : {}),
     ...skillChecks(contest.skills, skill => {
       const offer = saveOffers(actor, system, token, game, {payers, target: roller, context: {check: checkContext(actor, {skill}), tags: []}, register, test: "check"});
       // The players' offer on a GM creature's roll stays the GM's to answer.
       return {...actionCheckInput(actor, {skill}, token), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
-    })};
+    }), ...(lost ? {outcome: "automatic-failure"} : {})};
 }
 
 /**

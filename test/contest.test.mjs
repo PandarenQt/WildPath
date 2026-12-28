@@ -200,19 +200,61 @@ test("in a 2014 world Escape contests the grappler: the captive picks its skill,
     ["2024 rules", await held({escapeContest: true}, {rules: "2024"})]] ) assert.deepEqual(pendingIds(plain.state), ["check-roll"], why);
 });
 
-test("played across clients, the grappler's player rolls its check and the GM answers for the monster", async t => {
-  const {game, intent} = await contest(t, {common: "common:grapple", players: []});
+/** A Grapple played across the GM's client and player-a's: who was asked for what, and the completed state. */
+async function played(t, {players, messageModes={}}) {
+  const {game, intent} = await contest(t, {common: "common:grapple", players});
   const seen = {gm: [], player: []};
-  // Each rolls its d20, its request's own bonus added.
-  const rolls = (who, natural) => [{...createTestRollProvider(), execute: request => {
+  // Each rolls its d20, its request's own bonus added, and picks Athletics.
+  const client = (who, natural) => ({rollProviders: [{...createTestRollProvider(), execute: request => {
     seen[who].push(request.type);
     return createTestRollProvider({result: {natural, total: natural + request.modifiers[0].value}}).execute(request);
-  }}];
-  const {gm, player} = runtimeClients({game, gm: {rollProviders: rolls("gm", 9), promptPorts: [createTestPromptAdapter({id: "skill", queue: [request => {
-    seen.gm.push(request.payload.id);
+  }}], promptPorts: [createTestPromptAdapter({id: "skill", queue: [request => {
+    seen[who].push(request.payload.id);
     return {choices: {skill: "athletics"}};
-  }]})]}, player: {rollProviders: rolls("player", 10)}});
-  const {state} = await completed({player, gm}, intent);
+  }]})], ...(messageModes[who] ? {rollContext: {messageMode: messageModes[who]}} : {})});
+  const {state} = await completed(runtimeClients({game, gm: client("gm", 9), player: client("player", 10)}),
+    {...intent, ...(messageModes.player ? {messageMode: messageModes.player} : {})});
+  return {seen, state};
+}
+
+test("played across clients, the grappler's player rolls its check and the GM answers for the monster", async t => {
+  const {seen, state} = await played(t, {players: []});
   assert.deepEqual(seen, {gm: ["skill", "skill-check"], player: ["skill-check"]});
   assert.deepEqual([state.results.checkResolution.total, state.results.checkResolution.contest.total], [15, 10]);
+});
+
+test("an opponent's connected player is asked before the GM, though the GM's id sorts first", async t => {
+  assert.deepEqual((await played(t, {players: ["player-a"]})).seen, {gm: [], player: ["skill-check", "skill", "skill-check"]});
+});
+
+test("each side's roll is shown as its own roller's message mode says", async t => {
+  for ( const [player, gm, shown] of [["public", "gm", ["public", "gm-only"]], ["blind", "public", ["blind", "public"]]] ) {
+    const {state} = await played(t, {players: [], messageModes: {player, gm}});
+    assert.deepEqual(sanitizeResolutionResultForTransport({state}).rolls.map(roll => roll.visibility), shown);
+  }
+});
+
+test("a Charmed creature can't use a contest on its charmer, one that only pushes neither", async t => {
+  for ( const common of ["common:push", "common:shove", "common:grapple"] ) {
+    const {mover, holder, game, intent} = await contest(t, {common});
+    mover.effects = [{id: "charm", statuses: new Set(["charmed"]), flags: {wildpath: {conditionEffect: {sourceRef: `uuid:${holder.uuid}`}}}}];
+    const {ok, code} = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent});
+    assert.deepEqual([ok, code], [false, "ACTION_REFUSED"], common);
+  }
+});
+
+test("a contest its opponent's rules settle asks the acting creature nothing, so it pays nothing", async t => {
+  const offers = actor => {
+    actor.system.pools = [{id: "luck", label: "Luck", value: 1, max: 1}];
+    actor.items.set("luck", {id: "luck", name: "Luck", system: {active: true}, flags: {wildpath: {rollModeOffer: {tests: ["check"], side: "self", add: "advantage", pool: "luck"}}}});
+    Object.assign(actor, {getSituations: () => ["on ice"]});
+  };
+  assert.deepEqual(pendingIds((await contest(t, {prepare: ({mover}) => offers(mover)})).state), ["situations:check"], "else it is asked");
+  const single = {...definition, check: {skill: "athletics", contest: {skills: ["athletics"]}}};
+  const failure = [{id: "forced", type: "RollOutcome", data: {domains: ["check.athletics"], outcome: "automatic-failure"}}];
+  for ( const [why, options] of [["Incapacitated", {prepare: ({mover, holder}) => { offers(mover); holder.statuses = new Set(["stunned"]); }}],
+    ["its only skill fails", {action: single, target: [failure], prepare: ({mover}) => offers(mover)}]] ) {
+    const {state} = await contest(t, options);
+    assert.deepEqual([pendingIds(state), state.results.checkResolution.success, state.mutationPlans.filter(plan => plan.payerRef)], [[], true, []], why);
+  }
 });

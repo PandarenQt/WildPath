@@ -880,7 +880,8 @@ export function resolveRequestChooser({
       ...(policy.userIds ?? []),
       ...(policy.userRefs ?? [])
     ]);
-    const user = selectActiveUser(directory, candidates);
+    // In the order the authority names them (a creature's players before the GM), not the directory's.
+    const user = candidates.map(ref => activeUserById(directory, ref)).find(Boolean);
     if ( user ) return requestChooserSuccess(user.id, {kind, policy});
     return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_AUTHORITY_UNAVAILABLE, "Specific request authority is unavailable.", {kind, policy});
   }
