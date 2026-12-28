@@ -52,7 +52,7 @@
               "type": "GrantSense",
               "data": {
                 "sense": "darkvision",
-                "range": 120
+                "range": 150
               }
             }
           ],

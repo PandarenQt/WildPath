@@ -1589,7 +1589,7 @@ Good's "Dispelling Evil and Good" (as "Protected", from five creature types, for
 from Death" (a `health.zero` rule on the effect: dropped to 0, its creature is at 1 instead and the effect ends;
 `zeroHpFor` reads effects too, 2026-10-23), "<Type> Protection" (Resistance), and Acid Arrow's
 "Lingering Acid": an automatic
-`turn.ended` Trigger on the effect deals its 2d4 Acid, and it lasts until the end of the caster's next turn (an
+`turn.ended` Trigger on the effect deals its 2d4 Acid (1d4 more for each slot level above 2), and it lasts until the end of the caster's next turn (an
 effect's Triggers run like an Item's; the spell's separate later-damage Action is dropped).
 Added 2026-10-24: "Clouded" (Concentration Disadvantage), "No Reactions", "Whipped: No Opportunity Attacks" and "No
 Opportunity Attacks" (the slug, for dnd5e's duration), "Save Disadvantage: Intelligence", Regenerate's "Regenerating"

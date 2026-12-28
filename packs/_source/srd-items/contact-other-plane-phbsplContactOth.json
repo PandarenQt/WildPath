@@ -99,6 +99,30 @@
           "effects": []
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Contact Other Plane",
+          "slug": "contact-other-plane",
+          "img": "icons/creatures/magical/spirit-fear-energy-pink.webp",
+          "restsLeft": 1,
+          "ruleElements": [],
+          "saveOutcomePolicy": "failure"
+        },
+        {
+          "id": "effect-2",
+          "type": "condition",
+          "conditionId": "incapacitated",
+          "saveOutcomePolicy": "failure",
+          "metadata": {
+            "endsWhen": {
+              "when": "statusEnds",
+              "status": "contact-other-plane"
+            }
+          }
+        }
+      ],
       "metadata": {
         "spellLevel": 5,
         "spellLists": [

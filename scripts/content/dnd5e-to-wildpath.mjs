@@ -376,6 +376,11 @@ const ENDS_ON_DAMAGING = /\bends early immediately after (?:it|the [^.,]{1,40}?)
 // another plane than its creature's ends it.
 /** A failed save's damage and condition in one clause: "saving throw or take 55 (10d10) Bludgeoning damage and have the Prone condition". */
 const TAKES_AND_HAS = /\bsaving throw\b[^.]*?\bor take\b[^.]*?\bdamage,? and (?:the target )?(?:have|has)\b/iu;
+/** "On a failed save, you take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest" (Contact Other Plane): the condition. */
+export function failedUntilLongRest(text) {
+  return CONDITION_MAP[/\bOn a failed save, (?:you|the target|a creature|a target) takes? [^.]*?\bdamage and ha(?:ve|s) the (\w+) condition until (?:you|it|the target) finish(?:es)? a Long Rest\b/iu
+    .exec(referenced(text))?.[1]?.toLowerCase()] ?? null;
+}
 const ENDS_WITH_SOURCE_AWAY = /\buntil (?:the|its) [^.,]{1,40}? dies or is on a different plane\b/iu;
 // "The wound closes ... after a spell restores Hit Points to the target" (a Bearded Devil's Infernal Glaive): a spell's
 // healing ends it, not a potion's.
@@ -10639,12 +10644,13 @@ function movedCreatureRules({document, system, definition, notes}) {
 /** A spell's damage at the end of its target's next turn (Acid Arrow's "Lingering Acid Damage"). */
 const LATER_ACID = /^(?:Lingering Acid Damage|End of Turn Damage)$/;
 
-/** Its Lingering Acid effect, dealing its spell's own later damage: Vitriolic Sphere's 5d4, Acid Arrow's 2d4. */
+/** Its Lingering Acid effect, dealing its spell's own later damage: Vitriolic Sphere's 5d4, Acid Arrow's 2d4 (more with a higher slot: slotGrowth). */
 function lingeringAcid(document) {
   const later = Object.values(document.system?.activities ?? {}).find(entry => (entry.type === "damage") && LATER_ACID.test(entry.name ?? ""));
   const [count, faces] = [number(later?.damage?.parts?.[0]?.number), number(later?.damage?.parts?.[0]?.denomination)];
   const acid = structuredClone(EFFECTS_BY_NAME["Lingering Acid"]);
-  if ( count && faces ) acid.ruleElements[0].data.action.damage[0].expression = dice(count, faces);
+  if ( count && faces ) acid.ruleElements[0].data.action.damage[0].expression = slotGrowth(dice(count, faces), later.damage.parts[0],
+    {spell: document.type === "spell", level: document.system.level})?.expression ?? dice(count, faces);
   return acid;
 }
 
@@ -13473,6 +13479,13 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   const gains = rules.choose ? summonerChoice(rules.choose, concentration) : null;
   if ( gains ) Object.assign(definition, {effects: [...(definition.effects ?? []), ...gains.effects],
     configuration: [...(definition.configuration ?? []), ...gains.configuration]});
+  const hidden = summonerCondition(plainText(document));
+  if ( hidden ) {
+    const lasts = lastingDuration(system.duration);
+    const own = {id: `effect-${(definition.effects?.length ?? 0) + 1}`, type: "condition", conditionId: hidden, appliesTo: "source",
+      ...(lasts ? {duration: lasts} : {}), ...(concentration ? {concentration: true} : {})};
+    definition.effects = [...(definition.effects ?? []), ENDS_ON_ACTING.test(plainText(document)) ? withEndings(own, ACTING_ENDINGS) : own];
+  }
   if ( variant ) definition.configuration = [...(definition.configuration ?? []), variant];
   if ( profiles.length === 1 ) return {...definition, ...(range ? {range} : {}), summon: {actorRef: profiles[0].ref, ...timing}};
   const choice = {id: "summon-creature", type: "select-one", label: "Creature", required: true,
@@ -14211,8 +14224,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   // Staff of Withering: "Disadvantage ... on any ability check or saving throw that uses Strength or Constitution".
   "Withered": {ruleElements: [rollModeRule("withered", ["check.might", "check.fortitude", "save.might", "save.fortitude"], "disadvantage")]},
   // Acid Arrow: "2d4 Acid damage at the end of its next turn": at the end of its creature's turn, before the end of its
-  // caster's next one (V14 starts the effect on the caster's turn). shortcut: the later damage does not grow with the
-  // slot (+1d4 a level above 2); upgrade when an effect's trigger reads the cast level it was applied at.
+  // caster's next one (V14 starts the effect on the caster's turn).
   "Lingering Acid": {duration: {value: 1, units: "rounds", expiry: "turnEnd"}, ruleElements: [{schemaVersion: 1, id: "lingering-acid",
     type: "Trigger", data: {kind: "automation", event: "turn.ended", action: {schemaVersion: 1, id: "action:lingering-acid", label: "Lingering Acid",
       costs: {allOf: []}, damage: [{id: "acid", expression: {type: "dice", number: 2, faces: 4}, damageType: "acid", provenance: "spell-base"}]}}}]},
@@ -14451,6 +14463,11 @@ function summonerChoice(choose, concentration) {
     configuration: [{id: "summoner-gains", type: "select-one", label: choose.label, required: true,
       options: choose.options.map(option => ({id: option.id, label: option.label, value: option.id})),
       effects: [{type: "keepEffect", effectIds: choose.options.map(option => option.effect.id)}]}]};
+}
+
+/** "You gain the Invisible condition at the same time that an illusory double of you appears" (Mislead): the condition its summoner has too. */
+export function summonerCondition(text) {
+  return CONDITION_MAP[/\bYou gain the (\w+) condition at the same time that\b[^.]*\bappears\b/iu.exec(referenced(text))?.[1]?.toLowerCase()] ?? null;
 }
 
 function summonBonus(formula, level=0, spell=true) {
@@ -17458,6 +17475,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const takenText = (damage.length && !wounds) ? plainText(ownText).split(/(?<=\.)\s/u)
     .find(sentence => TAKES_AND_HAS.test(sentence) && namesActivity(sentence, activity)) : null;
   const taken = Boolean(takenText);
+  const untilRest = (definition.save && damage.length && !effects.length) ? failedUntilLongRest(plainText(ownText)) : null;
+  // A condition row has no Long Rest countdown (`restsLeft`), so a marker counts it and the condition ends with that.
+  if ( untilRest ) {
+    const slug = slugify(document.name);
+    effects.push({id: "effect-1", type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}), restsLeft: 1,
+      ruleElements: [], saveOutcomePolicy: "failure"},
+    {id: "effect-2", type: "condition", conditionId: untilRest, saveOutcomePolicy: "failure", metadata: {endsWhen: {when: "statusEnds", status: slug}}});
+    definition.effects = effects;
+  }
   // Damage dealt whatever the save (`always`) leaves a failure's own outcome to its text, beside any push.
   // Not one whose failure rolls its target's behaviour rows (a 2014 Gibbering lasting 1 turn): its draw, below, is its outcome.
   if ( definition.save && (!damage.length || wounds || taken || always) && !healing.length && !effects.length && !definition.check
@@ -19200,6 +19226,11 @@ export function namedWeaponTags(text) {
   return names ? names.split(/,? and |, /u).map(name => `base:${name.toLowerCase().replace(/[^a-z]/gu, "")}`) : null;
 }
 
+/** "a willing creature you touch has Darkvision with a range of 150 feet" (dnd5e's effect says 120), in feet, or null. */
+export function darkvisionRange(text) {
+  return Number(/\bcreature you touch has Darkvision with a range of (\d+) feet\b/iu.exec(referenced(text))?.[1]) || null;
+}
+
 /** Whether a sense its text gives lengthens one its creature has ("If you already have Darkvision, ... increases its range by 60 feet"). */
 export function lengthensSense(text, sense, feet) {
   return new RegExp(String.raw`\balready ha(?:ve|s) ${sense}\b[^.]*\bincreases? its range by ${feet} feet\b`, "iu").test(text);
@@ -19416,7 +19447,7 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // Darkvision, Feral Senses, Witch Sight, True Seeing, Stonecunning's Tremorsense; Devil's Sight (dnd5e's
       // Darkvision) is its own sense, which sees through magical Darkness.
       const sense = (/devil.?s sight/i.test(String(effect.name ?? "")) && (SENSE_KEYS[match[1]] === "darkvision")) ? "devilsSight" : SENSE_KEYS[match[1]];
-      rule("GrantSense", {sense, range: number, ...(lengthensSense(text, SENSE_KEYS[match[1]], number) ? {extend: true} : {})});
+      rule("GrantSense", {sense, range: (sense === "darkvision") ? (darkvisionRange(text) ?? number) : number, ...(lengthensSense(text, SENSE_KEYS[match[1]], number) ? {extend: true} : {})});
     } else if ( /^system\.traits\.languages\.(value|custom)$/.test(key)
       // An Intellect Devourer's Steal Body writes its Telepathy in dnd5e's custom mode.
       && ((type === "add") || ((type === "custom") && telepathyRange(change.value))) ) {

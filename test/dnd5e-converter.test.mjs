@@ -5548,8 +5548,8 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const gaseous = srdItem("gaseous-form-phbspl");
   assert.deepEqual([gaseous.system.definition.effects[0].slug, gaseous.flags.wildpath.conversion.notes.some(note => /transformed/.test(note))],
     ["gaseous", false], "a misty cloud: it can't attack or cast spells (the runtime's refusal)");
-  const later = prefix => srdItem(prefix).system.definition.effects[0].ruleElements[0].data.action.damage[0].expression.number;
-  assert.deepEqual([later("vitriolic-sphere-"), later("acid-arrow-")], [5, 2], "each spell's own Lingering Acid damage");
+  const later = prefix => srdItem(prefix).system.definition.effects[0].ruleElements[0].data.action.damage[0].expression;
+  assert.deepEqual([later("vitriolic-sphere-").number, later("acid-arrow-").default.number], [5, 2], "each spell's own Lingering Acid damage");
   assert.deepEqual(srdItem("raise-dead-phbspl").system.definition.effects.filter(effect => effect.type === "effect").map(effect => effect.restsLeft), [1, 2, 3, 4],
     "Resurrection Sickness: each Long Rest lifts 1 of the -4");
   const taxed = srdItem("resurrection-taxing-cast-").system.definition.effects.find(effect => effect.name === "Spell Taxed");

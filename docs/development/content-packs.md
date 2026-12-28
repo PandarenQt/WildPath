@@ -615,6 +615,12 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   `test.resolved` Trigger gives that back on a failed check while it draws the table (`restores`, `draw`). A result giving a
   condition gives it; any other is named on the card, a nested "rolling 1d10" split into its own results where the totals
   share out evenly. By hand: the spell cast on a success, and those named results.
+- **Spell facts from the text (2026-12-28).** "You gain the Invisible condition at the same time that an illusory double of you
+  appears" (Mislead) is that condition on the caster beside the summon, ending as Invisibility does (`summonerCondition`).
+  "take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest" (Contact Other Plane) is a
+  marker with `restsLeft: 1` and the condition, which ends with it (`failedUntilLongRest`); Greater Restoration ending it is
+  by hand. "a willing creature you touch has Darkvision with a range of 150 feet" replaces dnd5e's 120 (`darkvisionRange`).
+  Acid Arrow's later damage grows with the slot (`slotGrowth`), the black dragons' with the level they cast it at.
 - **Effects only the text gives (2026-12-27).** A potion "under the effect of the Bless spell" whose only use leaves out its one
   effect gives it with that use (`withEffectInText`: Potion of Heroism). Gear that turns its wearer Invisible "until the ring is
   removed or until you take a Bonus Action to become visible again" gets both Actions (`turnsWearerInvisible`): the condition ends
@@ -1039,7 +1045,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Staff of the Magi: Invisibility, One with Shadows, Sanctuary (Cast); the Invisibility copies on the Adult and Ancient
     Blue Dragon (two copies), Archmage, Djinni, Efreeti, Green Hag, Imp, Lich, Mage, Oni, Planetar, Quasit, Rakshasa and
     Sprite; the Priest Acolyte's Sanctuary, the Aboleth's Dominate Mind, the Bearded Devil's Infernal Glaive and the
-    Horned Devil's Infernal Tail (plan conflict 6). Unchanged: Greater Invisibility, Mislead (it converts no effect),
+    Horned Devil's Infernal Tail (plan conflict 6). Unchanged: Greater Invisibility, Mislead (its own read since 2026-12-28: `summonerCondition`),
     the Ring and Cloak of Invisibility.
   - Census: SRD real gaps 152 to 150 (the two devils' wound notes), informational 313 unchanged.
   - Not read here (no SRD wording, the books stay frozen): the 2014 "attacks or casts a spell", Armor of Agathys' "ends
