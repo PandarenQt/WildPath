@@ -298,7 +298,7 @@ test("remote physical d20 rolls flow through RollProvider and resolve like digit
   assert.equal(record.state.rollResults[0].rollResult.provenance.type, ROLL_PROVENANCE_TYPES.PHYSICAL);
 });
 
-test("a burst's saves go out together: the player rolls theirs while the GM types or rolls the monsters' in one window", async () => {
+for ( const messageMode of ["publicroll", "gm"] ) test(`a burst's saves go out together (${messageMode}): the player rolls theirs while the GM types or rolls the monsters' in one window`, async () => {
   const hub = createTestResolutionTransportHub({users: users()});
   const target = id => ({id, actorId: `actor-${id}`, tokenId: `token-${id}`, name: id, disposition: "enemy"});
   const batches = [];
@@ -314,7 +314,7 @@ test("a burst's saves go out together: the player rolls theirs while the GM type
     transport: hub.createEndpoint({userId: "gm-a"}), promptPorts: [window],
     rollProviders: [createTestRollProvider({id: "foundry-digital", result: {natural: 3, total: 3}}), createPhysicalDiceProvider()],
     rollContext: {providerId: "physical-dice"},
-    actionIntentResolver: () => ({ok: true, options: {
+    actionIntentResolver: () => ({ok: true, options: {context: {messageMode},
       actorSystem: actorSystem(), action: {id: "burst", type: "action", name: "Burst", system: {getActivationCost: actionCost}},
       source: {actorId: "actor-source"}, targets: [target("orc"), target("goblin"), target("goblin-2")],
       save: {saveKey: "dex", dc: {value: 10}},
@@ -329,6 +329,8 @@ test("a burst's saves go out together: the player rolls theirs while the GM type
 
   assert.deepEqual(batches, [{rows: ["goblin", "goblin-2"], playerAsked: true}],
     "one window for the GM's two saves, opened after the player's save went out");
+  const {ability, cause} = hub.messages.find(message => message.messageType === MULTIPLAYER_MESSAGE_TYPES.PENDING_REQUEST).payload.request.payload;
+  assert.deepEqual([ability, cause], ["dex", (messageMode === "gm") ? undefined : "Burst"], "a privately posted Action is not named to its target's player");
   const state = gm.getRecord("resolution:burst").state;
   const outcomes = Object.fromEntries(state.results.saveResolution.results.map(entry => [entry.target.id, entry.success]));
   assert.deepEqual(outcomes, {orc: true, goblin: true, "goblin-2": false}, "typed 18, the player's 15, a rolled 3");

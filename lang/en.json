@@ -426,6 +426,7 @@
       "OneTarget": "{name} ({amount}): which creature gets it?",
       "Batch": {
         "Title": "Saving throws",
+        "TitleAgainst": "{ability} saving throws against {cause}",
         "Hint": "Type the dice you rolled. Rows left empty are rolled for you.",
         "RollRest": "Roll the rest"
       },
@@ -444,13 +445,16 @@
         "ActionOnto": "{name}: {label} ({target})",
         "Roll": "Enter your roll",
         "Save": "{name}'s saving throw",
+        "SaveWith": "{name}: {ability} saving throw",
+        "SaveAgainst": "{name}: {ability} saving throw against {cause}",
         "Draw": "{label}: {name}",
         "Attack": "Attack against {name}",
         "TargetSelection": "Choose targets",
         "TargetRefinement": "Adjust targets",
         "ReactionChoice": "Reaction",
         "ReactionAvailable": "Reaction available",
-        "ReactionOf": "{name}'s reaction"
+        "ReactionOf": "{name}'s reaction",
+        "ChoiceOf": "{name}'s choice"
       },
       "CastLevel": "Cast at level",
       "UpcastDamage": "Higher slot adds damage to",

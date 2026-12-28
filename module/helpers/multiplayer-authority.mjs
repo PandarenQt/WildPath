@@ -318,7 +318,7 @@ export function attackedName({rollKind, targets}) {
  * Default-deny chooser payloads: each request type sends only what the chooser-side prompt, roll
  * provider, and response validation read. Unknown request types send nothing.
  */
-export function projectPendingRequestPayloadForChooser(type, payload) {
+export function projectPendingRequestPayloadForChooser(type, payload, {privateCause=false}={}) {
   const data = payload ?? {};
   switch ( type ) {
     case RESOLUTION_REQUEST_TYPES.ROLL: {
@@ -331,7 +331,11 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
         ? stringOrNull(target?.name ?? target?.target?.name) : null;
       // And the one an attack is against: several rays ask for their rolls at once.
       const attacked = attackedName(data);
-      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(attacked ? {attacked} : {}),
+      // What it saves with, and against which Action, as its public card will name it; not one whose card only some may
+      // read (`privateCause`).
+      const ability = saver ? stringOrNull(data.ability) : null;
+      const cause = (saver && !privateCause) ? stringOrNull(data.cause) : null;
+      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(ability ? {ability} : {}), ...(cause ? {cause} : {}), ...(attacked ? {attacked} : {}),
         ...(drawer ? {drawer, label: stringOrNull(data.label) ?? ""} : {})};
     }
     case RESOLUTION_REQUEST_TYPES.TARGET_SELECTION:
@@ -367,7 +371,7 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
   }
 }
 
-export function sanitizePendingRequestForTransport(request, {expectedChooserUserId=null, authority=null}={}) {
+export function sanitizePendingRequestForTransport(request, {expectedChooserUserId=null, authority=null, privateCause=false}={}) {
   const data = clonePlainData(request, "pendingRequest") ?? {};
   return {
     id: stringOrNull(data.id),
@@ -378,7 +382,7 @@ export function sanitizePendingRequestForTransport(request, {expectedChooserUser
     chooser: clonePlainData(data.chooser ?? null, "pendingRequest.chooser"),
     authority: clonePlainData(data.authority ?? null, "pendingRequest.authority"),
     validation: clonePlainData(data.validation ?? {}, "pendingRequest.validation") ?? {},
-    payload: projectPendingRequestPayloadForChooser(stringOrNull(data.type), data.payload),
+    payload: projectPendingRequestPayloadForChooser(stringOrNull(data.type), data.payload, {privateCause}),
     metadata: {
       ...pick(data.metadata ?? {}, ["title", "required", "promptPortId"]),
       multiplayer: {

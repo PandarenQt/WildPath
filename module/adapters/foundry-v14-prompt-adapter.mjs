@@ -87,11 +87,15 @@ function reactionButtons(viewModel) {
     callback: () => ({[`choice:${control.choiceId ?? control.id}`]: option.id})}));
 }
 
-/** Whose reaction it is, for a user with several creatures: a prompt offers one creature's reactions (`nextOfferGroup`). */
+/**
+ * Whose reaction it is, for a user with several creatures: a prompt offers one creature's reactions (`nextOfferGroup`). One
+ * of which none costs a Reaction (Divine Smite, a Bonus Action on its own hit) asks for its choice instead.
+ */
 function reactionTitle(viewModel) {
   const reactor = viewModel.controls[0]?.options.find(option => option.metadata?.reactor)?.metadata.reactor;
   const name = globalThis.canvas?.scene?.tokens?.get(reactor?.tokenId)?.name ?? globalThis.game?.actors?.get(reactor?.actorId)?.name;
-  return name ? localize("WILDPATH.PROMPT.Title.ReactionOf", {name}) : viewModel.title;
+  const reacts = viewModel.controls[0]?.options.some(option => option.resources.some(({resourceId}) => resourceId === "economy.reaction"));
+  return name ? localize(`WILDPATH.PROMPT.Title.${reacts ? "ReactionOf" : "ChoiceOf"}`, {name}) : viewModel.title;
 }
 
 export function createFoundryV14PromptAdapter({
@@ -188,7 +192,7 @@ export function createFoundryV14PromptAdapter({
       const keys = requests.map(request => promptKey(request.resolutionId, request.id));
       const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
         render: (_event, dialog) => { for ( const key of keys ) openPrompts.set(key, dialog); },
-        window: {title: localize("WILDPATH.PROMPT.Batch.Title")},
+        window: {title: batchTitle(rows)},
         content: renderBatchContent(rows),
         ok: {label: localize("WILDPATH.PROMPT.Batch.RollRest")},
         rejectClose: false,
@@ -204,6 +208,13 @@ export function createFoundryV14PromptAdapter({
       });
     }
   };
+}
+
+/** "Agility saving throws against Fireball" when every row's save is that one, else "Saving throws". */
+function batchTitle(rows) {
+  const {ability, cause} = rows[0]?.viewModel.titleData ?? {};
+  return (ability && cause && rows.every(({viewModel}) => viewModel.titleData?.ability === ability))
+    ? localize("WILDPATH.PROMPT.Batch.TitleAgainst", {ability, cause}) : localize("WILDPATH.PROMPT.Batch.Title");
 }
 
 /** The batch window: a hint, then one row per save, its creature and formula, with the die (and total) to type. */
