@@ -11,7 +11,8 @@ import {actionTags} from "../helpers/rule-elements.mjs";
 import {effectEndings, effectGiverActor, effectsFrom, endsOn, itemEndings} from "../helpers/effect-sources.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
 import {tokenDistance} from "./foundry-v14-auras.mjs";
-import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {feetApart} from "../helpers/grid-footprints.mjs";
+import {boxesOverlap, foundryTokenCreatureSize, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {steppedSize} from "./foundry-v14-token-size.mjs";
 import {combatantOf, combatOf, combatStart, creatureToken, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
 import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
@@ -30,7 +31,7 @@ interface Grid {
   getAdjacentOffsets(offset: Offset): Offset[];
   getTopLeftPoint(offset: Offset): {x: number; y: number};
   getCenterPoint?(offset: Offset): {x: number; y: number};
-  sizeX?: number; sizeY?: number;
+  sizeX?: number; sizeY?: number; isGridless?: boolean;
 }
 interface CarriedEffect {type?: string; toObject(): Data & {start?: Data | null};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: unknown; originRef?: unknown; metadata?: {regionId?: string}}}}}
@@ -665,7 +666,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // A corpse it rises from is no obstacle, nor a creature on another plane than the summon's (planeOf; a copy has no
     // statuses), nor a hold's body (liesOnCreature).
     // Nor the creature it takes the place of (`replacesSource`: an ooze that splits).
-    const occupied = new Set([...scene.tokens].filter(token => !killed?.includes(token) && !(spec.replacesSource && (token.id === casterToken.id)) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(copied ? null : base))).flatMap(token => (token.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
+    const inTheWay = [...scene.tokens].filter(token => !killed?.includes(token) && !(spec.replacesSource && (token.id === casterToken.id)) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(copied ? null : base)));
+    const occupied = new Set(inTheWay.flatMap(token => (token.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
     const start = scene.grid.getOffset({x: casterToken.x, y: casterToken.y});
     // The summon's own size and shape on this Scene's grid, and (2024) a space its caster can see.
     // One that takes its source's place may be so many sizes from it (`sizeSteps`), a Small one told by its Token's flag.
@@ -690,14 +692,35 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       const {x, y} = scene.grid.getTopLeftPoint(offset);
       return {x: x + (((shape.width ?? 1) * (scene.grid.sizeX ?? 0)) / 2), y: y + (((shape.height ?? 1) * (scene.grid.sizeY ?? 0)) / 2)};
     };
+    // Without a grid an offset is its top-left pixel and it fills no fields: its box stands for them.
+    const gridless = scene.grid.isGridless === true;
+    const half = centre({i: 0, j: 0});
+    const boxes = inTheWay.map(token => tokenBox(token));
+    const boxAt = (offset: Offset) => tokenBox(shape, scene.grid.getTopLeftPoint(offset));
+    const free = (offset: Offset) => { const own = gridless ? boxAt(offset) : null; return !boxes.some(box => boxesOverlap(own, box)); };
+    // The points of it its caster must see besides its centre: each field's, or without a grid halfway to each corner of its box.
+    const parts = (offset: Offset) => {
+      if ( !gridless ) return footprint(offset).map(cell => scene.grid.getCenterPoint?.(cell) ?? scene.grid.getTopLeftPoint(cell));
+      const {x, y} = centre(offset);
+      return [-0.5, 0.5].flatMap(across => [-0.5, 0.5].map(down => ({x: x + (across * half.x), y: y + (down * half.y)})));
+    };
+    // The places right around one; without a grid, its own width away.
+    const adjacent = (offset: Offset) => !gridless ? scene.grid.getAdjacentOffsets(offset) : [-1, 0, 1].flatMap(down => [-1, 0, 1]
+      .map(across => ({i: offset.i + (down * Math.ceil(half.y * 2)), j: offset.j + (across * Math.ceil(half.x * 2))})))
+      .filter(next => (next.i !== offset.i) || (next.j !== offset.j));
     // 2024: on the Scene, within the Action's range, and seen by the caster.
     const onScene = (offset: Offset) => { const {x, y} = centre(offset); return scene.dimensions?.sceneRect?.contains(x, y) ?? true; };
     // One that takes its source's place stands in or right beside its space.
     const beside = spec.replacesSource ? new Set((casterToken.getOccupiedGridSpaceOffsets?.() ?? [start])
       .flatMap(cell => [cell, ...scene.grid.getAdjacentOffsets(cell)]).map(key)) : null;
-    const allowed = (offset: Offset) => onScene(offset) && (!beside || footprint(offset).some(cell => beside.has(key(cell)))) && foundryPointInRange({definition: definition ?? {}, sourceToken: casterToken as never,
-      point: centre(offset)}) && [centre(offset), ...footprint(offset).map(cell => scene.grid.getCenterPoint?.(cell)
-        ?? scene.grid.getTopLeftPoint(cell))].every(seen);
+    const isBeside = (offset: Offset) => {
+      if ( !gridless ) return footprint(offset).some(cell => beside!.has(key(cell)));
+      const [from, to] = [tokenBox(casterToken), boxAt(offset)];
+      // Seen from above: it takes its source's height as it is placed.
+      return Boolean(from && to) && (feetApart({box: from!.slice(0, 2)}, {box: to!.slice(0, 2)}, 5) === 0);
+    };
+    const allowed = (offset: Offset) => onScene(offset) && (!beside || isBeside(offset)) && foundryPointInRange({definition: definition ?? {}, sourceToken: casterToken as never,
+      point: centre(offset)}) && [centre(offset), ...parts(offset)].every(seen);
     // Its count: the chosen creature's own (`counts`, worked out at the cast level for its caster: Animate Dead's
     // slot, Animate Objects' spellcasting modifier), else `count`. Below 1, nothing comes. Its level is what it gains with
     // the spell's level too: the slot it was cast with, else the spell's own level.
@@ -715,17 +738,26 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const taken = new Set(occupied);
     const place = (from: Offset, wanted: number) => {
       // A risen corpse stands where it lies, whatever the caster's range or sight.
-      const found = summonPlacements({start: from, count: wanted, occupied: taken, footprint, allowed: killed ? onScene : allowed,
-        adjacent: offset => scene.grid.getAdjacentOffsets(offset)});
-      for ( const offset of found ) for ( const cell of footprint(offset) ) taken.add(key(cell));
+      const found = summonPlacements({start: from, count: wanted, occupied: taken, footprint, adjacent,
+        allowed: offset => free(offset) && (killed ? onScene : allowed)(offset)});
+      for ( const offset of found ) {
+        for ( const cell of footprint(offset) ) taken.add(key(cell));
+        boxes.push(boxAt(offset));
+      }
       return found;
     };
     // Each clicked point (or corpse) is where one creature appears, or the nearest allowed place to it; the rest go near the caster.
     const points = killed ? killed.map(token => ({x: token.x, y: token.y})) : (options?.summonPoints ?? []);
-    const offsets = points.slice(0, count).flatMap(point => place(scene.grid.getOffset(point), 1));
+    // A click is where its centre goes; without a grid nothing snaps it there.
+    const offsetAt = (point: {x: number; y: number}) => scene.grid.getOffset((gridless && !killed)
+      ? {x: Math.round(point.x - half.x), y: Math.round(point.y - half.y)} : point);
+    const offsets = points.slice(0, count).flatMap(point => place(offsetAt(point), 1));
     offsets.push(...place(start, count - offsets.length));
     // With no room for all of them, the rest share their source's space (the owner, Q162).
     if ( spec.replacesSource ) while ( offsets.length < count ) offsets.push(start);
+    if ( offsets.length < count ) gmNotice("WILDPATH.NOTICE.SummonNoRoom", {name: definition?.label ?? "", placed: String(offsets.length),
+      count: String(count)}, undefined, {logger});
+    if ( !offsets.length ) return [];
     // Its caster's combat, not the one the GM's tracker shows: its rounds pass, and the summons join, there.
     // shortcut: a caster that is no Combatant counts rounds in the tracker's combat; upgrade with the turn-clock question.
     const combat = combatOf(casterToken, game) ?? game.combat ?? null;

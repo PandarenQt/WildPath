@@ -577,6 +577,22 @@ export function foundryTokenToSpace(token, options={}) {
   };
 }
 
+/**
+ * On a Scene without a grid, where no creature has fields: the box `token` fills (foundryTokenToSpace), at `position` (its
+ * top left) or where it stands; null on a grid.
+ * @param {any} token
+ * @param {{x: number, y: number}|null} [position]
+ * @returns {Array<[number, number]>|null}
+ */
+export function tokenBox(token, position=null) {
+  const scene = token?.parent;
+  return scene?.grid?.isGridless ? foundryTokenToSpace(token, {scene, grid: scene.grid, position}).footprint?.box ?? null : null;
+}
+
+/** Whether two such boxes overlap, seen from above as fields are, by more than rounding; never without both. @returns {boolean} */
+export const boxesOverlap = (a, b) => Boolean(a && b) && [0, 1].every(axis =>
+  (Math.min(a[axis][1], b[axis][1]) - Math.max(a[axis][0], b[axis][0])) > 0.1);
+
 export function foundryTokenToTargetFootprint(token, options={}) {
   const footprintResult = foundryTokenToSpace(token, options);
   if ( !footprintResult.footprint ) return footprintResult;

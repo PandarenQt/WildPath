@@ -120,6 +120,11 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - Under the 2024 rules it must also be a space the caster can see. The summon's centre and every field must
     be in the caster's sight, so it never straddles a wall. Walls count on any Scene
     ([senses-and-cover.md](senses-and-cover.md#walls-on-any-scene)).
+  - On a gridless Scene (2026-12-28) the creature's centre goes where the caster clicked and the places searched lie its own
+    width apart. A place fits when its Token's box overlaps no other's (`boxesOverlap`), and its caster must see its centre
+    and the points halfway to its corners.
+  - When fewer fit than the Action brings, the GM is told how many came (`WILDPATH.NOTICE.SummonNoRoom`). When none fits,
+    nothing is written: no Concentration, and an older summon its `limit` would dismiss stays. The Action's costs stay spent.
 - **Compendium creatures** are imported into the world (`flags.wildpath.summonSource`) while a summon of them is
   out, and later summons reuse the import. When a summon's last Token goes (dismissed, or deleted by hand) the
   active GM deletes the import, and the next summon imports it again (2026-11-14); so does a cast that placed

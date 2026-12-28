@@ -5,7 +5,7 @@ import {summonBonusesAt, summonExpired, summonInitiative, summonPlacements, crea
 import {areaExpired} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {validateActionDefinition, actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {square, summonRig} from "./fixtures/summon-rig.mjs";
-import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
 test("summons go on the nearest free fields around the caster, skipping occupied ones", () => {
@@ -18,6 +18,68 @@ test("summons go on the nearest free fields around the caster, skipping occupied
   const ring = new Set(square({i: 5, j: 5}).map(offset => `${offset.i},${offset.j}`));
   const crowded = summonPlacements({start: {i: 5, j: 5}, count: 2, occupied: new Set([...ring, "5,5"]), adjacent: square});
   assert.ok(crowded.every(offset => Math.max(Math.abs(offset.i - 5), Math.abs(offset.j - 5)) === 2), "the next ring when it is full");
+});
+
+/** The summons rig on a Scene without a grid as Foundry's GridlessGrid answers, its summon `size` Token units wide, with more Tokens `[id, x, y]`. */
+function gridlessRig(size=1, others=[]) {
+  const spirit = {uuid: "Actor.spirit", items: []};
+  const notices = [];
+  const rig = summonRig(spirit, {logger: {warn: text => notices.push(text)}});
+  Object.assign(rig.scene.grid, {type: FOUNDRY_GRID_TYPES.GRIDLESS, isGridless: true, size: 100, sizeX: 100, sizeY: 100, distance: 5,
+    getOffset: ({x, y}) => ({i: Math.floor(y), j: Math.floor(x)}), getAdjacentOffsets: () => [], getTopLeftPoint: ({i, j}) => ({x: j, y: i})});
+  const caster = Object.assign(rig.tokens.get("caster"), {x: 1000, y: 1000, width: 1, height: 1, getOccupiedGridSpaceOffsets: () => []});
+  for ( const [id, x, y] of others ) rig.tokens.set(id, {...caster, id, x, y});
+  spirit.getTokenDocument = async data => ({width: size, height: size, ...data, parent: rig.scene, getOccupiedGridSpaceOffsets: () => [],
+    toObject: () => ({width: size, height: size, ...data})});
+  return {...rig, caster, notices};
+}
+const near = {range: {type: "ft", normal: {value: 90}}, label: "Spirits"};
+
+test("without a grid a summon's centre goes on the click in range, and one click on a creature moves it beside", async () => {
+  const {cast, notices} = gridlessRig(1, [["ogre", 1500, 1000]]);
+  const placed = await cast({}, {...near, summonPoints: [{x: 1330, y: 1250.4}]});
+  assert.deepEqual(placed.map(token => [token.x, token.y]), [[1280, 1200]]);
+  const [moved] = await cast({}, {...near, summonPoints: [{x: 1530, y: 1060}]});
+  assert.ok((Math.abs(moved.x - 1500) >= 98) || (Math.abs(moved.y - 1000) >= 98), `beside the ogre: ${moved.x}, ${moved.y}`);
+  assert.deepEqual(notices, []);
+});
+
+test("without a grid three summons stand around their caster and never overlap a creature or each other", async () => {
+  const {cast, tokens} = gridlessRig(2, [["ally", 1130, 1000]]);
+  assert.equal((await cast({count: 3}, {...near, summonPoints: [{x: 700, y: 700}, {x: 750, y: 700}]})).length, 3);
+  const all = [...tokens.values()];
+  for ( const a of all ) for ( const b of all ) if ( a !== b ) {
+    const overlap = axis => Math.min(a[axis] + (a.width * 100), b[axis] + (b.width * 100)) - Math.max(a[axis], b[axis]);
+    assert.ok((overlap("x") <= 2) || (overlap("y") <= 2), `${a.id} ${a.x},${a.y} over ${b.id} ${b.x},${b.y}`);
+  }
+});
+
+test("without a grid an ooze's halves stand in its space and right beside it", async () => {
+  const {cast, caster} = gridlessRig();
+  caster.elevation = 20;
+  caster.actor = {system: {}, effects: []};
+  const halves = await cast({count: 2, replacesSource: true}, {label: "Split"});
+  assert.deepEqual([halves[0].x, halves[0].y], [1000, 1000]);
+  assert.deepEqual([[0, 100].includes(Math.abs(halves[1].x - 1000)), [0, 100].includes(Math.abs(halves[1].y - 1000)),
+    (halves[1].x !== 1000) || (halves[1].y !== 1000)], [true, true, true]);
+});
+
+test("a summon with no room tells the GM how many came, and with none leaves no Concentration", async t => {
+  const wolf = {uuid: "Actor.wolf", items: []};
+  const notices = [];
+  const effects = [];
+  const {scene, cast} = summonRig(wolf, {logger: {warn: text => notices.push(text)}});
+  const actor = {uuid: "Actor.caster", system: {}, createEmbeddedDocuments: async (type, data) => effects.push(...data)};
+  setGlobals(t, {game: {i18n: {format: (key, data) => `${key} ${data.placed}/${data.count}`}}});
+  // A Scene of one square, and the caster on it; then of two.
+  let wide = 100;
+  scene.dimensions.sceneRect.contains = (x, y) => (x >= 0) && (y >= 0) && (x < wide) && (y < 100);
+  assert.deepEqual(await cast({count: 2, concentration: true}, {actor, label: "Wolves"}), []);
+  assert.deepEqual(effects, []);
+  wide = 200;
+  assert.equal((await cast({count: 2, concentration: true}, {actor, label: "Wolves"})).length, 1);
+  assert.equal(effects.length, 1);
+  assert.deepEqual(notices.map(text => text.replace("Wild Path | ", "")), ["WILDPATH.NOTICE.SummonNoRoom 0/2", "WILDPATH.NOTICE.SummonNoRoom 1/2"]);
 });
 
 test("a summon with rounds leaves at the turn it arrived on, that many rounds later, in its own combat only", () => {

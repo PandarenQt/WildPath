@@ -1,9 +1,9 @@
-import {createFoundryV14TacticalGridAdapter, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {createFoundryV14TacticalGridAdapter, standingAt, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {
   AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst,
   hexCubeCoresAgainst
 } from "../helpers/tactical-areas.mjs";
-import {GRID_TOPOLOGIES, createReachFootprint, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {GRID_TOPOLOGIES, createReachFootprint, feetApart, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
 import {coverBetween, foundryFloorCollision} from "./foundry-v14-cover.mjs";
 
@@ -61,13 +61,23 @@ const outOfRange = (definition: AreaDefinition, source: Footprint, target: Pick<
   fieldsToFeet(footprintDistance(source, target), gridDistance) > rangeFeet(definition);
 const OUT_OF_RANGE = {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"} as const;
 
-/** Whether a canvas point's field is within the Action's range of the caster; true when the Action has no range. */
+/**
+ * Whether a canvas point's field, or without a grid the point itself, is within the Action's range of the caster; true when
+ * the Action has no range.
+ */
 export function foundryPointInRange({definition, sourceToken, point}: {definition: AreaDefinition; sourceToken: Token; point: Point}) {
   if (!Number.isFinite(rangeFeet(definition))) return true;
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
   const scene = adapter.getSceneContext();
   if (!scene.ok || !("context" in scene)) return true;
-  const {topology, distance: gridDistance} = (scene.context as {grid: {topology: string; distance: number}}).grid;
+  const {topology, distance: gridDistance, size, gridless} = (scene.context as {grid: {topology: string; distance: number; size: number; gridless: boolean}}).grid;
+  if (gridless) {
+    const box = tokenBox(sourceToken);
+    if (!box) return false;
+    // At the caster's own height, as a point on the canvas has none.
+    const at = [point.x, point.y].map(pixels => pixels / size * gridDistance);
+    return feetApart({box}, {box: [...at.map(feet => [feet, feet]), box[2]]}, gridDistance) <= rangeFeet(definition);
+  }
   const source = adapter.tokenToFootprint(sourceToken);
   const field = adapter.pointToField(point) as {ok: boolean; field?: Field};
   if (!source.ok || !("footprint" in source) || !source.footprint || !field.ok || !field.field) return false;

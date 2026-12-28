@@ -1,9 +1,9 @@
-import {centreOf, spacesOf, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {boxesOverlap, centreOf, spacesOf, standingAt, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {outcomeTargets, pushDistance, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
 import {castLevelOf} from "../helpers/action-definitions.mjs";
-import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
@@ -122,19 +122,15 @@ function inTheWay(scene: PushScene, token: PushToken, except: readonly PushToken
 }
 
 /**
- * On a Scene without a grid, where no creature has fields: whether `token` with its top left at a position would overlap
- * one of `others`, seen from above as fields are, by more than rounding. Never on a grid.
+ * On a Scene without a grid, where no creature has fields: which of `others` `token` would overlap with its top left at a
+ * position (boxesOverlap). None on a grid.
  */
 function overlapping(scene: PushScene, token: PushToken, others: readonly PushToken[]) {
   if ( !scene.grid.isGridless ) return () => [];
-  const adapter = createFoundryV14TacticalGridAdapter({scene: scene as never}) as unknown as {
-    tokenToSpace(token: unknown, options?: {position: Point}): {footprint?: {box?: Array<[number, number]>}}};
-  const boxOf = (each: PushToken, position?: Point) => adapter.tokenToSpace(each, position && {position}).footprint?.box?.slice(0, 2);
-  const boxes = others.map(other => [other, boxOf(other)] as const);
+  const boxes = others.map(other => [other, tokenBox(other)] as const);
   return (position: Point) => {
-    const own = boxOf(token, position);
-    return own ? boxes.filter(([, box]) => box?.every(([from, to], axis) =>
-      (Math.min(to, own[axis]![1]) - Math.max(from, own[axis]![0])) > 0.1)).map(([other]) => other) : [];
+    const own = tokenBox(token, position);
+    return boxes.filter(([, box]) => boxesOverlap(own, box)).map(([other]) => other);
   };
 }
 
@@ -173,10 +169,11 @@ export function forcedStepBlocker(scene: PushScene, token: PushToken, {collides=
 export function pushLanding({token, sourceToken, point, push, definition}: {token: (PushToken & TeleportToken) | null;
   sourceToken: PushToken | null; point: Point; push: PushSpec; definition: Parameters<typeof foundryPointInRange>[0]["definition"]}):
   {ok: true; position: Point; occupants?: PushToken[]} | {ok: false; key: string} {
-  const landing = teleportDestination({token, point, distance: push.thrown ? Infinity : (Number(push.distance) || 0),
+  const chosen = teleportDestination({token, point, distance: push.thrown ? Infinity : (Number(push.distance) || 0),
     occupied: Boolean(push.thrown && !push.on)});
-  if ( !landing.ok ) return {ok: false, key: {NoToken: "WILDPATH.PUSH.NoTarget", OutOfRange: "WILDPATH.PUSH.OutOfRange",
-    Occupied: "WILDPATH.TELEPORT.Occupied", OffScene: "WILDPATH.TELEPORT.OffScene"}[landing.code]};
+  if ( !chosen.ok ) return {ok: false, key: {NoToken: "WILDPATH.PUSH.NoTarget", OutOfRange: "WILDPATH.PUSH.OutOfRange",
+    Occupied: "WILDPATH.TELEPORT.Occupied", OffScene: "WILDPATH.TELEPORT.OffScene"}[chosen.code]};
+  let landing: {ok: true; position: Point} = chosen;
   if ( !sourceToken ) return {ok: false, key: "WILDPATH.PUSH.NoTarget"};
   const scene = token!.parent!;
   const collides = sceneCollision(scene as never, {token});
@@ -221,7 +218,14 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
         line.push(at);
         return false;
       }});
-    if ( !line.some(at => (at.x === landing.position.x) && (at.y === landing.position.y)) ) return {ok: false, key: "WILDPATH.PUSH.OffLine"};
+    const {x, y} = landing.position;
+    // Without a grid no click is exactly on the line: it takes the nearest point there within half a field's width.
+    const {isGridless, size} = scene.grid;
+    const off = (at: Point) => Math.hypot(at.x - x, at.y - y);
+    const on = isGridless ? line.sort((a, b) => off(a) - off(b)).find(at => off(at) <= ((size ?? 100) / 2))
+      : line.find(at => (at.x === x) && (at.y === y));
+    if ( !on ) return {ok: false, key: "WILDPATH.PUSH.OffLine"};
+    if ( isGridless ) landing = {ok: true, position: {x: Math.round(on.x), y: Math.round(on.y)}};
   }
   // It walks there as afterResolution walks it: a landing a creature or wall on the way would stop it short of is refused,
   // so the click never promises a move the walk does not make.

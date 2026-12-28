@@ -2547,6 +2547,7 @@
       "SummonNoToken": "WildPath: a summon needs its caster's Token on a Scene.",
       "SummonMissing": "WildPath: the creature this Action summons can't be found (is its compendium enabled?).",
       "SummonNoTarget": "WildPath: {name} has no target on its caster's Scene to copy, so nothing was created.",
+      "SummonNoRoom": "WildPath: {name} found room for {placed} of {count} creatures in range and in its caster's sight. Place the rest by hand.",
       "UsedActionFailed": "WildPath: {name} could not use {action} for the result it rolled (the Action or its target is missing, or it covers an area). Use it by hand.",
       "UseFailed": "WildPath: {name} could not use {action} (no creature to act on in range, the Action is missing, or it covers an area). Use it by hand.",
       "UseRefused": "WildPath: {name} could not use {action}: {reason}",
