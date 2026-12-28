@@ -64,9 +64,12 @@
     <div class="bar-groups">
       {{#each groups as |group|}}
         <details class="bar-group" data-group="{{group.id}}"{{#if group.actorUuid}} data-actor-uuid="{{group.actorUuid}}"{{/if}}{{#unless group.folded}} open{{/unless}}>
-          <summary class="bar-group-label" id="wildpath-bar-{{group.id}}">{{localize group.label}} <span class="bar-group-count">({{group.actions.length}})</span></summary>
+          <summary class="bar-group-label" id="wildpath-bar-{{group.id}}"><span>{{localize group.label}} <span class="bar-group-count">({{group.actions.length}})</span></span></summary>
           <div class="bar-group-actions">
           {{#each group.actions as |action|}}
+            {{!-- A line breaks only at a <wbr>, so a group's name stays with its first Action. --}}
+            {{#unless @first}}<wbr>{{/unless}}
+            <span class="bar-entry">
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
                     {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
                     aria-label="{{action.label}}">
@@ -87,9 +90,10 @@
                       data-tooltip="{{action.policy.label}}" aria-label="{{localize action.policy.label}}">
                 <i class="fa-solid {{action.policy.icon}}" inert></i></button>
             {{/if}}
+            </span>
           {{/each}}
           </div>
-        </details>
+        </details><wbr>
       {{else}}
         <span class="bar-empty">{{localize "WILDPATH.ACTIONBAR.NoActions"}}</span>
       {{/each}}

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {combatCarouselContext} from "../module/helpers/combat-carousel-context.mjs";
+import {combatCarouselContext, nameParts} from "../module/helpers/combat-carousel-context.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const conditions = [{id: "prone", name: "Prone", img: "prone.svg"}, {id: "exhaustion", name: "Exhaustion", img: "ex.svg", stacking: true}];
@@ -194,4 +194,11 @@ test("a tooltip shows a creature's or an effect's name as text, not as HTML", as
   const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?names");
   const [{conditions: [shown]}] = (await new WildPathCombatCarousel()._prepareContext()).turns;
   assert.deepEqual([shown.name, shown.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
+});
+
+test("a name keeps the mark that tells a creature from others of its kind apart from the rest, which a tile may cut", () => {
+  for ( const [name, stem, mark] of [["Goblin Warrior (12)", "Goblin Warrior", "(12)"], ["Guard B", "Guard", "B"], ["Orc #2", "Orc", "#2"],
+    ["Sister Maren", "Sister Maren", ""], ["Hilde", "Hilde", ""], ["(1)", "(1)", ""], ["", "", ""]] ) assert.deepEqual(nameParts(name), {stem, mark}, name);
+  const [goblin] = combatCarouselContext({combat: {id: "c", round: 1, turn: 0, turns: [{id: "g", name: "Goblin Warrior (2)"}]}}).turns;
+  assert.deepEqual([goblin.name, goblin.stem, goblin.mark], ["Goblin Warrior (2)", "Goblin Warrior", "(2)"]);
 });

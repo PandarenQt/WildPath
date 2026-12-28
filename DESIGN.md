@@ -312,7 +312,7 @@ Tactile and confident: a control you press.
   says the state too.
 - **Text buttons:** a name that opens its Item, or a skill name, is a real button styled as bold text that
   underlines on hover or focus, so it stays keyboard-reachable.
-- **HUD buttons** keep Foundry's dark core button and take a Lantern Gold focus outline.
+- **HUD buttons** keep Foundry's dark core button without its glow, and take a Lantern Gold focus outline.
 
 ### Inputs / Fields
 - **Style:** a Vellum fill, Ink text, and a 1px Strong Ink Rule border.
@@ -357,6 +357,9 @@ Tactile and confident: a control you press.
 - One full-width button per option, stacked: the reactions, then declining, then the GM's "give it back". Declining has the
   focus and comes first in Tab order, so Enter spends nothing and one Tab reaches the first reaction.
 
+### Action Choices
+- A label with its field beside it. With an option too long for that, each label sits above its field.
+
 ### Bastion Map
 - A grid of squares in the facilities' colours; another member's squares are hatched. The square with the keyboard's focus
   has a 2px Ink ring inside a Vellum edge, because Focus Brass doesn't stand out on every facility's colour.
@@ -378,7 +381,9 @@ Tactile and confident: a control you press.
 - **End Turn** ends the first row, with a Lantern Gold border, only while the shown creature has its turn and the user may
   end it: that it is there says whose turn it is. Its question is bold.
 - The scrollbars of the bar and the carousel are HUD Faded.
-- Common actions are icons only, named in their tooltips. A spent resource shows at 50% opacity with a
+- **Groups** run on like words: a group begins where the last one ends, so no line stays half empty. A line never ends with a
+  group's name, and a spell keeps its slot buttons beside it.
+- Common actions are icons only, named in their tooltips, so each has an icon of its own. A spent resource shows at 50% opacity with a
   strikethrough, dimmed from full HUD Parchment also among the pools. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
   tapping it opens that tooltip and spends nothing.
 - The bar is centred at `left: 50%`, so it can never be wider than half the viewport. On touch it wraps into more
@@ -392,6 +397,8 @@ Tactile and confident: a control you press.
   bar and condition icons.
 - **Active turn:** a 2px Lantern Gold border with a 15% gold fill. A defeated creature is at 40% opacity. A
   concealed creature is at 60% and italic.
+- **Names:** a long name is cut before the mark at its end that tells it from others of its kind: "Gobl… (2)".
+- The focus outline sits inside the tile, apart from the active turn's border, as it does in a landing page portrait.
 
 ## Do's and Don'ts
 
