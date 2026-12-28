@@ -149,66 +149,45 @@ function createFixtureResolver(fixture, requestContext={}) {
   };
 }
 
-function setupClients({
-  userList=users(),
-  activeGMUserId="gm-a",
-  gmResolver=null,
-  gmRollProviders=[],
-  playerRollProviders=[],
-  playerRollContext={},
-  playerPromptPorts=[],
-  allowGMRequestFallback=true
-}={}) {
+/** The authority GM and the two Players on one hub; `gm` and `player` are further options of those coordinators. */
+function setupClients({userList=users(), gm: gmOptions={}, player: playerOptions={}, answering=true}={}) {
   const hub = createTestResolutionTransportHub({users: userList});
-  const gmTransport = hub.createEndpoint({userId: activeGMUserId});
-  const playerTransport = hub.createEndpoint({userId: "player-a"});
-  const playerBTransport = hub.createEndpoint({userId: "player-b"});
-  const gm = createMultiplayerActionCoordinator({
-    userId: activeGMUserId,
-    users: () => hub.userDirectory(),
-    activeGMUserId,
-    transport: gmTransport,
-    actionIntentResolver: gmResolver,
-    rollProviders: gmRollProviders,
-    allowGMRequestFallback
-  });
-  const player = createMultiplayerActionCoordinator({
-    userId: "player-a",
-    users: () => hub.userDirectory(),
-    activeGMUserId,
-    transport: playerTransport,
-    rollProviders: playerRollProviders,
-    rollContext: playerRollContext,
-    promptPorts: playerPromptPorts
-  });
-  const playerB = createMultiplayerActionCoordinator({
-    userId: "player-b",
-    users: () => hub.userDirectory(),
-    activeGMUserId,
-    transport: playerBTransport
-  });
+  const transports = {};
+  const client = (userId, options={}) => {
+    transports[userId] = hub.createEndpoint({userId});
+    return createMultiplayerActionCoordinator({userId, users: () => hub.userDirectory(), activeGMUserId: "gm-a",
+      transport: transports[userId], ...options});
+  };
+  const gm = client("gm-a", gmOptions);
+  const player = client("player-a", playerOptions);
+  const playerB = client("player-b");
   gm.register();
-  player.register();
+  if ( answering ) player.register();
+  else registerUnanswering(transports["player-a"], player);
   playerB.register();
-  return {hub, gm, player, playerB, transports: {gmTransport, playerTransport, playerBTransport}};
+  return {hub, gm, player, playerB, playerTransport: transports["player-a"], playerBTransport: transports["player-b"]};
 }
+
+/** `player` uses the fixture's Action on its target, as intent:<id> and resolution:<id>. */
+const declare = (player, fixture, id, extra={}) => player.declareActionIntent({intentId: `intent:${id}`,
+  resolutionId: `resolution:${id}`, actorRef: fixture.actor.uuid, actionRef: fixture.action.uuid,
+  targetRefs: [fixture.target.actorRef], ...extra});
+
+/** A Player's answer to the roll request `requestId`, sent past their own coordinator. */
+const sendResponse = (transport, {record, requestId, value, senderUserId="player-a"}) =>
+  transport.send(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE, senderUserId,
+    recipientUserId: "gm-a", resolutionId: record.resolutionId, requestId,
+    payload: {response: {resolutionId: record.resolutionId, requestId, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}}));
 
 test("player action intent routes to active GM authority, remote attack roll, single commit, and sanitized result", async () => {
   const fixture = attackFixture();
   const {hub, gm, player} = setupClients({
-    gmResolver: createFixtureResolver(fixture),
-    playerRollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})]
+    gm: {actionIntentResolver: createFixtureResolver(fixture)},
+    player: {rollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})]}
   });
 
-  const declared = await player.declareActionIntent({
-    intentId: "intent:attack",
-    resolutionId: "resolution:socket-attack",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef],
-    mutationPlans: [{type: "forged-client-plan"}],
-    rollResults: [{requestId: "forged-roll"}]
-  });
+  const declared = await declare(player, fixture, "socket-attack", {intentId: "intent:attack", mutationPlans: [{type: "forged-client-plan"}],
+    rollResults: [{requestId: "forged-roll"}]});
   const record = gm.getRecord("resolution:socket-attack");
   const result = player.getResult("resolution:socket-attack");
 
@@ -229,14 +208,14 @@ test("a player's crafted intent reaches the authority without the authority's ow
   const authorityOnly = {item: {uuid: "Actor.gm.Item.wand"}, ownUse: true, sourceEvent: {type: "turn.started"},
     initiatorUserId: "player-b", playerOf: "player-b", noCover: true, holdsActor: true, parentArea: {regionId: "web"}, coverFrom: "token-b"};
   const seen = [];
-  const {transports} = setupClients({gmResolver: ({intent}) => {
+  const {playerTransport} = setupClients({gm: {actionIntentResolver: ({intent}) => {
     seen.push(intent);
     return {ok: false, reason: "captured"};
-  }});
+  }}});
   const intent = {actorRef: "Actor.hero", actionRef: "Actor.hero.Item.strike", ...authorityOnly};
   // Sent past the player's own coordinator, which sanitizes too; the nested and the flat payload shape.
   for ( const [n, payload] of [{intent}, intent].entries() ) {
-    await transports.playerTransport.send(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.ACTION_INTENT,
+    await playerTransport.send(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.ACTION_INTENT,
       senderUserId: "player-a", recipientUserId: "gm-a", resolutionId: `resolution:crafted-options:${n}`,
       payload: {intentId: `intent:crafted-options:${n}`, ...payload}}));
   }
@@ -254,7 +233,7 @@ test("authoritative stage failures project a bounded plain reason to the initiat
   // Invalid generic caller reproduces the validator failure without weakening the Foundry boundary.
   const longRef = `Scene.${"x".repeat(1400)}.Token.target.Actor.model`;
   fixture.targetActors = {[longRef]: {system: Object.create({runtimeOnly: true})}};
-  const {gm, player, playerB} = setupClients({gmResolver: createFixtureResolver(fixture)});
+  const {gm, player, playerB} = setupClients({gm: {actionIntentResolver: createFixtureResolver(fixture)}});
   const declared = await player.declareActionIntent({actorRef: fixture.actor.uuid, actionRef: fixture.action.uuid});
   const record = gm.getRecord(declared.resolutionId);
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.FAILED);
@@ -280,24 +259,20 @@ test("configured action choice and damage roll are routed to the source controll
     "conversion-type": "lightning"
   };
   const {gm, player} = setupClients({
-    gmResolver: createFixtureResolver(fixture, {configurationContributions: conversionChoices()}),
-    playerPromptPorts: [createTestPromptAdapter({
-      queue: [() => {
-        assert.equal(sourceSystem.pools.find(pool => pool.id === "spell-slot.3").value, 1);
-        assert.equal(sourceSystem.pools.find(pool => pool.id === "sorcery-point").value, 1);
-        return {choices};
-      }]
-    })],
-    playerRollProviders: [createTestRollProvider({result: {total: 14}})]
+    gm: {actionIntentResolver: createFixtureResolver(fixture, {configurationContributions: conversionChoices()})},
+    player: {
+      promptPorts: [createTestPromptAdapter({
+        queue: [() => {
+          assert.equal(sourceSystem.pools.find(pool => pool.id === "spell-slot.3").value, 1);
+          assert.equal(sourceSystem.pools.find(pool => pool.id === "sorcery-point").value, 1);
+          return {choices};
+        }]
+      })],
+      rollProviders: [createTestRollProvider({result: {total: 14}})]
+    }
   });
 
-  await player.declareActionIntent({
-    intentId: "intent:scaling",
-    resolutionId: "resolution:socket-scaling",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  await declare(player, fixture, "socket-scaling", {intentId: "intent:scaling"});
   const record = gm.getRecord("resolution:socket-scaling");
 
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
@@ -312,19 +287,11 @@ test("configured action choice and damage roll are routed to the source controll
 test("remote physical d20 rolls flow through RollProvider and resolve like digital results", async () => {
   const fixture = attackFixture();
   const {gm, player} = setupClients({
-    gmResolver: createFixtureResolver(fixture),
-    playerRollProviders: [createPhysicalDiceProvider()],
-    playerRollContext: {physicalRolls: [{natural: 19, total: 19}]},
-    playerPromptPorts: []
+    gm: {actionIntentResolver: createFixtureResolver(fixture)},
+    player: {rollProviders: [createPhysicalDiceProvider()], rollContext: {physicalRolls: [{natural: 19, total: 19}]}, promptPorts: []}
   });
 
-  await player.declareActionIntent({
-    intentId: "intent:physical",
-    resolutionId: "resolution:physical-roll",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  await declare(player, fixture, "physical-roll", {intentId: "intent:physical"});
 
   const record = gm.getRecord("resolution:physical-roll");
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
@@ -373,33 +340,21 @@ test("a burst's saves go out together: the player rolls theirs while the GM type
 
 test("duplicate request responses and duplicate action intents do not commit twice", async () => {
   const fixture = attackFixture();
-  const {hub, gm, player, transports} = setupClients({
-    gmResolver: createFixtureResolver(fixture),
-    playerRollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})]
+  const {hub, gm, player, playerTransport} = setupClients({
+    gm: {actionIntentResolver: createFixtureResolver(fixture)},
+    player: {rollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})]}
   });
 
-  await player.declareActionIntent({
-    intentId: "intent:dedupe",
-    resolutionId: "resolution:dedupe",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  await declare(player, fixture, "dedupe");
   const responseEnvelope = hub.messages.find(message => message.messageType === MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE);
   const updateCount = fixture.persistencePort.operations.length;
   const hpAfterFirstCommit = fixture.targetActor.system.resources.health.value;
 
-  await transports.playerTransport.send({
+  await playerTransport.send({
     ...responseEnvelope,
     messageId: "message:duplicate-response"
   });
-  await player.declareActionIntent({
-    intentId: "intent:dedupe",
-    resolutionId: "resolution:dedupe",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  await declare(player, fixture, "dedupe");
 
   assert.equal(gm.getRecord("resolution:dedupe").state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.equal(fixture.persistencePort.operations.length, updateCount);
@@ -408,33 +363,12 @@ test("duplicate request responses and duplicate action intents do not commit twi
 
 test("wrong user, wrong request, and stale responses are rejected before resume", async () => {
   const fixture = attackFixture();
-  const hub = createTestResolutionTransportHub({users: users()});
-  const gmTransport = hub.createEndpoint({userId: "gm-a"});
-  const playerTransport = hub.createEndpoint({userId: "player-a"});
-  const playerBTransport = hub.createEndpoint({userId: "player-b"});
-  const gm = createMultiplayerActionCoordinator({
-    userId: "gm-a",
-    users: () => hub.userDirectory(),
-    activeGMUserId: "gm-a",
-    transport: gmTransport,
-    actionIntentResolver: createFixtureResolver(fixture)
+  const {gm, player, playerTransport, playerBTransport} = setupClients({
+    gm: {actionIntentResolver: createFixtureResolver(fixture)},
+    answering: false
   });
-  const player = createMultiplayerActionCoordinator({
-    userId: "player-a",
-    users: () => hub.userDirectory(),
-    activeGMUserId: "gm-a",
-    transport: playerTransport
-  });
-  gm.register();
-  registerUnanswering(playerTransport, player);
 
-  await player.declareActionIntent({
-    intentId: "intent:invalid-response",
-    resolutionId: "resolution:invalid-response",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  await declare(player, fixture, "invalid-response");
   const record = gm.getRecord("resolution:invalid-response");
   const request = record.state.pendingRequests[0];
   const provided = await executeRollRequest({
@@ -442,77 +376,13 @@ test("wrong user, wrong request, and stale responses are rejected before resume"
     providers: [createTestRollProvider({result: {natural: 18, total: 18}})]
   });
 
-  await playerBTransport.send(createResolutionSocketEnvelope({
-    messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
-    senderUserId: "player-b",
-    recipientUserId: "gm-a",
-    resolutionId: record.resolutionId,
-    requestId: request.id,
-    payload: {
-      response: {
-        resolutionId: record.resolutionId,
-        requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL,
-        value: provided.result
-      }
-    }
-  }));
+  await sendResponse(playerBTransport, {record, requestId: request.id, value: provided.result, senderUserId: "player-b"});
   // An impossible result from its own chooser is refused back and the request stays open (it must not fail the Action).
-  await playerTransport.send(createResolutionSocketEnvelope({
-    messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
-    senderUserId: "player-a",
-    recipientUserId: "gm-a",
-    resolutionId: record.resolutionId,
-    requestId: request.id,
-    payload: {response: {resolutionId: record.resolutionId, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-      value: {...provided.result, total: 999, natural: 999}}}
-  }));
+  await sendResponse(playerTransport, {record, requestId: request.id, value: {...provided.result, total: 999, natural: 999}});
   assert.equal(gm.getRecord(record.resolutionId).state.pendingRequests.some(entry => entry.id === request.id), true, "still waiting");
-  await playerTransport.send(createResolutionSocketEnvelope({
-    messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
-    senderUserId: "player-a",
-    recipientUserId: "gm-a",
-    resolutionId: record.resolutionId,
-    requestId: "request:missing",
-    payload: {
-      response: {
-        resolutionId: record.resolutionId,
-        requestId: "request:missing",
-        type: RESOLUTION_REQUEST_TYPES.ROLL,
-        value: provided.result
-      }
-    }
-  }));
-  await playerTransport.send(createResolutionSocketEnvelope({
-    messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
-    senderUserId: "player-a",
-    recipientUserId: "gm-a",
-    resolutionId: record.resolutionId,
-    requestId: request.id,
-    payload: {
-      response: {
-        resolutionId: record.resolutionId,
-        requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL,
-        value: provided.result
-      }
-    }
-  }));
-  await playerTransport.send(createResolutionSocketEnvelope({
-    messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
-    senderUserId: "player-a",
-    recipientUserId: "gm-a",
-    resolutionId: record.resolutionId,
-    requestId: request.id,
-    payload: {
-      response: {
-        resolutionId: record.resolutionId,
-        requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL,
-        value: provided.result
-      }
-    }
-  }));
+  await sendResponse(playerTransport, {record, requestId: "request:missing", value: provided.result});
+  await sendResponse(playerTransport, {record, requestId: request.id, value: provided.result});
+  await sendResponse(playerTransport, {record, requestId: request.id, value: provided.result});
 
   assert.equal(gm.errors.some(entry => entry.error?.code === MULTIPLAYER_AUTHORITY_CODES.WRONG_USER), true);
   assert.equal(gm.errors.some(entry => entry.error?.code === MULTIPLAYER_AUTHORITY_CODES.REQUEST_NOT_PENDING), true);
@@ -568,31 +438,18 @@ test("disconnected chooser falls back only to GM when policy allows", async () =
   const fixture = attackFixture();
   const fallback = setupClients({
     userList: users({playerAActive: false}),
-    gmResolver: createFixtureResolver(fixture),
-    gmRollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})]
+    gm: {actionIntentResolver: createFixtureResolver(fixture),
+      rollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})]}
   });
 
-  await fallback.player.declareActionIntent({
-    intentId: "intent:fallback",
-    resolutionId: "resolution:fallback",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  await declare(fallback.player, fixture, "fallback");
 
   const unavailableFixture = attackFixture();
   const unavailable = setupClients({
     userList: users({playerAActive: false}),
-    gmResolver: createFixtureResolver(unavailableFixture),
-    allowGMRequestFallback: false
+    gm: {actionIntentResolver: createFixtureResolver(unavailableFixture), allowGMRequestFallback: false}
   });
-  await unavailable.player.declareActionIntent({
-    intentId: "intent:no-fallback",
-    resolutionId: "resolution:no-fallback",
-    actorRef: unavailableFixture.actor.uuid,
-    actionRef: unavailableFixture.action.uuid,
-    targetRefs: [unavailableFixture.target.actorRef]
-  });
+  await declare(unavailable.player, unavailableFixture, "no-fallback");
 
   assert.equal(fallback.gm.getRecord("resolution:fallback").state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.equal(fixture.targetActor.system.resources.health.value, 11);
@@ -617,13 +474,7 @@ test("no active GM allows owned local authority only when commit permission is p
   });
   player.register();
 
-  const allowed = await player.declareActionIntent({
-    intentId: "intent:local",
-    resolutionId: "resolution:local-authority",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  const allowed = await declare(player, fixture, "local-authority", {intentId: "intent:local"});
   const denied = await createMultiplayerActionCoordinator({
     userId: "player-a",
     users: () => hub.userDirectory(),
@@ -684,13 +535,7 @@ test("multiple active GM candidates still select exactly the designated active G
   gmB.register();
   player.register();
 
-  const declared = await player.declareActionIntent({
-    intentId: "intent:gm-b",
-    resolutionId: "resolution:gm-b",
-    actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid,
-    targetRefs: [fixture.target.actorRef]
-  });
+  const declared = await declare(player, fixture, "gm-b");
 
   assert.equal(declared.authorityUserId, "gm-b");
   assert.equal(gmA.getRecord("resolution:gm-b"), null);
@@ -716,13 +561,7 @@ test("socket envelopes reject non-plain data before transport", () => {
 
 test("a Player's intent may not take an id the authority makes for itself (a death save's, a reaction child's)", async () => {
   const fixture = attackFixture();
-  const hub = createTestResolutionTransportHub({users: users()});
-  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), actionIntentResolver: createFixtureResolver(fixture)});
-  const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "player-a"})});
-  gm.register();
-  player.register();
+  const {gm, player} = setupClients({gm: {actionIntentResolver: createFixtureResolver(fixture)}});
   for ( const resolutionId of ["death-save:Actor.qa:1", "resolution:12"] ) {
     await player.declareActionIntent({intentId: `intent:${resolutionId}`, resolutionId, actorRef: fixture.actor.uuid,
       actionRef: fixture.action.uuid, targetRefs: [fixture.target.actorRef]});
@@ -732,22 +571,13 @@ test("a Player's intent may not take an id the authority makes for itself (a dea
 
 test("a Player closing their prompt ends the Action on the authority, so their creature can act again", async () => {
   const fixture = attackFixture();
-  const hub = createTestResolutionTransportHub({users: users()});
   const cancelled = [];
-  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), actionIntentResolver: createFixtureResolver(fixture),
-    afterCancelled: event => cancelled.push(event)});
-  const playerTransport = hub.createEndpoint({userId: "player-a"});
-  const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: playerTransport});
-  gm.register();
-  registerUnanswering(playerTransport, player);
-  const declare = id => player.declareActionIntent({intentId: `intent:${id}`, resolutionId: `resolution:${id}`, actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid, targetRefs: [fixture.target.actorRef]});
-  await declare("closed");
+  const {gm, player, playerTransport} = setupClients({answering: false, gm: {actionIntentResolver: createFixtureResolver(fixture),
+    afterCancelled: event => cancelled.push(event)}});
+  await declare(player, fixture, "closed");
   const record = gm.getRecord("resolution:closed");
   assert.equal(record.state.pendingRequests.length > 0, true, "waiting on the Player's roll");
-  await declare("refused");
+  await declare(player, fixture, "refused");
   assert.equal(gm.getRecord("resolution:refused"), null, "one Action at a time");
   await playerTransport.send(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.RESOLUTION_ERROR, senderUserId: "player-a",
     recipientUserId: "gm-a", resolutionId: record.resolutionId, requestId: record.state.pendingRequests[0].id,
@@ -755,67 +585,50 @@ test("a Player closing their prompt ends the Action on the authority, so their c
   assert.equal(gm.getRecord("resolution:closed").state.status, RESOLUTION_STATE_STATUS.CANCELLED);
   // Its afterCancelled hears it was a user's own Action (`used`), as afterCompleted does (a countered cast's action.cast).
   assert.deepEqual(cancelled.map(event => [event.resolutionId, event.used]), [["resolution:closed", true]]);
-  await declare("again");
+  await declare(player, fixture, "again");
   assert.notEqual(gm.getRecord("resolution:again"), null, "it may act again");
 });
 
 test("a creature is held until the work its completed Action's afterCompleted waits for (holdUntil) has settled (Q27)", async () => {
   const fixture = attackFixture();
-  const hub = createTestResolutionTransportHub({users: users()});
   let release;
   let holdUntil = new Promise(resolve => { release = resolve; });
-  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), rollProviders: [createTestRollProvider({result: {natural: 15, total: 15}})],
+  const {gm, player} = setupClients({gm: {rollProviders: [createTestRollProvider({result: {natural: 15, total: 15}})],
     actionIntentResolver: createFixtureResolver(fixture, {sourceControllerUserIds: ["gm-a"], targetControllerUserIds: ["gm-a"]}),
-    afterCompleted: () => (holdUntil ? {holdUntil} : undefined)});
-  const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "player-a"})});
-  gm.register();
-  player.register();
-  const declare = id => player.declareActionIntent({intentId: `intent:${id}`, resolutionId: `resolution:${id}`, actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid, targetRefs: [fixture.target.actorRef]});
-  await declare("first");
+    afterCompleted: () => (holdUntil ? {holdUntil} : undefined)}});
+  await declare(player, fixture, "first");
   assert.equal(gm.getRecord("resolution:first").state.status, RESOLUTION_STATE_STATUS.COMPLETED);
-  await declare("held");
+  await declare(player, fixture, "held");
   assert.equal(gm.getRecord("resolution:held"), null, "completed, but held until that work settles");
   const settled = holdUntil;
   holdUntil = null;
   release();
   await settled;
-  await declare("after");
+  await declare(player, fixture, "after");
   assert.notEqual(gm.getRecord("resolution:after"), null, "then it acts again");
 });
 
 test("an authority Action that holds its creature (a drawn ray) blocks that creature's next Action until its follow-ups are written, never its move; one that does not (an area's tick) blocks nothing (Q27, Q98 (d))", async () => {
   for ( const holdsActor of [true, false] ) {
     const fixture = attackFixture();
-    const hub = createTestResolutionTransportHub({users: users()});
     let entered, release;
     const inFollowUp = new Promise(resolve => { entered = resolve; });
     const gate = new Promise(resolve => { release = resolve; });
-    const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-      transport: hub.createEndpoint({userId: "gm-a"}), actionIntentResolver: createFixtureResolver(fixture),
+    const {gm, player, playerTransport} = setupClients({answering: false, gm: {actionIntentResolver: createFixtureResolver(fixture),
       rollProviders: [createTestRollProvider({result: {natural: 15, total: 15}})],
-      afterCompleted: async event => { if ( event.resolutionId.includes(":use:") ) { entered(); await gate; } }});
-    const playerTransport = hub.createEndpoint({userId: "player-a"});
-    const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-      transport: playerTransport});
-    gm.register();
-    registerUnanswering(playerTransport, player);
-    const declare = (id, extra={}) => player.declareActionIntent({intentId: `intent:${id}`, resolutionId: `resolution:${id}`,
-      actorRef: fixture.actor.uuid, actionRef: fixture.action.uuid, targetRefs: [fixture.target.actorRef], ...extra});
+      afterCompleted: async event => { if ( event.resolutionId.includes(":use:") ) { entered(); await gate; } }}});
     // Its creature resolved again by uuid: another instance of the same creature (a synthetic Token Actor's).
     const resolved = createFixtureResolver(fixture)({intent: {}});
     resolved.options.actor = Object.assign(Object.create(Object.getPrototypeOf(fixture.actor)), fixture.actor);
     // On behalf of the Player whose Action it is part of, who rolls for it.
     await gm.resolveAuthorityAction({resolutionId: "resolution:ray:use:action:ray", resolved, holdsActor, initiatorUserId: "player-a"});
     assert.equal(gm.getRecord("resolution:ray:use:action:ray").state.pendingRequests.length > 0, true, "waiting on the Player's roll");
-    await declare("next");
+    await declare(player, fixture, "next");
     assert.equal(gm.getRecord("resolution:next") === null, holdsActor, `holdsActor ${holdsActor}`);
     if ( !holdsActor ) continue;
-    await declare("move", {resolutionKind: "movement"});
+    await declare(player, fixture, "move", {resolutionKind: "movement"});
     assert.notEqual(gm.getRecord("resolution:move"), null, "a move is not held by an Action");
-    await declare("move-again", {resolutionKind: "movement"});
+    await declare(player, fixture, "move-again", {resolutionKind: "movement"});
     assert.equal(gm.getRecord("resolution:move-again"), null, "but waits for its other move");
     await gm.cancelResolution("resolution:move");
     // A crafted envelope naming a move beside the Action intent it carries is judged as the Action it is routed as.
@@ -828,11 +641,11 @@ test("an authority Action that holds its creature (a drawn ray) blocks that crea
     const answering = gm.answerForUsers("resolution:ray:use:action:ray");
     await inFollowUp;
     assert.equal(gm.getRecord("resolution:ray:use:action:ray").state.status, RESOLUTION_STATE_STATUS.COMPLETED);
-    await declare("following");
+    await declare(player, fixture, "following");
     assert.equal(gm.getRecord("resolution:following"), null, "held while the ray's follow-ups are written");
     release();
     await answering;
-    await declare("freed");
+    await declare(player, fixture, "freed");
     assert.notEqual(gm.getRecord("resolution:freed"), null, "then its creature acts again");
   }
 });
@@ -841,14 +654,11 @@ test("the authority's own physical roll the rules reject is asked again, so a fo
   const fixture = attackFixture();
   fixture.action = actionItem({...attackDefinition(), id: "action:ray", label: "Ray", costs: {allOf: []}, attack: undefined,
     damage: [{id: "ray", expression: {type: "dice", number: 4, faces: 6}, damageType: "necrotic"}]});
-  const hub = createTestResolutionTransportHub({users: users()});
   const asked = [];
   const notified = [];
-  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), rollProviders: [createPhysicalDiceProvider()],
+  const {gm} = setupClients({gm: {rollProviders: [createPhysicalDiceProvider()],
     promptPorts: [createTestPromptAdapter({queue: [3, 14].map(total => request => { asked.push(request.id); return {total}; })})],
-    notify: event => notified.push(event)});
-  gm.register();
+    notify: event => notified.push(event)}});
   const resolved = createFixtureResolver(fixture, {sourceControllerUserIds: ["gm-a"], targetControllerUserIds: ["gm-a"]})({intent: {}});
   let completed = null;
   await gm.resolveAuthorityAction({resolutionId: "resolution:ray:use:action:ray", resolved, onComplete: ({state}) => { completed = state; }});
@@ -931,24 +741,13 @@ test("a late cancel or failure for a request already answered leaves the Action 
   const fixture = attackFixture();
   // Rolled damage, so the Player is asked again after the attack.
   fixture.action.system.definition.damage[0].expression = {type: "dice", number: 1, faces: 8};
-  const hub = createTestResolutionTransportHub({users: users()});
-  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), actionIntentResolver: createFixtureResolver(fixture)});
-  const playerTransport = hub.createEndpoint({userId: "player-a"});
-  const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: playerTransport});
-  gm.register();
-  registerUnanswering(playerTransport, player);
-  await player.declareActionIntent({intentId: "intent:late", resolutionId: "resolution:late", actorRef: fixture.actor.uuid,
-    actionRef: fixture.action.uuid, targetRefs: [fixture.target.actorRef]});
+  const {gm, player, playerTransport} = setupClients({answering: false, gm: {actionIntentResolver: createFixtureResolver(fixture)}});
+  await declare(player, fixture, "late");
   const record = gm.getRecord("resolution:late");
   const attack = record.state.pendingRequests[0];
   const provided = await executeRollRequest({request: attack.payload.rollRequest,
     providers: [createTestRollProvider({result: {natural: 18, total: 18}})]});
-  await playerTransport.send(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
-    senderUserId: "player-a", recipientUserId: "gm-a", resolutionId: record.resolutionId, requestId: attack.id,
-    payload: {response: {resolutionId: record.resolutionId, requestId: attack.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-      value: provided.result}}}));
+  await sendResponse(playerTransport, {record, requestId: attack.id, value: provided.result});
   const waiting = gm.getRecord("resolution:late").state;
   assert.equal(waiting.pendingRequests.some(entry => entry.id === attack.id), false, "the attack roll was answered");
   assert.equal(waiting.pendingRequests.length > 0, true, "the damage roll waits");
