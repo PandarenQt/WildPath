@@ -45,6 +45,111 @@
           "Compendium.wildpath.srd-items.Item.phbwzdOverchanne"
         ],
         "optional": false
+      },
+      {
+        "level": 5,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 3,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
+      },
+      {
+        "level": 7,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 4,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
+      },
+      {
+        "level": 9,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 5,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
+      },
+      {
+        "level": 11,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 6,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
+      },
+      {
+        "level": 13,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 7,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
+      },
+      {
+        "level": 15,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 8,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
+      },
+      {
+        "level": 17,
+        "title": "Evocation Savant",
+        "type": "spells",
+        "count": 1,
+        "pool": {
+          "spellLists": [
+            "wizard"
+          ],
+          "maxSpellLevel": 9,
+          "tagsAll": [
+            "school:evocation"
+          ]
+        }
       }
     ],
     "classIdentifier": "wizard"

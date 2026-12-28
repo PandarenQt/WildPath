@@ -394,7 +394,10 @@
         14,
         15,
         15
-      ]
+      ],
+      "swaps": {
+        "spells": "longRest"
+      }
     }
   },
   "flags": {
