@@ -632,6 +632,16 @@ async function until(condition) {
   assert.ok(condition(), "condition never held");
 }
 
+test("a step whose reactions no GM is there to run is refused in those words, not as stopped by a reaction", async () => {
+  const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+  const alone = createMultiplayerActionCoordinator({userId: PLAYER.id, users: [PLAYER], activeGMUserId: null,
+    transport: fixture.playerTransport});
+  fixture.coordinator.resolveTriggeredEvent = alone.resolveTriggeredEvent;
+  const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+  assert.equal(await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(operation, {})), false);
+  assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NeedsGM");
+});
+
 for ( const cancel of [false, true] ) test(`a before-step reaction resolves inside the step's approval, then ${cancel ? "stops the movement" : "lets the step play"}`, async () => {
   const fixture = movementReactionFixture({cancel, event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
   const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};

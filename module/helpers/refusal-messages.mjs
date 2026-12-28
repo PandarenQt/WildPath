@@ -59,6 +59,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
 
 /** The same for a move: out of movement, a mode it lacks, stopped or displaced by a reaction, blocked. */
 const MOVEMENT_PATTERNS = Object.freeze([
+  [/^AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NeedsGM"],
   [/^AUTHORITY_RESTARTED$/, "WILDPATH.NOTIFY.GMReloaded"],
   [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],

@@ -1109,6 +1109,9 @@ export function createMultiplayerMovementAuthority({
     const finished = new Promise(resolve => { finish = resolve; });
     const hosted = await actionCoordinator.resolveTriggeredEvent({event: prepared.event, services,
       options: {persistencePort, targetActors: services.targetActors}, onComplete: ({state}) => finish(state)});
+    // Without a GM nobody can run the reactions: the step waits for one, and nothing "stopped" it.
+    if ( hosted.code === MULTIPLAYER_AUTHORITY_CODES.WRONG_AUTHORITY ) return {ok: false, eventId, usedTriggerIds: [],
+      reason: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE};
     // A terminal host has already called onComplete; a failure short of terminal never will.
     const terminal = ["completed", "failed", "cancelled"].includes(hosted.state?.status);
     const state = (hosted.duplicate || (!hosted.ok && !terminal)) ? (hosted.state ?? {status: "failed"})
