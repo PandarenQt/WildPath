@@ -153,7 +153,7 @@ async function applyClaimed(message: Data, data: Data, user: Data, game: Data) {
     const content = (kind === "succeed") ? format("WILDPATH.TESTOFFER.Succeeded", {name, roller: card.actor.name ?? ""})
       : (kind === "natural") ? format("WILDPATH.TESTOFFER.NaturalSet", {name, natural: Number(option.setNatural), total})
       : format(pay ? "WILDPATH.TESTOFFER.Added" : "WILDPATH.TESTOFFER.AddedKept", {name, value: added, total});
-    await globals().ChatMessage.create({speaker: message.speaker, content: `<p>${content}</p>`,
+    await globals().ChatMessage.create({speaker: message.speaker, content: `<p>${globals().foundry.utils.escapeHTML(content)}</p>`,
       flags: {wildpath: {testOfferFor: message.id, ...(rollTest ? {rollTest: {...rollTest, rerolled: true, total, succeeded: kind === "succeed"}} : {})}}});
   }
   return {ok: true, total};

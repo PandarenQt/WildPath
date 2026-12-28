@@ -48,8 +48,8 @@ export async function afterChaseAction({options, state}, {game=globalThis.game}=
 export async function chaseTurnEnded(combatant, {game=globalThis.game}={}) {
   if ( !inChase(combatant?.combat ?? game?.combat) || !isActiveGM(game) ) return null;
   const roll = await new Roll("1d20").evaluate();
-  if ( roll.total <= 10 ) await ChatMessage.create({content: game.i18n.format("WILDPATH.CHASE.Complication", {name: combatant.name,
-    total: roll.total}), whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
+  if ( roll.total <= 10 ) await ChatMessage.create({content: foundry.utils.escapeHTML(game.i18n.format("WILDPATH.CHASE.Complication", {name: combatant.name,
+    total: roll.total})), whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
   return roll.total;
 }
 

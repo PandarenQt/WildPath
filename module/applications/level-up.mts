@@ -719,7 +719,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     // Undone on another client while the die was open.
     if ( rolled && await undone() ) return true;
     if ( shown ) {
-      await shown.roll.toMessage({flavor});
+      await shown.roll.toMessage({flavor: escape(flavor)});
       gained = Math.max(1, shown.result.total + fortitude);
     }
     // The base counts one Fortitude modifier for every level (`perLevelFortitude`): this level's. Levels gained with

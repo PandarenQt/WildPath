@@ -22,8 +22,15 @@ export function placedObjectData({name, material="wood", size="medium", resilien
   return {...data, prototypeToken: {...data.prototypeToken, name, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
 }
 
+/** The Actors folder placed objects are made in, so the GM can delete them together: the one of that name, else a new one. */
+async function objectsFolder(game, Folder) {
+  const name = localize("WILDPATH.OBJECT.Folder");
+  return game?.folders?.find(folder => (folder.type === "Actor") && (folder.name === name)) ?? await Folder?.create({name, type: "Actor"});
+}
+
 /** Ask the GM what object, and put it in the middle of the view. */
-export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, Actor=globalThis.CONFIG?.Actor?.documentClass}={}) {
+export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, game=globalThis.game,
+  Actor=globalThis.CONFIG?.Actor?.documentClass, Folder=globalThis.CONFIG?.Folder?.documentClass}={}) {
   const {DialogV2} = globalThis.foundry.applications.api;
   if ( !canvas?.scene ) return void ui.notifications.warn(localize("WILDPATH.OBJECT.NoScene"));
   const group = (key, field) => `<div class="form-group"><label for="wildpath-object-${key}">${localize(`WILDPATH.OBJECT.${key}`)}</label>
@@ -39,7 +46,9 @@ export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, A
       + group("resilient", id => `<input ${id} type="checkbox" name="resilient" checked>`) + number("ac") + number("hp"),
     ok: {label: localize("WILDPATH.OBJECT.Place")}, rejectClose: false});
   if ( !answer ) return;
-  const actor = await Actor.create(placedObjectData({...answer, name: String(answer.name ?? "").trim() || localize("WILDPATH.OBJECT.Door")}));
+  const folder = await objectsFolder(game, Folder);
+  const actor = await Actor.create({...placedObjectData({...answer, name: String(answer.name ?? "").trim() || localize("WILDPATH.OBJECT.Door")}),
+    folder: folder?.id ?? null});
   if ( !actor ) return;
   // The view's middle is the stage's pivot; the Scene as it is now, as the dialog doesn't stop the GM changing it.
   const {x, y} = canvas.grid.getTopLeftPoint({x: canvas.stage.pivot.x, y: canvas.stage.pivot.y});

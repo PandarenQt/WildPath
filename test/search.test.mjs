@@ -219,6 +219,15 @@ test("a character's Passive Perception that meets a hidden trap's DC tells the G
     return [posted.map(({content, whisper}) => [content, whisper]), made.region.visibility];
   };
   assert.deepEqual(await walk({foundDC: 13}, 16), [[["<p>13 13</p>", ["gm"]]], 1], "told once; players don't see it yet");
+  // Three of the party dragged past one together: each move ends before the server has saved the first one's flag.
+  const made = trapped({foundDC: 13});
+  const {update} = made.region;
+  made.region.update = async function(data) { await new Promise(resolve => setTimeout(resolve, 5)); return update.call(this, data); };
+  const party = ["ana", "bo", "cy"].map(id => made.place(id, 0, 0, 1, {statuses: []}));
+  for ( const {actor} of party ) Object.assign(actor, {type: "character", system: {senses: {}, abilities: {wits: {value: 16}}}});
+  posted.length = 0;
+  await Promise.all(party.map(walker => noticeAreas(walker)));
+  assert.equal(posted.length, 1, "one card for one trap");
   assert.deepEqual(await walk({foundDC: 14}, 16), [[], 1]);
   assert.deepEqual(await walk({foundDC: 13}, 16, "npc"), [[], 1]);
   assert.deepEqual(await walk({foundDC: 13, foundBy: "investigation"}, 16), [[], 1]);

@@ -1,8 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {canAddSpecial, defendersLost, mapProblems, mapSize, recruited, specialSlots, tradeSale} from "../module/helpers/bastions.mjs";
-import {admitFacility, askBastionTurn, bastionTurn} from "../module/applications/bastions.mjs";
+import {admitFacility, askBastionTurn, bastionTurn, payFacility} from "../module/applications/bastions.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
+
+globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
+  unescapeHTML: text => text.replaceAll("&lt;", "<").replaceAll("&amp;", "&")}};
 
 test("a Bastion's special facility slots and map size grow with its character's level", () => {
   assert.deepEqual([4, 5, 8, 9, 13, 17, 20].map(specialSlots), [0, 2, 2, 4, 5, 6, 6]);
@@ -53,6 +56,35 @@ test("facilities added together count against the slots and the gold, as one at 
     [0, 0, 500, 500], "the first two are free");
   assert.equal(batch.cost, 1000);
   assert.equal(admitFacility(rich, basic("cramped"), batch).ok, false, "the batch already spends all 1,000 gp");
+});
+
+/** A character with `gp`, whose coins are saved a moment after each write, and what its payments say. */
+function builder(t, gp) {
+  const [posted, warned] = [[], []];
+  const actor = {uuid: "Actor.builder", name: "Ana", system: {currency: {gp}},
+    async update(data) { await new Promise(resolve => setTimeout(resolve, 5)); this.system.currency = data["system.currency"]; }};
+  setGlobals(t, {ChatMessage: {create: async ({content}) => posted.push(content)}, ui: {notifications: {warn: text => warned.push(text)}},
+    game: {i18n: {format: (key, {facility, cost}) => [key.split(".").pop(), facility, cost].filter(Boolean).join(" ")}}});
+  const gold = () => Object.entries({pp: 10, gp: 1, sp: 0.1, cp: 0.01}).reduce((sum, [coin, worth]) => sum + ((actor.system.currency[coin] ?? 0) * worth), 0);
+  return {actor, posted, warned, gold};
+}
+
+test("a built facility's cost comes off its character's coins, and the chat says so", async t => {
+  const {actor, posted, warned, gold} = builder(t, 2000);
+  await payFacility(actor, "Bedroom", {cost: 500, days: 20});
+  assert.deepEqual([gold(), posted, warned], [1500, ["Built Bedroom 500"], []]);
+});
+
+test("two facilities built together both cost their price", async t => {
+  const {actor, posted, gold} = builder(t, 2000);
+  await Promise.all([payFacility(actor, "Bedroom", {cost: 500, days: 20}), payFacility(actor, "Parlor", {cost: 1000, days: 45})]);
+  assert.deepEqual([gold(), posted], [500, ["Built Bedroom 500", "Built Parlor 1000"]]);
+});
+
+test("coins spent before a facility was paid: a warning, nothing taken and no Built message", async t => {
+  const {actor, posted, warned, gold} = builder(t, 100);
+  await payFacility(actor, "Bedroom", {cost: 500, days: 20});
+  assert.deepEqual([gold(), posted, warned], [100, [], ["CantBuild 500"]]);
 });
 
 test("a Bastion turn runs only on the active GM, and an order its player gave while it ran stays for the next turn", async t => {
@@ -164,6 +196,19 @@ test("an Attack that leaves a Bastion no defenders shuts a special facility down
   assert.equal(garden.system.current.order, "craft", "its order was not carried out, and waits");
   assert.match(messages[1], /WILDPATH\.BASTION\.Repaired/);
   assert.match(messages[1], /WILDPATH\.BASTION\.EventDrawn/, "a shut facility counts as maintaining: the Bastion still has its event");
+});
+
+test("a Bastion turn's card keeps a name with a <, and an event read from its table's HTML shows its & once", async t => {
+  const {runBastionTurn} = await import("../module/applications/bastions.mjs");
+  const garden = {type: "facility", name: "Garden", system: {kind: "special", current: {order: "maintain"}}};
+  const actor = {type: "character", hasPlayerOwner: true, name: "Bob <the Bold>", items: [garden], system: {bastion: {}}};
+  const table = {results: {size: 1}, draw: async () => ({results: [{description: "<p>Trade &amp;&nbsp;Travel</p>"}]})};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [actor], time: {advance: async () => {}},
+    packs: [{documentName: "RollTable", getIndex: async () => [{name: "Bastion Events", _id: "t"}], getDocument: async () => table}]};
+  setGlobals(t, {game: {i18n: {localize: key => key, format: (_key, {name, event}) => `${name}: ${event}`}}});
+  const messages = [];
+  await runBastionTurn({game, ChatMessage: {create: async data => { messages.push(data.content); }}});
+  assert.match(messages[0], /<li>Bob &lt;the Bold>: Trade &amp; Travel<\/li>/);
 });
 
 test("a shared Bastion map edits only this user's members, keeps squares off the grid, and saves each its own", async t => {

@@ -8,7 +8,7 @@ import {setGlobals, restoreGlobals} from "./fixtures/restore-globals.mjs";
 globalThis.Actor = class {};
 globalThis.foundry = {
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0, randomID: () => "abc"}
+  utils: {isEmpty: value => Object.keys(value).length === 0, randomID: () => "abc", escapeHTML: String}
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");

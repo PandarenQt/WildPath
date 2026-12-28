@@ -37,7 +37,7 @@ test("the Rules Inspector shows a floored save at the total it was judged at", a
 });
 
 test("Portent on the card of a group of identical monsters replaces the roll of each still at its total", async () => {
-  const saved = Object.fromEntries(["CONFIG", "Hooks", "ChatMessage", "game", "fromUuid"].map(key => [key, globalThis[key]]));
+  const saved = Object.fromEntries(["CONFIG", "Hooks", "ChatMessage", "foundry", "game", "fromUuid"].map(key => [key, globalThis[key]]));
   try {
     const user = {id: "gm", isGM: true};
     const flags = {core: {initiativeRoll: true}, wildpath: {initiativeGroup: ["g1", "g2", "g3", "gone"]}};
@@ -51,7 +51,8 @@ test("Portent on the card of a group of identical monsters replaces the roll of 
     combatants.get = id => combatants.find(entry => entry.id === id);
     const message = {id: "card", timestamp: Date.now(), speaker: {scene: "scene", token: "t1"}, flags,
       rolls: [{total: 17, dice: [{faces: 20, total: 15}]}], async update() {}};
-    Object.assign(globalThis, {CONFIG: {queries: {}}, Hooks: {on() {}}, ChatMessage: {create: async () => {}}, fromUuid: async () => actor,
+    Object.assign(globalThis, {CONFIG: {queries: {}}, Hooks: {on() {}}, ChatMessage: {create: async () => {}}, foundry: {utils: {escapeHTML: String}},
+      fromUuid: async () => actor,
       game: {user, messages: {get: () => message}, scenes: Object.assign([scene], {get: () => scene}), combats: [{started: true, combatants}],
         i18n: {format: key => key}}});
     registerPortent();

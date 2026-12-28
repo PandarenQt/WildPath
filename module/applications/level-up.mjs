@@ -692,7 +692,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         if (rolled && await undone())
             return true;
         if (shown) {
-            await shown.roll.toMessage({ flavor });
+            await shown.roll.toMessage({ flavor: escape(flavor) });
             gained = Math.max(1, shown.result.total + fortitude);
         }
         // The base counts one Fortitude modifier for every level (`perLevelFortitude`): this level's. Levels gained with

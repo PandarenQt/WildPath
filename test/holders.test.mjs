@@ -71,6 +71,22 @@ test("a hold with a holder lands: the active GM makes its object Actor and a fla
   } finally { restore(); }
 });
 
+test("a hold that ends while its body is being made leaves no body behind", async () => {
+  const {log, actors, creature, hold, holders, restore, bodyToken} = fixture();
+  try {
+    const making = holders.onEffectChanged(hold);
+    // At once, its Actor still being made: there is no body yet to remove.
+    creature.effects = creature.effects.filter(effect => effect !== hold);
+    const ended = holders.onEffectDeleted(hold);
+    assert.equal(log.created.length, 0);
+    await Promise.all([making, ended]);
+    assert.deepEqual([log.created.length, log.deletedTokens.length, bodyToken()], [1, 1, undefined]);
+    // Foundry then calls the deleteToken hook.
+    await holders.onTokenDeleted({id: "body", actorId: "actor0", parent: null, flags: log.created[0].data[0].flags});
+    assert.equal(actors.size, 0);
+  } finally { restore(); }
+});
+
 test("only the active GM makes a body, and only for an enabled hold with a holder", async () => {
   for ( const [options, change] of [[{user: "player"}, {}], [{holder: null}, {}], [{}, {disabled: true}]] ) {
     const {log, hold, holders, restore} = fixture(options);

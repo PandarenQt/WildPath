@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {offerRestPicks, partyMembers, registerPartyRest, REST_PICKS_QUERY, restActor, restParty, restedLately} from "../module/applications/party-rest.mjs";
+import {announceRest, offerRestPicks, partyMembers, registerPartyRest, REST_PICKS_QUERY, restActor, restParty, restedLately} from "../module/applications/party-rest.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a party rest rests each player character, then moves the world's time on by its hours", async () => {
@@ -74,7 +74,7 @@ test("the GM's party rest posts no chat line when a Forbid barred every party me
   const controls = {tokens: {tools: {}}};
   const member = barred => ({name: "Ana", type: "character", hasPlayerOwner: true, rest: async () => !barred});
   globalThis.Hooks = {on: (hook, fn) => fn(controls)};
-  globalThis.foundry = {applications: {api: {DialogV2: {wait: async () => "longRest"}}}};
+  globalThis.foundry = {utils: {escapeHTML: String}, applications: {api: {DialogV2: {wait: async () => "longRest"}}}};
   globalThis.ChatMessage = {create: async message => posted.push(message.content)};
   for ( const barred of [true, false] ) {
     globalThis.game = {user: {isGM: true}, actors: [member(barred)], time: {advance: async () => {}},
@@ -84,6 +84,16 @@ test("the GM's party rest posts no chat line when a Forbid barred every party me
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   assert.deepEqual(posted, ["WILDPATH.REST.Long: Ana."], "only the rest that named someone");
+});
+
+test("the card of a rest keeps a name with a <", async t => {
+  restoreGlobals(t, "game", "foundry", "ChatMessage");
+  const posted = [];
+  globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}};
+  globalThis.game = {i18n: {localize: key => key, format: (_key, {names}) => names}};
+  globalThis.ChatMessage = {create: async ({content}) => posted.push(content)};
+  await announceRest("shortRest", [{name: "Bob <the Bold>", hasPlayerOwner: true}]);
+  assert.deepEqual(posted, ["Bob &lt;the Bold&gt;"]);
 });
 
 test("a Long Rest keeps the time it ended, and one less than 16 hours later is named, not refused", async t => {

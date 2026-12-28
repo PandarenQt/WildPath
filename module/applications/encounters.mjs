@@ -3,6 +3,7 @@ import {isKnockedOut} from "../helpers/death-saves.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {writeInOrder} from "../helpers/crafting.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
+import {cardButton} from "./card-button.mjs";
 
 /**
  * Encounters in play (2026-10-22, helpers/encounters.mjs), for the GM:
@@ -125,13 +126,9 @@ export async function askAndAward({card=null, game=globalThis.game, ChatMessage=
 export function awardButton(message, html) {
   const award = message.flags?.wildpath?.xpAward;
   if ( !award || !globalThis.game.user?.isGM || !message.author?.isGM ) return;
-  const button = globalThis.document.createElement("button");
-  button.type = "button";
-  button.className = "wildpath-chat-button";
-  button.textContent = localize(award.given ? "WILDPATH.ENCOUNTER.Given" : "WILDPATH.ENCOUNTER.Award");
+  const button = cardButton(html, localize(award.given ? "WILDPATH.ENCOUNTER.Given" : "WILDPATH.ENCOUNTER.Award"),
+    () => askAndAward({card: message}));
   button.disabled = award.given === true;
-  button.addEventListener("click", () => void askAndAward({card: message}));
-  (html.querySelector?.(".message-content") ?? html).append(button);
 }
 
 /** Its difficulty atop the combat tracker, for the GM. */

@@ -8,7 +8,7 @@ globalThis.Actor = class {};
 globalThis.Item = class { constructor(data) { Object.assign(this, data); } prepareDerivedData() {} _onUpdate() {} };
 globalThis.foundry = {
   ...dataModelStubs,
-  utils: {randomID: () => "abc"}
+  utils: {randomID: () => "abc", escapeHTML: String}
 };
 const {default: WildPathItem} = await import("../module/documents/item.mjs");
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");

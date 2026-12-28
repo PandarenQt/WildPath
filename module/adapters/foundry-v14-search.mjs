@@ -19,6 +19,7 @@ import { requestShownDice } from "./foundry-digital-roll-provider.mjs";
 import { tokenSees } from "./foundry-v14-senses.mjs";
 import { disarmableArea, hiddenAreasWithin, revealArea } from "./foundry-v14-persistent-areas.mjs";
 import { passivePerception } from "../helpers/breakdowns.mjs";
+import { cardButton } from "../applications/card-button.mjs";
 /** How near a hidden area must be to be found, in feet. */
 const AREA_RANGE = 30;
 export const SEARCH_QUERY = "wildpath.search";
@@ -59,7 +60,8 @@ async function rollFresh(formula, name) {
     const shown = await requestShownDice(formula, { title: flavor });
     if (!shown)
         return null;
-    await shown.roll.toMessage({ flavor }, { messageMode: "gm" });
+    const { foundry } = globalThis;
+    await shown.roll.toMessage({ flavor: foundry.utils.escapeHTML(flavor) }, { messageMode: "gm" });
     return Number(shown.result.total);
 }
 /**
@@ -156,6 +158,8 @@ export async function searchCard(card, user, { roll = rollFresh } = {}) {
         return found;
     });
 }
+/** The hidden areas now being told to the GMs, by uuid: moves that end together must not each tell of one before its flag is saved. */
+const telling = new Set();
 /**
  * After a creature's move, on the active GM's client: each hidden area it came near that Perception finds and a character's
  * Passive Perception meets is told to the GMs, once per area, with a button that shows it to everyone (onNoticeCardRender).
@@ -164,18 +168,28 @@ export async function noticeAreas(token) {
     const actor = token?.actor;
     if (!token || (actor?.type !== "character"))
         return;
-    const near = hiddenAreasWithin(token, AREA_RANGE).filter(({ region, flag }) => ((flag.persistence.foundBy ?? "perception") === "perception")
+    const uuidOf = (region) => region.uuid;
+    const near = hiddenAreasWithin(token, AREA_RANGE).filter(({ region, flag }) => !telling.has(uuidOf(region)) && ((flag.persistence.foundBy ?? "perception") === "perception")
         && !region.flags?.wildpath?.noticed);
     if (!near.length)
         return;
     const passive = passivePerception(actor);
     const { ChatMessage, foundry } = globalThis;
-    for (const { region, flag } of near.filter(({ flag }) => flag.persistence.foundDC <= passive)) {
-        await region.update({ "flags.wildpath.noticed": true });
-        const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", { name: token.name ?? "", trap: flag.label, passive: String(passive),
-            dc: String(flag.persistence.foundDC) });
-        await ChatMessage.create({ content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
-            flags: { wildpath: { noticed: region.uuid } } });
+    const found = near.filter(({ flag }) => flag.persistence.foundDC <= passive);
+    for (const { region } of found)
+        telling.add(uuidOf(region));
+    try {
+        for (const { region, flag } of found) {
+            await region.update({ "flags.wildpath.noticed": true });
+            const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", { name: token.name ?? "", trap: flag.label, passive: String(passive),
+                dc: String(flag.persistence.foundDC) });
+            await ChatMessage.create({ content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
+                flags: { wildpath: { noticed: uuidOf(region) } } });
+        }
+    }
+    finally {
+        for (const { region } of found)
+            telling.delete(uuidOf(region));
     }
 }
 /** Gives that card, in a GM's chat, its button while its area is still there. */
@@ -184,16 +198,10 @@ export function onNoticeCardRender(message, html) {
     const uuid = message.flags?.wildpath?.noticed;
     if (!uuid || !game.user?.isGM || !fromUuidSync(uuid))
         return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "wildpath-chat-button";
-    button.textContent = game.i18n.localize("WILDPATH.SEARCH.Show");
-    button.addEventListener("click", () => {
+    cardButton(html, game.i18n.localize("WILDPATH.SEARCH.Show"), () => {
         const region = fromUuidSync(uuid);
-        if (region)
-            void revealArea(region);
+        return region && revealArea(region);
     });
-    (html.querySelector(".message-content") ?? html).append(button);
 }
 /**
  * From the searcher's client once its check's card is posted (documents/item.mjs): the active GM searches from it, here or

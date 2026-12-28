@@ -6,7 +6,7 @@ const path = key => key.split(".");
 globalThis.Actor = class { async _preUpdate() { return undefined; } _onUpdate() {} };
 globalThis.foundry = {
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {
+  utils: {escapeHTML: String,
     randomID: () => "id",
     isEmpty: value => Object.keys(value).length === 0,
     getProperty: (object, key) => path(key).reduce((node, part) => node?.[part], object),

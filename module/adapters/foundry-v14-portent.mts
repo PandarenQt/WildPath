@@ -118,9 +118,9 @@ export async function rollPortentDice(actor: Data, game: Data) {
     rolls.push(shown.roll);
   }
   const values: number[] = rolls.map(roll => Number(roll.total));
-  const {ChatMessage} = globalThis as unknown as Data;
-  if ( rolls.length ) await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), rolls, flavor: game.i18n.format("WILDPATH.PORTENT.Rolled",
-    {name: feature.name ?? "", values: values.join(", ")})}, {messageMode: "gm"});
+  const {ChatMessage, foundry} = globalThis as unknown as Data;
+  if ( rolls.length ) await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), rolls, flavor: foundry.utils.escapeHTML(game.i18n.format("WILDPATH.PORTENT.Rolled",
+    {name: feature.name ?? "", values: values.join(", ")}))}, {messageMode: "gm"});
   const slots = Object.fromEntries(Array.from({length: Math.max(count, 3)}, (_, index) => [String(index + 1), values[index] ?? 0]));
   await actor.update({"flags.wildpath.portent": slots, "flags.wildpath.portentTurn": null});
 }
@@ -168,9 +168,9 @@ async function applyClaimed(message: Data, {holderUuid, slot}: Data, user: Data,
       .filter((entry: Data | undefined) => entry && (entry !== combatant) && (entry.initiative === message.rolls[0].total));
     for ( const entry of combatant ? [combatant, ...group] : [] ) await entry.update({initiative: total});
   }
-  const {ChatMessage} = globalThis as unknown as Data;
-  await ChatMessage.create({speaker: message.speaker, content: `<p>${game.i18n.format("WILDPATH.PORTENT.Replaced",
-    {name: holder.name ?? "", value: die.value, total})}</p>`,
+  const {ChatMessage, foundry} = globalThis as unknown as Data;
+  await ChatMessage.create({speaker: message.speaker, content: `<p>${foundry.utils.escapeHTML(game.i18n.format("WILDPATH.PORTENT.Replaced",
+    {name: holder.name ?? "", value: die.value, total}))}</p>`,
   flags: {wildpath: {portentFor: message.id, ...(message.flags?.wildpath?.rollTest
     ? {rollTest: {...message.flags.wildpath.rollTest, rerolled: true, total}} : {})}}});
   return {ok: true, total};

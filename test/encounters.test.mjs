@@ -99,7 +99,7 @@ test("a character's XP counts from its level: made at level 5, it reaches level 
   assert.deepEqual(warned, ["WILDPATH.ENCOUNTER.Milestones"]);
   // The card's button: a GM's, on a GM's card, off once given.
   globalThis.document = {createElement: () => ({addEventListener() {}})};
-  const buttons = message => { const made = []; awardButton(message, {append: button => made.push(button.disabled)}); return made; };
+  const buttons = message => { const made = []; awardButton(message, {append: button => made.push(button)}); return made.map(button => button.disabled); };
   assert.deepEqual([buttons(cards[3]), buttons(cards[0]), buttons({...cards[3], author: {isGM: false}})], [[false], [true], []]);
   globalThis.game.user.isGM = false;
   assert.deepEqual(buttons(cards[3]), []);

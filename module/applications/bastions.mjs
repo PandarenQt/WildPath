@@ -1,5 +1,6 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
 import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
 
@@ -110,7 +111,8 @@ async function bastionEvent(actor, game, group=[actor]) {
   const table = await eventsTable(game);
   const drawn = table ? (await table.draw({displayChat: false}))?.results?.[0] : null;
   const roll = drawn ? null : await new Roll("1d100").evaluate();
-  const result = drawn?.name || drawn?.description?.replace(/<[^>]+>/g, " ").trim() || null;
+  // As text, which the turn's card escapes: a description is HTML.
+  const result = drawn?.name || globalThis.foundry.utils.unescapeHTML((drawn?.description ?? "").replace(/<[^>]+>|&nbsp;/g, " ")).trim() || null;
   if ( result && /^Attack/i.test(result) ) {
     // A stocked Armory: d8s in place of the d6s, and its stock is spent. shortcut: Defensive Walls' 2 fewer dice are the GM's.
     const armory = facilitiesOf(actor).find(item => isArmory(item) && (Number(item.system?.trade?.stock) > 0));
@@ -172,9 +174,10 @@ export async function runBastionTurn({game=globalThis.game, ChatMessage=globalTh
       if ( (lines !== solo) && lines.length ) shared.push({names: group.map(actor => actor.name).join(", "), lines});
     }
     if ( days > 0 ) await game.time?.advance?.(days * 86400);
-    const list = lines => `<ul>${lines.map(line => `<li>${line}</li>`).join("")}</ul>`;
+    const {escapeHTML} = globalThis.foundry.utils;
+    const list = lines => `<ul>${lines.map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul>`;
     const body = (solo.length ? list(solo) : "") + shared.map(({names, lines}) =>
-      `<h4>${format("WILDPATH.BASTION.SharedTitle", {names})}</h4>${list(lines)}`).join("");
+      `<h4>${escapeHTML(format("WILDPATH.BASTION.SharedTitle", {names}))}</h4>${list(lines)}`).join("");
     await ChatMessage.create({content: `<h3>${localize("WILDPATH.BASTION.Turn")}</h3>${body || `<p>${localize("WILDPATH.BASTION.Nothing")}</p>`}`});
   } finally {
     running = false;
@@ -240,12 +243,19 @@ export function admitFacility(actor, data, batch={special: 0, basic: 0, cost: 0}
   return {ok: true, cost, days};
 }
 
-/** A built facility's gold, paid once it exists (WildPathItem#_onCreate), and the chat saying so. */
+/**
+ * A built facility's gold, paid once it exists (WildPathItem#_onCreate), and the chat saying so; a warning when the coins
+ * were spent meanwhile. Facilities made together are paid one after another, each from what the last one left.
+ */
 export async function payFacility(actor, name, {cost=0, days=0}={}) {
-  const coins = cost ? spendGold(actor.system?.currency ?? {}, cost) : null;
-  if ( !coins ) return;
-  await actor.update({"system.currency": coins});
-  await ChatMessage.create({content: format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days})});
+  if ( !cost ) return;
+  const paid = await serializeActorWrite(actor, async () => {
+    const coins = spendGold(actor.system?.currency ?? {}, cost);
+    if ( coins ) await actor.update({"system.currency": coins});
+    return Boolean(coins);
+  });
+  if ( !paid ) return void globalThis.ui?.notifications?.warn?.(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost}));
+  await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days}))});
 }
 
 /** Enlarge a basic facility one space, paid from its character's coins (Cramped to Roomy, Roomy to Vast). */
@@ -260,7 +270,8 @@ export async function enlargeFacility(facility) {
     return false;
   }
   await writeInOrder([[actor, {"system.currency": coins}], [facility, {"system.size": size}]]);
-  await ChatMessage.create({content: format("WILDPATH.BASTION.Enlarged", {name: actor.name, facility: facility.name, size: localize(`WILDPATH.BASTION.Sizes.${size}`), cost, days})});
+  await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Enlarged",
+    {name: actor.name, facility: facility.name, size: localize(`WILDPATH.BASTION.Sizes.${size}`), cost, days}))});
   return true;
 }
 
@@ -275,7 +286,8 @@ export async function shareBastion(actor, id, {game=globalThis.game, ChatMessage
     && (other.system?.bastion?.shared?.id === id)) : [];
   await actor.update({"system.bastion.shared.id": id});
   const key = !id ? "Left" : group.length ? "Joined" : "Founded";
-  await ChatMessage.create({content: format(`WILDPATH.BASTION.${key}`, {name: actor.name, names: group.map(other => other.name).join(", ")})});
+  await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format(`WILDPATH.BASTION.${key}`,
+    {name: actor.name, names: group.map(other => other.name).join(", ")}))});
 }
 
 /** Ask the GM first, naming who has orders and who only maintains, and how many days pass; closed, nothing happens. */

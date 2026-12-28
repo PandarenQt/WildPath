@@ -119,8 +119,8 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         if (!spare)
             return false;
         spare.left -= 1;
-        const { ChatMessage } = globalThis;
-        await ChatMessage?.create({ speaker: ChatMessage.getSpeaker?.({ token }), content: game.i18n?.format?.("WILDPATH.FALLING.Spared", { name: token.name ?? "", by: spare.name }) ?? "" });
+        const { ChatMessage, foundry } = globalThis;
+        await ChatMessage?.create({ speaker: ChatMessage.getSpeaker?.({ token }), content: foundry.utils.escapeHTML(game.i18n?.format?.("WILDPATH.FALLING.Spared", { name: token.name ?? "", by: spare.name }) ?? "") });
         return true;
     }
     /**

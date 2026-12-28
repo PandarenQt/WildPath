@@ -2832,6 +2832,7 @@
     "OBJECT": {
       "Title": "Place an Object",
       "Hint": "A door, a chest or another thing to break. It appears in the middle of your view.",
+      "Folder": "Objects",
       "NoScene": "Open a Scene first.",
       "name": "Name",
       "Door": "Door",

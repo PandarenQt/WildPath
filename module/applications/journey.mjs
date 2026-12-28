@@ -142,9 +142,9 @@ async function askAndTravel() {
   // Left as shown, each character keeps its own count, which may be lower.
   const already = [null, undefined, travelled].includes(answer.already) ? null : wholeHours(answer.already);
   const result = await travel({pace: answer.pace, hours: Number(answer.hours), actors, already});
-  await globalThis.ChatMessage?.create?.({content: game.i18n.format("WILDPATH.JOURNEY.Done", {miles: result.miles, hours: answer.hours,
+  await globalThis.ChatMessage?.create?.({content: escapeHTML(game.i18n.format("WILDPATH.JOURNEY.Done", {miles: result.miles, hours: answer.hours,
     pace: game.i18n.localize(`WILDPATH.JOURNEY.${answer.pace}`)}) + (result.exhausted.length
-    ? ` ${game.i18n.format("WILDPATH.JOURNEY.Exhausted", {names: [...new Set(result.exhausted)].join(", ")})}` : "")});
+    ? ` ${game.i18n.format("WILDPATH.JOURNEY.Exhausted", {names: [...new Set(result.exhausted)].join(", ")})}` : ""))});
 }
 
 export function registerJourney() {

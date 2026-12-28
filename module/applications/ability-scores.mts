@@ -9,7 +9,7 @@ import {requestShownDice} from "../adapters/foundry-digital-roll-provider.mjs";
 type Data = Record<string, unknown>;
 interface ScoreActor {name: string; items?: Iterable<unknown>; update(data: Data): Promise<unknown>}
 interface Globals {
-  foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}}};
+  foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}}; utils: {escapeHTML(text: string): string}};
   game: {i18n: {localize(key: string): string; format(key: string, data: Data): string}};
   CONFIG: {WILDPATH: {ABILITIES: Record<string, {label: string; hint?: string}>}};
   ChatMessage: {getSpeaker(data: Data): Data};
@@ -77,7 +77,7 @@ function watch(form: HTMLFormElement, abilities: string[], actor: ScoreActor) {
   form.addEventListener("input", check);
   form.addEventListener("change", check);
   rollButton.addEventListener("click", async () => {
-    const {ChatMessage} = globals();
+    const {ChatMessage, foundry: {utils: {escapeHTML}}} = globals();
     const flavor = format("WILDPATH.ABILITYSCORES.RollFlavor", {name: actor.name});
     rollButton.disabled = true;
     // With the table's dice (physical dice typed); closed unrolled, the next click rolls the rest, keeping these.
@@ -85,7 +85,7 @@ function watch(form: HTMLFormElement, abilities: string[], actor: ScoreActor) {
       const shown = await requestShownDice("4d6kh3", {title: flavor});
       if ( !shown ) break;
       rolled.push(shown.result.total);
-      await shown.roll.toMessage({speaker: ChatMessage.getSpeaker({actor}), flavor});
+      await shown.roll.toMessage({speaker: ChatMessage.getSpeaker({actor}), flavor: escapeHTML(flavor)});
     }
     rollButton.disabled = rolled.length === abilities.length;
     fill();

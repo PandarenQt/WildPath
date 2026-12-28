@@ -1,3 +1,5 @@
+import {cardButton} from "./card-button.mjs";
+
 /**
  * A stranger's first start: one card for the GM of a new world, with where to read what to do first, and the guide itself
  * under Configure Settings, for everyone.
@@ -27,12 +29,8 @@ export async function welcome({game=globalThis.game, ChatMessage=globalThis.Chat
 /** Gives that card, as a GM's chat shows it, the button that opens the settings. */
 export function onWelcomeCardRender(message, html, {game=globalThis.game}={}) {
   if ( !message.flags?.wildpath?.welcome || !game.user?.isGM ) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "wildpath-chat-button";
-  button.textContent = game.i18n.localize("WILDPATH.WELCOME.OpenSettings");
-  button.addEventListener("click", () => void new foundry.applications.settings.SettingsConfig({initialCategory: "system"}).render({force: true}));
-  (html.querySelector(".message-content") ?? html).append(button);
+  cardButton(html, game.i18n.localize("WILDPATH.WELCOME.OpenSettings"),
+    () => new foundry.applications.settings.SettingsConfig({initialCategory: "system"}).render({force: true}));
 }
 
 /** The settings window's button that opens the guide. Foundry takes an application there and renders it: this one opens the journal. */

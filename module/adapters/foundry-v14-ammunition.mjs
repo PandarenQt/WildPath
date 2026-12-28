@@ -66,8 +66,8 @@ export async function offerAmmunitionRecovery(combat, {game}) {
   const actors = [...(combat?.combatants ?? [])].map(combatant => combatant.actor);
   const entries = recoverable(actors);
   if ( !entries.length ) return [];
-  const lines = entries.map(({actor, item, spent, recover}) => `<li>${game.i18n.format("WILDPATH.AMMUNITION.Line",
-    {name: actor.name, spent, item: item.name, recover})}</li>`).join("");
+  const lines = entries.map(({actor, item, spent, recover}) => `<li>${globalThis.foundry.utils.escapeHTML(game.i18n.format("WILDPATH.AMMUNITION.Line",
+    {name: actor.name, spent, item: item.name, recover}))}</li>`).join("");
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
   const recover = await DialogV2?.confirm?.({classes: ["wildpath", "themed", "theme-light"], window: {title: game.i18n.localize("WILDPATH.AMMUNITION.Title")},
     content: `<p>${game.i18n.localize("WILDPATH.AMMUNITION.Hint")}</p><ul>${lines}</ul>`});
