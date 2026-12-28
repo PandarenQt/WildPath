@@ -1,6 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-28)
+
+Many more rules now run by themselves, and fights work on more kinds of map. It needs Foundry Virtual Tabletop 14.
+
+### Highlights
+
+- Fight on a map without a grid, on 10-foot squares, on hexes and on several floors.
+- The GM can take back the newest Action from its chat card. A character can undo a level.
+- Many SRD spells, magic items and monsters follow their text more closely.
+- Fighting with two Light weapons, Grapple and Shove contests with the 2014 rules, and rolls against a target nobody can see.
+- Level Up asks for the choices a feature or feat gives, such as spells, cantrips and skills.
+- The action bar works from the keyboard, its groups fold, and it shows what you concentrate on.
+- The GM can pick combat sounds. None are included.
+- New world setting **One spell slot per turn**, off by default.
+
+### If you already have a WildPath world
+
+1. Back up the world.
+2. Update, then start the world as the GM. It updates its own data once.
+3. Run **Refresh items from compendiums**. Items already on characters and creatures keep their old rules until you do. Add the new parts it lists, and delete the old ones it lists.
+4. Do these by hand, if they apply:
+   - Rope: drag Rope (Bind) from the compendium onto characters who carry one.
+   - Crystal Ball of True Seeing: replace it with a new one from the compendium.
+   - Meld into Stone: once refreshing has added its Cast, delete the two old Meld into Stone (damage) spells and refresh again.
+   - Skilled feat: delete it and add it again, so it asks for its three skills or tools.
+   - Weapon of Warning: apply it to its weapon again.
+   - Innate Sorcery: use it again after refreshing.
+   - A level 20 Monk: raise Dexterity and Wisdom by 4, to 25 at most.
+   - Weapons already on a sheet keep the attacks they have. For all of them, drop the weapon again and delete the old one.
+   - Numbers an old transformation left behind: clear a wrong Armor Class to have it worked out again, and correct Speed and uses.
+5. Curses and drains already on a creature may need ending by hand. Lasting areas already on a map work as before until they are cast again.
+
+### All changes
+
 
 - Greater Restoration also offers a curse or a lowered Hit Point maximum: it ends every curse on the creature, or gives back its whole maximum. Before, you did both by hand. Lowered ability scores and a cursed item's attunement still are. Drains and curses already on a creature may need ending by hand.
 - Aid and Heroes' Feast raise current Hit Points along with the maximum, for a creature at full Hit Points too. Heroes' Feast rolls its 2d10 for the maximum as well. Before, you had to add them by hand.
