@@ -112,6 +112,12 @@ its own contained space or into a descendant contained space.
 A repository adapter would load and save, list contents, resolve references and commit transfers as one transaction.
 Domain code should not directly manipulate arbitrary Foundry storage documents.
 
+## Putting armor on (2026-12-28)
+
+In an encounter a player's Shield takes the Action, on its creature's own turn, to equip or unequip, and body armor (minutes
+in the rules) can't change (`donningOf`, `helpers/combat.mjs`, asked by the sheet's Equip). Weapons and other gear are free,
+and so is everything outside an encounter and for the GM.
+
 ## Carrying (2026-10-21)
 
 The world setting **Carrying** (`encumbrance`, `helpers/carrying.mjs`) decides what a character's load does. Its

@@ -8,10 +8,10 @@ import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpe
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {levelUp} from "./level-up.mjs";
-import {announceRest, restActor} from "./party-rest.mjs";
+import {announceRest, earlyRestText, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
-import {movementTracked} from "../helpers/combat.mjs";
+import {donningOf, movementTracked} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
@@ -558,7 +558,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( refusedInFight() ) return;
     if ( (recovery === "longRest") && !(await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
       window: {title: game.i18n.format("WILDPATH.REST.LongRestTitle", {name: this.actor.name})},
-      content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>`, rejectClose: false})) ) return;
+      content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>${earlyRestText([this.actor])}`, rejectClose: false})) ) return;
     // A short rest first asks which Hit Dice to spend (2024); closing that dialog cancels the rest.
     // At 0 Hit Points there is nothing to ask: rest() says why, and its hour still passes.
     const asksDice = (recovery === "shortRest") && this.actor.restBenefits(recovery);
@@ -692,10 +692,18 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.deleteDialog();
   }
 
-  /** @this {WildPathActorSheet} Equipping gear turns its rules on (`system.active`). */
+  /**
+   * @this {WildPathActorSheet} Equipping gear turns its rules on (`system.active`). In an encounter a player's Shield takes
+   * the Action and its body armor stays as it is (donningOf); the GM's never does.
+   */
   static async #onToggleEquipped(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
-    if ( item ) await item.update({"system.active": !item.system.active});
+    if ( !item ) return;
+    const donning = game.user.isGM ? null : donningOf(item, this.actor);
+    const refuse = key => void ui.notifications.warn(game.i18n.format(`WILDPATH.SHEET.${key}`, {name: item.name}));
+    if ( donning && !donning.action ) return refuse("ArmorInCombat");
+    if ( donning && (!donning.ownTurn || !(await this.actor.spendResource("action", 1))) ) return refuse("ShieldAction");
+    await item.update({"system.active": !item.system.active});
   }
 
   /** End one of an Item's enchantments (an infusion): only its own rules go. */

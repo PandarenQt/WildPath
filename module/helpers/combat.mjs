@@ -150,6 +150,16 @@ export function runningTurnOf(actor, fight) {
   return Boolean(fight && actor?.uuid && (combatantActorUuid(fight.combatant) === actor.uuid));
 }
 
+/**
+ * What putting `item` on, or taking it off, takes `actor` in an encounter (2024): a Shield the Action, on its own turn
+ * (`{action: true, ownTurn}`); body armor minutes, so none of it (`{action: false}`). Null for anything else, and outside one.
+ */
+export function donningOf(item, actor, {game=globalThis.game}={}) {
+  const armor = item?.system?.armor;
+  if ( !armor || !game?.combats || !movementTracked(actor, {game}) ) return null;
+  return (armor === "shield") ? {action: true, ownTurn: movementTurn(actor, {game})} : {action: false};
+}
+
 /* -------------------------------------------- */
 
 /**

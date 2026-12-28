@@ -31,7 +31,9 @@ Your GM ticks **Underwater** on a Region or a whole Scene. A creature there has 
 - A melee attack has Disadvantage, unless the creature has a Swim Speed or the weapon deals Piercing damage.
 - A ranged or thrown attack has Disadvantage, and can't be made beyond the weapon's normal range.
 
-Spells, Unarmed Strikes and a creature's claws or bite are not weapon attacks. **Water** alone, for wading or a boat, changes no fight.
+Spells, Unarmed Strikes and a creature's claws or bite are not weapon attacks. A creature that can't breathe there holds its breath once you give it **Suffocating**, which then counts how long.
+
+**Water** alone, for wading or a boat, changes no fight.
 
 ## Contagions
 
