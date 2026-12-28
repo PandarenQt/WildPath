@@ -60,3 +60,16 @@ test("above the text a player reads what the Action does: as written in a compen
   assert.match(readFileSync("templates/item/description.hbs", "utf8"), /\{\{#each facts/u);
   assert.match(readFileSync("templates/actor/actor-sheet.hbs", "utf8"), /\{\{item\.facts\}\}/u);
 });
+
+test("the actor sheet says no numbers of an unidentified weapon to its player", async () => {
+  const system = {abilities: {might: {value: 16}}, resources: {action: {value: 1, max: 1}}, defenses: {}, pools: []};
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "pia", uuid: "Actor.pia", effects: [], statuses: new Set(), flags: {},
+    items: [], system, allApplicableEffects: () => [], toObject: () => structuredClone({system})});
+  const sword = itemOf("longsword-", actor);
+  actor.items.push(sword);
+  sword._source = {system: {identified: false, unidentified: {name: "Old sword"}}};
+  assert.deepEqual(itemActionLines(sword, {costs: false}), []);
+  game.user.isGM = true;
+  try { assert.ok(itemActionLines(sword, {costs: false}).length, "the GM sees them"); }
+  finally { game.user.isGM = false; }
+});

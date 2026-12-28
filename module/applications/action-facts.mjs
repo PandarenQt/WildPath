@@ -1,17 +1,19 @@
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {actionLines} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
+import {unidentifiedName} from "../helpers/effect-sources.mjs";
 import {actionNumbers} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 /**
  * What an Action Item does, as the action bar's tooltip says it ([label, text] lines: range, to hit, damage, save): with
  * its creature's own numbers, or as it is written for one in no creature's hands (a compendium's). Empty for one that
- * can't be read. `costs`: whether the first says what it spends.
+ * can't be read, and for a player's unidentified one. `costs`: whether the first says what it spends.
  * @param {{actor?: any, system?: any}} item
  * @param {{costs?: boolean}} [options]
  * @returns {Array<[string, string]>}
  */
 export function itemActionLines(item, {costs=true}={}) {
+  if ( !game.user?.isGM && (unidentifiedName(item) !== null) ) return [];
   const actor = item.actor ?? null;
   const {ok, definition} = actionDefinitionFromAction(item, {actorSystem: actor?.system ?? null});
   if ( !ok ) return [];

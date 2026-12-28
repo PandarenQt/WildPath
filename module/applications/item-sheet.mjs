@@ -582,8 +582,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.modifiers = this.item.system.modifiers.map((modifier, index) => ({
       ...modifier, index, domainsText: Array.from(modifier.domains).join(", ")
     }));
-    // What it does, above a player's text (the GM's is on the Builder); not of an unidentified one.
-    context.facts = (context.isAction && !context.isGM && !context.lookOnly) ? itemActionLines(this.item).map(([label, text]) => ({label, text})) : [];
+    // What it does, above a player's text (the GM's is on the Builder).
+    context.facts = (context.isAction && !context.isGM) ? itemActionLines(this.item).map(([label, text]) => ({label, text})) : [];
     if ( context.isAction ) {
       const definition = source.definition ?? {};
       context.definitionJson = this.#drafts.definition?.text ?? JSON.stringify(definition, null, 2);
