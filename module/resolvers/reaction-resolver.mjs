@@ -949,7 +949,8 @@ function slotOptions(candidate, systemOf) {
   return request.options.map(option => {
     const paymentOptionId = option.paymentOptionId ?? option.id;
     return {id: `${candidate.id}:${paymentOptionId}`, configuration: {choices: {[request.id]: {paymentOptionId}}},
-      slot: {label: option.label ?? option.id, labelData: option.labelData ?? null}};
+      slot: {label: option.label ?? option.id, labelData: option.labelData ?? null,
+        resourceId: (option.resources?.length === 1) ? option.resources[0].resourceId : null}};
   });
 }
 

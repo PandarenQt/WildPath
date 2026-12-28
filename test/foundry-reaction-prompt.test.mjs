@@ -60,13 +60,14 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
   const slotted = {...option, id: "candidate:A:2", resources: [{resourceId: "economy.reaction", amount: 1}],
     metadata: {...option.metadata, slot: {label: "2nd-level slot", labelData: null}},
     value: {decision: "use", candidateId: "candidate:A", configuration: {choices: {slot: {paymentOptionId: "2"}}}}};
+  const named = {...slotted, id: "candidate:A:3", metadata: {...option.metadata, slot: {label: "Level 3 spell slots", labelData: null, resourceId: "spell-slot.3"}}};
   // Whatever the order offered, declining comes first.
-  request.payload.options = [decline, option, slotted];
+  request.payload.options = [decline, option, slotted, named];
   const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons, window}) {
     const all = [ok, ...buttons];
     assert.equal(window.title, "Hero's reaction", "a user with two creatures knows whose it is");
-    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, Level 1 spell slot, Focus Points ×2)", "Shield (Reaction, 2nd-level slot)"]);
-    assert.deepEqual(all.map(button => button.class), ["decline", "", ""], "the style puts it below them");
+    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, Level 1 spell slot, Focus Points ×2)", "Shield (Reaction, 2nd-level slot)", "Shield (Reaction, Level 3 spell slot)"]);
+    assert.deepEqual(all.map(button => button.class), ["decline", "", "", ""], "the style puts it below them");
     return all[pick].callback();
   }}}).request(request);
   assert.deepEqual((await answer(1)).value, {decision: "use", candidateId: "candidate:A"});

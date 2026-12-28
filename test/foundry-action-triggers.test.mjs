@@ -125,6 +125,7 @@ test("a reaction spell is offered once for each slot it can use, and the slot pi
   const second = await cast("option-1");
   assert.deepEqual(second.offers[0].payload.options.map(option => [option.value.decision, option.metadata.slot?.label ?? null]),
     [["use", "Level 1 slots"], ["use", "Level 2 slots"], ["decline", null]], "no spent slot");
+  assert.equal(second.offers[0].payload.options[0].metadata.slot.resourceId, "spell-slot.1", "for the prompt to name one slot of it");
   assert.deepEqual([second.pools, second.asked.length], [[1, 0, 0], 0], "the slot picked, no question");
   assert.ok(second.sourceActor.system.resources.health.value < 20, "and it strikes");
   // An answer that names no slot (the Always setting) is still asked for it.

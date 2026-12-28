@@ -77,7 +77,7 @@ function reactionButtons(viewModel) {
     const label = globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[resourceId]?.label
       ?? slotCost(resourceId) ?? pools(option).find(pool => pool.id === resourceId)?.label;
     return label ? `${localize(label)}${amount > 1 ? ` ×${amount}` : ""}` : null;
-  }), option.metadata?.slot ? localize(option.metadata.slot.label, option.metadata.slot.labelData) : null].filter(Boolean).join(", ");
+  }), option.metadata?.slot ? slotCost(option.metadata.slot.resourceId) ?? localize(option.metadata.slot.label, option.metadata.slot.labelData) : null].filter(Boolean).join(", ");
   const text = option => {
     const spent = cost(option);
     return spent ? localize("WILDPATH.PROMPT.OptionCost", {name: option.label, cost: spent}) : option.label;
