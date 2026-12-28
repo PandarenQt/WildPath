@@ -14,6 +14,7 @@ import {concentrationFreeCast, convertItem, metamagicWhileActive, paidCastOption
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 // Gap-analysis framework 4 (wave G1): cast options as data. Metamagic, a homebrew option, Dragon Companion's cast without
 // Concentration and every creature's Ritual cast, all through flags.wildpath.castOption (cast-options.mts).
@@ -467,8 +468,7 @@ test("Cast options: Heightened and Careful on one spell are both asked for at it
     action: {id: definition.id, type: "action", name: "Burst", system: {definition}}}).state;
   const answer = value => {
     const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {choices: {[request.payload.id]: value}}}}).state;
+    state = answerRoll(state, {choices: {[request.payload.id]: value}}).state;
     return request.payload.id;
   };
   const offered = state.pendingRequests[0].payload;

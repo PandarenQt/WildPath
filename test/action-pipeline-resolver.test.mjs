@@ -25,6 +25,7 @@ import {
 } from "../module/resolvers/action-pipeline-resolver.mjs";
 import {actorSystem as baseSystem, targetActorSystem, actionItem, configurableDefinition, target, legacyAction} from "./fixtures/action-pipeline.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 const actorSystem = (value=1, {resources, pools}={}) => baseSystem({resources: {action: {value, max: 1}, ...resources}, pools});
 
@@ -60,8 +61,6 @@ const respond = (state, value, services={}) => {
 };
 /** The full RollResult these fields are, for the request it answers. */
 const rollOf = fields => ({payload: {rollRequest}, resolutionId}) => ({requestId: rollRequest.id, resolutionId, type: rollRequest.type, ...fields});
-/** `respond`, a roll's fields as its full RollResult. */
-const answerFirst = (state, value, services) => respond(state, state.pendingRequests[0].payload?.rollRequest ? rollOf(value) : value, services);
 /** Answers the plan's first pending roll: the formula it asked for, and what comes `next`. */
 const answerStep = ({state}, value) => ({formula: rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula, next: respond(state, value)});
 /** An orc of this Armor Class as an attack's one target. */
@@ -529,7 +528,7 @@ test("each target rolls its own save, all asked for at once, and gets its own ou
     save: {saveKey: "dex", dc: {value: 10}},
     damage: {saveOutcomePolicy: {success: "half", failure: "full"}, components: [{id: "burst", amount: 10, damageType: "fire"}]}
   });
-  const answer = (state, natural) => answerFirst(state, {natural, total: natural});
+  const answer = (state, natural) => answerRoll(state, {natural, total: natural});
   const [first, second] = plan.state.pendingRequests;
   assert.equal(plan.state.pendingRequests.length, 2, "both saves wait together, so their rollers roll side by side");
   assert.equal(first.id, "request:resolution:fan-out:save-roll", "the first save keeps the single-target id");
@@ -562,7 +561,7 @@ test("a concentrating creature that is damaged checks to keep it, and a failure 
           concentration: {required: true, sourceRef: "token:token-caster", breakRemovesEffect: true}}}}}]}]
     }
   });
-  const answer = (state, natural) => answerFirst(state, {natural, total: natural});
+  const answer = (state, natural) => answerRoll(state, {natural, total: natural});
   const waiting = plan("resolution:concentration-break");
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollKind, "concentration");
@@ -670,8 +669,7 @@ test("an Action's own check is rolled by its controller, and its outcome picks t
   assert.equal(request.payload.rollRequest.type, ROLL_TYPES.SKILL_CHECK);
   assert.equal(request.authority.kind, "source-controller");
   assert.equal(request.payload.rollRequest.expected.modifierTotal, 2);
-  const roll = (total, die) => resumeStagedActionResolution({state: waiting.state,
-    response: {resolutionId: waiting.state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total, die}}});
+  const roll = (total, die) => respond(waiting.state, {total, die});
   const steady = roll(12, 10);
   assert.equal(steady.state.results.checkResolution.success, true);
   assert.deepEqual(steady.state.results.actionResult.consequences.map(entry => entry.type).filter(type => /healing|effect/i.test(type)),
@@ -691,8 +689,7 @@ test("an Action's check with a minimum d20 (Reliable Talent) rolls min10, and a 
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.definition.dice[0].modifiers[0], "min10");
   assert.equal(request.payload.rollRequest.expected.naturalMinimum, 10);
-  const rolled = resumeStagedActionResolution({state: waiting.state,
-    response: {resolutionId: waiting.state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die: 3}}});
+  const rolled = respond(waiting.state, {die: 3});
   assert.equal(rolled.state.results.checkResolution.success, true, "3 counts as 10: 12");
 });
 
@@ -713,9 +710,7 @@ test("a concentration save adds the concentrating creature's save bonus, so 8 + 
   });
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.expected.modifierTotal, 3);
-  const kept = resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: waiting.state.id,
-      type: request.payload.rollRequest.type, natural: 8, total: 11}}});
+  const kept = answerRoll(waiting.state, {natural: 8, total: 11});
   assert.equal(kept.ok, true, JSON.stringify(kept.state.errors));
   assert.deepEqual(kept.state.results.concentrationResolution.checks.decisions.map(decision => decision.outcome), ["maintained"]);
 });
@@ -729,8 +724,7 @@ test("weapon damage adds the attack's ability modifier once: after the dice, kep
     damage: {modifierTotal: 3},
     targeting: orcAt(12)
   });
-  const hit = (waiting, natural) => resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id,
-    requestId: waiting.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: natural + 5, die: natural}}});
+  const hit = (waiting, natural) => respond(waiting.state, {total: natural + 5, die: natural});
   const sword = {id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"};
   const formula = state => rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula;
   assert.equal(formula(hit(strike(sword, "resolution:sword"), 12).state), "1d8 + 3");
@@ -814,8 +808,7 @@ test("damage meant for one of two unlinked Tokens of one Actor reaches it alone,
     const request = state.pendingRequests[0];
     if ( !request ) break;
     asked.push(request.payload.rollRequest.metadata?.componentId ?? request.payload.rollRequest.type);
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total, die: 12}}}).state;
+    state = respond(state, {total, die: 12}).state;
   }
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.equal(asked.includes("extra:mark:critical"), false, "no critical die for the mark: B is not marked");
@@ -840,8 +833,7 @@ test("a rolled formula's flat part rolls with its dice, and healing dice are rol
   const request = cure.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.type, ROLL_TYPES.HEALING);
   assert.equal(formula(cure), "2d8 + 2", "2d8 plus the Wits modifier");
-  const healed = resumeStagedActionResolution({state: cure.state, response: {resolutionId: cure.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: 11}}});
+  const healed = respond(cure.state, {total: 11});
   assert.equal(healed.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(healed.state.errors));
   assert.equal(healed.state.mutationPlans.find(entry => entry.type === "durabilityHealing")?.plan?.to, 14);
 });
@@ -854,9 +846,7 @@ test("damage and healing are planned on the targets as they are when they apply,
       healing: [{id: "cure", healingType: "healing", expression: {type: "dice", number: 1, faces: 8}}]}),
     targets: [target("ally", {disposition: "friendly"})], services,
     durability: {targetSystems: {"actor:actor-ally": {resources: {health: {value: 3, max: 30}}}}}});
-  const request = cure.state.pendingRequests[0];
-  const healed = resumeStagedActionResolution({state: cure.state, services, response: {resolutionId: cure.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: 5}}});
+  const healed = respond(cure.state, {total: 5}, services);
   const plan = healed.state.mutationPlans.find(entry => entry.type === "durabilityHealing")?.plan;
   assert.deepEqual([plan.from, plan.to], [20, 25], "healed while it waited: 20 + 5, not the declared 3 + 5");
 });
@@ -954,10 +944,7 @@ test("an offer's question says what the roll came to with its total, the AC only
     let state = planStagedActionResolution({id: `resolution:outcome-${total}`, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, attack: {inspiration: offer, ...attack},
       targeting: orcAt(12)}).state;
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, total, die: 3,
-        metadata}}}).state;
+    state = answerRoll(state, {total, die: 3, metadata}).state;
     const {label, labelData} = state.pendingRequests[0].payload;
     return [label, labelData ?? null];
   };
@@ -1155,8 +1142,7 @@ test("a roll-mode offer before a check's d20 and before each saver's, a bearer p
   assert.deepEqual(run("resolution:balance-saves", balance.value), ["Orc"]);
   assert.deepEqual(state.pendingRequests.map(request => request.payload.rollRequest.rollMode), ["normal", "disadvantage"]);
   for ( const request of [...state.pendingRequests] ) {
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 15, total: 15}}}).state;
+    state = answerRoll(state, {natural: 15, total: 15}, {request}).state;
   }
   assert.equal(state.results.saveResolution.successes.length, 2);
   assert.equal(state.mutationPlans.filter(entry => entry.payerRef === "Actor.sorcerer").length, 1, "paid once");
@@ -1423,9 +1409,7 @@ test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only 
       damage: {extraComponents: [{id: "extra:smiting", expression, damageType: "bludgeoning",
         provenance: "additional", metadata: {ruleId: "smiting", natural}, once: {key: "smiting", turn: "c:1:0"}}]},
       targeting: orcAt(12), services}).state;
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: roll}}).state;
+    state = respond(state, roll, services).state;
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
     const hit = events.find(event => event?.type === AUTOMATION_EVENT_TYPES.ATTACK_HIT);
     return {total: state.results.damageResolution.results[0].total, tagged: hit.tags.includes("extra:smiting"),
@@ -1460,9 +1444,7 @@ test("extra damage gated on the roll mode (rollModes: Sneak Attack's Advantage) 
       targeting: orcAt(12), services}).state;
     const request = state.pendingRequests[0];
     assert.equal(request.payload.rollRequest.rollMode, rollMode);
-    state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: state.id,
-        type: request.payload.rollRequest.type, natural: 15, total: 15, ...roll}}}).state;
+    state = answerRoll(state, {natural: 15, total: 15, ...roll}, {services}).state;
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
     const hit = events.find(event => event?.type === AUTOMATION_EVENT_TYPES.ATTACK_HIT);
     return {total: state.results.damageResolution.results[0].total, tagged: hit.tags.includes("extra:sneak-attack"),
@@ -1498,8 +1480,7 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
     for ( const value of [attackRoll, {total: 9, visibility: "gm-only"}] ) {
       const request = state.pendingRequests[0];
       if ( !request ) break;
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value: {...value, metadata: {visibility: value.visibility ?? "public"}}}}).state;
+      state = respond(state, {...value, metadata: {visibility: value.visibility ?? "public"}}).state;
     }
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
     return {dealt: state.results.damageResolution?.results[0]?.total ?? 0, rows: sanitizeResolutionResultForTransport({state}).rolls
@@ -1545,9 +1526,7 @@ test("healing given with no roll has its own card row (Heal's 70), a rolled one 
   assert.deepEqual(rows(heal("resolution:card-heal", {type: "constant", value: 70})),
     [["fixed-healing", {key: "WILDPATH.CHAT.Roll.Healing"}, 70, "public"]]);
   const cure = heal("resolution:card-cure", {type: "dice", number: 1, faces: 8});
-  const request = cure.pendingRequests[0];
-  const cured = resumeStagedActionResolution({state: cure, response: {resolutionId: cure.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: 5}}}).state;
+  const cured = respond(cure, {total: 5}).state;
   assert.deepEqual(rows(cured).map(row => [row[0], row[2]]), [["healing-roll", 5]], "its roll only");
 });
 
@@ -1584,8 +1563,7 @@ test("a rider's dice may keep only their highest (Mirror Image's d6 per duplicat
     source: {actorId: "actor-source"}});
   const request = plan.state.pendingRequests[0];
   assert.equal(rollFormulaForRequest(request.payload.rollRequest).formula, "2d6kh");
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: 4}}});
+  const done = respond(plan.state, {total: 4});
   assert.deepEqual([done.state.results.parentDirective.data.missChance.total, done.state.results.parentDirective.data.missChance.missed], [4, true]);
   // Its d6s are a roll of its own, on its card.
   assert.deepEqual(sanitizeResolutionResultForTransport({state: done.state}).rolls.map(roll => [roll.formula, roll.rollResult?.total]),
@@ -1601,7 +1579,7 @@ function recalledCast(id, {cost="spell-slot.2", pool=cost, tags=["spell"], class
     action: actionItem(bolt), source: {actorId: "actor-source"}, slotRecall: recall});
 }
 
-const answerRoll = (plan, value) => respond(plan.state, value);
+const answerPlan = (plan, value) => respond(plan.state, value);
 
 const paidUpdates = state => state.mutationPlans.find(entry => entry.type === "resourcePayment").plan.updates;
 
@@ -1610,7 +1588,7 @@ test("Boon of Spell Recall: a spell cast with a level-2 slot rolls 1d4; a 2 keep
   assert.equal(plan.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL);
   assert.equal(plan.state.pendingRequests[0].chooser, "source-controller", "its caster rolls it");
   assert.equal(rollFormulaForRequest(plan.state.pendingRequests[0].payload.rollRequest).formula, "1d4");
-  const kept = answerRoll(plan, {total: 2});
+  const kept = answerPlan(plan, {total: 2});
   assert.equal(kept.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
   assert.deepEqual(paidUpdates(kept.state), {"system.resources.action.value": 0}, "the Action is spent, the slot is not");
   assert.deepEqual(kept.state.results.paymentResolution.paymentPlan.resources.map(entry => entry.resourceId), ["economy.action", "spell-slot.2"],
@@ -1619,7 +1597,7 @@ test("Boon of Spell Recall: a spell cast with a level-2 slot rolls 1d4; a 2 keep
   assert.deepEqual(step.data.slotRecall, {level: 2, total: 2, kept: true});
   assert.deepEqual(sanitizeResolutionResultForTransport({state: kept.state}).rolls.map(roll => [roll.formula, roll.rollResult?.total, roll.label]),
     [["1d4", 2, {key: "WILDPATH.CHAT.Roll.SlotKept"}]], "its d4 is on the card");
-  const spent = answerRoll(recalledCast("resolution:recall-spent"), {total: 3});
+  const spent = answerPlan(recalledCast("resolution:recall-spent"), {total: 3});
   assert.deepEqual(paidUpdates(spent.state), {"system.resources.action.value": 0, "system.pools.0.value": 0});
   assert.deepEqual(sanitizeResolutionResultForTransport({state: spent.state}).rolls.map(roll => roll.label), [{key: "WILDPATH.CHAT.Roll.SlotSpent"}]);
 });
@@ -1640,9 +1618,9 @@ test("Boon of Spell Recall: no d4 for a level-5 slot, a slot spent by no spell (
 
 test("Boon of Spell Recall: a Pact Magic slot rolls at its Pact Magic level, even paying for a lower-level spell", () => {
   const warlock = {pool: "spell-slot.pact", classes: [{id: "warlock", level: 5, spellcasting: {progression: "pact"}}]};
-  assert.deepEqual(paidUpdates(answerRoll(recalledCast("resolution:pact", {...warlock, cost: "spell-slot.1"}), {total: 3}).state),
+  assert.deepEqual(paidUpdates(answerPlan(recalledCast("resolution:pact", {...warlock, cost: "spell-slot.1"}), {total: 3}).state),
     {"system.resources.action.value": 0}, "a 3 keeps a level-3 pact slot");
-  assert.equal(paidUpdates(answerRoll(recalledCast("resolution:pact-1", {...warlock, cost: "spell-slot.1"}), {total: 1}).state)["system.pools.0.value"], 0,
+  assert.equal(paidUpdates(answerPlan(recalledCast("resolution:pact-1", {...warlock, cost: "spell-slot.1"}), {total: 1}).state)["system.pools.0.value"], 0,
     "a 1 does not: the slot is level 3");
 });
 
@@ -1652,11 +1630,9 @@ test("Boon of Spell Recall: 2024 Wild Companion casts Find Familiar with its slo
   assert.ok(companion.tags.includes("component:verbal") && !companion.tags.includes("component:material"), "Counterspell sees it; no Material");
   const plan = planStagedActionResolution({id: "resolution:wild-companion", actorSystem: actorSystem(1, {pools: [{id: "spell-slot.1", value: 1, max: 2}]}),
     action: actionItem(companion), source: {actorId: "actor-source"}, slotRecall: {dice: {type: "dice", number: 1, faces: 4}, maxLevel: 4}});
-  const configured = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: plan.state.pendingRequests[0].id,
-    type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
-    value: {choices: {slot: "spell-slot.1", "summon-creature": companion.configuration[1].options[0].id}}}});
+  const configured = respond(plan.state, {choices: {slot: "spell-slot.1", "summon-creature": companion.configuration[1].options[0].id}});
   assert.equal(configured.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL, "its d4 is rolled");
-  assert.deepEqual(paidUpdates(answerRoll(configured, {total: 1}).state), {"system.resources.action.value": 0}, "the slot is kept");
+  assert.deepEqual(paidUpdates(answerPlan(configured, {total: 1}).state), {"system.resources.action.value": 0}, "the slot is kept");
 });
 
 test("Boon of Spell Recall: physical and digital d4s keep the slot alike, and an answered d4 is not asked again", async () => {
@@ -1666,7 +1642,7 @@ test("Boon of Spell Recall: physical and digital d4s keep the slot alike, and an
     const provided = await executeRollRequest({request: rollRequest, providers, context: {physicalRolls: {[rollRequest.id]: {
       requestId: rollRequest.id, resolutionId: rollRequest.resolutionId, type: rollRequest.type, total: 2}}, ...context}});
     assert.equal(provided.ok, true, JSON.stringify(provided));
-    return answerRoll(plan, provided.result);
+    return answerPlan(plan, provided.result);
   };
   const physical = await kept("resolution:recall-physical", [createPhysicalDiceProvider()]);
   const digital = await kept("resolution:recall-digital", [createTestRollProvider({result: {total: 2}})]);
@@ -1684,10 +1660,7 @@ test("a reaction that counters (Counterspell): its target's failed save asks the
   const cast = (id, natural) => {
     const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(counterspell),
       source: {actorId: "actor-source"}, targets: [target("caster")]});
-    const request = plan.state.pendingRequests[0];
-    return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-        type: request.payload.rollRequest.type, natural, total: natural}}});
+    return answerRoll(plan.state, {natural, total: natural});
   };
   assert.deepEqual(cast("resolution:countered", 4).state.results.parentDirective,
     {type: "cancel-parent", code: "COUNTERED", reason: "Counterspell stopped it.", data: {}});
@@ -1705,10 +1678,7 @@ test("a rider gated on its save (saveOutcomePolicy: a Jinx's certain miss) chang
   const use = (id, natural, definition=jinx) => {
     const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, targets: [target("attacker")]});
-    const request = plan.state.pendingRequests[0];
-    return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-        type: request.payload.rollRequest.type, natural, total: natural}}});
+    return answerRoll(plan.state, {natural, total: natural});
   };
   const failed = use("resolution:jinxed", 4).state;
   assert.equal(failed.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
@@ -1736,8 +1706,7 @@ test("a counter with no save but a check cancels only when its check succeeds, a
     source: {actorId: "actor-source"}, targets: [target("caster")], sourceEvent: {type: "action.declared", data: {castLevel: 3}}});
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.type, ROLL_TYPES.ABILITY_CHECK);
-  const roll = total => resumeStagedActionResolution({state: waiting.state,
-    response: {resolutionId: waiting.state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total, die: total}}});
+  const roll = total => respond(waiting.state, {total, die: total});
   assert.equal(roll(14).state.results.parentDirective?.code, "COUNTERED");
   assert.equal(roll(6).state.results.parentDirective, undefined, "a failed check cancels nothing");
 });
@@ -1791,7 +1760,7 @@ test("a restore's dice are rolled once it is paid for, physical or digital, and 
   for ( const provider of [createPhysicalDiceProvider(), createTestRollProvider({result: {total: 3}})] ) {
     const provided = await executeRollRequest({request: rollRequest, providers: [provider], context: {physicalRolls: {[rollRequest.id]: {
       requestId: rollRequest.id, resolutionId: rollRequest.resolutionId, type: rollRequest.type, total: 3}}}});
-    const done = answerRoll(plan, provided.result);
+    const done = answerPlan(plan, provided.result);
     assert.equal(done.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.state.errors));
     assert.equal(paidUpdates(done.state)["system.pools.0.value"], 4);
     assert.deepEqual(sanitizeResolutionResultForTransport({state: done.state}).rolls.map(roll => [roll.formula, roll.rollResult?.total, roll.label]),
@@ -1799,7 +1768,7 @@ test("a restore's dice are rolled once it is paid for, physical or digital, and 
   }
   // Two dice terms and a flat part, the first with its own bonus: 2 + 1, then 4, then 1.
   const mixed = use("resolution:embers-mixed", {type: "add", terms: [{...d4, bonus: 1}, {type: "dice", number: 1, faces: 6}, {type: "constant", value: 1}]});
-  assert.equal(paidUpdates(answerRoll(answerRoll(mixed, {total: 2}), {total: 4}).state)["system.pools.0.value"], 9);
+  assert.equal(paidUpdates(answerPlan(answerPlan(mixed, {total: 2}), {total: 4}).state)["system.pools.0.value"], 9);
   // Dice a table picks by level, and none at all: nothing is rolled.
   const tiers = use("resolution:embers-table", {type: "table", key: {type: "character-level"}, rows: {1: {type: "dice", number: 2, faces: 6}, 5: d4}});
   assert.equal(rollFormulaForRequest(tiers.state.pendingRequests[0].payload.rollRequest).formula, "2d6");
@@ -1842,8 +1811,7 @@ test("a target's save floor (Indomitable Might) rides its save request: a typed 
     save: {modifiersByTarget: {"token-barbarian": 1}, totalMinimumByTarget: {"token-barbarian": 18}}});
   const request = plan.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.expected.totalMinimum, 18);
-  const rolled = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die: 2}}});
+  const rolled = respond(plan.state, {die: 2});
   assert.equal(rolled.state.results.saveResolution?.results?.[0]?.success ?? rolled.state.results.saveResolution?.success, true,
     JSON.stringify(rolled.state.results.saveResolution));
 });
@@ -1894,8 +1862,7 @@ test("an attack's d20 floor (Trance of Order) rolls min10, and a typed natural 1
   const request = floored.state.pendingRequests[0];
   assert.equal(rollFormulaForRequest(request.payload.rollRequest).formula, "1d20min10 + 5");
   assert.equal(request.payload.rollRequest.expected.naturalMinimum, 10);
-  const roll = (plan, die) => resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id,
-    requestId: plan.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die}}})
+  const roll = (plan, die) => respond(plan.state, {die})
     .state.results.actionResult.consequences.find(entry => entry.type === "attackResolved").attackResolution;
   const hit = roll(floored, 1);
   assert.deepEqual([hit.hits.length, hit.results[0].outcome, hit.results[0].roll.die], [1, "hit", 1]);
@@ -1952,8 +1919,7 @@ test("drop to 0: Relentless Endurance keeps 1 HP for a use; a save keeps it up (
   const fortitude = {name: "Undead Fortitude", mode: "save", ability: "fortitude", saveBonus: 3, dcPlusDamage: 5, hitPoints: 1, notOn: ["radiant", "critical"]};
   const asked = run(blast("slashing", 10), fortitude);
   assert.equal(asked.state.pendingRequests[0].payload.rollKind, "zero-hp");
-  const answer = total => resumeStagedActionResolution({state: asked.state, response: {resolutionId: asked.state.id,
-    requestId: asked.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total, die: total - 3}}});
+  const answer = total => respond(asked.state, {total, die: total - 3});
   assert.equal(health(answer(15).state), 1, "15 against DC 5 + 10");
   assert.equal(health(answer(14).state), 0);
   // Its d20's floor (Trance of Order) rides the request as on any save: a typed 1 at +3 counts as 13.
@@ -2078,7 +2044,7 @@ test("source damage (Overchannel's backlash): rolled after the maximized damage,
     durability: {targetSystems: {"token-orc": targetActorSystem(30, 30), "token-caster": targetActorSystem(40, 40)},
       adjustmentProfiles: {"token-caster": {resistances: ["necrotic"], immunities: ["necrotic"]}}},
     concentration: {states: {"token-caster": {concentrating: true, actorId: "actor-caster", sourceRef: "token:token-caster"}}, dependents: []}});
-  const answer = (state, total) => answerFirst(state, {natural: total, total});
+  const answer = (state, total) => answerRoll(state, {natural: total, total});
   const waiting = plan("resolution:backlash", 2);
   assert.deepEqual(waiting.state.pendingRequests.map(request => request.payload.rollKind), ["sourceDamage"],
     "its own damage is not rolled: 3d6 at their maximum");
@@ -2112,8 +2078,7 @@ test("source damage threatens the concentration its Action starts: a failed chec
     const request = state.pendingRequests[0];
     assert.equal(request?.payload.rollKind, "concentration", "no concentration before, yet the caster checks the new one");
     assert.equal(request.payload.targets[0].tokenId, "token-caster");
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: total, total}}});
+    return answerRoll(state, {natural: total, total});
   };
   const effects = done => done.state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.conditionId);
   const lost = check("resolution:lost", 3);
@@ -2141,23 +2106,23 @@ test("healing its own user on a failed save (Consume Life): rolled after the sav
       healing: [{id: "wisp", healingType: "healing", expression: {type: "dice", number: 3, faces: 6}, appliesTo: "source",
         saveOutcomePolicy: "failure"}]}),
     durability: {targetSystems: {"token-orc": targetActorSystem(0, 30)}}});
-  const failed = answerFirst(plan("resolution:consume-fail").state, {natural: 4, total: 4});
+  const failed = answerRoll(plan("resolution:consume-fail").state, {natural: 4, total: 4});
   assert.deepEqual(failed.state.pendingRequests.map(request => [request.payload.rollKind, request.payload.rollRequest.type]),
     [["ownHealing", ROLL_TYPES.HEALING]], "its own healing roll, once the save failed");
-  const healed = answerFirst(failed.state, {total: 9});
+  const healed = answerRoll(failed.state, {total: 9});
   assert.equal(healed.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(healed.state.errors));
   assert.deepEqual(healingPlansOn(healed.state, "token-source"), [[10, 19]]);
   assert.deepEqual(healingPlansOn(healed.state, "token-orc"), [], "never its target");
   assert.deepEqual(healed.state.results.healingResolution.results.map(result => [result.target.tokenId, result.total]), [["token-source", 9]],
     "the card's row");
-  const saved = answerFirst(plan("resolution:consume-save").state, {natural: 18, total: 18});
+  const saved = answerRoll(plan("resolution:consume-save").state, {natural: 18, total: 18});
   assert.equal(saved.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(saved.state.errors));
   assert.equal(saved.state.rollRequests.some(request => request.metadata?.rollKind === "ownHealing"), false, "nothing rolled on a success");
   assert.deepEqual(healingPlansOn(saved.state, "token-source"), []);
 });
 
 test("an effect on its Action's own user lands with a saveOutcomePolicy only once a creature's save matches it", () => {
-  const landed = (policy, natural) => answerFirst(planStagedActionResolution({id: `resolution:own-${policy}-${natural}`, actorSystem: userAt(10), source: ownHealingSource,
+  const landed = (policy, natural) => answerRoll(planStagedActionResolution({id: `resolution:own-${policy}-${natural}`, actorSystem: userAt(10), source: ownHealingSource,
     targets: [target("orc")], action: actionItem({schemaVersion: 1, id: "action:feed", label: "Feed", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
       effects: [{id: "fed", type: "effect", name: "Fed", ruleElements: [], appliesTo: "source", saveOutcomePolicy: policy}]})}).state, {natural, total: natural})
@@ -2166,7 +2131,7 @@ test("an effect on its Action's own user lands with a saveOutcomePolicy only onc
 });
 
 test("healing its own user by the damage dealt (a vampire's Bite): only the types counted, Temporary Hit Points lost too, halved on request", () => {
-  const plan = (id, natural, healing, temp=0) => answerFirst(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
+  const plan = (id, natural, healing, temp=0) => answerRoll(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
     targets: [target("orc")], action: actionItem({schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
       damage: [{id: "fangs", expression: {type: "constant", value: 4}, damageType: "piercing", saveOutcomePolicy: {failure: "full", success: "none"}},
@@ -2188,7 +2153,7 @@ test("healing its own user on a hit (Vampiric Touch): nothing on a miss; beside 
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "spell", defenseKey: "ac"},
     damage: [{id: "necrotic", expression: {type: "constant", value: 8}, damageType: "necrotic"}],
     healing: [{id: "share", healingType: "healing", appliesTo: "source", amount: {damage: ["necrotic"]}}], ...extra});
-  const strike = (id, natural) => answerFirst(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
+  const strike = (id, natural) => answerRoll(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
     action: actionItem(touch()), durability: {targetSystems: {"actor:actor-orc": targetActorSystem(30, 30)}},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}), actor: {id: "actor-orc"},
       disposition: "enemy", kind: "creature"}]}}).state, {natural, total: natural}).state;
@@ -2209,13 +2174,13 @@ test("healing its own user resumes cleanly: two dice entries keep their request 
       healing: [{id: "mine", healingType: "healing", expression: {type: "dice", number: 1, faces: 6}, appliesTo: "source"},
         {id: "more", healingType: "temporary", expression: {type: "dice", number: 1, faces: 4}, appliesTo: "source"}]}),
     durability: {targetSystems: {"token-ally": targetActorSystem(10, 30)}}}).state;
-  const second = answerFirst(twice, {total: 4}).state;
+  const second = answerRoll(twice, {total: 4}).state;
   assert.equal(second.pendingRequests[0]?.id.endsWith("own-healing-roll:1"), true, "the second entry's own request");
-  const done = answerFirst(second, {total: 3}).state;
+  const done = answerRoll(second, {total: 3}).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   assert.deepEqual(done.results.healingResolution.results.map(result => result.total), [4, 3]);
 
-  const checked = total => answerFirst(planStagedActionResolution({id: `resolution:check-${total}`, actorSystem: userAt(10), source: ownHealingSource,
+  const checked = total => answerRoll(planStagedActionResolution({id: `resolution:check-${total}`, actorSystem: userAt(10), source: ownHealingSource,
     targets: [target("ally")], check: {modifier: 0}, durability: {targetSystems: {"token-ally": targetActorSystem(5, 30)}},
     action: actionItem({schemaVersion: 1, id: "action:tend", label: "Tend", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       check: {ability: "wits", skill: "medicine", dc: {value: 10}},
@@ -2239,7 +2204,7 @@ test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: u
 
   const plain = vigor();
   assert.deepEqual(rollKinds(plain), [["healing", "dice"]], "no outcomes: rolled as any healing");
-  assert.deepEqual(healingPlansOn(answerFirst(plain, {total: 10}).state, "token-ally"), [[1, 11]]);
+  assert.deepEqual(healingPlansOn(answerRoll(plain, {total: 10}).state, "token-ally"), [[1, 11]]);
 
   const maximum = vigor({context: {hitDie: {maximum: true, factor: 1}}});
   assert.equal(maximum.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "maximum: nothing to roll");
@@ -2251,7 +2216,7 @@ test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: u
   assert.deepEqual(healingPlansOn(doubled, "token-ally"), [[1, 59]], "29 doubled, the flat part too (Q154 (b))");
 
   // Lifedrinker's: 1d8 at Fortitude -3, at least 1 (its own minimum), rolled a 1.
-  const floored = (hitDie, factor=1) => healingPlansOn(answerFirst(vigor({hitDie, dice: [[1, 8]], flat: -3,
+  const floored = (hitDie, factor=1) => healingPlansOn(answerRoll(vigor({hitDie, dice: [[1, 8]], flat: -3,
     ...(factor !== 1 ? {context: {hitDie: {maximum: false, factor}}} : {})}), {total: -2}).state, "token-ally");
   assert.deepEqual(floored({count: 1, minimum: 1}), [[1, 2]], "floored at 1");
   assert.deepEqual(floored({count: 1, minimum: 1}, 2), [[1, 3]], "floored at 1, then doubled");
@@ -2260,9 +2225,9 @@ test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: u
   // A resumed state keeps the doubled amount: the second roll's wait does not double the first again.
   const twice = vigor({hitDie: {count: 1}, dice: [[1, 8]], flat: 0, context: {hitDie: {maximum: false, factor: 2}},
     extra: [{id: "boost", healingType: "healing", expression: {type: "dice", number: 1, faces: 4}}]});
-  const waiting = answerFirst(twice, {total: 5}).state;
+  const waiting = answerRoll(twice, {total: 5}).state;
   assert.deepEqual(rollKinds(waiting), [["healing", "boost"]]);
-  const done = answerFirst(waiting, {total: 3}).state;
+  const done = answerRoll(waiting, {total: 3}).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   assert.deepEqual(done.input.healing.components.map(component => [component.id, component.amount]), [["dice", 10], ["boost", 3]]);
 
@@ -2273,7 +2238,7 @@ test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: u
   const paid = vigor({context: {hitDie: {maximum: true, factor: 2}}, damage: [{id: "drain", damageType: "necrotic",
     metadata: {hitDie: {count: 1}}, expression: {type: "dice", number: 1, faces: 8}}]});
   assert.deepEqual(rollKinds(paid), [["damage", "drain"]], "damage paid with Hit Point Dice is rolled");
-  const dealt = answerFirst(paid, {total: 4}).state;
+  const dealt = answerRoll(paid, {total: 4}).state;
   assert.deepEqual(dealt.results.damageResolution.results.map(result => result.total), [4], "and never doubled");
 });
 
@@ -2293,7 +2258,7 @@ test("healing one creature its user picks: within range of the creature it hit (
       services: services(others), durability: {targetSystems: {"actor:actor-orc": targetActorSystem(30, 30)}},
       targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}), actor: {id: "actor-orc"},
         disposition: "enemy", kind: "creature"}]}});
-    return answerFirst(run.state, {natural, total: natural}, services(others));
+    return answerRoll(run.state, {natural, total: natural}, {services: services(others)});
   };
   asked.length = 0;
   assert.equal(swing("resolution:mace-miss", 2, [candidate("ally", {value: 5, max: 20, temp: 2})]).state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
@@ -2304,9 +2269,9 @@ test("healing one creature its user picks: within range of the creature it hit (
     [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "healing-choice", ["token-source", "token-ally"]], "itself first, before any roll");
   assert.deepEqual(asked.find(spec => spec.around), {around: "token-orc", viewer: "token-source", range: 10, notHostile: false, exclude: ["token-source"]},
     "within 10 ft of the creature hit, which is never offered");
-  const rolled = answerFirst(hit.state, {choices: {"healing-choice": "token-ally"}}, services([candidate("ally", {value: 5, max: 20, temp: 2})]));
+  const rolled = answerRoll(hit.state, {choices: {"healing-choice": "token-ally"}}, {services: services([candidate("ally", {value: 5, max: 20, temp: 2})])});
   assert.equal(rolled.state.pendingRequests[0].payload.rollKind, "ownHealing", "then its 1d10");
-  const done = answerFirst(rolled.state, {total: 6}, services([candidate("ally", {value: 5, max: 20, temp: 2})]));
+  const done = answerRoll(rolled.state, {total: 6}, {services: services([candidate("ally", {value: 5, max: 20, temp: 2})])});
   assert.equal(done.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.state.errors));
   assert.deepEqual(done.state.mutationPlans.filter(entry => entry.type === "durabilityHealing")
     .map(entry => [entry.target.tokenId, entry.plan.updates]), [["token-ally", {"system.resources.health.temp": 6}]], "6 Temporary over its 2");
@@ -2320,9 +2285,9 @@ test("healing one creature its user picks: within range of the creature it hit (
   const others = services([candidate("ally", {value: 5, max: 20, temp: 0})]);
   let blessed = planStagedActionResolution({id: "resolution:blessing", actorSystem: userAt(10), source: ownHealingSource, targets: [target("friend")],
     action: actionItem(blessing), services: others, durability: {targetSystems: {"token-friend": targetActorSystem(5, 30)}}}).state;
-  blessed = answerFirst(blessed, {total: 2}, others).state;
+  blessed = answerRoll(blessed, {total: 2}, {services: others}).state;
   assert.equal(blessed.pendingRequests[0]?.payload.id, "healing-choice");
-  blessed = answerFirst(blessed, {choices: {"healing-choice": "token-ally"}}, others).state;
+  blessed = answerRoll(blessed, {choices: {"healing-choice": "token-ally"}}, {services: others}).state;
   assert.equal(blessed.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(blessed.errors));
   assert.deepEqual([healingPlansOn(blessed, "token-friend"), healingPlansOn(blessed, "token-ally")], [[[5, 7]], [[5, 8]]]);
 
@@ -2337,11 +2302,11 @@ test("healing one creature its user picks: within range of the creature it hit (
       healing: [{id: "flowers", healingType: "healing", expression: {type: "constant", value: 5}, appliesTo: {from: "area"}}]}),
     durability: {targetSystems: {"token-orc": targetActorSystem(30, 30), "token-ally": targetActorSystem(4, 20)}}});
   let state = aid.state;
-  while ( state.pendingRequests[0]?.type === RESOLUTION_REQUEST_TYPES.ROLL ) state = answerFirst(state, {natural: 3, total: 3}, area).state;
+  while ( state.pendingRequests[0]?.type === RESOLUTION_REQUEST_TYPES.ROLL ) state = answerRoll(state, {natural: 3, total: 3}, {services: area}).state;
   const spec = asked.find(entry => entry.around);
   assert.deepEqual([spec.around, spec.range, spec.exclude], ["token-source", Infinity, []], "around its user, hidden and dead left out there");
   assert.deepEqual(state.pendingRequests[0].payload.options.map(option => option.value), ["token-ally", "token-orc"], "any creature it covered");
-  const picked = answerFirst(state, {choices: {"healing-choice": "token-ally"}}, area).state;
+  const picked = answerRoll(state, {choices: {"healing-choice": "token-ally"}}, {services: area}).state;
   assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
   assert.deepEqual(picked.mutationPlans.filter(entry => entry.target?.tokenId === "token-ally" && entry.type.startsWith("durability"))
     .map(entry => [entry.type, entry.plan.from, entry.plan.to]), [["durabilityDamage", 4, 0], ["durabilityHealing", 4, 9]],
@@ -2358,7 +2323,7 @@ test("divided healing: its rolled total is split as its user chooses among the c
       healing: [{id: "pool", healingType, expression: {type: "dice", number: 2, faces: 8}, divided: true}]}),
     durability: {targetSystems: Object.fromEntries(targets.map(name => [`token-${name}`, {...targetActorSystem(2, 30),
       resources: {health: {value: 2, max: 30, temp: 0}}}]))}}).state;
-  const rolled = answerFirst(plan("resolution:share", ["ally", "friend", "orc"]), {total: 10}).state;
+  const rolled = answerRoll(plan("resolution:share", ["ally", "friend", "orc"]), {total: 10}).state;
   const [ask] = rolled.pendingRequests;
   assert.deepEqual([ask.type, ask.chooser, ask.payload.id, ask.payload.type, ask.payload.max, ask.payload.options.map(option => option.value),
     ask.payload.defaultValue], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "healing-shares:pool", "shares", 10,
@@ -2375,42 +2340,42 @@ test("divided healing: its rolled total is split as its user chooses among the c
   assert.equal((rendered.match(/type="number"/g) ?? []).length, 3);
   assert.ok(rendered.includes("value=\"5\""), "the even split filled in");
   assert.deepEqual(answer.value, {choices: {"healing-shares:pool": {"token-ally": 7, "token-friend": 3, "token-orc": 0}}});
-  const done = answerFirst(rolled, answer.value).state;
+  const done = answerRoll(rolled, answer.value).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   assert.deepEqual(["token-ally", "token-friend", "token-orc"].map(id => healingPlansOn(done, id)), [[[2, 9]], [[2, 5]], []],
     "each its share; one given none is not healed");
   assert.equal(done.input.healing.components[0].amount, 10, "the undivided total is kept, so a resume divides it again");
 
-  const less = answerFirst(rolled, {choices: {"healing-shares:pool": {"token-ally": 4}}}).state;
+  const less = answerRoll(rolled, {choices: {"healing-shares:pool": {"token-ally": 4}}}).state;
   assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(less, id)), [[[2, 6]], []], "up to the total, not all of it");
-  const none = answerFirst(rolled, {choices: {"healing-shares:pool": {}}}).state;
+  const none = answerRoll(rolled, {choices: {"healing-shares:pool": {}}}).state;
   assert.equal(none.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(none.errors));
   assert.deepEqual(none.mutationPlans.filter(entry => entry.type === "durabilityHealing"), [], "nothing given, nobody healed");
   for ( const bad of [{"token-ally": 11}, {"token-ally": 6, "token-orc": 5}, {"token-ally": -1}, {"token-ally": 2.5}, {"token-elf": 1}] ) {
-    assert.equal(answerFirst(rolled, {choices: {"healing-shares:pool": bad}}).state.status, RESOLUTION_STATE_STATUS.FAILED, JSON.stringify(bad));
+    assert.equal(answerRoll(rolled, {choices: {"healing-shares:pool": bad}}).state.status, RESOLUTION_STATE_STATUS.FAILED, JSON.stringify(bad));
   }
 
-  const alone = answerFirst(plan("resolution:share-alone", ["ally"]), {total: 10}).state;
+  const alone = answerRoll(plan("resolution:share-alone", ["ally"]), {total: 10}).state;
   assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it all, unasked");
   assert.deepEqual(healingPlansOn(alone, "token-ally"), [[2, 12]]);
-  const temporary = answerFirst(answerFirst(plan("resolution:share-temp", ["ally", "friend"], "temporary"), {total: 9}).state,
+  const temporary = answerRoll(answerRoll(plan("resolution:share-temp", ["ally", "friend"], "temporary"), {total: 9}).state,
     {choices: {"healing-shares:pool": {"token-ally": 5, "token-friend": 4}}}).state;
   assert.deepEqual(temporary.mutationPlans.filter(entry => entry.type === "durabilityHealing").map(entry => [entry.target.tokenId,
     entry.plan.updates]), [["token-ally", {"system.resources.health.temp": 5}], ["token-friend", {"system.resources.health.temp": 4}]],
   "Temporary Hit Points divide the same way");
 
   // A creature with no public name (GM-hidden) in it: the GM divides, so a player's prompt never lists it.
-  const hidden = answerFirst(plan("resolution:share-hidden", ["ally", "orc"], "healing", {targets: {orc: {name: null}}}), {total: 10}).state;
+  const hidden = answerRoll(plan("resolution:share-hidden", ["ally", "orc"], "healing", {targets: {orc: {name: null}}}), {total: 10}).state;
   assert.equal(hidden.pendingRequests[0].chooser, "gm");
   // A healing bonus (Disciple of Life's +3, in its roll's 13) goes to each creature given a share, not into the pool.
-  const bonused = answerFirst(plan("resolution:share-bonus", ["ally", "friend", "orc"], "healing", {healing: {modifierTotal: 3}}),
+  const bonused = answerRoll(plan("resolution:share-bonus", ["ally", "friend", "orc"], "healing", {healing: {modifierTotal: 3}}),
     {total: 13}).state;
   assert.deepEqual([bonused.pendingRequests[0].payload.max, bonused.pendingRequests[0].payload.labelData],
     [10, {total: 10}], "the pool is its roll alone, the bonus kept out");
-  const each = answerFirst(bonused, {choices: {"healing-shares:pool": {"token-ally": 6, "token-friend": 4}}}).state;
+  const each = answerRoll(bonused, {choices: {"healing-shares:pool": {"token-ally": 6, "token-friend": 4}}}).state;
   assert.deepEqual(["token-ally", "token-friend", "token-orc"].map(id => healingPlansOn(each, id)), [[[2, 11]], [[2, 9]], []],
     "6 and 4, each with its +3; none for one given none");
-  const bonusedAlone = answerFirst(plan("resolution:share-bonus-alone", ["ally"], "healing", {healing: {modifierTotal: 3}}), {total: 13}).state;
+  const bonusedAlone = answerRoll(plan("resolution:share-bonus-alone", ["ally"], "healing", {healing: {modifierTotal: 3}}), {total: 13}).state;
   assert.deepEqual(healingPlansOn(bonusedAlone, "token-ally"), [[2, 15]], "one creature alone: its roll and its bonus");
 });
 
@@ -2432,10 +2397,10 @@ test("a part one creature gets (metadata.oneTarget: a held die on a spell) goes 
   assert.deepEqual([ask.type, ask.chooser, ask.payload.id, ask.payload.type, ask.payload.label, ask.payload.labelData,
     ask.payload.options.map(option => option.value)], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "one-target:held-die:inspired",
     "select-one", "WILDPATH.PROMPT.OneTarget", {name: "Inspired", amount: 3}, ["token-imp", "token-orc"]]);
-  const picked = answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
+  const picked = answerRoll(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
   assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
   assert.deepEqual([damageOn(picked, "token-imp"), damageOn(picked, "token-orc")], [[[10, 4]], [[10, 1]]], "6 each, the 3 for the orc alone");
-  assert.equal(answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-elf"}}).state.status, RESOLUTION_STATE_STATUS.FAILED,
+  assert.equal(answerRoll(asked, {choices: {"one-target:held-die:inspired": "token-elf"}}).state.status, RESOLUTION_STATE_STATUS.FAILED,
     "a creature it does not target");
   const alone = plan("resolution:held-alone", ["orc"]);
   assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it unasked");
@@ -2445,7 +2410,7 @@ test("a part one creature gets (metadata.oneTarget: a held die on a spell) goes 
 
   const mend = plan("resolution:held-healing", ["imp", "orc"], "healing");
   assert.equal(mend.pendingRequests[0].payload.id, "one-target:held-die:inspired");
-  const mended = answerFirst(mend, {choices: {"one-target:held-die:inspired": "token-imp"}}).state;
+  const mended = answerRoll(mend, {choices: {"one-target:held-die:inspired": "token-imp"}}).state;
   assert.deepEqual([healingPlansOn(mended, "token-imp"), healingPlansOn(mended, "token-orc")], [[[10, 18]], [[10, 15]]],
     "5 each, the 3 for the imp alone");
 });
@@ -2465,7 +2430,7 @@ test("a part one creature gets goes only to a creature its other parts reach, as
 
   const asked = plan("resolution:held-rays", ["imp", "orc", "elf"], [ray("fire", "fire", "imp"), ray("cold", "cold", "orc")]);
   assert.deepEqual(asked.pendingRequests[0].payload.options.map(option => option.value), ["token-imp", "token-orc"], "not the elf");
-  const picked = answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
+  const picked = answerRoll(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
   assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
   assert.deepEqual(heldOn(picked), [["token-orc", "cold"]], "the orc's ray is cold");
   const one = plan("resolution:held-one-ray", ["imp", "elf"], [ray("fire", "fire", "imp")]);
@@ -2512,23 +2477,23 @@ test("one roll, two creatures: one that regains the most any healing gives (Beac
         {type: "constant", value: 3}]}, ...component}]}),
     durability: {targetSystems: Object.fromEntries(["ally", "friend"].map(name => [`token-${name}`, {...targetActorSystem(2, 30),
       resources: {health: {value: 2, max: 30, temp: 0}}}]))}}).state;
-  const done = answerFirst(plan("resolution:beacon"), {total: 8}).state;
+  const done = answerRoll(plan("resolution:beacon"), {total: 8}).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(done, id)), [[[2, 21]], [[2, 10]]],
     "2d8 + 3 at its highest, 19, for the hopeful creature; the rolled 8 for the other");
   // Its healing bonus (Disciple of Life's +2) is in both.
-  const bonused = answerFirst(plan("resolution:beacon-bonus", {healing: {modifierTotal: 2, maximumByTarget: {"token-ally": true}}}), {total: 10}).state;
+  const bonused = answerRoll(plan("resolution:beacon-bonus", {healing: {modifierTotal: 2, maximumByTarget: {"token-ally": true}}}), {total: 10}).state;
   assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(bonused, id)), [[[2, 23]], [[2, 12]]]);
   // Nobody's rules maximize it: no maximum is kept, each takes the roll.
-  const plain = answerFirst(plan("resolution:beacon-none", {healing: null}), {total: 8}).state;
+  const plain = answerRoll(plan("resolution:beacon-none", {healing: null}), {total: 8}).state;
   assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(plain, id)), [[[2, 10]], [[2, 10]]]);
   assert.equal(plain.input.healing.components[0].metadata.maximum, undefined);
   // A share of a divided total is its user's pick, not a roll for it: never maximized.
-  const shares = answerFirst(plan("resolution:beacon-divided", {component: {divided: true}}), {total: 10}).state;
-  const divided = answerFirst(shares, {choices: {"healing-shares:cure": {"token-ally": 7, "token-friend": 3}}}).state;
+  const shares = answerRoll(plan("resolution:beacon-divided", {component: {divided: true}}), {total: 10}).state;
+  const divided = answerRoll(shares, {choices: {"healing-shares:cure": {"token-ally": 7, "token-friend": 3}}}).state;
   assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(divided, id)), [[[2, 9]], [[2, 5]]]);
   // Temporary Hit Points are not healing: the hopeful creature keeps the roll.
-  const temporary = answerFirst(plan("resolution:beacon-temporary", {component: {healingType: "temporary"}}), {total: 8}).state;
+  const temporary = answerRoll(plan("resolution:beacon-temporary", {component: {healingType: "temporary"}}), {total: 8}).state;
   assert.equal(temporary.input.healing.components[0].metadata.maximum, undefined);
   // The healer's own dice at their highest (Supreme Healing's `maximumDice`): no roll is asked, its bonuses and their dice counted.
   const supreme = (id, more, component) => plan(id, {healing: {maximumDice: true, ...more}, component});
@@ -2554,7 +2519,7 @@ test("divided healing's cap clips each creature's share, and an effect whenHeale
   const marked = state => state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId);
   const asked = plan("resolution:preserve", ["ally", "friend", "elf"]);
   assert.equal(asked.pendingRequests[0].payload.max, 30, "the whole pool is offered; the cap clips what each takes");
-  const done = answerFirst(asked, {choices: {"healing-shares:pool": {"token-ally": 20, "token-friend": 5, "token-elf": 0}}}).state;
+  const done = answerRoll(asked, {choices: {"healing-shares:pool": {"token-ally": 20, "token-friend": 5, "token-elf": 0}}}).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   assert.deepEqual(["token-ally", "token-friend", "token-elf"].map(id => healingPlansOn(done, id)), [[[4, 15]], [[14, 15]], []],
     "20 clipped to 11 (to 15 of 30), 5 to 1 (to 15 of 31), none for the elf");
@@ -2562,10 +2527,10 @@ test("divided healing's cap clips each creature's share, and an effect whenHeale
   const alone = plan("resolution:preserve-alone", ["friend"]);
   assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it all unasked, clipped");
   assert.deepEqual(healingPlansOn(alone, "token-friend"), [[14, 15]]);
-  const above = answerFirst(plan("resolution:preserve-above", ["ally", "high"]), {choices: {"healing-shares:pool": {"token-ally": 0, "token-high": 9}}}).state;
+  const above = answerRoll(plan("resolution:preserve-above", ["ally", "high"]), {choices: {"healing-shares:pool": {"token-ally": 0, "token-high": 9}}}).state;
   assert.deepEqual([healingPlansOn(above, "token-high"), marked(above)], [[], []], "above half already: clipped to none, so not healed");
   // A cap it can't read on a creature (no Hit Points known) fails rather than heal past it.
-  const unknown = answerFirst(plan("resolution:preserve-unknown", ["ally", "orc"]), {choices: {"healing-shares:pool": {"token-ally": 5, "token-orc": 5}}}).state;
+  const unknown = answerRoll(plan("resolution:preserve-unknown", ["ally", "orc"]), {choices: {"healing-shares:pool": {"token-ally": 5, "token-orc": 5}}}).state;
   assert.equal(unknown.status, RESOLUTION_STATE_STATUS.FAILED);
 });
 
@@ -2582,12 +2547,12 @@ test("whenHealed reads only the Action's own healing: a caster's Blessed Healer 
     durability: {targetSystems: {"token-source": health(10), "token-ally": health(3), "token-steed": health(5)},
       onHeal: {name: "Blessed Healer", hitPoints: 5, sourceRef: "Actor.source"},
       lifeBonds: [{casterTokenId: "token-source", sourceRef: "Actor.steed", target: steed, actorSystem: health(5)}]}}).state;
-  const done = answerFirst(asked, {choices: {"healing-shares:pool": {"token-source": 4, "token-ally": 26, "token-steed": 0}}}).state;
+  const done = answerRoll(asked, {choices: {"healing-shares:pool": {"token-source": 4, "token-ally": 26, "token-steed": 0}}}).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   const marked = done.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId);
   assert.deepEqual(healingPlansOn(done, "token-steed"), [[5, 9]], "the steed regains its rider's 4 through Life Bond");
   assert.deepEqual(marked, ["token-source", "token-ally"], "the steed, given none, keeps its condition despite its Life Bond healing");
-  const unshared = answerFirst(asked, {choices: {"healing-shares:pool": {"token-source": 0, "token-ally": 30, "token-steed": 0}}}).state;
+  const unshared = answerRoll(asked, {choices: {"healing-shares:pool": {"token-source": 0, "token-ally": 30, "token-steed": 0}}}).state;
   assert.deepEqual(healingPlansOn(unshared, "token-source"), [[10, 15]], "the caster regains only its Blessed Healer reward");
   assert.deepEqual(unshared.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId),
     ["token-ally"], "the caster, given none, keeps its condition despite the reward");
@@ -2602,9 +2567,7 @@ test("a worked-out number of dice: a critical hit doubles it, none stays none, a
     const start = planStagedActionResolution({id: "resolution:swing", actorSystem: {...actorSystem(1), abilities: {might: {value: 10 + (might * 2), mod: might}}},
       action: actionItem(definition), source: {actorId: "actor-source"}, attack: {},
       targeting: orcAt(10)});
-    const request = start.state.pendingRequests[0];
-    const next = resumeStagedActionResolution({state: start.state, response: {resolutionId: start.state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: die, die}}});
+    const next = respond(start.state, {total: die, die});
     return rollFormulaForRequest(next.state.pendingRequests[0].payload.rollRequest).formula;
   };
   assert.deepEqual([strike(2, 15), strike(2, 20), strike(0, 20)], ["2d6 + 1d4 + 2", "4d6 + 2d4 + 2", "2d4"]);

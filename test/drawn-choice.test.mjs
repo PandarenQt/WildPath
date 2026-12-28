@@ -9,6 +9,7 @@ import {discoverActionConfigurationChoices, resolveActionConfiguration} from "..
 import {resolveActionEffects} from "../module/resolvers/action-resolver.mjs";
 import {projectPendingRequestPayloadForChooser} from "../module/helpers/multiplayer-authority.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 // Prismatic Spray's shape: a d8 for each creature picks its ray; Indigo and Violet are effects, 8 is two more rolls.
 const colors = [["red", "fire"], ["orange", "acid"], ["yellow", "lightning"], ["green", "poison"], ["blue", "cold"]];
@@ -38,9 +39,7 @@ const pendingIds = state => state.pendingRequests.map(entry => entry.id.replace(
 const answer = (state, suffix, value) => {
   const request = state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`);
   assert.ok(request, `${suffix} is asked for (pending: ${pendingIds(state)})`);
-  const roll = request.payload.rollRequest;
-  const resumed = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...value}}});
+  const resumed = answerRoll(state, value, {request});
   assert.equal(resumed.ok, true, JSON.stringify(resumed.state.errors));
   return resumed.state;
 };
@@ -364,9 +363,7 @@ const pillar = (draw={pick: true, perTarget: true}) => ({schemaVersion: 1, id: "
 const pick = (state, suffix, value) => {
   const request = state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`);
   assert.ok(request, `${suffix} is asked for (pending: ${pendingIds(state)})`);
-  const resumed = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.CHOICE, value: {choices: {[request.payload.id]: value}}}});
-  return resumed.state;
+  return answerRoll(state, {choices: {[request.payload.id]: value}}, {request}).state;
 };
 // Every save fails, every other roll is 7.
 const settle = state => {

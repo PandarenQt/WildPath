@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
-import {createActionResolutionState, planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {createActionResolutionState, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver.mjs";
 import {planDamageDurabilityMutations} from "../module/resolvers/damage-durability-resolver.mjs";
 import {actionDefinitionToResolverInput, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -13,6 +13,7 @@ import {compoundFormula, createDamageRollRequest, normalizeRollResponseValue, ro
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
 import {damageFacts} from "../module/helpers/damage-facts.mjs";
 import {ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
@@ -45,8 +46,7 @@ function strike(attack, {names=["orc"], d20s=[15, 15, 15], rolls=[], profiles={}
       const next = damage.shift();
       value = (typeof next === "number") ? {total: next} : {total: next.total, dice: next.dice};
     }
-    const resumed = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...value}}});
+    const resumed = answerRoll(state, value, {services});
     assert.equal(resumed.ok, true, JSON.stringify(resumed.state.errors));
     state = resumed.state;
   }
