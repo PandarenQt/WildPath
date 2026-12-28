@@ -15,10 +15,11 @@ type Data = Record<string, unknown>;
 interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: string; name?: string; system?: {active?: boolean}}>;
   flags?: {wildpath?: {commonPolicies?: Record<string, string>}};
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
+type HoldEnding = string | {when?: string; status?: string | string[]; of?: string};
 interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: string | null; system?: {type?: string};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: string; originRef?: string | null;
   metadata?: {locked?: unknown; escapeDC?: unknown; escapeSkills?: unknown[]; escapeSkillDCs?: Record<string, number>; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
-    escapeContest?: boolean;
+    escapeContest?: boolean; endsWhen?: HoldEnding | HoldEnding[];
     escapeItem?: unknown; escapeMove?: {feet?: unknown; sourceDead?: boolean}; slipHolds?: {feet?: unknown; conditions?: unknown[]};
     escapeAdds?: Record<string, {effects?: unknown; sourceDamage?: unknown} | undefined>}}}}}
 const definitionOf = actionDefinitionFromAction as (item: unknown, options?: Data) => {ok: boolean; definition?: Data & {attack?: {type?: string; statistic?: string}; tags?: string[]}};
@@ -267,6 +268,9 @@ function escapable(actor: CommonActor, {byOthers=false, attempter=actor, query={
     .filter((entry): entry is typeof entry & {dc: number} => (typeof entry.dc === "number") && Number.isFinite(entry.dc))
     .filter(entry => byOthers ? [true, "only"].includes(entry.metadata.escapeByOthers ?? false) : (entry.metadata.escapeByOthers !== "only"))
     .filter(entry => !barred(entry.metadata.actionDefinitionId))
+    // One that lasts only while another is held (Smother's Restrained "until the grapple ends") is no hold of its own.
+    .filter((held, _index, all) => ![held.metadata.endsWhen ?? []].flat().some(ending => (typeof ending === "object") && (ending.when === "statusEnds")
+      && (ending.of !== "source") && all.some(other => (other !== held) && other.conditionId && [ending.status].flat().includes(other.conditionId))))
     .sort((a, b) => (b.dc - a.dc) || (((a.conditionId === "grappled") ? 0 : 1) - ((b.conditionId === "grappled") ? 0 : 1)))
     // Of one kind's holds only the highest DC's is escaped (Q19 (a)); the choice is across kinds (Q93 (a)).
     .filter((held, index, all) => all.findIndex(other => (other.conditionId || other.effect) === (held.conditionId || held.effect)) === index)

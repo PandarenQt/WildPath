@@ -250,6 +250,9 @@ function escapable(actor, { byOthers = false, attempter = actor, query = {} } = 
         .filter((entry) => (typeof entry.dc === "number") && Number.isFinite(entry.dc))
         .filter(entry => byOthers ? [true, "only"].includes(entry.metadata.escapeByOthers ?? false) : (entry.metadata.escapeByOthers !== "only"))
         .filter(entry => !barred(entry.metadata.actionDefinitionId))
+        // One that lasts only while another is held (Smother's Restrained "until the grapple ends") is no hold of its own.
+        .filter((held, _index, all) => ![held.metadata.endsWhen ?? []].flat().some(ending => (typeof ending === "object") && (ending.when === "statusEnds")
+        && (ending.of !== "source") && all.some(other => (other !== held) && other.conditionId && [ending.status].flat().includes(other.conditionId))))
         .sort((a, b) => (b.dc - a.dc) || (((a.conditionId === "grappled") ? 0 : 1) - ((b.conditionId === "grappled") ? 0 : 1)))
         // Of one kind's holds only the highest DC's is escaped (Q19 (a)); the choice is across kinds (Q93 (a)).
         .filter((held, index, all) => all.findIndex(other => (other.conditionId || other.effect) === (held.conditionId || held.effect)) === index)
