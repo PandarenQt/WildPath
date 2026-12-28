@@ -509,7 +509,7 @@ export function withRecordedChoices(rules = [], keys = []) {
         return missing ? [] : [{ ...rule, data }];
     });
 }
-/** An ability increase (2024): each chosen ability raised by its points, never above `cap` points each or `max` in all (one past it keeps its score). */
+/** An ability increase (2024): each chosen ability raised by its points, never above `cap` points each or `max` in all (one past it keeps its score). A point past `max` is not spent, so the next ability can have it. */
 export function improvementUpdates(increases, system, { cap = 2, points = 2, max = 20 } = {}) {
     const updates = {};
     let spent = 0;
@@ -517,9 +517,10 @@ export function improvementUpdates(increases, system, { cap = 2, points = 2, max
         const add = Math.min(Math.max(Math.floor(Number(amount) || 0), 0), cap, points - spent);
         if (!add)
             continue;
-        spent += add;
         const score = Number(system.abilities?.[ability]?.value) || 10;
-        updates[`system.abilities.${ability}.value`] = Math.max(score, Math.min(score + add, max));
+        const raised = Math.max(score, Math.min(score + add, max));
+        spent += raised - score;
+        updates[`system.abilities.${ability}.value`] = raised;
     }
     return updates;
 }

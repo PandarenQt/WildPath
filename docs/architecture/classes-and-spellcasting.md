@@ -219,7 +219,8 @@ only what one level asks, and adds what it grants:
   granted (listed), choices of features, skills, training and Weapon Mastery (checkboxes; what the creature already
   has is not offered; Expertise in a skill not yet proficient waits until this dialog grants or picks the skill), an Ability Score Improvement (points to spend, or a feat from the compendiums' origin and
   general feats, Epic Boons from level 19), the subclass (from every Item compendium, by class identifier) and a
-  species' size. Confirm stays disabled until every count and every point is met.
+  species' size. Confirm stays disabled until every count and every point is met. Only
+  points a score has room for below its maximum count (`improvementUpdates` spends no others); once no more fit, Confirm opens.
 - **A species' or background's later levels (2026-10-31).** Their levels are the character level, not a class's
   (`stepsForLevel`, `ORIGIN_TYPES`): a class level that makes the character Nth level also asks and grants the
   species' and background's Nth-level steps (an Abyssal Tiefling's Poison Spray at 1st, Ray of Sickness at 3rd, Hold

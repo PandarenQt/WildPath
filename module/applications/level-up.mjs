@@ -220,9 +220,14 @@ function stepHtml(step, index, actor, view) {
             const raises = fixed ? `<p>${format("WILDPATH.LEVELUP.IncreaseFixed", { abilities: fixed, max: entry.max ?? 20 })}</p>` : "";
             if (!entry.points)
                 return raises ? `<fieldset>${legend}${raises}</fieldset>` : "";
-            const inputs = (entry.abilities ?? []).map(ability => `<label class="level-up-ability">${escape(localize(ABILITIES[ability]?.label ?? ability))}
-        <span>${storedScore(actor.system.abilities?.[ability]) - (view.lost[ability] ?? 0)}</span> +
-        <input type="number" name="${name}.${ability}" value="0" min="0" max="${entry.cap ?? 2}" step="1"></label>`).join("");
+            const inputs = (entry.abilities ?? []).map(ability => {
+                const score = storedScore(actor.system.abilities?.[ability]) - (view.lost[ability] ?? 0);
+                // Only what the score has room for, after this step's fixed raises.
+                const room = Math.max((entry.max ?? 20) - score - (entry.fixed?.[ability] ?? 0), 0);
+                return `<label class="level-up-ability">${escape(localize(ABILITIES[ability]?.label ?? ability))}
+        <span>${score}</span> +
+        <input type="number" name="${name}.${ability}" value="0" min="0" max="${Math.min(entry.cap ?? 2, room)}" step="1"></label>`;
+            }).join("");
             const feats = entry.feat ? `<div class="level-up-pick"><label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
                 .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>${infoButton(localize("WILDPATH.LEVELUP.Feat"), { select: `${name}.feat` })}</div>` : "";
             return `<fieldset data-points="${entry.points}">${legend}${raises}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20 })}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
@@ -252,7 +257,7 @@ function stepHtml(step, index, actor, view) {
     }
 }
 /**
- * A count is met exactly (a `data-optional` one at most, but at least `data-min` and the one taken in place of another), points are spent exactly (or a feat is taken), a required select is set, one
+ * A count is met exactly (a `data-optional` one at most, but at least `data-min` and the one taken in place of another), points are spent exactly, as many as the scores have room for (or a feat is taken), a required select is set, one
  * of a `data-one` step's options is chosen: then OK. An option
  * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. At most
  * `data-swaps` of a group's picks are new ones (a Long Rest's changes). Until then a line beside OK names the steps still open.
@@ -290,8 +295,10 @@ function watchForm(form, ok) {
             const inputs = [...group.querySelectorAll("input[type=number]")];
             for (const input of inputs)
                 input.disabled = !!feat;
-            const spent = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
-            need(group, !!feat || (spent === Number(group.dataset.points)));
+            // A typed number is not held to the input's max: what is past it adds nothing (improvementUpdates).
+            const spent = inputs.reduce((sum, input) => sum + Math.min(Math.max(Math.floor(Number(input.value) || 0), 0), Number(input.max)), 0);
+            const room = inputs.length ? inputs.reduce((sum, input) => sum + Number(input.max), 0) : Infinity;
+            need(group, !!feat || (spent === Math.min(Number(group.dataset.points), room)));
         }
         for (const group of form.querySelectorAll("[data-one]")) {
             const chosen = group.querySelector("input[type=radio]:checked");
