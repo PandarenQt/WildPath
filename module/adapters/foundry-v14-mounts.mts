@@ -213,7 +213,7 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     const mount = mountOf(token);
     if ( mount ) for ( const effect of rides(mount, token) ) await effect.delete?.();
     // What it was ridden by stays on a creature that lives on: on its new Token, or a world Actor ridden nowhere else.
-    const taken = replacements[token.id];
+    const taken = [...(token.actor?.effects ?? [])].some(ridden) ? replacements[token.id] : null;
     const left = taken ? (await fromUuid(taken) as MountToken | null)?.actor : (token.actor?.isToken ? null : token.actor);
     if ( left && !(creatureTokens(left as never) as unknown as MountToken[]).some(other => ridersOf(other).length) ) {
       for ( const effect of [...(left.effects ?? [])].filter(ridden) ) await effect.delete?.();
