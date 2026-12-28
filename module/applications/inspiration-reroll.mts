@@ -144,7 +144,7 @@ export function registerInspirationRerolls() {
     if ( !actor || !payers.length ) return;
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "wildpath-inspiration-reroll";
+    button.className = "wildpath-chat-button wildpath-inspiration-reroll";
     button.textContent = globals().game.i18n.localize("WILDPATH.INSPIRATION.Reroll");
     button.addEventListener("click", async () => {
       button.disabled = true;

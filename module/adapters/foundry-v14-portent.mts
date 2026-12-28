@@ -194,7 +194,7 @@ export function registerPortent() {
     for ( const {actor, dice} of mine ) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "wildpath-portent";
+      button.className = "wildpath-chat-button";
       button.textContent = game.i18n.format("WILDPATH.PORTENT.Button", {name: actor.name ?? ""});
       button.addEventListener("click", async () => {
         const slot = await chooseDie(dice);

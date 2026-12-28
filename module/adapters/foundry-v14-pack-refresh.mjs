@@ -176,7 +176,7 @@ export function onRefreshCardRender(message, html, { game, open }) {
         return;
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "wildpath-gm-prompt";
+    button.className = "wildpath-chat-button";
     button.textContent = game.i18n.localize("WILDPATH.REFRESH.Open");
     button.addEventListener("click", () => open());
     (html.querySelector(".message-content") ?? html).append(button);
