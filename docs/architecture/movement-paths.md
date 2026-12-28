@@ -372,7 +372,7 @@ Pure Token footprint resize follows the same Foundry lifecycle, but it does not 
 MovementPath. The adapter classifies a zero-cost V14 footprint change, such as a `config`
 `displace` operation from 1x1 to 2x2, as a Foundry `resize` operation. The active GM verifies that
 the authoritative Token source state still matches the proposed origin state, resolves the proposed
-destination through the TacticalGrid adapter and the existing creature footprint provider, approves
+destination through the TacticalGrid adapter (its size's footprint, or its own rectangle on squares), approves
 with `consumesBudget: false`, and verifies the completed source state before marking the operation
 committed. No `economy.movement` resource mutation is planned for pure resize, including when the
 Actor has little or no movement remaining.

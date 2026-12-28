@@ -121,7 +121,8 @@ The D&D-style default provider includes all standard size categories:
 
 The "or more" cases must stay configurable. House rules, transformations, vehicles, custom
 monsters, or scene-specific rulings may provide alternate footprint definitions through a provider
-rather than by changing generic grid geometry.
+rather than by changing generic grid geometry. On squares, a Token drawn to other sides than its size's
+own square already does: its space is that rectangle ([Token Footprints](foundry-tactical-grid-adapter.md#token-footprints)).
 
 Square and hex footprints differ. Do not model footprint size as `width = size` and `height = size`
 for all topologies. Large hex creatures are not 2 by 2 hexes, and Huge hex creatures are not 3 by 3
