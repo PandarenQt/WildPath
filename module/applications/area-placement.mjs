@@ -182,6 +182,7 @@ function placeLanding({ token, hint, landingAt }) {
  * with `highlight` showing the fields (top-left points) the next click would give. Clicks go to the placement
  * only, never to Foundry's Token selection. Escape or right-click cancels.
  */
+const PICKING = "wildpath-picking";
 let cancelPick = null;
 /** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
 export const isPicking = () => cancelPick !== null;
@@ -197,6 +198,10 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
     grid.addHighlightLayer(LAYER);
     if (hint)
         ui.notifications.info(game.i18n.localize(hint));
+    // The action bar folds to its header meanwhile (wildpath.css), so it does not cover where to click.
+    const page = globalThis.document;
+    const focused = page?.activeElement;
+    page?.body.classList.add(PICKING);
     return new Promise(resolve => {
         const toCanvas = (event) => canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
         const draw = (cursor) => {
@@ -213,6 +218,8 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
             globalThis.removeEventListener("keydown", onKey, true);
             grid.destroyHighlightLayer(LAYER);
             cancelPick = null;
+            page?.body.classList.remove(PICKING);
+            focused?.focus?.({ preventScroll: true }); // the bar's button, which its folding took the focus from
             if (!value)
                 release?.();
             resolve(value);

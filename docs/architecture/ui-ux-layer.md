@@ -59,6 +59,8 @@ was not outlined, since the authority does not target it either. Escape cancelle
 - **The bar.**
   - Buttons keep their size and wrap within their group, rather than overlapping.
   - The common actions show as icons, named in their tooltip.
+  - While a creature or a place is picked on the canvas (`pickPoints`), the body has the class `wildpath-picking` and the bar
+    shows only its header (2026-12-28).
   - Every button's tooltip names it, with its odds below when there are any.
 
 Live: Player1's bar showed Prone's summary on hover, and the common actions as a row of icons.

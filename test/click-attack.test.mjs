@@ -315,6 +315,24 @@ function board(t) {
   return {heard, event};
 }
 
+test("the page is marked while a creature is picked, a second pick included, and its button has the focus back after", async t => {
+  const {me, sword} = table(t);
+  const {heard, event} = board(t);
+  const saved = globalThis.document;
+  t.after(() => { globalThis.document = saved; });
+  const classes = new Set();
+  let focused = 0;
+  globalThis.document = {activeElement: {focus: () => { focused++; }}, body: {classList: {add: name => classes.add(name), remove: name => classes.delete(name)}}};
+  const aim = () => pickFoundryTargets({definition: sword.system.definition, sourceToken: me.document, tokens: () => canvas.tokens.placeables});
+  const first = aim();
+  const second = aim();
+  await first;
+  assert.deepEqual([...classes], ["wildpath-picking"]);
+  heard.keydown(event({key: "Escape"}));
+  assert.equal(await second, null);
+  assert.deepEqual([[...classes], focused], [[], 2]);
+});
+
 test("aiming takes the next creature clicked in range, and Escape cancels", async t => {
   const {me, foe, warned, sword} = table(t);
   const {heard, event} = board(t);

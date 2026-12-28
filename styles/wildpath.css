@@ -711,6 +711,8 @@
   max-height: calc(45vh / var(--ui-scale, 1)); overflow-y: auto; scrollbar-color: var(--wp-hud-muted) transparent;
 }
 #wildpath-action-bar .wildpath-action-bar > :not(.bar-groups) { flex: none; }
+/* While a place or a creature is picked on the canvas, only its header stays (area-placement.mts). */
+body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-header) { display: none; }
 #wildpath-action-bar .bar-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #wildpath-action-bar .bar-header img { border: none; }
 #wildpath-action-bar .bar-name { font-weight: bold; }
