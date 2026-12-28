@@ -1149,16 +1149,21 @@ export function createMultiplayerActionCoordinator({
   /**
    * A completed reaction's own follow-ups on the authority (its aimed push: Gathered Swarm's), once, before its parent
    * goes on; they never change its outcome. Only its own state: its parent's options (an Item's landing) are not its own.
+   * One another reaction stopped (a Counterspell countered) has a cancelled Action's (`afterCancelled`): its Reaction is wasted.
    */
   async function childFollowUps(record, state) {
-    if ( (typeof afterChildCompleted !== "function") || (state.status !== RESOLUTION_STATE_STATUS.COMPLETED) ) return;
+    const cancelled = state.status === RESOLUTION_STATE_STATUS.CANCELLED;
+    if ( (typeof (cancelled ? afterCancelled : afterChildCompleted) !== "function")
+      || (!cancelled && (state.status !== RESOLUTION_STATE_STATUS.COMPLETED)) ) return;
     record.followedChildIds ??= new Set();
     if ( record.followedChildIds.has(state.id) ) return;
     record.followedChildIds.add(state.id);
     try {
       // Its creature and its reactor's user: a cast's `action.cast` Triggers run on its behalf.
-      await afterChildCompleted({resolutionId: state.id, state, actor: actorForResolutionState(record, state),
-        initiatorUserId: childInitiatorUserId(record, state)});
+      const actor = actorForResolutionState(record, state);
+      const initiatorUserId = childInitiatorUserId(record, state);
+      if ( cancelled ) await afterCancelled({resolutionId: state.id, options: {actor}, state, used: true, initiatorUserId});
+      else await afterChildCompleted({resolutionId: state.id, state, actor, initiatorUserId});
     } catch (error) {
       (logger ?? console).warn("Wild Path | Reaction follow-up failed", error);
     }
@@ -1764,12 +1769,13 @@ function stateSourceRefs(state) {
 function refsFromObject(value) {
   if ( !value || typeof value !== "object" ) return [];
   const actorId = stringOrNull(value.actorId ?? value.id);
+  // Its own uuid first: unlinked Tokens share their base Actor's id, which may name another of them (the Action's target).
   return uniqueStrings([
-    actorId,
-    actorId ? `actor:${actorId}` : null,
     value.actorRef,
     value.ref,
-    value.uuid
+    value.uuid,
+    actorId,
+    actorId ? `actor:${actorId}` : null
   ]);
 }
 

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {foundryAreaFootprint} from "../module/adapters/foundry-v14-area-placement.mjs";
+import {foundryAreaFootprint, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {GRID_TOPOLOGIES, fieldKey, footprintDistance} from "../module/helpers/grid-footprints.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
@@ -63,6 +63,17 @@ test("a gridless Scene refuses every area for its missing grid, an Emanation too
     assert.equal(placed.code, "NoGrid", shape);
     assert.equal(refusalMessage(placed, {i18n: {localize: key => key}}), "WILDPATH.AREA.NoGrid", shape);
   }
+});
+
+test("without a grid a point is as far as it lies from the caster's edge, at the caster's own height; a grid counts fields", () => {
+  const definition = {range: {type: "ft", normal: {value: 10}}};
+  const {scene, caster} = casterScene();
+  const at = (x, y=50) => foundryPointInRange({definition, sourceToken: caster, point: {x, y}});
+  assert.deepEqual([at(299), at(301)], [true, false], "the second field from the caster's, then the third");
+  Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true});
+  caster.elevation = 60;
+  assert.deepEqual([at(150), at(300), at(305), at(250, 250), at(230, 230)], [true, true, false, false, true]);
+  assert.equal(foundryPointInRange({definition: {}, sourceToken: caster, point: {x: 5000, y: 0}}), true, "no range");
 });
 
 /** The hex Scene of `type` with its hexes where they really lie: 100 px across, so a click near a corner finds that corner. */

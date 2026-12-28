@@ -123,6 +123,17 @@ export function createActorResourceMutationPlan(actorSystem, paymentPlan) {
 
 /* -------------------------------------------- */
 
+/** `actorSystem` as it will be once `payments` (`[{resourceId, amount}]`, a payment plan's resources) are made. */
+export function actorSystemAfterPayments(actorSystem, payments=[]) {
+  const owed = id => payments.reduce((total, entry) => total + ((entry.resourceId === id) ? (Number(entry.amount) || 0) : 0), 0);
+  const paid = (resource, amount) => (amount ? {...resource, value: Math.max((Number(resource.value) || 0) - amount, 0),
+    ...(Number.isFinite(resource.spent) ? {spent: resource.spent + amount} : {})} : resource);
+  return {...actorSystem,
+    resources: Object.fromEntries(Object.entries(actorSystem?.resources ?? {})
+      .map(([key, resource]) => [key, paid(resource, owed(ACTOR_RESOURCE_TO_ECONOMY_ID[key]))])),
+    pools: (actorSystem?.pools ?? []).map(pool => paid(pool, owed(pool.id)))};
+}
+
 /**
  * Add to a payment's mutation plan the pools the Action refills (`restores`: Multiattack's attacks, a use given
  * back), each up to its maximum, after what the payment itself spends. A pool the creature lacks is skipped. A restore

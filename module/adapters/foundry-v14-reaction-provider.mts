@@ -143,7 +143,8 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
     for ( const token of scene.tokens ) {
       if ( !token.actor ) continue;
       // Its own Action's outcome (2014 Divine Smite: "when you hit"): only its triggers bound to `sourceTokenId: "{self}"`,
-      // and those on itself (`targetTokenId: "{self}"`: Stone's Endurance when it falls or bleeds).
+      // those on itself (`targetTokenId: "{self}"`: Stone's Endurance when it falls or bleeds), and those on another creature's
+      // Action (`notSourceTokenId: "{self}"`), for the reactions to its own: it may Counterspell a Counterspell.
       if ( token.id === mover.id ) {
         const own = ownActionReactions(token);
         triggers.push(...own.map(entry => entry.trigger));
@@ -485,14 +486,15 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
 }
 
 /**
- * `token`'s reactions to its own Action (`sourceTokenId: "{self}"`). One marked `onlyWithoutOtherSlotSpell` (Paladin's
+ * `token`'s reactions to its own Action (`sourceTokenId: "{self}"`), to one on itself, and to another creature's
+ * (`notSourceTokenId: "{self}"`), which its own Action never is but a reaction to it can be. One marked `onlyWithoutOtherSlotSpell` (Paladin's
  * Smite's 2014 Divine Smite) is offered only while its creature has cast no spell with a slot this combat turn other
  * than a `smite` (`flags.wildpath.slotSpellTurn`, recordSlotSpell). Its creature's other `smite` reactions (the 2024
  * spell) are offered beside it, as options.
  */
 function ownActionReactions(token: TokenLike) {
   const own = tokenReactions(token).filter(entry => [(entry.trigger.event as Data | undefined)?.sourceTokenId,
-    (entry.trigger.event as Data | undefined)?.targetTokenId].includes(token.id));
+    (entry.trigger.event as Data | undefined)?.targetTokenId, (entry.trigger.event as Data | undefined)?.notSourceTokenId].includes(token.id));
   const turn = combatTurnKey(token.actor);
   const casting = (turn !== null) && (token.actor?.flags?.wildpath?.slotSpellTurn === turn);
   const free = own.filter(entry => entry.data.onlyWithoutOtherSlotSpell === true);

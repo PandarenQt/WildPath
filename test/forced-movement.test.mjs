@@ -77,6 +77,27 @@ test("without a grid a pull ends against its source and a push against a creatur
     until: {x: hero.x + 230, y: 100}}), {x: hero.x + 230, y: 100}, "an aimed one ends on its landing");
 });
 
+test("without a grid an aimed push lands in range of its user, and a push along a line takes the nearest point on it", () => {
+  const world = scene([["caster", 0, 0], ["orc", 400, 0], ["goblin", 900, 0]]);
+  Object.assign(world.grid, {type: 0, isSquare: false, isGridless: true, getOffset: ({x, y}) => ({i: Math.floor(y), j: Math.floor(x)}),
+    getTopLeftPoint: ({i, j}) => ({x: j, y: i}), measurePath: ([a, b]) => ({distance: Math.hypot(a.x - b.x, a.y - b.y) / 20})});
+  for ( const token of world.tokens ) Object.assign(token, {getSnappedPosition: p => p, getOccupiedGridSpaceOffsets: () => [],
+    actor: {id: token.id, statuses: new Set(), system: {details: {size: "medium"}}}});
+  const [sourceToken, token] = ["caster", "orc"].map(id => world.tokens.get(id));
+  const land = (x, y, push, feet=30) => pushLanding({token, sourceToken, point: {x, y}, push, definition: {range: {type: "ft", normal: {value: feet}}}});
+  const aimed = {distance: 30, choose: "space", inRange: true};
+  assert.equal(land(500, 300, aimed).ok, true);
+  assert.equal(land(700, 300, aimed, 25).key, "WILDPATH.PUSH.OutOfReach");
+  const line = {distance: 10, choose: "line"};
+  const {ok, position} = land(560, 30, line);
+  assert.deepEqual([ok, position.y], [true, 0], "slid onto the line through its user");
+  assert.equal(land(450, 180, line).key, "WILDPATH.PUSH.OffLine");
+  // A throw onto a creature lands beside it, touching where it was aimed.
+  const thrown = land(960, 60, {distance: 60, choose: "space", thrown: true});
+  assert.deepEqual([thrown.ok, thrown.occupants.map(other => other.id), Math.max(Math.abs(thrown.position.x - 910), Math.abs(thrown.position.y - 10))],
+    [true, ["goblin"], 100]);
+});
+
 test("a push starts where its creature arrived, not at the frame its move is drawn at", () => {
   const goblin = scene([["goblin", 1000, 1000]]).tokens.get("goblin");
   Object.assign(goblin, {_source: {x: 1400, y: 1000, elevation: 0}, object: {movementAnimationPromise: Promise.resolve()}});

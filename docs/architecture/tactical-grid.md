@@ -313,6 +313,11 @@ tenth of a foot. Touching is 0 feet, so a 5-foot reach takes in a creature up to
 `tokenDistance`, auras, Pack Tactics, close combat, reactions and picks all read it. A Token is measured as its box whatever its shape. What needs
 fields (areas, movement paths, occupied spaces) still asks `tokenToFootprint` and is refused.
 
+Where a creature may be put there is judged by the same boxes (2026-12-28): `tokenBox(token, position)` is the box it would
+fill, null on a grid, and `boxesOverlap(a, b)` whether two overlap seen from above. A pushed creature,
+a summon and a teleport's or swap's landing read them.
+`foundryPointInRange` measures a clicked point from the caster's box, at the caster's height.
+
 ## Preview Invariant
 
 The most important UI/resolution invariant is:

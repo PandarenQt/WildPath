@@ -224,8 +224,8 @@ function ownCriticalHit(event: unknown, reactor: Token, target: Token) {
  * "self"`). Serves both the staged
  * movement host and the native checkpoint path.
  */
-export function foundryMovementReactionServices({game, token, supplied, adapter, sceneContext, targetPosition}: {
-  game: MovementReactionGame; token: Token; supplied: SuppliedServices; adapter: GridAdapter;
+export function foundryMovementReactionServices({game, token, supplied, adapter, sceneContext, targetPosition, prepareSave}: {
+  prepareSave?: PrepareSave | undefined; game: MovementReactionGame; token: Token; supplied: SuppliedServices; adapter: GridAdapter;
   sceneContext: {grid: {distance: number}}; targetPosition: (footprint: TokenGridFootprint) => Data;
 }) {
   const observers = (supplied.movement?.observers ?? []).map(o => o.token);
@@ -233,10 +233,13 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
   const services = {...supplied, targetActors: {...actorDocuments}, reactions: {...supplied.reactions,
     resourcesByActor, actorDocumentsByActor: actorDocuments, controllerUserIdsByActor: controllers,
     createChildState: (args: ChildContext) => {
-      // Nested reactions to the child use the normal configured factory; only a proposed step supplies a logical target.
+      // Only a proposed step supplies a logical target.
       const previous = proposedStepStart(args.parentState);
-      if (!previous) return createActionReactionChildState({...args,
-        services: {...supplied, reactions: supplied.reactions ?? {}}});
+      if (!previous) {
+        // One to the reaction itself (Shield on an Opportunity Attack) is an ordinary Action's.
+        const nested = token.parent ? foundryActionReactionServices({game, scene: token.parent as unknown as Scene, token, supplied, prepareSave}) : null;
+        return createActionReactionChildState({...args, services: {...supplied, ...args.services, reactions: nested?.services.reactions ?? supplied.reactions ?? {}}});
+      }
       const reactor = reactorFor(args.candidate, observers);
       // A step names only its mover (`trigger-source`, the default) and no other creature, nor anyone to pick from.
       const from = (args.candidate.actionDefinition ?? args.candidate.action)?.targetChoice?.from;
@@ -254,7 +257,7 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
       const targetResult = adapter.tokenToTargetFootprint(token, {position: targetPosition(previous)});
       if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint) throw new Error("Logical movement target footprint is invalid.");
       return reactionChildState({args, game, reactor, target: token,
-        targetFootprint: targetResult.tokenFootprint as Data, sourceFootprint: sourceResult.footprint, sceneContext});
+        targetFootprint: targetResult.tokenFootprint as Data, sourceFootprint: sourceResult.footprint, sceneContext, prepareSave, savers: [token]});
     }}};
   return {services, controllers};
 }
@@ -347,8 +350,10 @@ export function footprintPositionUpdates({adapter, token, origin, originAnchor, 
  * A native drag's before-step reaction window: the `movement.transition-proposed` event for one approved
  * step (relations to every observer's reach), and the services that resolve reactions to it. Foundry holds
  * the Token at the step's start while its segment approval is pending, so `previous` is where it stands.
+ * `prepareSave` as for an Action's (foundryActionReactionServices).
  */
-export function foundryBeforeStepReaction({game, scene, token, supplied, eventId, movement, step}: {
+export function foundryBeforeStepReaction({game, scene, token, supplied, eventId, movement, step, prepareSave}: {
+  prepareSave?: PrepareSave;
   game: MovementReactionGame; scene: Scene; token: Token; supplied: SuppliedServices; eventId: string;
   movement: {movementId: string; movementKind: string; movementMode: string};
   step: {transitionIndex: number; previous: TokenGridFootprint; proposed: TokenGridFootprint; transition: Data; cumulativeCost: number};
@@ -371,7 +376,7 @@ export function foundryBeforeStepReaction({game, scene, token, supplied, eventId
   const source = {actorId: actor.id, actorRef: actor.uuid, tokenId: token.id, tokenRef: token.uuid, ...publicName(token)};
   const event = createAutomationEvent({id: eventId, type: PROPOSED_EVENT, phase: "interrupt", source,
     data: {...movement, ...step, relations: movementTransitionRelations(step.previous, step.proposed, observers)}});
-  const {services} = foundryMovementReactionServices({game, token, supplied, adapter,
+  const {services} = foundryMovementReactionServices({game, token, supplied, adapter, prepareSave,
     sceneContext: sceneContext.context as {grid: {distance: number}},
     targetPosition: footprint => ({...origin, ...footprintPositionUpdates({adapter, token, origin, originAnchor, footprint})})});
   return {event, services};

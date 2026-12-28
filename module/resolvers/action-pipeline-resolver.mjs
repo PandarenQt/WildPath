@@ -96,7 +96,7 @@ import {
   shouldResolveEffects,
   shouldResolveTargets
 } from "./action-resolver.mjs";
-import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
+import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp} from "./durability-resolver.mjs";
@@ -919,7 +919,7 @@ function createActionPipelineReactionStage(timing) {
     timing,
     eventSelector,
     discovery: ({state, services, event}) => actionReactionDiscoveryOptions({state, services, event, timing}),
-    createChildState: createActionReactionChildState
+    createChildState: args => withUnpaidCosts(createActionReactionChildState(args), unpaidCosts(args.parentState))
   });
 }
 
@@ -5124,7 +5124,7 @@ const INCAPACITATED_ECONOMY = new Set(["action", "bonus", "reaction"].map(key =>
  * condition ever caps otherwise.
  */
 function actionReactionDiscoveryOptions({state, services, event, timing}) {
-  const discovery = reactionDiscoveryOptions({state, services, event, timing});
+  const discovery = afterUnpaidCosts(reactionDiscoveryOptions({state, services, event, timing}), state);
   const dropped = new Set((discovery?.triggers ?? []).filter(trigger => droppedByAction(state, trigger))
     .map(trigger => trigger.reaction?.actorId ?? trigger.owner?.actorId).filter(Boolean));
   if ( !dropped.size ) return discovery;
@@ -5132,6 +5132,54 @@ function actionReactionDiscoveryOptions({state, services, event, timing}) {
   for ( const actorId of dropped ) resourcesByActor[actorId] = (resourcesByActor[actorId] ?? [])
     .map(resource => ((INCAPACITATED_ECONOMY.has(resource.id) || resource.paymentCapabilities?.some(id => ["action", "bonus-action", "reaction"].includes(id))) ? {...resource, current: 0} : resource));
   return {...discovery, resourcesByActor};
+}
+
+/** The one key of a creature here: its Actor's uuid, as a reaction's trigger names it (unlinked Tokens share a base id). */
+const payerKey = source => source?.actorRef ?? source?.actorId ?? null;
+
+/**
+ * What this Action and those it answers, none of them committed yet, will pay: `[{actorId, resources}]`. A reaction's state
+ * keeps its parents' (`metadata.unpaid`), so one Reaction, or a last spell slot, is not spent twice in a chain of reactions.
+ */
+function unpaidCosts(state) {
+  const unpaid = normalizeArray(state.metadata?.unpaid);
+  const input = preparedResolverInput(state);
+  const actorId = payerKey(input.source ?? state.source);
+  if ( !state.actionDefinition || !input.actorSystem || !actorId ) return unpaid;
+  const {paymentPlan} = actionPayment(state, input, actionRef(input.action, state.actionDefinition),
+    {...(input.context?.policies ?? {}), ...(input.policies ?? {})});
+  const resources = (paymentPlan?.resources ?? []).map(({resourceId, amount}) => ({resourceId, amount}));
+  return resources.length ? [...unpaid, {actorId, resources}] : unpaid;
+}
+
+const owedBy = (unpaid, actorId) => unpaid.filter(entry => entry.actorId === actorId).flatMap(entry => entry.resources);
+
+/** A window's discovery with each creature's resources, and the system a cost or slot is read from, less what it has yet to pay. */
+function afterUnpaidCosts(discovery, state) {
+  const unpaid = discovery?.triggers?.length ? unpaidCosts(state) : [];
+  if ( !unpaid.length ) return discovery;
+  const resourcesByActor = {...(discovery.resourcesByActor ?? {})};
+  for ( const {actorId, resources} of unpaid ) for ( const {resourceId, amount} of resources ) {
+    resourcesByActor[actorId] = resourcesByActor[actorId]?.map(resource => ((resource.id === resourceId)
+      ? {...resource, current: Math.max(resource.current - amount, 0)} : resource));
+  }
+  const {systemOf} = discovery.context ?? {};
+  if ( !systemOf ) return {...discovery, resourcesByActor};
+  const actorOf = tokenId => discovery.triggers.find(trigger => trigger.reaction?.tokenId === tokenId)?.reaction.actorId;
+  return {...discovery, resourcesByActor, context: {...discovery.context, systemOf: tokenId => {
+    const system = systemOf(tokenId);
+    return system && actorSystemAfterPayments(system, owedBy(unpaid, actorOf(tokenId)));
+  }}};
+}
+
+/** A reaction's state that keeps what its parents have yet to pay, its own creature's part already off its resources. */
+function withUnpaidCosts(made, unpaid) {
+  if ( !unpaid.length ) return made;
+  const child = createResolutionState(made?.state ?? made);
+  const {actorSystem} = child.input ?? {};
+  const owed = owedBy(unpaid, payerKey(child.source));
+  return updateResolutionState(child, {metadata: {...child.metadata, unpaid},
+    ...((actorSystem && owed.length) ? {input: {...child.input, actorSystem: actorSystemAfterPayments(actorSystem, owed)}} : {})});
 }
 
 /** Whether the Action's planned damage leaves a trigger's creature at 0 Hit Points. */

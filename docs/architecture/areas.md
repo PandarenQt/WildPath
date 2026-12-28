@@ -1494,6 +1494,9 @@ Dimension Door's 500).
   - it is off the Scene;
   - another Token is on it, unless that Token's creature is on another plane than the teleporting one's (`planeOf`,
     rule-elements.md "Planes"; 2026-11-21).
+- **Without a grid (2026-12-28)** the Token is centered on the click, and refused where its box would overlap another Token's
+  (`boxesOverlap`, tactical-grid.md). A swap reads the same test. `spaceBeside` tries the eight places touching the
+  creature's box: each side's middle and each corner.
 - **Moving.** Once the Action completes, the active GM moves the Token with V14's Blink (`movementKind: "teleport"`):
   no movement spent, no path walked, no Opportunity Attack.
 - **Converted:** dnd5e teleport activities with a distance in feet. SRD: Misty Step, Dimension Door, Tree Stride, the
@@ -1568,7 +1571,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   so a diagonal push crosses diagonals.
   - The creature stops before a wall, another living creature's field, or the Scene's edge. A dead one's is free, as for a walk.
   - On a gridless Scene it goes a foot at a time and stops before its Token's box would overlap another creature's, height
-    aside (`overlapping`), so a pull ends against its source.
+    aside (`overlapping`), so a pull ends against its source. A `choose: "line"` push takes the point on the line nearest
+    the click, within half a field's width.
   - When several are pushed, the farthest moves first; when pulled, the nearest.
 - **From an area's centre (2026-12-25).** `from: "area"` measures the way from the centre of the Action's area (of several
   placements, the one nearest the creature), else of the lasting area whose trigger runs it (`parentArea`), not from its
