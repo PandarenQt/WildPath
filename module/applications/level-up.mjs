@@ -7,6 +7,7 @@ import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers
 import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
 import { optionFacts } from "../helpers/action-definition-summary.mjs";
+import { itemActionLines } from "./action-facts.mjs";
 import { giveItem } from "../helpers/crafting.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { askForm } from "./ability-scores.mjs";
@@ -90,7 +91,9 @@ async function infoHtml(uuids) {
     const parts = new Set();
     for (const document of documents) {
         if (document?.system?.definition)
-            parts.add(`<p class="hint">${escape(optionFacts(document.system.definition, localize).join(" · "))}</p>`);
+            parts.add(`<p class="hint">${escape([...optionFacts(document.system.definition, localize),
+                // As its own sheet says it.
+                ...itemActionLines(document).map(line => line.join(" "))].join(" · "))}</p>`);
         if (document?.system?.description)
             parts.add(await TextEditor.implementation.enrichHTML(document.system.description, { relativeTo: document }));
     }

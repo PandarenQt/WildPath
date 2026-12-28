@@ -26,11 +26,10 @@ test("the item sheet summarizes what a definition does, one line per part", () =
   assert.deepEqual(summarizeActionDefinition({longUse: {value: 1, units: "hours"}}, localize), [["Cost", "Free"], ["Time", "1 hour"]]);
 });
 
-test("what a player choosing a spell or a weapon to master sees at a glance", () => {
+test("a spell a player may choose is told by its school, a weapon by its mastery", () => {
   const facts = name => optionFacts(srdItem(name).system.definition, localize);
-  assert.deepEqual(facts("fire-bolt-phbsplFireBolt00"), ["Evocation", "Cost: 1 action", "Range: ranged 120 ft", "Damage: 1d10 fire"]);
-  assert.deepEqual(facts("burning-hands-phbsplBurningHan"), ["Evocation", "Cost: 1 action", "Range: self", "Area: cone 15 ft", "Save: agility", "Damage: 3d6 fire"]);
-  assert.deepEqual(facts("longsword-phbwepLongsword0"), ["Mastery: Sap", "Cost: 1 action", "Range: reach 5 ft", "Damage: 1d8 slashing"]);
+  assert.deepEqual(facts("fire-bolt-phbsplFireBolt00"), ["Evocation"]);
+  assert.deepEqual(facts("longsword-phbwepLongsword0"), ["Mastery: Sap"]);
   assert.deepEqual(optionFacts(null), []);
 });
 

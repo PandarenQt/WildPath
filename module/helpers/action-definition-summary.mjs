@@ -59,18 +59,11 @@ export function summarizeActionDefinition(definition, localize = key => key) {
     ];
     return lines.filter((line) => line[1] !== null).map(([label, text]) => [localize(label), text]);
 }
-/** The parts optionFacts keeps of a summary. */
-const FACTS = new Set(["Section.costs", "Summary.LongUse", "Section.range", "Section.area", "Summary.Save", "Section.damage",
-    "Section.healing"].map(key => `WILDPATH.BUILDER.${key}`));
-/**
- * What a player choosing an Action (a spell, a weapon to master) wants to know at a glance: its school, its mastery
- * property, its cost, range, area, save and amounts, one "label: text" each. A table by level reads as its first row.
- */
+/** What tells an Action a player may choose (a spell, a weapon to master) from the others, before what it does: its school and mastery property. */
 export function optionFacts(definition, localize = (key) => key) {
     const { tags, attack } = (definition ?? {});
     const school = tags?.find(tag => tag.startsWith("school:"))?.slice("school:".length);
     const mastery = attack?.weapon?.mastery;
     return [...(school ? [localize(`WILDPATH.BUILDER.School.${school}`)] : []),
-        ...(mastery ? [`${localize("WILDPATH.BUILDER.Roll.Mastery")}: ${localize(`WILDPATH.MASTERY.${mastery}`)}`] : []),
-        ...summarizeActionDefinition(definition).filter(([key]) => FACTS.has(key)).map(([key, text]) => `${localize(key)}: ${localize(firstTableRows(text).replace(" DC ?", ""))}`)];
+        ...(mastery ? [`${localize("WILDPATH.BUILDER.Roll.Mastery")}: ${localize(`WILDPATH.MASTERY.${mastery}`)}`] : [])];
 }
