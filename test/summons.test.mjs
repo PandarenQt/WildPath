@@ -6,6 +6,7 @@ import {areaExpired} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {validateActionDefinition, actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {square, summonRig} from "./fixtures/summon-rig.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
 test("summons go on the nearest free fields around the caster, skipping occupied ones", () => {
   const placed = summonPlacements({start: {i: 5, j: 5}, count: 3, occupied: new Set(["4,4", "4,5", "5,5"]), adjacent: square});
@@ -225,29 +226,38 @@ test("a summon's Hit Points set from its own and its summoner's (Split: half the
   assert.deepEqual(updates, [1, 2].map(() => ({"system.resources.health.base": 25, "system.resources.health.value": 25})), "each copy at 25");
 });
 
-test("an ooze that splits: two of the next size down take its place on its Initiative, with its side and height, and it leaves last", async () => {
-  const run = async ({width=2, size=null, wall=false, wallLevel=null}={}) => {
-    const tokens = new Map(), log = [], combatants = [];
+test("an ooze that splits: two of the next size down take its place on its Initiative, with its side, height and conditions, and it leaves last", async t => {
+  restoreGlobals(t, "fromUuidSync");
+  const run = async ({width=2, size=null, ownSize=null, wall=false, wallLevel=null, crowd=[], effects=[], area=null}={}) => {
+    const tokens = new Map(), log = [], combatants = [], carried = {};
     const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+      regions: new Map(area ? [["web", {flags: {wildpath: {area}}}]] : []),
       levels: new Map([["ground", {id: "ground"}], ["upper", {id: "upper"}]]),
       // Walls right around its field, on one floor.
       walls: wallLevel ? [[100, 0, 100, 100], [0, 100, 100, 100]].map(c => ({c, sight: 20, levels: [wallLevel]})) : [],
       dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (!wall || ((x < 100) && (y < 100)))}},
-      grid: {sizeX: 100, sizeY: 100, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
+      grid: {isSquare: true, size: 100, distance: 5, units: "ft", type: FOUNDRY_GRID_TYPES.SQUARE,
+        sizeX: 100, sizeY: 100, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
         getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
       createEmbeddedDocuments: async (type, data) => data.map((entry, i) => {
         const token = {...entry, id: `copy${i}`, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: entry.y / 100, j: entry.x / 100}],
-          actor: {uuid: `Actor.copy${i}`, system: {resources: {health: {base: 68, value: 68}}}, update: async () => log.push("health")}};
+          actor: {uuid: `Actor.copy${i}`, system: {resources: {health: {base: 68, value: 68}}}, update: async () => log.push("health"),
+          createEmbeddedDocuments: async (type, data, options) => { carried[token.id] = {data, options}; log.push("conditions"); }}};
         tokens.set(token.id, token);
         return token;
       }),
       deleteEmbeddedDocuments: async (type, ids) => { log.push(["gone", ...ids]); for ( const id of ids ) tokens.delete(id); }};
     const ooze = {id: "ooze", x: 0, y: 0, level: "ground", width, height: width, disposition: -1, elevation: 10, hidden: true, parent: scene,
-      flags: size ? {wildpath: {size}} : {}, actor: {uuid: "Actor.ooze", system: {companion: {kind: "companion", controllers: ["Actor.druid"]}}},
+      flags: size ? {wildpath: {size, ownSize}} : {}, actor: {uuid: "Actor.ooze", effects, system: {companion: {kind: "companion", controllers: ["Actor.druid"]}}},
       getOccupiedGridSpaceOffsets: () => [...Array(width * width).keys()].map(at => ({i: Math.floor(at / width), j: at % width}))};
     tokens.set("ooze", ooze);
+    // Creatures standing around it, each on one square.
+    crowd.forEach(([x, y], at) => tokens.set(`c${at}`, {id: `c${at}`, x: x * 100, y: y * 100, width: 1, height: 1, level: "ground", elevation: 10, parent: scene,
+      actor: {documentName: "Actor", uuid: `Actor.c${at}`}, getOccupiedGridSpaceOffsets: () => [{i: y, j: x}]}));
+    globalThis.fromUuidSync = uuid => tokens.get(uuid.split(".").at(-1))?.actor ?? null;
     const combat = {id: "c", scene, combatants: [{id: "co", tokenId: "ooze", sceneId: "s", initiative: 12}],
-      createEmbeddedDocuments: async (type, data) => { combatants.push(...data.map(entry => entry.initiative)); log.push("turn"); return data; },
+      createEmbeddedDocuments: async (type, data) => { combatants.push(...data.map(entry => entry.initiative)); log.push("turn");
+        combat.combatants.push(...data.map(entry => ({...entry, id: `of-${entry.tokenId}`}))); return data; },
       deleteEmbeddedDocuments: async () => log.push("turn gone")};
     const controllers = [], warnings = [];
     const pudding = {uuid: "Actor.pudding", getTokenDocument: async data => ({...data, toObject: () => ({...data})})};
@@ -257,7 +267,7 @@ test("an ooze that splits: two of the next size down take its place on its Initi
     const made = await summons.afterResolution({options: {actor: {uuid: "Actor.ooze", system: {resources: {health: {value: 40, max: 68}}}}},
       state: {source: {tokenRef: "Scene.s.Token.ooze"}, actionDefinition: {label: "Split", summon: {actorRef: "Actor.pudding", count: 2,
         replacesSource: {sizeSteps: -1}, initiative: "summoner", bonuses: {hp: {type: "constant", value: -48}}}}}});
-    return {made, log, combatants, controllers, warnings, left: [...tokens.keys()]};
+    return {made, log, combatants, controllers, warnings, carried, left: [...tokens.keys()].filter(id => !/^c\d/.test(id))};
   };
   const large = await run();
   assert.deepEqual(large.made.map(({width, height, disposition, elevation, hidden, flags}) => ({width, height, disposition, elevation, hidden, flags})),
@@ -269,12 +279,45 @@ test("an ooze that splits: two of the next size down take its place on its Initi
   assert.deepEqual(large.left, ["copy0", "copy1"]);
   const medium = await run({width: 1});
   assert.deepEqual(medium.made.map(token => token.flags.wildpath.size), ["small", "small"]);
-  // No room for both: it stays whole.
+  // No room for both beside it: they share its space (Q162), never behind the creatures or walls around it.
+  const spots = ({made}) => made.map(({x, y}) => [x, y]);
+  const shared = [[0, 0], [0, 0]];
   const boxed = await run({width: 1, wall: true});
-  assert.deepEqual([boxed.made, boxed.left, boxed.warnings.length], [[], ["ooze"], 1]);
+  assert.deepEqual([spots(boxed), boxed.left, boxed.warnings], [shared, ["copy0", "copy1"], []]);
+  assert.deepEqual(spots(await run({width: 1, crowd: [[1, 0], [0, 1], [1, 1]]})), shared, "not in the next ring");
+  assert.deepEqual(spots(await run({width: 1, crowd: [[1, 0], [0, 1]]})), [[0, 0], [100, 100]], "the one free square beside it");
   // Walls count on its own floor only.
-  assert.equal((await run({width: 1, wallLevel: "ground"})).made.length, 0);
-  assert.equal((await run({width: 1, wallLevel: "upper"})).made.length, 2);
+  assert.deepEqual(spots(await run({width: 1, wallLevel: "ground"})), shared);
+  assert.notDeepEqual(spots(await run({width: 1, wallLevel: "upper"})), shared);
+
+  // Its conditions come along (Q162), each with its giver and the time it has left.
+  const effect = (id, {type="condition", ...flag}={}, more={}) => {
+    const data = {_id: id, name: id, type, ...more, flags: {wildpath: {conditionEffect: flag}}};
+    return {...data, id, toObject: () => structuredClone(data)};
+  };
+  const grapple = {metadata: {endsWhen: [{when: "sourceFar", feet: 5}]}};
+  const web = fields => ({topology: "square", fields, band: {bottom: 0, top: 100}, persistence: {triggers: []}});
+  const effects = [effect("poisoned", {sourceRef: "Actor.c0"}, {start: {combatant: "co", round: 2}}), effect("prone", {}, {start: {combatant: "other"}}),
+    effect("slowed", {type: "effect", sourceRef: "Actor.c0"}), effect("own", {type: "effect", sourceRef: "Actor.ooze"}),
+    effect("feature", {type: "effect"}), effect("grappled", {sourceRef: "Actor.c0", ...grapple}), effect("webbed", {metadata: {regionId: "web"}}),
+    effect("gone", {metadata: {regionId: "other"}})];
+  // The second half stands at (1, 1): in the grappler's reach, outside the area.
+  const afflicted = await run({width: 1, crowd: [[1, 0], [0, 1]], effects, area: web([{kind: "square", x: 0, y: 0}])});
+  const names = id => afflicted.carried[id].data.map(entry => entry.name);
+  assert.deepEqual(names("copy0"), ["poisoned", "prone", "slowed", "grappled", "webbed"], "not what it gave itself, nor what its own features hold");
+  assert.deepEqual(names("copy1"), ["poisoned", "prone", "slowed", "grappled"], "the half outside the area is free of it");
+  const [poisoned, prone] = afflicted.carried.copy1.data;
+  assert.deepEqual([poisoned._id, poisoned.start, prone.start, poisoned.flags.wildpath.conditionEffect.sourceRef],
+    [undefined, {combatant: "of-copy1", round: 2}, {combatant: "other"}, "Actor.c0"], "one that began on its turn counts by the half's");
+  assert.deepEqual(afflicted.carried.copy1.options, {wildpath: {applied: false}}, "no new application");
+  assert.deepEqual(afflicted.log.slice(-4), ["conditions", "conditions", "turn gone", ["gone", "ooze"]]);
+  const held = await run({effects: [effect("grappled", {sourceRef: "Actor.c0", ...grapple})], crowd: [[2, 0]]});
+  assert.deepEqual(held.made.map(({x}) => x), [0, 100]);
+  assert.deepEqual(Object.keys(held.carried), ["copy1"], "only the half its grappler still reaches");
+  // Reduced from Large: they are Small while Reduce lasts, and Medium after it.
+  const reduced = await run({width: 1, size: "medium", ownSize: {width: 2, height: 2}});
+  assert.deepEqual(reduced.made.map(({flags}) => [flags.wildpath.size, flags.wildpath.ownSize]),
+    [1, 2].map(() => ["small", {width: 1, height: 1, size: "medium"}]));
 });
 
 test("an artificer's summon: its bonuses from its summoner, its attacks its summoner's, its creature by level", async () => {
@@ -362,7 +405,6 @@ test("a creature the Action killed rises as its summon in its own space, its cas
 });
 
 test("fromKilled.inArea: every corpse of its types lying in its area rises, its own kills once, and a risen corpse never again", async () => {
-  const {FOUNDRY_GRID_TYPES} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
   const {foundryAreaFootprint} = await import("../module/adapters/foundry-v14-area-placement.mjs");
   const tokens = [];
   // A 100-px, 5-ft square Scene, its grid enough for the area's own geometry (foundryAreaTokens).

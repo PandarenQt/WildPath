@@ -1905,6 +1905,8 @@ Asked by the wave E srd-area-reads design.
   (c) The halves start without the original's conditions. Is each right?
 - Default until answered (built): as described.
 A: (a) continues to run by itself, with no question to the GM. (b) With no room for both halves it shares the space of the original. (c) The halves start with the original's conditions.
+- Built 2026-12-28: a half with no free square in or right beside the original's space shares that space; conditions, and
+  effects another creature gave the original (Slow), come along with the time they have left (companions.md, `replacesSource`).
 
 ### Q163. Rules from the fourth and fifth gap searches (2026-12-27)
 - (a) Should identical monsters (four Goblins) share one initiative roll? (b) Should a second spell slot in one turn be

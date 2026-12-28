@@ -1,13 +1,14 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {foundryAreaTokens, foundryPointInRange} from "./foundry-v14-area-placement.mjs";
+import {areaCovers} from "./foundry-v14-persistent-areas.mjs";
 import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expressions.mjs";
 import {resolveActorAttackStatistic} from "../helpers/combat-statistics.mjs";
 import {controllerPaid, withGrantedCastingAbility} from "../helpers/action-definitions.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {effectEndings, endsOn, itemEndings} from "../helpers/effect-sources.mjs";
+import {effectEndings, effectGiverActor, effectsFrom, endsOn, itemEndings} from "../helpers/effect-sources.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
 import {tokenDistance} from "./foundry-v14-auras.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -31,14 +32,16 @@ interface Grid {
   getCenterPoint?(offset: Offset): {x: number; y: number};
   sizeX?: number; sizeY?: number;
 }
+interface CarriedEffect {type?: string; toObject(): Data & {start?: Data | null};
+  flags?: {wildpath?: {conditionEffect?: {sourceRef?: unknown; originRef?: unknown; metadata?: {regionId?: string}}}}}
 interface SummonToken {
   id: string; uuid: string; x: number; y: number; width?: number; height?: number; disposition?: number; hidden?: boolean; elevation?: number;
   actorId?: string | null; name?: string; texture?: {src?: string | null};
   parent?: SummonScene | null;
-  actor?: {uuid: string; statuses?: Iterable<string>; update?(data: Data, options?: Data): Promise<unknown>; createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
+  actor?: {uuid: string; statuses?: Iterable<string>; effects?: Iterable<CarriedEffect>; update?(data: Data, options?: Data): Promise<unknown>; createEmbeddedDocuments?(type: string, data: Data[], options?: Data): Promise<unknown>;
     updateEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>; setFlag?(scope: string, key: string, value: unknown): Promise<unknown>; syncItemRecords?(): Promise<unknown>;
     system?: {resources?: {health?: {base?: number; value?: number}}; defenses?: {ac?: {value?: number}}; details?: {type?: string}; companion?: {kind?: string; controllers?: string[]}}} | null;
-  flags?: {wildpath?: {summon?: SummonFlag; risen?: boolean; replaced?: boolean}};
+  flags?: {wildpath?: {summon?: SummonFlag; risen?: boolean; replaced?: boolean; ownSize?: {width: number; height: number; size?: string} | null}};
   update?(data: Data): Promise<unknown>;
   getOccupiedGridSpaceOffsets?(data?: {x: number; y: number}): Offset[];
   object?: {checkCollision?(destination: {x: number; y: number}, options: {type: string; mode: string}): boolean} | null;
@@ -46,6 +49,7 @@ interface SummonToken {
 interface SummonScene {
   id: string; grid: Grid; dimensions?: {sceneRect?: {contains(x: number, y: number): boolean}};
   tokens: Iterable<SummonToken> & {get(id: string): SummonToken | undefined};
+  regions?: {get(id: string): {flags?: {wildpath?: {area?: unknown}}} | undefined};
   createEmbeddedDocuments(type: string, data: Data[]): Promise<SummonToken[]>;
   deleteEmbeddedDocuments(type: string, ids: string[]): Promise<unknown>;
 }
@@ -668,6 +672,9 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const steps = (typeof spec.replacesSource === "object") ? Number(spec.replacesSource.sizeSteps) || 0 : 0;
     const sized = steps ? steppedSize(foundryTokenCreatureSize(casterToken as never) as string, steps) : null;
     const squares = sized ? {width: sized.squares, height: sized.squares} : {};
+    // Its source under a change of size (Reduce), which they carry too: their own size is a step from its own.
+    const sourceSize = steps ? casterToken.flags?.wildpath?.ownSize : null;
+    const ownSized = sourceSize ? steppedSize(foundryTokenCreatureSize({...sourceSize, flags: {wildpath: {size: sourceSize.size}}} as never) as string, steps) : null;
     const shape = await base.getTokenDocument({actorLink: false, ...squares}, {parent: scene});
     const footprint = (offset: Offset) => {
       const cells = shape.getOccupiedGridSpaceOffsets?.(scene.grid.getTopLeftPoint(offset)) ?? [];
@@ -685,7 +692,10 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     };
     // 2024: on the Scene, within the Action's range, and seen by the caster.
     const onScene = (offset: Offset) => { const {x, y} = centre(offset); return scene.dimensions?.sceneRect?.contains(x, y) ?? true; };
-    const allowed = (offset: Offset) => onScene(offset) && foundryPointInRange({definition: definition ?? {}, sourceToken: casterToken as never,
+    // One that takes its source's place stands in or right beside its space.
+    const beside = spec.replacesSource ? new Set((casterToken.getOccupiedGridSpaceOffsets?.() ?? [start])
+      .flatMap(cell => [cell, ...scene.grid.getAdjacentOffsets(cell)]).map(key)) : null;
+    const allowed = (offset: Offset) => onScene(offset) && (!beside || footprint(offset).some(cell => beside.has(key(cell)))) && foundryPointInRange({definition: definition ?? {}, sourceToken: casterToken as never,
       point: centre(offset)}) && [centre(offset), ...footprint(offset).map(cell => scene.grid.getCenterPoint?.(cell)
         ?? scene.grid.getTopLeftPoint(cell))].every(seen);
     // Its count: the chosen creature's own (`counts`, worked out at the cast level for its caster: Animate Dead's
@@ -714,11 +724,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const points = killed ? killed.map(token => ({x: token.x, y: token.y})) : (options?.summonPoints ?? []);
     const offsets = points.slice(0, count).flatMap(point => place(scene.grid.getOffset(point), 1));
     offsets.push(...place(start, count - offsets.length));
-    // One that takes its source's place brings all of them or stays whole: its Hit Points are shared among them.
-    if ( spec.replacesSource && (offsets.length < count) ) {
-      gmNotice("WILDPATH.NOTICE.SummonNoRoom", {name: definition?.label ?? ""}, undefined, {logger});
-      return [];
-    }
+    // With no room for all of them, the rest share their source's space (the owner, Q162).
+    if ( spec.replacesSource ) while ( offsets.length < count ) offsets.push(start);
     // Its caster's combat, not the one the GM's tracker shows: its rounds pass, and the summons join, there.
     // shortcut: a caster that is no Combatant counts rounds in the tracker's combat; upgrade with the turn-clock question.
     const combat = combatOf(casterToken, game) ?? game.combat ?? null;
@@ -746,7 +753,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       const data = await Promise.all(offsets.map(async offset => (await creature.getTokenDocument({...scene.grid.getTopLeftPoint(offset),
         actorLink: Boolean(copied), ...((disposition === null) ? {} : {disposition}),
         ...squares, ...(spec.replacesSource ? {hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0} : {}),
-        flags: {wildpath: {...(flag ? {summon: flag} : {}), ...(sized ? {size: sized.size} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
+        flags: {wildpath: {...(flag ? {summon: flag} : {}), ...(sized ? {size: sized.size} : {}),
+          ...(ownSized ? {ownSize: {width: ownSized.squares, height: ownSized.squares, size: ownSized.size}} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
         {parent: scene})).toObject()));
       tokens = await scene.createEmbeddedDocuments("Token", data);
     } catch ( error ) {
@@ -815,9 +823,42 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
         conditionEffect: {concentration: {sourceRef: `token:${casterToken.id}`}}}}}]);
     if ( killed ) for ( const corpse of killed.slice(0, count) ) await corpse.update!({"flags.wildpath.risen": true});
     await joinCombat(combat, casterToken, tokens, summonInitiative(spec, base));
-    // Last: its Hit Points and its place in the turn order are read above.
-    if ( spec.replacesSource ) await removeTokens(scene, [casterToken.id]);
+    // Last: its Hit Points, its place in the turn order and its conditions are read above.
+    if ( spec.replacesSource ) {
+      for ( const token of tokens ) await carryConditions(casterToken, token, scene, combat);
+      await removeTokens(scene, [casterToken.id]);
+    }
     return tokens;
+  }
+
+  /**
+   * What lies on `source` comes to `token`, which takes its place (the owner, Q162): every condition, and every custom effect
+   * another creature gave it (as giveFormConditions picks them), with its giver, DC, concentration and time left, as no new
+   * application. Not one that holds only within an area or its giver's reach (`sourceFar`: a Grapple) `token` stands outside of.
+   */
+  async function carryConditions(source: SummonToken, token: SummonToken, scene: SummonScene, combat: Combat | null) {
+    const own = new Set(effectsFrom(source.actor, source.actor, game, {disabled: true}));
+    const reaches = (effect: CarriedEffect) => {
+      const regionId = effect.flags?.wildpath?.conditionEffect?.metadata?.regionId;
+      const area = regionId ? scene.regions?.get(regionId)?.flags?.wildpath?.area : null;
+      if ( regionId && !(area && areaCovers(area as never, token as never)) ) return false;
+      const feet = Math.min(...effectEndings(effect).filter(ending => ending.when === "sourceFar").map(ending => Number(ending.feet)));
+      const giver = Number.isFinite(feet) ? (effectGiverActor(effect, (globalThis as {fromUuidSync?: unknown}).fromUuidSync, game) as {uuid?: string} | null)?.uuid : null;
+      const apart = !giver ? [] : [...scene.tokens].filter(other => other.actor?.uuid === giver)
+        .map(other => tokenDistance(token as never, other as never, {committed: true})).filter((distance): distance is number => distance !== null);
+      return !apart.length || (Math.min(...apart) <= feet);
+    };
+    const laid = [...(source.actor?.effects ?? [])].filter(effect => {
+      const flag = effect.flags?.wildpath?.conditionEffect;
+      return ((effect.type === "condition") || (Boolean(flag?.sourceRef ?? flag?.originRef) && !own.has(effect))) && reaches(effect);
+    });
+    // V14 counts one that began on its source's turn by that Combatant, which goes with it.
+    const [before, after] = [source, token].map(entry => combatantOf(entry, combat)?.id);
+    if ( laid.length ) await token.actor?.createEmbeddedDocuments?.("ActiveEffect", laid.map(effect => {
+      const data = effect.toObject();
+      delete data._id;
+      return (before && after && (data.start?.combatant === before)) ? {...data, start: {...data.start, combatant: after}} : data;
+    }), {wildpath: {applied: false}});
   }
 
   /**
