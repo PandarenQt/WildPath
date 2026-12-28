@@ -36,7 +36,8 @@
 .application.wildpath .window-content {
   background: var(--wp-bg);
   color: var(--wp-text);
-  scrollbar-color: var(--wp-border-strong) transparent;
+  /* Foundry sets scrollbar-color on every element from this, so scrollbar-color here would not reach a scroller inside. */
+  --color-scrollbar: var(--wp-border-strong);
 }
 .application.wildpath .window-content ::selection { background: color-mix(in srgb, var(--wp-accent) 28%, transparent); color: var(--wp-text); }
 .application.wildpath .window-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.actor-name), select, textarea) {

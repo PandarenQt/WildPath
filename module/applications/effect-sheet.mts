@@ -30,7 +30,7 @@ const rowOptions = (document: EffectDocument) => ({field: "wildpath.rules", abil
  * sheet open with what was typed and its problems listed on the tab, and nothing is saved.
  */
 export class WildPathEffectSheet extends ActiveEffectConfig {
-  static override DEFAULT_OPTIONS = {classes: ["wildpath", "themed", "theme-light"], actions: {ruleAdd: WildPathEffectSheet.#onRuleAdd,
+  static override DEFAULT_OPTIONS = {classes: ["wildpath", "themed", "theme-light"], window: {resizable: true}, actions: {ruleAdd: WildPathEffectSheet.#onRuleAdd,
     ruleRemove: WildPathEffectSheet.#onRuleRemove}};
 
   static override PARTS = {...parts, ruleElements: {template: "systems/wildpath/templates/effect/rule-elements.hbs",

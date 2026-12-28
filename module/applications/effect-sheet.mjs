@@ -12,7 +12,7 @@ const rowOptions = (document) => ({ field: "wildpath.rules", abilities: Object.k
  * sheet open with what was typed and its problems listed on the tab, and nothing is saved.
  */
 export class WildPathEffectSheet extends ActiveEffectConfig {
-    static DEFAULT_OPTIONS = { classes: ["wildpath", "themed", "theme-light"], actions: { ruleAdd: WildPathEffectSheet.#onRuleAdd,
+    static DEFAULT_OPTIONS = { classes: ["wildpath", "themed", "theme-light"], window: { resizable: true }, actions: { ruleAdd: WildPathEffectSheet.#onRuleAdd,
             ruleRemove: WildPathEffectSheet.#onRuleRemove } };
     static PARTS = { ...parts, ruleElements: { template: "systems/wildpath/templates/effect/rule-elements.hbs",
             templates: [RULE_ROWS_TEMPLATE], scrollable: [""] }, footer: footer };

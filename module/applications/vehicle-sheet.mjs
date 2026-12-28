@@ -20,6 +20,7 @@ export default class WildPathVehicleSheet extends KeepsTyping(HandlebarsApplicat
   static DEFAULT_OPTIONS = {
     classes: ["wildpath", "sheet", "actor", "vehicle", "themed", "theme-light"],
     position: {width: 620, height: 640},
+    window: {resizable: true},
     form: {submitOnChange: true},
     actions: {
       useItem: WildPathVehicleSheet.#onUseItem,

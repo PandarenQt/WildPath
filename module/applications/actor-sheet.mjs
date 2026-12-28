@@ -151,6 +151,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   static DEFAULT_OPTIONS = {
     classes: ["wildpath", "sheet", "actor", "themed", "theme-light"],
     position: {width: 720, height: 760},
+    window: {resizable: true},
     form: {submitOnChange: true},
     actions: {
       useItem: WildPathActorSheet.#onUseItem,

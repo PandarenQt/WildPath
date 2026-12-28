@@ -24,6 +24,16 @@ test("windows are flat: Foundry's shadows are reset and none is added", () => {
   assert.doesNotMatch(css, /(?:box|text)-shadow: (?!none)/u);
 });
 
+test("a window's scrollbar is ink wherever it scrolls: Foundry's universal rule reads its own property", () => {
+  assert.match(bodyOf(".application.wildpath .window-content"), /--color-scrollbar: var\(--wp-border-strong\)/u);
+});
+
+test("every sheet's window can be made narrower or wider: Foundry's own sheets can't", () => {
+  for ( const sheet of ["actor", "vehicle", "item", "effect"] ) {
+    assert.match(read(`module/applications/${sheet}-sheet.mjs`), /window: \{ ?resizable: true ?\}/u, sheet);
+  }
+});
+
 test("the actor sheet's tabs stick to the top, its sections are panels, and its headings are lines", () => {
   const own = selector => rules.find(([entry]) => entry === `.wildpath.actor-sheet ${selector}`)?.[1] ?? "";
   assert.match(own(".sheet-nav"), /position: sticky;[^}]*grid-template-columns: repeat\(5/u);

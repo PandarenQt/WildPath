@@ -46,6 +46,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   static DEFAULT_OPTIONS = {
     classes: ["wildpath", "sheet", "item", "themed", "theme-light"],
     position: {width: 620, height: 720},
+    window: {resizable: true},
     form: {submitOnChange: true},
     actions: {
       builderAdd: WildPathItemSheet.#onBuilderAdd,
