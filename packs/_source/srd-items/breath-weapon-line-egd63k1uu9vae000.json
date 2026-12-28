@@ -116,6 +116,7 @@
             "poison",
             "lightning"
           ],
+          "recorded": "dr",
           "effects": [
             {
               "type": "replaceDamageType",

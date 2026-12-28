@@ -1785,7 +1785,7 @@
     {
       "_id": "1g98j5pkr2odz000",
       "_key": "!actors.items!mmPlanetar000000.1g98j5pkr2odz000",
-      "name": "Lesser Restoration",
+      "name": "Lesser Restoration (Bonus Action)",
       "type": "action",
       "img": "icons/magic/holy/prayer-hands-glowing-yellow-green.webp",
       "system": {
@@ -1909,7 +1909,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Lesser Restoration"
+          "label": "Lesser Restoration (Bonus Action)"
         },
         "ruleElements": [
           {

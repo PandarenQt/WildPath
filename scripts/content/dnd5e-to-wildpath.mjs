@@ -17073,6 +17073,9 @@ function heatedObject(definition, document, ownText, fixed, notes) {
       {label: "Worn", ids: ["heated-worn"]}], ["heated-held", "heated-worn"], "Heated object")]};
 }
 
+/** Damage "of the type determined by your Draconic Ancestry trait": the type its species' Damage Resistance is chosen by (`dr`). */
+const ANCESTRY_DAMAGE = /\btype (?:is )?determined by your [\w’' -]*ancestry\b/iu;
+
 function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[], forms=[],
   names={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
@@ -17290,8 +17293,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( !expression ) continue;
     const types = (part.types ?? []).filter(type => DAMAGE_TYPES.includes(type));
     if ( types.length > 1 ) typeChoices.push({id: `damage-type-${index + 1}`, type: "damage-type", label: "Damage type", required: true,
-      allowedDamageTypes: types, effects: [{type: "replaceDamageType", componentIds: [`damage-${index + 1}`],
-        damageTypeChoiceId: `damage-type-${index + 1}`}]});
+      allowedDamageTypes: types, ...(ANCESTRY_DAMAGE.test(plainText(document)) ? {recorded: "dr"} : {}),
+      effects: [{type: "replaceDamageType", componentIds: [`damage-${index + 1}`], damageTypeChoiceId: `damage-type-${index + 1}`}]});
     else if ( (part.types ?? []).length > 1 ) notes.push(`damage ${index + 1}: a choice of ${part.types.join("/")} uses ${part.types[0]}`);
     const scale = leveled ? (leveled.dice ? {dice: leveled.dice} : null) : slotScaling(part, {spell, level});
     if ( scale?.byHand ) notes.push(`upcast: damage ${index + 1} ${scale.byHand} (by hand)`);
@@ -18680,12 +18683,14 @@ export function convertActor(document, options={}) {
     effects.push({_id, _key: `!actors.effects!${actorId}.${_id}`, name: source.name, img: `icons/svg/${status}.svg`, type: "effect", statuses: [status]});
   }
 
-  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it is.
+  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it
+  // is; so does an Action also there at another cost, as a Bonus Action or Reaction (a Planetar's Lesser Restoration).
   for ( const item of items ) {
     const {castBy} = item.flags?.wildpath?.source ?? {};
-    if ( !castBy || !costsLegendary(item)
-      || !items.some(other => (other !== item) && (other.type === item.type) && (other.name === item.name)) ) continue;
-    item.name = item.system.definition.label = `${item.name} (${castBy})`;
+    const twins = items.filter(other => (other !== item) && (other.type === item.type) && (other.name === item.name));
+    const cost = Object.keys(COST_NAMES).find(capability => costsOne(item, capability) && twins.some(other => !costsOne(other, capability)));
+    const which = (castBy && twins.length && costsLegendary(item)) ? castBy : COST_NAMES[cost];
+    if ( which ) item.name = item.system.definition.label = `${item.name} (${which})`;
   }
   multiattack(items, notes);
   const formRules = formOnly(items);
@@ -19251,7 +19256,10 @@ export function multiattackExtras(description, actionNames=[]) {
 /** "Spellcasting" with no spell named: any spell its creature casts. */
 const SPELLS = "*spells*";
 
-const costsLegendary = action => (action.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === "legendary-action");
+const costsOne = (action, capability) => (action.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === capability);
+const costsLegendary = action => costsOne(action, "legendary-action");
+/** What tells an Action from its creature's other one of the same name, by the cost only it has. */
+const COST_NAMES = Object.freeze({"bonus-action": "Bonus Action", reaction: "Reaction"});
 
 /**
  * A creature's Multiattack (G4): using it spends the Action and fills its pools for this turn, which start empty and

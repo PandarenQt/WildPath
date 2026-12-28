@@ -46,7 +46,8 @@ export function sourceKey(item) {
  * The Item of `packItems` (its Actor's compendium copy's) that `item`, one of `items` with no compendium link of its own,
  * came from. One converted source gives several Items (Nimble Escape's Disengage and Hide), so among those of its source
  * id: its own document id under its name (an import keeps ids); else, with as many of its name on both sides, its place
- * among them; else its name and definition id, its name, its document id (a renamed Item). Else, of those no other Item
+ * among them; else, with more of its name here than there (the copy has since told them apart), its document id; else its
+ * name and definition id, its name, its document id (a renamed Item). Else, of those no other Item
  * has by id or name, the one of its definition id (late, as an earlier refresh may have written another form's over it),
  * or the first when it is the source's only Item. Null for a form the copy no longer has. A converted Item with no source
  * id (a stat block's Traits) came from the copy's one of its name and type that has none either: by its document id, or
@@ -73,6 +74,7 @@ export function packItemFor(item, items, packItems) {
   const free = candidates.filter(entry => !others.some(other => (idOf(other) === idOf(entry)) || (other.name === entry.name)));
   return named.find(entry => idOf(entry) === idOf(item))
     ?? ((named.length === twins.length) ? named[twins.findIndex(entry => idOf(entry) === idOf(item))] : undefined)
+    ?? ((twins.length > named.length) ? candidates.find(entry => idOf(entry) === idOf(item)) : undefined)
     ?? named.find(defined) ?? named[0] ?? candidates.find(entry => idOf(entry) === idOf(item))
     ?? free.find(defined) ?? (others.length ? null : free[0]) ?? null;
 }

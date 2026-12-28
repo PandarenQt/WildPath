@@ -471,3 +471,12 @@ test("the save a text puts in the place of one attack is paid as that attack (re
     {a: activity("save", {activation: {type: "bonus", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "12"}}})}));
   assert.equal(actionsOf(bonus)[0].system.definition.replacesAttack, undefined, "one that costs no Action replaces nothing");
 });
+
+test("a creature's two Actions of one name at different costs are told apart by the cost", () => {
+  const roar = (id, type) => doc("feat", "Roar", id, "It roars.", {a: activity("utility", {activation: {type, override: false}})});
+  const names = (...types) => actionsOf(creature("Roarer", types.map((type, index) => roar(`roar-${index}`, type))))
+    .map(({name, system: {definition}}) => [name, definition.label, definition.costs.allOf[0].capability]);
+  assert.deepEqual(names("bonus", "action"), [["Roar (Bonus Action)", "Roar (Bonus Action)", "bonus-action"], ["Roar", "Roar", "action"]]);
+  assert.deepEqual(names("action", "reaction").map(([name]) => name), ["Roar", "Roar (Reaction)"]);
+  assert.deepEqual(names("bonus").map(([name]) => name), ["Roar"], "alone, it needs no more");
+});
