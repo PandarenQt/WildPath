@@ -156,6 +156,7 @@
         "NamedDamage": "{type} damage ({name})",
         "LessDamage": "Less damage",
         "Healing": "Healing",
+        "TemporaryHitPoints": "Temporary Hit Points",
         "Concentration": "Concentration save",
         "SlotKept": "Spell Recall: slot kept",
         "SlotSpent": "Spell Recall: slot spent",

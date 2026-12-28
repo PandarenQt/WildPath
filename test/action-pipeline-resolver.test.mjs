@@ -1527,9 +1527,9 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
 });
 
 test("healing given with no roll has its own card row (Heal's 70), a rolled one none", () => {
-  const heal = (id, expression) => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
+  const heal = (id, expression, healingType="healing") => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
     action: actionItem({schemaVersion: 1, id: "action:heal", label: "Heal", costs: {allOf: []},
-      targeting: {type: "single", required: true, count: 1}, healing: [{id: "heal", healingType: "healing", expression}]}),
+      targeting: {type: "single", required: true, count: 1}, healing: [{id: "heal", healingType, expression}]}),
     targets: [target("ally", {disposition: "friendly"})],
     durability: {targetSystems: {"actor:actor-ally": {resources: {health: {value: 3, max: 100}}}}}}).state;
   const rows = state => sanitizeResolutionResultForTransport({state}).rolls.map(entry => [entry.type, entry.label, entry.rollResult?.total,
@@ -1539,6 +1539,11 @@ test("healing given with no roll has its own card row (Heal's 70), a rolled one 
   const cure = heal("resolution:card-cure", {type: "dice", number: 1, faces: 8});
   const cured = respond(cure, {total: 5}).state;
   assert.deepEqual(rows(cured).map(row => [row[0], row[2]]), [["healing-roll", 5]], "its roll only");
+  // Temporary Hit Points are named, not called healing (Heroism's fixed ones, False Life's rolled ones).
+  const labels = state => rows(state).map(row => row[1].key);
+  assert.deepEqual(labels(heal("resolution:card-temp", {type: "constant", value: 2}, "temporary")), ["WILDPATH.CHAT.Roll.TemporaryHitPoints"]);
+  assert.deepEqual(labels(respond(heal("resolution:card-temp-dice", {type: "dice", number: 2, faces: 4}, "temporary"), {total: 5}).state),
+    ["WILDPATH.CHAT.Roll.TemporaryHitPoints"]);
 });
 
 test("a penalty die is rolled once even on a critical, then taken off the hit's damage, down to its minimum", () => {

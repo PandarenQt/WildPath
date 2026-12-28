@@ -551,7 +551,7 @@ export function rollLabel(request) {
     case ROLL_TYPES.ABILITY_CHECK: case ROLL_TYPES.SKILL_CHECK: return {key: "WILDPATH.CHAT.Roll.Check"};
     case ROLL_TYPES.DAMAGE: return component?.metadata?.subtract ? {key: "WILDPATH.CHAT.Roll.LessDamage"}
       : {key: "WILDPATH.CHAT.Roll.Damage", ...(damageType ? {damageType} : {})};
-    case ROLL_TYPES.HEALING: return {key: "WILDPATH.CHAT.Roll.Healing"};
+    case ROLL_TYPES.HEALING: return {key: (component?.healingType === "temporary") ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.CHAT.Roll.Healing"};
     case ROLL_TYPES.CONCENTRATION: return {key: "WILDPATH.CHAT.Roll.Concentration"};
     default: return null;
   }

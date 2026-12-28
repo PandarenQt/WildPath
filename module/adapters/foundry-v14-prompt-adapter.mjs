@@ -458,7 +458,8 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ") + extra.join("")]);
   const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
     .filter(Boolean);
-  if ( healing.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  const temporary = definition.healing?.every(entry => entry.healingType === "temporary");
+  if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
   // Its user's bonus to its spells' DC counts on a written one too (a scroll's), as when it is used.
   const dc = numbers.dc ?? definition.save?.dc?.value;
   if ( definition.save ) {
