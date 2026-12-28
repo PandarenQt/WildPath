@@ -120,13 +120,20 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "ridesSource",
+                "value": true
+              }
+            }
           },
           "effects": [
             {
               "id": "effect-1",
               "type": "effect",
               "name": "Fire Resistance",
+              "endsWhen": "dismounts",
               "img": "icons/svg/fire-shield.svg",
               "ruleElements": [
                 {

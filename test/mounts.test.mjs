@@ -10,6 +10,8 @@ import {resolveActionConfiguration} from "../module/helpers/action-configuration
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {movementTurn} from "../module/helpers/combat.mjs";
 import {createFoundryFalling} from "../module/adapters/foundry-v14-falling.mjs";
+import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
+import {endEffectsOffMount} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {hookGame, runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
@@ -67,7 +69,7 @@ function world({metadata=RIDE, movement=[], inCombat=true, realFalls=false}={}) 
   }};
   const resolveAction = async options => ({ok: true, action: options.action});
   const falling = realFalls ? createFoundryFalling({game, coordinator, resolveAction}) : {fall: async (_actor, token) => falls.push(token.id), landed: async () => {}};
-  mounts = createFoundryMounts({game, coordinator, resolveAction, falling, fromUuid: uuid => [...list, ...(game.arrivals ?? [])].find(token => token.uuid === uuid) ?? null});
+  mounts = createFoundryMounts({game, coordinator, resolveAction, falling, onDismounted: endEffectsOffMount, fromUuid: uuid => [...list, ...(game.arrivals ?? [])].find(token => token.uuid === uuid) ?? null});
   const target = token => ({tokenId: token.id, actorRef: token.actor.uuid});
   const state = (definition, token, results={}) => ({source: {tokenRef: hero.uuid}, actionDefinition: definition, targets: [target(token)], results});
   const mount = () => mounts.afterResolution({state: state({mount: "on"}, horse)});
@@ -538,6 +540,68 @@ test("a Scene duplicated with a ride on it copies no ride and disturbs none; one
   kept.parent.tokens.pop();
   await mounts.onSceneDeleted(scene);
   assert.deepEqual([horse.actor.effects, falls, saves, at(hero), at(horse)], [[], [], [], ...before], "nobody moves or falls");
+});
+
+test("what lasts while its creature rides ends as it gets off, however it does, and not while it still rides", async () => {
+  // A mount's gift "to a rider while it is on" it: its target rides the Action's user, and the effect `endsWhen: "dismounts"`.
+  const gifted = async (linked = true) => {
+    const run = world();
+    await run.mount();
+    const {actor} = run.hero;
+    run.hero.actorLink = run.horse.actorLink = linked;
+    run.ended = [];
+    const effect = (id, endsWhen) => ({id, flags: {wildpath: {conditionEffect: {metadata: {endsWhen}}}}});
+    actor.effects.push(effect("gift", "dismounts"), effect("other", "sourceDies"));
+    actor.deleteEmbeddedDocuments = async (_type, ids, options) => {
+      run.ended.push([...ids, options.wildpath.endedBy]);
+      actor.effects = actor.effects.filter(entry => !ids.includes(entry.id));
+    };
+    return run;
+  };
+  const gone = [["gift", "dismounts"]];
+  const rider = {equals: {path: "ridesSource", value: true}};
+  const off = await gifted();
+  assert.deepEqual([off.hero, off.other].map(token => ineligibleTarget(rider, token, off.horse)), [false, true], "only its rider");
+  assert.equal(ineligibleTarget(rider, off.hero, off.other), true, "of this mount");
+  await off.horse.update({x: off.horse.x + 300});
+  await turns();
+  assert.deepEqual(off.ended, [], "it rides on");
+  await off.mounts.afterResolution({state: off.state({mount: "off"}, off.hero)});
+  assert.deepEqual([mountOf(off.hero), off.ended], [null, gone]);
+
+  // The mount's effect ended (dismissed, dead).
+  const ended = await gifted();
+  await ended.ride.delete();
+  assert.deepEqual(ended.ended, gone);
+
+  // Its Token deleted: a world Actor lives on, unless another of its Tokens rides (brought to the next Scene).
+  for ( const rides of [false, true] ) {
+    const run = await gifted();
+    run.scene.tokens.splice(0, 1);
+    const next = {id: "next", tokens: {get: () => run.horse}};
+    run.hero.actor.getDependentTokens = () => rides ? [{id: "hero", actor: run.hero.actor, parent: next, flags: {wildpath: {mount: "horse"}}}] : [];
+    await run.mounts.onTokenDeleted(run.hero);
+    assert.deepEqual(run.ended, rides ? [] : gone);
+  }
+
+  // Its Scene deleted; and play on to another Scene, where it rides nothing (its unlinked mount stayed), once that is active.
+  const scrapped = await gifted();
+  scrapped.hero.actor.getDependentTokens = () => [];
+  await scrapped.mounts.onSceneDeleted(scrapped.scene);
+  assert.deepEqual(scrapped.ended, gone);
+  const moved = await gifted();
+  moved.horse.actorLink = false;
+  const next = {id: "next", active: false, tokens: []};
+  const made = {id: "hero2", actor: moved.hero.actor, actorLink: true, flags: {}, parent: next};
+  next.tokens.push(made);
+  moved.hero.actor.getDependentTokens = () => [moved.hero, made];
+  moved.scene.active = true;
+  await moved.mounts.onTokenCreated(made, {});
+  assert.deepEqual(moved.ended, [], "preparing the next map ends nothing");
+  Object.assign(moved.scene, {active: false});
+  Object.assign(next, {active: true});
+  await moved.mounts.onSceneActivated(next);
+  assert.deepEqual([moved.ended, mountOf(moved.hero)], [gone, moved.horse], "nobody gets off or falls there");
 });
 
 test("a mount moved while no GM was connected has its rider back as the GM is ready, sees the map, starts a fight or takes over", async () => {

@@ -1209,6 +1209,10 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   Builder offers both. `status: <a condition id or a list>` narrows it to those (Warding Bond's `["unconscious", "dead"]`, its
   caster at 0 Hit Points). A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
   puppeteer's strings would be too.
+- **Ending off its mount (2026-12-28).** `"dismounts"`: the effect ends once its creature no longer rides any mount, however
+  the ride ended (companions.md, Mounts), on the active GM (`endEffectsOffMount`). Not judged as the effect lands: the
+  Action's `eligible: {equals: {path: "ridesSource", value: true}}` (targeting.md) keeps it to a rider. The Nightmare's Confer
+  Fire Resistance uses both; a homebrew war saddle's "+1 AC while mounted" would use the ending.
 - **Ending with a deleted Token (2026-12-27).** On the active GM's `deleteToken`, unless the Token went to another Scene
   (`replacements`), the runtime's `endWithDeletedToken` lets its creature go. An unlinked Token's creature is gone, so what it
   sustains ends, its lasting areas and summons through the markers that went with it, then its areas with an

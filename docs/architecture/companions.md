@@ -585,6 +585,8 @@ summon dismissed the first.
 - **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride, and
   so does taking a rider alone to another Scene. Off a flying
   mount, a rider that fell or can't fly drops.
+  What lasts only while a creature rides (`endsWhen: "dismounts"`) ends as its Token forgets its mount, or goes, or its Scene
+  does, unless another Token of it still rides; on the active Scene only its Tokens there count.
 - **To another Scene** (2026-12-28). A mount taken there (a portal, cut and paste) leaves its riders; as its old Token's
   deletion names the new one (`replacements`), the active GM's client takes them after it, onto it, as V14 takes a Token
   through a portal (one batch: made there with `keepId`, deleted here). The ride, its effect and its control go on, an unlinked

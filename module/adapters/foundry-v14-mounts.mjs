@@ -47,7 +47,7 @@ function seated(rider, mount) {
     const [at, half, centre] = [standingAt(mount), mount.getCenterPoint({ x: 0, y: 0 }), centreOf(rider)];
     return (centre.x >= at.x) && (centre.x <= at.x + (2 * half.x)) && (centre.y >= at.y) && (centre.y <= at.y + (2 * half.y));
 }
-export function createFoundryMounts({ game, coordinator, resolveAction, falling, logger = console, fromUuid = () => null, settled = async () => { } }) {
+export function createFoundryMounts({ game, coordinator, resolveAction, falling, logger = console, fromUuid = () => null, settled = async () => { }, onDismounted = async () => { } }) {
     const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
     let sequence = 0;
     // The riders this client is moving now, and those whose save is still to come: one save for one shove, however many steps.
@@ -115,26 +115,40 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         if (moved && combatOf(rider, game)?.started)
             await mount.actor?.refillTurn?.();
     }
+    /**
+     * `token`'s creature's Tokens that tell whether it rides or is ridden: on the active Scene only those there, as play has moved
+     * on from a ride left behind on another. One whose Scene is gone tells nothing of where play is.
+     */
+    function countedTokens(token) {
+        const tokens = creatureTokens(token.actor);
+        return (token.parent?.active && tokens.includes(token)) ? tokens.filter(each => each.parent === token.parent) : tokens;
+    }
+    /** What lasts only while `rider`'s creature rides (`endsWhen: "dismounts"`) ends, unless it still does. */
+    async function endOffMount(rider) {
+        if (rider.actor && !countedTokens(rider).some(mountOf))
+            await onDismounted(rider.actor);
+    }
     /** `rider` names no mount any more; where it stands is left alone. */
-    const forgetMount = (rider) => rider.update({ "flags.wildpath.mount": null }, { wildpath: OF_RIDE });
+    async function forgetMount(rider) {
+        await rider.update({ "flags.wildpath.mount": null }, { wildpath: OF_RIDE });
+        await endOffMount(rider);
+    }
     function tidy(run) {
         const done = tidying.then(run);
         tidying = done.catch(() => undefined);
         return done;
     }
     /**
-     * Ends the rides of `token`'s creature when none of its Tokens carries a rider. On the active Scene only those there count:
-     * play has moved on from a ride left behind on another, whose riders forget it first, so that nobody there gets off (and falls).
-     * One whose Scene is gone tells nothing of where play is.
+     * Ends the rides of `token`'s creature when none of its Tokens that count carries a rider. Riders left behind on another
+     * Scene forget it first, so that nobody there gets off (and falls).
      */
     async function endEmptyRide(token) {
         const given = [...(token.actor?.effects ?? [])].filter(ridden);
         if (!given.length)
             return;
-        const tokens = creatureTokens(token.actor);
-        const here = (token.parent?.active && tokens.includes(token)) ? tokens.filter(each => each.parent === token.parent) : tokens;
-        if (here.some(each => ridersOf(each).length))
+        if (countedTokens(token).some(each => ridersOf(each).length))
             return;
+        const tokens = creatureTokens(token.actor);
         for (const rider of tokens.flatMap(each => ridersOf(each)))
             await forgetMount(rider);
         for (const effect of given)
@@ -317,6 +331,9 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         for (const rider of riders)
             if (!brought.includes(rider))
                 await getOff(rider, token);
+        // Its own ride: a world Actor lives on without this Token; an unlinked rider's effects went with it.
+        if (token.flags?.wildpath?.mount && !token.actor?.isToken)
+            await endOffMount(token);
     }
     /**
      * A Token made here (placed, pasted, or its deletion undone), never one on its way from another Scene (V14 makes it with its
@@ -340,9 +357,12 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         if (!isActiveGM())
             return Promise.resolve();
         return tidy(async () => {
-            for (const token of [...(scene.tokens ?? [])])
-                if (token.actorLink)
-                    await endEmptyRide(token);
+            for (const token of [...(scene.tokens ?? [])]) {
+                if (!token.actorLink)
+                    continue;
+                await endEmptyRide(token);
+                await endOffMount(token);
+            }
         });
     }
     /** `scene`'s Tokens that name a mount, and those mounts. */
@@ -365,14 +385,18 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 await endEmptyRide(mount);
         });
     }
-    /** A Scene deleted with its Tokens, for which V14 calls no deleteToken: a linked mount ridden nowhere else is free. */
+    /** A Scene deleted with its Tokens, for which V14 calls no deleteToken: a linked mount ridden nowhere else is free, a linked rider off it. */
     function onSceneDeleted(scene) {
         if (!isActiveGM())
             return Promise.resolve();
         return tidy(async () => {
-            for (const mount of ridesOn(scene).mounts)
+            const { riders, mounts } = ridesOn(scene);
+            for (const mount of mounts)
                 if (mount.actorLink)
                     await endEmptyRide(mount);
+            for (const rider of riders)
+                if (rider.actorLink)
+                    await endOffMount(rider);
         });
     }
     /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */

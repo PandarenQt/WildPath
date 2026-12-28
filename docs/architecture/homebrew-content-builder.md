@@ -694,6 +694,8 @@ changing none of them. Not yet seen in a running Foundry.
 
 ### The rest of the rule types, and tables (2026-12-24)
 
+The ending "It no longer rides a mount" (`dismounts`) came with mounts (2026-12-28).
+
 Lane "economy" (2026-12-25) added a checkbox beside the costs ("replaces one attack", `replacesAttack`), the ending "The
 item is unequipped, unattuned or gone" (`itemGone`) and the Trigger moment "a creature you summoned drops to 0 Hit Points or
 leaves" (`summon.ended`). A chosen number in an effect's rules (`"{{id}}"`) shows as its token and is kept as written.

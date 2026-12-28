@@ -22,7 +22,7 @@ import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance} from "./foundry-v14-auras.mjs";
-import {deadCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {deadCreature, mountOf, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -322,7 +322,7 @@ export function targetFacts(attackerToken: unknown, targetToken: unknown, {attac
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
  * whose candidates carry none of these. `damaged`: it is missing any Hit Points. `immune.<condition>`: a condition the
  * source can't give it. `fromSource.<condition>`: one it has from the source (Consume Memories: "Charmed or Grappled by the
- * aboleth"). `tokenId`: its Token; `feetTo.<Token id>`: how far it stands from another on its Scene. `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
+ * aboleth"). `tokenId`: its Token; `feetTo.<Token id>`: how far it stands from another on its Scene. `ridesSource`: it rides the source (mountOf). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
  */
 export function ineligibleTarget(predicate: unknown, token: EligibleToken | null | undefined, sourceToken: EligibleToken | null | undefined) {
   if ( !predicate ) return false;
@@ -361,7 +361,8 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
     get speeds() { return movementSpeeds(Number(token?.actor?.system?.resources?.movement?.max) || 0, token?.actor?.getGrantedMovement?.() ?? []); },
     get seesSource() { return tokenSees(scene, token, sourceToken); },
     get seesLitSource() { return tokenSees(scene, token, sourceToken, {lit: true}); },
-    get seenBySource() { return tokenSees(scene, sourceToken, token); }};
+    get seenBySource() { return tokenSees(scene, sourceToken, token); },
+    get ridesSource() { return Boolean(sourceToken) && ((mountOf(token as never) as {id?: string} | null)?.id === sourceToken!.id); }};
   return !(evaluatePredicate as (predicate: unknown, context: unknown) => {ok: boolean})(predicate, facts).ok;
 }
 interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; items?: Iterable<unknown>; statuses?: Iterable<string>; getGrantedMovement?(): {mode?: string; distance?: number}[]; system?: {details?: unknown;

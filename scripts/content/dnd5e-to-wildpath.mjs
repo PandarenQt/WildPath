@@ -7184,12 +7184,11 @@ const FEATURE_ACTIONS = Object.freeze({
   effects: [{id: "effect-1", type: "effect", name: "Frozen", img: "icons/svg/frozen.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "freeze", type: "Modifier", data: {domains: ["resources.movement.max", "speed"], modifierType: "untyped",
       value: -20}}]}]},
-  // 2024 Nightmare: "can grant Resistance to Fire damage to a rider while it is on the nightmare". shortcut: it lasts
-  // until removed and any creature it touches may have it, riding or not; upgrade when an ending can name the ride.
+  // 2024 Nightmare: "can grant Resistance to Fire damage to a rider while it is on the nightmare".
   "confer-fire-resistance": {free: true, range: {type: "touch", distance: {value: 5, unit: "ft"}},
-    targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "effect", name: "Fire Resistance",
-      img: "icons/svg/fire-shield.svg", ruleElements: [{schemaVersion: 1, id: "confer-fire-resistance", type: "GrantResistance",
-        data: {damageTypes: ["fire"]}}]}]},
+    targeting: {type: "single", required: true, count: 1, eligible: {equals: {path: "ridesSource", value: true}}},
+    effects: [{id: "effect-1", type: "effect", name: "Fire Resistance", endsWhen: "dismounts", img: "icons/svg/fire-shield.svg",
+      ruleElements: [{schemaVersion: 1, id: "confer-fire-resistance", type: "GrantResistance", data: {damageTypes: ["fire"]}}]}]},
 });
 
 /** A reaction to its own Action of `definitionId` as it is declared (Brutal Strike's shape): its user, before it resolves. */
