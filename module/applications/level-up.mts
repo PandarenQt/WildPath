@@ -610,8 +610,14 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   // Its own from now on, not `grantedBy` its class: it stays when the class goes, and can be handed over.
   for ( const {uuid, count} of equipment ) {
     const document = await globals().fromUuid(uuid);
-    if ( document ) await giveItem(actor, document, count);
-    else warnMissing(uuid);
+    if ( !document ) {
+      warnMissing(uuid);
+      continue;
+    }
+    // A weapon is an Action with no quantity: two Light ones come as two, one for each hand (withAttackOpenings).
+    const {attack} = (document as {system?: {definition?: {attack?: {weapon?: unknown; properties?: string[]}}}}).system?.definition ?? {};
+    const pair = (count >= 2) && attack?.weapon && (attack.properties ?? []).includes("light");
+    for ( let given = 0; given < (pair ? 2 : 1); given++ ) await giveItem(actor, document, count);
   }
   return true;
 }

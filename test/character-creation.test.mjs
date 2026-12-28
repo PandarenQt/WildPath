@@ -480,6 +480,12 @@ test("starting equipment: one option's Items and coins or none, a pick of its ow
     const archer = await take(fighters, {s0: "1"});
     assert.equal(archer.actor.items.find(item => item.name === "Arrows").system.quantity, 20);
     assert.deepEqual([archer.names.includes("Longbow"), archer.gp], [true, 16]);
+    // Two or more of a Light weapon are two, for its extra attack; gear keeps its count.
+    const rogue = await take(packed("srd-classes", "rogue-"), {s0: "0"});
+    assert.deepEqual(rogue.names.filter(name => /^Dagger/u.test(name)), ["Dagger", "Dagger (Thrown)", "Dagger", "Dagger (Thrown)"]);
+    assert.deepEqual([rogue.names.filter(name => name === "Shortsword").length, rogue.actor.items.find(item => item.name === "Arrows").system.quantity], [1, 20]);
+    const barbarian = await take(packed("srd-classes", "barbarian-"), {s0: "0"});
+    assert.equal(barbarian.names.filter(name => name === "Handaxe").length, 2, "4 Handaxes");
     const gold = await take(fighters, {s0: "2"});
     assert.deepEqual([gold.names, gold.gp], [[], 160]);
     const none = await take(fighters, {s0: "none"});

@@ -339,6 +339,8 @@ An `equipment` entry of a class (level 1, `classRestriction: "primary"`: a multi
   with the Actions it grants. They are not `grantedBy` the class, so they stay when it goes and can be handed over. Coins are
   added to `system.currency`.
 - `count` is a gear's quantity. A weapon is an Action with no quantity, so 8 Javelins are one Javelin and its throw.
+  Two or more of a Light weapon (2 Daggers, 4 Handaxes) are given twice, each with its own throw: the extra Light attack
+  needs a second weapon.
 - shortcut: gear arrives unequipped, as bought gear does; upgrade by equipping it when it is given outside combat.
 - The converter's reads are in content-packs.md, "Classes and origins".
 
