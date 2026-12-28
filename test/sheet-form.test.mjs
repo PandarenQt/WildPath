@@ -159,6 +159,14 @@ for ( const Sheet of [WildPathActorSheet, WildPathVehicleSheet, WildPathItemShee
   });
 }
 
+test("a redraw with the focus on a tick box writes it no value, which its form would save as unticked", () => {
+  // As a browser has a tick box with no value attribute.
+  const tick = () => Object.assign(boxOf("system.active", "on", ""), {type: "checkbox"});
+  const next = Object.defineProperty(tick(), "value", {get: () => "on", set: () => assert.fail("no value is written")});
+  new WildPathItemSheet()._preSyncPartState("sheet", part(next), part(tick()), {});
+  assert.equal(next.onblur, undefined);
+});
+
 test("a redraw leaves the caret where it was in the box being typed in", () => {
   const prior = Object.assign(boxOf("name", "alphaX, beta", "alpha, beta"), {selectionStart: 6, selectionEnd: 8, selectionDirection: "backward"});
   const next = boxOf("name", "alpha, beta");

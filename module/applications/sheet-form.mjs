@@ -72,7 +72,8 @@ export const KeepsTyping = Base => class extends Base {
       if ( editor._value === stored ) void this.document.update({[editor.name]: editor.value});
       else showUnsaved(this.document.name, editor.value);
     }
-    const typing = box => ![box.defaultValue, announced.get(box)].includes(box.value);
+    // A tick box's value is always "on" and never typed: written to the next one, its form would save "on", read as unticked.
+    const typing = box => !["checkbox", "radio"].includes(box.type) && ![box.defaultValue, announced.get(box)].includes(box.value);
     const prior = priorElement.querySelector("input:focus, textarea:focus");
     if ( !prior ) return;
     prior.onblur = null;
