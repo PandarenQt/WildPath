@@ -354,4 +354,10 @@ test("a rider falls as far as its mount and is hurt with it, and not by itself w
   assert.deepEqual([rider.updates, hurt], [[], []], "its mount holds it up");
   await falling.onEffectCreated({parent: actorOf(griffon), statuses: new Set(["prone"])});
   assert.deepEqual([griffon.updates, hurt], [[{elevation: 0}], [[3], [3]]], "3d6 each");
+  // An opening under both, each of them failing its save: one fall each.
+  hurt.length = 0;
+  const pit = createFoundryFalling({game, coordinator, resolveAction, fromUuid: () => ({parent})});
+  await pit.afterResolution({state: {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: {fall: {feet: 40}},
+    targets: [{tokenId: "rider"}, {tokenId: "griffon"}]}});
+  assert.deepEqual(hurt, [[7], [7]]);
 });

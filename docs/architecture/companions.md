@@ -573,13 +573,22 @@ summon dismissed the first.
   (`liesOnCreature`) and for distances, reach and an Action's area stands where its mount does (`foundryTokenToSpace`);
   a lasting area counts its own Token's space. The mount provokes
   Opportunity Attacks as any mover; its rider, moved without its own movement, provokes none (2024).
+  A Player may move a mount while no GM is connected: the active GM's client seats every rider of the viewed Scene and each
+  combat's again as it is ready, shows a Scene, a fight starts, or it takes over (`catchUp`).
 - **Undo.** What a ride writes on its rider's Token (its flag, the Blink after its mount) is marked `options.wildpath.ofRide`,
   and the active GM's client takes it off its own undo list (`canvas.tokens.history`) as it lands (`forgetUndo`). Ctrl+Z
   then reaches the GM's own changes: undoing the mount's move takes its rider back with it, and the ride goes on.
 - **Falling off.** A forced move of the mount, or Prone on either, has the rider save (DC 10, `falling-off` authority Action).
-  When the mount falls from a height its rider falls as far with it.
+  When the mount falls from a height its rider falls as far with it: falling writes both heights and counts both as falling,
+  so a rider its mount's death takes off meanwhile falls once, and is set beside it once both are down (`falling.landed`).
 - **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride, and
   so does taking either to another Scene (the effect goes from the mount's new Token too). Off a flying
   mount, a rider that fell or can't fly drops.
+- **Tokens made** (`onTokenCreated`: placed, pasted, a deletion undone). One that names a mount its creature doesn't ride
+  forgets it, and a mount's `ridden` effects go when no Token of its creature carries a rider. Neither is a dismount: nothing
+  moves or falls. On the active Scene only riders there count, and a Scene that becomes active is gone through the same way
+  (`onSceneActivated`): a linked mount whose ride was left on the last map is free on the next, and the riders left behind forget
+  it where they are. Placing Tokens on a map that isn't active yet ends no ride. A Token on its way from another Scene (V14 makes it with `keepId`) is left to the deletion of the old one,
+  after which a rider that came without its mount forgets it (the mount would keep its id if it followed).
 - shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a rider stays behind
-  when its mount is taken to another Scene.
+  when its mount is taken to another Scene; a pasted linked rider sits on its original's mount.
