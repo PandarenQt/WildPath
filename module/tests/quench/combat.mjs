@@ -64,7 +64,7 @@ export function registerCombatTests(quench) {
        * test is the one driven by Combat#nextTurn.
        */
       async function begin(enc) {
-        const change = await transition(enc.combat, () => enc.combat.startCombat());
+        const change = await transition(enc.combat, () => enc.combat.startCombat({askInitiative:false}));
         assert.equal(enc.combat.round,1,"startCombat must reach round 1");
         assert.equal(enc.combat.turn,0,"startCombat must reach turn 0");
         assert.strictEqual(enc.combat.combatant,enc.combatant,"The fixture Combatant must hold the current turn");
@@ -180,7 +180,7 @@ export function registerCombatTests(quench) {
         try {
           await spend();
           assert.equal(lair().value,0);
-          await transition(combat, () => combat.startCombat());
+          await transition(combat, () => combat.startCombat({askInitiative:false}));
           assert.equal(combat.combatant.tokenId,quickToken.id,"initiative 25 goes first");
           assert.equal(lair().value,1,"the top of the round, before anyone: its Lair Action is back");
           const told = () => game.messages.some(message => !before.has(message.id) && message.content.includes("dragon")
@@ -382,7 +382,7 @@ export function registerCombatTests(quench) {
           await combat.setInitiative(combat.combatants.find(entry => entry.tokenId === token.id).id, initiative);
         }
         const health = token => live(token).getResource("health").value;
-        await transition(combat, () => combat.startCombat());
+        await transition(combat, () => combat.startCombat({askInitiative:false}));
         assert.equal(combat.combatant.tokenId, azer.id);
         // One turn change: the azer's turn ends (2 to the creature beside it), and that creature's own turn starts in the aura (3).
         await transition(combat, () => combat.nextTurn());

@@ -127,7 +127,7 @@ export async function startQuenchEncounter(runId, actors=[]) {
   const combat = await CONFIG.Combat.documentClass.create({active:false,flags:fixtureFlags(runId)}, {renderSheet:false});
   if (!combat) throw new Error(`Combat creation returned no fixture (Quench run ${runId}).`);
   await combat.createEmbeddedDocuments("Combatant", actors.map(actor => ({actorId:actor.id,flags:fixtureFlags(runId)})));
-  await combat.startCombat();
+  await combat.startCombat({askInitiative:false});
   return combat;
 }
 

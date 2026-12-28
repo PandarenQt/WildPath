@@ -274,7 +274,6 @@ export function registerFoundryV14MultiplayerResolution({
     if ( !leads() ) return;
     for ( const combat of game.combats?.contents ?? [] ) void combat.tellCutTurns?.()?.catch(error => logger?.warn?.("Wild Path | A cut-off turn could not be told", error));
   };
-  tellCutTurns();
   // This client listens now: the active GM is told (it sends what it waits on from this user again), or tells everyone.
   void coordinator.announceReady();
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => areas.onEffectDeleted(effect));
@@ -574,6 +573,7 @@ export function registerFoundryV14MultiplayerResolution({
     executeActionIntent: runtime.executeActionIntent,
     executeMovementIntent: runtime.executeMovementIntent
   };
+  tellCutTurns(); // last: a missed turn start runs with everything above in place
   return {
     ok: registration.ok !== false && movementRegistration.ok !== false,
     code: registration.ok === false

@@ -387,6 +387,60 @@ test("a turn start or end cut off by a reload is told once, and nothing of it ru
   }
 });
 
+test("a turn passed while no GM was there: its start runs once a GM is back, and the last creature's missing end is told", async t => {
+  const {combat, combatantA, combatantB} = managedTurnContext({actorA: fakeActor("actor-a"), actorB: fakeActor("actor-b"), turn: 1});
+  for ( const [combatant, name] of [[combatantA, "Ana"], [combatantB, "Bo"]] ) Object.assign(combatant, {name, flags: {},
+    async update(changes) { for ( const [path, value] of Object.entries(changes) ) (this.flags.wildpath ??= {})[path.split(".").at(-1)] = value; }});
+  Object.assign(combat, {started: true, round: 2, combatants: [combatantA, combatantB]});
+  restoreGlobals(t, "game", "ChatMessage");
+  const {escapeHTML} = globalThis.foundry.utils;
+  t.after(() => { globalThis.foundry.utils.escapeHTML = escapeHTML; });
+  globalThis.foundry.utils.escapeHTML = text => text;
+  const told = [];
+  const ran = [];
+  globalThis.ChatMessage = {getWhisperRecipients: () => [{id: "gm"}], create: async data => { told.push(data.content); }};
+  const gm = {id: "gm"};
+  globalThis.game = {user: gm, users: {activeGM: gm}, i18n: {format: (key, {name}) => `${key} ${name}`}, wildpath: {
+    areas: {onTurn: async event => { ran.push(event); }}, automation: {dispatch: async () => {}},
+    dying: {onTurnStart: async () => { ran.push("death save"); }}}};
+  await combat.tellCutTurns();
+  assert.deepEqual([told, ran], [[], []], "a fight saved before turns were recorded");
+  combatantA.flags = {wildpath: {turnStarted: 2, turnEnded: 1}};
+  combatantB.flags = {wildpath: {turnStarted: 1, turnEnded: 1}};
+  await combat.tellCutTurns();
+  await combat.tellCutTurns();
+  assert.deepEqual(told, ["<p>WILDPATH.COMBAT.CutTurnEnd Ana</p><p>WILDPATH.COMBAT.MissedTurnStart Bo</p>"]);
+  assert.deepEqual(ran, ["turn.started", "death save"], "once");
+  assert.deepEqual([combatantA.flags.wildpath.turnEnded, combatantB.flags.wildpath.turnStarted, combatantB.actor.system.resources.action.value], [2, 2, 1]);
+  // Stepped back: Bo's turn is not over, and Ana's has started.
+  Object.assign(combat, {turn: 0, combatant: combatantA});
+  await combat.tellCutTurns();
+  assert.equal(told.length, 1);
+});
+
+test("a turn start another GM took over from stays open, and the new active GM is told of it", async t => {
+  const {combat, combatantA} = managedTurnContext({actorA: fakeActor("actor-a"), turn: 0});
+  Object.assign(combatantA, {name: "Ana", flags: {},
+    async update(changes) { for ( const [path, value] of Object.entries(changes) ) (this.flags.wildpath ??= {})[path.split(".").at(-1)] = value; }});
+  Object.assign(combat, {started: true, combatants: [combatantA]});
+  restoreGlobals(t, "game", "ChatMessage");
+  const {escapeHTML} = globalThis.foundry.utils;
+  t.after(() => { globalThis.foundry.utils.escapeHTML = escapeHTML; });
+  globalThis.foundry.utils.escapeHTML = text => text;
+  const told = [];
+  globalThis.ChatMessage = {getWhisperRecipients: () => [{id: "gm"}], create: async data => { told.push(data.content); }};
+  const users = {activeGM: {id: "assistant"}};
+  globalThis.game = {user: {id: "assistant"}, users, i18n: {format: (key, {name}) => `${key} ${name}`}, wildpath: {
+    areas: {onTurn: async () => { users.activeGM = {id: "gm"}; }}, automation: {dispatch: async () => {}}, dying: {onTurnStart: async () => {}}}};
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  await combat._onEndTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  assert.deepEqual([combatantA.flags.wildpath.turnStartedOpen, combatantA.flags.wildpath.turnEndedOpen], [true, true]);
+  globalThis.game.user = {id: "gm"};
+  await combat.tellCutTurns();
+  assert.deepEqual(told, ["<p>WILDPATH.COMBAT.CutTurnEnd Ana</p><p>WILDPATH.COMBAT.CutTurnStart Ana</p>"]);
+  assert.deepEqual([combatantA.flags.wildpath.turnStartedOpen, combatantA.flags.wildpath.turnEndedOpen], [false, false]);
+});
+
 test("cut-off turns are told by the active GM's client as it is ready, and by the one that takes over", async () => {
   for ( const [user, activeAfter, expected] of [["gm", "gm", [1, 1]], ["gm2", "gm2", [0, 1]], ["player", "gm2", [0, 0]]] ) {
     let told = 0;

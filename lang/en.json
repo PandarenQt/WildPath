@@ -2601,8 +2601,15 @@
       "TurnWorkWaiting": "The last turn change is still being resolved. The turn passes once that is done and any open prompt is answered.",
       "TurnWorkWaitingGM": "The last turn change is still being resolved. The turn passes once that is done and any open prompt is answered. Press Shift+I to answer for a player or cancel the Action.",
       "TurnWorkHeld": "The turn has not passed: the last turn change is still being resolved. Try again.",
-      "CutTurnStart": "The start of {name}'s turn was cut off when the GM's page reloaded or closed. Nothing is run again. Check by hand what is missing: recharge rolls, damage from conditions, areas it stands in, other effects at the start of its turn, summons that run out, and its death save.",
-      "CutTurnEnd": "The end of {name}'s turn was cut off when the GM's page reloaded or closed. Nothing is run again. Check by hand what is missing: areas it stands in, repeated saves and other effects at the end of its turn. Then press Previous Turn and Next Turn, so the next creature's turn starts."
+      "CutTurnStart": "The start of {name}'s turn was cut off when the GM's page reloaded or closed, or another GM took over. Nothing is run again. Check by hand what is missing: recharge rolls, damage from conditions, areas it stands in, other effects at the start of its turn, summons that run out, and its death save.",
+      "CutTurnEnd": "The end of {name}'s turn was cut off when the GM's page reloaded or closed, or it never ran because no GM was connected. Nothing is run again. Check by hand what is missing: areas it stands in, repeated saves and other effects at the end of its turn.",
+      "MissedTurnStart": "The start of {name}'s turn did not run when the turn passed to it. It runs now.",
+      "TurnNeedsGM": "The turn has not passed: a GM must be connected to run it.",
+      "InitiativeMissingTitle": "Initiative not rolled",
+      "InitiativeMissing": "Without initiative: {names}. A creature that rolls after combat starts can lose its first turn.",
+      "InitiativeRoll": "Roll and start",
+      "InitiativeStart": "Start anyway",
+      "InitiativeCancel": "Cancel"
     },
     "AMMUNITION": {
       "Title": "Recover ammunition",

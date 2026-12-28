@@ -92,7 +92,7 @@ export function registerApplicationTests(quench) {
         await mover.update({disposition:CONST.TOKEN_DISPOSITIONS.FRIENDLY});
         await guard.update({disposition:CONST.TOKEN_DISPOSITIONS.HOSTILE});
         const combat = await fixtures.createCombat(scene,[mover,guard]);
-        await combat.startCombat();
+        await combat.startCombat({askInitiative:false});
         const ruler = Object.create(CONFIG.Token.rulerClass.prototype);
         Object.defineProperty(ruler,"token",{value:{document:mover,actor:mover.actor,getSnappedPosition:position => position}});
         const core = foundry.canvas.placeables.tokens.TokenRuler.prototype;
