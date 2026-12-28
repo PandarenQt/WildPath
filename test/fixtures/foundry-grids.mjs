@@ -116,6 +116,18 @@ export const v14SquareGrid = () => ({type: FOUNDRY_GRID_TYPES.SQUARE, isSquare: 
   getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
   getAdjacentOffsets: ({i, j}) => [{i: i - 1, j}, {i, j: j + 1}, {i: i + 1, j}, {i, j: j - 1}],
   measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 100 * 5})});
+/**
+ * One of V14's four hex grids on 100-px, 5-ft cells: offset `i` is the row, `j` the column, whichever way its hexes stand, as its
+ * own `offsetToCube` and `cubeToOffset` count them. A point's field is its 100-px square's, so only the topology is Foundry's.
+ */
+export function v14HexGrid(type) {
+  const columns = [FOUNDRY_GRID_TYPES.HEXODDQ, FOUNDRY_GRID_TYPES.HEXEVENQ].includes(type);
+  const even = [FOUNDRY_GRID_TYPES.HEXEVENR, FOUNDRY_GRID_TYPES.HEXEVENQ].includes(type);
+  const shift = line => (line + ((even ? 1 : -1) * Math.abs(line % 2))) / 2;
+  return {...v14SquareGrid(), type, isSquare: false, isHexagonal: true, columns, even,
+    offsetToCube: ({i, j}) => { const [q, r] = columns ? [j, i - shift(j)] : [j - shift(i), i]; return {q, r, s: -q - r}; },
+    cubeToOffset: ({q, r}) => (columns ? {i: r + shift(q), j: q} : {i: r, j: q + shift(r)})};
+}
 /** The dimensions of a 30 x 30 field Scene on that grid. */
 export const v14Dimensions = () => ({distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30,
   sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (x < 3000) && (y < 3000)}});

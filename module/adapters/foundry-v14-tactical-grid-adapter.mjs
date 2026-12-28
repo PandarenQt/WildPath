@@ -394,7 +394,7 @@ export function foundryOffsetToGridField(offset, {scene=null, grid=null}={}) {
     };
   }
 
-  const cube = foundryHexOffsetToCube(foundryOffset, {grid, gridInfo});
+  const cube = foundryHexOffsetToCube(foundryOffset, {grid: grid ?? scene?.grid, gridInfo});
   if ( !cube ) return failure(FOUNDRY_TACTICAL_GRID_CODES.INVALID_GRID_OFFSET, "Hex grid offset could not be converted to cube coordinates.");
   return {
     ok: true,

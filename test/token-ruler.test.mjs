@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
 
 // Only the globals needed to import the real Actor class; no Foundry schema emulation.
 globalThis.Actor = class {};
@@ -49,6 +50,10 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
     actor: {uuid: `Actor.${id}`, statuses: new Set(), effects: (id === "thug") ? [hold] : [], system: {speeds: {walk: 30}}}}));
   scene.tokens = [ogre, thug];
   assert.deepEqual([4, 2].map(j => actions.walk.getCostFunction(ogre)(5, {i: 0, j: 3}, {i: 0, j}, 5)), [5, 10]);
+  // On hexes too: from beside the thug, a hex on its other side is still beside it; one the other way is not.
+  scene.grid = v14HexGrid(FOUNDRY_GRID_TYPES.HEXODDQ);
+  ogre.y = thug.y = 300;
+  assert.deepEqual([5, 2].map(j => actions.walk.getCostFunction(ogre)(5, {i: 3, j: 3}, {i: 3, j}, 5)), [5, 10], "on a hex map");
 });
 
 test("the ruler names the lasting areas a path walks into, reading where each lies once however long the path", t => {

@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {areaCovers, createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
-import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {v14Dimensions, v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 
 const burn = {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []},
   damage: [{id: "fire", expression: {type: "constant", value: 1}, damageType: "fire", provenance: "spell-base"}]};
@@ -155,4 +155,17 @@ test("a carrying area moves each creature in it by its own displacement, the fro
   assert.deepEqual(at("caster"), [0, 500]);
   assert.deepEqual(scene.crossings, [], "no carried step entered or left the area carrying it");
   assert.deepEqual(ran, ["ahead"], "only the creature it reached is entered");
+});
+
+test("a lasting area whose Region the GM drags on a hex map covers the hexes now drawn, and enters who stands there", async () => {
+  // Rows of hexes, odd rows half a hex along: the field of row 3, column 4 is {q: 3, r: 3}.
+  const scene = world([["caster", 0, 0], ["reached", 400, 300], ["beside", 300, 500]]);
+  scene.grid = v14HexGrid(2);
+  const {region, ran} = driftingArea(scene, [], {distance: 10});
+  const area = region.flags.wildpath.area;
+  Object.assign(area, {topology: "hex", fields: [{q: 9, r: 9}]});
+  region.shapes = [{type: "grid", offsets: [{i: 3, j: 4}, {i: 3, j: 5}]}];
+  await scene.areas.onRegionUpdated(region, {shapes: region.shapes});
+  assert.deepEqual(area.fields, [{q: 3, r: 3}, {q: 4, r: 3}]);
+  assert.deepEqual(ran, ["reached"]);
 });
