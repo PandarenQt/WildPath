@@ -10,7 +10,7 @@ import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {
   MULTIPLAYER_AUTHORITY_CODES, MULTIPLAYER_MESSAGE_TYPES, createResolutionSocketEnvelope, isPlainSerializableData,
-  projectPendingRequestPayloadForChooser, sanitizeActionIntentPayload
+  projectPendingRequestPayloadForChooser, projectResolutionResultForCard, sanitizeActionIntentPayload, sanitizeResolutionResultForTransport
 } from "../module/helpers/multiplayer-authority.mjs";
 import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
@@ -25,6 +25,7 @@ import {actionDefinitionFromAction, validateActionDefinition} from "../module/he
 import {damageProfileFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
+import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {
   actionCover, buildFoundryActionUseIntent, conditionsFrom, foundryActionIntentToStagedOptions, foundryCanCommitLocallyForIntent,
   foundryActionOdds, monsterRerollPayers, prepareTargetSave
@@ -4889,6 +4890,47 @@ test("Knock out reaches the attack an Action uses (True Strike's): a melee one k
   assert.deepEqual(await cast("melee"), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", true]]);
   assert.deepEqual(await cast("ranged"), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", false]], "ignored, not refused");
   assert.deepEqual(await cast("melee", false), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", false]]);
+});
+
+test("An Action used with no confirmed target is paid for and rolled, and applies to nobody (Q167 (c))", async t => {
+  const dice = {type: "dice", number: 1, faces: 20};
+  const strike = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "strike", expression: dice, damageType: "slashing", provenance: "weapon-base"}]};
+  const run = (untargeted, definition=strike, playerTotal=20) => afterCastFixture(t, {definition, slot: false, trigger: {event: "turn.started"}, playerTotal,
+    prepare: ({intent, sourceActor}) => {
+      sourceActor.hasPlayerOwner = true;
+      sourceActor.getStatistic = slug => ((slug === "attack.weapon") ? runtimeStatistic(slug, 0) : null);
+      intent.targetRefs = [];
+      if ( untargeted ) intent.untargeted = untargeted;
+    }});
+  const refusedUse = await run(null);
+  assert.equal(refusedUse.record.state.errors.at(-1).code, "NO_TARGETS", "not before its user agreed");
+  assert.equal(refusedUse.sourceActor.system.resources.action.value, 1);
+
+  const {record, sourceActor, targetActor, completed} = await run(true);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(sourceActor.system.resources.action.value, 0, "its Action is spent");
+  assert.equal(targetActor.system.resources.health.value, 30);
+  assert.equal(completed.length, 1, "its ammunition and what an attack ends follow, as for any use");
+  assert.deepEqual(record.state.rollRequests.map(request => request.type), ["attack", "damage"]);
+  assert.equal(rollFormulaForRequest(record.state.rollRequests[1]).formula, "2d20", "a natural 20 rolls its dice twice");
+  assert.equal(rollFormulaForRequest((await run(true, strike, 12)).record.state.rollRequests[1]).formula, "1d20");
+  assert.deepEqual((await run("unseen")).record.state.rollRequests.map(request => request.rollMode ?? null)[0], "disadvantage");
+
+  const {attack: _attack, ...blast} = {...strike, save: {ability: "agility", dc: {value: 15}, onSuccess: "half"}};
+  const saved = await run(true, blast);
+  assert.equal(saved.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(saved.record.state.errors).slice(0, 1500));
+  assert.deepEqual(saved.record.state.rollRequests.map(request => request.type), ["damage"], "nobody saves");
+  const shown = ({state}) => createResolutionCardViewModel(projectResolutionResultForCard(sanitizeResolutionResultForTransport({state}))).untargeted;
+  assert.deepEqual(shown(saved.record), {dc: 15, label: "WILDPATH.CHAT.Outcome.UntargetedSave"}, "its table reads the DC to roll against");
+  assert.deepEqual(shown(record), {dc: null, label: "WILDPATH.CHAT.Outcome.Untargeted"});
+
+  const {damage: _damage, ...hex} = blast;
+  assert.equal((await run(true, hex)).record.state.errors.at(-1).code, "NO_TARGETS", "nothing to roll: a target is still needed");
+  assert.deepEqual([sanitizeActionIntentPayload({untargeted: "unseen"}).untargeted, sanitizeActionIntentPayload({untargeted: {dc: 30}}).untargeted],
+    ["unseen", undefined]);
 });
 
 test("Knock out: the authority takes it for a melee attack alone; the 2024 creature keeps 1 Hit Point and is Unconscious until healed or an hour is over", async t => {

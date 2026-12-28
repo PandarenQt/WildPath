@@ -389,6 +389,7 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
 
 test("Item#use sends Knock out along with a melee attack, or an Action using others, only", async t => {
   const {WildPathItem, declared} = await itemUse(t, {warn: message => assert.fail(message)});
+  globalThis.game.user = {targets: new Set([{document: {id: "foe", actor: {id: "foe", uuid: "Actor.foe"}}}])};
   const use = async (type, options, uses=null) => {
     const actor = creature();
     const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});
@@ -400,6 +401,35 @@ test("Item#use sends Knock out along with a melee attack, or an Action using oth
   };
   assert.deepEqual([await use("melee", {knockOut: true}), await use("ranged", {knockOut: true}), await use("melee")], [true, undefined, undefined]);
   assert.equal(await use(null, {knockOut: true}, [{action: "action:rapier", target: "pick"}]), true, "True Strike's weapon attack");
+});
+
+test("Item#use with nobody targeted asks before it attacks; an Action that rolls nothing for its target is sent as it is", async t => {
+  restoreGlobals(t, "foundry");
+  const {WildPathItem, declared} = await itemUse(t, {warn: message => assert.fail(message)});
+  const asked = [];
+  let answer = null;
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {DialogV2: {wait: async options => {
+    asked.push(options.buttons.map(button => button.action));
+    return answer;
+  }}}}};
+  const use = async (given, parts) => {
+    answer = given;
+    const actor = creature();
+    const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});
+    item.system.definition = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      range: {type: "reach", distance: {value: 5, unit: "ft"}}, ...parts};
+    actor.items = [item];
+    return [await item.use(), declared.splice(0).map(intent => intent.untargeted), asked.splice(0)];
+  };
+  const attack = {attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}};
+  const healing = {healing: [{id: "cure", expression: {type: "dice", number: 1, faces: 8}}]};
+  const buttons = ["roll", "unseen", "cancel"];
+  assert.deepEqual(await use(true, attack), [true, [true], [buttons]]);
+  assert.deepEqual(await use("unseen", attack), [true, ["unseen"], [buttons]]);
+  assert.deepEqual(await use("cancel", attack), [false, [], [buttons]], "nothing is sent");
+  assert.deepEqual(await use(null, attack), [false, [], [buttons]], "nor when it is closed");
+  assert.deepEqual(await use(true, healing), [true, [true], [["roll", "cancel"]]]);
+  assert.deepEqual(await use(true, {}), [true, [undefined], []]);
 });
 
 test("Item#use asks for a selected Token when its Actor has several, before any choice or area is asked", async t => {

@@ -326,6 +326,11 @@ test("aiming takes the next creature clicked in range, and Escape cancels", asyn
   assert.deepEqual(warned, ["WILDPATH.AIM.NoCreature", "WILDPATH.AIM.NoCreature"], "nobody, and the attacker itself");
   heard.pointerdown(event({clientX: 150, clientY: 50}));
   assert.deepEqual([...await picked], [[foe, 1]]);
+  // An Action that may be used on nobody seen takes a click on an empty space so, never one on its own user.
+  const nobody = aim({untargeted: true});
+  heard.pointerdown(event({clientX: 50, clientY: 50}));
+  heard.pointerdown(event({clientX: 950, clientY: 50}));
+  assert.deepEqual([...await nobody], []);
   // Up to three, each targeted as it is clicked: a second click lets one go, and Enter finishes early.
   const targeted = new Set();
   for ( const token of [me, foe] ) token.setTarget = on => { targeted[on ? "add" : "delete"](token); };

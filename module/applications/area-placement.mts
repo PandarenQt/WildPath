@@ -88,12 +88,14 @@ interface AimNotice {update?(change: {message: string}): void; remove?(): void}
  * to `count` (null: any number). Each is targeted as it is clicked, and none stays so when cancelled. Clicking a creature
  * again lets it go, or sends it another of a `repeatable` Action's hits (Magic Missile's darts). Enter finishes once `min`
  * are chosen. The authority checks the targets again.
+ * With `untargeted`, a click where no creature is seen, before any is chosen, picks nobody (one that can't be seen may be there).
  * shortcut: a touch screen has no Enter, so there fewer than `count` are targeted before the button; add a button when asked for.
  * @returns each Token and how many times it was chosen, or null when cancelled.
  */
-export async function pickFoundryTargets<Aimed extends AimedToken>({definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false}: {
+export async function pickFoundryTargets<Aimed extends AimedToken>({definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false,
+  untargeted = false}: {
   definition: {range?: unknown; attack?: unknown}; sourceToken: unknown; tokens: () => Iterable<Aimed>; count?: number | null; min?: number;
-  repeatable?: boolean}): Promise<Map<Aimed, number> | null> {
+  repeatable?: boolean; untargeted?: boolean}): Promise<Map<Aimed, number> | null> {
   const {canvas, game, ui} = globalThis as unknown as Globals;
   // The last drawn lies on top.
   const under = (point: Point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
@@ -102,7 +104,7 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
   const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
   const several = count !== 1;
   const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any",
-    {chosen: chosen(), count: count ?? 0}) : game.i18n.localize("WILDPATH.AIM.Choose"));
+    {chosen: chosen(), count: count ?? 0}) : game.i18n.localize(untargeted ? "WILDPATH.AIM.ChooseOrNone" : "WILDPATH.AIM.Choose"));
   // The count stays on screen until it is done.
   const notice = ui.notifications.info(hint(), several ? {permanent: true, console: false} : {}) as AimNotice | undefined;
   const done = await pickPoints({
@@ -112,6 +114,7 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
       ...fieldsOf(under(cursor)).map(point => ({...point, color: OTHER}))],
     accept: (_points, point) => {
       const token = under(point);
+      if ( !token && untargeted && !picked.size ) return null;
       // Nobody aims an attack at itself: a click on its own Token is a slip.
       if ( !token || (definition.attack && (token.document === sourceToken)) ) return "WILDPATH.AIM.NoCreature";
       const distance = (token.document === sourceToken) ? 0 : tokenDistance(sourceToken as never, token.document as never);
@@ -119,7 +122,8 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
         ? null : "WILDPATH.REFUSAL.OutOfRange";
     },
     take: point => {
-      const token = under(point)!;
+      const token = under(point);
+      if ( !token ) return Infinity;
       if ( picked.has(token) && !repeatable ) picked.delete(token);
       else picked.set(token, (picked.get(token) ?? 0) + 1);
       token.setTarget?.(picked.has(token), {releaseOthers: false});

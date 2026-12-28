@@ -1951,3 +1951,4 @@ A: (a) one each: the SRD text says "each time you use this class's Channel Divin
 A: (a) yes; (b) count from an intersection, just like a even square grid (if it still matters down), when built; (c) Yes (but confirm if they want to attack with no confirmed target as some can be invisible), when built.
 - **(a) built 2026-12-28**: `attack.spell` counts on a set attack bonus (`attack.fixedBonus`), a Spell Scroll's too, not on a held spell.
 - **(b) built 2026-12-28**: an even Cube is the hexes around the corner nearest the click (10 feet: 3, 20 feet: 12). Its width is then exact, so nothing is rounded.
+- **(c) built 2026-12-28**: it asks first, then spends and rolls; nothing is applied (`intent.untargeted`). Added: "Attack an unseen creature" rolls with Disadvantage.

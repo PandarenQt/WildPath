@@ -352,6 +352,9 @@ const TARGETED_STAGE_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.DRAW, ACTION_PIPEL
   ACTION_PIPELINE_STAGE_IDS.HEALING_ROLL,
   ACTION_PIPELINE_STAGE_IDS.DAMAGE, ACTION_PIPELINE_STAGE_IDS.HEALING, ACTION_PIPELINE_STAGE_IDS.EFFECTS]);
 
+const UNTARGETED_ROLL_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, ACTION_PIPELINE_STAGE_IDS.DAMAGE_ROLL,
+  ACTION_PIPELINE_STAGE_IDS.HEALING_ROLL]);
+
 /**
  * An Action whose targets were optional and resolved to nobody (an area that caught no one) still happens:
  * its payment and lasting effects stand, but nothing is rolled against, saved, damaged or affected.
@@ -366,6 +369,8 @@ function skippedWithoutTargets(stage) {
     // Its user's own rows (Retributive Strike's staff destroyed, Sunbeam's marker, with nobody in the area) still happen: the
     // effects stage then runs them alone (ownUserRows).
     const nobody = targetedNobody(state);
+    // Used with no confirmed target (`context.untargeted`), its dice are still rolled, for its table to apply.
+    if ( nobody && state.input?.context?.untargeted && UNTARGETED_ROLL_IDS.has(stage.id) ) return stage.run(state, ...rest);
     const owns = nobody && (stage.id === ACTION_PIPELINE_STAGE_IDS.EFFECTS) && (ownUserRows(preparedResolverInput(state).effects, state) !== null);
     return (nobody && !covered && !owns) ? continueResolutionStage({state, data: {skipped: "no-targets"}}) : stage.run(state, ...rest);
   }};
@@ -1093,7 +1098,10 @@ function createTargetingStage() {
       }
 
       const reflectedTargeting = withReflectedUser(input.targeting, input.context?.reflected);
-      const targeting = accepted ? reflectedTargeting : withAimedShares(reflectedTargeting);
+      // shortcut: an Action with several hits (Scorching Ray) rolls one attack and one damage without a target; roll each
+      // when a table asks for it.
+      const targeting = input.context?.untargeted ? {required: false}
+        : accepted ? reflectedTargeting : withAimedShares(reflectedTargeting);
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
         // A required target with no creature targeted and no candidates offered: a chooser would open empty and could
         // only confirm nothing (its answer is decisions about offered candidates), so it is refused here instead.
@@ -2760,7 +2768,12 @@ function createComponentRollStage({id, kind, rollType, request}) {
       if ( retarget?.stop ) return retarget.stop;
       if ( retarget?.state ) state = retarget.state;
       if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
-      const input = preparedResolverInput(state);
+      let input = preparedResolverInput(state);
+      // No attack outcome says so without a target, but its d20 does.
+      if ( (kind === "damage") && input.damage && input.context?.untargeted && isNaturalCriticalHit(input.attack?.roll?.die,
+        {...ATTACK_DEFAULT_POLICY, ...(input.policies?.attack ?? {}), ...(input.attack?.policy ?? {})}) ) {
+        input = {...input, damage: {...input.damage, critical: true}};
+      }
       const resolves = kind === "damage" ? input.damage : input.healing;
       if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state) && !dealsDamageOnMiss(input.damage)) ) {
         const own = (kind === "damage") ? sourceDamageRolls(state, input, id) : ownHealingRolls(state, services, input, id);
@@ -2818,7 +2831,8 @@ function withoutUnshownModeExtras(state) {
  * hit, maximized or rolled again. Rolled even when every attack missed. `{patch, state}`, `{stop}`, or null without any.
  */
 function sourceDamageRolls(state, input, id) {
-  if ( !input.sourceDamage?.components?.length ) return null;
+  // Without a target nothing is applied, so nothing is dealt to its user either.
+  if ( !input.sourceDamage?.components?.length || input.context?.untargeted ) return null;
   const rolled = rollEachComponent(state, input, {id, kind: "sourceDamage", rollType: ROLL_TYPES.DAMAGE, request: "source-damage-roll",
     values: input.sourceDamage});
   return rolled.stop ? rolled : {state: rolled.state, patch: {sourceDamage: rolled.values}};

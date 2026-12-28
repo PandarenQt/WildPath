@@ -112,7 +112,7 @@ import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
-import {AREA_ENDS_WHEN, CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
+import {AREA_ENDS_WHEN, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
@@ -1138,6 +1138,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // `targeting.selfIfNone`: its user when the client chose no creature (a potion drunk unless given to another).
   const targetingType = configuredTargeting?.type;
   const chosenTargets = (targetingType === "none") ? [] : (area.targetRefs ?? normalizeArray(intent.targetRefs ?? intent.targets));
+  // Used with no confirmed target, as its user agreed (Q167 (c)): it is paid for and rolled, and nothing is applied.
+  const untargeted = !authorityAction && !chosenTargets.length && rollsWithoutTarget(definition) && intent.untargeted;
   // A throw (push.thrown: a Kraken's Fling, Q42): the creatures on the ground where it lands are its targets too, after
   // the one thrown, each making its own save; not chosen, so with no cover (Q106 (d) default) and none of its targeting's
   // limits. Its landing is checked again below.
@@ -1394,7 +1396,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // 2024: underwater, a weapon's attack beyond its normal range misses by itself, so it is refused before it costs anything.
   if ( underwaterContext(sourceToken, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
     seenOf(entry).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
-  const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, seenOf}) : null;
+  const attackRollModeSourceList = definition?.attack ? [...foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, seenOf}),
+    ...((untargeted === "unseen") ? ["disadvantage"] : [])] : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
   // attack uses up (attackSpentSource) so only one ray has them, read against the tags its completion will carry (its
@@ -1424,6 +1427,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
+  if ( untargeted && statistics.damage?.extraComponents ) {
+    statistics.damage = {...statistics.damage, extraComponents: statistics.damage.extraComponents.filter(onEveryHit)};
+  }
   // Resistance and Immunity its damage ignores, by its creature's rules and the Action's own.
   const ignored = sourceless ? null : ignoredDefenses(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext, item: action});
   const healingStatistic = (definition?.healing?.length && !sourceless) ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
@@ -1551,6 +1557,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
+        // Its save DC for its table to roll against, a player's creature's alone.
+        ...(untargeted ? {untargeted: {dc: (definition.save && actor.hasPlayerOwner) ? actionNumbers(actor, definition, action).dc : null}} : {}),
         ...(askWilling.length ? {askWilling: askWilling.map(target => ({...target}))} : {}),
         ...(reflected.length ? {reflected} : {}),
         // Its area's placement (sanitized and range-checked), which action.declared reports (`toArea`, wave E B14).
@@ -3782,10 +3790,13 @@ export function actionNumbers(actor, definition, action, {castLevel=/** @type {n
   const save = definition.save ? actionDefinitionToResolverInput(definition, {actorSystem: foundryActorSystemSnapshot(actor),
     save: {dcBonus: spellSaveDcBonus(actor, definition, action)}}).save : null;
   return {hit: attack?.modifierTotal ?? null, damage: damage?.modifierTotal ?? 0, baseExpression: damage?.baseExpression ?? null,
-    extra: (damage?.extraComponents ?? []).filter(({once, metadata={}}) => !once && !metadata.rollModes && !metadata.natural && !metadata.targetRefs)
+    extra: (damage?.extraComponents ?? []).filter(onEveryHit)
       .map(({expression, damageType, metadata}) => ({expression, damageType, less: metadata?.subtract === true})),
     healing: healing?.modifierTotal ?? 0, dc: save?.dc?.value ?? null};
 }
+
+/** Whether extra damage is on every hit, whatever its target, roll or turn. */
+const onEveryHit = ({once, metadata={}}) => !once && !metadata.rollModes && !metadata.natural && !metadata.targetRefs;
 
 /**
  * The save input of `definition`, used by `actor` (from `item`, its Token `sourceToken`) on `savers` ({actor, token} each),

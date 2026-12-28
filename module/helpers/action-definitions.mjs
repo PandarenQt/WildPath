@@ -1873,6 +1873,17 @@ export function usedDefinition(own, use={}) {
   return definition;
 }
 
+/**
+ * Whether its user may use it with no target confirmed, once asked (Q167 (c): the creature may be invisible, or there is no
+ * map): it rolls an attack, damage or healing for creatures picked one by one, and needs none of them for anything else.
+ */
+export function rollsWithoutTarget(definition) {
+  const {type, required, selfIfNone, sourceCondition} = definition?.targeting ?? {};
+  return ["single", "multiple"].includes(type) && (required === true) && !selfIfNone && !sourceCondition && (definition.range?.type !== "self")
+    && !definition.draw && !definition.retarget && !definition.swap && !definition.push?.choose && !definition.moveArea && !definition.ends?.areas
+    && Boolean(definition.attack || definition.damage?.length || definition.healing?.length);
+}
+
 /** Whether "Knock out" can count for it: its own melee attack, or Actions it uses (`uses`, a draw's), each judged by its own attack. */
 export function canKnockOut(definition) {
   return (definition?.attack?.type === "melee") || Boolean(definition?.uses?.length || definition?.draw);

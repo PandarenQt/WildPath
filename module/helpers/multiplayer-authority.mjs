@@ -240,6 +240,8 @@ export function sanitizeActionIntentPayload(payload={}) {
   }
   // Its melee attack is to knock out whom it drops, not kill, which the authority checks again.
   if ( intent.knockOut === true ) projected.knockOut = true;
+  // Used with no target confirmed, as its user agreed ("unseen": against a creature it can't see), which the authority checks again.
+  if ( [true, "unseen"].includes(intent.untargeted) ) projected.untargeted = intent.untargeted;
   // Where a summon's creatures appear: one canvas point each, which the authority checks again.
   if ( Array.isArray(intent.summon?.points) ) projected.summon = {points: intent.summon.points.slice(0, 20)
     .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
@@ -498,6 +500,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         ? {concentration: current.results.concentrationResolution.checks.decisions} : {}),
       ...(current.input?.context?.cover?.length ? {cover: current.input.context.cover} : {}),
       ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {}),
+      ...(current.input?.context?.untargeted ? {untargeted: current.input.context.untargeted} : {}),
       // Each target given more than one of the Action's instances (Magic Missile's darts at one creature): its share.
       ...(instanceShares(current).length ? {shares: instanceShares(current)} : {})
     },
@@ -649,6 +652,8 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // The targets the Action did nothing to (`Unaffected`), as the table sees nothing happen to them.
       ...(normalizeArray(data.outcomes?.unaffected).length ? {unaffected: normalizeArray(data.outcomes.unaffected)
         .map(projectEntityRefForDisclosure)} : {}),
+      // It was used with no confirmed target; `dc` its save DC, there for a player's creature only.
+      ...(data.outcomes?.untargeted ? {untargeted: {dc: Number.isFinite(data.outcomes.untargeted.dc) ? data.outcomes.untargeted.dc : null}} : {}),
       // How many of its darts or rays each target was given, as the table sees them strike.
       ...(normalizeArray(data.outcomes?.shares).length ? {shares: normalizeArray(data.outcomes.shares).filter(entry => entry?.target)
         .map(entry => ({target: projectEntityRefForDisclosure(entry.target), count: Number(entry.count) || 0}))} : {}),
