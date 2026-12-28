@@ -714,6 +714,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           choices([...(values.damage.some(row => !row.provenance) ? [""] : []), "weapon-base", "spell-base", "additional"], "WILDPATH.BUILDER.Damage.")),
         effectKinds: choices(["condition", "effect"], "WILDPATH.BUILDER.Effects."),
         effectModes: choices(values.effectModes, "WILDPATH.BUILDER.Effects.Mode."),
+        repeatSaves: {"": "WILDPATH.BUILDER.Effects.RepeatNever", turnEnd: "WILDPATH.BUILDER.Effects.RepeatTurnEnd",
+          turnStart: "WILDPATH.BUILDER.Effects.RepeatTurnStart"},
         conditions: conditionNames,
         durationUnits: choices(["", ...CUSTOM_EFFECT_DURATION_UNITS], "WILDPATH.BUILDER.Units."),
         expiry: choices(["", ...CUSTOM_EFFECT_EXPIRY_EVENTS], "WILDPATH.BUILDER.Expiry.")
