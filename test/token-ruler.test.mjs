@@ -66,6 +66,12 @@ test("without a grid the ruler's movement left counts whole feet, as the authori
   const left = isGridless => { globalThis.canvas = {grid: {size: 100, units: "ft", isGridless}};
     return ruler._getWaypointLabelContext({x: 0, y: 0, measurement: {cost: 30.4}}, {}).wildpath.left; };
   assert.deepEqual([left(true), left(false)], [0, "WILDPATH.RULER.Over"]);
+  // On another creature's turn its movement is there but not to use: the ruler says so, not that it is spent.
+  const {actor} = ruler.token;
+  const orc = {tokenId: "orc", actor: {uuid: "Actor.orc"}};
+  Object.assign(actor, {uuid: "Actor.ana"});
+  globalThis.game.combats = [{started: true, combatant: orc, combatants: [orc, {tokenId: "ana", actor}]}];
+  assert.equal(left(false), "WILDPATH.ACTIONBAR.Reason.OwnTurn");
   [globalThis.canvas, globalThis.game] = saved;
 });
 
