@@ -63,7 +63,7 @@ function reactionDefinition({stop=false, targetChoice=null, weapon=null, ranged=
     ...(stop ? {effects: [{id: "test-stop", type: "condition", conditionId: "prone", metadata: {testMovementStop: true}}]} : {})};
 }
 function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=true, size="medium", failOn=null, fields=false, count=1, hex=false,
-  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null, ranged=false, range=null}={}) {
+  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null, ranged=false, range=null, onRoll=null}={}) {
   const mover = actor("mover", "mover-user"), reactors = Array.from({length: count}, (_,i) => actor(`reactor${i}`, "reactor-user"));
   const scene = {id: "scene", uuid: "Scene.scene", grid: squareGrid(), tokens: new Map(),
     dimensions: {sceneX: 0, sceneY: 0, sceneWidth: 1000, sceneHeight: 1000, columns: 20, rows: 20}};
@@ -100,15 +100,21 @@ function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=t
   // The mover's own rolls (`moverRoll`: its Concentration check), else it rolls nothing.
   const player = createMultiplayerActionCoordinator({userId: "mover-user", users, activeGMUserId: "gm", transport: transports["mover-user"],
     ...(moverRoll ? {rollProviders: [createTestRollProvider({result: {total: moverRoll, natural: moverRoll}})]} : {})});
+  // `onRoll` sees each roll the reactor makes and, while the authority holds it as the parent's active child, the reaction's input.
+  const reactorRolls = createTestRollProvider({result: {total: roll + 4, natural: roll}}), execute = reactorRolls.execute.bind(reactorRolls);
+  reactorRolls.execute = async request => {
+    onRoll?.(request, gm.getRecord(intent.resolutionId)?.state.metadata.activeChildResolution?.input);
+    return execute(request);
+  };
   const reactorClient = createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: transports["reactor-user"],
     promptPorts: [createTestPromptAdapter({queue: Array.from({length: count}, () => request => ({decision,
       ...(decision === "use" ? {candidateId: request.payload.candidates[0].id} : {})}))})],
-    rollProviders: [createTestRollProvider({result: {total: roll + 4, natural: roll}})]});
+    rollProviders: [reactorRolls]});
   gm.register(); player.register(); if (auto) reactorClient.register();
   const intent = {resolutionKind: "movement", resolutionId: "resolution:movement", intentId: "intent:movement", movementId: "movement",
     sceneRef: scene.uuid, tokenRef: movingToken.uuid, origin: movingToken.toObject(true),
     waypoints: [50,100,150].map(x => ({...movingToken.toObject(true),x})), movementKind: "voluntary", movementMode: "walk"};
-  return {mover, reactors, movingToken, reactorTokens, game, persistence, gm, player, reactorClient, hub, transports, intent,
+  return {mover, reactors, movingToken, reactorTokens, game, persistence, gm, player, reactorClient, hub, intent,
     start: async () => {await player.declareActionIntent(intent);
       assert.ok(gm.getRecord(intent.resolutionId), JSON.stringify(hub.messages.at(-1)?.payload));},
     record: () => gm.getRecord(intent.resolutionId)};
@@ -184,23 +190,13 @@ test("a movement reaction honours targetChoice: itself with \"self\"; a target i
 
 test("an Opportunity Attack with a bound weapon carries its binding's key, as a declared attack does (wave E B6)", async () => {
   for ( const suppressed of [false, true] ) {
-    const f = fixture({decision: "use", auto: false, weapon: {category: "martial", melee: true}});
+    let attack;
+    const f = fixture({decision: "use", onRoll: (_request, input) => { attack ??= input?.attack; }, weapon: {category: "martial", melee: true}});
     // The reactor's Opportunity Attack is granted by its sword, which carries a binding (an attuned one, then not).
     const definition = f.game.wildpath.reactionServices().reactions.triggers[0].reaction.action;
     f.reactors[0].items = [{id: "sword", type: "gear", system: {active: true}, effects: [{flags: {wildpath: {enchantment: {key: "slayer"}}},
       disabled: false, isSuppressed: suppressed}]},
       {id: "sword-strike", type: "action", flags: {wildpath: {grantedBy: "sword"}}, system: {active: true, definition}, effects: []}];
-    // The reactor's client, which rolls the child's attack while the authority holds it as the parent's active child.
-    let attack;
-    const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
-    const execute = rolls.execute.bind(rolls);
-    rolls.execute = async request => {
-      attack ??= f.record()?.state.metadata.activeChildResolution?.input?.attack;
-      return execute(request);
-    };
-    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
-      rollProviders: [rolls]}).register();
     await f.start();
     assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
     assert.equal(f.mover.system.resources.health.value, 14, "the attack hit");
@@ -211,22 +207,17 @@ test("an Opportunity Attack with a bound weapon carries its binding's key, as a 
 });
 
 test("an Opportunity Attack carries its creature's d20 floor (Trance of Order), as a declared attack does", async () => {
-  const f = fixture({decision: "use", auto: false});
-  f.reactors[0].getRollOutcomes = domains => (domains.includes("attack") ? [{outcome: "minimum-natural", threshold: 10}] : []);
   let request;
-  const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
-  const execute = rolls.execute.bind(rolls);
-  rolls.execute = async entry => { request ??= entry; return execute(entry); };
-  createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-    promptPorts: [createTestPromptAdapter({queue: [entry => ({decision: "use", candidateId: entry.payload.candidates[0].id})]})],
-    rollProviders: [rolls]}).register();
+  const f = fixture({decision: "use", onRoll: entry => { request ??= entry; }});
+  f.reactors[0].getRollOutcomes = domains => (domains.includes("attack") ? [{outcome: "minimum-natural", threshold: 10}] : []);
   await f.start();
   assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
   assert.deepEqual([request?.expected?.naturalMinimum, request?.definition?.dice?.[0]?.modifiers], [10, ["min10"]]);
 });
 
 test("an Opportunity Attack's critical range, ignored Resistances and its mover's own bonus see the attack, as a declared attack's do", async () => {
-  const f = fixture({decision: "use", auto: false});
+  let input;
+  const f = fixture({decision: "use", onRoll: (_request, child) => { input ??= child; }});
   const [reactor] = f.reactors;
   const seen = {};
   reactor.getRollOutcomes = (domains, {context={}}={}) => {
@@ -238,13 +229,6 @@ test("an Opportunity Attack's critical range, ignored Resistances and its mover'
     if ( domain === "attacked" ) Object.assign(seen, options);
     return own.call(this, domain, options);
   };
-  let input;
-  const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
-  const execute = rolls.execute.bind(rolls);
-  rolls.execute = async request => { input ??= f.record()?.state.metadata.activeChildResolution?.input; return execute(request); };
-  createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-    promptPorts: [createTestPromptAdapter({queue: [entry => ({decision: "use", candidateId: entry.payload.candidates[0].id})]})],
-    rollProviders: [rolls]}).register();
   await f.start();
   assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
   assert.equal(input.attack.policy.criticalHitThreshold, 19);
@@ -260,7 +244,8 @@ test("a ranged reaction attack beside a hostile creature that sees its reactor h
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
   const {CLOSE_COMBAT} = await import("../module/documents/actor.mjs").finally(() => Object.assign(globalThis, saved));
   const rollMode = async ({hostile=true, lifted=false, far=false}={}) => {
-    const f = fixture({decision: "use", auto: false, ranged: true});
+    let attack;
+    const f = fixture({decision: "use", onRoll: (_request, input) => { attack ??= input?.attack; }, ranged: true});
     const reactor = f.reactors[0];
     // `far`: the mover starts 15 ft off, walks up beside the reactor and leaves from there, its document still at its origin.
     if ( far ) {
@@ -278,16 +263,6 @@ test("a ranged reaction attack beside a hostile creature that sees its reactor h
     const own = reactor.getStatistic;
     reactor.getStatistic = (domain, options={}) => ((domain === "enemyNear.ignored")
       ? {totalModifier: (lifted && (options.tags ?? []).includes("ranged")) ? 1 : 0} : own.call(reactor, domain, options));
-    let attack;
-    const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
-    const execute = rolls.execute.bind(rolls);
-    rolls.execute = async request => {
-      attack ??= f.record()?.state.metadata.activeChildResolution?.input?.attack;
-      return execute(request);
-    };
-    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
-      rollProviders: [rolls]}).register();
     await f.start();
     assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
     return attack?.rollMode;
@@ -300,15 +275,12 @@ test("a ranged reaction attack beside a hostile creature that sees its reactor h
 
 test("a reaction's weapon attack is hindered underwater, and beyond its normal range refused, as an Action's own is", async () => {
   const attacked = async ({tags={underwater: true}, swims=false, ...own}={}) => {
-    const f = fixture({decision: "use", auto: false, ...own, weapon: {category: "martial"}});
+    const f = fixture({decision: "use", ...own, weapon: {category: "martial"}});
     const [reactor] = f.reactors;
     f.movingToken.parent.flags = {wildpath: {environment: tags}};
     if ( swims ) reactor.getGrantedMovement = () => [{mode: "swim", distance: 30}];
     let context;
     reactor.getRollModes = (_domains, options={}) => { context ??= options.context?.attack; return []; };
-    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
-      rollProviders: [createTestRollProvider({result: {total: 14, natural: 10}})]}).register();
     await f.start();
     return [context?.hinderedUnderwater === true, f.mover.system.resources.health.value < 20];
   };
@@ -324,16 +296,13 @@ test("a reaction's weapon attack is hindered underwater, and beyond its normal r
 test("a summon's Opportunity Attack sees what its mover has from its summoner (Bestial Fury on Hunter's Mark), as a declared attack does", async t => {
   const previous = globalThis.fromUuidSync;
   t.after(() => { globalThis.fromUuidSync = previous; });
-  const f = fixture({decision: "use", auto: false});
+  const f = fixture({decision: "use"});
   const ranger = actor("ranger", "reactor-user");
   globalThis.fromUuidSync = uuid => ((uuid === ranger.uuid) ? ranger : null);
   f.reactorTokens[0].flags = {wildpath: {summon: {casterUuid: ranger.uuid, kind: "summon"}}};
   f.mover.effects.push({id: "mark", statuses: new Set(["hunters-mark"]), flags: {wildpath: {conditionEffect: {sourceRef: ranger.uuid}}}});
   let seen;
   f.reactors[0].getExtraDamage = (_domains, {context}) => { seen = context.attack.fromSummoner; return []; };
-  createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-    promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
-    rollProviders: [createTestRollProvider({result: {total: 14, natural: 10}})]}).register();
   await f.start();
   assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
   assert.deepEqual(seen, {"hunters-mark": true});
@@ -345,7 +314,8 @@ test("an Opportunity Attack sees its mover as its target (related) and the comba
   const frenzy = advantage({related: {creature: "target", predicate: {hasCondition: "frightened"}}});
   const ambush = advantage({all: [{equals: {path: "attack.round", value: 1}}, {equals: {path: "attack.targetActed", value: false}}]});
   const rollMode = async (rules, {statuses=[], turns=null}={}) => {
-    const f = fixture({decision: "use", auto: false});
+    let attack;
+    const f = fixture({decision: "use", onRoll: (_request, input) => { attack ??= input?.attack; }});
     const reactor = f.reactors[0];
     f.mover.statuses = new Set(statuses);
     // As a creature's own (WildPathActor.getRollModes): its rules judged with it as `actor` and the attack's context.
@@ -356,16 +326,6 @@ test("an Opportunity Attack sees its mover as its target (related) and the comba
       f.game.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants,
         turns: turns === "mover-first" ? [...combatants].reverse() : combatants, ...(turns === "mover-first" ? {turn: 1} : {})}];
     }
-    let attack;
-    const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
-    const execute = rolls.execute.bind(rolls);
-    rolls.execute = async request => {
-      attack ??= f.record()?.state.metadata.activeChildResolution?.input?.attack;
-      return execute(request);
-    };
-    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
-      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
-      rollProviders: [rolls]}).register();
     await f.start();
     assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
     return attack?.rollMode;

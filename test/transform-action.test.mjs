@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
-import {applyActionTransformation, formBeyondLimits, saveRollOutcomesFor} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {applyActionTransformation, formBeyondLimits, saveRollOutcomesFor, afterCountered, afterActionCancelled, noteCancelledByGM,
+  endEffectsOnTargets, withTestOffers, withAddedDice, recordSlotSpell} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {tokenFormCreatures} from "../module/helpers/transformations.mjs";
+import {effectGiverActor, effectAddedDice} from "../module/helpers/effect-sources.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const WILD_SHAPE = {schemaVersion: 1, id: "action:wild-shape", label: "Wild Shape", costs: {allOf: []},
   transform: {choiceId: "form", status: "wild-shape"},
@@ -175,7 +178,6 @@ test("save.allied: an Action's save outcome can fail a willing creature (its use
 });
 
 test("a countered spell wastes the Action that cast it, never its slot, and says what stopped it", async () => {
-  const {afterCountered} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const updates = [];
   const actor = {name: "Caster", system: {resources: {action: {max: 1, spent: 0}, bonus: {max: 1, spent: 0}}},
     update: async data => updates.push(data)};
@@ -191,7 +193,6 @@ test("a countered spell wastes the Action that cast it, never its slot, and says
 });
 
 test("a counter that wastes (an Ioun Stone of Absorption) spends the whole cost of what it cancelled: its slot, or a monster's per-day use", async () => {
-  const {afterCountered} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   globalThis.ChatMessage = {create: async () => null};
   const caster = pool => {
     const system = {resources: {action: {value: 1, max: 1, spent: 0}}, pools: [pool]};
@@ -221,7 +222,6 @@ test("a counter that wastes (an Ioun Stone of Absorption) spends the whole cost 
 });
 
 test("a countered cast's afterCancelled reports action.cast with the slot a wasting counter then spends, and its Metamagic (Q24, Q97 (b), (d))", async () => {
-  const {afterActionCancelled} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   globalThis.ChatMessage = {create: async () => null};
   // A caster whose updates land, so a slot spent before the event is worked out would be missing from it.
   const system = {resources: {action: {value: 1, max: 1, spent: 0}}, pools: [{id: "spell-slot.3", value: 1, max: 3}]};
@@ -249,7 +249,6 @@ test("a countered cast's afterCancelled reports action.cast with the slot a wast
 });
 
 test("an Action the GM cancelled leaves one line in chat, for the GMs and its user", async () => {
-  const {noteCancelledByGM} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const posted = [];
   globalThis.ChatMessage = {create: async data => { posted.push(data); return data; }};
   const game = {users: [{id: "gm", isGM: true}, {id: "p1", isGM: false}, {id: "p2", isGM: false}]};
@@ -264,7 +263,6 @@ test("an Action the GM cancelled leaves one line in chat, for the GMs and its us
 });
 
 test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its targets once it completes", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const effect = (id, metadata) => ({id, name: id, flags: {wildpath: {conditionEffect: {metadata}}}});
   const deleted = [];
   const actor = {uuid: "Actor.orc", effects: [effect("bless", {spellLevel: 1}), effect("haste", {spellLevel: 3}), effect("fly", {spellLevel: 4}),
@@ -432,7 +430,6 @@ test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its 
 });
 
 test("Indomitable (a test offer): a failed save may be rerolled with a bonus of its value expression, from its pool", async () => {
-  const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const indomitable = {id: "ind", name: "Indomitable", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["save"], reroll: true,
     pool: "indomitable", bonus: {type: "class-level", class: "fighter"}}}}};
   const fighter = {uuid: "Actor.fighter", name: "Fighter", items: [indomitable]};
@@ -451,7 +448,6 @@ test("Indomitable (a test offer): a failed save may be rerolled with a bonus of 
 });
 
 test("a die an effect lets its creature add (Bardic Inspiration) is offered at its giver's size", async () => {
-  const {withAddedDice} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const bard = {documentName: "Actor", system: {classes: [{id: "bard", level: 5}]}};
   globalThis.fromUuidSync = uuid => (uuid === "Actor.bard.Item.inspire" ? {documentName: "Item", parent: bard, actor: bard} : null);
   const inspired = {id: "inspired", name: "Inspired", flags: {wildpath: {conditionEffect: {conditionId: "custom:action:bardic:effect-1",
@@ -464,32 +460,25 @@ test("a die an effect lets its creature add (Bardic Inspiration) is offered at i
   delete globalThis.fromUuidSync;
 });
 
-test("an added die's giver named by a WildPath Token or Actor ref (live: Bardic Inspiration from a bard's Token) is found", async () => {
-  const {withAddedDice} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {effectGiverActor} = await import("../module/helpers/effect-sources.mjs");
+test("an added die's giver named by a WildPath Token or Actor ref (live: Bardic Inspiration from a bard's Token) is found", async t => {
   const bard = {documentName: "Actor", id: "bard", system: {classes: [{id: "bard", level: 5}]}};
   // An unlinked Token's own (synthetic) Actor, on the second Scene.
   const unlinked = {documentName: "Actor", id: "bard", system: {classes: [{id: "bard", level: 10}]}};
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {actors: [bard], scenes: [{id: "s1", tokens: [{id: "other", actor: null}]},
     {id: "s2", tokens: [{id: "tok", actorLink: false, actor: unlinked}]}]};
   const inspired = sourceRef => ({id: "inspired", name: "Inspired", flags: {wildpath: {conditionEffect: {conditionId: "custom:action:bardic:effect-1",
     sourceRef, metadata: {addDie: {faces: {type: "table", key: {type: "class-level", class: "bard"}, rows: {1: 6, 5: 8, 10: 10, 15: 12}}}}}}}});
   const faces = sourceRef => withAddedDice(null, {name: "Fighter", effects: [inspired(sourceRef)]}, {}, {chooser: "target-controller",
     target: {id: "fighter"}, test: "attack"})?.options[0].addDice.faces ?? null;
-  try {
-    assert.equal(faces("token:tok"), 10, "the unlinked Token's own bard level");
-    assert.equal(faces("token:s2.tok"), 10, "scoped to its Scene");
-    assert.equal(faces("token:s1.tok"), null, "not on that Scene: no giver, no die");
-    assert.equal(faces("actor:bard"), 8, "the world Actor's");
-    assert.equal(effectGiverActor(inspired("token:missing")), null);
-  } finally {
-    globalThis.game = previous;
-  }
+  assert.equal(faces("token:tok"), 10, "the unlinked Token's own bard level");
+  assert.equal(faces("token:s2.tok"), 10, "scoped to its Scene");
+  assert.equal(faces("token:s1.tok"), null, "not on that Scene: no giver, no die");
+  assert.equal(faces("actor:bard"), 8, "the world Actor's");
+  assert.equal(effectGiverActor(inspired("token:missing")), null);
 });
 
 test("a die for one kind of roll (Inspiring Help's) is offered only on it, as many dice as its giver's level gives", async () => {
-  const {withAddedDice} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const sidekick = level => ({documentName: "Actor", system: {classes: [{id: "expert", level}]}});
   const givers = {"Actor.veteran": sidekick(20), "Actor.novice": sidekick(11)};
   globalThis.fromUuidSync = uuid => givers[uuid] ?? null;
@@ -508,8 +497,6 @@ test("a die for one kind of roll (Inspiring Help's) is offered only on it, as ma
 });
 
 test("an added die for a check (Assist's) is offered on a check; one with a predicate only on a roll it fits", async () => {
-  const {withAddedDice} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {effectAddedDice} = await import("../module/helpers/effect-sources.mjs");
   const helped = addDie => ({id: "helped", name: "Inspiring Help", flags: {wildpath: {conditionEffect: {conditionId: "custom:action:assist:effect-1",
     metadata: {addDie}}}}});
   const offer = (effect, test, context) => withAddedDice(null, {name: "Fighter", effects: [effect]}, {}, {chooser: "source-controller",
@@ -523,7 +510,6 @@ test("an added die for a check (Assist's) is offered on a check; one with a pred
 });
 
 test("Wild Shape's limits (2014): CR, Fly and Swim Speed by druid level", async () => {
-  const {formBeyondLimits} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const limits = {class: "druid", rows: {2: {cr: 0.25, fly: false, swim: false}, 4: {cr: 0.5, fly: false, swim: true}, 8: {cr: 1, fly: true, swim: true}}};
   const druid = level => ({system: {classes: [{id: "druid", level}]}});
   const beast = (name, challenge, mode=null) => ({name, flags: {wildpath: {source: {challenge}}},
@@ -538,7 +524,6 @@ test("Wild Shape's limits (2014): CR, Fly and Swim Speed by druid level", async 
 });
 
 test("Shapechange's limit: no form above its user's level or Challenge Rating", async () => {
-  const {formBeyondLimits} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const limits = {challenge: "self"};
   const beast = (name, challenge) => ({name, flags: {wildpath: {source: {challenge}}}});
   const caster = {name: "Wizard", system: {details: {level: 5}}};
@@ -548,7 +533,6 @@ test("Shapechange's limit: no form above its user's level or Challenge Rating", 
 });
 
 test("a spell cast with a slot in combat is recorded for its turn; a smite, a cantrip, or no combat is not", async () => {
-  const {recordSlotSpell} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const game = {combat: {id: "c", round: 1, turn: 2, started: true}};
   const cast = (tags, resourceId="spell-slot.2") => {
     const actor = {flags: {}, async setFlag(scope, key, value) { this.flags[scope] = {...this.flags[scope], [key]: value}; }};
@@ -689,7 +673,6 @@ test("once the world is ready, a creature whose form is a Token's Actor is prepa
 });
 
 test("ends.fromSource: a holder letting go ends only the effects it gave, each whole group, never another source's (wave E B16)", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const given = (id, status, actionDefinitionId, sourceRef) => ({id, name: id, statuses: new Set([status]),
     flags: {wildpath: {conditionEffect: {sourceRef, metadata: {actionDefinitionId, tags: ["curse"]}}}}});
   const deleted = [];
@@ -718,7 +701,6 @@ test("ends.fromSource: a holder letting go ends only the effects it gave, each w
 });
 
 test("ends.fromSource reaches the user's own disabled effects and dismisses only a summon its user summoned (wave E B16 review)", async () => {
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const deleted = [];
   const dismissed = [];
   const held = {uuid: "Actor.hero", deleteEmbeddedDocuments: async (type, ids) => deleted.push(...ids),

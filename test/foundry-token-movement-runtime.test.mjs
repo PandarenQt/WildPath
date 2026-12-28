@@ -23,6 +23,8 @@ import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-
 import {createFoundryV14PromptAdapter} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../module/adapters/foundry-v14-actor-system-adapter.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
+import {FakeSquareGrid, explicitFoundryPosition, fakeScene as sharedScene, tokenGridUnitsForSize} from "./fixtures/foundry-grids.mjs";
+import {runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 import {
   FOUNDRY_GRID_TYPES,
   FOUNDRY_HEX_OFFSET_VARIANTS,
@@ -51,6 +53,7 @@ import {createFoundryCarry} from "../module/adapters/foundry-v14-carry.mjs";
 import {registerUndoQueue} from "../module/adapters/foundry-v14-undo-queue.mjs";
 import {movementMessage} from "../module/helpers/refusal-messages.mjs";
 import {prepareFoundryReactionCheckpoints} from "../module/adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 function movementReactionFixture({count=1, cancel=false, match=true, grid, size="medium", kind=null, largeHex=false,
   foundrySystems=false, reactorActors=null, moverActor=null, duplicateCacheLimit=undefined,
@@ -135,13 +138,15 @@ function reactionResponse(request, decision="decline", extra={}) {
       value: {decision, ...(decision === "use" ? {candidateId: pending.validation.candidateIds[0]} : {})}}}, ...extra});
 }
 
-async function useMovementReactionThroughFoundryPrompt(fixture) {
+/** The Player uses the pending reaction in Foundry's dialog; `check` sees the dialog's configuration. */
+async function useMovementReactionThroughFoundryPrompt(fixture, check=null) {
   const pending = latestReactionRequest(fixture);
   const candidateId = pending.payload.request.payload.options[0].id;
   const answered = await answerPendingRequestLocally({request: pending.payload.request,
     context: {currentUserId: PLAYER.id},
-    promptPorts: [createFoundryV14PromptAdapter({DialogV2: {async input() {
+    promptPorts: [createFoundryV14PromptAdapter({DialogV2: {async input(config) {
       assert.equal(fixture.token.movement.state, "paused");
+      check?.(config);
       return {"choice:choice": candidateId};
     }}})]});
   assert.equal(answered.ok, true, JSON.stringify(answered));
@@ -171,23 +176,12 @@ async function finishMovementReactionRoute(fixture, root) {
 for ( const foundrySystems of [false, true] ) for ( const cancel of [false, true] ) test(`movement reaction through real Foundry prompt commits a child then ${cancel ? "terminates" : "resumes"} with ${foundrySystems ? "DataModel snapshots" : "plain systems"}`, async () => {
   const fixture = movementReactionFixture({cancel, foundrySystems});
   const root = await openMovementReaction(fixture);
-  const pending = latestReactionRequest(fixture);
-  const candidateId = pending.payload.request.payload.options[0].id;
-  const answered = await answerPendingRequestLocally({request: pending.payload.request,
-    context: {currentUserId: PLAYER.id},
-    promptPorts: [createFoundryV14PromptAdapter({DialogV2: {async input({buttons}) {
-      assert.match(buttons[0].label, /^Test event action/);
-      assert.equal(fixture.token.movement.state, "paused");
-      assert.equal(fixture.token.x, 50);
-      assert.equal(fixture.actor.system.resources.movement.value, 25);
-      assert.equal(fixture.resumeCount(), 0);
-      return {"choice:choice": candidateId};
-    }}})]});
-  assert.equal(answered.ok, true, JSON.stringify(answered));
-  assert.deepEqual(answered.response.value, {decision: "use", candidateId});
-  await fixture.playerTransport.send(createResolutionSocketEnvelope({messageType: "REQUEST_RESPONSE",
-    senderUserId: PLAYER.id, recipientUserId: GM.id, resolutionId: pending.resolutionId,
-    requestId: pending.requestId, payload: {response: answered.response}}));
+  await useMovementReactionThroughFoundryPrompt(fixture, ({buttons}) => {
+    assert.match(buttons[0].label, /^Test event action/);
+    assert.equal(fixture.token.x, 50);
+    assert.equal(fixture.actor.system.resources.movement.value, 25);
+    assert.equal(fixture.resumeCount(), 0);
+  });
   const record = fixture.coordinator.records.get(`event-host:${fixture.semanticEvents.gm[1].id}`);
   assert.equal(record.state.results.reactions.length, 1);
   assert.equal(record.state.results.reactions[0].childStatus, "completed");
@@ -716,7 +710,8 @@ test("a mover's own aura enters a creature it sweeps over, without holding the m
   assert.equal(fixture.stopCount(), 0, "the mover's own aura never stops it");
 });
 
-test("a mover's step that presses its own barring emanation across a creature ends it once the step commits", async () => {
+/** A mover whose own barring emanation presses a creature as it steps onto x 50; `pressed` names each area ended by it. */
+function pressingFixture() {
   const pressed = [];
   const shell = {id: "shell", flags: {wildpath: {area: {label: "Antilife Shell"}}}};
   const port = {
@@ -727,6 +722,11 @@ test("a mover's step that presses its own barring emanation across a creature en
   };
   const fixture = movementReactionFixture({count: 0, areas: port});
   fixture.scene.regions = new Map([["shell", shell]]);
+  return {fixture, pressed};
+}
+
+test("a mover's step that presses its own barring emanation across a creature ends it once the step commits", async () => {
+  const {fixture, pressed} = pressingFixture();
   const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
   await approveCheckpoint(fixture, operation);
   assert.deepEqual(pressed, [], "nothing ends on approval");
@@ -743,16 +743,7 @@ test("a mover's step that presses its own barring emanation across a creature en
 });
 
 test("a pressed area ended by the GM's retried payment is told to its moving player", async () => {
-  const pressed = [];
-  const shell = {id: "shell", flags: {wildpath: {area: {label: "Antilife Shell"}}}};
-  const port = {
-    hasCrossingAreas: () => true,
-    entered: () => [],
-    pressed: (token, {position}) => (Number(position?.x) === 50 ? [shell] : []),
-    async press(region) { pressed.push(region.id); }
-  };
-  const fixture = movementReactionFixture({count: 0, areas: port});
-  fixture.scene.regions = new Map([["shell", shell]]);
+  const {fixture, pressed} = pressingFixture();
   const original = fixture.persistence.updateActor;
   let fail = true;
   fixture.persistence.updateActor = async args => {
@@ -1082,43 +1073,6 @@ test("the runtime judges area bars on a move that only changes elevation, throug
 /*  Fixtures                                    */
 /* -------------------------------------------- */
 
-class FakeSquareGrid {
-  constructor({distance=5, units="ft", size=50}={}) {
-    this.type = FOUNDRY_GRID_TYPES.SQUARE;
-    this.isSquare = true;
-    this.isHexagonal = false;
-    this.isGridless = false;
-    this.distance = distance;
-    this.units = units;
-    this.size = size;
-    this.sizeX = size;
-    this.sizeY = size;
-  }
-
-  getOffset(point) {
-    return {i: Math.floor(Number(point.x) / this.sizeX), j: Math.floor(Number(point.y) / this.sizeY)};
-  }
-
-  getCenterPoint(offset) {
-    return {x: (Number(offset.i) + 0.5) * this.sizeX, y: (Number(offset.j) + 0.5) * this.sizeY};
-  }
-
-  getVertices(offset) {
-    const x = Number(offset.i) * this.sizeX;
-    const y = Number(offset.j) * this.sizeY;
-    return [{x, y}, {x: x + this.sizeX, y}, {x: x + this.sizeX, y: y + this.sizeY}, {x, y: y + this.sizeY}];
-  }
-
-  getAdjacentOffsets(offset) {
-    return [
-      {i: offset.i, j: offset.j - 1},
-      {i: offset.i + 1, j: offset.j},
-      {i: offset.i, j: offset.j + 1},
-      {i: offset.i - 1, j: offset.j}
-    ];
-  }
-}
-
 class FakeHexGrid {
   constructor({distance=5, units="ft", size=50}={}) {
     this.type = FOUNDRY_GRID_TYPES.HEXODDR;
@@ -1226,27 +1180,7 @@ function fakeActor(id, {movement=30, maxMovement=30, size=CREATURE_SIZES.MEDIUM,
   };
 }
 
-function fakeScene(grid, {id="scene-a"}={}) {
-  const scene = {
-    id,
-    uuid: `Scene.${id}`,
-    name: id,
-    grid,
-    dimensions: {
-      distance: grid.distance,
-      units: grid.units,
-      size: grid.size,
-      sceneX: 0,
-      sceneY: 0,
-      sceneWidth: 1000,
-      sceneHeight: 1000,
-      columns: 20,
-      rows: 20
-    },
-    tokens: new Map()
-  };
-  return scene;
-}
+const fakeScene = (grid, {id="scene-a"}={}) => ({...sharedScene(grid, {id, name: id}), tokens: new Map()});
 
 function fakeTokenDocument({
   id="token-a",
@@ -1466,6 +1400,12 @@ function createMovementRuntimeFixture({
   };
 }
 
+/** Persistence that refuses its first write. */
+const failsOnce = () => {
+  let failed = false;
+  return {failOn: () => !failed && (failed = true)};
+};
+
 async function withFoundryGlobals(fixture, fn, {game=fixture.playerGame}={}) {
   const previousGame = globalThis.game;
   const previousUi = globalThis.ui;
@@ -1632,25 +1572,6 @@ function sourcePointForToken(token) {
   return {x: source.x, y: source.y};
 }
 
-function explicitFoundryPosition(data) {
-  return data && typeof data === "object"
-    && Number.isFinite(Number(data.x))
-    && Number.isFinite(Number(data.y));
-}
-
-function tokenGridUnitsForSize(size) {
-  switch ( size ) {
-    case CREATURE_SIZES.LARGE:
-      return 2;
-    case CREATURE_SIZES.HUGE:
-      return 3;
-    case CREATURE_SIZES.GARGANTUAN:
-      return 4;
-    default:
-      return 1;
-  }
-}
-
 function occupiedOffsetsForTokenState({grid, offset, state, fallbackSize=CREATURE_SIZES.MEDIUM}) {
   const topology = grid.isHexagonal ? GRID_TOPOLOGIES.HEX : GRID_TOPOLOGIES.SQUARE;
   const size = creatureSizeForTokenState(state, fallbackSize);
@@ -1671,27 +1592,9 @@ function creatureSizeForTokenState(state, fallbackSize=CREATURE_SIZES.MEDIUM) {
   return fallbackSize;
 }
 
-async function runTokenDocumentOnUpdateMovement(fixture, {
-  token=fixture.token,
-  movement,
-  operation={},
-  user=PLAYER,
-  game=fixture.gmGame
-}={}) {
-  return withFoundryGlobals(fixture, async () => {
-    if ( typeof token._onUpdateMovement !== "function" ) return {
-      ok: true,
-      ignored: true,
-      reason: "WildPath does not account movement in TokenDocument#_onUpdateMovement."
-    };
-    const returned = token._onUpdateMovement(movement, operation, user);
-    if ( token._wildpathLastMovementCommit ) return token._wildpathLastMovementCommit;
-    return returned ?? {
-      ok: true,
-      ignored: true
-    };
-  }, {game});
-}
+/** The client's answer to its own move before it is made: false refuses it. */
+const approveMove = (fixture, movement, game=fixture.playerGame) =>
+  withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game});
 
 async function fireMoveTokenHook(fixture, {
   token=fixture.token,
@@ -1768,6 +1671,9 @@ function checkpointSnapshot(fixture, movement, state="pending") {
     pending: state === "stopped" ? {waypoints: []} : movement.pending};
   return document;
 }
+
+const completionOf = (fixture, movement, user=PLAYER, game=fixture.playerGame) =>
+  buildFoundryMovementCompletion({tokenDocument: fixture.token, movement, user, game}).completion;
 
 function progressOf(fixture, movement) {
   const {completion} = buildFoundryMovementCompletion({tokenDocument: fixture.token, movement, user: PLAYER, game: fixture.gmGame});
@@ -1997,10 +1903,7 @@ test("historical checkpoints still validate ordered route and chain before being
 });
 
 test("stale history cannot retry unpaid debt or replay facts after a newer prefix", async () => {
-  let failNext = true;
-  const fixture = createMovementRuntimeFixture({persistenceOptions: {
-    failOn() { const failed = failNext; failNext = false; return failed; }
-  }});
+  const fixture = createMovementRuntimeFixture({persistenceOptions: failsOnce()});
   const first = checkpointOperation(fixture.token, {passedCount: 1});
   const second = checkpointOperation(fixture.token, {passedCount: 2});
   await approveCheckpoint(fixture, first);
@@ -2204,10 +2107,7 @@ test("teleport stopped before displacement does not invent the approved jump", a
 });
 
 test("prefix payment failure preserves facts and retries only the unpaid cumulative amount", async () => {
-  let failNext = true;
-  const fixture = createMovementRuntimeFixture({persistenceOptions: {
-    failOn() { const fail = failNext; failNext = false; return fail; }
-  }, onAutomationEvent() { throw new Error("observer failure"); }});
+  const fixture = createMovementRuntimeFixture({persistenceOptions: failsOnce(), onAutomationEvent() { throw new Error("observer failure"); }});
   const movement = checkpointOperation(fixture.token);
   await approveCheckpoint(fixture, movement);
   const stopped = checkpointSnapshot(fixture, movement, "stopped");
@@ -2360,9 +2260,7 @@ for ( const row of [2, 3] ) {
       const target = scene.grid.cubeToOffset({q: 2 + dq, r: row + dr});
       const movement = movementOperation(token, {offsets: [target]});
 
-      await withFoundryGlobals(fixture, async () => {
-        assert.notEqual(await token._preUpdateMovement(movement, {}), false, fixture.warnings.join("\n"));
-      });
+      assert.notEqual(await approveMove(fixture, movement), false, fixture.warnings.join("\n"));
       const approval = [...gmAuthority.approvedMovements.values()][0].approval;
       assert.deepEqual(anchorKeys(approval.path), [`hex:3,${row}`, `hex:${3 + dq},${row + dr}`]);
       assert.equal(approval.evaluation.cost.amount, 5);
@@ -2408,9 +2306,7 @@ for ( const [topology, size, fieldCount] of [
       const offsets = Array.from({length: steps}, (_, index) => topology === GRID_TOPOLOGIES.HEX
         ? scene.grid.cubeToOffset({q: 3 + index, r: 2}) : {i: 3 + index, j: 2});
       const movement = movementOperation(token, {offsets});
-      await withFoundryGlobals(fixture, async () => {
-        assert.notEqual(await token._preUpdateMovement(movement, {}), false, fixture.warnings.join("\n"));
-      });
+      assert.notEqual(await approveMove(fixture, movement), false, fixture.warnings.join("\n"));
       const approval = [...gmAuthority.approvedMovements.values()][0].approval;
       assert.equal(approval.path.size, size);
       assert.equal(approval.path.anchors.length, steps + 1);
@@ -2565,9 +2461,7 @@ test("resize then Large hex player movement spends only the synthetic Token Acto
   fixture.playerGame.actors.set(actor.id, worldActor);
   fixture.gmGame.actors.set(actor.id, worldActor);
   const resize = resizeOperation(token);
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(resize, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, resize), false);
   resizeTokenSource(token, {width: 2, height: 2});
   assert.equal((await fireMoveTokenHook(fixture, {movement: resize})).spent, false);
   assert.deepEqual(fixture.semanticEvents, {player: [], gm: []});
@@ -2576,9 +2470,7 @@ test("resize then Large hex player movement spends only the synthetic Token Acto
 
   const target = scene.grid.cubeToOffset({q: 3, r: 2});
   const movement = movementOperation(token, {id: "move-after-resize", offsets: [target]});
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false, fixture.warnings.join("\n"));
-  });
+  assert.notEqual(await approveMove(fixture, movement), false, fixture.warnings.join("\n"));
   const approval = [...gmAuthority.approvedMovements.values()].find(record => record.movementId === movement.id).approval;
   assert.equal(approval.path.size, CREATURE_SIZES.LARGE);
   assert.deepEqual(approval.evaluation.footprints.map(footprint => footprint.fields.length), [3, 3]);
@@ -2614,10 +2506,7 @@ test("production TokenDocument movement routes through active-GM authority and c
     offsets: [{i: 1, j: 0}, {i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.deepEqual(anchorKeys(approval.path), ["square:0,0", "square:1,0", "square:2,0"]);
@@ -2627,13 +2516,7 @@ test("production TokenDocument movement routes through active-GM authority and c
   assert.equal(hub.messages.some(message => message.messageType === MULTIPLAYER_MESSAGE_TYPES.MOVEMENT_INTENT), true);
   assert.equal(hub.messages.every(message => isPlainSerializableData(message)), true);
 
-  const early = await runTokenDocumentOnUpdateMovement(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
-  assert.equal(early.ok, true);
-  assert.equal(early.ignored, true);
+  assert.equal(token._onUpdateMovement, undefined, "WildPath does not account movement there");
   assert.equal(actor.system.resources.movement.value, 30);
   assert.equal(persistence.operations.length, 0);
 
@@ -2646,11 +2529,7 @@ test("production TokenDocument movement routes through active-GM authority and c
   assert.equal(playerObserved.ok, true);
   assert.equal(playerObserved.ignored, true);
 
-  const committed = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const committed = await fireMoveTokenHook(fixture, {movement});
   assert.equal(committed.ok, true);
   assert.equal(committed.committed, true);
 
@@ -2668,18 +2547,10 @@ test("moveToken completion verifies source Token state while prepared state rema
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  }, {game: fixture.gmGame});
+  assert.notEqual(await approveMove(fixture, movement, fixture.gmGame), false);
   assert.equal(gmAuthority.approvedMovements.size, 1);
 
-  const early = await runTokenDocumentOnUpdateMovement(fixture, {
-    movement,
-    user: {...GM, isSelf: true},
-    game: fixture.gmGame
-  });
-  assert.equal(early.ok, true);
-  assert.equal(early.ignored, true);
+  assert.equal(token._onUpdateMovement, undefined, "WildPath does not account movement there");
   assert.equal(actor.system.resources.movement.value, 30);
   assert.equal(persistence.operations.length, 0);
   assert.equal(fixture.gmAuthority.errors.some(event => event.result?.code === FOUNDRY_MOVEMENT_CODES.DESTINATION_MISMATCH), false);
@@ -2715,20 +2586,13 @@ test("moveToken completion rejects source state that differs from the approved d
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   const observedToken = observedTokenWithOffsets(token, {
     preparedOffset: {i: 1, j: 0},
     sourceOffset: {i: 2, j: 0}
   });
 
-  const committed = await fireMoveTokenHook(fixture, {
-    token: observedToken,
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const committed = await fireMoveTokenHook(fixture, {token: observedToken, movement});
   assert.equal(committed.ok, false);
   assert.equal(committed.code, FOUNDRY_MOVEMENT_CODES.DESTINATION_MISMATCH);
 
@@ -2744,21 +2608,14 @@ test("moveToken completion does not trust movement.destination over Token source
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   assert.deepEqual({x: movement.destination.x, y: movement.destination.y}, pointForOffset(token.parent, {i: 1, j: 0}));
   const observedToken = observedTokenWithOffsets(token, {
     preparedOffset: {i: 0, j: 0},
     sourceOffset: {i: 2, j: 0}
   });
 
-  const committed = await fireMoveTokenHook(fixture, {
-    token: observedToken,
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const committed = await fireMoveTokenHook(fixture, {token: observedToken, movement});
   assert.equal(committed.ok, false);
   assert.equal(committed.code, FOUNDRY_MOVEMENT_CODES.DESTINATION_MISMATCH);
   assert.equal(actor.system.resources.movement.value, 30);
@@ -2839,10 +2696,7 @@ test("square Token resize is approved through production movement and consumes n
   const {actor, token, gmAuthority, persistence} = fixture;
   const movement = resizeOperation(token, {id: "resize-square"});
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.equal(approval.footprintTransition.operationType, FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE);
@@ -2858,11 +2712,7 @@ test("square Token resize is approved through production movement and consumes n
   ]));
 
   resizeTokenSource(token, {width: 2, height: 2, depth: 1, shape: 0});
-  const committed = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const committed = await fireMoveTokenHook(fixture, {movement});
 
   assert.equal(committed.ok, true);
   assert.equal(committed.committed, true);
@@ -2877,16 +2727,9 @@ test("Token resize succeeds with nearly exhausted movement and does not refresh 
   const {token, persistence} = fixture;
   const movement = resizeOperation(token, {id: "resize-nearly-exhausted"});
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   resizeTokenSource(token, {width: 2, height: 2, depth: 1, shape: 0});
-  const committed = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const committed = await fireMoveTokenHook(fixture, {movement});
 
   assert.equal(committed.ok, true);
   assert.equal(committed.spent, false);
@@ -2905,10 +2748,7 @@ test("stale Token resize origin is rejected before payment or completion", async
   });
   resizeTokenSource(token, {width: 2, height: 2, depth: 1, shape: 0});
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.equal(allowed, false);
-  });
+  assert.equal(await approveMove(fixture, movement), false);
 
   assert.equal(actor.system.resources.movement.value, 30);
   assert.equal(persistence.operations.length, 0);
@@ -2922,10 +2762,7 @@ test("hex Token resize uses the existing Large hex footprint provider and consum
   const {actor, token, gmAuthority, persistence} = fixture;
   const movement = resizeOperation(token, {id: "resize-hex"});
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.equal(approval.code, FOUNDRY_MOVEMENT_CODES.OK);
@@ -2938,11 +2775,7 @@ test("hex Token resize uses the existing Large hex footprint provider and consum
   );
 
   resizeTokenSource(token, {width: 2, height: 2, depth: 1, shape: 0});
-  const committed = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const committed = await fireMoveTokenHook(fixture, {movement});
   const actualFootprint = createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToFootprint(token);
 
   assert.equal(committed.ok, true);
@@ -2971,10 +2804,7 @@ test("config position changes with unchanged dimensions remain translation movem
   });
   assert.equal(built.intent.foundry.tokenOperationType, FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION);
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.equal(approval.path.type, "MovementPath");
@@ -3012,10 +2842,7 @@ test("combined translation and resize is distinguished and explicitly rejected",
   });
   assert.equal(built.intent.foundry.tokenOperationType, FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION_RESIZE);
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.equal(allowed, false);
-  });
+  assert.equal(await approveMove(fixture, movement), false);
 
   assert.equal(actor.system.resources.movement.value, 30);
   assert.equal(persistence.operations.length, 0);
@@ -3030,10 +2857,7 @@ test("10-ft orthogonal drag with one raw endpoint expands through the authoritat
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.deepEqual(anchorKeys(approval.path), ["square:0,0", "square:1,0", "square:2,0"]);
@@ -3077,10 +2901,7 @@ test("square diagonal TokenDocument movement is valid and costs one grid distanc
     offsets: [{i: 1, j: 1}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.deepEqual(anchorKeys(approval.path), ["square:0,0", "square:1,1"]);
@@ -3097,10 +2918,7 @@ test("two-step square diagonal route remains ordered route costing", async () =>
     offsets: [{i: 2, j: 2}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.deepEqual(anchorKeys(approval.path), ["square:0,0", "square:1,1", "square:2,2"]);
@@ -3119,10 +2937,7 @@ test("unaffordable one-endpoint drag rejects before Foundry moves the Token", as
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.equal(allowed, false);
-  });
+  assert.equal(await approveMove(fixture, movement), false);
 
   assert.equal(actor.system.resources.movement.value, 5);
   assert.equal(token.x, 0);
@@ -3138,24 +2953,14 @@ test("active GM duplicate moveToken observations remain idempotent", async () =>
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 1, j: 0});
 
-  const first = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const first = await fireMoveTokenHook(fixture, {movement});
   assert.equal(first.ok, true);
   assert.equal(first.committed, true);
 
-  const duplicate = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const duplicate = await fireMoveTokenHook(fixture, {movement});
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.code, FOUNDRY_MOVEMENT_CODES.MOVEMENT_ALREADY_COMMITTED);
 
@@ -3172,16 +2977,10 @@ test("moveToken observation does not spend when Foundry movement finished false"
     finished: false
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 1, j: 0});
 
-  const observed = await fireMoveTokenHook(fixture, {
-    movement,
-    user: {...PLAYER, isSelf: false},
-    game: fixture.gmGame
-  });
+  const observed = await fireMoveTokenHook(fixture, {movement});
   assert.equal(observed.ok, false);
   assert.equal(observed.code, FOUNDRY_MOVEMENT_CODES.MOVEMENT_OBSERVATION_AMBIGUOUS);
   assert.equal(observed.ignored, true);
@@ -3197,10 +2996,7 @@ test("unaffordable TokenDocument movement is rejected before commit and leaves b
     offsets: [{i: 7, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.equal(allowed, false);
-  });
+  assert.equal(await approveMove(fixture, movement), false);
 
   assert.equal(actor.system.resources.movement.value, 30);
   assert.equal(token.x, 0);
@@ -3220,10 +3016,7 @@ test("ordinary movement rejects non-adjacent topology when Foundry complete path
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.equal(allowed, false);
-  });
+  assert.equal(await approveMove(fixture, movement), false);
 
   assert.equal(actor.system.resources.movement.value, 30);
   assert.equal(persistence.operations.length, 0);
@@ -3276,10 +3069,7 @@ test("large square movement reconstructs the 2x2 footprint from the Foundry toke
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.equal(approval.path.size, CREATURE_SIZES.LARGE);
@@ -3301,10 +3091,7 @@ test("hex Foundry adapter movement produces hex MovementPath anchors", async () 
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    const allowed = await token._preUpdateMovement(movement, {});
-    assert.notEqual(allowed, false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
 
   const approval = [...gmAuthority.approvedMovements.values()][0].approval;
   assert.equal(approval.path.topology, GRID_TOPOLOGIES.HEX);
@@ -3320,18 +3107,11 @@ test("duplicate completed movement spends ordinary movement budget only once", a
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 2, j: 0});
   assert.equal((await fireMoveTokenHook(fixture, {movement})).ok, true);
 
-  const completion = buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement,
-    user: PLAYER,
-    game: fixture.playerGame
-  }).completion;
+  const completion = completionOf(fixture, movement);
   const first = await fixture.playerAuthority.commitMovementCompletion(completion);
   const second = await fixture.playerAuthority.commitMovementCompletion(completion);
 
@@ -3349,17 +3129,10 @@ test("concurrent duplicate movement completions share one budget commit", async 
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 2, j: 0});
 
-  const completion = buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement,
-    user: PLAYER,
-    game: fixture.playerGame
-  }).completion;
+  const completion = completionOf(fixture, movement);
   const [first, second] = await Promise.all([
     fixture.gmAuthority.observeMovementCompletion(completion, {tokenDocument: token}),
     fixture.gmAuthority.observeMovementCompletion(completion, {tokenDocument: token})
@@ -3372,29 +3145,19 @@ test("concurrent duplicate movement completions share one budget commit", async 
 });
 
 test("concurrent movement commit socket envelopes spend movement once", async () => {
-  let failNext = true;
-  const fixture = createMovementRuntimeFixture({persistenceOptions: {
-    failOn() { const fail = failNext; failNext = false; return fail; }
-  }});
+  const fixture = createMovementRuntimeFixture({persistenceOptions: failsOnce()});
   const {actor, token, gmAuthority, persistence} = fixture;
   const movement = movementOperation(token, {
     id: "move-concurrent-socket-completion",
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 2, j: 0});
   assert.equal((await fireMoveTokenHook(fixture, {movement})).ok, false);
   assert.equal(fixture.semanticEvents.gm.length, 4);
 
-  const completion = buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement,
-    user: PLAYER,
-    game: fixture.playerGame
-  }).completion;
+  const completion = completionOf(fixture, movement);
   const envelopeA = createResolutionSocketEnvelope({
     messageId: "movement-commit-concurrent-a",
     messageType: MULTIPLAYER_MESSAGE_TYPES.MOVEMENT_COMMIT,
@@ -3442,17 +3205,10 @@ test("failed movement commit clears the in-flight idempotency guard for retry", 
     offsets: [{i: 2, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 2, j: 0});
 
-  const completion = buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement,
-    user: PLAYER,
-    game: fixture.playerGame
-  }).completion;
+  const completion = completionOf(fixture, movement);
 
   const failed = await fireMoveTokenHook(fixture, {movement});
   assert.equal(failed.ok, false);
@@ -3474,16 +3230,9 @@ test("rejected movement completion does not spend without a valid approval recor
     offsets: [{i: 7, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.equal(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.equal(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 7, j: 0});
-  const completion = buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement,
-    user: PLAYER,
-    game: fixture.playerGame
-  }).completion;
+  const completion = completionOf(fixture, movement);
   const result = await fixture.playerAuthority.commitMovementCompletion(completion);
 
   assert.equal(result.ok, true);
@@ -3506,17 +3255,10 @@ test("wrong user, wrong token, and stale movement id cannot reuse an approval", 
     offsets: [{i: 1, j: 0}]
   });
 
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   moveTokenToOffset(token, {i: 1, j: 0});
 
-  const completion = buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement,
-    user: PLAYER,
-    game: fixture.playerGame
-  }).completion;
+  const completion = completionOf(fixture, movement);
   const wrongUserEnvelope = createResolutionSocketEnvelope({
     messageType: MULTIPLAYER_MESSAGE_TYPES.MOVEMENT_COMMIT,
     senderUserId: OTHER_PLAYER.id,
@@ -3602,16 +3344,9 @@ test("explicit forced and teleport movement preserve no-ordinary-budget semantic
     kind: MOVEMENT_KINDS.FORCED,
     mode: "walk"
   });
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(forced, {}), false);
-  }, {game: fixture.gmGame});
+  assert.notEqual(await approveMove(fixture, forced, fixture.gmGame), false);
   moveTokenToOffset(token, {i: 1, j: 0});
-  await fixture.gmAuthority.commitMovementCompletion(buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement: forced,
-    user: GM,
-    game: fixture.gmGame
-  }).completion);
+  await fixture.gmAuthority.commitMovementCompletion(completionOf(fixture, forced, GM, fixture.gmGame));
 
   const teleport = movementOperation(token, {
     id: "move-teleport",
@@ -3619,16 +3354,9 @@ test("explicit forced and teleport movement preserve no-ordinary-budget semantic
     kind: MOVEMENT_KINDS.TELEPORT,
     mode: "teleport"
   });
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(teleport, {}), false);
-  }, {game: fixture.gmGame});
+  assert.notEqual(await approveMove(fixture, teleport, fixture.gmGame), false);
   moveTokenToOffset(token, {i: 6, j: 0});
-  await fixture.gmAuthority.commitMovementCompletion(buildFoundryMovementCompletion({
-    tokenDocument: token,
-    movement: teleport,
-    user: GM,
-    game: fixture.gmGame
-  }).completion);
+  await fixture.gmAuthority.commitMovementCompletion(completionOf(fixture, teleport, GM, fixture.gmGame));
 
   assert.equal(actor.system.resources.movement.value, 30);
 });
@@ -3639,9 +3367,7 @@ test("authoritative facts wait for finished and emit once across concurrent GM a
   const movement = movementOperation(token, {offsets: [{i: 2, j: 0}]});
   let finish;
   movement.finished = new Promise(resolve => { finish = resolve; });
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   const record = [...gmAuthority.approvedMovements.values()][0];
   assert.equal(record.progress.status, "pending");
   assert.deepEqual(record.semanticEvents, []);
@@ -3681,9 +3407,7 @@ for ( const outcome of ["false", "rejected", "missing"] ) {
   test(`movement with ${outcome} finished confirmation emits no movement facts`, async () => {
     const fixture = createMovementRuntimeFixture();
     const movement = movementOperation(fixture.token);
-    await withFoundryGlobals(fixture, async () => {
-      assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-    });
+    assert.notEqual(await approveMove(fixture, movement), false);
     fixture.token.setSourceOffset({i: 1, j: 0});
     movement.finished = outcome === "missing" ? undefined
       : outcome === "rejected" ? Promise.reject(new Error("stopped")) : Promise.resolve(false);
@@ -3698,9 +3422,7 @@ for ( const mismatch of ["source", "route", "missing-route"] ) {
   test(`completed movement rejects ${mismatch} mismatch without authoring approved route facts`, async () => {
     const fixture = createMovementRuntimeFixture();
     const movement = movementOperation(fixture.token, {offsets: [{i: 2, j: 0}]});
-    await withFoundryGlobals(fixture, async () => {
-      assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-    });
+    assert.notEqual(await approveMove(fixture, movement), false);
     fixture.token.setSourceOffset({i: mismatch === "source" ? 1 : 2, j: 0});
     if ( mismatch === "route" ) movement.pending.waypoints.unshift(pointForOffset(fixture.scene, {i: 0, j: 1}));
     if ( mismatch === "missing-route" ) movement.pending.waypoints = [];
@@ -3785,9 +3507,7 @@ test("a free move paid step by step is charged as one: its free feet first", asy
 test("socket claims cannot pay an unverified route or suppress later local GM observation", async () => {
   const fixture = createMovementRuntimeFixture();
   const movement = movementOperation(fixture.token);
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   fixture.token.setSourceOffset({i: 1, j: 0});
   const {completion} = buildFoundryMovementCompletion({
     tokenDocument: fixture.token, movement, user: PLAYER, game: fixture.playerGame
@@ -3803,14 +3523,9 @@ test("socket claims cannot pay an unverified route or suppress later local GM ob
 });
 
 test("verified movement facts survive payment failure without repeating on successful retry", async () => {
-  let failNext = true;
-  const fixture = createMovementRuntimeFixture({persistenceOptions: {
-    failOn() { const fail = failNext; failNext = false; return fail; }
-  }});
+  const fixture = createMovementRuntimeFixture({persistenceOptions: failsOnce()});
   const movement = movementOperation(fixture.token);
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   fixture.token.setSourceOffset({i: 1, j: 0});
   assert.equal((await fireMoveTokenHook(fixture, {movement})).code, FOUNDRY_MOVEMENT_CODES.MOVEMENT_COMMIT_FAILED);
   assert.equal(fixture.semanticEvents.gm.length, 3);
@@ -3826,9 +3541,7 @@ test("consumer mutation and synchronous failure cannot corrupt stored facts or r
     throw new Error("consumer failed");
   }});
   const movement = movementOperation(fixture.token);
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   fixture.token.setSourceOffset({i: 1, j: 0});
   assert.equal((await fireMoveTokenHook(fixture, {movement})).committed, true);
   assert.equal((await fireMoveTokenHook(fixture, {movement})).duplicate, true);
@@ -3844,9 +3557,7 @@ for ( const kind of ["forced", "teleport"] ) {
   test(`${kind} production semantics retain costs and topology without ordinary payment`, async () => {
     const fixture = createMovementRuntimeFixture();
     const movement = movementOperation(fixture.token, {kind, offsets: [{i: 6, j: 0}]});
-    await withFoundryGlobals(fixture, async () => {
-      assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-    }, {game: fixture.gmGame});
+    assert.notEqual(await approveMove(fixture, movement, fixture.gmGame), false);
     fixture.token.setSourceOffset({i: 6, j: 0});
     assert.equal((await fireMoveTokenHook(fixture, {movement, user: GM})).spent, false);
     const events = fixture.semanticEvents.gm;
@@ -3869,9 +3580,7 @@ for ( const kind of ["forced", "teleport"] ) {
 test("zero-transition production update emits no locomotion facts", async () => {
   const fixture = createMovementRuntimeFixture();
   const movement = movementOperation(fixture.token, {offsets: [{i: 0, j: 0}]});
-  await withFoundryGlobals(fixture, async () => {
-    assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-  });
+  assert.notEqual(await approveMove(fixture, movement), false);
   assert.equal((await fireMoveTokenHook(fixture, {movement})).spent, false);
   assert.deepEqual(fixture.semanticEvents, {player: [], gm: []});
 });
@@ -3887,9 +3596,7 @@ test("Foundry runtime publishes informational AutomationEvents through the gener
     const registered = registerFoundryV14MultiplayerResolution({game});
     assert.equal(registered.ok, true);
     const movement = movementOperation(fixture.token, {kind: "forced"});
-    await withFoundryGlobals(fixture, async () => {
-      assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-    }, {game});
+    assert.notEqual(await approveMove(fixture, movement, game), false);
     fixture.token.setSourceOffset({i: 1, j: 0});
     assert.equal((await fireMoveTokenHook(fixture, {movement, user: GM})).committed, true);
     assert.equal(delivered.length, 3);
@@ -3904,55 +3611,57 @@ test("initiative.rolled runs only for an initiative set where there was none, no
   const fixture = createMovementRuntimeFixture();
   const game = fixture.gmGame;
   game.socket = {on() {}, emit() {}};
-  const previousHooks = globalThis.Hooks;
-  const handlers = {};
-  globalThis.Hooks = {callAll() { return false; }, on(name, fn) { (handlers[name] ??= []).push(fn); }};
-  try {
-    assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
-    // The dispatcher reads a creature's Items for its Triggers once per event it runs.
-    let dispatched = 0;
-    const actor = {id: "ana", uuid: "Actor.ana", statuses: new Set(), effects: [], get items() { dispatched += 1; return []; }};
-    const combatant = {id: "c1", actor, token: null};
-    const update = (options) => handlers.updateCombatant.forEach(fn => fn(combatant, {initiative: 14}, options));
-    update({});
-    update({wildpath: {initiativeRolled: {other: true}}});
-    assert.equal(dispatched, 0, "a GM's edit, a re-sort or Portent's replacement refills nothing");
-    update({wildpath: {initiativeRolled: {c1: true}}});
-    assert.equal(dispatched, 1, "its first initiative is rolled");
-  } finally {
-    if ( previousHooks === undefined ) delete globalThis.Hooks;
-    else globalThis.Hooks = previousHooks;
-  }
+  const handlers = await runtimeHooks(game);
+  // The dispatcher reads a creature's Items for its Triggers once per event it runs.
+  let dispatched = 0;
+  const actor = {id: "ana", uuid: "Actor.ana", statuses: new Set(), effects: [], get items() { dispatched += 1; return []; }};
+  const combatant = {id: "c1", actor, token: null};
+  const update = (options) => handlers.updateCombatant.forEach(fn => fn(combatant, {initiative: 14}, options));
+  update({});
+  update({wildpath: {initiativeRolled: {other: true}}});
+  assert.equal(dispatched, 0, "a GM's edit, a re-sort or Portent's replacement refills nothing");
+  update({wildpath: {initiativeRolled: {c1: true}}});
+  assert.equal(dispatched, 1, "its first initiative is rolled");
+});
+
+test("an Incapacitated creature's lasting areas that end so end with it through the runtime's own hook (persistence.endsWhen)", async () => {
+  const fixture = createMovementRuntimeFixture();
+  const game = fixture.gmGame;
+  game.socket = {on() {}, emit() {}};
+  game.scenes = [fixture.scene];
+  const deleted = [];
+  fixture.scene.regions = [{id: "fog", parent: fixture.scene, flags: {wildpath: {area: {sourceActorRef: fixture.actor.uuid,
+    persistence: {endsWhen: "sourceIncapacitated"}}}}, async delete() { deleted.push(this.id); }}];
+  const {createActiveEffect} = await runtimeHooks(game);
+  const becomes = async type => {
+    for ( const hook of createActiveEffect ) hook({system: {type}, parent: fixture.actor}, {}, GM.id);
+    await new Promise(setImmediate);
+  };
+  await becomes("prone");
+  assert.deepEqual(deleted, []);
+  await becomes("stunned");
+  assert.deepEqual(deleted, ["fog"]);
 });
 
 test("a disconnect releases what this client runs, active GM or not; a connect has it yield to a new active GM", async () => {
   const fixture = createMovementRuntimeFixture();
   const game = fixture.gmGame;
   game.socket = {on() {}, emit() {}};
-  const previousHooks = globalThis.Hooks;
-  const handlers = {};
-  globalThis.Hooks = {callAll() { return false; }, on(name, fn) { (handlers[name] ??= []).push(fn); }};
-  try {
-    const {runtime} = registerFoundryV14MultiplayerResolution({game});
-    const calls = [];
-    runtime.coordinator.releaseRequestsOf = async id => { calls.push(`release ${id}`); };
-    runtime.coordinator.yieldAuthority = async () => { calls.push("yield"); };
-    game.users.activeGM = {id: "another-gm"};
-    for ( const connected of [false, true] ) handlers.userConnected.forEach(fn => fn({id: "player-a"}, connected));
-    assert.deepEqual(calls, ["release player-a", "yield"]);
-  } finally {
-    if ( previousHooks === undefined ) delete globalThis.Hooks;
-    else globalThis.Hooks = previousHooks;
-  }
+  const handlers = await runtimeHooks(game);
+  const {coordinator} = game.wildpath.multiplayer;
+  const calls = [];
+  coordinator.releaseRequestsOf = async id => { calls.push(`release ${id}`); };
+  coordinator.yieldAuthority = async () => { calls.push("yield"); };
+  game.users.activeGM = {id: "another-gm"};
+  for ( const connected of [false, true] ) handlers.userConnected.forEach(fn => fn({id: "player-a"}, connected));
+  assert.deepEqual(calls, ["release player-a", "yield"]);
 });
 
 for ( const handoff of [false, true] ) {
   test(`approval owner cannot author events after its GM authority is ${handoff ? "replaced" : "unavailable"}`, async () => {
     const fixture = createMovementRuntimeFixture();
     const movement = movementOperation(fixture.token);
-    await withFoundryGlobals(fixture, async () => {
-      assert.notEqual(await fixture.token._preUpdateMovement(movement, {}), false);
-    });
+    assert.notEqual(await approveMove(fixture, movement), false);
     fixture.token.setSourceOffset({i: 1, j: 0});
     fixture.hub.users.set(GM.id, {...GM, active: false});
     const nextGM = handoff ? {...GM, id: "gm-b"} : null;
@@ -3966,21 +3675,17 @@ for ( const handoff of [false, true] ) {
   });
 }
 
-test("a move by a V14 action that teleports (Displace, Blink) is a teleport, not a walk; a push is forced", () => {
+test("a move by a V14 action that teleports (Displace, Blink) is a teleport, not a walk; a push is forced", t => {
   const {token, scene} = footprintTranslationFixture();
   const movement = movementOperation(token, {offsets: [scene.grid.cubeToOffset({q: 6, r: 2})]});
-  const previous = globalThis.CONFIG;
+  restoreGlobals(t, "CONFIG");
   globalThis.CONFIG = {Token: {movement: {actions: {displace: {teleport: true}, walk: {teleport: false}}}}};
-  try {
-    const kind = action => buildFoundryMovementIntent({tokenDocument: token, user: PLAYER,
-      movement: {...movement, destination: {...movement.destination, action}}}).intent.movementKind;
-    assert.equal(kind("displace"), "teleport");
-    assert.equal(kind("walk"), "voluntary");
-    assert.equal(buildFoundryMovementIntent({tokenDocument: token, movement, user: PLAYER,
-      operation: {wildpath: {movementKind: "forced"}}}).intent.movementKind, "forced");
-  } finally {
-    globalThis.CONFIG = previous;
-  }
+  const kind = action => buildFoundryMovementIntent({tokenDocument: token, user: PLAYER,
+    movement: {...movement, destination: {...movement.destination, action}}}).intent.movementKind;
+  assert.equal(kind("displace"), "teleport");
+  assert.equal(kind("walk"), "voluntary");
+  assert.equal(buildFoundryMovementIntent({tokenDocument: token, movement, user: PLAYER,
+    operation: {wildpath: {movementKind: "forced"}}}).intent.movementKind, "forced");
 });
 
 /** Foundry's Ctrl+Z on a move: the Token displaced back to `offset` with method "undo". Null when refused. */

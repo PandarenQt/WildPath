@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {bestSenses, onGround, perceives} from "../module/helpers/senses.mjs";
-import {applySensesToToken, registerDarknessSight} from "../module/adapters/foundry-v14-senses.mjs";
-import {rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {bestSenses, onGround, perceives, obscured, brightestLight} from "../module/helpers/senses.mjs";
+import {applySensesToToken, registerDarknessSight, attackSight, applyLightToToken, ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
+import {rollModesFromRuleElements, grantedLightsFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {combineRollModes} from "../module/helpers/rolls.mjs";
 import {WILDPATH} from "../module/config.mjs";
 
@@ -15,8 +15,6 @@ test("a creature's senses are the best range each grant gives", () => {
 });
 
 test("blind beyond a radius: unseen past it in any light, its Blindsight perceiving within; its Token's sight capped there", async () => {
-  const {obscured} = await import("../module/helpers/senses.mjs");
-  const {attackSight} = await import("../module/adapters/foundry-v14-senses.mjs");
   const creature = senses => ({statuses: new Set(), system: {senses}});
   const armor = creature({blindsight: 60, blindBeyond: 60});
   assert.deepEqual([obscured(armor, {distance: 60}), obscured(armor, {distance: 65}), obscured(armor)], [false, true, false],
@@ -93,9 +91,6 @@ test("Invisible and Blinded give their roll modes only while the other creature 
 });
 
 test("light its creature's grants shed: the brightest, on its Token unless the Token's own is brighter", async () => {
-  const {brightestLight} = await import("../module/helpers/senses.mjs");
-  const {applyLightToToken} = await import("../module/adapters/foundry-v14-senses.mjs");
-  const {grantedLightsFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const torch = {schemaVersion: 1, id: "light", type: "GrantLight", data: {bright: 20, dim: 40}};
   const bullseye = {schemaVersion: 1, id: "cone", type: "GrantLight", data: {bright: 60, dim: 120, angle: 60}};
   const lights = grantedLightsFromRuleElements([{ruleElements: [torch]}, {ruleElements: [bullseye]}]);
@@ -112,7 +107,6 @@ test("light its creature's grants shed: the brightest, on its Token unless the T
 });
 
 test("targeting.eligible reads a creature's Speeds as its rules grant them, a restrained flier's too", async () => {
-  const {ineligibleTarget} = await import("../module/adapters/foundry-v14-senses.mjs");
   const token = grants => ({id: "t", actor: {statuses: new Set(["restrained"]), getGrantedMovement: () => grants,
     system: {speeds: {walk: 0, fly: 0}, resources: {movement: {max: 30}}}}});
   const has = mode => ({atLeast: {path: `speeds.${mode}`, value: 1}});
@@ -123,7 +117,6 @@ test("targeting.eligible reads a creature's Speeds as its rules grant them, a re
 });
 
 test("targeting.eligible reads what a creature wears and carries", async () => {
-  const {ineligibleTarget} = await import("../module/adapters/foundry-v14-senses.mjs");
   const carrying = (...items) => ({id: "t", actor: {statuses: new Set(), items, system: {}}});
   const ring = {type: "gear", system: {active: true}, flags: {wildpath: {source: {identifier: "ember-ring"}}}};
   const worn = {itemCount: {items: ["ember-ring"], atLeast: 1}};
@@ -132,7 +125,6 @@ test("targeting.eligible reads what a creature wears and carries", async () => {
 });
 
 test("GrantSense extend gives a sense, or lengthens the one its creature has; two both count; beside `add` it is refused", async () => {
-  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const extend = {sense: "darkvision", range: 60, extend: true};
   assert.deepEqual([bestSenses([extend]).darkvision, bestSenses([extend, {sense: "darkvision", range: 60}]).darkvision,
     bestSenses([extend, {sense: "truesight", range: 10}]).truesight], [60, 120, 10]);
@@ -142,7 +134,6 @@ test("GrantSense extend gives a sense, or lengthens the one its creature has; tw
 });
 
 test("GrantSense add lengthens a sense its creature has from elsewhere, and gives nothing without it", async () => {
-  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const add = (sense, range) => ({sense, range, add: true});
   assert.deepEqual([bestSenses([add("darkvision", 60), {sense: "darkvision", range: 60}, add("darkvision", 30)]).darkvision,
     bestSenses([add("darkvision", 60)]).darkvision, bestSenses([{sense: "truesight", range: 10}, add("darkvision", 60)]).truesight], [150, 0, 10]);

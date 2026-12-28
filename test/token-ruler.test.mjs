@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class; no Foundry schema emulation.
-globalThis.Actor = class {};
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 const {movementWarnings, registerTokenRuler} = await import("../module/applications/token-ruler.mjs");
 const {invalidateRules} = await import("../module/documents/actor.mjs");
 

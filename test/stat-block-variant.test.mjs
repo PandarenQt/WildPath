@@ -7,6 +7,7 @@ import {requiresContext} from "../module/helpers/combat.mjs";
 import {readFileSync} from "node:fs";
 import {VARIANT_PATH, creatureVariants, variantSelect} from "../module/helpers/variants.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {summonRig} from "./fixtures/summon-rig.mjs";
 
 // Gap cluster p-variant: one stat block printed for several kinds of creature, its "(X Only)" rows usable only by that
 // kind (`flags.wildpath.variant`), chosen as it is summoned (`summon.variantChoiceId`) or on its sheet. Synthetic
@@ -108,22 +109,9 @@ test("a summon of one stat block in several forms chooses the form as it is cast
 });
 
 test("the summoned creature takes the chosen form as its variant; none without the choice", async () => {
-  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
-  const tokens = new Map();
   const flagged = [];
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: ({i, j}) => [{i: i + 1, j}, {i, j: j + 1}],
-      getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `g${i}`, parent: scene,
-      actor: {items: [], setFlag: async (scope, key, value) => flagged.push([key, value])}}; tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const source = {uuid: "Actor.bug", getTokenDocument: async data => ({toObject: () => ({...data})})};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.bug": source})[uuid] ?? null});
-  const summon = async (spec, choices) => summons.afterResolution({options: {actor: {uuid: "Actor.druid"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    configuration: {choices}, actionDefinition: {id: "action:swarm", label: "Swarm", summon: {actorRef: "Actor.bug", count: 1, ...spec}}}});
+  const {cast} = summonRig({uuid: "Actor.bug"}, {token: () => ({actor: {items: [], setFlag: async (scope, key, value) => flagged.push([key, value])}})});
+  const summon = (spec, choices) => cast({count: 1, ...spec}, {id: "action:swarm", label: "Swarm", actor: {uuid: "Actor.druid"}, configuration: {choices}});
   await summon({variantChoiceId: "summon-variant"}, [{id: "summon-variant", optionId: "hornet"}]);
   assert.deepEqual(flagged, [["variant", "hornet"]]);
   flagged.length = 0;

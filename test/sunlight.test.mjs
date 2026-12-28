@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {inSunlight, sunlightContext} from "../module/adapters/foundry-v14-sunlight.mjs";
+import {inSunlight, sunlightContext, lightAt, inBrightLight} from "../module/adapters/foundry-v14-sunlight.mjs";
+import {obscured, brightestLight} from "../module/helpers/senses.mjs";
 
 /** A 100-px, 5-ft grid Scene with these lights and Tokens; the hero stands at 1000,1000 (center 1050,1050). */
 function scene({flags={}, lights=[], tokens=[]}={}) {
@@ -33,7 +34,6 @@ test("sunlight on the viewed Scene is Foundry's own light test, walls included",
 });
 
 test("the light a creature stands in: light, darkness or magical Darkness, on and off the viewed Scene", async () => {
-  const {lightAt} = await import("../module/adapters/foundry-v14-sunlight.mjs");
   const lit = hero => Object.assign(hero.parent, {tokenVision: true}) && hero;
   const unseeing = scene();
   unseeing.parent.tokenVision = false;
@@ -54,7 +54,6 @@ test("the light a creature stands in: light, darkness or magical Darkness, on an
 
 test("unseen in the dark: Darkvision sees darkness, Devil's Sight and Truesight magical Darkness, and Invisible stays one source", async () => {
   const {attackSight} = await import("../module/adapters/foundry-v14-senses.mjs");
-  const {obscured} = await import("../module/helpers/senses.mjs");
   const creature = (senses={}, statuses=[]) => ({statuses: new Set(statuses), system: {senses}});
   assert.equal(obscured(creature(), {observedLight: "dark"}), true);
   assert.equal(obscured(creature({darkvision: 60}), {observedLight: "dark", distance: 30}), false);
@@ -84,7 +83,6 @@ test("unseen in the dark: Darkvision sees darkness, Devil's Sight and Truesight 
 });
 
 test("Bright Light (Light Sensitivity): a light's bright radius, not its dim one; bright global light; never magical Darkness", async () => {
-  const {inBrightLight} = await import("../module/adapters/foundry-v14-sunlight.mjs");
   const lit = hero => Object.assign(hero.parent, {tokenVision: true}) && hero;
   const torch = {x: 1550, y: 1050, config: {bright: 20, dim: 40}};
   assert.equal(inBrightLight(lit(scene())), false, "dark");
@@ -106,7 +104,6 @@ test("Bright Light (Light Sensitivity): a light's bright radius, not its dim one
 });
 
 test("a Token mid-move stands where it was moved to (its source), not on the frame V14 animates onto its document", async () => {
-  const {inBrightLight, lightAt} = await import("../module/adapters/foundry-v14-sunlight.mjs");
   // Moved from 1000 into a torch's bright light at 3000; the animation has only just begun, so the document still says 1000.
   const moving = scene({lights: [{x: 3050, y: 1050, config: {bright: 20, dim: 40}}]});
   Object.assign(moving.parent, {tokenVision: true});
@@ -148,7 +145,6 @@ test("how obscured a creature's place is: darkness heavily, Dim Light or fog the
 });
 
 test("a creature's GrantLight that is sunlight puts itself and those it reaches in sunlight, unless its Token's own light is wider", async () => {
-  const {brightestLight} = await import("../module/helpers/senses.mjs");
   const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const grant = data => evaluateRuleElement({schemaVersion: 1, id: "lamp", type: "GrantLight", data});
   const light = brightestLight(grant({bright: 10, dim: 20, sunlight: true}).contributions.lights);

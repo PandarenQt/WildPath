@@ -27,26 +27,33 @@ function durabilityPlan(path, from, to) {
   };
 }
 
+/** A target's damage and the attacker's payment; `paymentFails` refuses the payment, `rollbackFails` the damage's undoing. */
+function operations(calls, {paymentFails=false, rollbackFails=false}={}) {
+  return [
+    createActorUpdateTransactionOperation({
+      id: "damage",
+      type: "durabilityDamage",
+      actorRef: "actor:target",
+      actor: actorWithCalls("target", calls, {
+        failOn: updates => rollbackFails && (updates["system.resources.health.value"] === 12)
+      }),
+      mutationPlan: durabilityPlan("system.resources.health.value", 12, 7)
+    }),
+    createActorUpdateTransactionOperation({
+      id: "payment",
+      type: "resourcePayment",
+      actorRef: "actor:source",
+      actor: actorWithCalls("source", calls, {
+        failOn: updates => paymentFails && (updates["system.resources.action.value"] === 0)
+      }),
+      mutationPlan: durabilityPlan("system.resources.action.value", 1, 0)
+    })
+  ];
+}
+
 test("ResolutionTransaction commits actor update operations in order", async () => {
   const calls = [];
-  const result = await executeResolutionTransaction({
-    operations: [
-      createActorUpdateTransactionOperation({
-        id: "damage",
-        type: "durabilityDamage",
-        actorRef: "actor:target",
-        actor: actorWithCalls("target", calls),
-        mutationPlan: durabilityPlan("system.resources.health.value", 12, 7)
-      }),
-      createActorUpdateTransactionOperation({
-        id: "payment",
-        type: "resourcePayment",
-        actorRef: "actor:source",
-        actor: actorWithCalls("source", calls),
-        mutationPlan: durabilityPlan("system.resources.action.value", 1, 0)
-      })
-    ]
-  });
+  const result = await executeResolutionTransaction({operations: operations(calls)});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, RESOLUTION_TRANSACTION_CODES.OK);
@@ -58,26 +65,7 @@ test("ResolutionTransaction commits actor update operations in order", async () 
 
 test("ResolutionTransaction rolls back committed operations when a later commit fails", async () => {
   const calls = [];
-  const result = await executeResolutionTransaction({
-    operations: [
-      createActorUpdateTransactionOperation({
-        id: "damage",
-        type: "durabilityDamage",
-        actorRef: "actor:target",
-        actor: actorWithCalls("target", calls),
-        mutationPlan: durabilityPlan("system.resources.health.value", 12, 7)
-      }),
-      createActorUpdateTransactionOperation({
-        id: "payment",
-        type: "resourcePayment",
-        actorRef: "actor:source",
-        actor: actorWithCalls("source", calls, {
-          failOn: updates => updates["system.resources.action.value"] === 0
-        }),
-        mutationPlan: durabilityPlan("system.resources.action.value", 1, 0)
-      })
-    ]
-  });
+  const result = await executeResolutionTransaction({operations: operations(calls, {paymentFails: true})});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, RESOLUTION_TRANSACTION_CODES.COMMIT_FAILED);
@@ -91,28 +79,7 @@ test("ResolutionTransaction rolls back committed operations when a later commit 
 
 test("ResolutionTransaction reports rollback failures explicitly", async () => {
   const calls = [];
-  const result = await executeResolutionTransaction({
-    operations: [
-      createActorUpdateTransactionOperation({
-        id: "damage",
-        type: "durabilityDamage",
-        actorRef: "actor:target",
-        actor: actorWithCalls("target", calls, {
-          failOn: updates => updates["system.resources.health.value"] === 12
-        }),
-        mutationPlan: durabilityPlan("system.resources.health.value", 12, 7)
-      }),
-      createActorUpdateTransactionOperation({
-        id: "payment",
-        type: "resourcePayment",
-        actorRef: "actor:source",
-        actor: actorWithCalls("source", calls, {
-          failOn: updates => updates["system.resources.action.value"] === 0
-        }),
-        mutationPlan: durabilityPlan("system.resources.action.value", 1, 0)
-      })
-    ]
-  });
+  const result = await executeResolutionTransaction({operations: operations(calls, {rollbackFails: true, paymentFails: true})});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, RESOLUTION_TRANSACTION_CODES.ROLLBACK_FAILED);

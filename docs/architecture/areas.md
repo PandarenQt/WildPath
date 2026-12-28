@@ -1400,7 +1400,7 @@ Live (14.369): a Collapsing Roof (1-4) set on the GM's client made one Region; a
 ### Capture: an object that traps creatures (2026-11-21, wave D B6)
 
 A Mirror of Life Trapping is a trap of the same shape, built only from existing parts and written as data (a
-the converter's reading of the SRD item below, which test/foundry-action-runtime.test.mjs runs). The GM puts
+the converter's reading of the SRD item below, which test/foundry-action-areas.test.mjs runs). The GM puts
 it on its own object Token (AC 11, 10 Hit Points) and uses its free, GM-set Actions:
 - **Activate**: a 30-foot self `emanation` on the mirror's Token with no duration and
   `persistence.endsWhen: "sourceDies"`. Its one trigger, on `area.entered` and `turn.started` (once per turn), is a

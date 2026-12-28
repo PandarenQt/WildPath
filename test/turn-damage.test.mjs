@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryTurnDamage} from "../module/adapters/foundry-v14-turn-damage.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 /** A turn damage whose authority records each intent it is asked to resolve. */
 function recorder() {
@@ -27,7 +28,7 @@ test("condition damage resolves on the combat's Token, or on the creature alone 
   assert.equal(intents.length, 3);
 });
 
-test("two sources' Burning due at its turn start are one 2d4 damage; another condition's is its own (Q19 (c), Q93 (b))", async () => {
+test("two sources' Burning due at its turn start are one 2d4 damage; another condition's is its own (Q19 (c), Q93 (b))", async t => {
   globalThis.Actor ??= class {};
   globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
   Math.clamp ??= (value, min, max) => Math.min(Math.max(value, min), max);
@@ -41,13 +42,9 @@ test("two sources' Burning due at its turn start are one 2d4 damage; another con
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "pc", uuid: "Actor.pc", name: "Pc", effects, items: [],
     flags: {}, system: {resources: {health: {value: 30, max: 30}, temporary: {value: 0}}}, update: async () => {}});
   const applied = [];
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {wildpath: {turnDamage: {apply: async (_actor, options) => { applied.push(options); return true; }}}};
-  try {
-    await actor.applyConditionTriggers({events: [{type: "turn.started", actorId: "pc", data: {actorId: "pc"}}]});
-  } finally {
-    globalThis.game = previous;
-  }
+  await actor.applyConditionTriggers({events: [{type: "turn.started", actorId: "pc", data: {actorId: "pc"}}]});
   const burning = applied.filter(entry => entry.damageType === "fire");
   assert.equal(burning.length, 1, "one damage instance: one concentration check, Resistance on the total");
   assert.deepEqual(burning[0].expression, {type: "add", terms: [{type: "dice", number: 1, faces: 4}, {type: "dice", number: 1, faces: 4}]},

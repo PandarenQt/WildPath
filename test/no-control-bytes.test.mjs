@@ -11,8 +11,7 @@ test("sources hold no control bytes but tabs and line ends", () => {
       const path = join(dir, entry.name);
       if ( entry.isDirectory() ) walk(path);
       else if ( /\.(?:m?[jt]s|mts|json|hbs|css|md)$/.test(entry.name) ) {
-        const bytes = readFileSync(path);
-        if ( bytes.some(byte => (byte < 32) && ![9, 10, 13].includes(byte)) ) found.push(path);
+        if ( /[\0-\x08\x0b\x0c\x0e-\x1f]/.test(readFileSync(path, "latin1")) ) found.push(path);
       }
     }
   };

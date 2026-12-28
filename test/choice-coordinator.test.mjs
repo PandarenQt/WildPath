@@ -259,7 +259,7 @@ test("resource/upcast selection updates configuration through existing preview m
   assert.equal(result.ok, true);
   assert.equal(result.state.configuration.castingLevel, 5);
   assert.equal(configuredFormula(result.state), "10d6");
-  assert.equal(result.state.configuration.choices.find(choice => choice.id === "casting-resource").paymentPlan.resources[0].resourceId, "spell-slot.5");
+  assert.equal(result.state.configuration.selectedPaymentPlan.resources[0].resourceId, "spell-slot.5");
 });
 
 test("damage-type prompts expose only supplied legal values and update authoritative preview", async () => {

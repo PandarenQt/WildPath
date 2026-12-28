@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 
 import {WILDPATH} from "../module/config.mjs";
+import {defaultRule, ROLL_OUTCOMES, WHILE_PREDICATES} from "../module/helpers/rule-builder.mjs";
 
 const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
 const lookup = key => key.split(".").reduce((node, part) => node?.[part], lang);
@@ -57,7 +58,6 @@ test("a statistic is named in words, and every choice a rule row offers has copy
 test("a trigger row offers its moment's choices, a draft over them, and the ending moment only on an effect", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const {defaultRule} = await import("../module/helpers/rule-builder.mjs");
   const {TRIGGER_MOMENTS} = await import("../module/helpers/trigger-builder.mjs");
   const shown = (list, rule, more={}) => ruleRowsContext([rule], {prefix: "wildpath.rules", list, ...more});
   const trigger = defaultRule("trigger", "ember");
@@ -91,7 +91,6 @@ test("a while on a status no condition lists stays chosen: an untouched form wou
 test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants none of them", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const {ROLL_OUTCOMES, defaultRule} = await import("../module/helpers/rule-builder.mjs");
   const kinds = ["light", "cap", "armorClass", "unaffected", "allow"];
   const rules = [...kinds.map(kind => defaultRule(kind, kind)), ...Object.keys(ROLL_OUTCOMES).map(outcome => ({id: outcome, type: "RollOutcome",
     data: {outcome: outcome === "critical-widen" ? "critical-range" : outcome, widen: 1}}))];
@@ -105,7 +104,6 @@ test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every
 test("a rule of a kind an aura can't grant, already in one, keeps its kind in the choices: an untouched form would else post the first", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const {defaultRule} = await import("../module/helpers/rule-builder.mjs");
   const kinds = ["bonus", "light", "cap", "armorClass", "rollOutcome", "unaffected", "allow", "forbid"];
   const {rows} = ruleRowsContext([{...aura, data: {...aura.data, ruleElements: kinds.map(kind => defaultRule(kind, kind))}}],
     {prefix: "wildpath.rules", list: "item"});
@@ -119,7 +117,6 @@ test("a rule of a kind an aura can't grant, already in one, keeps its kind in th
 test("only a rule judged on an attack or its damage offers what its target is; one already chosen stays", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const {defaultRule, WHILE_PREDICATES} = await import("../module/helpers/rule-builder.mjs");
   const target = {...bonus, predicate: WHILE_PREDICATES["@target:undead"]};
   const {rows} = ruleRowsContext([{...bonus, data: {...bonus.data, domains: ["check"]}}, defaultRule("rollOutcome", "bane"), target,
     defaultRule("proficiency", "deft"), bonus], {prefix: "wildpath.rules", list: "item"});

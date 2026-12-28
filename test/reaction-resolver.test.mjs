@@ -164,6 +164,16 @@ function responseFor(request, value) {
   };
 }
 
+/** A reaction window on a hit, or `window`'s own, whose first candidate is used; `choice` goes with the answer. */
+function selectReaction(window, choice={}) {
+  const waiting = planReactionWindow({parentState: parentState(), event: hitEvent(), resourcesByActor: {defender: reactionResources()}, ...window});
+  const selected = resolveReactionChoiceResponse({state: waiting.state, response: responseFor(waiting.request, {
+    decision: REACTION_CHOICE_DECISIONS.USE,
+    candidateId: waiting.request.payload.candidates[0].id
+  }), ...choice});
+  return {waiting, selected};
+}
+
 test("ReactionResolver discovers matching Trigger RuleElements as ordered candidates without mutation", () => {
   const event = hitEvent();
   const action = reactionActionDefinition();
@@ -367,12 +377,7 @@ test("ReactionWindowStage pauses parent resolution and resumes after a decline",
   const resumed = resumeResolutionPipeline({
     state: waiting.state,
     stages,
-    response: {
-      resolutionId: "resolution:stage",
-      requestId: waiting.state.pendingRequests[0].id,
-      type: RESOLUTION_REQUEST_TYPES.REACTION_CHOICE,
-      value: {decision: REACTION_CHOICE_DECISIONS.DECLINE}
-    }
+    response: responseFor(waiting.state.pendingRequests[0], {decision: REACTION_CHOICE_DECISIONS.DECLINE})
   });
 
   assert.equal(waiting.state.status, RESOLUTION_STATE_STATUS.AWAITING_CHOICE);
@@ -429,23 +434,13 @@ test("ReactionWindowStage advances multiple decline prompts without replaying ea
   const waitingSecond = resumeResolutionPipeline({
     state: waitingFirst.state,
     stages,
-    response: {
-      resolutionId: "resolution:stage-multi",
-      requestId: firstRequest.id,
-      type: RESOLUTION_REQUEST_TYPES.REACTION_CHOICE,
-      value: {decision: REACTION_CHOICE_DECISIONS.DECLINE}
-    }
+    response: responseFor(firstRequest, {decision: REACTION_CHOICE_DECISIONS.DECLINE})
   });
   const secondRequest = waitingSecond.state.pendingRequests[0];
   const completed = resumeResolutionPipeline({
     state: waitingSecond.state,
     stages,
-    response: {
-      resolutionId: "resolution:stage-multi",
-      requestId: secondRequest.id,
-      type: RESOLUTION_REQUEST_TYPES.REACTION_CHOICE,
-      value: {decision: REACTION_CHOICE_DECISIONS.DECLINE}
-    }
+    response: responseFor(secondRequest, {decision: REACTION_CHOICE_DECISIONS.DECLINE})
   });
 
   assert.equal(waitingFirst.state.pendingRequests[0].payload.candidates[0].reactor.actorId, "alpha");
@@ -463,34 +458,14 @@ test("ReactionResolver creates normal child action states and parent remains pau
   const defender = actorDocument("defender", defenderSystem);
   const persistencePort = createTestDocumentPersistenceAdapter({actors: {"Actor.defender": defender}});
   const action = reactionActionDefinition();
-  const waiting = planReactionWindow({
-    parentState: parentState(),
-    event: hitEvent(),
-    triggers: [reactionTrigger({action})],
-    resourcesByActor: {defender: reactionResources()},
-    controllerUserIdsByActor: {defender: ["player-b"]}
-  });
-  const selected = resolveReactionChoiceResponse({
-    state: waiting.state,
-    response: responseFor(waiting.request, {
-      decision: REACTION_CHOICE_DECISIONS.USE,
-      candidateId: waiting.request.payload.candidates[0].id
-    }),
+  const {selected} = selectReaction({triggers: [reactionTrigger({action})], controllerUserIdsByActor: {defender: ["player-b"]}}, {
     childResolutionId: "resolution:reaction-child",
     createChildState({candidate, baseChildState}) {
       return createActionResolutionState({
-        id: baseChildState.id,
-        parentId: baseChildState.parentId,
-        relationship: baseChildState.relationship,
-        sourceEvent: baseChildState.sourceEvent,
-        depth: baseChildState.depth,
-        maxDepth: baseChildState.maxDepth,
-        ancestry: baseChildState.ancestry,
-        triggerIdentities: baseChildState.triggerIdentities,
+        ...baseChildState,
         actorSystem: defenderSystem,
         action: actionItem(candidate.actionDefinition),
-        source: {actorId: "defender", actorRef: "Actor.defender"},
-        metadata: baseChildState.metadata
+        source: {actorId: "defender", actorRef: "Actor.defender"}
       });
     }
   });
@@ -541,7 +516,6 @@ test("a reaction whose push its chooser aims (push.choose) offers what to aim, a
   assert.equal(chosen("action:swarm-damage", {x: 1, y: 1}).childState.input.pushTo, undefined, "nothing aimed takes no landing");
 
   // The chooser's prompt asks for the landing once an aimed option is picked; cancelling it declines.
-  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
   const {createPromptViewModel} = await import("../module/helpers/prompt-view-models.mjs");
   const control = createPromptViewModel(waiting.request, {}).controls[0];
   const answer = async (actionId, landing) => {
@@ -561,19 +535,7 @@ test("a reaction whose push its chooser aims (push.choose) offers what to aim, a
 
 test("ReactionResolver resumes parent and stores generic outcome re-evaluation after child completion", () => {
   const action = reactionActionDefinition();
-  const waiting = planReactionWindow({
-    parentState: parentState(),
-    event: hitEvent(),
-    triggers: [reactionTrigger({action})],
-    resourcesByActor: {defender: reactionResources()}
-  });
-  const selected = resolveReactionChoiceResponse({
-    state: waiting.state,
-    response: responseFor(waiting.request, {
-      decision: REACTION_CHOICE_DECISIONS.USE,
-      candidateId: waiting.request.payload.candidates[0].id
-    })
-  });
+  const {selected} = selectReaction({triggers: [reactionTrigger({action})]});
   const child = updateResolutionState(selected.childState, {
     status: RESOLUTION_STATE_STATUS.COMPLETED
   });
@@ -622,19 +584,7 @@ test("ReactionResolver resumes parent and stores generic outcome re-evaluation a
 
 test("ReactionResolver treats repeated child completion as an idempotent no-op", () => {
   const action = reactionActionDefinition();
-  const waiting = planReactionWindow({
-    parentState: parentState(),
-    event: hitEvent(),
-    triggers: [reactionTrigger({action})],
-    resourcesByActor: {defender: reactionResources()}
-  });
-  const selected = resolveReactionChoiceResponse({
-    state: waiting.state,
-    response: responseFor(waiting.request, {
-      decision: REACTION_CHOICE_DECISIONS.USE,
-      candidateId: waiting.request.payload.candidates[0].id
-    })
-  });
+  const {selected} = selectReaction({triggers: [reactionTrigger({action})]});
   const child = updateResolutionState(selected.childState, {
     status: RESOLUTION_STATE_STATUS.COMPLETED
   });
@@ -667,21 +617,8 @@ test("ReactionResolver supports explicit parent cancellation directives without 
     actionRef: action.id,
     action
   });
-  const waiting = planReactionWindow({
-    parentState: parentState({id: "resolution:interrupt"}),
-    event: declaredEvent(),
-    timing: REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED,
-    triggers: [trigger],
-    resourcesByActor: {defender: reactionResources()}
-  });
-  const selected = resolveReactionChoiceResponse({
-    state: waiting.state,
-    response: responseFor(waiting.request, {
-      decision: REACTION_CHOICE_DECISIONS.USE,
-      candidateId: waiting.request.payload.candidates[0].id
-    }),
-    childResolutionId: "resolution:interrupt-child"
-  });
+  const {selected} = selectReaction({parentState: parentState({id: "resolution:interrupt"}), event: declaredEvent(),
+    timing: REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED, triggers: [trigger]}, {childResolutionId: "resolution:interrupt-child"});
   const child = updateResolutionState(selected.childState, {
     status: RESOLUTION_STATE_STATUS.COMPLETED,
     results: {
@@ -706,20 +643,8 @@ test("ReactionResolver supports explicit parent cancellation directives without 
 
 test("ReactionResolver clears active child state when failed child policy cancels the parent", () => {
   const action = reactionActionDefinition({id: "action:failing-reaction", label: "Failing Reaction"});
-  const waiting = planReactionWindow({
-    parentState: parentState({id: "resolution:failed-child-parent"}),
-    event: hitEvent(),
-    triggers: [reactionTrigger({action})],
-    resourcesByActor: {defender: reactionResources()}
-  });
-  const selected = resolveReactionChoiceResponse({
-    state: waiting.state,
-    response: responseFor(waiting.request, {
-      decision: REACTION_CHOICE_DECISIONS.USE,
-      candidateId: waiting.request.payload.candidates[0].id
-    }),
-    childResolutionId: "resolution:failed-child"
-  });
+  const {selected} = selectReaction({parentState: parentState({id: "resolution:failed-child-parent"}), triggers: [reactionTrigger({action})]},
+    {childResolutionId: "resolution:failed-child"});
   const child = updateResolutionState(selected.childState, {
     status: RESOLUTION_STATE_STATUS.FAILED,
     errors: [{code: "TEST_CHILD_FAILED", reason: "Synthetic child failure."}]
@@ -754,19 +679,7 @@ test("ReactionResolver uses ResolutionState ancestry for loop protection", () =>
   const parent = parentState({
     triggerIdentities: [`trigger:reactive-guard:${event.id}:defender:${action.id}`]
   });
-  const waiting = planReactionWindow({
-    parentState: parent,
-    event,
-    triggers: [reactionTrigger({action})],
-    resourcesByActor: {defender: reactionResources()}
-  });
-  const selected = resolveReactionChoiceResponse({
-    state: waiting.state,
-    response: responseFor(waiting.request, {
-      decision: REACTION_CHOICE_DECISIONS.USE,
-      candidateId: waiting.request.payload.candidates[0].id
-    })
-  });
+  const {selected} = selectReaction({parentState: parent, event, triggers: [reactionTrigger({action})]});
 
   assert.equal(selected.ok, false);
   assert.equal(selected.code, RESOLUTION_PIPELINE_CODES.REPEATED_TRIGGER);

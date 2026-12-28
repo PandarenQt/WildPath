@@ -1,11 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import "./fixtures/foundry-actor-globals.mjs";
 
 // Gap cluster summon-mod: a summoner's SummonRules read live by the creatures one of its Actions summoned. Only the
 // globals needed to import the real Actor class.
-globalThis.Actor = class {};
 globalThis.ActiveEffect = class { get isSuppressed() { return false; } };
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 const {default: WildPathActor, invalidateRules} = await import("../module/documents/actor.mjs");
 
 const MARK_DIE = {type: "table", key: {type: "class-level", class: "ranger"}, rows: {1: {type: "dice", number: 1, faces: 6},

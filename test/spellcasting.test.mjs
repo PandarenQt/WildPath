@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {casterLevel, deriveClassData, effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, pactMagic, preparedSpellLimit, spellSlots} from "../module/helpers/spellcasting.mjs";
+import {casterLevel, deriveClassData, effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, pactMagic, preparedSpellLimit, spellSlots,
+  isUnprepared, preparedSpellCount, preparesSpell, spellBaseLevel, spellChoiceProblem, spellChoices, spellChoiceToggle, longRestHitDice
+} from "../module/helpers/spellcasting.mjs";
 
 test("spent Hit Dice heal each roll plus Fortitude, at least 1 a die (2024) or 0 (2014), from their total alone", () => {
   const plain = hitDiceSpend(2, 8, 2);
@@ -30,6 +32,8 @@ test("Hit Die outcomes: maximum gives the unrolled total, a factor doubles the f
 });
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 
 const wizard = level => ({id: "wizard", level, spellcasting: {progression: "full", ability: "int"}});
 const paladin = level => ({id: "paladin", level, spellcasting: {progression: "half", ability: "cha"}});
@@ -66,7 +70,6 @@ test("a spellcasting modifier can name its class, so each class of a multiclass 
 });
 
 test("prepared spells (2024): leveled spells a feature did not give, and the classes' limit", async () => {
-  const {isUnprepared, preparedSpellCount, preparedSpellLimit, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const spell = (configuration, extra={}) => ({type: "action", system: {prepared: true, definition: {tags: ["spell"], configuration}}, ...extra});
   const fireball = spell([{id: "spell-slot"}]);
   assert.equal(preparesSpell(fireball), true);
@@ -97,8 +100,6 @@ test("Pact Magic (2024): its slots and their level follow the Warlock levels, ap
 
 test("Mystic Arcanum: only the spell marked as its level's arcanum may spend that arcanum, and it isn't prepared", async () => {
   const fs = await import("node:fs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const {preparesSpell, spellBaseLevel} = await import("../module/helpers/spellcasting.mjs");
   const disintegrate = JSON.parse(fs.readFileSync("packs/_source/srd-items/disintegrate-phbsplDisintegra.json", "utf8"));
   assert.equal(spellBaseLevel(disintegrate.system.definition), 6);
   assert.equal(spellBaseLevel({configuration: [{id: "spell-slot", levelByResourceId: {"spell-slot": {6: 6, 7: 7}}}]}), 6, "Foundry's nested keys");
@@ -117,9 +118,6 @@ test("Mystic Arcanum: only the spell marked as its level's arcanum may spend tha
 });
 
 test("Spell Mastery casts a marked level 1 or 2 Action spell free at its level; Signature Spells casts a marked level 3 one from its pool", async () => {
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const {discoverActionConfigurationChoices, resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
-  const {preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const [mastery, signatures] = [srdItem("spell-mastery-phbwzd"), srdItem("signature-spells-phbwzd")];
   const [missile, misty, fireball] = [srdItem("magic-missile-phb"), srdItem("misty-step-phb"), srdItem("fireball-phb")];
   const pools = [{id: "spell-slot.1", value: 0, max: 4}, {id: "signature-spell.1", value: 1, max: 1}];
@@ -151,8 +149,6 @@ test("Spell Mastery casts a marked level 1 or 2 Action spell free at its level; 
 });
 
 test("a spell choice is data (flags.wildpath.spellChoice): a homebrew feature's marks, its pools by {n}, the sheet's toggle", async () => {
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const {spellChoiceProblem, spellChoices, spellChoiceToggle, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const [misty, fireball] = [srdItem("misty-step-phb"), srdItem("fireball-phb")];
   // Homebrew "Arcane Reserve": three level 2 spells, each from its own pool.
   const reserve = {id: "reserve", name: "Arcane Reserve", type: "feature", system: {active: true},
@@ -189,7 +185,6 @@ test("a spell choice is data (flags.wildpath.spellChoice): a homebrew feature's 
 });
 
 test("a malformed spell choice is skipped where spells are read, named by its problem, and refused when written", async () => {
-  const {spellChoiceProblem, spellChoices, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const {refuseBrokenSpellChoice} = await import("../module/helpers/rule-guard.mjs");
   const typo = {id: "typo", name: "Homebrew Reserve", system: {active: true}, flags: {wildpath: {spellChoice: {flag: "reserve", level: [2]}}}};
   const good = {id: "good", name: "Arcanum", system: {active: true}, flags: {wildpath: {spellChoice: {flag: "arcanum", levels: [6]}}}};
@@ -212,7 +207,6 @@ test("a malformed spell choice is skipped where spells are read, named by its pr
 });
 
 test("Faithful Steed: Find Steed may spend its once-per-Long-Rest pool instead of a slot, at level 2; another spell may not", async () => {
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const faithful = srdItem("faithful-steed-phbpdn");
   const [rule] = faithful.system.ruleElements;
   assert.deepEqual([rule.data.resourceId, rule.data.maximum, rule.data.recovery, faithful.flags.wildpath.freeCast, faithful.flags.wildpath.conversion.notes],
@@ -235,7 +229,6 @@ test("Faithful Steed: Find Steed may spend its once-per-Long-Rest pool instead o
 });
 
 test("Magic Initiate: the level 1 spell it gave casts free from its pool; its spells use the best of Intelligence, Wisdom and Charisma", async () => {
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const feat = {...srdItem("magic-initiate-phbft"), id: "initiate"};
   assert.deepEqual([feat.system.advancement.map(entry => [entry.count, entry.pool.spellLevel]), feat.flags.wildpath.conversion.notes], [[[2, 0], [1, 1]], []]);
   const {grantedResourcesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
@@ -294,7 +287,6 @@ test("a class with no spellcasting of its own casts through its subclass, and pr
 });
 
 test("2014 Long Rest: spent Hit Dice back up to half of all of them, at least one, the largest dice first", async () => {
-  const {longRestHitDice} = await import("../module/helpers/spellcasting.mjs");
   assert.deepEqual(longRestHitDice([{id: "hit-die.d10", value: 0, max: 3}, {id: "hit-die.d6", value: 1, max: 4}, {id: "ki", value: 0, max: 2}]),
     {"hit-die.d10": 3, "hit-die.d6": 1}, "half of 7 is 3, all to the d10s");
   assert.deepEqual(longRestHitDice([{id: "hit-die.d10", value: 2, max: 3}, {id: "hit-die.d6", value: 0, max: 4}]),
@@ -304,10 +296,7 @@ test("2014 Long Rest: spent Hit Dice back up to half of all of them, at least on
 
 test("Circle of the Land: the land chosen at a Long Rest gives its spells to the druid level; Natural Recovery casts one free", async () => {
   const fs = await import("node:fs");
-  const {actionDefinitionFromItem, validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const {grantChosenItems, grantItemsFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const files = fs.readdirSync("packs/_source/srd-items");
   const byId = id => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${files.find(file => file.endsWith(`-${id}.json`))}`, "utf8"));
   const land = {...srdItem("circle-of-the-land-spells-phb"), id: "land",

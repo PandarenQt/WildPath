@@ -1,12 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
-// Only the globals importing the real Actor class needs.
-globalThis.Actor = class {};
-globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 
 const game = {i18n: {format: (key, data) => `${key}:${Object.values(data).join(",")}`}};
@@ -68,7 +67,7 @@ test("a chosen amount turns a failed save into a success, and its pool pays that
     targets: [{id: "hero", actorId: "actor-hero", tokenId: "token-hero", disposition: "enemy"}], save: {inspirationByTarget: {"token-hero": offer}}});
   const answer = value => {
     const request = state.pendingRequests[0];
-    ({state} = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type, value: value(request)}}));
+    ({state} = answerRoll(state, value(request)));
   };
   answer(({payload: {rollRequest}}) => ({requestId: rollRequest.id, resolutionId: state.id, type: rollRequest.type, natural: 9, total: 9}));
   answer(({payload}) => ({choices: {[payload.id]: payload.options[2].value}}));

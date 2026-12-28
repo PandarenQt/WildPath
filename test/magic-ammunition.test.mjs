@@ -2,14 +2,12 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
 // Magic ammunition (gap cluster fw-ammo): the piece a shot fires is its equipped gear first, the shot carries it as a
 // weapon of its own (`weapon:<id>`, its bindings' `enchanted:<key>`), its binding's hit rider is a Trigger of the binding on
 // `weapon:{{host}}` (never an Action to use by hand), a binding lost on a hit ends with the stack's first hit, and the
 // enchant Action uses its piece up.
-globalThis.Actor ??= class {};
-globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
-Math.clamp ??= (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
 const {ammunitionOf, firedAmmunition, recoverable, spendAmmunition} = await import("../module/adapters/foundry-v14-ammunition.mjs");

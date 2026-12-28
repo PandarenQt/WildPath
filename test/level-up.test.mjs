@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {hitPointsForLevel, improvementUpdates, levelSteps, multiclassShortfalls, pointBuySpent, poolOptions, stepsForLevel, traitUpdates, WEAPONS,
-  usesPool} from "../module/helpers/level-up.mjs";
+import {LANGUAGES, TOOLS, WEAPONS, advancementProblems, choiceOptions, groupedOptions, hitPointsForLevel, improvementUpdates, levelSteps, mergeTraining,
+  multiclassShortfalls, pointBuySpent, poolOptions, sourceGate, spellChoiceOptions, stepsForLevel, toolKey, trainingRuleElements, traitUpdates,
+  unmetPrerequisites, usesPool, withRecordedChoices} from "../module/helpers/level-up.mjs";
 
 test("a level's steps: its entries, the original class's or a multiclass's", () => {
   const advancement = [{level: 1, type: "grant", title: "Class Features"}, {level: 1, type: "trait", title: "Saves", classRestriction: "primary"},
@@ -52,7 +53,6 @@ test("ability score generation: point buy costs 27 for 15/15/15/8/8/8, and an ar
 });
 
 test("training from its Items merges over its own: a union, proficiency at least 1, Expertise 2; nothing is written", async () => {
-  const {mergeTraining, poolOptions} = await import("../module/helpers/level-up.mjs");
   const system = {skills: {stealth: {proficiency: 0}, arcana: {proficiency: 1}, history: {proficiency: 2}},
     abilities: {agility: {saveProficient: false}}, training: {armor: ["light"], weapons: []}};
   mergeTraining(system, ["skills:stealth", "expertise:arcana", "skills:history", "saves:agility", "armor:light", "armor:medium",
@@ -74,7 +74,6 @@ test("SRD classes: an Expertise step offers Expertise, and one weapon's training
 });
 
 test("languages: a choice of any, standard or rare languages, merged as training while their source lasts", async () => {
-  const {LANGUAGES, mergeTraining, poolOptions} = await import("../module/helpers/level-up.mjs");
   assert.deepEqual(poolOptions(["languages:standard:*"], {skills: []}), LANGUAGES.standard.map(language => `languages:${language}`));
   assert.equal(poolOptions(["languages:*"], {skills: []}).length, LANGUAGES.standard.length + LANGUAGES.rare.length);
   assert.ok(poolOptions(["languages:rare:*"], {skills: []}).includes("languages:cant"));
@@ -84,7 +83,6 @@ test("languages: a choice of any, standard or rare languages, merged as training
 });
 
 test("source gates: the core books by their rules, other local books as supplements, UA by name, the rest third-party", async () => {
-  const {sourceGate} = await import("../module/helpers/level-up.mjs");
   const source = (extra={}) => ({system: "dnd5e", book: "Player's Handbook", rules: "2024", ...extra});
   assert.equal(sourceGate(source(), "wildpath"), "core2024", "the SRD");
   assert.equal(sourceGate(source({rules: "2014"}), "wildpath-dnd-players-handbook"), "core2014");
@@ -96,7 +94,6 @@ test("source gates: the core books by their rules, other local books as suppleme
 });
 
 test("a choice's options: what its creature lacks, and what it has that it may replace", async () => {
-  const {choiceOptions} = await import("../module/helpers/level-up.mjs");
   const pool = ["Compendium.x.Item.archery", "Compendium.x.Item.defense", "Compendium.x.Item.dueling"];
   const items = [{id: "a", name: "Archery", system: {active: true}, _stats: {compendiumSource: "Compendium.x.Item.archery"}},
     {id: "d", name: "Defense", system: {active: false}, _stats: {compendiumSource: "Compendium.x.Item.defense"}},
@@ -106,7 +103,6 @@ test("a choice's options: what its creature lacks, and what it has that it may r
 });
 
 test("prerequisites: a feat's level and abilities, training, spellcasting, a class level, what it has; text is not checked", async () => {
-  const {unmetPrerequisites} = await import("../module/helpers/level-up.mjs");
   const facts = {level: 4, classLevels: {fighter: 4}, abilities: {might: 12, agility: 14}, training: {armor: ["light", "medium"], weapons: ["simple"]},
     spellcasting: false, identifiers: new Set(["fighting-style", "alert"])};
   assert.deepEqual(unmetPrerequisites({level: 4, abilities: [{ability: "might", min: 13}, {ability: "agility", min: 13}]}, facts), [], "Dexterity 14");
@@ -140,7 +136,6 @@ test("a species' levels follow its creature's: a Tiefling's cantrip at 1st, its 
 });
 
 test("recorded damage and condition traits are rules: a Dwarf's Resistance to Poison, a Dragonborn's chosen one", async () => {
-  const {trainingRuleElements} = await import("../module/helpers/level-up.mjs");
   const {damageProfileFromRuleElements, conditionImmunitiesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const rules = trainingRuleElements(["skills:ath", "dr:poison", "di:fire", "dv:cold", "ci:frightened", "dr:*", "languages:dwarvish"]);
   assert.deepEqual(rules.map(rule => rule.type), ["GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity"]);
@@ -151,7 +146,6 @@ test("recorded damage and condition traits are rules: a Dwarf's Resistance to Po
 });
 
 test("a spell choice (Magic Initiate): one option per spell on its lists at its level, its Items together; not one it has", async () => {
-  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
   const spell = (uuid, name, id, spellLevel, spellLists) => ({uuid: uuid.includes(".") ? uuid : `Compendium.srd.Item.${uuid}`, name, flags: {wildpath: {source: {id}}},
     system: {definition: {metadata: {spellLevel, spellLists}}}});
   const entries = [spell("a", "Produce Flame (Cast)", "flame", 0, ["druid"]), spell("b", "Produce Flame (Hurl Fire)", "flame", 0, ["druid"]),
@@ -173,7 +167,6 @@ test("a spell choice (Magic Initiate): one option per spell on its lists at its 
 });
 
 test("a spell and a cantrip made in the Builder are offered, each on its own", async () => {
-  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
   const {applyActionTemplate, builderIssues, builderToDefinition} = await import("../module/helpers/action-builder.mjs");
   const build = (name, ...steps) => {
     const definition = steps.reduce((stored, values) => builderToDefinition(values, stored).definition, applyActionTemplate({id: name}, "areaSave"));
@@ -199,7 +192,6 @@ test("a spell and a cantrip made in the Builder are offered, each on its own", a
 });
 
 test("a renamed copy of a compendium spell in the world's compendium is offered beside it; a same-named copy or a book's other name is not", async () => {
-  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
   const spell = (pack, name, spellLevel=3, id="ball") => ({uuid: `Compendium.${pack}.Item.${name}`, name, flags: {wildpath: {source: {id, type: "spell"}}},
     system: {definition: {metadata: {spellLevel, spellLists: ["wizard"]}}}});
   const labels = entries => spellChoiceOptions(entries, {spellLists: ["wizard"], maxSpellLevel: 3}, new Set()).map(option => option.label);
@@ -215,7 +207,6 @@ test("a renamed copy of a compendium spell in the world's compendium is offered 
 });
 
 test("a recorded choice (adept:fire) is plain data: its feat's own rules read it ({training:adept})", async () => {
-  const {trainingRuleElements, mergeTraining, withRecordedChoices} = await import("../module/helpers/level-up.mjs");
   assert.deepEqual(trainingRuleElements(["adept:fire"]), [], "no rule of its own: the feat's rules name it");
   const system = {};
   mergeTraining(system, ["adept:fire"]);
@@ -234,7 +225,6 @@ test("a recorded choice (adept:fire) is plain data: its feat's own rules read it
 });
 
 test("a choice's options group by source: a rune's Invoke and Inscribe Items are one option", async () => {
-  const {groupedOptions} = await import("../module/helpers/level-up.mjs");
   const source = {a: "cloud", b: "cloud", c: "fire", d: null};
   assert.deepEqual(groupedOptions(["a", "c", "b", "d"], uuid => source[uuid]), ["a,b", "c", "d"]);
 });
@@ -335,11 +325,13 @@ test("spells picked at level-up are the creature's own; those past what it prepa
   assert.deepEqual(offered, ["s1:spark", "s2:a", "s2:b", "s2:c"], "not the spell this level grants, nor one above its slots");
 });
 
+/** The SRD Items and classes by uuid, read once; srdCreature copies what it uses. */
+let srdDocuments = null;
 /** A creature with an SRD class a level below `level` and the SRD Items `held` it picked itself, and the globals to level it up. */
 async function srdCreature(name, {level, held=[], training={}}) {
   await casterLevelUp(new FormData());
   const {readdirSync, readFileSync} = await import("node:fs");
-  const documents = new Map(["srd-items", "srd-classes"].flatMap(pack => readdirSync(`packs/_source/${pack}`).map(file => {
+  const documents = srdDocuments ??= new Map(["srd-items", "srd-classes"].flatMap(pack => readdirSync(`packs/_source/${pack}`).map(file => {
     const data = JSON.parse(readFileSync(`packs/_source/${pack}/${file}`, "utf8"));
     return [`Compendium.wildpath.${pack}.Item.${data._id}`, data];
   })));
@@ -523,7 +515,6 @@ test("the spell steps of a level-up can be left open", async () => {
 });
 
 test("tools: a choice offers its category's tools by name, a Bard picks three, and a tool is known by key or name", async () => {
-  const {TOOLS, toolKey} = await import("../module/helpers/level-up.mjs");
   const offered = pool => poolOptions([pool], {skills: []});
   assert.deepEqual(offered("tools:game:*"), ["tools:dice", "tools:chess", "tools:card", "tools:three-dragon-ante"]);
   assert.deepEqual([offered("tools:*").length, offered("tools:music:*").length, offered("tools:art:*").length], [Object.keys(TOOLS).length, 10, 17]);
@@ -639,7 +630,6 @@ test("that window lets a Fighter tick one new weapon, and no more, while a prese
 });
 
 test("a pool of Melee weapons' masteries, and one of spells with cantrips or by tag", async () => {
-  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
   const melee = poolOptions(["masteries:melee:*"], {skills: []});
   assert.ok(melee.includes("masteries:greataxe") && melee.includes("masteries:javelin"));
   assert.deepEqual(["dart", "sling", "longbow", "heavy-crossbow", "pistol"].filter(weapon => melee.includes(`masteries:${weapon}`)), []);
@@ -660,7 +650,6 @@ test("a pool of Melee weapons' masteries, and one of spells with cantrips or by 
 test("the SRD features that say to choose spells or an Origin feat ask for them (Blessed Warrior, Magical Discoveries, Pact of the Tome, Evocation Savant)", async () => {
   const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const {advancementProblems} = await import("../module/helpers/level-up.mjs");
   const uuid = id => `Compendium.wildpath.srd-items.Item.${id}`;
   const entries = fs.readdirSync("packs/_source/srd-items").map(file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8")))
     .map(entry => ({...entry, uuid: uuid(entry._id)}));
