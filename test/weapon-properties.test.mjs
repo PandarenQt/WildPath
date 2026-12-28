@@ -53,6 +53,11 @@ test("Heavy: Disadvantage below 13 Might with a melee weapon and Agility with a 
   assert.equal(hindered(placed(halfling, "medium"), sword), 0, "an enlarged halfling");
   assert.equal(hindered(placed(halfling), sword), 1, "a halfling whose Token tells no size");
   assert.equal(hindered(placed(hero(t, items(), {rules: "2014"}), "small"), sword), 1, "a reduced human");
+  const giant = placed(halfling);
+  giant.getDependentTokens = () => [{id: "t", width: 3, flags: {}}];
+  assert.equal(hindered(giant, sword), 0, "a halfling whose Token is Huge");
+  halfling.effects = [{id: "form", flags: {wildpath: {transformation: {formRef: "Actor.veteran", takes: [], keepItemTypes: ["species"]}}}}];
+  assert.equal(hindered(placed(halfling), sword), 0, "a halfling in a Medium form");
 });
 
 test("a two-handed weapon attack is refused while wielding a Shield, unless a rule leaves the hands free", t => {
