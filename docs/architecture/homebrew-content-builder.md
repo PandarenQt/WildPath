@@ -20,7 +20,8 @@ effect's `system.ruleElements` the same way (`module/applications/effect-sheet.m
   - A valid definition replaces the stored one whole, so a key it leaves out returns to its initial value.
 - **Summary.** A short summary of the stored definition sits above the editor. It covers costs, controller
   costs, targets, range, area, attack, save, damage, healing, effects, choices, transform and summon
-  (`module/helpers/action-definition-summary.mts`).
+  (`module/helpers/action-definition-summary.mts`). It uses the words of the Builder's own fields, and hides nothing: the cost
+  includes the slot a spell's choice spends, a pool or creature shows its name, and what has no word shows its id.
 - **New Actions.** A new Action made from the actor sheet starts from a valid definition costing one Action.
 - **An effect's own status.** The effect sheet adds the effect's unlisted statuses (Rage's `raging`) to Foundry's options,
   under the effect's name, so saving the window keeps them.

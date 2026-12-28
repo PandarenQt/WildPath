@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {combatCarouselContext, nameParts} from "../module/helpers/combat-carousel-context.mjs";
+import {combatCarouselContext, nameParts, sharedLeads} from "../module/helpers/combat-carousel-context.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const conditions = [{id: "prone", name: "Prone", img: "prone.svg"}, {id: "exhaustion", name: "Exhaustion", img: "ex.svg", stacking: true}];
@@ -194,6 +194,18 @@ test("a tooltip shows a creature's or an effect's name as text, not as HTML", as
   const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?names");
   const [{conditions: [shown]}] = (await new WildPathCombatCarousel()._prepareContext()).turns;
   assert.deepEqual([shown.name, shown.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
+});
+
+test("names with the same first words show what tells them apart, and give no hidden creature away", () => {
+  assert.deepEqual(sharedLeads(["Goblin Warrior", "Goblin Archer", "Goblin Warrior", "Hilde"]), ["Goblin", "Goblin", "Goblin", ""]);
+  assert.deepEqual(sharedLeads(["Goblin", "Goblin Boss"]), ["", "Goblin"], "a name is never cut away whole");
+  assert.deepEqual(sharedLeads(["Adult Red Dragon", "Adult Blue Dragon"]), ["Adult", "Adult"]);
+  assert.deepEqual(sharedLeads(["Goblin Boss", "Goblin Archer", "Orc Boss", "Orc Archer"]), ["", "", "", ""], "two tiles never both say Boss");
+  assert.deepEqual(sharedLeads(["Guard", "Guard"]), ["", ""]);
+  const turns = [{id: "w", name: "Goblin Warrior (2)"}, {id: "a", name: "Goblin Archer", hidden: true}];
+  const shown = isGM => combatCarouselContext({combat: {id: "c", round: 1, turn: 0, turns}, isGM}).turns.map(({lead, stem, mark}) => [lead, stem, mark]);
+  assert.deepEqual(shown(true), [["Goblin", "Warrior", "(2)"], ["Goblin", "Archer", ""]]);
+  assert.deepEqual(shown(false), [["", "Goblin Warrior", "(2)"]]);
 });
 
 test("a name keeps the mark that tells a creature from others of its kind apart from the rest, which a tile may cut", () => {

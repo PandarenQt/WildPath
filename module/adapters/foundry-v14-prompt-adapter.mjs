@@ -4,7 +4,7 @@ import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {PACT_SLOT_POOL} from "../helpers/spellcasting.mjs";
 import {finiteNumber} from "../helpers/values.mjs";
-import {firstTableRows} from "../helpers/action-definition-summary.mjs";
+import {firstTableRows, wordedFormula} from "../helpers/action-definition-summary.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
@@ -408,14 +408,6 @@ function withOwnNumbers(expression, actorSystem) {
   return Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, withOwnNumbers(value, actorSystem)]));
 }
 
-/** A formula's terms no creature settles (a compendium's spell), in words: "2d8 + spellcasting modifier". */
-const worded = formula => formula.replace(/\bspellmod\b/gu, () => localize("WILDPATH.PROMPT.Configure.Term.Spellcasting"))
-  .replace(/\bmod\((\w+)\)/gu, (text, ability) => {
-    const {label} = globalThis.CONFIG?.WILDPATH?.ABILITIES?.[ability] ?? {};
-    return label ? localize("WILDPATH.PROMPT.Configure.Term.Ability", {ability: localize(label)}) : text;
-  })
-  .replace(/\blevel\(([\w-]+)\)/gu, (_, name) => localize("WILDPATH.PROMPT.Configure.Term.ClassLevel", {class: name.capitalize()}));
-
 /** One spell slot as a cost ("Level 3 spell slot"): its pool's name is plural. Undefined for any other resource. */
 function slotCost(id) {
   if ( id === PACT_SLOT_POOL ) return localize("WILDPATH.SPELLCASTING.PactCost");
@@ -429,7 +421,7 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   const typeOf = new Map((preview.damageTypes ?? []).map(entry => [entry.componentId, entry.damageType ?? ""]));
   const shown = entry => {
     const text = formatFormula(withOwnNumbers(selectTableRows(entry.expression, {actorSystem}), actorSystem));
-    return (text === null) ? entry.formula : worded(firstTableRows(text)).replaceAll("+ -", "− ");
+    return (text === null) ? entry.formula : wordedFormula(firstTableRows(text), localize).replaceAll("+ -", "− ");
   };
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.

@@ -267,7 +267,7 @@ An actor sheet scrolls to the edge of its window, so that padding is its only ma
   - Any touch screen (`any-pointer: coarse`), touchscreen laptops included: every target reaches 24px (WCAG 2.5.8).
   - A touch-first device (`pointer: coarse`, a tablet): action-bar buttons, sheet buttons, tabs, inputs and chat
     targets reach 44px. In the dense ability cells, roll buttons are at least 36px and checkboxes 32px, and the cells widen
-    to 190px.
+    to 190px. A number that explains itself (the AC and Spell DC pills, a skill's modifier) keeps to 24px, so a pill stays a pill.
   - Nothing works only on hover. A tooltip that explains a state also opens on a click or tap.
 - **HUD:** the action bar is fixed and centred 20px above Foundry's hotbar, whether that has one row or two
   (`--wp-hud-bottom`), at most 70vw wide. The landing page stands on the same line. The carousel is fixed at top
@@ -323,10 +323,15 @@ Tactile and confident: a control you press.
 - **Error:** a 2px Oxblood outline (`aria-invalid`), with the message in Oxblood below the field.
 
 ### Navigation (sheet tabs)
-- A sticky Vellum bar with 8px corners and five equal tabs in bold text. It sticks to the top edge of the window's content.
+- A sticky Vellum bar with 8px corners and five equal tabs in bold text. It sticks to the top edge of the window's content, on a
+  square of Parchment, so what scrolls under it doesn't show at its corners.
 - Hover and focus give a Verdigris Tint fill, and the text stays Ink.
 - The item and effect sheets use Foundry's own tab bar. The open tab has a Verdigris Tint fill, a 1px Verdigris border
   and bold text.
+
+### Item sheet header
+- What each level of a class gives is a closed disclosure with a bold name, so the tabs and the description under it stay in
+  sight. Three levels or fewer (a species, a background) start open.
 
 ### Rules Inspector
 - A list of resolutions beside the detail. The selected entry has a Verdigris Tint fill, a 1px Verdigris edge and a
@@ -402,6 +407,7 @@ Tactile and confident: a control you press.
 - **Active turn:** a 2px Lantern Gold border with a 15% gold fill. A defeated creature is at 40% opacity. A
   concealed creature is at 60% and italic.
 - **Names:** a long name is cut before the mark at its end that tells it from others of its kind: "Gobl… (2)".
+  First words shared with another creature's name give way to the rest: Goblin Warrior and Goblin Archer read "Warrior" and "Archer".
 - The focus outline sits inside the tile, apart from the active turn's border, as it does in a landing page portrait.
 
 ## Do's and Don'ts
