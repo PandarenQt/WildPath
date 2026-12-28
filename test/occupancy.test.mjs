@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy, sharingSpace} from "../module/adapters/foundry-v14-occupancy.mjs";
 import {evaluateMovementPath} from "../module/helpers/movement-paths.mjs";
 import {movementMessage} from "../module/helpers/refusal-messages.mjs";
+import {tokenGridUnitsForSize} from "./fixtures/foundry-grids.mjs";
 
 /**
  * A 100-px, 5-ft square Scene: the mover at square 0 of row 0, each other creature at its own square of that row.
@@ -11,7 +12,7 @@ import {movementMessage} from "../module/helpers/refusal-messages.mjs";
 function world({size="medium", modifiers=[], elevation=0, others=[]}={}) {
   const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: []};
   const token = (id, x, {size="medium", disposition=-1, modifiers=[], statuses=[], elevation=0, level="ground"}={}) => ({id,
-    x: x * 100, y: 0, width: 1, height: 1, elevation, level, disposition, parent: scene, actor: {system: {traits: {size}}, statuses: new Set(statuses),
+    x: x * 100, y: 0, width: tokenGridUnitsForSize(size), height: tokenGridUnitsForSize(size), elevation, level, disposition, parent: scene, actor: {system: {traits: {size}}, statuses: new Set(statuses),
       getStatistic: ([domain]) => ({totalModifier: modifiers.includes(domain) ? 1 : 0})}});
   scene.tokens.push(token("mover", 0, {size, disposition: 1, modifiers, elevation}), ...others.map(([id, x, options]) => token(id, x, options)));
   return scene.tokens[0];

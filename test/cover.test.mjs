@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {COVER_BONUS, coverBetween} from "../module/adapters/foundry-v14-cover.mjs";
+import {COVER_BONUS, coverBetween, foundrySightCollision} from "../module/adapters/foundry-v14-cover.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {actionCover} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -8,6 +8,7 @@ import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {coverFromFoes, placeContext, closeCombatContext, enemyNear} from "../module/adapters/foundry-v14-senses.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {withFloors} from "./fixtures/foundry-grids.mjs";
 
 // A square grid of 100 px; walls are segments a line must cross to be blocked.
 const scene = (walls=[], extra=[]) => {
@@ -91,6 +92,26 @@ test("the creature an area's origin is the centre of gives no cover; a creature 
   };
   assert.equal(covered([]), "none");
   assert.equal(covered([["ally", 0, 3]]), "half");
+});
+
+test("a floor between two heights gives Total Cover, on either's Level; none through a hole, over a balcony's edge or on one floor", () => {
+  const between = (floors, {from=[0, 0, "ground"], to=[4, 10, "upper"]}={}) => {
+    const s = withFloors(scene(), floors);
+    const at = (id, [j, elevation, level]) => Object.assign(token(s, id, 0, j), {elevation, level});
+    const [source, target] = [at("attacker", from), at("target", to)];
+    s.tokens.push(source, target);
+    return coverBetween({source, target, collides: foundrySightCollision(s)});
+  };
+  assert.equal(between([{elevation: 10}]), "total");
+  assert.equal(between([{elevation: 10}], {from: [4, 10, "upper"], to: [0, 0, "ground"]}), "total", "down through it");
+  assert.deepEqual([between([{elevation: 10, levels: ["upper"]}]), between([{elevation: 10, levels: ["ground"]}]),
+    between([{elevation: 10, levels: ["attic"]}])], ["total", "total", "none"], "a floor of either's Level, not of another");
+  assert.equal(between([]), "none", "no floor drawn");
+  assert.equal(between([{elevation: 10, hole: x => (x > 100) && (x < 500)}]), "none", "a stairwell between");
+  // The floor starts under the target's own square: from below, its body shows over the edge.
+  assert.equal(between([{elevation: 10, hole: x => x < 400}]), "none", "at the edge of a balcony");
+  assert.equal(between([{elevation: 10, hole: x => x < 400}], {to: [8, 10, "upper"]}), "total", "back from the edge");
+  assert.equal(between([{elevation: 10}], {from: [0, 10, "upper"]}), "none", "both upstairs");
 });
 
 test("the card shows each target's cover", () => {

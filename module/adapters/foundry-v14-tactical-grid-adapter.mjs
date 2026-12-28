@@ -3,6 +3,7 @@ import {createEntityRef, normalizeEntityRef, tokenRef} from "../helpers/entity-r
 import {
   CREATURE_SIZE_ORDER,
   CREATURE_SIZES,
+  DND5E_CREATURE_FOOTPRINT_PROVIDER,
   GRID_TOPOLOGIES,
   createTokenFootprintDefinition,
   createTokenGridFootprint,
@@ -478,6 +479,7 @@ export function foundryTokenToTokenGridFootprint(token, {
   }
 
   const represented = getFoundryTokenOccupiedGridSpaceFields(tokenDocument, {scene, grid, position: explicitPosition});
+  const definition = ownSpaceDefinition(explicitPosition, tokenDocument, resolvedSize, gridInfo.topology);
   const anchorResult = resolveTokenAnchor({
     tokenDocument,
     scene,
@@ -485,6 +487,7 @@ export function foundryTokenToTokenGridFootprint(token, {
     gridInfo,
     representedFields: represented.fields,
     size: resolvedSize,
+    definition,
     explicitPosition
   });
   if ( !anchorResult.ok ) return anchorResult;
@@ -497,7 +500,7 @@ export function foundryTokenToTokenGridFootprint(token, {
   let footprint;
   try {
     footprint = anchorResult.footprint ? {...anchorResult.footprint, metadata}
-      : createTokenGridFootprint({anchor: anchorResult.anchor, size: resolvedSize, topology: gridInfo.topology, metadata});
+      : createTokenGridFootprint({anchor: anchorResult.anchor, size: resolvedSize, topology: gridInfo.topology, definition, metadata});
   } catch (error) {
     return failure(FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_FOOTPRINT, error?.message ?? String(error));
   }
@@ -716,6 +719,19 @@ function normalizeCube(cube) {
   return {q, r, s, ...(cube.k != null && cube.s != null ? {k: finiteInteger(cube.k)} : {})};
 }
 
+/**
+ * The spaces of a Token on squares whose sides are not its creature size's own square (a 1x2 horse, a 20x4 deck), or null.
+ * Sides round as Foundry's getOccupiedGridSpaceOffsets rounds them, and a square field's x is Foundry's row, so x runs along the height.
+ */
+function ownSpaceDefinition(position, tokenDocument, size, topology) {
+  if ( topology !== GRID_TOPOLOGIES.SQUARE ) return null;
+  const [rows, columns] = ["height", "width"].map(side => Math.ceil(Math.round((finiteNumber(position?.[side] ?? tokenDocument[side]) ?? 0) * 2) / 2));
+  if ( !(rows > 0) || !(columns > 0) ) return null;
+  if ( (rows === columns) && (rows ** 2 === DND5E_CREATURE_FOOTPRINT_PROVIDER.getDefinition({size, topology}).fieldCount) ) return null;
+  return createTokenFootprintDefinition({size, topology,
+    offsets: Array.from({length: rows * columns}, (_, index) => ({x: Math.floor(index / columns), y: index % columns}))});
+}
+
 /** Where a Token's footprint starts, with that `footprint` when its fields are the spaces Foundry says it fills. */
 function resolveTokenAnchor({
   tokenDocument,
@@ -724,6 +740,7 @@ function resolveTokenAnchor({
   gridInfo,
   representedFields,
   size,
+  definition,
   explicitPosition
 }) {
   const candidates = [];
@@ -749,10 +766,12 @@ function resolveTokenAnchor({
   const uniqueCandidates = uniqueAnchorCandidates(candidates, gridInfo.topology);
   if ( !uniqueCandidates.length ) return failure(FOUNDRY_TACTICAL_GRID_CODES.UNRESOLVABLE_TOKEN, "Token placement could not be translated to a tactical GridField anchor.");
 
-  if ( representedFields?.length ) {
+  // A deck cut by a wall has fewer spaces than its definition, so no anchor can match; trying all of them is slow.
+  const spaces = new Set((representedFields ?? []).map(field => fieldKey(field, gridInfo.topology))).size;
+  if ( spaces && (!definition || (spaces === definition.fieldCount)) ) {
     for ( const candidate of uniqueCandidates ) {
       try {
-        const footprint = createTokenGridFootprint({anchor: candidate.field, size, topology: gridInfo.topology});
+        const footprint = createTokenGridFootprint({anchor: candidate.field, size, topology: gridInfo.topology, definition});
         if ( compareFieldSets(footprint.fields, representedFields, gridInfo.topology).matches ) {
           return {ok: true, code: FOUNDRY_TACTICAL_GRID_CODES.OK, anchor: candidate.field, source: candidate.source, footprint};
         }

@@ -25,7 +25,8 @@ interface AttackAction {id?: string | null; name?: string; type?: string; system
   use?(options?: UseOptions): Promise<unknown>}
 interface UseOptions {knockOut?: boolean}
 interface ClickActor {uuid: string; name?: string; items: Iterable<AttackAction>; statuses?: Iterable<string>; system?: Data; getExtraAttacks?(): string[]}
-interface TokenDoc {id: string; name?: string; hidden?: boolean; disposition?: number; parent?: unknown; actor?: ClickActor | null}
+interface TokenDoc {id: string; name?: string; hidden?: boolean; disposition?: number; parent?: unknown; actor?: ClickActor | null;
+  elevation?: number; depth?: number; level?: unknown}
 export interface ClickToken {document: TokenDoc; actor?: ClickActor | null; isOwner?: boolean; visible?: boolean; destroyed?: boolean;
   center: {x: number; y: number}; bounds: {top: number}; setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
 interface PointerLike {type?: string; button?: number; clientX: number; clientY: number;
@@ -78,6 +79,7 @@ function actingToken(): ClickToken | null {
 function covered(source: ClickToken, target: ClickToken, definition: unknown, point?: {x: number; y: number}) {
   const document = source.document as Walker["document"] & TokenDoc;
   const sourceToken = point ? {id: document.id, parent: document.parent, actor: source.actor, disposition: document.disposition,
+    elevation: document.elevation, depth: document.depth, level: document.level,
     getOccupiedGridSpaceOffsets: () => document.getOccupiedGridSpaceOffsets?.({...document.toObject(true), ...point}) ?? []} : document;
   return actionCover({definition, sourceToken, targetToken: target.document}) === "total";
 }

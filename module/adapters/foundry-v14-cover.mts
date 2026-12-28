@@ -6,7 +6,7 @@ import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 /**
  * Cover (2024; worked out as the DMG does on a grid). From the corner of the attacker's space that sees the target
  * best (or from an area's point of origin), lines run to every corner of one of the spaces the target occupies; the
- * share a wall that blocks sight cuts gives its cover: none, Half (at most half), Three-Quarters (more), or Total (every
+ * share a wall or floor that blocks sight cuts gives its cover: none, Half (at most half), Three-Quarters (more), or Total (every
  * line). A creature in the way gives at least Half. Half is +2 to AC and Dexterity saves, Three-Quarters +5; a target
  * behind Total Cover can't be targeted directly (an area's Total Cover keeps it out of the area).
  */
@@ -16,20 +16,21 @@ export type CoverDegree = "none" | "half" | "threeQuarters" | "total";
 /** What each degree adds to AC and Dexterity (Agility) saves. */
 export const COVER_BONUS: Readonly<Record<CoverDegree, number>> = Object.freeze({none: 0, half: 2, threeQuarters: 5, total: 0});
 
-interface Point {x: number; y: number}
+interface Point {x: number; y: number; elevation?: number}
 interface Offset {i: number; j: number}
 interface CoverToken {
-  id: string; x?: number; y?: number; width?: number; height?: number; elevation?: number; level?: unknown; _source?: {level?: unknown}; actor?: {statuses?: Iterable<string> | null} | null;
+  id: string; x?: number; y?: number; width?: number; height?: number; elevation?: number; depth?: number; level?: unknown; _source?: {level?: unknown}; actor?: {statuses?: Iterable<string> | null} | null;
   flags?: {wildpath?: {holds?: {tokenId?: string} | null}};
   getOccupiedGridSpaceOffsets?(position?: object): Offset[];
   parent?: CoverScene | null;
 }
 interface CoverScene {
-  grid: {isGridless?: boolean; size?: number; getVertices(offset: Offset): Point[]; getCenterPoint?(offset: Offset): Point};
+  grid: {isGridless?: boolean; distance?: number; size?: number; getVertices(offset: Offset): Point[]; getCenterPoint?(offset: Offset): Point};
   tokens: Iterable<CoverToken>;
   levels?: {get?(id: string): unknown};
 }
 type Collides = (origin: Point, destination: Point, options: Data) => unknown;
+const levelOf = (token: {level?: unknown; _source?: {level?: unknown}} | null) => token?._source?.level ?? token?.level ?? null;
 
 /** Inset `point` toward `center` by a pixel, so a line along a wall's end or a grid edge is not counted as blocked. */
 const inset = (point: Point, center: Point): Point => {
@@ -48,13 +49,14 @@ function boxCorners(token: CoverToken, size: number): Point[] {
   return [{x, y}, {x: right, y}, {x: right, y: bottom}, {x, y: bottom}];
 }
 
-/** The corners of each space `token` occupies, each inset toward its space's center. */
+/** The corners of each space `token` occupies, each inset toward its space's center, at half its height (as Foundry's vision). */
 function spaceCorners(token: CoverToken, scene: CoverScene): Point[][] {
+  const elevation = standingAt(token).elevation + ((Number(token.depth) || 1) * (Number(scene.grid.distance) || 5) / 2);
   const spaces = scene.grid.isGridless ? [boxCorners(token, scene.grid.size ?? 100)]
     : spacesOf(token).map(offset => scene.grid.getVertices(offset));
   return spaces.map(corners => {
     const center = centerOf(corners);
-    return corners.map(corner => inset(corner, center));
+    return corners.map(corner => ({...inset(corner, center), elevation}));
   });
 }
 
@@ -73,18 +75,20 @@ function crosses(a: Point, b: Point, spaces: Point[][]): boolean {
 
 /**
  * The cover `target` has from `source` (a Token, its corners) or from `origin` (an area's point of origin; `tokenId`: the
- * Token it is the centre of, a summon carrying the area), on its Scene. `collides` tests a line against walls that block
- * sight (Foundry's `polygonBackends.sight.testCollision`).
+ * Token it is the centre of, a summon carrying the area; `elevation` and `level`: its height and Level, for the floors
+ * between), on its Scene. `collides` tests a line against what blocks sight (foundrySightCollision): walls on the target's
+ * Level, floors on the `levels` of both ends.
  */
 export function coverBetween({source = null, origin = null, target, collides}: {source?: CoverToken | null;
-  origin?: (Point & {tokenId?: string | null}) | null; target: CoverToken; collides: Collides}): CoverDegree {
+  origin?: (Point & {tokenId?: string | null; level?: unknown}) | null; target: CoverToken; collides: Collides}): CoverDegree {
   const scene = target.parent;
   if ( !scene ) return "none";
-  const level = scene.levels?.get?.(String(target._source?.level ?? target.level ?? ""));
+  const level = scene.levels?.get?.(String(levelOf(target) ?? ""));
+  const levels = [...new Set([origin ? origin.level : levelOf(source), levelOf(target)])].filter(Boolean);
   const from = origin ? [origin] : (source ? spaceCorners(source, scene).flat() : []);
   const spaces = spaceCorners(target, scene);
   if ( !from.length || !spaces.length ) return "none";
-  const blocked = (a: Point, b: Point) => Boolean(collides(a, b, {type: "sight", mode: "any", ...(level ? {level} : {})}));
+  const blocked = (a: Point, b: Point) => Boolean(collides(a, b, {type: "sight", mode: "any", levels, ...(level ? {level} : {})}));
   // The attacker picks its best corner, and the target space it sees best: the fewest lines blocked.
   let best = {share: Infinity, from: from[0]!, corners: spaces[0]!};
   for ( const a of from ) {
@@ -123,11 +127,23 @@ export function heldCover(target: HoldingToken, source: HoldingToken | null = nu
 }
 
 /**
- * The sight-wall test for `coverBetween` on `scene`, whether or not the canvas shows it (foundry-v14-walls.mts); null
- * with no Scene.
+ * What blocks sight between two points on `scene`, for `coverBetween`: a floor (foundryFloorCollision) or a wall, whether
+ * or not the canvas shows the Scene (foundry-v14-walls.mts); null with no Scene.
  */
 export function foundrySightCollision(scene: unknown): Collides | null {
   if ( !scene ) return null;
   const collides = sceneCollision(scene as never);
-  return (a, b, options) => collides(a, b, {...(options as object), type: "sight"});
+  const floors = foundryFloorCollision(scene);
+  return (a, b, {levels, ...options}) => floors?.(a, b, {levels}) || collides(a, b, {...options, type: "sight"});
+}
+
+interface FloorScene {testSurfaceCollision?(origin: Point, destination: Point, options: Data): boolean}
+/**
+ * Whether a floor (a Region with Foundry's Define Surface behavior that blocks sight) on either of `levels`, the two
+ * ends' own, lies between two points of different height; null where the Scene can't tell.
+ */
+export function foundryFloorCollision(scene: unknown): Collides | null {
+  const surfaces = scene as FloorScene | null | undefined;
+  if ( !surfaces?.testSurfaceCollision ) return null;
+  return (a, b, {levels}) => (levels as unknown[]).some(level => surfaces.testSurfaceCollision!(a, b, {type: "sight", mode: "any", level}));
 }

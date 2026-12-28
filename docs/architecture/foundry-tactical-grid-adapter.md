@@ -132,8 +132,17 @@ effective creature size
 The adapter translates Foundry token placement into the anchor field, then calls
 `createTokenGridFootprint()`. Foundry token `width`/`height` values greater than one grid unit may
 select the matching broad creature-size category for the existing footprint provider, so a 2x2
-Token resolves as Large. The adapter still does not use pixel bounds, art scale, or rectangular
-canvas geometry as the mechanical footprint.
+Token resolves as Large. The adapter still does not use pixel bounds or art scale as the mechanical
+footprint.
+
+On squares, **the space follows the Token, the size does not** (2026-12-28). A Token whose `width` and
+`height` are not its creature size's own square gets a definition of its own (`ownSpaceDefinition`): every
+square of that rectangle, its sides rounded as Foundry's occupied spaces round them (to the nearest half,
+then up). So a 20x4 ship is reached at its stern, a 1x2 horse fills 2 squares, a 6x6 colossus 36, and a Large creature on
+a 1x1 Token one. `size` is still the creature size (that ship is Gargantuan, that horse Large), and size rules
+read only that. The sides are the movement state's own when `position` gives them. A square field's `x` is
+Foundry's row, so `x` runs along the height. On hexes the provider's footprint per size stays, whatever the
+Token's sides.
 
 The default size resolver reads multi-grid-unit Token dimensions first, then explicit
 WildPath/token/actor size, and otherwise defaults to Medium. Small, Tiny, and other house-rule
@@ -162,7 +171,8 @@ actual scene placement. If they differ, the adapter returns a structured `FOOTPR
 diagnostic and keeps the WildPath footprint definition intact. With `strictOccupancy: true`, the
 result is marked not ok, but the expected WildPath footprint is still returned for debugging.
 
-This prevents Foundry token shape data from silently rewriting creature-size rules.
+This prevents Foundry's walls and Token shapes from silently rewriting creature-size rules: a wall across a deck takes
+spaces from Foundry's list, not from the ship's footprint.
 
 ## Range, Reach, Areas, And Targets
 

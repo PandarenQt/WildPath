@@ -23,7 +23,7 @@ import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card
 import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
-import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
@@ -52,7 +52,8 @@ const ineligible = (definition, token, sourceToken) => ineligibleTarget(definiti
 
 /**
  * The cover `targetToken` has against an Action of `sourceToken` (2024): from its corners, or from an area's point of
- * origin (a radial area's first point; a cone or line starts at the caster). "none" without walls to test (no canvas).
+ * origin (a radial area's first point, on the caster's Level at the height it is placed at; a cone or line starts at the
+ * caster). "none" without walls to test (no canvas).
  * `noCover`: a lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose, which no wall
  * or creature covers against; only a creature's own Total Cover (a swallowed creature's) still keeps it out (Q103
  * default). `item`: the Action's Item, whose own `cover.ignored` Modifiers count for it alone (Sacred Flame's save).
@@ -67,7 +68,8 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
   const collides = foundrySightCollision(targetToken.parent);
   let cover = held;
   if ( collides && (held !== "total") ) {
-    const origin = ((definition?.targeting?.type === "area") && (definition.area?.shape === "radial") && points[0]) ? points[0] : null;
+    const origin = ((definition?.targeting?.type === "area") && (definition.area?.shape === "radial") && points[0])
+      ? {...points[0], elevation: areaPointHeight(sourceToken, points[0]), level: sourceToken._source?.level ?? sourceToken.level} : null;
     const walls = coverBetween({source: origin ? null : (coverSource ?? sourceToken), origin, target: targetToken, collides});
     cover = COVER_ORDER.indexOf(walls) >= COVER_ORDER.indexOf(held) ? walls : held;
   }

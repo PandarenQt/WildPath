@@ -24,7 +24,11 @@ import {
   foundryOffsetToGridField,
   gridFieldToGridVertices
 } from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial, explicitFoundryPosition, tokenGridUnitsForSize, v14HexGrid} from "./fixtures/foundry-grids.mjs";
+import {foundryMovementIntentToMovementPath} from "../module/adapters/foundry-v14-movement-adapter.mjs";
+import {creatureOccupancyPolicy} from "../module/adapters/foundry-v14-occupancy.mjs";
+import {tokenDistance} from "../module/adapters/foundry-v14-auras.mjs";
+import {evaluateMovementPath} from "../module/helpers/movement-paths.mjs";
+import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial, explicitFoundryPosition, tokenGridUnitsForSize, v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 
 /** Foundry V14's own square convention: offset `i` is the row, `j` the column; vertices clockwise from top-left. */
 class FoundryOrderSquareGrid extends SnappingSquareGrid {
@@ -590,4 +594,100 @@ test("square vertices map to their own canvas corners when Foundry's offset i is
 test("a hex offset is read as Foundry's grid counts it, from its Scene alone too", () => {
   const read = [2, 3, 4, 5].map(type => foundryOffsetToGridField({i: 3, j: 4}, {scene: fakeScene(v14HexGrid(type))}).field);
   assert.deepEqual(read, [{q: 3, r: 3}, {q: 2, r: 3}, {q: 4, r: 1}, {q: 4, r: 1}]);
+});
+
+/** A Token on Foundry's own square grid (offset `i` the row) at that column and row, filling its rounded sides as V14 does; `walled` spaces are cut off. */
+function sizedToken(scene, id, column, row, width, height, {size="medium", disposition=-1, walled=[]}={}) {
+  const token = {documentName: "Token", id, parent: scene, x: column * 100, y: row * 100, elevation: 0, width, height, depth: 1, disposition,
+    actor: {id, system: {traits: {size}}, statuses: new Set()},
+    toObject() { return {x: this.x, y: this.y, elevation: 0, width: this.width, height: this.height, depth: 1}; },
+    getCompleteMovementPath: waypoints => waypoints,
+    getOccupiedGridSpaceOffsets(data={}) {
+      const {i, j} = scene.grid.getOffset({x: data.x ?? this.x, y: data.y ?? this.y});
+      const [rows, columns] = [data.height ?? this.height, data.width ?? this.width].map(side => Math.ceil(Math.round(side * 2) / 2));
+      return Array.from({length: rows * columns}, (_, index) => ({i: i + Math.floor(index / columns), j: j + (index % columns), k: 0}))
+        .filter(offset => !walled.includes(`${offset.i},${offset.j}`));
+    }};
+  scene.tokens.push(token);
+  return token;
+}
+const sizedScene = () => fakeScene(v14SquareGrid(), {tokens: []});
+
+test("a long or very big Token is measured from every square it fills, its creature size unchanged", () => {
+  const feet = (width, height, column, row) => {
+    const scene = sizedScene();
+    return tokenDistance(sizedToken(scene, "big", 0, 0, width, height), sizedToken(scene, "foe", column, row, 1, 1));
+  };
+  assert.equal(feet(20, 4, 20, 2), 5, "at the stern of a 20x4 ship");
+  assert.equal(feet(20, 4, 10, 4), 5, "along its side");
+  assert.equal(feet(4, 20, 2, 20), 5, "a ship drawn upright");
+  assert.equal(feet(4, 20, 20, 2), 85, "far off its side");
+  assert.equal(feet(6, 6, 6, 5), 5, "touching a 6x6 colossus");
+  assert.equal(feet(1, 2, 2, 0), 10, "one empty square from a 1x2 horse");
+  assert.equal(feet(1, 2, 0, 2), 5, "behind it");
+  assert.equal(feet(1, 1.5, 0, 2), 5, "a half square fills the whole one, as Foundry counts it");
+
+  const scene = sizedScene();
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
+  const ship = sizedToken(scene, "ship", 0, 0, 20, 4);
+  const horse = sizedToken(scene, "horse", 0, 6, 1, 2);
+  const [deck, rider] = [ship, horse].map(token => adapter.tokenToFootprint(token));
+  assert.deepEqual([deck.code, deck.footprint.size, deck.footprint.fields.length], ["OK", "gargantuan", 80]);
+  assert.deepEqual([rider.code, rider.footprint.size, rider.footprint.fields.length], ["OK", "large", 2]);
+  assert.deepEqual(adapter.resolveAreaTargetCandidates({footprint: {fields: [{x: 3, y: 19}]}}).candidates.map(({metadata}) => metadata.foundry.tokenId),
+    ["ship"], "an area at the stern catches it");
+});
+
+test("a wall across a deck leaves the ship its whole space, from its own corner", () => {
+  const scene = sizedScene();
+  const ship = sizedToken(scene, "ship", 3, 2, 20, 4, {walled: ["2,3", "5,22"]});
+  const {anchor, footprint} = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(ship);
+  assert.deepEqual([anchor, footprint.fields.length], [{x: 2, y: 3}, 80]);
+});
+
+test("a Token of its creature size's own square, or on hexes, keeps that size's space", () => {
+  const scene = sizedScene();
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
+  for ( const [size, side] of [["tiny", 0.5], ["tiny", 1], ["small", 1], ["medium", 1], ["medium", 1.2], ["large", 2], ["huge", 3], ["gargantuan", 4]] ) {
+    const {footprint} = adapter.tokenToFootprint(sizedToken(scene, size, 2, 1, side, side, {size}));
+    const own = createTokenGridFootprint({size, topology: GRID_TOPOLOGIES.SQUARE, anchor: {x: 1, y: 2}});
+    assert.deepEqual([footprint.definition, footprint.fieldKeys], [own.definition, own.fieldKeys], `${size} ${side}`);
+  }
+  const hexes = fakeScene(v14HexGrid(FOUNDRY_GRID_TYPES.HEXODDR), {tokens: []});
+  assert.equal(createFoundryV14TacticalGridAdapter({scene: hexes}).tokenToFootprint(sizedToken(hexes, "horse", 2, 2, 1, 2)).footprint.fields.length, 3);
+});
+
+test("a movement state's own sides count, not the Token's", () => {
+  const scene = sizedScene();
+  const token = sizedToken(scene, "growing", 0, 0, 1, 1);
+  const {footprint} = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(token, {position: {x: 100, y: 0, width: 2, height: 3}});
+  assert.deepEqual(footprint.fieldKeys, ["square:0,1", "square:0,2", "square:1,1", "square:1,2", "square:2,1", "square:2,2"]);
+});
+
+test("a long Token moves by the squares it fills, and keeps others out of them", () => {
+  /** Whether `token`'s walk along `steps` (column, row) is allowed. */
+  const walks = (token, steps) => {
+    const waypoints = steps.map(([column, row]) => ({x: column * 100, y: row * 100}));
+    const translated = foundryMovementIntentToMovementPath({tokenDocument: token, scene: token.parent,
+      intent: {movementId: "walk", movementKind: "voluntary", origin: token.toObject(), destination: waypoints.at(-1), waypoints}});
+    assert.equal(translated.ok, true, translated.reason);
+    return evaluateMovementPath(translated.path, {gridDistance: 5, occupancyPolicy: creatureOccupancyPolicy(token)}).valid;
+  };
+  const south = [[0, 1], [0, 2], [0, 3]];
+  const lane = (column, row) => {
+    const scene = sizedScene();
+    sizedToken(scene, "foe", column, row, 1, 1, {size: "large"});
+    return sizedToken(scene, "horse", 0, 0, 1, 2, {disposition: 1});
+  };
+  assert.equal(walks(lane(1, 2), south), true, "a 1x2 horse passes a foe beside its lane");
+  assert.equal(walks(lane(0, 4), south), false, "but not one its hind square would stand on");
+
+  const scene = sizedScene();
+  sizedToken(scene, "barge", 0, 0, 20, 4);
+  // Huge, since anyone may pass through a creature two sizes larger.
+  const pirate = sizedToken(scene, "pirate", 20, 2, 1, 1, {size: "huge", disposition: 1});
+  assert.equal(walks(pirate, [[19, 2]]), false, "no one walks into the stern of a 20x4 Token");
+  assert.equal(walks(pirate, [[20, 3]]), true, "past it is free");
+  assert.equal(walks(scene.tokens[0], [[1, 0]]), false, "nor does it end its move on another");
+  assert.equal(walks(scene.tokens[0], [[0, 1]]), true);
 });

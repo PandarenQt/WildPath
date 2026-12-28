@@ -1689,14 +1689,18 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
   footprint without levels (a movement path's) measures flat, as before.
 - **Areas** (`areaHeights`, foundry-v14-area-placement.mts) reach a band of heights, and cover the creatures in it:
   - a Sphere its radius above and below its point; a Cylinder its `area.height` up from it (down from it when
-    negative: Control Water's whirlpool); a circle (height 0) the creatures on the ground, wherever it is aimed; a Cube its side up from its base;
+    negative: Control Water's whirlpool); a circle (height 0) the creatures on that ground, wherever it is aimed; a Cube its side up from its base;
     normalization keeps `area.height` (0 included), so the cast's own definition reaches the same band. The converter
     writes a dnd5e circle as height 0 only for "creatures on the ground in the area" (Earthquake), else it is a
     Sphere, and a Cylinder with no dnd5e height takes its text's ("40-foot-tall ... Cylinder");
   - from the caster, level with it: a cone half its length above and below, a line the caster's own height, an
     emanation its size around the caster, a Cube "originating from you" up from the caster's feet;
   - a point is as high as the creature standing on it, else the ground. Aiming a Fireball at a flying creature's
-    field centers it on that creature.
+    field centers it on that creature. Where the Scene has floors (Define Surface, senses-and-cover.md "Floors"), the
+    ground is the floor under the caster's height at that field, on whichever Level it is drawn (`groundHeight`; in a
+    cellar, the caster's own height), and a creature a floor hides from the caster is not the one aimed at. One it sees
+    is, however low it stands: in a pit, or under a gallery's floor. A circle lies on the ground beneath it. Shortcut: an empty platform above the
+    caster's feet counts as the ground beneath it;
   - Creatures at other elevations are no longer left out of every area (`strictElevation: false`).
 - **Aimed up or down (2026-10-21).** A cone or line aimed at a creature above or below its caster tilts toward it:
   its band rises (or falls) by the slope from the caster's height to that creature's, times each creature's distance
