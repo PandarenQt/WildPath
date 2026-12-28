@@ -138,7 +138,7 @@ To travel by ship, drop the characters on the vehicle's sheet to bring them aboa
 
 ## Place an Object
 
-Puts a door, a chest or another thing to break in the middle of your view. Its material sets its AC and its size its Hit Points; type your own to change them. Attacks can target it, it has Immunity to Poison and Psychic damage, and its Token goes when it reaches 0 Hit Points. A door drawn on the map stays shut: open it yourself. The object stays among your Actors, to drag out again or delete.
+Puts a door, a chest or another thing to break in the middle of your view. Its material sets its AC and its size its Hit Points; type your own to change them. Attacks can target it, it has Immunity to Poison and Psychic damage, and its Token goes when it reaches 0 Hit Points. A door drawn on the map stays shut: open it yourself. The object stays among your Actors in the **Objects** folder, to drag out again. To clear them all, use **Delete All** on that folder.
 
 ## Share Coins
 
