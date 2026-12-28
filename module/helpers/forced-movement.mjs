@@ -62,6 +62,9 @@ export function rolledTargets(state, definition, on) {
         return outcomeTargets(state, definition, on ?? "failure");
     if (definition.attack)
         return (results.attackResolution?.hits ?? []).map(entry => entry.target);
+    // A failed check (a lost contest) moves nobody.
+    if ((results.checkResolution?.success === false))
+        return [];
     return completedTargetRefs(state);
 }
 /** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw without `on`, its one target whatever it rolled (Q42). */

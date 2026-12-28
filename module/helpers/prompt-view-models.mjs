@@ -27,8 +27,9 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
   // A save names whose it is: one roller may be asked for several creatures' saves at once.
   const saver = payload.saver ?? (payload.rollKind === "save"
     ? (payload.targets?.[0]?.name ?? payload.targets?.[0]?.target?.name ?? null) : null);
-  // A roll drawn for one creature (Prismatic Spray's ray) names it too: its caster rolls one for each creature.
-  const drawer = payload.drawer ?? (((payload.rollKind === "draw") && (payload.targets?.length === 1))
+  // A roll drawn for one creature (Prismatic Spray's ray) names it too: its caster rolls one for each creature. So does a
+  // contest's opponent's check.
+  const drawer = payload.drawer ?? ((["draw", "contest"].includes(payload.rollKind) && (payload.targets?.length === 1))
     ? (payload.targets[0].name ?? payload.targets[0].target?.name ?? null) : null);
   // So does an attack roll against one creature (Eldritch Blast's beams ask for theirs all at once).
   const attacked = payload.attacked ?? attackedName(payload);

@@ -78,7 +78,7 @@ ActionDefinition
 |- area?
 |- attack?
 |- save?
-|- check?          (the acting creature's own ability check, below)
+|- check?          (the acting creature's own ability check, against a DC or in a contest, below)
 |- damage[]
 |- healing[]
 |- effects[]
@@ -1520,7 +1520,7 @@ An effect row may act on an Item instead of a creature:
 
 ## Ability checks (2026-10-14)
 
-`check` is the acting creature's own ability check against a DC, the 2024 pattern: stabilizing an ally (DC 10
+`check` is the acting creature's own ability check, against a DC (the 2024 pattern) or in a contest (below): stabilizing an ally (DC 10
 Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
 
 ```js
@@ -1537,11 +1537,37 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
   - each damage, healing and effect entry's `checkOutcomePolicy` is `success` (the default), `failure` or `any`;
   - `stabilize` needs a success.
 - **The card** says whether the check succeeded, never its DC or margin.
+- **A skill of its roller's choice (2026-12-28).** `skills: ["athletics", "acrobatics"]` asks the roller which one before the
+  d20. Each option shows its bonus, the largest is preselected, and the pick brings that skill's own numbers and offers.
+- **A failed check moves nobody.** An Action whose only roll is its check pushes and drops its targets on a success alone.
 
-Not yet:
-- a check by each target, or a contest;
-- automatic failure of a check;
-- check events for Triggers.
+### Contests (2026-12-28)
+
+`check.contest` replaces the DC with another creature's own roll. Any Action may use it.
+
+```js
+{check: {skill: "athletics", contest: {skills: ["athletics", "acrobatics"], incapacitatedFails: true}},
+ effects: [{id: "down", type: "condition", conditionId: "prone"}]}
+```
+
+- **The opponent** is the Action's target, or the Actor whose uuid `contest.by` names, target or not (an Escape's
+  grappler). It rolls one of `contest.skills`, its controller's pick; a single skill is not asked.
+- **Who answers.** The opponent's own connected players or the active GM answer its questions and roll (`controllerAuthority`).
+  Each side sees only its own requests. The two d20s are asked for together unless a question comes first.
+- **The roll** has everything a check has on both sides: the creature's modifiers, dice, Advantage and Disadvantage, d20
+  and total floors, `onlyWhen` situations, roll-mode offers, Portent, Heroic Inspiration, held dice (Bardic Inspiration) and
+  test offers. Digital and physical dice both go through the same roll request.
+- **The outcome.** The Action's creature must roll higher. A tie is its failure, so things stay as they were. After the
+  rolls the losing side's offers are asked first, then the other side's, each side once.
+- **Forced outcomes** (`automatic-failure`, `automatic-success` on either side) settle it without a roll. With
+  `incapacitatedFails`, an Incapacitated opponent loses. An Unaffected target is not contested: nothing happens.
+- **Events.** `check.succeeded` also tells of the opponent's check when it held, so Cutting Words can lower it.
+  `test.resolved` tells both checks. Effects that end on a check (Assisted) end on both creatures.
+- **In code:** `check.opponent` is the other side's prepared check input (`contestOpponentInput` in the runtime), the
+  pipeline's `checkSide` rolls either side, and `results.checkResolution.contest` is what the opponent came to.
+- shortcut: one opponent for each Action, and an Action a reaction runs prepares no check, so no contest either.
+
+Not yet: a check by each target.
 
 `schemaVersion` is currently `1`. Future persisted changes should migrate deterministically based on
 that field instead of inferring meaning from labels or opaque payloads.

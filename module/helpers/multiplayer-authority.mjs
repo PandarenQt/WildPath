@@ -322,8 +322,9 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
       // A save's roller controls the saver, so its name travels: the prompt says whose save it is.
       const target = normalizeArray(data.targets)[0];
       const saver = (data.rollKind === "save") ? stringOrNull(target?.name ?? target?.target?.name) : null;
-      // So does the creature a draw is rolled for (Prismatic Spray's ray), with the choice it fills.
-      const drawer = ((data.rollKind === "draw") && (normalizeArray(data.targets).length === 1))
+      // So does the creature a draw is rolled for (Prismatic Spray's ray), with the choice it fills,
+      // or a contest's opponent, with the skill it rolls.
+      const drawer = (["draw", "contest"].includes(data.rollKind) && (normalizeArray(data.targets).length === 1))
         ? stringOrNull(target?.name ?? target?.target?.name) : null;
       // And the one an attack is against: several rays ask for their rolls at once.
       const attacked = attackedName(data);
@@ -450,10 +451,12 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       choices: current.configuration.choices ?? current.configuration.responses ?? null,
       selectedPaymentOptionId: current.configuration.selectedPaymentOptionId ?? null
     } : null,
-    rolls: withFixedAmounts(withFixedAmounts((current.rollResults ?? []).reduce((rolls, entry) => {
+    rolls: withFixedAmounts(withFixedAmounts((current.rollResults ?? []).reduce((rolls, entry, index, entries) => {
       const requestId = entry.requestId ?? entry.rollRequest?.id ?? null;
       const request = entry.rollRequest ?? (current.rollRequests ?? []).find(candidate => candidate?.id === requestId) ?? null;
-      const previous = rolls.at(-1);
+      // What an offer changed follows its own creature's roll (`targetKey`): a contest's other side may roll it hidden.
+      const previous = rolls[entries.findLastIndex((other, at) => (at < index) && other.targetKey && (other.targetKey === entry.targetKey))]
+        ?? rolls.at(-1);
       // A die or number an offer added to a test (Precision Attack's d8, Guided Strike's +10): named by its offer, with the
       // test's new total. A foe's dice or number taken off say so (`subtracted`: Boon of Fate's penalty).
       const added = entry.addedBy ? {key: entry.subtracted ? "WILDPATH.CHAT.Roll.Subtracted" : "WILDPATH.CHAT.Roll.Added",

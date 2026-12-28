@@ -987,8 +987,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   parent lowers its attack roll by that much and checks it again against its targets, as a Parry's AC is. It answers
   only a hostile creature it sees within 60 feet (`toSource`).
   - **On an ability check (2026-10-20):** a second Trigger on `check.succeeded`, a new event in a new window after an
-    Action's check succeeds (`after-check-outcome`). The same `attackPenalty` lowers that check, which is judged again
-    against its DC (`recheckAfterPenalty`).
+    Action's check succeeds (`after-check-outcome`), or the opponent's holds in a contest. The same `attackPenalty` lowers that check, which is judged again
+    against its DC or the other side's roll (`recheckAfterPenalty`).
   - **On a damage roll (2026-10-20):** "Cutting Words (Damage)", an Action the main one grants. It reacts to
     `damage.applied` before the damage is planned. Its rider `damagePenalty` takes its die off the rolled damage
     components in order, before any target's share (half on a save) is worked out.

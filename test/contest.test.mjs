@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {WILDPATH} from "../module/config.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {rolledTargets} from "../module/helpers/forced-movement.mjs";
+import {projectPendingRequestPayloadForChooser, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
+import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
+import {resolvedTests} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {actionItem, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeStatistic, setGlobal, withConditions} from "./fixtures/action-runtime.mjs";
+import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
+
+/* A contest (`check.contest`): the Action's check against another creature's own rolled check. */
+
+const definition = {schemaVersion: 1, id: "action:tug", label: "Tug", costs: {allOf: []}, range: {type: "reach", distance: {value: 5, unit: "ft"}},
+  targeting: {type: "single", required: true, count: 1}, check: {skill: "athletics", contest: {skills: ["athletics", "acrobatics"], incapacitatedFails: true}},
+  effects: [{id: "down", type: "condition", conditionId: "prone", checkOutcomePolicy: "success"}]};
+const statistics = values => domain => ((domain in values) ? runtimeStatistic(domain, values[domain]) : null);
+
+/** The Action declared by `source` (Athletics +5) on `target` (Athletics +1, Acrobatics +3), its answers given by suffix. */
+async function contest(t, {action=definition, source=[], target=[], prepare=() => {}, players=["player-b"]}={}) {
+  setGlobal(t, "CONFIG", {WILDPATH});
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-contest"});
+  const make = (id, values, conditions, owners) => withConditions(fakeActor(id, {system: actorSystem(), statistics: statistics(values), owners}), ...conditions);
+  const mover = make("mover", {"check.athletics": 5}, source, ["player-a"]);
+  const holder = make("holder", {"check.athletics": 1, "check.acrobatics": 3}, target, players);
+  const tokens = [[mover, {i: 0, j: 0}], [holder, {i: 1, j: 0}]].map(([actor, offset]) => fakeTokenDocument({id: `${actor.id}-token`, actor, scene, offset}));
+  for ( const token of tokens ) Object.assign(token, {name: token.actor.id}).actor.tokens = [token];
+  scene.tokens = tokens;
+  scene.tokens.get = id => tokens.find(token => token.id === id);
+  const game = fakeGame({actors: [mover, holder], scenes: [scene]});
+  for ( const user of game.users.values() ) user.active = true;
+  game.users.activeGM = game.users.get("gm-a");
+  const item = actionItem(action, mover);
+  prepare({mover, holder, game, scene});
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: mover.uuid, actionRef: item.uuid,
+    targetRefs: [{actorRef: holder.uuid, tokenId: "holder-token", sceneId: scene.id}]}});
+  assert.equal(resolved.ok, true, resolved.reason);
+  const planned = planStagedActionResolution({...resolved.options, services: resolved.services});
+  assert.equal(planned.ok, true, JSON.stringify(planned.state.errors));
+  const reply = (state, suffix, value) => answer(state, suffix, (typeof value === "number") ? {natural: value} : value, {services: resolved.services});
+  return {state: planned.state, reply, options: resolved.options, holder, mover,
+    play: (...answers) => answers.reduce((state, [suffix, value]) => reply(state, suffix, value), planned.state)};
+}
+const prone = state => (state.results.effectResolution?.applications ?? state.results.effectResolution?.applied ?? state.input.effects?.conditions ?? []).length;
+
+test("each side is asked for its own roll, the opponent with the skill its controller picks; the higher total wins and a tie changes nothing", async t => {
+  const {state, play} = await contest(t);
+  assert.deepEqual(pendingIds(state), ["check-roll", "contest-skill"]);
+  const [own, skill] = state.pendingRequests;
+  assert.equal(own.authority.kind, "source-controller");
+  assert.deepEqual([skill.authority, skill.payload.options.map(option => option.value), skill.payload.defaultValue],
+    [{kind: "specific", userIds: ["player-b", "gm-a"]}, ["athletics", "acrobatics"], "acrobatics"]);
+
+  const picked = play(["contest-skill", {choices: {skill: "acrobatics"}}], ["check-roll", 10]);
+  assert.deepEqual(pendingIds(picked), ["contest-roll"]);
+  const roll = picked.pendingRequests[0].payload.rollRequest;
+  assert.deepEqual([roll.type, roll.modifiers[0].value, roll.metadata.skill, roll.source.tokenId, picked.pendingRequests[0].authority.userIds],
+    ["skill-check", 3, "acrobatics", "holder-token", ["player-b", "gm-a"]]);
+
+  const outcome = (mine, theirs, pick="acrobatics") => {
+    const done = play(["contest-skill", pick], ["check-roll", mine], ["contest-roll", theirs]);
+    const {success, contest: other} = done.results.checkResolution;
+    return [success, other.total, other.skill, other.success, prone(done)];
+  };
+  assert.deepEqual(outcome(11, 12), [true, 15, "acrobatics", false, 1], "16 beats 15");
+  assert.deepEqual(outcome(10, 12), [false, 15, "acrobatics", true, 0], "15 ties 15");
+  assert.deepEqual(outcome(9, 12), [false, 15, "acrobatics", true, 0]);
+  assert.deepEqual(outcome(10, 12, "athletics"), [true, 13, "athletics", false, 1], "its other skill, its other bonus");
+});
+
+test("physical dice settle it as rolled ones do, and each side keeps its own Advantage or Disadvantage", async t => {
+  const poisoned = await contest(t, {target: ["poisoned"]});
+  const picked = poisoned.play(["contest-skill", "athletics"], ["check-roll", 10]);
+  assert.deepEqual([poisoned.state, picked].map(state => state.pendingRequests[0].payload.rollRequest.rollMode), ["normal", "disadvantage"]);
+  const {play} = await contest(t);
+  const typed = play(["contest-skill", "athletics"], ["check-roll", {natural: 10, provenance: {type: "physical", method: "physical"}}],
+    ["contest-roll", {natural: 13, provenance: {type: "physical", method: "physical"}}]);
+  assert.deepEqual([typed.results.checkResolution.success, typed.results.checkResolution.contest.total], [true, 14]);
+});
+
+test("what forces one side's outcome settles the contest with no roll asked", async t => {
+  const forced = async options => {
+    const {state} = await contest(t, options);
+    return [pendingIds(state).length, state.results.checkResolution?.success, prone(state)];
+  };
+  assert.deepEqual(await forced({prepare: ({holder}) => { holder.statuses = new Set(["stunned"]); }}), [0, true, 1], "an Incapacitated opponent loses");
+  const rule = (outcome, domain) => [{id: "forced", type: "RollOutcome", data: {domains: [domain], outcome}}];
+  assert.deepEqual(await forced({source: [rule("automatic-failure", "check.athletics")]}), [0, false, 0]);
+  const barred = await contest(t, {target: [rule("automatic-failure", "check.athletics")]});
+  assert.equal(barred.state.pendingRequests[1].payload.defaultValue, "acrobatics");
+  const lost = barred.play(["contest-skill", "athletics"], ["check-roll", 1]);
+  assert.deepEqual([pendingIds(lost).length, lost.results.checkResolution.success], [0, true], "the skill it can't pass with");
+});
+
+test("the opponent's own situational rules are asked of its controller and change its roll", async t => {
+  const {play} = await contest(t, {prepare: ({holder}) => Object.assign(holder, {
+    getSituations: domains => (domains.includes("check.acrobatics") ? ["on ice"] : []),
+    getStatistic: (domains, {context={}}={}) => runtimeStatistic(domains[0], 3 + (context.situations?.includes("on ice") ? 4 : 0))})});
+  const asked = play(["contest-skill", "acrobatics"], ["check-roll", 10]);
+  assert.deepEqual([pendingIds(asked), asked.pendingRequests[0].authority.userIds], [["situations:contest"], ["player-b", "gm-a"]]);
+  const done = play(["contest-skill", "acrobatics"], ["check-roll", 10], ["situations:contest", {choices: {situations: ["on ice"]}}], ["contest-roll", 9]);
+  assert.deepEqual([done.results.checkResolution.success, done.results.checkResolution.contest.total], [false, 16]);
+});
+
+const inspired = actor => { actor.effects = [{id: `inspired-${actor.id}`, name: "Inspired", flags: {wildpath: {conditionEffect: {conditionId: "inspired",
+  metadata: {addDie: {faces: 8}}}}}}]; };
+
+test("the losing side may add its held die, paid by its creature; the other side is then asked for its own", async t => {
+  const {play, reply} = await contest(t, {prepare: ({mover, holder}) => { inspired(mover); inspired(holder); }});
+  const rolled = play(["contest-skill", "acrobatics"], ["check-roll", 8], ["contest-roll", 5]);
+  assert.deepEqual(pendingIds(rolled), ["heroic-inspiration:contest"], "13 against 8: the loser is asked");
+  assert.deepEqual(rolled.pendingRequests[0].authority.userIds, ["player-b", "gm-a"]);
+  const added = reply(reply(rolled, "heroic-inspiration:contest", "add:inspired-holder"), "check-roll:added:contest", {total: 6});
+  assert.deepEqual(pendingIds(added), ["heroic-inspiration:check"], "14 beats 13: now the other side is losing");
+  const kept = reply(added, "heroic-inspiration:check", "keep");
+  assert.deepEqual([kept.results.checkResolution.success, kept.results.checkResolution.contest.total], [false, 14]);
+  const answered = reply(reply(added, "heroic-inspiration:check", "add:inspired-mover"), "check-roll:added:check", {total: 2});
+  assert.deepEqual([answered.results.checkResolution.success, answered.results.checkResolution.total], [true, 15]);
+  const spent = answered.results.actionResult.mutationPlans.map(entry => entry.plan ?? entry).filter(plan => plan?.existingEffectId);
+  assert.deepEqual(spent.map(plan => plan.target.actorRef), ["Actor.holder", "Actor.mover"]);
+});
+
+test("a contest's two rolls are told apart: on the card, in the prompt, and in test.resolved", async t => {
+  const {play} = await contest(t, {prepare: ({holder}) => inspired(holder)});
+  const [request] = play(["contest-skill", "acrobatics"], ["check-roll", 12]).pendingRequests;
+  const view = createPromptViewModel({...request, payload: projectPendingRequestPayloadForChooser(request.type, request.payload)});
+  assert.deepEqual([view.title, view.titleData.name], ["WILDPATH.PROMPT.Title.Draw", "holder"]);
+  const done = play(["contest-skill", "acrobatics"], ["check-roll", 12], ["contest-roll", 5], ["heroic-inspiration:contest", "add:inspired-holder"],
+    ["check-roll:added:contest", {total: 1}]);
+  const {rolls} = sanitizeResolutionResultForTransport({state: done});
+  assert.deepEqual(rolls.slice(0, 2).map(roll => roll.label.key), ["WILDPATH.CHAT.Roll.Check", "WILDPATH.CHAT.Roll.Opposed"]);
+  assert.deepEqual(resolvedTests(done).map(({target, data}) => [target?.tokenId ?? null, data.skill, data.success, data.total, data.margin]),
+    [[null, "athletics", true, 17, 8], ["holder-token", "acrobatics", false, 9, -8]]);
+});
+
+test("an opponent named by the Action (`by`) contests it, whoever it targets; one skill asks nothing", async t => {
+  const action = {...definition, range: {type: "self"}, targeting: {type: "self"}, check: {skill: "athletics", skills: ["athletics", "acrobatics"],
+    contest: {skills: ["athletics"], by: "Actor.holder"}}};
+  const {state, reply, options} = await contest(t, {action, players: []});
+  assert.deepEqual(pendingIds(state), ["check-skill"]);
+  assert.equal(options.targetActors["Actor.holder"].id, "holder");
+  const rolling = reply(state, "check-skill", "athletics");
+  assert.deepEqual(pendingIds(rolling), ["check-roll", "contest-roll"], "both at once");
+  assert.deepEqual([rolling.pendingRequests[0].payload.rollRequest.modifiers[0].value, rolling.pendingRequests[1].authority.userIds], [5, ["gm-a"]]);
+});
+
+test("a contest needs its opponent's skills, not a DC; a lost one moves nobody", () => {
+  const codes = check => validateActionDefinition({...definition, check}).errors.map(entry => entry.path);
+  assert.deepEqual(codes(definition.check), []);
+  assert.deepEqual(codes({skill: "athletics", contest: {}}), ["check.contest"]);
+  assert.deepEqual(codes({skill: "athletics"}), ["check.dc"]);
+  const target = {actorRef: "Actor.a", tokenId: "a"};
+  const moved = success => rolledTargets({targets: [target], results: {checkResolution: {success}, targetResolution: {targetContexts: [{target, selected: true}]}}}, {}).length;
+  assert.deepEqual([moved(true), moved(false)], [1, 0]);
+});

@@ -72,7 +72,8 @@ import {
   rollResultToResolverRoll,
   combineRollModes,
   diceRerollModifiers,
-  normalizeRollMode
+  normalizeRollMode,
+  countedRollTotal
 } from "../helpers/rolls.mjs";
 import {
   ACTION_RESOLVER_CODES,
@@ -107,7 +108,7 @@ import {resolveDamageTargets} from "./damage-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {ATTACK_DEFAULT_POLICY, isNaturalCriticalHit, resolveAttackTargets} from "./attack-resolver.mjs";
-import {resolveSaveAgainstDC, succeedInstead, resolveSaveTargets} from "./save-resolver.mjs";
+import {SAVE_OUTCOMES, resolveSaveAgainstDC, succeedInstead, resolveSaveTargets} from "./save-resolver.mjs";
 import {CONCENTRATION_OUTCOMES, planConcentrationChecks, resolveConcentrationCheckResults} from "./concentration-resolver.mjs";
 import {planEffectLifecycle} from "./effect-lifecycle-resolver.mjs";
 import {
@@ -591,22 +592,33 @@ function siblingReoffer(state, window, services) {
 /* -------------------------------------------- */
 
 /**
- * `check.succeeded`: the Action's own ability check succeeded (an escape from a grapple), before that counts. A reaction
- * may lower it (Cutting Words), and it is judged again. Its source is the creature that rolled it.
+ * `check.succeeded`: the Action's own ability check succeeded (an escape from a grapple), or the opponent's held in a
+ * contest, before that counts. A reaction may lower it (Cutting Words), and it is judged again. Its source is the creature
+ * that rolled it.
  */
 function checkSucceededReactionEvent(state) {
   const input = preparedResolverInput(state);
-  if ( !input.check || !state.results?.checkResolution?.success ) return null;
+  const result = state.results?.checkResolution;
+  const opponent = contestHeld(input.check, result) ? input.check.opponent : null;
+  if ( !input.check || !(result?.success || opponent) ) return null;
+  const own = state.actionContext?.source ?? input.source ?? state.source ?? null;
+  const check = opponent ?? input.check;
   return createAutomationEvent({
     id: `event:${state.id}:check-succeeded`,
     type: AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED,
     phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
-    source: state.actionContext?.source ?? input.source ?? state.source ?? null,
-    targets: input.targets ?? [],
-    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), input.check.ability, input.check.skill].filter(Boolean)),
+    source: opponent ? opponent.roller : own,
+    targets: opponent ? [own].filter(Boolean) : (input.targets ?? []),
+    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), check.ability, check.skill].filter(Boolean)),
     data: {action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
-      total: Number(input.check.roll?.total) || 0, dc: input.check.dc ?? null, timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
+      total: Number(check.roll?.total) || 0, dc: opponent ? {value: result.total} : (input.check.dc ?? null),
+      timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
   });
+}
+
+/** Whether a contest's rolled opponent held out (a tie too), so things stay as they were. */
+function contestHeld(check, result) {
+  return Boolean(check?.opponent && result && !result.success && !check.outcome);
 }
 
 /**
@@ -1521,92 +1533,214 @@ function withDrawnParts(input, drawResolution, choice) {
     ...(effects ? {effects: (conditions?.length || items?.length) ? effects : null} : {})};
 }
 
-/** The acting creature's own ability check, rolled by its controller like an attack (2024: no contest). */
+/**
+ * The other side of a contest (`check.contest`), as a check input of its own with its `roller`: the runtime's prepared one
+ * (`check.opponent`), else the Action's first target with nothing known of its roll. Null for a check against a DC.
+ * shortcut: one opponent; upgrade when an Action contests several creatures at once.
+ */
+function contestOpponent(input) {
+  const {contest=null, opponent=null} = input.check ?? {};
+  return contest ? (opponent ?? {roller: firstRollTarget(input), skills: contest.skills, labelKey: "WILDPATH.CHAT.Roll.Opposed",
+    chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER}}) : null;
+}
+
+/** What its rules force on a contest's initiator, from both sides' forced outcomes: no roll can change it, so none is asked. */
+function contestOutcome(check, opponent) {
+  if ( (check.outcome === "automatic-failure") || (opponent.outcome === "automatic-success") ) return "automatic-failure";
+  return ((check.outcome === "automatic-success") || (opponent.outcome === "automatic-failure")) ? "automatic-success" : null;
+}
+
+/**
+ * The skill a check is rolled with, its roller's pick when it has several (`check.skills`): `{wait}` while asked, then
+ * `{check}` with that skill's own numbers and offers (`check.bySkill`, the runtime's).
+ */
+function checkSkill(state, input, check, {key, name, targets}) {
+  const skills = normalizeArray(check.skills);
+  if ( !skills.length ) return {check};
+  let skill = skills[0];
+  if ( skills.length > 1 ) {
+    const requestId = requestIdFor(state, `${key}-skill`);
+    const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    const chooser = check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER;
+    if ( !accepted ) return {wait: waitResolutionStage({state: updateResolutionState(state, {input}), request: choiceRequest(state, {id: requestId,
+      stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL, chooser, authority: check.authority ?? null, title: "WILDPATH.CONTEST.Title",
+      payload: {id: "skill", type: "select-one", required: true, label: "WILDPATH.CONTEST.Ask", labelData: {name: name ?? ""},
+        options: skills.map(value => ({value, label: check.bySkill?.[value]?.label ?? value})), defaultValue: check.skill ?? skills[0], targets}}),
+      reason: "A check's roller chooses its skill."})};
+    const value = accepted.response?.value;
+    skill = value?.choices?.skill ?? value;
+    if ( !skills.includes(skill) ) return {fail: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+      reason: "The check's skill is none of its options.", errors: [{requestId, value: clonePlain(value ?? null)}]})};
+  }
+  return {check: {...check, ...(check.bySkill?.[skill] ?? {}), skill, skills: null, bySkill: null}};
+}
+
+/**
+ * One side's d20 of a check: its skill, its rules' situations and its roll-mode offers settled, then its roll. Returns
+ * `{wait}` (with `rolling` once only its d20 is missing) or `{fail}`, else its `check` as settled, with its `roll` unless
+ * its rules force its outcome. Run again on what it settled, it asks and adds nothing twice.
+ */
+function checkSide(state, input, services, {key, check: own, paid}) {
+  if ( hasRollTotal(own.roll) ) return {check: own};
+  const {roller=null} = own;
+  const targets = roller ? [roller] : [];
+  const name = roller?.name ?? state.source?.name ?? input.source?.name;
+  const stageId = ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL;
+  const picked = own.outcome ? {check: own} : checkSkill(state, input, own, {key, name, targets});
+  if ( picked.wait || picked.fail ) return picked;
+  let {check} = picked;
+  // Which of its rules' situations hold, before its other offers read its mode.
+  const situated = situationChoices(state, input, services, {stageId, chooser: check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
+    authority: roller ? check.authority : null, asked: [{key, situations: check.situations, skill: check.skill, name, targets}]});
+  if ( situated.wait ) return situated;
+  if ( situated.changes ) check = withCheckChange(check, situated.changes[key]);
+  // Its rules force the outcome (`automatic-failure`, `automatic-success`): nothing is rolled.
+  if ( check.outcome ) return {check};
+  const before = rollModeCancel(state, input, {offer: check.rollModeOffer, mode: check.rollMode, sources: check.rollModeSources, key, stageId,
+    targets, paid});
+  if ( before.wait ) return before;
+  if ( before.cancelled ) check = {...check, rollModeCancelled: before.cancelled};
+  const planned = checkRollRequestForState(state, {...input, check}, {suffix: `${key}-roll`, mode: firstRollMode(before.cancelled)});
+  const accepted = getResolutionResponse(state, {requestId: planned.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
+  if ( !accepted ) return {check, rolling: true, wait: waitResolutionStage({
+    state: updateResolutionState(state, {input, rollRequests: appendRollRequest(state.rollRequests, planned)}),
+    request: rollResolutionRequest(state, planned, {stageId, rollKind: roller ? "contest" : "check",
+      payload: roller ? {targets, label: check.label ?? check.skill} : {}}),
+    reason: "Check roll result is required before action resolution can continue."
+  })};
+  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => planned);
+  const {fail, result} = acceptedRoll(state, accepted.response.value, rollRequest);
+  return fail ? {fail} : {check: {...check, roll: rollResultToResolverRoll(result)}, rolled: {rollRequest, result}};
+}
+
+/**
+ * The Action's ability check: the acting creature's own d20, rolled by its controller like an attack. In a contest
+ * (`check.contest`) the opponent's too, each asked of its own side, both at once.
+ */
 function createCheckRollStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL,
     run(state, services={}) {
-      let input = preparedResolverInput(state);
-      const requestId = requestIdFor(state, "check-roll");
-      const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-      if ( accepted ) {
-        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => checkRollRequestForState(state, input,
-          {mode: firstRollMode(input.check?.rollModeCancelled)}));
-        return recordedD20(state, input, "check", accepted, rollRequest);
+      const input = preparedResolverInput(state);
+      const opponent = contestOpponent(input);
+      if ( !input.check || (!opponent && hasRollTotal(input.check.roll)) ) return continueResolutionStage({state: updateResolutionState(state, {input})});
+      // Everyone it was aimed at is untouched by it (`Unaffected`): nobody contests it, and nothing happens.
+      if ( opponent && (!opponent.roller || (!input.check.contest.by && targetedNobody(state))) ) return continueResolutionStage({
+        state: updateResolutionState(state, {input: {...input, check: {...input.check, outcome: "automatic-failure"}}})});
+      const own = checkSide(state, input, services, {key: "check", check: input.check});
+      // Its own questions come first: one paid with a Reaction leaves none for the same creature on the other side.
+      if ( own.fail || (own.wait && !own.rolling) ) return own.fail ?? own.wait;
+      const other = opponent ? checkSide(state, input, services, {key: "contest", check: opponent,
+        paid: new Set(rollModeCancelPayments({check: own.check}).flatMap(spentPaths))}) : null;
+      if ( other?.fail ) return other.fail;
+      const outcome = (other?.check ? contestOutcome(own.check, other.check) : null) ?? own.check.outcome;
+      const waiting = outcome ? [] : [own, other].map(side => side?.wait).filter(Boolean);
+      // What each side settled is kept while the other is asked; a roll already in is read, and recorded, once both are.
+      const kept = (side, before) => (side?.check ? {...side.check, roll: before.roll} : before);
+      if ( waiting.length ) return waitResolutionStage({
+        state: updateResolutionState(state, {input: {...input, check: {...kept(own, input.check), ...(opponent ? {opponent: kept(other, opponent)} : {})}}, rollRequests: waiting.flatMap(wait => wait.state.rollRequests)
+          .reduce(appendRollRequest, state.rollRequests)}),
+        requests: waiting.flatMap(wait => wait.requests), reason: waiting[0].reason});
+      let next = updateResolutionState(state, {input: {...input, check: {...own.check, ...(outcome ? {outcome} : {}),
+        ...(other ? {opponent: other.check} : {})}}});
+      for ( const [key, side] of outcome ? [] : [["check", own], ["contest", other]] ) if ( side?.rolled ) {
+        next = updateResolutionState(next, rollRecorded(next, side.rolled.rollRequest, side.rolled.result,
+          {type: "check-roll", roll: side.check.roll, ...(other ? {targetKey: key} : {})}));
       }
-      if ( !input.check || hasRollTotal(input.check.roll) ) return continueResolutionStage({state: updateResolutionState(state, {input})});
-      // Which of its rules' situations hold, before its other offers read its mode.
-      const situated = situationChoices(state, input, services, {stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL,
-        chooser: input.check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
-        asked: [{key: "check", situations: input.check.situations, name: state.source?.name ?? input.source?.name, targets: []}]});
-      if ( situated.wait ) return situated.wait;
-      if ( situated.changes ) input = {...input, check: withCheckChange(input.check, situated.changes.check)};
-      // Its rules force the outcome (`automatic-failure`, `automatic-success`): nothing is rolled.
-      if ( input.check.outcome ) return continueResolutionStage({state: updateResolutionState(state, {input})});
-      const before = rollModeCancel(state, input, {offer: input.check.rollModeOffer, mode: input.check.rollMode,
-        sources: input.check.rollModeSources, key: "check", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
-      if ( before.wait ) return before.wait;
-      const checked = before.cancelled ? {...input, check: {...input.check, rollModeCancelled: before.cancelled}} : input;
-      const rollRequest = checkRollRequestForState(state, checked, {mode: firstRollMode(before.cancelled)});
-      return waitResolutionStage({
-        state: updateResolutionState(state, {...((before.cancelled || situated.changes) ? {input: checked} : {}),
-          rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
-        request: rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL, rollKind: "check"}),
-        reason: "Check roll result is required before action resolution can continue."
-      });
+      return continueResolutionStage({state: next, ...(own.rolled ? {data: {requestId: own.rolled.rollRequest.id,
+        rollRequestId: own.rolled.rollRequest.id, semanticType: own.rolled.result.type}} : {})});
     }
   });
 }
 
-/** Success or failure of the Action's check against its DC, by the same d20-vs-DC rule as a save. */
+/** The check of a contest judged against its opponent's `roll`: its total is the number to beat, a tie changes nothing. */
+function contestedCheck(check, opponent, roll) {
+  return {...check, dc: {value: countedRollTotal(roll)}, policy: {...(check.policy ?? {}), successOnTie: false}, opponent: {...opponent, roll}};
+}
+
+/** What a contest's opponent came to, for the check's resolution: who it was, its skill and roll, and whether it held. */
+function contestResult(opponent, success) {
+  return {target: opponent.roller ?? null, skill: opponent.skill ?? null, natural: opponent.roll?.die ?? null,
+    total: opponent.roll ? countedRollTotal(opponent.roll) : null, success};
+}
+
+/**
+ * Success or failure of the Action's check: against its DC, by the same d20-vs-DC rule as a save, or against its
+ * opponent's roll. Each side's offers are settled once: the side losing first, then the other, which may now be losing.
+ */
 function createCheckOutcomeStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.CHECK_OUTCOME,
     run(state) {
       const input = preparedResolverInput(state);
       if ( !input.check || state.results?.checkResolution ) return continueResolutionStage({state: updateResolutionState(state, {input})});
+      const opponent = contestOpponent(input);
       if ( input.check.outcome ) {
         // As a save its rules force: no roll, so nothing that changes one is offered.
-        const [checkResolution] = resolveSaveTargets({targetContexts: [{target: {}, overrides: [{type: input.check.outcome}]}],
-          dc: input.check.dc}).results;
+        const [resolved] = resolveSaveTargets({targetContexts: [{target: {}, overrides: [{type: input.check.outcome}]}],
+          dc: input.check.dc ?? {value: 0}}).results;
+        const checkResolution = opponent ? {...resolved, contest: contestResult(opponent, !resolved.success)} : resolved;
         return continueResolutionStage({state: updateResolutionState(state, {input, results: {...state.results, checkResolution}}),
           data: {success: checkResolution.success}});
       }
-      const resolveCheck = roll => resolveSaveAgainstDC({roll, dc: input.check.dc, policy: input.check.policy ?? {}});
-      let checkResolution = resolveCheck(input.check.roll);
+      const stageId = ACTION_PIPELINE_STAGE_IDS.CHECK_OUTCOME;
+      const rolls = {check: input.check.roll, contest: opponent?.roll};
+      const checked = () => ({...(opponent ? contestedCheck(input.check, opponent, rolls.contest) : input.check), roll: rolls.check});
+      // The side whose failed check an offer made succeed instead, its roll kept.
+      let instead = null;
+      const judge = () => {
+        const {roll, dc, policy} = checked();
+        const judged = resolveSaveAgainstDC({roll, dc, policy: policy ?? {}});
+        if ( !judged.ok || !instead ) return judged;
+        return (instead.key === "check") ? succeedInstead(judged, instead.name) : {...judged, success: false, outcome: SAVE_OUTCOMES.FAILURE};
+      };
+      let checkResolution = judge();
       if ( !checkResolution.ok ) return failResolutionStage({state, code: checkResolution.code, reason: checkResolution.reason,
         data: {checkResolution}});
-      // Portent may replace its d20 with a foretelling roll.
-      const portent = portentReplace(state, input, {offer: input.check.portent, roll: input.check.roll, key: "check",
-        stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_OUTCOME, rollKind: "check"});
-      if ( portent.wait || portent.fail ) return portent.wait ?? portent.fail;
-      const foretold = portent.roll ? {...input, check: {...input.check, roll: portent.roll}} : input;
-      if ( portent.roll ) checkResolution = resolveCheck(portent.roll);
-      // Heroic Inspiration may reroll it (the creature's own failure, or a monster's check by the GM's choice).
-      const reroll = inspirationReroll(state, foretold, {offer: input.check.inspiration, failed: !checkResolution.success, key: "check",
-        roll: foretold.check.roll, judged: judgedTest([checkResolution], foretold.check.roll),
-        stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_OUTCOME, rollKind: "check",
-        paid: new Set(rollModeCancelPayments(input).flatMap(spentPaths)),
-        makeRollRequest: (suffix, bonus=0, rollMode=null) => checkRollRequestForState(state, input, {suffix, bonus, rollMode})});
-      if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
-      // An offer may make the failed check succeed instead, its roll kept.
-      if ( reroll.succeed ) checkResolution = succeedInstead(checkResolution, reroll.name);
-      if ( !reroll.roll && !reroll.succeed && !portent.payment ) return continueResolutionStage({
-        state: withRerolls(updateResolutionState(state, {input: foretold, results: {...state.results, checkResolution}}),
-          portent.roll ? [portent] : []),
+      const won = key => (key === "check") === checkResolution.success;
+      const order = !opponent ? ["check"] : checkResolution.success ? ["contest", "check"] : ["check", "contest"];
+      const used = new Set();
+      const paid = new Set(rollModeCancelPayments(input).flatMap(spentPaths));
+      const settled = [];
+      for ( const key of order ) {
+        const side = (key === "check") ? input.check : opponent;
+        const common = {key, stageId, rollKind: "check", targets: side.roller ? [side.roller] : []};
+        // Portent may replace its d20 with a foretelling roll.
+        const portent = portentReplace(state, input, {...common, offer: side.portent, roll: rolls[key], used});
+        if ( portent.wait || portent.fail ) return portent.wait ?? portent.fail;
+        if ( portent.roll ) {
+          rolls[key] = portent.roll;
+          checkResolution = judge();
+        }
+        // Heroic Inspiration may reroll it (the creature's own failure, or a monster's check by the GM's choice).
+        const reroll = inspirationReroll(state, input, {...common, offer: side.inspiration, failed: !won(key), roll: rolls[key], paid,
+          judged: (key === "check") ? judgedTest([checkResolution], rolls.check)
+            : {total: countedRollTotal(rolls.contest), against: checkResolution.total},
+          makeRollRequest: (suffix, bonus=0, rollMode=null) => checkRollRequestForState(state, {...input, check: side}, {suffix, bonus, rollMode})});
+        if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
+        // An offer may make the failed check succeed instead, its roll kept.
+        if ( reroll.succeed ) instead = {key, name: reroll.name};
+        if ( reroll.roll ) rolls[key] = reroll.roll;
+        if ( reroll.succeed || reroll.roll ) checkResolution = judge();
+        for ( const path of reroll.payment ? spentPaths(reroll.payment) : [] ) paid.add(path);
+        settled.push({key, portent, reroll});
+      }
+      const check = checked();
+      if ( opponent ) checkResolution = {...checkResolution, contest: contestResult(check.opponent, !checkResolution.success)};
+      const next = {...input, check};
+      const rerolls = settled.flatMap(({portent, reroll}) => [portent, reroll]).filter(entry => entry.roll);
+      if ( !settled.some(({portent, reroll}) => portent.payment || reroll.roll || reroll.succeed) ) return continueResolutionStage({
+        state: withRerolls(updateResolutionState(state, {input: next, results: {...state.results, checkResolution}}), rerolls),
         data: {success: checkResolution.success}
       });
-      const next = reroll.roll ? {...input, check: {...input.check, roll: reroll.roll}} : foretold;
-      if ( reroll.roll ) checkResolution = resolveCheck(reroll.roll);
-      // The point is paid in the Action's own transaction, like its costs.
+      // The point is paid in the Action's own transaction, like its costs; a die kept on a failure (`refundOnFail`) is not.
       const planning = ensureActionPlanningResult(state, next);
       if ( planning.failed ) return planning.failed;
-      const kept = reroll.refundOnFail && !checkResolution.success;
       const actionResult = addResolutionStep(planning.actionResult, {stage: ACTION_RESOLUTION_STAGES.ROLL, events: [], consequences: [],
-        mutationPlans: [portent.payment, kept ? null : reroll.payment].filter(Boolean), data: {checkResolution}});
+        mutationPlans: settled.flatMap(({key, portent, reroll}) => [portent.payment, (reroll.refundOnFail && !won(key)) ? null : reroll.payment])
+          .filter(Boolean), data: {checkResolution}});
       return continueResolutionStage({
-        state: withRerolls(stateWithActionResult(state, {input: next, actionResult, results: {checkResolution}}),
-          [portent, reroll].filter(entry => entry.roll)),
+        state: withRerolls(stateWithActionResult(state, {input: next, actionResult, results: {checkResolution}}), rerolls),
         data: {success: checkResolution.success}
       });
     }
@@ -2055,7 +2189,7 @@ function metamagicSaves(state, input, saveTargets) {
  * asked, then `{changes}`: what the chosen ones change of each roll by its key (`services.situationChange`, null for
  * none), or `{}` with nothing to ask. The caller writes the changes to its input, which settles them.
  */
-function situationChoices(state, input, services, {stageId, chooser, asked}) {
+function situationChoices(state, input, services, {stageId, chooser, authority=null, asked}) {
   const open = (typeof services?.situationChange === "function") ? asked.filter(entry => entry.situations?.length) : [];
   if ( !open.length ) return {};
   const id = "situations";
@@ -2064,15 +2198,15 @@ function situationChoices(state, input, services, {stageId, chooser, asked}) {
     return {...entry, requestId, answer: getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE})};
   });
   const waiting = answers.filter(({answer}) => !answer).map(({requestId, situations, name, targets}) => choiceRequest(state, {
-    id: requestId, stageId, chooser, title: "WILDPATH.SITUATION.Title",
+    id: requestId, stageId, chooser, authority, title: "WILDPATH.SITUATION.Title",
     payload: {id, type: "select-many", label: "WILDPATH.SITUATION.Ask", labelData: {name: name ?? ""},
       options: situations.map(situation => ({value: situation, label: situation})), defaultValue: [], targets}}));
   if ( waiting.length ) return {wait: waitResolutionStage({state: updateResolutionState(state, {input}), requests: waiting,
     reason: "A creature's roller says which of its rules' situations hold."})};
-  return {changes: Object.fromEntries(answers.map(({key, situations, answer}) => {
+  return {changes: Object.fromEntries(answers.map(({key, situations, skill, answer}) => {
     const value = answer.response?.value;
     const held = normalizeArray(value?.choices?.[id] ?? (Array.isArray(value) ? value : [])).filter(entry => situations.includes(entry));
-    return [key, held.length ? services.situationChange(key, held) : null];
+    return [key, held.length ? services.situationChange(key, held, {skill}) : null];
   }))};
 }
 
@@ -2475,7 +2609,7 @@ function saveRollModeCancels(state, input, targets) {
 
 /** What its roll-mode offers taken cost (rollModeCancel), each its payer's: on its check, its attack and each saver's. */
 function rollModeCancelPayments(input) {
-  return [input.check?.rollModeCancelled, input.attack?.rollModeCancelled, ...Object.values(input.save?.rollModeCancelledByTarget ?? {})]
+  return [input.check?.rollModeCancelled, input.check?.opponent?.rollModeCancelled, input.attack?.rollModeCancelled, ...Object.values(input.save?.rollModeCancelledByTarget ?? {})]
     .flatMap(entry => [entry, ...(entry?.more ?? [])]).map(entry => entry?.payment).filter(Boolean);
 }
 
@@ -5247,20 +5381,23 @@ function rolledRestores(state, input, restores, planned) {
   return stop ? {stop} : {restores: next, rolls};
 }
 
-/** Its ability check lowered by `penalty` (Cutting Words) and judged again against its DC. */
+/** Its ability check, or the check that held against it in a contest, lowered by `penalty` (Cutting Words) and judged again. */
 function recheckAfterPenalty(state, penalty, {window, childState}) {
   const check = state.input.check;
   // One its rules forced has no roll to lower.
   if ( check.outcome ) return null;
-  const roll = {...check.roll, total: (Number(check.roll.total) || 0) - penalty,
-    modifiers: [...(check.roll.modifiers ?? []), {id: "check-penalty", value: -penalty}]};
+  const lowered = roll => ({...roll, total: (Number(roll.total) || 0) - penalty,
+    modifiers: [...(roll.modifiers ?? []), {id: "check-penalty", value: -penalty}]});
   const before = state.results?.checkResolution ?? null;
-  const judged = resolveSaveAgainstDC({roll, dc: check.dc, policy: check.policy ?? {}});
+  const next = contestHeld(check, before) ? contestedCheck(check, check.opponent, lowered(check.opponent.roll))
+    : {...check, roll: lowered(check.roll)};
+  const judged = resolveSaveAgainstDC({roll: next.roll, dc: next.dc, policy: next.policy ?? {}});
   // One an offer made succeed instead has succeeded whatever its roll shows, as a save's does.
   const after = (judged.ok && before?.succeededInstead) ? succeedInstead(judged, before.succeededBy) : judged;
   if ( !after.ok ) return {ok: false, type: "check-outcome", code: after.code, before, after};
+  if ( next.opponent ) after.contest = contestResult(next.opponent, !after.success);
   return {ok: true, type: "check-outcome", reactionWindowId: window?.id ?? null, childResolutionId: childState?.id ?? null,
-    before, after, inputPatch: {check: {...check, roll}}, results: {checkResolution: after}};
+    before, after, inputPatch: {check: next}, results: {checkResolution: after}};
 }
 
 /** What the Action's healing comes from, on its plans, for its creature's `healing.received` rules: its tags, any spell `magical` too.
@@ -5963,7 +6100,7 @@ function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rer
     rollMode: rerollMode(check, mode ?? check.rollMode, rollMode),
     visibility: check.visibility ?? input.context?.messageMode,
     dc: check.dc ?? null,
-    source: state.source ?? input.source ?? null,
+    source: check.roller ?? state.source ?? input.source ?? null,
     chooser: check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
     authority: check.authority ?? {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
     modifiers: modifier.known ? [{id: "check-modifier", value: modifier.value}] : [],
@@ -5971,7 +6108,7 @@ function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rer
     expected: {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null, ...(bonus.expected ?? {}),
       ...floor.expected, ...((Number(check.totalMinimum) > 1) ? {totalMinimum: Math.trunc(check.totalMinimum)} : {})},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "check", ability: check.ability ?? null,
-      skill: check.skill ?? null}
+      skill: check.skill ?? null, ...(check.labelKey ? {labelKey: check.labelKey} : {})}
   });
 }
 
@@ -6085,7 +6222,7 @@ function rollRecorded(state, rollRequest, result, row) {
     rollResults: [...state.rollResults, rollResultRow(rollRequest, result, row)]};
 }
 
-/** The end of a stage whose one d20 (`key`: its check, attack or save) is answered: the roll recorded and set on its input. */
+/** The end of a stage whose one d20 (`key`: its attack or save) is answered: the roll recorded and set on its input. */
 function recordedD20(state, input, key, accepted, rollRequest) {
   const {fail, result} = acceptedRoll(state, accepted.response.value, rollRequest);
   if ( fail ) return fail;

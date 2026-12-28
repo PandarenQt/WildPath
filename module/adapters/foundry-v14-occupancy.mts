@@ -39,7 +39,7 @@ type StepCost = (step: {toFootprint?: Footprint; defaultAmount?: number; movemen
   path?: {anchors?: unknown[]}} & Record<string, unknown>) => {amount: number; source?: string} | null | undefined;
 
 // The conditions that leave a creature Incapacitated (2024), so it can be moved through.
-const INCAPACITATING = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"];
+export const INCAPACITATING = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"];
 
 const has = (actor: OccupantActor | null | undefined, domain: string) => (Number(actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
 const sizeOf = (token: OccupantToken) => CREATURE_SIZE_ORDER.indexOf((foundryTokenCreatureSize as (token: unknown) => string)(token) as never);

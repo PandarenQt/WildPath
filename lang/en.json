@@ -134,6 +134,7 @@
         "Attack": "Attack",
         "Save": "Save",
         "Check": "Check",
+        "Opposed": "Opposing check",
         "Damage": "Damage",
         "TypedDamage": "{type} damage",
         "NamedDamage": "{type} damage ({name})",
@@ -821,6 +822,10 @@
       "Rerolled": "rerolled with Heroic Inspiration",
       "ChoosePayer": "Whose point pays for the reroll?",
       "NoPoints": "{name} has no Heroic Inspiration left."
+    },
+    "CONTEST": {
+      "Title": "Choose a skill",
+      "Ask": "{name}: which skill?"
     },
     "SITUATION": {
       "Title": "Before the roll",

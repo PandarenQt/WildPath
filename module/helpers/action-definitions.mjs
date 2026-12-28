@@ -1055,7 +1055,8 @@ export function actionDefinitionToResolverInput(definition, {
     attack: resolverRequestFromAttackDefinition(normalized.attack, attack),
     save: resolverRequestFromSaveDefinition(normalized.save, save, evaluationContext),
     check: normalized.check ? mergeResolverRequest({ability: normalized.check.ability ?? null, skill: normalized.check.skill ?? null,
-      ...(normalized.check.tool ? {tool: normalized.check.tool} : {}), dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
+      ...(normalized.check.tool ? {tool: normalized.check.tool} : {}), ...(normalized.check.skills ? {skills: normalized.check.skills} : {}), ...(normalized.check.contest ? {contest: normalized.check.contest} : {}),
+      dc: normalized.check.contest ? null : resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
     damage: resolverRequestFromDamageDefinition(normalized, damage, evaluationContext, attack?.magical === true),
     healing: resolverRequestFromHealingDefinition(normalized, healing, evaluationContext),
     effects: resolverRequestFromEffectsDefinition(normalized, effects, evaluationContext),
@@ -2563,7 +2564,12 @@ function validateCheck(check, errors) {
   if ( !check.ability && !check.skill ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.ability", "CheckDefinition requires an ability or skill."));
   }
-  if ( !check.dc ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.dc", "CheckDefinition requires a DC source."));
+  // A contest's DC is its opponent's own roll.
+  const skillList = list => Array.isArray(list) && (list.length > 0) && list.every(skill => (typeof skill === "string") && skill);
+  if ( check.contest ? !skillList(check.contest.skills) : !check.dc ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
+    check.contest ? "check.contest" : "check.dc", "CheckDefinition requires a DC source, or a contest with its opponent's skills."));
+  if ( (check.skills != null) && !skillList(check.skills) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.skills",
+    "check.skills lists the skills its roller chooses among."));
   validateValueExpressionShape(check.dc?.valueExpression ?? check.dc?.expression, "check.dc.valueExpression", errors);
 }
 
