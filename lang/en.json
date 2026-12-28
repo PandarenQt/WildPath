@@ -410,6 +410,7 @@
       "Choice": "Choice",
       "Targets": "Targets",
       "TargetRefinement": "Keep these targets",
+      "TargetRefinementUpTo": "Keep up to {count} of these targets",
       "TargetShares": "Share {count} among these targets: at least 1 each, {count} in all (0 leaves one out)",
       "TargetNumber": "Target {number}",
       "HealingShares": "Divide {total} among these creatures: {total} at most in all (0 leaves one out)",

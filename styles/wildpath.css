@@ -234,6 +234,9 @@
 /* A list of any length: it wraps inside its pill. */
 .wildpath.actor-sheet .actor-summary .actor-defenses { border-radius: 8px; white-space: normal; }
 
+/* A long list of defenses wraps inside its chip instead of widening the sheet. */
+.wildpath.actor-sheet .actor-summary span { border-radius: 0.7rem; white-space: normal; }
+
 .wildpath.actor-sheet .actor-pill {
   color: var(--wp-accent);
   font-weight: 700;
@@ -313,6 +316,16 @@
   margin: 0;
   letter-spacing: 0;
 }
+
+/* A heading with buttons (Gear's Give, Search and Add) keeps them on its line. */
+.wildpath.actor-sheet h4:has(> button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.wildpath.actor-sheet h4 > button { width: auto; }
 
 .wildpath.actor-sheet .overview-grid,
 .wildpath.actor-sheet .inventory-columns {

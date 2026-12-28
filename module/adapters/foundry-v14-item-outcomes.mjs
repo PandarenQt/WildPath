@@ -17,6 +17,7 @@ import { shownName } from "../helpers/effect-sources.mjs";
 import { normalizeRuleElementType } from "../helpers/rule-elements.mjs";
 import { magicalItem } from "../helpers/action-definitions.mjs";
 import { weaponForms } from "../helpers/combat-statistics.mjs";
+import { normalizeTargetRef } from "../helpers/target-contexts.mjs";
 /** Its GrantResource rules and the pool id each grants. */
 function grants(item) {
     return (item.system?.ruleElements ?? []).filter(rule => rule?.id && (normalizeRuleElementType(rule.type) === "GrantResource"))
@@ -294,7 +295,9 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
             continue;
         }
         const target = (typeof entry.target === "object") ? entry.target : null;
-        const document = entry.source ? actor : await fromUuid(String(target?.uuid ?? target?.actorRef ?? ""));
+        // An Action with no attack or save lists its target as the candidate wrapping it (Corrosive Form).
+        const uuid = target && (normalizeTargetRef(target).uuid ?? target.actorRef);
+        const document = entry.source ? actor : await fromUuid(String(uuid ?? ""));
         const holder = (document?.actor ?? document);
         if (!holder || !(entry.wear ? holder.items : holder.dropHeld) || (holder.isOwner === false)) {
             gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", { action, item: action });

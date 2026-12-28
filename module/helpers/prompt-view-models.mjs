@@ -184,16 +184,18 @@ function targetListControl(payload, requestType) {
   // Instances its user shares among the targets (Magic Missile's darts): a number for each, not a tick.
   const instances = requestType === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT
     ? finiteNumber(payload.targeting?.refinementPolicy?.instances) : null;
+  const max = payload.targeting?.refinementPolicy?.maxSelections ?? payload.targeting?.refinementPolicy?.maxChoices ?? null;
+  const limited = (requestType === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT) && Number.isFinite(max) && (max < candidates.length);
   return {
     id: "targets",
     type: PROMPT_CONTROL_TYPES.TARGET_LIST,
     label: instances != null ? "WILDPATH.PROMPT.TargetShares"
-      : requestType === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT ? "WILDPATH.PROMPT.TargetRefinement" : "WILDPATH.PROMPT.Targets",
-    ...(instances != null ? {labelData: {count: instances}, instances} : {}),
+      : requestType === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT ? `WILDPATH.PROMPT.TargetRefinement${limited ? "UpTo" : ""}` : "WILDPATH.PROMPT.Targets",
+    ...(instances != null ? {labelData: {count: instances}, instances} : limited ? {labelData: {count: max}} : {}),
     description: null,
     required: payload.validation?.required === true || payload.targeting?.required === true,
     min: payload.targeting?.refinementPolicy?.minSelections ?? payload.targeting?.refinementPolicy?.minChoices ?? null,
-    max: payload.targeting?.refinementPolicy?.maxSelections ?? payload.targeting?.refinementPolicy?.maxChoices ?? null,
+    max,
     options: candidates.map((candidate, index) => ({
       id: String(candidate.id ?? candidate.targetId ?? candidate.target?.id ?? `target:${index}`),
       // A hidden or unnamed Token is never labelled by its id.

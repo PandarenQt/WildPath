@@ -231,7 +231,7 @@ test("ActionPipeline target refinement accepts only decisions about the authorit
 });
 
 test("a refinement prompt starts from the authority's default selection, so keeping one of three resolves to it", async () => {
-  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const {createFoundryV14PromptAdapter, limitTicks} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
   const waiting = planStagedActionResolution({
     id: "resolution:keep-one",
     actorSystem: actorSystem(1),
@@ -254,6 +254,15 @@ test("a refinement prompt starts from the authority's default selection, so keep
   }}});
   const answer = await prompt.request(request, {isGM: true});
   assert.equal((rendered.match(/ checked/g) ?? []).length, 3);
+  // One more than it may keep would be refused and lose the Action: Confirm waits, and the list says how many.
+  assert.match(rendered, /data-max="1">\s*<legend>WILDPATH\.PROMPT\.TargetRefinementUpTo/u);
+  let ticked = 3, changed = null;
+  const shut = [];
+  const list = {dataset: {max: "1"}, querySelectorAll: () => ({length: ticked}), addEventListener: (_type, listener) => { changed = listener; }};
+  limitTicks({querySelectorAll: () => [list], querySelector: () => ({toggleAttribute: (name, on) => shut.push([name, on])})});
+  ticked = 1;
+  changed();
+  assert.deepEqual(shut, [["disabled", true], ["disabled", false]]);
   assert.deepEqual(answer.value.decisions, [
     {operation: "deselect", targetId: "orc"},
     {operation: "deselect", targetId: "kobold"}

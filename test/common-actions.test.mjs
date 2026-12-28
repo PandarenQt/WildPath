@@ -196,6 +196,12 @@ test("Escape from two holds: the player picks one, the highest DC preselected, a
   assert.deepEqual([grip.check, grip.effects.map(effect => [effect.conditionId, effect.levels, effect.metadata.effectId])],
     [{skill: "acrobatics", dc: {value: 12}, escapes: "grappled"}, [["grappled", -1, "grip"]]], "the grapple's DC, ending the grapple only");
   assert.deepEqual(chosen("escaped-1").effects.map(effect => effect.metadata.effectId), ["web"]);
+
+  // Smother's Restrained lasts "until the grapple ends": no hold of its own, so nothing to pick between.
+  const smothered = {...held("wrap", "restrained", 13, "uuid:Actor.rug")};
+  smothered.flags.wildpath.conditionEffect.metadata.endsWhen = [{when: "statusEnds", status: "grappled"}];
+  const smother = commonAction(creature([held("grip", "grappled", 13, "uuid:Actor.rug"), smothered]), "escape").system.definition;
+  assert.deepEqual([smother.configuration, smother.effects.map(effect => effect.metadata.effectId)], [undefined, ["grip"]]);
 });
 
 test("Escape from a hold that names its skills (Web: Athletics only) rolls only those; one that ends its spell names the rest", async () => {

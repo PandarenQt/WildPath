@@ -17,6 +17,7 @@ import {shownName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
 import {weaponForms} from "../helpers/combat-statistics.mjs";
+import {normalizeTargetRef} from "../helpers/target-contexts.mjs";
 
 type Data = Record<string, unknown>;
 interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown; armor?: unknown;
@@ -335,7 +336,9 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       continue;
     }
     const target = (typeof entry.target === "object") ? entry.target : null;
-    const document = entry.source ? actor : await fromUuid(String(target?.uuid ?? target?.actorRef ?? "")) as {actor?: OutcomeActor} | null;
+    // An Action with no attack or save lists its target as the candidate wrapping it (Corrosive Form).
+    const uuid = target && (normalizeTargetRef(target).uuid ?? target.actorRef);
+    const document = entry.source ? actor : await fromUuid(String(uuid ?? "")) as {actor?: OutcomeActor} | null;
     const holder = ((document as {actor?: OutcomeActor} | null)?.actor ?? document) as OutcomeActor | null;
     if ( !holder || !(entry.wear ? holder.items : holder.dropHeld) || (holder.isOwner === false) ) {
       gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", {action, item: action});
