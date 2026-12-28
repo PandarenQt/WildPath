@@ -444,6 +444,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
     ?? actionResult?.steps?.[actionResult.steps.length - 1]?.data?.transaction
     ?? current.results?.transaction
     ?? null;
+  // Several creatures' saves say whose each is.
+  const several = normalizeArray(current.targets).length > 1;
   return clonePlainData({
     resolutionId: current.id ?? result?.resolutionId ?? null,
     status: current.status ?? result?.status ?? null,
@@ -490,7 +492,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         visibility,
         // Who rolls and what was rolled, from the authority's own request; the roller's copies are not trusted.
         rollerKind: request?.authority?.kind ?? null,
-        label: label ?? rollLabel(request),
+        label: label ?? (several ? withSaver(rollLabel(request), request) : rollLabel(request)),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null
       }];
@@ -563,13 +565,20 @@ export function rollLabel(request) {
   }
 }
 
+/** `label` with the creature that rolled this save (`creature`), by its public name: a hidden Token has none (publicTokenName). */
+function withSaver(label, request) {
+  const saver = [ROLL_TYPES.SAVING_THROW, ROLL_TYPES.CONCENTRATION].includes(request?.type) ? (request.source?.target ?? request.source) : null;
+  return (label && saver?.name && !saver.hidden) ? {...label, creature: saver.name} : label;
+}
+
 /**
- * A roll's label as published: a card key, a damage type of plain letters, and an added die's offer name and the test's
- * new total; or null.
+ * A roll's label as published: a card key, a damage type of plain letters, whose save it is, and an added die's offer name
+ * and the test's new total; or null.
  */
 function projectRollLabel(label) {
   if ( (typeof label?.key !== "string") || !label.key.startsWith("WILDPATH.CHAT.Roll.") ) return null;
   return {key: label.key, ...((typeof label.damageType === "string") && /^[a-z]+$/u.test(label.damageType) ? {damageType: label.damageType} : {}),
+    ...(stringOrNull(label.creature) ? {creature: label.creature} : {}),
     ...(stringOrNull(label.name) ? {name: label.name} : {}), ...(Number.isFinite(label.total) ? {total: label.total} : {})};
 }
 

@@ -158,7 +158,9 @@ function createActionBarEntry({
       options: discovery.options.map(summarizePaymentOption),
       failures: [...discovery.failures, ...(unpaid?.failures ?? [])].map(summarizePaymentFailure),
       // The required choice nothing can pay (Fireball's "Spell slot"), for a refusal to name.
-      unpaidChoice: unpaid?.choiceLabel ?? null
+      unpaidChoice: unpaid?.choiceLabel ?? null,
+      // Why what would pay doesn't, when its definition says (a Loading weapon's Extra Attack).
+      unpaidReason: definition?.metadata?.unpaidReason ?? null
     },
     command: enabled ? {
       type: UI_COMMAND_TYPES.USE_ACTION,

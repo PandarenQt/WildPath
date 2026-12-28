@@ -21,7 +21,7 @@ type Data = Record<string, unknown>;
 interface ResourceView {id: string; category: string; label: string; current: number; maximum: number; depleted: boolean;
   capped: boolean}
 interface ActionView {id: string | null; ref: string; label: string; img: string | null; enabled: boolean; group: string;
-  disabledCode: string | null; payment?: {failures?: Array<{resourceId?: string | null; code?: string | null}>; unpaidChoice?: string | null;
+  disabledCode: string | null; payment?: {failures?: Array<{resourceId?: string | null; code?: string | null}>; unpaidChoice?: string | null; unpaidReason?: string | null;
     defaultOptionId?: string | null; options?: Array<{id: string; resources?: Array<{resourceId?: string}>}>}}
 interface GroupView {id: string; label: string; actions: string[]}
 interface BarView {actorName: string | null; resources: ResourceView[]; actions: ActionView[]; groups: GroupView[]}
@@ -257,6 +257,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     if ( waitsForTurn(rawDefinition(action), actor, {controller}) ) return {key: "WILDPATH.ACTIONBAR.Reason.OwnTurn", name: ""};
     if ( !requiresMet(action) ) return {
       key: String((rawDefinition(action)?.metadata as Data | undefined)?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""};
+    if ( action.payment?.unpaidReason && action.payment.failures?.length ) return {key: action.payment.unpaidReason, name: ""};
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];
     // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
     if ( failures.some(({code, resourceId}) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot.")) ) {

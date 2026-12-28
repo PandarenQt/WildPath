@@ -214,6 +214,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             return {
                 key: String(rawDefinition(action)?.metadata?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""
             };
+        if (action.payment?.unpaidReason && action.payment.failures?.length)
+            return { key: action.payment.unpaidReason, name: "" };
         const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];
         // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
         if (failures.some(({ code, resourceId }) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot."))) {

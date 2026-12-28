@@ -4227,9 +4227,9 @@ test("only an eligible target (targeting.eligible): sight one way or the other, 
   };
   // 2014 Dreadful Glare: "If the target can see the mummy". A Blinded target can't; the mummy Blinded still is seen.
   assert.equal(await use(glare(seesSource)), true);
-  assert.equal(await use(glare(seesSource), {target: ["blinded"]}), "WILDPATH.COMMON.NotEligible");
+  assert.equal(await use(glare(seesSource), {target: ["blinded"]}), "WILDPATH.COMMON.OnlySeesYou");
   assert.equal(await use(glare(seesSource), {source: ["blinded"]}), true, "one way: the target sees the mummy");
-  assert.equal(await use(glare(seesSource), {source: ["invisible"]}), "WILDPATH.COMMON.NotEligible", "an Invisible mummy is unseen");
+  assert.equal(await use(glare(seesSource), {source: ["invisible"]}), "WILDPATH.COMMON.OnlySeesYou", "an Invisible mummy is unseen");
   // 2024: "one creature the mummy can see": the other way.
   const seenBySource = glare({equals: {path: "seenBySource", value: true}});
   assert.equal(await use(seenBySource, {source: ["blinded"]}), "WILDPATH.COMMON.NotSeen", "the refusal says why");
@@ -4237,7 +4237,7 @@ test("only an eligible target (targeting.eligible): sight one way or the other, 
   // What else it reads of the target: its conditions and its creature data.
   const screech = glare({all: [{missingCondition: "deafened"}, {not: {equals: {path: "actor.system.details.subtype", value: "demon"}}}]});
   assert.equal(await use(screech), true);
-  assert.equal(await use(screech, {target: ["deafened"]}), "WILDPATH.COMMON.NotEligible");
+  assert.equal(await use(screech, {target: ["deafened"]}), "WILDPATH.COMMON.NotCondition");
   assert.equal(await use(screech, {details: {type: "fiend", subtype: "demon"}}), "WILDPATH.COMMON.NotEligible");
 });
 
@@ -4250,7 +4250,7 @@ test("a Will-o'-Wisp's Consume Life takes only a living creature at 0 Hit Points
     assert.equal(fixture.sourceActor.system.resources.action.value, 1);
     return resolved.ok ? true : resolved.reason;
   };
-  assert.deepEqual([await use(0), await use(1), await use(0, ["dead"])], [true, "WILDPATH.COMMON.NotEligible", "WILDPATH.COMMON.NotEligible"]);
+  assert.deepEqual([await use(0), await use(1), await use(0, ["dead"])], [true, "WILDPATH.COMMON.OnlyDown", "WILDPATH.COMMON.NotCondition"]);
 });
 
 test("targeting.eligible reads a target's stat block name and its controllers: a Swarm of Rats no one controls (Pipes of the Sewers, Q18.6)", async t => {

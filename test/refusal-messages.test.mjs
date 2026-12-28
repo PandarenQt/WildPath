@@ -4,7 +4,7 @@ import test from "node:test";
 import {ACTION_CONFIGURATION_CODES} from "../module/helpers/action-configuration.mjs";
 import {ACTION_DEFINITION_CODES} from "../module/helpers/action-definitions.mjs";
 import {ACTION_RESULT_CODES} from "../module/helpers/action-resolution.mjs";
-import {movementMessage, refusalMessage} from "../module/helpers/refusal-messages.mjs";
+import {eligibilityRefusal, movementMessage, refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {RESOLUTION_PIPELINE_CODES} from "../module/helpers/resolution-state.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -36,6 +36,25 @@ test("a resolver's failure code reaches a player in words from lang/en.json, and
     assert.doesNotMatch(refusalMessage(error, player), /^(?:RAW|MISSING) /u, code);
     assert.doesNotMatch(refusalMessage(error, gm), /^MISSING /u, code);
   }
+});
+
+test("an ineligible target is refused with the rule it fails, in words; one with none is only not a valid target", () => {
+  const say = (part, i18n) => { const [key, {list}] = eligibilityRefusal(part, () => true, i18n);
+    return key.split(".").reduce((node, step) => node[step], lang).replace("{list}", list); };
+  const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const text = key => key.split(".").reduce((node, step) => node?.[step], lang);
+  const i18n = {lang: "en", has: key => typeof text(key) === "string", localize: text};
+  const type = "actor.system.details.type";
+  assert.deepEqual([
+    {all: [{oneOf: {path: type, values: ["beast", "humanoid"]}}, {hasCondition: "prone"}]}, {not: {oneOf: {path: type, values: ["construct"]}}},
+    {any: [{hasCondition: "grappled"}, {hasCondition: "restrained"}]}, {not: {oneOf: {path: "size", values: ["gargantuan"]}}},
+    {equals: {path: "fromSource.restrained", value: true}}, {hasCondition: "phantasm"}, {oneOf: {path: type, values: ["{{creature-types}}"]}},
+    {any: [{hasCondition: "grappled"}, {equals: {path: "size", value: "tiny"}}]}, {atMost: {path: "summon.castLevel", value: 0}}
+  ].map(part => say(part, i18n)), ["Only these creature types: Beast or Humanoid.", "Not these creature types: Construct.",
+    "Only a creature that is Grappled or Restrained.", "Not a Gargantuan creature.", "Only a creature Restrained by you.",
+    ...Array(4).fill("That creature isn't a valid target for this action.")]);
+  assert.deepEqual(eligibilityRefusal({all: [{hasCondition: "prone"}, {equals: {path: "size", value: "tiny"}}]}, part => Boolean(part.equals), i18n),
+    ["WILDPATH.COMMON.OnlySize", {list: "Tiny"}], "the part it fails");
 });
 
 test("a fault its user can't fix reaches the GM as its code; a known wrapper code wins over the code it wraps", () => {

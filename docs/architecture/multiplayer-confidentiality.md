@@ -191,7 +191,8 @@ reason; `data` keeps only the resolution `status`. The full failure object stays
   targets a reaction's reduction left with no damage at all (`stopped`, "No damage" on the card: Shield against Magic Missile), the
   movement outcome, and roll `natural/total` only for rolls whose
   request `visibility` is `public`, with the roller's Foundry Roll JSON when it is evaluated and its
-  total equals the authority-validated total. Each roll's label is its card key and damage type; a die or number an
+  total equals the authority-validated total. Each roll's label is its card key and damage type; when the Action has several targets, a save's or concentration check's
+  adds its creature's public name ("Goblin: Save", none for a hidden Token); a die or number an
   offer added to a d20 test (the roll entry's `addedBy`: Precision Attack's d8, Guided Strike's +10) is labelled
   `WILDPATH.CHAT.Roll.Added` with the offer's name and the test's new total. The total is given only when the added
   roll's visibility is its test row's: a die rolled more openly than its test (a player's public die on a GM's private

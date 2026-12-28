@@ -985,6 +985,8 @@ function withExtraAttacks(stored, item) {
   if ( !pool || oneAttackOnly(actor) ) return raw;
   const others = allOf.filter(cost => cost?.capability !== "action");
   const {fired=false, ...loading} = loadingShots(raw, item);
+  // The attacks it has left are for another weapon: said so, not that no Action is left.
+  if ( fired && (Number(pool.value) > 0) ) loading.unpaidReason = "WILDPATH.ACTIONBAR.Reason.LoadingShot";
   return {...raw, ...(fired ? {} : {costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]}}),
     restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}],
     ...(Object.keys(loading).length ? {metadata: {...raw.metadata, ...loading}} : {})};

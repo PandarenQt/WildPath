@@ -171,7 +171,8 @@ above:
   spell, converted in wave D AM1) a second lasting area trigger with `{atLeast: {path: "summon.castLevel", value: 0}}` giving a custom effect held while inside (Winked Out:
   `Unaffected {}`, `Forbid {}`, `ResourceCap` movement 0; no condition, so its spell's concentration stays); a homebrew
   ward that harms or bars only summons of a given level or lower uses `atMost` on the same path. A single or several targets failing it are refused with
-  `WILDPATH.COMMON.NotEligible` before anything is rolled or spent (Q127 default); an area (`foundryActionArea`) leaves
+  the rule of the first part they fail, never a fact about the creature ("Only these creature types: Beast or Humanoid.":
+  `eligibilityRefusal`; `WILDPATH.COMMON.NotEligible` for a part with no plain words) before anything is rolled or spent (Q127 default); an area (`foundryActionArea`) leaves
   such a creature out instead, and so do a lasting area's trigger (areas.md; its `bars.who` reads the same facts, with the
   caster as source, to choose whom it bars) and an automatic Trigger's aura or pick (the
   automation dispatcher, before `runAuthorityAction`, which rebuilds the targeting without it). A reaction is not offered

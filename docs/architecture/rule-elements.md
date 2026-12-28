@@ -1969,7 +1969,7 @@ attacks). Rules see them as tags, and a `Forbid` as `attack:<property>`. Every c
   authority and as a reaction. Another form of the weapon (a Longsword in one hand) is its own Action, so it still works.
   `{type: "Allow", data: {lifts: "shield-hand", actions}}` lifts it: an Animated Shield's effect.
 - Loading is no rule but part of what Extra Attack pays (`loadingShots`, action-definitions.mjs): a Loading weapon already
-  fired with this Action is not fired again from the pool it filled. A new Action, a Bonus Action or a reaction may.
+  fired with this Action is not fired again from the pool it filled, and its bar button says why (`metadata.unpaidReason`). A new Action, a Bonus Action or a reaction may.
   A `loading.ignored` Modifier above 0 lifts it for the attacks its predicate admits (Crossbow Expert).
 
 Live (GM): a Rogue 5 duelist with Extra Attack and a Rapier attacked the Bandit Captain three times in one turn.
