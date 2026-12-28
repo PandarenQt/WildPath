@@ -1,5 +1,5 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
-import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {buyPrice, coinsInCopper, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
@@ -245,23 +245,36 @@ export function admitFacility(actor, data, batch={special: 0, basic: 0, cost: 0}
 }
 
 /**
- * A built facility's gold, paid once it exists (WildPathItem#_onCreate), and the chat saying so; a warning when the coins
- * were spent meanwhile. Facilities made together are paid one after another, each from what the last one left.
+ * A built facility's gold, paid once it exists (WildPathItem#_onCreate), and the chat saying so. One whose coins were spent
+ * meanwhile, or could not be saved, is taken away again, after a warning; the GM is told when it could not be. Facilities
+ * made together are paid one after another, each from what the last one left; one deleted before its turn costs nothing.
  */
-export async function payFacility(actor, name, {cost=0, days=0}={}) {
+export async function payFacility(facility, {cost=0, days=0}={}) {
   if ( !cost ) return;
+  const {actor, id, name} = facility;
+  const stands = () => actor.items.has(id);
   let paid = false;
   try {
-    paid = await serializeActorWrite(actor, async () => {
-      const coins = spendGold(actor.system?.currency ?? {}, cost);
-      if ( coins ) await actor.update({"system.currency": coins});
-      return Boolean(coins);
+    await serializeActorWrite(actor, async () => {
+      const coins = stands() ? spendGold(actor.system?.currency ?? {}, cost) : null;
+      if ( !coins ) return;
+      try {
+        paid = Boolean(await actor.update({"system.currency": coins}));
+      } catch (error) {
+        // An error after the coins were saved (another module's hook): they are spent, so the facility stays.
+        paid = coinsInCopper(actor.system.currency) === coinsInCopper(coins);
+        throw error;
+      }
     });
   } finally {
-    // The facility stays all the same, so the GM is told, also when the coins could not be saved.
-    if ( !paid ) {
+    if ( !paid && stands() ) {
       globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
-      await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Unpaid", {name: actor.name, facility: name, cost})),
+      try {
+        await facility.delete();
+      } catch (error) {
+        console.error(`Wild Path | ${name} was not paid for and could not be removed`, error);
+      }
+      if ( stands() ) await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Unpaid", {name: actor.name, facility: name, cost})),
         whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
     }
   }

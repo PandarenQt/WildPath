@@ -177,7 +177,7 @@ export default class WildPathItem extends Item {
     if ( userId !== game.user.id ) return;
     // A built facility is paid for now that it exists (admitted in _preCreate).
     const build = this.flags?.wildpath?.buildCost;
-    if ( build && this.actor ) void payFacility(this.actor, this.name, build).then(() => this.unsetFlag("wildpath", "buildCost"));
+    if ( build && this.actor ) void payFacility(this, build).finally(() => (this.actor.items.has(this.id) ? this.unsetFlag("wildpath", "buildCost") : null));
     // Its pools and class records are the Actor's to store, once per batch (WildPathActor#syncItemRecords).
     void this.#addGrantedActions();
     void this.#addTraining();
