@@ -2707,7 +2707,7 @@ function rollModeCancelPayments(input) {
  */
 function testOutcome(state, offer, {rollKind, failed, judged, roll, gm}) {
   const total = finiteNumber(judged?.total) ?? finiteNumber(roll?.total);
-  if ( !offer.rollerName || !["attack", "check", "save"].includes(rollKind) || (total == null) ) return null;
+  if ( !offer.rollerName || !["attack", "check", "save", "concentration"].includes(rollKind) || (total == null) ) return null;
   const request = normalizeArray(state.rollRequests).find(entry => entry?.id === roll?.metadata?.rollRequestId);
   if ( !gm && [request?.visibility, roll?.metadata?.rollResult?.metadata?.visibility].includes("blind") ) return null;
   const against = gm ? finiteNumber(judged?.against) : null;
@@ -4168,7 +4168,7 @@ function createConcentrationStage() {
         const roll = rollResultToResolverRoll(result);
         const offer = concentration.offersBySource?.[check.sourceRef];
         const reroll = offer ? inspirationReroll(current, {...input, concentration: {...concentration, rolled}}, {offer,
-          failed: concentrationBroken(check, roll), key: `concentration:${index + 1}`, roll, paid,
+          failed: concentrationBroken(check, roll), judged: {against: check.dc}, key: `concentration:${index + 1}`, roll, paid,
           stageId: ACTION_PIPELINE_STAGE_IDS.CONCENTRATION, rollKind: "concentration", targets: [check.target],
           makeRollRequest: (suffix, extra=0, rollMode=null) => concentrationRollRequest(current, check, requestIdFor(current, suffix),
             {extra, rollMode})}) : {};

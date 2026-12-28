@@ -900,6 +900,12 @@
           "Failed": "{name}'s save of {total} failed.",
           "PassedAgainst": "{name}'s save of {total} succeeded against DC {against}.",
           "FailedAgainst": "{name}'s save of {total} failed against DC {against}."
+        },
+        "concentration": {
+          "Passed": "{name}'s concentration save of {total} succeeded.",
+          "Failed": "{name}'s concentration save of {total} failed.",
+          "PassedAgainst": "{name}'s concentration save of {total} succeeded against DC {against}.",
+          "FailedAgainst": "{name}'s concentration save of {total} failed against DC {against}."
         }
       },
       "AddFlat": "Add {value} ({name})",

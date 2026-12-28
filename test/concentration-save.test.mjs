@@ -55,6 +55,17 @@ test("a failed Concentration save may succeed instead (Mind Sharpener), paid onc
   assert.deepEqual([passed.pendingRequests.length, outcome(passed)], [0, ["maintained"]], "not asked on a success");
 });
 
+test("a Concentration save's offer names the save and its total, the DC only to the GM", () => {
+  const asked = (id, offer) => {
+    const {label, labelData} = roll(plan(id, {offer: {rollerName: "Troll", label: "x", options: [SHARPENER], ...offer}}), 4).pendingRequests[0].payload;
+    return [label, labelData];
+  };
+  assert.deepEqual(asked("resolution:concentration-asked-gm", {own: false, chooser: "gm"}),
+    ["WILDPATH.INSPIRATION.Outcome.concentration.FailedAgainst", {name: "Troll", total: 4, against: 11}]);
+  assert.deepEqual(asked("resolution:concentration-asked-own", {own: true, chooser: "target-controller"}),
+    ["WILDPATH.INSPIRATION.Outcome.concentration.Failed", {name: "Troll", total: 4}]);
+});
+
 test("a failed Concentration save may be rerolled with a bonus, judged on the new roll", () => {
   const reroll = {value: "test-offer:indomitable", name: "Indomitable", payerRef: "Actor.caster", bonus: 2,
     plan: {updates: {"system.pools.0.value": 0}}, label: "WILDPATH.INSPIRATION.RerollWithBonus"};
