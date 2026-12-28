@@ -2485,6 +2485,8 @@
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "MoveUndo": "That move can't be undone: only your last move can, if it took no other creature along and no Action, reaction, area or new turn has followed it. Ask the GM.",
+      "OwnTurn": "{name} can be used only on its creature's own turn. A GM can use it at any time.",
+      "MovementTurn": "A creature moves on its own turn. A GM can move it at any time.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",

@@ -1949,7 +1949,7 @@ movement reactions keep their own predicates.
 
 **Free movement (2026-12-25).** "Move up to N feet at once, as part of this Action or reaction" is an effect on the mover
 (`appliesTo: "source"`, or a self-targeted Action) with a Modifier on `movement.free`: the first N feet of one move spend no
-Speed (`movementBudgetForActor`, `movementPaymentFromEvaluation`), beside what is left of it; none at Speed 0. Its
+Speed (`movementBudgetForActor`, `movementPaymentFromEvaluation`), beside what is left of it on its own turn, and alone on another's (action-economy.md); none at Speed 0. Its
 `endsWhen: "moves"` makes it one move, a shorter one losing the rest, and its player drags the Token, off its turn too (`duration: {value: 1, units: "rounds",
 expiry: "turnStart"}`). N may be a `valueExpression`: half its Speed is a `divide` of `actorSystem.resources.movement.max` by 2. "Without provoking Opportunity Attacks"
 adds `AvoidOpportunityAttacks {feet: N}`: the first N feet of each of its moves provoke nothing (whole steps; `feet` is

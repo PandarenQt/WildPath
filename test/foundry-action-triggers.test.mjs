@@ -1281,7 +1281,7 @@ test("redirect recipients (Q47): the sizes it allows, nobody to take it spending
   assert.deepEqual(await run({disposition: 0}), [1, 0, 30, 14]);
   const fighting = sides => fixture => {
     setGlobal(t, "game", fixture.game);
-    fixture.game.combats = [{started: true, combatants: fixture.scene.tokens.map(token => ({tokenId: token.id, sceneId: fixture.scene.id})),
+    fixture.game.combats = [{started: true, combatants: fixture.scene.tokens.map(token => ({tokenId: token.id, sceneId: fixture.scene.id})), combatant: {actor: fixture.sourceActor},
       flags: {wildpath: {turnedHostile: {"other-token": sides}}}}];
   };
   assert.deepEqual(await run({disposition: 0, setup: fighting([1])}), [0, 1, 24, 20], "turned hostile to its side: no ally near");
@@ -1331,7 +1331,7 @@ test("a neutral creature's attack: hostile for its own reads from the start, rec
       ["blessing", blessing]]);
     if ( !payable ) fixture.sourceActor.system.resources.action.value = 0;
     setGlobal(t, "game", fixture.game);
-    const fight = {started: true, flags: {}, combatants: fixture.scene.tokens.map(token => ({tokenId: token.id, sceneId: fixture.scene.id})),
+    const fight = {started: true, flags: {}, combatants: fixture.scene.tokens.map(token => ({tokenId: token.id, sceneId: fixture.scene.id})), combatant: {actor: fixture.sourceActor},
       async setFlag(scope, key, value) { this.flags = {...this.flags, [scope]: {...this.flags[scope], [key]: value}}; }};
     fixture.game.combats = combat ? [fight] : [];
     const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);

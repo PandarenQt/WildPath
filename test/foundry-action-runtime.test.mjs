@@ -2838,6 +2838,24 @@ test("an Action that takes a minute or longer is refused in a started combat, as
   }
 });
 
+test("a player's Action is refused on another creature's turn; a GM's, and one a rule runs, are not", async t => {
+  const staged = async (own, options={}) => {
+    const fixture = syntheticRuntimeFixture(t);
+    const combatants = [{actor: fixture.sourceActor}, {actor: {uuid: "Actor.other"}}];
+    const combat = {id: "c", started: true, round: 1, turn: own ? 0 : 1, combatants, combatant: combatants[own ? 0 : 1]};
+    Object.assign(fixture.game, {combat, combats: [combat]});
+    return foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game,
+      ...(typeof options === "function" ? options(fixture) : options)});
+  };
+  const refused = await staged(false);
+  assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+  assert.match(refused.reason, /REFUSAL.OwnTurn|own turn/);
+  for ( const allowed of [await staged(true), await staged(false, {senderUserId: "gm-a"}),
+    await staged(false, fixture => ({action: fixture.sourceActor.items.get(fixture.intent.actionRef?.split?.(".").at(-1)) ?? [...fixture.sourceActor.items][0]}))] ) {
+    assert.equal(allowed.ok, true, JSON.stringify(allowed.reason));
+  }
+});
+
 test("the authority casts an unprepared Ritual for a creature that may (Ritual Adept), outside combat and never with a slot", async t => {
   const adept = srdItem("ritual-adept-phbwzdRitualAdep.json");
   const cast = async ({feature=true, started=false}={}) => {

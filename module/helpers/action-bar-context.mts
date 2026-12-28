@@ -8,7 +8,7 @@ import {deathSavesView, savesForDeath} from "./death-saves.mjs";
 import {barredUnprepared} from "./cast-options.mjs";
 import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
-import {requiresContext, slotTurnOf, tooLongForCombat} from "./combat.mjs";
+import {requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "./combat.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -225,7 +225,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     return choices.some(choice => ((choice?.options ?? []) as Data[]).some(option => ((option?.effects ?? []) as Data[]).some(lifts))) ? null : forbid;
   };
   const requiresMet = (action: ActionView) => {
-    if ( forbidden(action) || tooLongForCombat(rawDefinition(action), actor) ) return false;
+    if ( forbidden(action) || tooLongForCombat(rawDefinition(action), actor) || waitsForTurn(rawDefinition(action), actor, {controller}) ) return false;
     const requires = rawDefinition(action)?.requires;
     return !requires || (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(requires,
       {...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); }}).ok;
@@ -254,6 +254,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     const forbid = forbidden(action);
     if ( forbid ) return {key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? ""};
     if ( tooLongForCombat(rawDefinition(action), actor) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};
+    if ( waitsForTurn(rawDefinition(action), actor, {controller}) ) return {key: "WILDPATH.ACTIONBAR.Reason.OwnTurn", name: ""};
     if ( !requiresMet(action) ) return {
       key: String((rawDefinition(action)?.metadata as Data | undefined)?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""};
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];

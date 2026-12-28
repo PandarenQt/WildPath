@@ -62,6 +62,26 @@ export function movementTurn(actor, {game=globalThis.game}={}) {
   return own.length ? own.some(combat => isCombatantOf(combat.combatant, actor)) : started.some(combat => controls(combat.combatant, actor));
 }
 
+/**
+ * Whether an Action waits for its creature's turn: every way to pay it, or its controller's cost, takes the Action or the
+ * Bonus Action, and the running turn is another's (`movementTurn`; its controller's turn does for one it commands).
+ * Reactions, Legendary and Lair Actions pay with something else. A Readied creature's Action costs its Reaction then
+ * (withReadiedCost), and a GM may do anything at any time. `definition` as written: Extra Attack's pool, left from its turn,
+ * pays for no attack on another's.
+ * @param {object|null|undefined} definition
+ * @param {object|null|undefined} actor
+ * @param {{game?: any, user?: any, controller?: object|null}} [options]
+ * @returns {boolean}
+ */
+export function waitsForTurn(definition, actor, {game=globalThis.game, user=game?.user, controller=null}={}) {
+  if ( user?.isGM || !game?.combats ) return false;
+  const ways = costs => costs?.anyOf ?? [costs?.allOf ?? []];
+  const takes = (way, ...capabilities) => (Array.isArray(way) ? way : [way]).some(cost => capabilities.includes(cost?.capability));
+  if ( ![definition?.costs, definition?.controllerCosts].some(costs => ways(costs).length && ways(costs).every(way => takes(way, "action", "bonus-action"))) ) return false;
+  if ( actor?.statuses?.has?.("readied") && ways(definition.costs).some(way => takes(way, "action")) ) return false;
+  return !movementTurn(actor, {game}) && !(controller && movementTurn(controller, {game}));
+}
+
 /** The started combats, the one this client's tracker shows (`game.combat`) first. */
 export const startedCombats = (game=globalThis.game) => [...new Set([game?.combat, ...(game?.combats ?? [])])].filter(combat => combat?.started);
 

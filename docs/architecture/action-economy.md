@@ -91,6 +91,18 @@ the Action's `actionTags`. Two fixed semantics:
   "id:common:hide", "id:common:utilize"], notTagsAny: ["spell", "cost:bonus-action"]}}}
 ```
 
+**Whose turn it is (2026-12-28).** In a started combat a player's creature pays the Action, the Bonus Action and its own
+movement only on its own turn, or on its controller's when it has no Combatant (`movementTurn`):
+
+- `waitsForTurn` (`helpers/combat.mjs`) holds an Action when every way to pay it, or its `controllerCosts`, takes the Action or Bonus
+  Action. The action bar (`Reason.OwnTurn`), `Item#use` and the authority (`REFUSAL.OwnTurn`) all ask it. It reads the
+  definition as written, so attacks left in an Extra Attack pool wait too. A companion commanded for its controller's cost may
+  act on that controller's turn.
+- Not held: costs of anything else (Reactions, Legendary and Lair pools, free Actions), a readied Action, what the authority
+  runs itself (Triggers, reactions, lasting areas), and any GM.
+- A willing move on another creature's turn has only the feet an effect gives it (`movement.free`), else it is refused
+  (`MOVEMENT_NOT_ON_ITS_TURN`; `movementBudgetForActor`'s `ownTurn`). Forced moves, teleports and a GM's drags are not judged.
+
 **A readied Action (2026-12-27).** The common Ready costs the Action on its creature's own turn and gives the effect
 Readied (status `readied`) until the start of its next turn. While it lasts and the running turn is another creature's
 (`movementTurn`), `actionDefinitionFromItem` reads each Action of its creature that costs the Action as costing the

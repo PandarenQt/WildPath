@@ -14,7 +14,7 @@ import {
   deriveMovementBudget
 } from "../helpers/movement.mjs";
 import {MOVEMENT_MODE_CODES, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
-import {movementTracked} from "../helpers/combat.mjs";
+import {movementTracked, movementTurn} from "../helpers/combat.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
 import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy} from "./foundry-v14-occupancy.mjs";
@@ -40,6 +40,7 @@ export const FOUNDRY_MOVEMENT_CODES = Object.freeze({
   OK: "OK",
   INVALID_INTENT: "INVALID_INTENT",
   INVALID_COMPLETION: "INVALID_COMPLETION",
+  NOT_ON_ITS_TURN: "MOVEMENT_NOT_ON_ITS_TURN",
   MISSING_MOVEMENT_ID: "MISSING_MOVEMENT_ID",
   MOVEMENT_NOT_APPROVED: "MOVEMENT_NOT_APPROVED",
   MOVEMENT_ALREADY_COMMITTED: "MOVEMENT_ALREADY_COMMITTED",
@@ -576,7 +577,8 @@ export async function authorizeFoundryMovementIntent({
     movementMode: documents.intent.movementMode,
     movementKind: documents.intent.movementKind,
     measurementMode: resolvedMode,
-    grid: translated.sceneContext.grid
+    grid: translated.sceneContext.grid,
+    ownTurn: movesOnItsTurn(documents, game)
   });
   if ( !budgetResult.ok && documents.intent.movementKind === MOVEMENT_KINDS.VOLUNTARY ) {
     return movementApproval(false, {
@@ -623,6 +625,9 @@ export async function authorizeFoundryMovementIntent({
   });
 }
 
+/** Whether a willing move may spend its creature's movement now: on its turn (`movementTurn`), or moved by a GM. */
+const movesOnItsTurn = ({actor, intent}, game) => (game?.users?.get?.(intent.sourceUserId)?.isGM === true) || movementTurn(actor, {game});
+
 /**
  * A gridless Scene has no fields to judge a move by, so it is approved without a path. In an encounter a creature's own move
  * costs the feet Foundry measures (gridlessMoveFeet), rounded down to whole feet, and is refused beyond the movement it has
@@ -649,7 +654,7 @@ function authorizeGridlessMovement({documents, game}) {
     FOUNDRY_MOVEMENT_CODES.ORIGIN_MISMATCH, "MovementIntent origin does not match the authoritative Token source state.");
   const {grid} = sceneContext.context;
   const {ok, code, reason, budget} = movementBudgetForActor({actor, movementMode: intent.movementMode,
-    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE, grid});
+    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE, grid, ownTurn: movesOnItsTurn(documents, game)});
   if ( !ok ) return refused(code, reason);
   const feet = waypoints => gridlessMoveFeet({token, scene, origin, waypoints, movementMode: intent.movementMode});
   const whole = feet(intent.waypoints?.length ? intent.waypoints : [intent.destination]);
@@ -1246,7 +1251,8 @@ export function getCompleteFoundryMovementWaypoints({intent={}, tokenDocument=nu
 /** The distance a move outside an encounter may cover: more than any one move reaches. */
 const UNTRACKED_DISTANCE = 100000;
 
-function movementBudgetForActor({actor=null, movementMode="walk", movementKind=MOVEMENT_KINDS.VOLUNTARY, measurementMode, grid=null}={}) {
+/** `ownTurn: false`: on another creature's turn a willing move has only the feet an effect gives it (`movement.free`). */
+function movementBudgetForActor({actor=null, movementMode="walk", movementKind=MOVEMENT_KINDS.VOLUNTARY, measurementMode, grid=null, ownTurn=true}={}) {
   if ( movementKind !== MOVEMENT_KINDS.VOLUNTARY && !actor?.system?.resources?.movement ) {
     return {
       ok: true,
@@ -1273,8 +1279,11 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
   const freeFeet = (voluntary && !free && (allowance.speed > 0))
     ? Math.max((actor.getStatistic?.("movement.free")?.applied ?? []).filter(({domains}) => [...(domains ?? [])].includes("movement.free"))
       .reduce((sum, {value}) => sum + (Number(value) || 0), 0), 0) : 0;
+  if ( voluntary && !free && !ownTurn && !freeFeet ) {
+    return failure(FOUNDRY_MOVEMENT_CODES.NOT_ON_ITS_TURN, "A creature moves on its own turn.");
+  }
   const maximum = free ? UNTRACKED_DISTANCE : (allowance.speed + freeFeet) / allowance.costMultiplier;
-  const current = free ? UNTRACKED_DISTANCE : (Math.max(allowance.speed - spent, 0) + freeFeet) / allowance.costMultiplier;
+  const current = free ? UNTRACKED_DISTANCE : ((ownTurn ? Math.max(allowance.speed - spent, 0) : 0) + freeFeet) / allowance.costMultiplier;
   const capability = createMovementCapability({
     mode: movementMode,
     distance: maximum,

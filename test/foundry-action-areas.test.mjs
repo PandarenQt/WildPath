@@ -612,7 +612,7 @@ test("a self-targeted caster-turn trigger with once: \"area\" acts on its caster
   for ( const fighting of [false, true] ) {
     const {sourceActor, targetActor, sourceToken, scene, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [opens]});
     sourceActor.system.resources.health = {value: 20, max: 20};
-    if ( fighting ) game.combats = [{...game.combat, started: true, combatants: [{tokenId: sourceToken.id, sceneId: scene.id}]}];
+    if ( fighting ) game.combats = [{...game.combat, started: true, combatants: [{tokenId: sourceToken.id, sceneId: scene.id}], combatant: {actor: sourceActor}}];
     await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
     assert.equal(sourceActor.system.resources.health.value, fighting ? 20 : 16, fighting ? "a Combatant waits for its turn" : "at once");
     await endTurn(areas, game, sourceToken, 0);
@@ -4055,8 +4055,8 @@ test("a lasting area runs out after its rounds, at the turn it was created on", 
 });
 
 test("an expired area is gone before anyone starts a turn in it, its rounds counted in its caster's combat", async t => {
-  const {scene, targetActor, targetToken, game, player, areas, intent} = lastingAreaFixture(t, {rounds: 1});
-  const fight = {id: "fight", round: 1, turn: 0, started: true, combatants: [{tokenId: "source-token", sceneId: scene.id}]};
+  const {scene, sourceActor, targetActor, targetToken, game, player, areas, intent} = lastingAreaFixture(t, {rounds: 1});
+  const fight = {id: "fight", round: 1, turn: 0, started: true, combatants: [{tokenId: "source-token", sceneId: scene.id}], combatant: {actor: sourceActor}};
   // The GM's tracker (`game.combat`) shows a fight elsewhere, which never reaches round 2.
   game.combats = [game.combat, fight];
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
