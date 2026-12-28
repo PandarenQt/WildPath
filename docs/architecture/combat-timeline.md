@@ -169,9 +169,12 @@ each character's XP budget by level (Low, Moderate, High; no multiplier for numb
 `applications/encounters.mjs`, for the GM:
 - The combat tracker names the viewed combat's difficulty: its hostile creatures' XP (Token disposition hostile, NPCs)
   against its player characters' budgets, e.g. "Encounter: Moderate (750 XP; Low 600, Moderate 900, High 1600)".
-- With the **Level Advancement** setting at experience points (the default; else milestones), a combat's end asks the
-  GM to award the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`), split evenly among its player characters
-  (`system.details.xp`, a new optional field), and the chat names who may now level up. A character's sheet shows its
+- With the **Level Advancement** setting at experience points (the default; else milestones), a combat's end
+  offers the GMs the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`) for its player characters
+  (`system.details.xp`, a new optional field), and the chat names who may now level up. The offer is a whispered card
+  (`flags.wildpath.xpAward`: `xp`, `members`, `given`; 2026-12-28) whose button opens the Award Experience form filled in
+  (`askAndAward`), also a tool among the Token controls: an amount, split evenly among the characters ticked. The card is marked
+  as given before the XP is written, and unmarked when that fails (`writeInOrder`). A character's sheet shows its
   XP and the next level's.
 - XP counts from at least what the character's level needs (`experienceOf`, 2026-12-27), on the sheet and in the award:
   one made at level 5 has 0 stored. A defeated foe whose Token the GM deletes mid-fight leaves its XP on the Combat
