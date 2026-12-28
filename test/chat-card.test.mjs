@@ -276,6 +276,18 @@ test("a GM-hidden creature's public card does not name it; a whispered one does"
   assert.deepEqual(await speaker("public"), {actor: "assassin", alias: "Assassin"});
 });
 
+test("a GM-hidden creature in an area is not named or linked on its card", async t => {
+  const previous = globalThis.fromUuidSync;
+  t.after(() => { globalThis.fromUuidSync = previous; });
+  globalThis.fromUuidSync = uuid => ({"Actor.goblin": {hidden: false}, "Actor.orc": {hidden: true}})[uuid] ?? null;
+  const foundry = fakeFoundry();
+  let shown;
+  const publish = createFoundryV14ChatCardAdapter({...foundry, renderTemplate: async (_path, view) => { shown = view.targets; return ""; }});
+  await publish({resolutionId: "resolution:card", initiatorUserId: "player-a", messageMode: "public", actor: {id: "hero"},
+    action: {id: "slow"}, result: publicResult()});
+  assert.deepEqual(shown.map(target => [target.name, target.uuid]), [["Goblin", "Actor.goblin"], [null, null]]);
+});
+
 test("setting a hidden area (a trap) is told to GMs only, whatever the message mode", async () => {
   const foundry = fakeFoundry();
   const publish = createFoundryV14ChatCardAdapter(foundry);

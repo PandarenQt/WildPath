@@ -81,10 +81,13 @@ export function createFoundryV14ChatCardAdapter({
     // A condition its target is immune to was never given ("Immune" floats over it instead); one immune only to some givers
     // (ConditionImmunity's `from`) is judged on the acting creature, which gave it.
     const view = {...shown, targets: shown.targets.map(target => {
-      if ( !target.uuid || !target.effects?.length ) return target;
-      const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(target.uuid) as {actor?: ImmuneActor} | null;
+      if ( !target.uuid ) return target;
+      const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(target.uuid) as {actor?: ImmuneActor; hidden?: boolean} | null;
+      // An area's targets come from the Tokens in it, names and all: a GM-hidden one is not named to the table.
+      const {name, uuid} = (document?.hidden === true) ? {name: null, uuid: null} : target;
+      if ( !target.effects?.length ) return {...target, name, uuid};
       const immune = new Set(((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? []);
-      return {...target, effects: target.effects.filter(effect => effect.removed || !effect.conditionId || !immune.has(effect.conditionId))};
+      return {...target, name, uuid, effects: target.effects.filter(effect => effect.removed || !effect.conditionId || !immune.has(effect.conditionId))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
     const rollHtml = (await Promise.all(rolls.map((roll, index) => roll.render({flavor: rollFlavor(view.rollLabels[index], foundry.game?.i18n)}))))
