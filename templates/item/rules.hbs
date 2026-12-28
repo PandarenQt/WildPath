@@ -1,7 +1,10 @@
 <section class="tab rules builder {{tab.cssClass}}" data-group="sheet" data-tab="rules">
-  <p class="hint">{{localize "WILDPATH.RULES.Intro"}}</p>
+  <p class="hint">{{#if isAction}}{{localize "WILDPATH.RULES.IntroAction"}}{{else}}{{localize "WILDPATH.RULES.Intro"}}{{/if}}</p>
   {{#if rulesIssues.length}}
   <ul class="builder-issues">{{#each rulesIssues as |issue|}}<li class="error">{{issue}}</li>{{/each}}</ul>
+  {{/if}}
+  {{#if rulesWarnings.length}}
+  <ul class="builder-issues">{{#each rulesWarnings as |warning|}}<li class="warning">{{warning}}</li>{{/each}}</ul>
   {{/if}}
   {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=r.rows ctx=r.ctx path=""}}
 </section>

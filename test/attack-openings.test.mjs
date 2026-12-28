@@ -55,6 +55,12 @@ test("an attack with a Light weapon opens one with another Light weapon, as a Bo
 test("a weapon's own attacks are one weapon: a Dagger thrown does not open the same Dagger", t => {
   const daggers = [weapon("dagger", "stab"), {...srdItem("dagger-thrown-"), id: "throw", uuid: "Actor.hero.Item.throw", effects: []}];
   assert.deepEqual(costs(read(hero(t, daggers, {used: after("throw")}), "stab")), ["action"]);
+  // Two of them, as starting equipment gives them.
+  const pair = () => [...daggers, ...daggers.map(item => ({...item, id: `${item.id}2`, uuid: `Actor.hero.Item.${item.id}2`}))];
+  for ( const first of ["stab", "throw"] ) {
+    const armed = hero(t, pair(), {used: after(first)});
+    assert.deepEqual(["stab", "throw", "stab2", "throw2"].flatMap(id => costs(read(armed, id))), ["action", "action", "bonus-action", "bonus-action"], first);
+  }
 });
 
 test("Nick makes the extra attack part of the Attack action, for a creature that masters the weapon; a click makes it", t => {

@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
-import {ROLL_OUTCOMES, addRule, defaultRule, removeRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
+import {ROLL_OUTCOMES, addRule, defaultRule, removeRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows, standingRules} from "../module/helpers/rule-builder.mjs";
 import {collectRuleElementContributions} from "../module/helpers/rule-elements.mjs";
+import {readPack} from "../scripts/content/packs.mjs";
 
 const abilities = Object.keys(WILDPATH.ABILITIES);
 const form = rows => Object.fromEntries(rows.map((row, index) => [index, {...row, rules: row.rules.length ? form(row.rules) : undefined}]));
@@ -195,6 +196,41 @@ test("resource rows set where a pool starts, emptying each turn, Recharge and a 
     {id: "two", type: "RollMode", data: {domains: ["attack", "check"], mode: "advantage"}}], {abilities}),
   ["RollMode.domains", "Trigger"], "what the rows cannot rebuild is named (Hover is a speed row's checkbox; a skill is a domain)");
   assert.equal(rulesToRows([{id: "s", type: "Modifier", data: {domains: ["check.stealth"], value: 2}}], {abilities})[0].appliesTo, "check.stealth");
+});
+
+test("an amount regained on a rest makes the pool recover never, unless that rest is meant to fill it", () => {
+  const wand = submit(addRule([], "resource"), {0: {maximum: "7", regainLong: "1d6 + 1"}}).ruleElements;
+  assert.deepEqual([wand[0].data.recovery, wand[0].data.regain.longRest.type], ["none", "add"]);
+  assert.deepEqual(ruleIssues(wand), []);
+  // One use on a Short Rest, all on a Long Rest.
+  const second = submit(addRule([], "resource"), {0: {maximum: "3", regainShort: "1"}}).ruleElements;
+  assert.deepEqual([second[0].data.recovery, second[0].data.regain, ruleIssues(second)], ["longRest", {shortRest: 1}, []]);
+  // Said outright, or stored so before: the amount is never read.
+  const issue = rules => ruleIssues(rules).map(({key}) => key);
+  assert.deepEqual(issue(submit(wand, {0: {recovery: "longRest"}}).ruleElements), ["WILDPATH.RULES.Unread.Regain"]);
+  for ( const [recovery, rest] of [["shortRest", "shortRest"], ["shortRest", "longRest"], ["turn", "longRest"]] ) {
+    assert.deepEqual(issue([{...wand[0], data: {...wand[0].data, recovery, regain: {[rest]: 1}}}]), ["WILDPATH.RULES.Unread.Regain"], `${recovery} ${rest}`);
+  }
+});
+
+test("rules that do nothing on an Action are told apart from those its use reads, and are no mistake of the list", () => {
+  const onAction = (kind, data={}) => {
+    const rule = defaultRule(kind, "rule-1");
+    const rules = [{...rule, data: {...rule.data, ...data}}];
+    assert.deepEqual(ruleIssues(rules), [], kind);
+    return standingRules(rules).length > 0;
+  };
+  for ( const kind of ["resistance", "sense", "speed", "armorClass", "aura", "forbid", "light", "proficiency", "testOffer", "reveal"] ) assert.equal(onAction(kind), true, kind);
+  for ( const domain of ["defense.ac", "save", "resources.health.max"] ) assert.equal(onAction("bonus", {domains: [domain]}), true, domain);
+  for ( const domain of ["attack", "damage.melee", "dc.spell", "reach"] ) assert.equal(onAction("bonus", {domains: [domain]}), false, domain);
+  assert.equal(onAction("bonus", {domains: ["save", "attack"]}), false, "one of its rolls is the Action's");
+  for ( const kind of ["resource", "trigger", "extraDamage", "rollMode", "rollOutcome"] ) assert.equal(onAction(kind), false, kind);
+});
+
+test("no compendium Action has a rule that does nothing on it", () => {
+  const actions = ["actions", "srd-items"].flatMap(pack => readPack("packs/_source", pack)).filter(item => item.type === "action");
+  assert.ok(actions.length > 1000);
+  assert.deepEqual(actions.filter(item => standingRules(item.system.ruleElements).length).map(item => item.name), []);
 });
 
 test("a boss's rules are rows: Advantage while Bloodied, a pool back each round, a bonus to its spell save DC", () => {

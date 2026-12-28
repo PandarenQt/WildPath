@@ -90,12 +90,20 @@ To make a hit do more, such as a spider's venom, open the **Rules** tab of its B
 
 On a magic weapon made as gear, put the row on the gear's **Rules** tab: it counts for every attack the gear gives.
 
+## Your own reactions
+
+A reaction needs a moment to answer. The template **Reaction (Shield)** on the Builder sets one: when an attack hits you, you are asked whether to use it.
+
+- To change the moment, open the Action's **Rules** tab and pick another under **When** in the row **Something happens when...**. Keep **Uses this Action itself** ticked.
+- On an Action built without the template, set its cost to a reaction and add that row yourself. Without it, nobody is asked, and the Builder says so.
+
 ## Your own magic items
 
 Make the item, such as a wand, as gear, and what it does as an Action. Then open the item's sheet and drop the Action on it. It is listed under **Actions it gives**, where the button beside it removes it again.
 
 - Whoever has the item gets the Action. It can be used only while the item is equipped, and attuned if **Attunement** says it needs that. When the item is handed over, the Action goes along.
-- For charges, add a **resource pool** on the item's **Rules** tab, with an **Id** such as `wand-of-sparks`, and give the Action a cost of that Id.
+- For charges, add a **resource pool** on the item's **Rules** tab, with an **Id** such as `wand-of-sparks`, and give the Action a cost of that Id. For a wand that regains some of them, write the amount, such as `1d6 + 1`, under **Regains on a long rest**; **Recovers** is then *never*, as it would refill the whole pool.
+- Put what the item always gives, such as a resistance or a bonus to Armor Class, on the item's own **Rules** tab. On an Action it does nothing, and the sheet says so.
 - The item keeps a copy of the Action. To change it later, remove it, change your own Action, and drop that one again.
 
 ## Your own monsters

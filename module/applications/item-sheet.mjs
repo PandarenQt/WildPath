@@ -8,7 +8,8 @@ import {summarizeActionDefinition} from "../helpers/action-definition-summary.mj
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
-import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
+import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
+import {offersReaction, ownReactionRule} from "../helpers/trigger-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
@@ -115,9 +116,15 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     return [...new Set([...granted, ...(actor?.system.pools ?? []).flatMap(pool => [pool.id, ...(pool.pays ?? [])])])];
   }
 
-  /** What the Builder lists as wrong with a definition; a blank id is filled as it is saved, and its creature's pools are known. */
+  /**
+   * What the Builder lists as wrong with a definition; a blank id is filled as it is saved, and its creature's pools and
+   * other Items, which may offer it as a reaction, are known.
+   */
   #issuesOf(definition) {
-    return builderIssues({...definition, id: definition.id || this.#builderOptions.fallbackId}, {pools: this.item.actor ? this.#pools : null});
+    const id = definition.id || this.#builderOptions.fallbackId;
+    const offered = (this.item.system.ruleElements ?? []).some(rule => offersReaction(rule))
+      || [...(this.item.actor?.items ?? [])].some(item => (item.system.ruleElements ?? []).some(rule => offersReaction(rule, id)));
+    return builderIssues({...definition, id}, {pools: this.item.actor ? this.#pools : null, offered});
   }
 
   /** Options the builder reads formulas and fills defaults with. */
@@ -367,7 +374,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     for ( const key of ["ac", "health", "saveBonus", "d20"] ) {
       if ( Number.isFinite(Number(values[key])) && (values[key] !== null) ) this.#test[key] = Number(values[key]);
     }
-    const definition = this.item.toObject(true).system.definition;
+    const {definition, ruleElements} = this.item.toObject(true).system;
     const actor = this.item.actor;
     let actorSystem = null;
     const statistics = {};
@@ -380,7 +387,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         statistics.check = bonus ? {modifier: bonus.totalModifier} : {};
       }
     }
-    this.#test.result = await previewAction(definition, {actorSystem, statistics, d20: this.#test.d20, label: this.item.name,
+    this.#test.result = await previewAction(definition, {actorSystem, ruleElements, statistics, d20: this.#test.d20, label: this.item.name,
       target: {ac: this.#test.ac, health: this.#test.health, saveBonus: this.#test.saveBonus,
         name: game.i18n.localize("WILDPATH.TEST.Target")}});
     await this.render({parts: ["test"]});
@@ -504,7 +511,10 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     if ( !definition ) return;
     delete this.#drafts.builder;
     delete this.#drafts.definition;
-    await this.item.update({system: {definition: this.#replacement(definition)}});
+    // A reaction is offered only by a rule that says when.
+    const rules = this.item.toObject(true).system.ruleElements ?? [];
+    await this.item.update({system: {definition: this.#replacement(definition),
+      ...(((key === "reaction") && !rules.some(rule => offersReaction(rule))) ? {ruleElements: [...rules, ownReactionRule(rules)]} : {})}});
   }
 
   /* -------------------------------------------- */
@@ -597,6 +607,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       draft: rules?.values, editable: this.#mechanicsEditable});
     context.rulesIssues = rules ? [game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved"), ...(rules.issues ?? [])]
       : ruleProblems(source.ruleElements);
+    context.rulesWarnings = context.isAction ? standingRules(source.ruleElements).map(index => game.i18n.format("WILDPATH.RULES.Issue",
+      {n: index + 1, text: game.i18n.localize("WILDPATH.RULES.NotOnAction")})) : [];
     return context;
   }
 

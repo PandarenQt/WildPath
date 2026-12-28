@@ -210,7 +210,9 @@ user sets.
 - **Choices.** A required choice, such as a spell slot, takes its first option.
 - **Who uses it.** It runs as the Action's owner would use it now, with the owner's statistics, and its costs are
   checked against what the owner has left. An unowned Action runs as a sample creature: proficiency +2,
-  spellcasting +3, every ability score 10, level 1.
+  spellcasting +3, every ability score 10, level 1. Its attack bonus comes from these numbers (a fixed bonus of the
+  attack replaces it), and it has each pool the Action's own rules grant, full. A pool the Action spends but does not
+  grant still fails. Shortcut: a pool counted by class level covers any cost.
 - **Stops before commit.** Nothing is changed or spent.
 - **Results.** It shows the Rules Inspector's view: rolls, attacks, saves, health changes, effects, payments and
   errors. The two share `templates/apps/resolution-detail.hbs`, and the inspector now also lists effects.
@@ -710,3 +712,18 @@ The new rule rows and `table()` (above) and "Takes a minute or longer" (`longUse
 
 Checked in Node only: the tests, and both templates rendered over all converted rule lists and Actions with the posted
 form changing none of them. Not yet seen in a running Foundry.
+
+### Rows that would do nothing (2026-12-28)
+
+The Item sheet says when a valid row or Action has no effect:
+- **A standing rule on an Action** (`standingRules`, rule-builder.mts: a resistance, a sense, an aura, a bonus to Armor
+  Class, saves or pools). `grantOwners` never reads an Action's rules. It is a warning on the Rules tab, not one of
+  `ruleIssues`, which would refuse the save (`refuseBrokenRules`) and does not know the Item's type.
+- **An Action that costs a reaction and no rule offers** (`offersReaction`, trigger-builder.mts), its own or one of its
+  creature's Items'. A warning in the Builder. The reaction template writes the rule itself: an attack hits its creature,
+  "Uses this Action itself".
+- **An amount regained on a rest that fills the pool anyway.** Typing one for the rest under "Recovers" sets "Recovers" to
+  never, unless both changed at once. What is still contradictory is one of `ruleIssues`.
+
+A save counts for the damage and effects beside it, whichever was added first: half damage on a success, an effect on a
+failure. A removed damage or healing row hands its slot or charge scaling to the first row left.

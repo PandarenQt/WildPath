@@ -829,3 +829,39 @@ test("own areas ended, an area counted in turns and a push of the user are Build
   area.area.persistence.duration = {unit: "round", value: {type: "multiply", terms: [2, 3]}};
   assert.deepEqual(written({area: {until: "turnEnd"}}), {unit: "turnEnd", value: 1});
 });
+
+test("a save chosen before or after its damage and condition counts for both", () => {
+  const half = {success: "half", failure: "full"};
+  const start = applyActionTemplate({id: "action:chill", label: ""}, "custom");
+  const pick = (definition, extra={}) => builderToDefinition({roll: {kind: "save", saveAbility: "fortitude", dc: "13", ...extra}}, definition).definition;
+  const rows = definition => addBuilderRow(addBuilderRow(definition, "damage"), "effects");
+  for ( const definition of [rows(pick(start)), pick(rows(start))] ) {
+    assert.deepEqual(definition.damage[0].saveOutcomePolicy, half);
+    assert.equal(definition.effects[0].saveOutcomePolicy, "failure");
+  }
+  assert.equal("saveOutcomePolicy" in pick(rows(start), {onSuccess: "full"}).damage[0], false, "full damage, said outright");
+  // What a success does was changed to full: a second row follows the first.
+  const full = submit(pick(rows(start)), {roll: {onSuccess: "full"}}).definition;
+  assert.equal("saveOutcomePolicy" in addBuilderRow(full, "damage").damage[1], false);
+
+  // A lasting area's own moments: its row shows the choice only once it has a save.
+  const area = addBuilderRow(invented({targeting: {type: "area"}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    area: {shape: "radial", size: {value: 20, unit: "ft"}, persistence: {duration: {unit: "round", value: 10}, triggers: []}}}), "triggers");
+  const later = row => builderToDefinition({triggers: {0: {save: "fortitude", ...row}}}, area).definition.area.persistence.triggers[0].action.damage[0];
+  assert.deepEqual(later({}).saveOutcomePolicy, half);
+  assert.equal("saveOutcomePolicy" in later({onSuccess: "full"}), false);
+});
+
+test("removing the first damage or healing row keeps what a higher slot adds", () => {
+  for ( const [section, field, type] of [["damage", "upcast", "scaleDamage"], ["healing", "healing", "scaleHealing"]] ) {
+    const spell = addBuilderRow(applyActionTemplate({id: "action:bolt", label: ""}, "custom"), section);
+    const scaled = addBuilderRow(submit({...spell, tags: ["spell"]}, {slot: {level: 1, [field]: "1d6"}}).definition, section);
+    const scale = definition => definition.configuration[0].effects.find(effect => effect.type === type);
+    assert.deepEqual(scale(scaled).componentIds, [`${section}-1`]);
+    const left = removeBuilderRow(scaled, section, 0);
+    assert.deepEqual(scale(left).componentIds, [`${section}-2`]);
+    assert.deepEqual(builderGaps(left), []);
+    assert.deepEqual(scale(removeBuilderRow(scaled, section, 1)), scale(scaled), "another row went");
+    assert.equal(scale(removeBuilderRow(left, section, 0)), undefined, "nothing left to grow");
+  }
+});

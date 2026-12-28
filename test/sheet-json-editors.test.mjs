@@ -136,6 +136,61 @@ test("the Builder tab: a new Action opens with no error, and its creature's own 
   assert.deepEqual(owned.capabilities.slice(0, 4), ["claws", "ring.ring", "tail", "action"]);
   const loose = await builder(item("claw", claw, [pool("claws")]));
   assert.deepEqual([loose.issues, loose.capabilities[0]], [[], "claws"], "in no creature's hands: its own pool, and no warning");
+
+  // Its Test tab has that pool too.
+  const tested = new WildPathItemSheet();
+  tested.item = item("claw", {...claw, costs: {allOf: claw.costs.allOf.slice(0, 1)}}, [pool("claws")]);
+  tested.render = async () => {};
+  Object.assign(foundry.applications.ux, {FormDataExtended: class { object = {}; }});
+  Object.assign(foundry.utils, {expandObject: () => ({wildpath: {}})});
+  await WildPathItemSheet.DEFAULT_OPTIONS.actions.builderTest.call(tested);
+  assert.equal((await tested._prepareContext({})).t.result.status, "ready-to-commit");
+});
+
+test("the reaction template says when it is offered, and an Action costing a reaction that nothing offers is pointed out", async t => {
+  const {capitalize} = String.prototype;
+  t.after(() => {
+    if ( capitalize ) String.prototype.capitalize = capitalize;
+    else delete String.prototype.capitalize;
+  });
+  String.prototype.capitalize = function() { return this.charAt(0).toUpperCase() + this.slice(1); };
+  const WildPathItemSheet = await itemSheet(t, {economy: {ECONOMY_CAPABILITIES: {action: "action"}}, utils: {fromUuidSync: () => null}, i18n: {has: () => false}});
+  globalThis.foundry.data = {operators: {ForcedReplacement: {create: value => value}}};
+  const make = (ruleElements=[], {definition={}, items=null}={}) => {
+    const system = {modifiers: [], definition, ruleElements, schema: {fields: {definition: {getInitialValue: () => ({})}}}};
+    const item = {id: "ward", type: "action", name: "Ward", actor: items ? {items, system: {pools: []}} : null, flags: {}, system, toObject: () => ({system: structuredClone({definition, ruleElements})})};
+    const sheet = Object.assign(new WildPathItemSheet(), {item, element: {querySelector: () => ({value: "reaction"})}});
+    return {sheet, written: async () => {
+      let update;
+      item.update = async changes => { update = changes; };
+      await WildPathItemSheet.DEFAULT_OPTIONS.actions.builderTemplate.call(sheet);
+      return update.system;
+    }};
+  };
+  const {definition, ruleElements} = await make().written();
+  assert.deepEqual(ruleElements, [{schemaVersion: 1, id: "rule-1", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", targetTokenId: "{self}"}}}]);
+  assert.equal((await make(ruleElements).written()).ruleElements, undefined, "it has its moment already");
+
+  const warnings = async made => (await made.sheet._prepareContext({})).b.issues.map(issue => [issue.level, issue.text]);
+  const unoffered = [["warning", "WILDPATH.BUILDER.Section.costs: WILDPATH.BUILDER.Issue.ReactionNotOffered"]];
+  assert.deepEqual(await warnings(make([], {definition})), unoffered);
+  assert.deepEqual(await warnings(make(ruleElements, {definition})), []);
+  const either = {...definition, costs: {anyOf: [[{capability: "reaction", amount: 1}], [{capability: "action", amount: 1}]]}};
+  assert.deepEqual(await warnings(make([], {definition: either})), [], "or an Action");
+  // Another Item of its creature may name it.
+  const naming = actionId => [{system: {ruleElements: [{...ruleElements[0], data: {...ruleElements[0].data, reaction: {actionId}}}]}}];
+  assert.deepEqual(await warnings(make([], {definition, items: naming(definition.id)})), []);
+  assert.deepEqual(await warnings(make([], {definition, items: naming("action:other")})), unoffered);
+
+  // A standing rule on an Action is pointed out; on a feature it works.
+  const resistance = [{schemaVersion: 1, id: "rule-1", type: "GrantResistance", data: {damageTypes: ["fire"]}}];
+  const {sheet} = make(resistance);
+  const shown = await sheet._prepareContext({});
+  assert.deepEqual([shown.rulesIssues, shown.rulesWarnings.length], [[], 1]);
+  sheet.item.type = "feature";
+  assert.deepEqual((await sheet._prepareContext({})).rulesWarnings, []);
+  assert.match(read("templates/item/rules.hbs"), /\{\{#each rulesWarnings/u);
 });
 
 test("the GM writes what unidentified gear looks like; a player's sheet shows it and can't send it back as the real text", async t => {
