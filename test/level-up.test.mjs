@@ -1032,3 +1032,20 @@ test("the SRD features that say to choose spells or an Origin feat ask for them 
   assert.deepEqual(offers(savant.content, ["Magic Missile", "Shatter", "Fireball", "Fire Bolt", "Shield", "Guiding Bolt"]), ["Magic Missile", "Shatter"]);
   assert.deepEqual(given(savant), [["Magic Missile", null], ["Shatter", null]], "in the spellbook, prepared like any other");
 });
+
+test("a second class level waits while the last still asks something, so its record is kept", async () => {
+  const {actor, classItem, uuidOf} = await srdCreature("Wizard", {level: 3});
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  // As its subclass gives it: a feature with choices of its own.
+  classItem.system.advancement.push({level: 3, type: "grant", items: [uuidOf("Evocation Savant")]});
+  const answers = [];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => {
+    answers.push((answers.length === 1) ? await levelUp(actor, classItem, {level: 4}) : "answered");
+    return new FormData();
+  };
+  assert.equal(await levelUp(actor, classItem, {level: 3}), true);
+  assert.deepEqual(answers, ["answered", false], "asked while the Savant's own spells were open");
+  assert.deepEqual([classItem.system.levels, classItem.flags.wildpath.levelUps.map(({level}) => level)], [3, [3]]);
+  assert.match(globalThis.ui.notifications.warned.join(), /StillOpen/u);
+  assert.equal(await levelUp(actor, classItem, {level: 4}), true, "and is free once it is answered");
+});

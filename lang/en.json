@@ -966,6 +966,7 @@
       "SwapUnrecorded": "What {old} added to your ability scores was not recorded, so it stays. Lower those scores yourself.",
       "LeftOpen": "The choices of {name} were closed. What needs no choice was added; add the rest by hand.",
       "LevelChanged": "The level of {name} changed while this window was open, so nothing was applied.",
+      "StillOpen": "{name} is still gaining a level: answer its other window first.",
       "Missing": "Still to choose: {steps}",
       "Choose": "Choose {count}.",
       "ChooseUpTo": "Choose up to {count}, or leave this for later.",

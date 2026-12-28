@@ -528,6 +528,7 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
   const {game} = globals();
   const classes = actor.items.filter(entry => entry.type === "class");
   const isClass = item.type === "class";
+  if ( isClass && stillLevelling(actor) ) return false;
   const before = Number(item.system.levels) || 1;
   const original = isClass ? (classRecordsFromItems(classes)[classes.indexOf(item)]?.original ?? true) : true;
   const subclasses = isClass ? actor.items.filter(entry => (entry.type === "subclass")
@@ -563,7 +564,22 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
     globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", {name: item.name}));
     return false;
   }
-  return apply(actor, item, {level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools});
+  if ( isClass && stillLevelling(actor) ) return false;
+  if ( isClass ) levelling.add(actor);
+  try {
+    return await apply(actor, item, {level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools});
+  } finally {
+    if ( isClass ) levelling.delete(actor);
+  }
+}
+
+/** The creatures whose class level is being applied: what it gives (a feature, a subclass) may still ask in windows of its own. */
+const levelling = new WeakSet<LevelActor>();
+/** Whether one more class level must wait for the last, whose record would lose it; its player is told. */
+function stillLevelling(actor: LevelActor) {
+  if ( !levelling.has(actor) ) return false;
+  globals().ui.notifications.warn(format("WILDPATH.LEVELUP.StillOpen", {name: actor.name}));
+  return true;
 }
 
 /**
