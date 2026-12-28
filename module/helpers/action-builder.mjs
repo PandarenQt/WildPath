@@ -919,7 +919,9 @@ const WRITERS = {
                 }
             if (!["formula", "damageType", "save", "dc", "onSuccess", "condition"].some(changed))
                 return trigger;
-            trigger.action = triggerAction({ next, view, value, changed, options, action: trigger.action ?? null,
+            // Its box is hidden until there is a save, so a new save's value is only what the row sent.
+            const onSuccess = (value("save") && !view.save) ? row.onSuccess : value("onSuccess");
+            trigger.action = triggerAction({ next, view, value, changed, onSuccess, options, action: trigger.action ?? null,
                 fail: (field, error) => errors.push({ ...error, field: `triggers.${index}.${field}` }) });
             return trigger;
         });
@@ -1049,6 +1051,14 @@ const WRITERS = {
                         return rest;
                     return { ...rest, saveOutcomePolicy: { ...(policy && typeof policy === "object" ? policy : { failure: "full" }), success } };
                 });
+            }
+            // A save that just appeared counts: it halves the damage unless the form says otherwise, and an effect needs it failed.
+            if ((kind === "save") && kindChanged) {
+                const unsaved = (entry) => !entry.saveOutcomePolicy && !entry.savePolicy;
+                if (submitted.onSuccess === undefined)
+                    next.damage = (next.damage ?? []).map((component) => (unsaved(component)
+                        ? { ...component, saveOutcomePolicy: { success: "half", failure: "full" } } : component));
+                next.effects = (next.effects ?? []).map((effect) => (unsaved(effect) ? { ...effect, saveOutcomePolicy: "failure" } : effect));
             }
         }
     },
@@ -1333,7 +1343,7 @@ function setRefinement(targeting, key, content) {
 const lastingAction = (definition) => ({ schemaVersion: 1, id: `${definition.id || "action"}:lasting`, label: definition.label ?? "", costs: { allOf: [] },
     tags: (definition.tags ?? []).filter((tag) => ["spell", "magical"].includes(tag) || isSchool(tag)) });
 /** A trigger's Action with its first damage row, first condition and save written from the row. */
-function triggerAction({ next, view, value, changed, options, action: stored, fail }) {
+function triggerAction({ next, view, value, changed, onSuccess, options, action: stored, fail }) {
     const errors = [];
     let action = stored ? clone(stored) : lastingAction(next);
     if (changed("formula") || changed("damageType")) {
@@ -1352,7 +1362,7 @@ function triggerAction({ next, view, value, changed, options, action: stored, fa
         action.effects = value("condition") ? [{ ...kept, conditionId: String(value("condition")) }, ...rest] : rest;
     }
     if (!view.saveReadOnly && (save || changed("save"))) {
-        const result = builderToDefinition({ roll: { kind: save ? "save" : "none", saveAbility: save, onSuccess: value("onSuccess"),
+        const result = builderToDefinition({ roll: { kind: save ? "save" : "none", saveAbility: save, onSuccess,
                 ...(view.dcReadOnly ? {} : { dc: value("dc") }) } }, action, options);
         errors.push(...result.errors);
         action = result.definition;
@@ -1392,7 +1402,8 @@ export function addBuilderRow(definition, section, { conditions = null, alternat
         const first = rows[0];
         rows.push({ id, expression: { type: "dice", number: 1, faces: 6 }, damageType: first?.damageType ?? (spell ? "fire" : "slashing"),
             provenance: first ? "additional" : (spell ? "spell-base" : "weapon-base"),
-            ...(first?.saveOutcomePolicy ? { saveOutcomePolicy: clone(first.saveOutcomePolicy) } : {}) });
+            ...(first?.saveOutcomePolicy ? { saveOutcomePolicy: clone(first.saveOutcomePolicy) }
+                : (!first && next.save) ? { saveOutcomePolicy: { success: "half", failure: "full" } } : {}) });
     }
     else if (section === "healing")
         rows.push({ id, expression: { type: "dice", number: 1, faces: 8 }, healingType: "healing" });
@@ -1406,6 +1417,7 @@ export function addBuilderRow(definition, section, { conditions = null, alternat
 /** The definition without row `index` of `section`. */
 export function removeBuilderRow(definition, section, index) {
     const next = clone(definition);
+    const removedId = definition[section]?.[index]?.id;
     if (section === "costs") {
         // `index` counts rows across every way to pay, as the form lists them.
         const groups = costGroups(next.costs);
@@ -1425,6 +1437,20 @@ export function removeBuilderRow(definition, section, index) {
         next[section].splice(index, 1);
     if (section === "effects")
         syncEffectChoice(next, definition);
+    // What a higher slot or more charges add goes to the first row left, or goes with the last one.
+    const scale = ["upcast", "healing"].find(key => ROWS_OF_SCALE[key] === section);
+    if (scale && Array.isArray(next.configuration))
+        for (const entry of next.configuration) {
+            if (!scaleOf(entry, scale)?.componentIds?.includes(removedId))
+                continue;
+            entry.effects = entry.effects.flatMap((effect) => {
+                if (!isScale(effect, scale))
+                    return [effect];
+                const left = (effect.componentIds ?? []).filter((id) => id !== removedId);
+                const componentIds = left.length ? left : [next[section][0]?.id].filter(Boolean);
+                return componentIds.length ? [{ ...effect, componentIds }] : [];
+            });
+        }
     // A removed damage row takes its chosen type with it.
     if ((section === "damage") && Array.isArray(next.configuration)) {
         const ids = new Set((next.damage ?? []).map((component) => component.id));

@@ -340,9 +340,9 @@
       {{#if b.dcError}}<span class="field-error" id="{{b.listId}}-dc-error">{{b.dcError}}</span>{{/if}}
       {{/if}}
     {{/if}}
-    {{#if b.rollIsSave}}
+    {{#if b.rollIsSave}}{{#if b.values.damage.length}}
       {{> choice name="wildpath.builder.roll.onSuccess" from=b.choices.onSuccess selected=b.values.roll.onSuccess label="WILDPATH.BUILDER.Roll.OnSuccess"}}
-    {{/if}}
+    {{/if}}{{/if}}
     {{/if}}
   </fieldset>
 
