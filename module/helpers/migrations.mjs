@@ -1,5 +1,6 @@
 import {gmNotice} from "./gm-notice.mjs";
 import {packItemFor} from "./pack-refresh.mjs";
+import {formOverrides} from "./transformations.mjs";
 
 /**
  * World migrations: each runs once, in order, on the active GM's client at `ready`, and the world setting
@@ -22,8 +23,10 @@ const SYSTEM_POOL = /^(?:spell-slot\.|hit-die\.|mystic-arcanum\.)|^heroic-inspir
  * @returns {string[]}
  */
 export function stalePoolIds(pools=[], documents=[]) {
+  // Where an Item came from (its `source.identifier`: a Lamp's "lamp") is no use of a pool of that name.
+  const used = (key, value) => (((key === "source") && value?.identifier) ? undefined : value);
   // A grant's `{item}` is its Item's id (Magic Initiate's per-copy pool), so its pool is that document's.
-  const texts = documents.map(document => JSON.stringify(document ?? {}).replaceAll("{item}", String(document?._id ?? document?.id ?? "")));
+  const texts = documents.map(document => JSON.stringify(document ?? {}, used).replaceAll("{item}", String(document?._id ?? document?.id ?? "")));
   return pools.filter(pool => !SYSTEM_POOL.test(pool.id) && !pool.base && !pool.bonus
     && !texts.some(text => text.includes(`"${pool.id}"`) || text.includes(`pools.${pool.id}.`))).map(pool => pool.id);
 }
@@ -129,8 +132,8 @@ export function featureShapeFix(source, packSource) {
 /**
  * The fix an Actor being created (pack import, paste, JSON import) takes at once: the migrations decided by its own
  * source alone (1 and 3), so content older than the world's migrations is not stored stale. Null when it needs none.
- * shortcut: migrations 2, 4, 5 and 6 are not applied on create (2 could drop a pool whose granting Item is added after the
- * Actor; 4, 5 and 6 need compendium lookups on every creation); add them here if stale imports of those turn up.
+ * shortcut: migrations 2, 4, 5, 6 and 7 are not applied on create (2 could drop a pool whose granting Item is added after the
+ * Actor; 4 to 7 need compendium lookups on every creation); add them here if stale imports of those turn up.
  * @param {object} source
  * @returns {object|null}
  */
@@ -222,6 +225,22 @@ async function recordSpellcastingAbilities(game) {
   }
 }
 
+/**
+ * Store what the form of a transformation from before it was stored gave (`statistics`): a compendium form is not loaded when
+ * the world is prepared, so its creature had its own scores, Armor Class and speed back after a reload. A form that can't
+ * be found is left as it is.
+ */
+export async function recordFormStatistics(game, fromUuid=globalThis.fromUuid) {
+  for await ( const actor of migratableActors(game) ) {
+    for ( const effect of actor.effects ?? [] ) {
+      const {formRef, takes, statistics} = effect.flags?.wildpath?.transformation ?? {};
+      if ( statistics || !String(formRef ?? "").startsWith("Compendium.") ) continue;
+      const form = await Promise.resolve().then(() => fromUuid(formRef)).catch(() => null);
+      if ( form ) await effect.update({"flags.wildpath.transformation.statistics": formOverrides(form.toObject(true).system, takes)});
+    }
+  }
+}
+
 async function pruneStalePools(game) {
   for await ( const actor of migratableActors(game) ) await pruneActorPools(actor);
 }
@@ -304,7 +323,10 @@ export const MIGRATIONS = Object.freeze([
   // offer (Indomitable's reroll, Tactical Mind's die: once engine code keyed on the fighter class). Revision 4: a
   // `cover.ignored` Modifier (Sacred Flame's own), so a copy already on a creature stops giving its target cover.
   {version: 5, name: "WILDPATH.MIGRATION.FeatureShapes", run: game => fillFeatureShapes(game), rerun: true, revision: 4},
-  {version: 6, name: "WILDPATH.MIGRATION.SpellcastingAbilities", run: recordSpellcastingAbilities}
+  {version: 6, name: "WILDPATH.MIGRATION.SpellcastingAbilities", run: recordSpellcastingAbilities},
+  {version: 7, name: "WILDPATH.MIGRATION.FormStatistics", run: game => recordFormStatistics(game)},
+  // Again: a Refresh items before 0.11.1 left the pools its Items no longer granted.
+  {version: 8, name: "WILDPATH.MIGRATION.StalePools", run: pruneStalePools}
 ]);
 
 /**

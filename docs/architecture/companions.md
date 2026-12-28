@@ -126,7 +126,8 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - When fewer fit than the Action brings, the GM is told how many came (`WILDPATH.NOTICE.SummonNoRoom`). When none fits,
     nothing is written: no Concentration, and an older summon its `limit` would dismiss stays. The Action's costs stay spent.
 - **Compendium creatures** are imported into the world (`flags.wildpath.summonSource`) while a summon of them is
-  out, and later summons reuse the import. When a summon's last Token goes (dismissed, or deleted by hand) the
+  out, and later summons reuse the import while the converted content is the same (`flags.wildpath.summonStamp`, 2026-12-28):
+  after an update a new summon imports the creature afresh beside it, unless a GM gave the old import to a Player. When a summon's last Token goes (dismissed, or deleted by hand) the
   active GM deletes the import, and the next summon imports it again (2026-11-14); so does a cast that placed
   none. An import is kept while any Token on any Scene stands for it, while a summon is being placed, or when a GM
   has given it to a Player or to everyone by hand; a Token the GM placed of it by hand, or any other Action, never

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.1 (2026-12-28)
+
+Fixes for worlds that update from an older version. It needs Foundry Virtual Tabletop 14.
+
+### If you already have a WildPath world
+
+Coming from 0.10.0 or older, follow the steps under 0.11.0 below. Coming from 0.11.0:
+
+1. Back up the world, update, then start it as the GM.
+2. Run **Refresh items from compendiums** again and add the new parts it lists. A creature that is transformed right now, and lost its form's attacks to a refresh in 0.11.0, needs to transform again.
+3. If you raised a level 20 Monk's scores as the 0.11.0 notes said, check them. The right Dexterity and Wisdom are what they were at level 19 plus 4, to 25 at most. 0.10.0 had already raised them to 20 at most, so 18 should become 22, not 24.
+4. Do the steps under 0.11.0 you have not done: some were missing there before.
+
+### All changes
+
+- Refresh items updates an Arrow-Catching Shield. Before, the shield refused its new rules, so it never got its bonus against ranged attacks.
+- In the Rules rows, a bonus to Armor Class can apply only against ranged, melee or magical attacks.
+- Refresh items leaves a transformed creature's form alone. Before, it could give the form's attacks the creature's own rules: a Tyrannosaurus Rex turned into a frog bit for 4d12.
+- Refresh items also updates the **Traits** of monsters, such as a Vampire's or a Giant Insect's. Before, it passed over them, so a Vampire in bat form kept its old speeds.
+- Refresh items offers Boon of the Night Spirit's new feature to a character who has the boon.
+- Refresh items removes a counter that its item no longer has, such as a Lamp's 0/0. The world removes those an earlier refresh left behind, once, when the GM starts it. A Rod of Security that was full stays full: 10 of 10, not 1 of 10. It also counts only the items it really updated.
+- After an update, Find Steed and other summons bring the creature as the compendium has it now. Before, they copied the old one while an old one still stood on a map. A creature already on a map stays as it is until you summon it again.
+- A creature transformed before 0.11.0 keeps its form's ability scores, Armor Class and Speed after a reload. The world updates this once, when the GM starts it.
+- A Paladin's auras are no longer marked as having a faulty rule on the sheet.
+- The upgrade steps under 0.11.0 are corrected: the level 20 Monk's was wrong, and several were missing.
+
 ## 0.11.0 (2026-12-28)
 
 Many more rules now run by themselves, and fights work on more kinds of map. It needs Foundry Virtual Tabletop 14.
@@ -27,13 +53,17 @@ Many more rules now run by themselves, and fights work on more kinds of map. It 
    - Skilled feat: delete it and add it again, so it asks for its three skills or tools.
    - Weapon of Warning: apply it to its weapon again.
    - Innate Sorcery: use it again after refreshing.
-   - A level 20 Monk: raise Dexterity and Wisdom by 4, to 25 at most.
+   - A level 20 Monk: set Dexterity and Wisdom to what they were at level 19 plus 4, to 25 at most. 0.10.0 had already raised them, but only to 20, so 18 should now be 22.
+   - A level 20 Barbarian: raise Strength and Constitution by 4, to 25 at most.
+   - Monsters already in the world keep their own Armor Class and Speed. A Mage should have Armor Class 15 and an Archmage 17, not 12: set it, or import the monster again. Summon a Find Steed or Giant Insect again.
+   - Hunter's Mark, Hex, Flame Blade, Heat Metal, Alter Self and Dispel Evil and Good that are running while you refresh: cast them again before using them further.
+   - With the 2014 rules, Exhaustion a creature already has: remove it and give it again.
    - Weapons already on a sheet keep the attacks they have. For all of them, drop the weapon again and delete the old one.
    - Numbers an old transformation left behind: clear a wrong Armor Class to have it worked out again, and correct Speed and uses.
 5. Curses and drains already on a creature may need ending by hand. Lasting areas already on a map work as before until they are cast again.
+6. Actions, Bonus Actions and Reactions spent outside combat before the update stay spent until a rest or the creature's next turn in a fight.
 
 ### All changes
-
 
 - Greater Restoration also offers a curse or a lowered Hit Point maximum: it ends every curse on the creature, or gives back its whole maximum. Before, you did both by hand. Lowered ability scores and a cursed item's attunement still are. Drains and curses already on a creature may need ending by hand.
 - Aid and Heroes' Feast raise current Hit Points along with the maximum, for a creature at full Hit Points too. Heroes' Feast rolls its 2d10 for the maximum as well. Before, you had to add them by hand.
@@ -396,7 +426,7 @@ Many more rules now run by themselves, and fights work on more kinds of map. It 
 - A Life Domain cleric's Supreme Healing works: the dice of its healing spells and of Divine Spark count as their highest number, with no roll.
 - Boots of Speed double your Speed only after you click the heels, which takes a Bonus Action, and give Disadvantage on Opportunity Attacks against you while they do. You count their 10 minutes yourself. Bracers of Defense need no armor and no Shield. A Dwarven Thrower's extra Force damage is on its throw only, and is 2d8 against a Giant. Ones you already have change after Refresh items.
 - Foresight gives Advantage on attack rolls and death saves too, and Disadvantage on attacks against its creature. Freezing Sphere deals Cold damage.
-- A level 20 Barbarian's Strength and Constitution, and a level 20 Monk's Dexterity and Wisdom, rise by 4, to 25 at most. The Monk is no longer offered a feat there. A Monk already in your world needs Refresh items before level 20; at level 20 already, set the scores by hand.
+- A level 20 Barbarian's Strength and Constitution, and a level 20 Monk's Dexterity and Wisdom, rise by 4, to 25 at most. The Monk is no longer offered a feat there. A Monk already in your world needs Refresh items before level 20; at level 20 already, set the scores by hand, as the steps above say.
 - A new character's first class and its background offer their starting equipment and gold in the level-up window: one set, the gold alone, or none. You pick an instrument, tool, gaming set, holy symbol or druidic focus by name there. A class from a book that offers a choice between sets lists each set. The items and coins go straight on the sheet; click to wear the armor. A character you already made gets nothing by itself.
 - After a Party Rest, spend your Hit Dice with the new Spend Hit Dice button on your sheet. Before, the only way was the Short Rest button, which rested you a second time and gave another Second Wind, Rage or Channel Divinity back.
 - A creature with 0 Hit Points gets nothing from a Short Rest, as from a Long Rest: it can't heal itself awake with Hit Dice. Its hour still counts toward a stable creature's recovery. The 2014 rules still allow it.

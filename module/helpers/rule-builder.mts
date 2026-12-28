@@ -6,7 +6,7 @@
  * stored list. Rows match stored rules by position; an aura's nested rules are rows of their own.
  */
 import {formatFormula, parseFormula} from "./formula.mjs";
-import {withEventNumbers} from "./value-expressions.mjs";
+import {VALUE_EXPRESSION_CODES, evaluateValueExpression, withEventNumbers} from "./value-expressions.mjs";
 import {modifierDice} from "./modifiers.mjs";
 import {WILDPATH} from "../config.mjs";
 import {DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
@@ -171,6 +171,8 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   if ( ["attack", "attacked", "damage"].includes(family) ) return [...ATTACK_WHILES.filter(key => key !== never), ...targets, ...own];
   if ( family === "save" ) return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
   if ( ["check", "initiative"].includes(family) ) return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
+  // Armor Class is read with the attack's tags, not its target or light (resolveActorDefense).
+  if ( (kind === "bonus") && (family === "defense") ) return ["@magical", "@melee", "@ranged", ...own];
   // An Action's reach is read with its own tags alone.
   if ( ["reach", "range"].includes(family) ) return ["@magical", ...own];
   // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
@@ -847,7 +849,11 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
     if ( !CONTEXT_FREE.has(type) ) return [];
     const {predicate: _predicate, ...unconditional} = rule;
     if ( (type === "AttunementRequirement") && _predicate ) return [{index, text: "An AttunementRequirement has no predicate: put it in requires."}];
-    const result = evaluateRuleElement({...unconditional, type: normalizeRuleElementType(rule.type)}, {}, {index}) as {ok: boolean;
+    // A radius that grows with its bearer (Aura of Protection's) is known only with one: any stands in for it here.
+    const aura = (type === "Aura")
+      && (evaluateValueExpression(validation.ruleElement.data.radius, {}).code === VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH);
+    const result = evaluateRuleElement({...unconditional, type: normalizeRuleElementType(rule.type),
+      ...(aura ? {data: {...validation.ruleElement.data, radius: 5}} : {})}, {}, {index}) as {ok: boolean;
       reason?: string; failure?: {reason?: string}};
     if ( !result.ok ) return [{index, text: result.reason ?? result.failure?.reason ?? "Invalid"}];
     // An aura's own rules, told of on the aura.

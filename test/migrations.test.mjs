@@ -1,21 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {MIGRATIONS, actorCreateFix, creatureTypeFix, featureShapeFix, fillFeatureShapes, fortitudeFix, runMigrations, stalePoolIds,
+import {MIGRATIONS, actorCreateFix, creatureTypeFix, featureShapeFix, fillFeatureShapes, fortitudeFix, recordFormStatistics, runMigrations, stalePoolIds,
   threatFix, worldPackDocuments}
   from "../module/helpers/migrations.mjs";
 
 test("a pool is stale only when nothing names it and it has no base of its own", () => {
   const pools = [
     {id: "spell-slot.1", base: 0}, {id: "hit-die.d8", base: 0}, {id: "heroic-inspiration", base: 0},
-    {id: "focus", base: 0}, {id: "wand-charges", base: 0}, {id: "rage", base: 0}, {id: "hand-made", base: 3}, {id: "gone", base: 0}
+    {id: "focus", base: 0}, {id: "wand-charges", base: 0}, {id: "rage", base: 0}, {id: "hand-made", base: 3}, {id: "gone", base: 0},
+    {id: "lamp", base: 0}
   ];
   const documents = [
+    // The Item a pool is named after, which no longer grants it.
+    {system: {ruleElements: []}, flags: {wildpath: {source: {id: "phbagLamp", type: "consumable", identifier: "lamp"}}}},
     {system: {active: false, ruleElements: [{type: "GrantResource", data: {id: "wand-charges", maximum: 7}}]}},
     {system: {definition: {costs: [{resourceId: "focus", amount: 1}]}}},
     {effects: [{system: {ruleElements: [{type: "Modifier", data: {domains: ["pools.rage.max"]}}]}}]}
   ];
-  assert.deepEqual(stalePoolIds(pools, documents), ["gone"]);
+  assert.deepEqual(stalePoolIds(pools, documents), ["gone", "lamp"]);
 });
 
 test("a per-Item pool ({item} in its grant: Magic Initiate taken twice) stays while its Item is there", () => {
@@ -276,6 +279,19 @@ test("creature types (migration 4) are written to a world's old creatures from t
   await MIGRATIONS.find(migration => migration.version === 4).run({actors: [old, typed], scenes: [], packs: [pack]});
   assert.deepEqual(old.updates, [{"system.details.type": "beast", "system.details.subtype": "bird"}]);
   assert.deepEqual(typed.updates, []);
+});
+
+test("form statistics (migration 7): a transformation from before they were stored gets its compendium form's, once", async () => {
+  const effect = transformation => ({flags: {wildpath: {transformation}}, updates: [], async update(changes) { this.updates.push(changes); }});
+  const old = effect({formRef: "Compendium.wildpath.srd-creatures.Actor.bear", takes: ["defenses.ac.value", "abilities.might.value"]});
+  const kept = effect({formRef: "Compendium.wildpath.srd-creatures.Actor.bear", statistics: [["defenses.ac.value", 9]]});
+  const world = effect({formRef: "Actor.bear", takes: ["defenses.ac.value"]});
+  const gone = effect({formRef: "Compendium.closed.book.Actor.x", takes: ["defenses.ac.value"]});
+  const form = {toObject: () => ({system: {defenses: {ac: {value: 11}}, abilities: {might: {value: 19}}}})};
+  await recordFormStatistics({actors: [{effects: [old, kept, world, gone, {flags: {}}]}], scenes: [], packs: []},
+    async uuid => { if ( uuid.includes("closed") ) throw new Error("no such pack"); return form; });
+  assert.deepEqual(old.updates, [{"flags.wildpath.transformation.statistics": [["defenses.ac.value", 11], ["abilities.might.value", 19]]}]);
+  assert.deepEqual([kept, world, gone].map(entry => entry.updates), [[], [], []]);
 });
 
 test("spellcasting abilities (migration 6) fill a creature's blank one from the compendium, once, on the active GM", async () => {

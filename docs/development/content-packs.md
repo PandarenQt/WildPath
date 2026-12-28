@@ -33,6 +33,9 @@ Foundry's Compendium Packs sidebar tab.
     book not converted again, homebrew) still spends the old pool and nothing would grant that any more, the creature's
     Items using it are left as they are (`heldEntries`), and a warning names what holds them back. A class feature added
     to that creature meanwhile spends the new pool, which it lacks until then.
+  - Once its Items are refreshed, a creature loses the pools nothing names any more (a Lamp's old empty count), and a pool that
+    was full stays full when its maximum rises (a Rod of Security's 1 to 10). The count of refreshed Items leaves out one
+    whose update was refused.
   - An Item whose entry is now of another type (a Balor's Fire Aura, once an Action, now a feature) becomes that type in
     place: Foundry allows it when the whole `system` is replaced, and what play changes stays. If its id now belongs to
     another form (Adamantine Armor's new Action), it refreshes from the entry of its own type, source and name;
@@ -46,9 +49,13 @@ Foundry's Compendium Packs sidebar tab.
     id and name, then its place among the same-named ones, then name and definition id (`packItemFor`, 2026-12-27).
     Before that each took the first one's rules; the next refresh puts such a creature right. A form the copy no longer has
     (a Boar's "Gore (Moving Attack)" from 0.10.0) takes no other form's rules, and is listed for removal.
+    A converted Item with no source id (a stat block's Traits) is matched to the copy's one of its name and type that has
+    none either; one the copy lacks is not reported removed.
+  - The Items a form lent a transformed creature (`flags.wildpath.transformedBy`) are left alone: they go when it ends.
   - Parts a rebuild added (2026-12-27, `missingParts`) are listed apart, and the GM adds the checked ones: what the copy of an
     imported stat block has of a source the creature has another Item of (a Stirge's Detach, a Mummy Lord's Teleport), and
-    the same for a spell from a compendium (Vampiric Touch (Again)). Each takes its sibling's `grantedBy` and prepared. Also
+    the same for a spell from a compendium (Vampiric Touch (Again)), and for a feat only its half of the same name (Boon of the
+    Night Spirit's feature beside its Action). Each takes its sibling's `grantedBy` and prepared. Also
     an Action that the copy of an Item it has now brings (`flags.wildpath.grants`: Adamantine Armor's), granted by that Item. A
     character's weapon attacks are not offered. A part the GM deleted is offered again.
   - A summoned creature's Items are left alone (2026-12-26): summoning writes its summoner's attack bonus, save DC, costs and

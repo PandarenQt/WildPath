@@ -2,7 +2,7 @@
   "id": "wildpath",
   "title": "Wild Path",
   "description": "A Foundry VTT system for the 2024 fifth-edition rules with Baldur's Gate 3's flow: Actions that resolve themselves, reactions with policies, conditions and auras, and the SRD 5.2.",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "compatibility": {
     "minimum": 14,
     "verified": 14
@@ -194,7 +194,7 @@
   "secondaryTokenAttribute": "resources.action",
   "url": "https://github.com/PandarenQt/WildPath",
   "manifest": "https://github.com/PandarenQt/WildPath/releases/latest/download/system.json",
-  "download": "https://github.com/PandarenQt/WildPath/releases/download/v0.11.0/system.zip",
+  "download": "https://github.com/PandarenQt/WildPath/releases/download/v0.11.1/system.zip",
   "license": "LICENSE",
   "readme": "README.md",
   "flags": {

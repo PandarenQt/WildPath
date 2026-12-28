@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFile, readdir} from "node:fs/promises";
 import {evaluateRuleElement, bestAuraCopies} from "../module/helpers/rule-elements.mjs";
 import {actionDefinitionToResolverInput, normalizeActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -124,11 +125,39 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
   for ( const attack of ATTACKS ) attack.tags = attack.tags.filter(tag => tag !== "magical");
 });
 
+test("each \"while\" a row offers on Armor Class is seen when an attack meets it, from an aura too", () => {
+  const facts = {"@magical": "magical", "@melee": "melee", "@ranged": "ranged"};
+  const whiles = readableWhiles("bonus", "defense.ac");
+  assert.deepEqual(Object.keys(facts).filter(key => !whiles.includes(key)), []);
+  for ( const [key, tag] of Object.entries(facts) ) {
+    const rule = {schemaVersion: 1, id: "r", type: "Modifier", data: {domains: ["defense.ac"], value: 2}, predicate: WHILE_PREDICATES[key]};
+    for ( const actor of [creature([rule]), creature([], {auras: [rule]})] ) {
+      const ac = tags => resolveActorDefense(actor, "ac", {tags}).value;
+      assert.equal(ac([tag]) - ac([]), 2, key);
+    }
+  }
+});
+
+test("no Item of the packs has a rule its own refresh would refuse", async () => {
+  const root = new URL("../packs/_source/", import.meta.url);
+  const broken = [];
+  for ( const file of (await readdir(root, {recursive: true})).filter(name => name.endsWith(".json")) ) {
+    const document = JSON.parse(await readFile(new URL(file.replaceAll("\\", "/"), root)));
+    for ( const item of [document, ...(document.items ?? [])] ) {
+      if ( ruleIssues(item.system?.ruleElements ?? []).length ) broken.push(`${file}: ${item.name}`);
+    }
+  }
+  assert.deepEqual(broken, []);
+  const aura = radius => ruleIssues([{schemaVersion: 1, id: "a", type: "Aura", data: {radius, affects: "allies", ruleElements: [defaultRule("bonus", "n")]}}]).length;
+  assert.deepEqual([{type: "bogus"}, {}, {type: "constant", value: -5}, {type: "class-level", class: "paladin"}].map(aura), [1, 1, 1, 0]);
+});
+
 test("a rule whose \"while\" its readers never see, or whose dice are never rolled, is refused with a reason", () => {
   const issue = rule => ruleIssues([{schemaVersion: 1, id: "r", ...rule}])[0]?.key ?? null;
   const dice = {type: "dice", number: 1, faces: 4};
   const melee = WHILE_PREDICATES["@melee"];
-  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), "WILDPATH.RULES.Unread.While");
+  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), null);
+  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@magical"]}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@inSunlight"]}), null);
   assert.equal(issue({type: "Modifier", data: {domains: ["save"], value: 1}, predicate: WHILE_PREDICATES["@magical"]}), null);
@@ -148,7 +177,7 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   assert.equal(aura({type: "GrantSense", data: {sense: "darkvision", range: 60}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["resources.movement.max"], value: 10}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["dc.spell"], value: 1}}), "WILDPATH.RULES.Unread.Aura");
-  assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), "WILDPATH.RULES.Unread.While");
+  assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), null);
   for ( const kind of AURA_KINDS ) assert.equal(aura(defaultRule(kind, "n")), null, kind);
   assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored", "@bloodied", "@day", "@night"]);
   // A maximum is worked out before the creature is known to be Bloodied, and a DC knows nothing of its target.

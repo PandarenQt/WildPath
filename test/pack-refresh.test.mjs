@@ -371,6 +371,56 @@ test("a Balor's aura that was an Action becomes the feature it is now", async ()
     [[[aura._id, "feature", aura.system.ruleElements]], []]);
 });
 
+test("a stat block's Item with no source id (Traits) refreshes from the copy's own; one of the table's does not, nor is any reported removed", async () => {
+  const data = await creature("vampire-mmVampire0000000");
+  const traits = data.items.find(item => item.name === "Traits");
+  assert.ok(!traits.flags.wildpath.source && traits.flags.wildpath.conversion);
+  const old = {...traits, system: {...traits.system, ruleElements: []}};
+  const mine = {_id: "mine", name: "Traits", type: "feature", flags: {}, system: {ruleElements: []}};
+  for ( const id of [traits._id, "otherId"] ) {
+    const items = [...data.items.filter(item => item !== traits), {...old, _id: id}, mine];
+    const {stale, removed} = await staleItems({actors: [imported(data, items)]}, async () => imported(data));
+    assert.deepEqual([stale.map(entry => [entry.item.id, entry.changes.system.ruleElements]), removed], [[[id, traits.system.ruleElements]], []]);
+  }
+  // Another creature's Traits copied onto it are not its own to refresh.
+  const troll = await creature("troll-mmTroll000000000");
+  assert.deepEqual(await staleItems({actors: [imported(troll, [...troll.items, traits])]}, async () => imported(troll)), {stale: [], removed: [], missing: []});
+  const renamed = data.items.map(item => ((item === traits) ? {...old, name: "Homebrew Traits"} : item));
+  assert.deepEqual(await staleItems({actors: [imported(data, renamed)]}, async () => imported(data)), {stale: [], removed: [], missing: []});
+});
+
+test("the Items a form lent are the form's: neither refreshed, taken for the creature's own, nor reported", async () => {
+  const data = await creature("stirge-mmStirge00000000");
+  const lent = {...data.items[0], _id: "lent", system: {definition: {id: "bite"}}, flags: {wildpath: {...data.items[0].flags.wildpath, transformedBy: "form"}}};
+  const {stale, removed, missing} = await staleItems({actors: [imported(data, [...data.items, lent])]}, async () => imported(data));
+  assert.deepEqual([stale, removed, missing], [[], [], []]);
+  const [first, ...rest] = data.items;
+  const without = await staleItems({actors: [imported(data, [...rest, {...first, _id: "lent", flags: lent.flags}])]}, async () => imported(data));
+  assert.deepEqual([without.stale, without.missing.map(part => part.source.name)], [[], [first.name]], "the form's own does not stand in for one it lacks");
+});
+
+test("a feat's other half of its name is offered to who has one; its other names are choices", async () => {
+  const PACK = "Compendium.wildpath.srd-items.Item.";
+  const source = {id: "boon", type: "feat"};
+  const index = [["cast", "Boon", "action"], ["passive", "Boon", "feature"], ["choice", "Boon (Fire)", "feature"]]
+    .map(([id, name, type]) => ({uuid: `${PACK}${id}`, name, type, flags: {wildpath: {source}}, system: {}}));
+  const fromUuid = async uuid => { const found = index.find(part => part.uuid === uuid); return found && {...found, toObject: () => structuredClone(found)}; };
+  const actor = {name: "Ana", type: "character"};
+  const held = ({uuid, ...data}) => ({...data, id: uuid, parent: actor, _stats: {compendiumSource: uuid}, toObject: () => structuredClone(data)});
+  const game = {packs: new Map([["wildpath.srd-items", {getIndex: async () => index}]]), actors: [actor]};
+  actor.items = [held(index[0])];
+  assert.deepEqual((await staleItems(game, fromUuid)).missing.map(part => part.uuid), [`${PACK}passive`]);
+  actor.items.push(held(index[1]));
+  assert.deepEqual((await staleItems(game, fromUuid)).missing, []);
+});
+
+test("a refused update is not counted as refreshed", async () => {
+  const actor = {name: "Ana", updateEmbeddedDocuments: async (type, updates) => updates.slice(1)};
+  const entry = id => ({item: {id, parent: actor}, changes: {system: {description: "x"}, flags: {}}});
+  const {count} = await refreshItems([entry("shield"), entry("b")], {ForcedReplacement: {create: value => value}, Item: {updateDocuments: async () => []}});
+  assert.equal(count, 1);
+});
+
 test("a Stirge without its Detach is offered it, and only it; an unlinked Token takes its world Actor's", async () => {
   const data = await creature("stirge-mmStirge00000000");
   const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));

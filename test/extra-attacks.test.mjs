@@ -90,6 +90,30 @@ test("a rest gives each class's Channel Divinity back, a new class brings its ow
   assert.deepEqual(values(), {"channel-divinity-cleric": 1}, "the level that gave the Paladin's taken back");
 });
 
+test("a refresh drops a count its Items no longer give, and keeps a full one full when its maximum rises", async () => {
+  const {refreshItems} = await import("../module/adapters/foundry-v14-pack-refresh.mjs");
+  const pool = (id, value, max) => ({id, label: id, value, max, base: 0, bonus: 0, recovery: "never"});
+  const grant = (id, maximum) => ({schemaVersion: 1, id, type: "GrantResource", data: {resourceId: id, label: id, maximum, recovery: "never"}});
+  const {actor} = stored({}, [pool("lamp", 0, 0), pool("rod", 1, 1), pool("wand", 1, 3)]);
+  const gear = (id, rules) => ({id, name: `A ${id}`, type: "gear", system: {active: true, ruleElements: rules}, parent: actor, flags: {},
+    toObject() { return structuredClone({name: this.name, type: "gear", system: this.system}); }});
+  const items = [gear("lamp", [grant("lamp", 0)]), gear("rod", [grant("rod", 1)]), gear("wand", [grant("wand", 3)])];
+  actor.items = items;
+  const next = {lamp: [], rod: [grant("rod", 10)], wand: [grant("wand", 7)]};
+  // The data model's own work: a pool's maximum follows its grant.
+  const prepare = () => { for ( const entry of actor.system.pools ) entry.max = next[entry.id][0]?.data.maximum ?? entry.max; };
+  const {update} = actor;
+  actor.update = async data => { await update(data); prepare(); };
+  actor.updateEmbeddedDocuments = async (_type, updates) => {
+    for ( const update of updates ) items.find(item => item.id === update._id).system.ruleElements = update["system.ruleElements"];
+    prepare();
+    return updates;
+  };
+  await refreshItems(items.map(item => ({item, changes: {system: {ruleElements: next[item.id]}, flags: {}}})),
+    {ForcedReplacement: {create: value => value}, Item: {updateDocuments: async () => assert.fail("not a world Item")}});
+  assert.deepEqual(actor.toObject().system.pools.map(({id, value}) => [id, value]), [["rod", 10], ["wand", 1]]);
+});
+
 test("Refresh items on a character from before: each class's own pool starts with the uses the shared one had left", async () => {
   const {refreshItems} = await import("../module/adapters/foundry-v14-pack-refresh.mjs");
   const shared = {id: "channel-divinity", label: "Channel Divinity", value: 1, max: 3, base: 0, bonus: 0, recovery: "longRest"};

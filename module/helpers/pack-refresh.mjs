@@ -38,12 +38,20 @@ export function sourceKey(item) {
  * id: its own document id under its name (an import keeps ids); else, with as many of its name on both sides, its place
  * among them; else its name and definition id, its name, its document id (a renamed Item). Else, of those no other Item
  * has by id or name, the one of its definition id (late, as an earlier refresh may have written another form's over it),
- * or the first when it is the source's only Item. Null for a form the copy no longer has.
+ * or the first when it is the source's only Item. Null for a form the copy no longer has. A converted Item with no source
+ * id (a stat block's Traits) came from the copy's one of its name and type that has none either: by its document id, or
+ * when each has one such (another creature's Traits copied onto it are no copy of its own).
  */
 export function packItemFor(item, items, packItems) {
   const sourceId = item.flags?.wildpath?.source?.id;
-  if ( !sourceId ) return null;
   const idOf = entry => entry.id ?? entry._id;
+  if ( !sourceId ) {
+    if ( !item.flags?.wildpath?.conversion ) return null;
+    const alike = list => [...(list ?? [])].filter(entry => entry.flags?.wildpath?.conversion && !sourceKey(entry)
+      && (entry.name === item.name) && (entry.type === item.type));
+    const copies = alike(packItems);
+    return copies.find(entry => idOf(entry) === idOf(item)) ?? (((copies.length === 1) && (alike(items).length === 1)) ? copies[0] : null);
+  }
   const kin = list => [...(list ?? [])].filter(entry => entry?.flags?.wildpath?.source?.id === sourceId);
   const copies = kin(packItems);
   const typed = copies.filter(entry => entry.type === item.type);

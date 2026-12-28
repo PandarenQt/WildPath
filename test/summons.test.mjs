@@ -856,6 +856,17 @@ test("a compendium summon's world import is reused while out and deleted by the 
   const [second] = await cast({count: 1});
   assert.equal(actors.length, 1, "one import, reused by the next summon");
   assert.equal(second.actorId, first.actorId);
+  // One an update left behind stands only for its own Token; a new summon takes the creature as the compendium has it now.
+  actors[0].flags.wildpath.summonStamp = "before the update";
+  const [updated] = await cast({count: 1});
+  assert.notEqual(updated.actorId, first.actorId);
+  await summons.dismiss(scene, [updated.id]);
+  assert.deepEqual(actors.map(actor => actor.id), [first.actorId]);
+  actors[0].ownership = {default: 0, player: 3};
+  const [given0] = await cast({count: 1});
+  assert.equal(given0.actorId, first.actorId, "one a GM gave a Player is reused");
+  await summons.dismiss(scene, [given0.id]);
+  actors[0].ownership = undefined;
   assert.equal(second.flags.wildpath.summon.sourceUuid, sphere.uuid, "its Token names the creature it was imported from");
   await summons.dismiss(scene, [first.id]);
   assert.equal(actors.length, 1, "kept while a summon of it is still out");
@@ -901,6 +912,13 @@ test("a compendium summon's world import is reused while out and deleted by the 
   assert.equal(tokens.has(old.id), false);
   assert.deepEqual(actors.map(actor => actor.id), [fresh.actorId], "the new summon's Token stands for a live import");
   await summons.dismiss(scene, [fresh.id]);
+  assert.equal(actors.length, 0);
+  // The old one from before an update: its own import goes with it, though a summon was being placed.
+  await cast({count: 1, limit: 1});
+  actors[0].flags.wildpath.summonStamp = "before the update";
+  const [recast] = await cast({count: 1, limit: 1});
+  assert.deepEqual(actors.map(actor => actor.id), [recast.actorId]);
+  await summons.dismiss(scene, [recast.id]);
   assert.equal(actors.length, 0);
   // A GM's copy of an import (the sidebar's Duplicate, or Actor.create(import.toObject())) carries its flags under a
   // new id, and an import made before summonImport existed names no id: neither is reused nor deleted.

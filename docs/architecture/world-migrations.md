@@ -34,6 +34,8 @@
 | 4 | An NPC with no creature type takes its compendium creature's: by its converted source's id, the compendium entry Foundry recorded, its own id, or a name only one compendium creature has. |
 | 5 | Features that used to be engine code keyed on their identifier get their data shapes from their compendium copy (`featureShapeFix`, see below). |
 | 6 | An NPC with a blank spellcasting ability takes its compendium creature's, found as in 4 among the creatures that name one (Q164). It runs once: a field a GM blanks later stays blank, and a book reconverted later fills nothing. |
+| 7 | A creature transformed into a compendium creature before 0.11.0 gets what that form gives stored (`statistics` on the transformation), so it keeps the form's scores, Armor Class and speed after a reload. |
+| 8 | Migration 2 again: a Refresh items before 0.11.1 left the pools its Items no longer granted (a Lamp's 0/0). |
 
 ## Feature shapes (migration 5)
 
@@ -77,9 +79,10 @@ creature names it any more, it is stale (`stalePoolIds`):
 
 - it is not a system pool (spell slots, Pact Magic, Hit Dice, Mystic Arcanum, Heroic Inspiration);
 - it has no base or bonus of its own;
-- no Item or effect, on or off, mentions its id (a grant, a `pools.<id>.max` Modifier, a cost).
+- no Item or effect, on or off, mentions its id (a grant, a `pools.<id>.max` Modifier, a cost). Where an Item came from (`flags.wildpath.source`) does not count: a Lamp's
+  identifier is "lamp", as its old pool's id was.
 
-Deleting an Item or effect drops the stale pools in the same record sync (`WildPathActor#syncItemRecords({prune})`).
+Deleting an Item or effect, or refreshing Items (0.11.1), drops the stale pools in the same record sync (`WildPathActor#syncItemRecords({prune})`).
 Migration 2 does the same once for pools left before that.
 
 ## Pool names

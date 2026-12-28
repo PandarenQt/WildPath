@@ -14,6 +14,8 @@ import { everyActor } from "../helpers/migrations.mjs";
  */
 const isSummoned = (actor) => Boolean(actor.token?.flags?.wildpath?.summon || actor.flags?.wildpath?.summonLevel);
 const copyOf = (actor) => actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource;
+/** Whether a transformation lent `item` to its creature (WildPathActor#transform): it is the form's, and goes with it. */
+const isLent = (item) => Boolean(item.flags?.wildpath?.transformedBy);
 /** Whether gear on its creature brought `item` from the Actions the gear itself carries: the table's own, no part of a stat block. */
 const isCarried = (item) => {
     const { grantedBy } = item.flags?.wildpath ?? {};
@@ -21,23 +23,24 @@ const isCarried = (item) => {
     return Boolean(gear?.flags?.wildpath?.grantedActions?.some((action) => action.system?.definition?.id === item.system?.definition?.id));
 };
 /**
- * Every Item a refresh reaches (none of a summoned creature's), an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
+ * Every Item a refresh reaches (none of a summoned creature's or lent by a form), an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
  * `_stats.compendiumSource`). An unlinked Token's synthetic Actor counts only the Items its ActorDelta manages (its
  * own or changed copies); the rest it inherits from its world Actor and is refreshed there.
  */
 function worldItems(game) {
     const owned = [...everyActor(game)].filter(actor => !isSummoned(actor)).flatMap((actor) => {
         const actorSource = copyOf(actor);
-        return [...(actor.items ?? [])].filter((item) => !actor.isToken || actor.token?.delta?.items?.manages?.(item.id))
+        return [...(actor.items ?? [])].filter((item) => !isLent(item) && (!actor.isToken || actor.token?.delta?.items?.manages?.(item.id)))
             .map((item) => ({ item, actorSource }));
     });
     return [...[...(game.items ?? [])].map((item) => ({ item })), ...owned];
 }
 const isPackUuid = (uuid) => (typeof uuid === "string") && uuid.startsWith("Compendium.");
 const packIdOf = (uuid) => uuid.split(".").slice(1, 3).join(".");
-/** Whether its creature has this part now: by its link, or its name and source id; one an Item brings, from that Item. */
-const holds = ({ actor, source, uuid, grantedBy }) => [...(actor.items ?? [])].some((item) => (!grantedBy || (item.flags?.wildpath?.grantedBy === grantedBy)) && ((uuid && (item._stats?.compendiumSource === uuid))
-    || ((item.name === source.name) && (item.flags?.wildpath?.source?.id === source.flags?.wildpath?.source?.id))));
+/** Whether its creature has this part now: by its link, or its name and source id (a feat's half: its type too); one an Item brings, from that Item. */
+const holds = ({ actor, source, uuid, grantedBy }) => [...(actor.items ?? [])].some((item) => !isLent(item)
+    && (!grantedBy || (item.flags?.wildpath?.grantedBy === grantedBy)) && ((uuid && (item._stats?.compendiumSource === uuid))
+    || ((item.name === source.name) && (!uuid || (source.flags?.wildpath?.source?.type !== "feat") || (item.type === source.type)) && (item.flags?.wildpath?.source?.id === source.flags?.wildpath?.source?.id))));
 /**
  * Each Item whose compendium copy differs in what a refresh takes, with those changes (`stale`), and each whose
  * compendium copy a rebuild dropped, so it can never refresh (`removed`): gone from a pack still installed, or a stat
@@ -89,9 +92,9 @@ export async function staleItems(game, fromUuid) {
             // shortcut: one whose source its Actor's copy lacks is not reported removed (it may have been dropped on from
             // elsewhere without a link), upgrade when such Items carry their own compendium link.
             const key = sourceKey(item);
-            const copies = key ? [...((await load(actorSource))?.items ?? [])] : [];
-            source = packItemFor(item, [...(item.parent?.items ?? [])].filter(entry => !isCarried(entry)), copies);
-            if (!source && copies.some(entry => sourceKey(entry) === key))
+            const copies = [...((await load(actorSource))?.items ?? [])];
+            source = packItemFor(item, [...(item.parent?.items ?? [])].filter(entry => !isCarried(entry) && !isLent(entry)), copies);
+            if (!source && key && copies.some(entry => sourceKey(entry) === key))
                 removed.push(item);
         }
         if (!source)
@@ -104,7 +107,8 @@ export async function staleItems(game, fromUuid) {
 }
 /**
  * What each creature lacks by id and name of a source it has another Item of: of its imported stat block (a Stirge's
- * Detach), and of its spells from a compendium (Vampiric Touch (Again)). Also the Actions the compendium copy of an Item it
+ * Detach), and of its spells from a compendium (Vampiric Touch (Again)); of its feats, the half of the same name (a boon's
+ * feature beside its Action). Also the Actions the compendium copy of an Item it
  * has now brings (`flags.wildpath.grants`: Adamantine Armor's), which only a new Item adds itself. Never a weapon of a
  * character's: which of its attacks it keeps is the table's. An unlinked Token takes its world Actor's.
  * shortcut: a part the GM deleted is offered again, as nothing records that; record it if that proves a nuisance.
@@ -112,7 +116,7 @@ export async function staleItems(game, fromUuid) {
 async function missingParts(game, load, indexOf, entryOf) {
     const missing = [];
     for (const actor of [...everyActor(game)].filter(entry => !entry.isToken && !isSummoned(entry))) {
-        const items = [...(actor.items ?? [])];
+        const items = [...(actor.items ?? [])].filter(item => !isLent(item));
         const link = (item) => item._stats?.compendiumSource;
         const uuid = copyOf(actor);
         if (isPackUuid(uuid) && (actor.type !== "character")) {
@@ -136,14 +140,18 @@ async function missingParts(game, load, indexOf, entryOf) {
             }
         }
         const asked = new Set();
-        for (const like of items.filter(item => isPackUuid(link(item)) && (item.flags?.wildpath?.source?.type === "spell"))) {
+        for (const like of items.filter(item => isPackUuid(link(item)) && ["spell", "feat"].includes(item.flags?.wildpath?.source?.type))) {
             const packId = packIdOf(link(like));
             // The copy's own source: one from before a wand's spells named their wand (`castBy`) would pass for the plain spell.
-            const key = sourceKey(await load(link(like)));
-            if (!key || asked.has(`${packId}|${key}`))
+            const copy = await load(link(like));
+            const key = sourceKey(copy);
+            // A feat's other names are choices of it, not parts everyone with the feat has.
+            const name = (like.flags.wildpath.source.type === "feat") ? copy?.name : null;
+            const ask = `${packId}|${key}|${name ?? ""}`;
+            if (!key || asked.has(ask))
                 continue;
-            asked.add(`${packId}|${key}`);
-            for (const entry of (await indexOf(packId)).filter(part => sourceKey(part) === key)) {
+            asked.add(ask);
+            for (const entry of (await indexOf(packId)).filter(part => (sourceKey(part) === key) && (!name || (part.name === name)))) {
                 // One its wand brings is listed above.
                 if (holds({ actor, source: entry, uuid: entry.uuid }) || missing.some(part => (part.actor === actor) && (part.uuid === entry.uuid)))
                     continue;
@@ -237,7 +245,7 @@ function heldEntries(parent, entries) {
 /**
  * Refresh `stale` Items, a batch per parent (none for world Items; a synthetic Actor's write its delta). An object is replaced whole (ForcedReplacement): V14 merges nested
  * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced. A pool
- * the converter renamed keeps the uses it has left. Returns how many it refreshed, and the pools whose Items it left as
+ * the converter renamed keeps the uses it has left, a full one whose maximum rises stays full, and one no longer granted goes. Returns how many it refreshed, and the pools whose Items it left as
  * they were (`heldEntries`).
  * shortcut: an unlinked Token's own copy of a renamed pool starts full; carry it over too when a creature's pool is renamed.
  */
@@ -251,7 +259,6 @@ export async function refreshItems(stale, { ForcedReplacement, Item }) {
         const entries = all.filter(entry => !back?.held.has(entry));
         if (!entries.length)
             continue;
-        count += entries.length;
         const updates = entries.map(({ item, changes }) => ({ _id: item.id,
             ...(changes.type ? { type: changes.type, system: ForcedReplacement.create(changes.system) }
                 : Object.fromEntries(Object.entries(changes.system).map(([field, entry]) => [`system.${field}`, value(entry)]))),
@@ -260,10 +267,10 @@ export async function refreshItems(stale, { ForcedReplacement, Item }) {
         // Before its Items, whose update stores the pools it lacks, full.
         if (renamed.length)
             await parent.addPools(() => (parent.toObject(true).system.pools ?? []).flatMap((pool) => [...new Map(renamed.filter(({ from }) => from === pool.id).map(({ to, label }) => [to, { ...pool, id: to, label: label ?? pool.label }])).values()]));
-        if (parent)
-            await parent.updateEmbeddedDocuments("Item", updates);
-        else
-            await Item.updateDocuments(updates);
+        const full = (parent?.system?.pools ?? []).filter(pool => (pool.max > 0) && (pool.value >= pool.max)).map(({ id, max }) => ({ id, max }));
+        // An Item whose update was refused (WildPathItem#_preUpdate) is not among those returned.
+        const done = parent ? await parent.updateEmbeddedDocuments("Item", updates) : await Item.updateDocuments(updates);
+        count += done?.length ?? entries.length;
         if (renamed.length) {
             await parent.recordsSettled();
             const granted = new Set([...parent.items].flatMap((item) => [...grantsOf(item.toObject().system?.ruleElements).keys()]));
@@ -272,6 +279,17 @@ export async function refreshItems(stale, { ForcedReplacement, Item }) {
             if (kept.length < pools.length)
                 await parent.update({ "system.pools": kept });
         }
+        if (!parent || !entries.some(({ changes }) => changes.system.ruleElements))
+            continue;
+        // Not awaited itself: a rolled pool's prompt would hold the refresh (WildPathActor#storeRolledPools).
+        void parent.syncItemRecords?.({ prune: true });
+        await parent.recordsSettled?.();
+        const grown = new Map(full.flatMap(({ id, max }) => {
+            const now = parent.system.pools.find((pool) => pool.id === id);
+            return (now?.max > max) ? [[id, now.max]] : [];
+        }));
+        if (grown.size)
+            await parent.updatePools(Object.fromEntries(grown));
     }
     return { count, held };
 }

@@ -1,5 +1,6 @@
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
+import { contentStampOf } from "../helpers/migrations.mjs";
 import { foundryAreaTokens, foundryPointInRange } from "./foundry-v14-area-placement.mjs";
 import { areaCovers } from "./foundry-v14-persistent-areas.mjs";
 import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expressions.mjs";
@@ -447,13 +448,18 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
      * A Duplicate of it is the GM's Actor (its Tokens are dismissed, never it), as is a copy made before the mark.
      */
     const isCopy = (actor) => Boolean(actor?.id) && (actor?.flags?.wildpath?.summonCopy === actor?.id);
-    /** A summon from a compendium is imported into the world while it is out, so its Tokens have an Actor to stand for. */
+    /**
+     * A summon from a compendium is imported into the world while it is out, so its Tokens have an Actor to stand for. One
+     * from before the converted content changed (`summonStamp`) stands only for the Tokens it has: its creature's statistics
+     * may be new. One a GM gave a Player is reused as it is.
+     */
     async function worldActor(source) {
         if (!source.pack)
             return source;
+        const stamp = contentStampOf(game);
         // One being deleted is still in game.actors until the server answers: never reuse it.
         const existing = [...(game.actors ?? [])].find(actor => isImport(actor) && (actor.flags?.wildpath?.summonSource === source.uuid)
-            && !removing.has(actor.id ?? ""));
+            && !removing.has(actor.id ?? "") && ((actor.flags?.wildpath?.summonStamp === stamp) || shared(actor.ownership)));
         if (existing)
             return existing;
         const { CONFIG, foundry } = globalThis;
@@ -463,7 +469,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         if (!id)
             return null;
         return CONFIG?.Actor?.documentClass?.create({ ...data, _id: id,
-            flags: { ...(data.flags ?? {}), wildpath: { summonSource: source.uuid, summonImport: id } } }, { keepId: true }) ?? null;
+            flags: { ...(data.flags ?? {}), wildpath: { summonSource: source.uuid, summonImport: id, summonStamp: stamp } } }, { keepId: true }) ?? null;
     }
     /**
      * A copy of a target Token's creature (copiedActorData), named "{its Token's name} ({the Action})". It is built in memory
@@ -483,8 +489,12 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         data.flags.wildpath.summonCopy = id;
         return ActorClass.create(filledCopyData(data, new ActorClass(data), pools), { keepId: true });
     }
+    /** Whether someone other than a GM has `ownership` of a document. */
+    const shared = (ownership = {}) => Object.entries(ownership)
+        .some(([id, level]) => (Number(level) > 0) && ((id === "default") || !game.users?.get?.(id)?.isGM));
     // Summons being placed on this client: an import is never removed from under one.
     let placing = 0;
+    const waiting = new Set();
     const removing = new Set();
     /**
      * The world import of a compendium summon (`isImport`) that nothing stands for any more: no Token
@@ -492,11 +502,11 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
      * imports its creature again. Active GM only; a failure is told to the GM, never thrown into the Action.
      */
     async function removeUnusedImport(actorId) {
-        if (!isActiveGM() || placing)
+        if (!isActiveGM())
             return;
+        if (placing)
+            return void waiting.add(actorId);
         const standing = new Set([...(game.scenes ?? [])].flatMap(scene => [...scene.tokens].map(token => token.actorId)));
-        const shared = (ownership = {}) => Object.entries(ownership)
-            .some(([id, level]) => (Number(level) > 0) && ((id === "default") || !game.users?.get?.(id)?.isGM));
         const actor = [...(game.actors ?? [])].find(actor => actor.id === actorId);
         if (!actor || !isImport(actor) || standing.has(actorId) || removing.has(actorId) || shared(actor.ownership))
             return;
@@ -512,6 +522,17 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             removing.delete(actorId);
         }
     }
+    /** A placing has ended: the imports whose last Token went meanwhile (an older summon's) go too. */
+    async function placed(...used) {
+        placing -= 1;
+        if (placing)
+            return void used.forEach(id => id && waiting.add(id));
+        const ids = new Set([...used, ...waiting]);
+        waiting.clear();
+        for (const id of ids)
+            if (id)
+                await removeUnusedImport(id);
+    }
     /** Summons come; then this one's import goes when none was placed from it. */
     async function afterResolution(event) {
         const used = {};
@@ -520,9 +541,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             return await summon(event, used);
         }
         finally {
-            placing -= 1;
-            if (used.actorId)
-                await removeUnusedImport(used.actorId);
+            await placed(used.actorId);
         }
     }
     async function summon({ options, state, killed: killedRefs = [] }, used = {}) {
@@ -1015,7 +1034,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 await token.update?.({ actorId: base.id });
         }
         finally {
-            placing -= 1;
+            await placed();
         }
     }
     return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast };

@@ -2589,7 +2589,8 @@
       "Fortitude": "Hit Points that follow Fortitude",
       "CreatureTypes": "creature types",
       "FeatureShapes": "features' rules",
-      "SpellcastingAbilities": "creatures' spellcasting abilities"
+      "SpellcastingAbilities": "creatures' spellcasting abilities",
+      "FormStatistics": "statistics of transformed creatures"
     },
     "COMBAT": {
       "InitiativeGroup": "{names} ({count} creatures)",

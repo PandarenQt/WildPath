@@ -271,6 +271,9 @@
   Rogue's kit). No gap round is running.
 - Release 0.11.0 (2026-12-28, owner-approved): everything since 0.10.0, tagged `v0.11.0`. 10-foot grids stay supported, and a
   push is rounded up to one square there (the owner settled Q168 (c) so).
+- Release 0.11.1 (2026-12-28, owner-approved): what the update test on a copy of a 0.10.0 world found (Refresh items on a
+  shield, lent forms, Traits, feat halves and old pools; summons after an update; world migrations 7 and 8 for old
+  transformations and counters), and corrected upgrade steps for 0.11.0. 4,597 tests, 0 failures.
 
 Older states (M0 to M6, the Quench phases, staged movement) are in this file's git history, up to 2026-12-27; what they
 decided is in `docs/architecture/`.
