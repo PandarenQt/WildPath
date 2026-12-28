@@ -57,7 +57,8 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "repeatSave": "turnEnd"
         },
         {
           "id": "effect-2",
@@ -80,6 +81,71 @@
                   ],
                   "notTagsAny": [
                     "attack"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "effect-3",
+          "type": "effect",
+          "name": "Pipes of Haunting",
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "immune-once-ended",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "effect.ended",
+                "triggerPredicate": {
+                  "equals": {
+                    "path": "event.data.endedBy",
+                    "value": "repeatSave"
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-pipes-of-haunting-play-pipes:immune",
+                  "label": "Pipes of Haunting",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "effects": [
+                    {
+                      "id": "effect-1",
+                      "type": "effect",
+                      "name": "Pipes of Haunting: immune",
+                      "duration": {
+                        "value": 24,
+                        "units": "hours"
+                      },
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "immune",
+                          "type": "Unaffected",
+                          "data": {
+                            "actions": {
+                              "tagsAll": [
+                                "id:action:srd-pipes-of-haunting-play-pipes"
+                              ],
+                              "notTagsAny": [
+                                "attack"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
                   ]
                 }
               }

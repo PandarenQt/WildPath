@@ -751,9 +751,6 @@
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
     "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
   ],
-  "Pipes of Haunting [dmgPipesOfHaunti]": [
-    "unread: what happens at the end of each turn, which its text names, is by hand"
-  ],
   "Planar Ally [phbsplPlanarAlly]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
