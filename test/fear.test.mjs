@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {directedMovementPolicy, directedSources, fearContext, compelledAttackBarred} from "../module/adapters/foundry-v14-fear.mjs";
+import {directedMovementPolicy, directedSources, effectSourceOutOfSight, fearContext, compelledAttackBarred} from "../module/adapters/foundry-v14-fear.mjs";
 import {rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {WILDPATH} from "../module/config.mjs";
 
@@ -21,6 +21,17 @@ test("the source of a creature's fear is the Token its Frightened effect names, 
   assert.equal(directedSources(world({sourceRef: "Actor.elsewhere"}).hero).known, false, "a source not on the Scene");
   assert.deepEqual(directedSources(world({statuses: ["prone"]}).hero).sources, [], "nothing directs it");
   assert.deepEqual(fearContext(hero), {}, "without walls to test (no canvas), its fear stays on");
+});
+
+test("an effect's giver is out of sight behind a wall or on another Scene", () => {
+  const {scene, hero, fear} = world();
+  scene.grid = {...scene.grid, isGridless: true};
+  assert.equal(effectSourceOutOfSight(hero, fear), false, "in the open");
+  scene.walls = [{c: [500, -5000, 500, 5000], sight: 20, light: 20, move: 20, sound: 20, dir: 0, door: 0, ds: 0, threshold: {}}];
+  assert.equal(effectSourceOutOfSight(hero, fear), true, "a wall between them");
+  const away = world({sourceRef: "Actor.elsewhere"});
+  assert.equal(effectSourceOutOfSight(away.hero, away.fear), true, "not on its Scene");
+  assert.equal(effectSourceOutOfSight(hero, {id: "fear"}), false, "an effect that names no giver");
 });
 
 test("a Frightened creature can't willingly move closer to the source of its fear; a Command to approach the reverse", () => {

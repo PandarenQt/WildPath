@@ -3037,6 +3037,18 @@
                     "modifierType": "untyped",
                     "value": 5
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "no-magic-missile",
+                  "type": "Unaffected",
+                  "data": {
+                    "actions": {
+                      "tagsAny": [
+                        "spell:magic-missile"
+                      ]
+                    }
+                  }
                 }
               ],
               "duration": {
@@ -3062,6 +3074,28 @@
               "match": {
                 "phase": "interrupt",
                 "targetTokenId": "{self}"
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "reaction-magic-missile",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "damage.applied",
+              "match": {
+                "phase": "before",
+                "targetTokenId": "{self}",
+                "tagsAll": [
+                  "spell:magic-missile"
+                ]
+              },
+              "rider": {
+                "reduceDamage": {
+                  "all": true,
+                  "every": true
+                }
               }
             }
           }
@@ -3332,7 +3366,76 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "repeatSave": "turnEnd",
+              "metadata": {
+                "repeatSave": {
+                  "when": {
+                    "equals": {
+                      "path": "sourceOutOfSight",
+                      "value": true
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Fleeing",
+              "slug": "fleeing",
+              "img": "icons/svg/wingfoot.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "fleeing",
+                  "type": "Forbid",
+                  "predicate": {
+                    "hasCondition": "frightened"
+                  },
+                  "data": {
+                    "reason": "WILDPATH.REFUSAL.Fleeing",
+                    "actions": {
+                      "all": [
+                        {
+                          "tagsAny": [
+                            "cost:action"
+                          ]
+                        },
+                        {
+                          "notTagsAny": [
+                            "id:common:dash",
+                            "id:common:escape",
+                            "id:common:free"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 60,
+                "units": "seconds",
+                "expiry": "turnStart"
+              },
+              "concentration": true,
+              "metadata": {
+                "endsWhen": {
+                  "when": "statusEnds",
+                  "status": "frightened"
+                },
+                "repeatSave": {
+                  "when": {
+                    "equals": {
+                      "path": "sourceOutOfSight",
+                      "value": true
+                    }
+                  }
+                }
+              },
+              "repeatSave": "turnEnd"
             },
             {
               "id": "drops",
@@ -3376,7 +3479,9 @@
             "castBy": "Frightening Gaze"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: the move away on its turns is by hand"
+            ]
           }
         }
       }
@@ -3773,7 +3878,8 @@
           "Spellcasting: activation: 1 minute is not an action-economy cost",
           "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: activation: 10 minute is not an action-economy cost",
-          "Spellcasting: \"Create Sensor\" is passive or triggered (narrative): not automated"
+          "Spellcasting: \"Create Sensor\" is passive or triggered (narrative): not automated",
+          "Frightening Gaze: effect: the move away on its turns is by hand"
         ]
       }
     }

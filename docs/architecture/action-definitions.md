@@ -310,6 +310,11 @@ debuff with its own rules.
     rolled for.
   - `cap`: at most this, read on that creature as it is now. Harm: `resource-max` of `health` less 1, so the maximum
     stays at 1 or more. A cap that can't be read fails the Action, rather than applying an uncapped amount.
+  - `expression` (`amount: {expression: <ValueExpression>}`, 2026-12-28): a number worked out on the Action's user as the
+    Action is prepared (`withUserAmount`), the same for every creature, and written into the effect's rules at once, so the
+    effect's own Triggers never read its bearer's modifier: Heroism's Temporary Hit Points at the start of each of its
+    creature's turns are its caster's spellcasting modifier. Below 0 it is 0, and the effect still lands. No `cap` (write a
+    `min`). One that can't be read fails the Action.
   - An amount of 0 or less gives no effect (except a `temporaryHealth` one), as `whenDamaged` skips a creature that took no damage. Without a way to
     work the number out (the plain action resolver) it fails with `AMOUNT_UNAVAILABLE` and never applies an unread
     rule.
@@ -403,6 +408,9 @@ debuff with its own rules.
   refuses another `dc`. A spell's expression DC gets its caster's `dc.spell` bonus (Innate Sorcery) as the spell's own
   save DC does, even with no save (the runtime's `effects.dcBonus`); a fixed own DC is not raised. Rows of one Action and
   source with different saves repeat as separate saves (`repeatSaveGroups` keys on the save too).
+  **Only while (2026-12-28).** `metadata.repeatSave.when: <predicate>` repeats it only when that holds at that moment. It
+  reads `sourceOutOfSight`: the effect's giver is behind walls or on another Scene (`effectSourceOutOfSight`,
+  foundry-v14-fear.mts). Fear is `{when: {equals: {path: "sourceOutOfSight", value: true}}}` beside `repeatSave: "turnEnd"`.
   **Counted (gap-analysis F5a, 2026-11-29).** `metadata.repeatSave` may also carry `successes: N` (that many
   successes end it; 1 when unsaid), `failures: N` (that many failures end it too) and `failed: [<effect row>, ...]`
   (only beside `failures`: what its creature gets as the last failure ends it, Prismatic Spray's Indigo Petrified).
@@ -1192,7 +1200,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   the default) or its giver (`of: "source"`) gets a condition that ends concentration (`endsConcentration`: Incapacitated and
   those that include it, Dead too, so no `sourceDies` is needed beside it). Read on the active GM as that condition is
   created (`endConcentrationOnIncapacitation`), after what the creature sustains ends. Not judged as the effect lands. The
-  Builder offers both. A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
+  Builder offers both. `status: <a condition id or a list>` narrows it to those (Warding Bond's `["unconscious", "dead"]`, its
+  caster at 0 Hit Points). A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
   puppeteer's strings would be too.
 - **Ending with a deleted Token (2026-12-27).** On the active GM's `deleteToken`, unless the Token went to another Scene
   (`replacements`), the runtime's `endWithDeletedToken` lets its creature go. An unlinked Token's creature is gone, so what it
@@ -1529,8 +1538,10 @@ An effect row may act on an Item instead of a creature:
   (`{armor: 10, weapon: 5}`, on a failed save), a Gray Ooze's or Black Pudding's Pseudopod (`{armor: 10}`, on a hit),
   read from their text by the converter's `wearOf`, which drops dnd5e's own lasting -1 AC effect beside it. shortcut: its user does not choose between armor and weapon (armor
   first) and gear has no material, so "metal" is not checked; upgrade with a choice prompt and a material field. The
-  converter notes both as by hand where the text says "metal" or names both kinds. A row cannot yet aim at a given
-  weapon (the one that hit, Corrosive Form): a triggered Action does not carry its trigger's weapon.
+  converter notes both as by hand where the text says "metal" or names both kinds. `struck: true`
+  beside `weapon` alone (optional, 2026-12-28) wears only the weapon the attack its Trigger answers was made with (the
+  event's `item:<id>` tags): a Gray Ooze's or Black Pudding's Corrosive Form (`corrosiveRule`), on a melee hit that deals
+  damage. Nothing else is worn when that weapon is magic or natural; ammunition and thrown weapons are by hand.
 - **The Action sheet** shows an item row as "Edit this on the Advanced tab." and keeps it exactly as written.
 - `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept,
   and an escaped hold's Item through `destroyOriginItem` (`escapeItem`, "Escape" above).

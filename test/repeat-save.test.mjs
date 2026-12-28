@@ -1073,3 +1073,9 @@ test("dispatches that overlap each roll their own repeated save: damage inside a
     {actor: creature("goblin", `Scene.s.Token.${token}.Actor.goblin`, "damage.taken")})));
   assert.equal(rolled.length, 2, "each goblin rolls its own");
 });
+
+test("a save repeated only while a predicate holds (Fear, out of its giver's sight)", () => {
+  const seen = {timing: "turnEnd", ability: "wits", dc: 15, when: {equals: {path: "sourceOutOfSight", value: true}}};
+  const groups = sourceOutOfSight => repeatSaveGroups([effect("afraid", "action:fear", "s", seen)], "turn.ended", null, () => ({sourceOutOfSight})).length;
+  assert.deepEqual([groups(true), groups(false)], [1, 0]);
+});

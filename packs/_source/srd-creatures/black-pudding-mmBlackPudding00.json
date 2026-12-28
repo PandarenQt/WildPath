@@ -166,6 +166,90 @@
       }
     },
     {
+      "_id": "3rdtvp1gs27xz000",
+      "_key": "!actors.items!mmBlackPudding00.3rdtvp1gs27xz000",
+      "name": "Corrosive Form",
+      "type": "feature",
+      "img": "icons/skills/melee/sword-damaged-broken-purple.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">A creature that hits the black pudding with a melee attack roll takes 4 (1d8) Acid damage. Nonmagical ammunition is destroyed immediately after hitting the black pudding and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the black pudding and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the <em>Mending</em> spell on the weapon.</p><p class=\"feature\">In 1 minute, the black pudding can eat through 2 feet of nonmagical wood or metal.</p><section id=\"secret-NtgKYdQoCuiAaxOa\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>This feature provides an <strong>Attack Penalty</strong> active effect that will modify a targeted weapon. Since this penalty can be applied multiple times to multiple nonmagical weapons, this active effect needs to be dragged from this item's Effect tab onto the target Item's weapons.</p></section>",
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "corrodes-weapon",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "damage.applied",
+              "match": {
+                "phase": "interrupt",
+                "targetTokenId": "{self}",
+                "notSourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit",
+                  "melee"
+                ]
+              },
+              "policy": "always",
+              "triggerPredicate": {
+                "atLeast": {
+                  "path": "event.data.relations.{self}.damage",
+                  "value": 1
+                }
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:corrodes-weapon",
+                "label": "Corrosive Form",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "effects": [
+                  {
+                    "id": "worn",
+                    "type": "item",
+                    "item": "held",
+                    "outcome": "wear",
+                    "wear": {
+                      "weapon": 5,
+                      "struck": true
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmCorrosiveForm0",
+            "type": "feat",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "corrosive-form",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
       "_id": "mmSpiderClimb000",
       "_key": "!actors.items!mmBlackPudding00.mmSpiderClimb000",
       "name": "Spider Climb",
@@ -491,7 +575,9 @@
         "challenge": 4
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Corrosive Form: wear: the ammunition or thrown weapon that hits it is by hand"
+        ]
       }
     }
   }

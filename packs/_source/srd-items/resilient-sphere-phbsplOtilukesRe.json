@@ -129,7 +129,8 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "concentration": true
         }
       ],
       "configuration": [

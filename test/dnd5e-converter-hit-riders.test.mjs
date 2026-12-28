@@ -409,7 +409,8 @@ test("riddenTypes: the creatures the save a hit brings is on", () => {
   assertReads(riddenTypes, {reads: [
     {name: "all but one type", text: read("a non-Undead creature"), expected: {not: {oneOf: {path: "targetType", values: ["undead"]}}}},
     {name: "one type", text: read("a Humanoid"), expected: {oneOf: {path: "targetType", values: ["humanoid"]}}},
-    {name: "a spared type, its species by hand", text: read("a creature that isn\u2019t an Undead or elf"), expected: {not: {oneOf: {path: "targetType", values: ["undead"]}}}}
+    {name: "a spared type and species", text: read("a creature that isn\u2019t an Undead or elf"), expected: {not: {any: [
+      {oneOf: {path: "targetType", values: ["undead"]}}, {equals: {path: "targetSpecies.elf", value: true}}]}}}
   ], misses: [
     {name: "any creature", text: read("a creature")},
     {name: "a wound it has", text: read("a creature and doesn't already have a wound")},

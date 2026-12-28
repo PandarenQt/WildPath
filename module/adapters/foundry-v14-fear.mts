@@ -98,6 +98,17 @@ export function fearContext(token: FearToken | null | undefined): Data {
   return outOfSight ? {fearSourceOutOfSight: true} : {};
 }
 
+/**
+ * Whether the creature that gave `effect` to `token`'s creature is out of its line of sight: behind walls on its Scene, or
+ * on another (2024 Fear's later save). False with no Scene, or for an effect that names no giver.
+ */
+export function effectSourceOutOfSight(token: FearToken | null | undefined, effect: FearEffect & {flags?: unknown}): boolean {
+  const collides = foundrySightCollision((token as {parent?: unknown} | null | undefined)?.parent, {curtains: true});
+  const named = (effect.flags as {wildpath?: {conditionEffect?: {sourceRef?: unknown}}} | undefined)?.wildpath?.conditionEffect?.sourceRef;
+  return Boolean(collides && named)
+    && giversOf(token!, effect).every(giver => coverBetween({source: token as never, target: giver as never, collides: collides!}) === "total");
+}
+
 const localize = (key: string, data: Data = {}) =>
   (globalThis as {game?: {i18n?: {format?: (key: string, data: Data) => string}}}).game?.i18n?.format?.(key, data) ?? key;
 

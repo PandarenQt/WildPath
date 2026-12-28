@@ -76,7 +76,8 @@
       },
       "conversion": {
         "notes": [
-          "area: each of its Cubes touching another is by hand"
+          "area: each of its Cubes touching another is by hand",
+          "area: what one side of it does up to 10 feet away is by hand"
         ]
       },
       "grants": [

@@ -102,7 +102,61 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">Nonmagical ammunition is destroyed immediately after hitting the gray ooze and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the gray ooze and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the <em>Mending</em> spell on the weapon.</p><p class=\"feature\">The gray ooze can eat through 2-inch-thick, nonmagical metal or wood in 1 round.</p><section class=\"secret\" id=\"secret-NtgKYdQoCuiAaxOa\"><p><strong>Foundry Note</strong></p><p>This feature provides an <strong>Attack Penalty</strong> active effect that will modify a targeted weapon. Since this penalty can be applied multiple times to multiple nonmagical weapons, this active effect needs to be dragged from this item's Effect tab onto the target Item's weapons.</p></section>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "corrodes-weapon",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "damage.applied",
+              "match": {
+                "phase": "interrupt",
+                "targetTokenId": "{self}",
+                "notSourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit",
+                  "melee"
+                ]
+              },
+              "policy": "always",
+              "triggerPredicate": {
+                "atLeast": {
+                  "path": "event.data.relations.{self}.damage",
+                  "value": 1
+                }
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:corrodes-weapon",
+                "label": "Corrosive Form",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "effects": [
+                  {
+                    "id": "worn",
+                    "type": "item",
+                    "item": "held",
+                    "outcome": "wear",
+                    "wear": {
+                      "weapon": 5,
+                      "struck": true
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -118,7 +172,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "wear: the ammunition or thrown weapon that hits it is by hand"
+            ]
           }
         }
       }
@@ -271,7 +327,9 @@
         "challenge": 0.5
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Corrosive Form: wear: the ammunition or thrown weapon that hits it is by hand"
+        ]
       }
     }
   }

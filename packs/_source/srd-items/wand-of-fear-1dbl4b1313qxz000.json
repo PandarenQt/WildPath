@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: the move away on its turns is by hand"
+        ]
       },
       "grants": [
         "1yrqcb06b034i000",

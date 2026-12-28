@@ -4026,6 +4026,8 @@ function effectAmounts(state, services, drawn, missing) {
   const systemsNow = () => (systems ??= preparePlanningDurabilityOptions(state.input?.durability || {}, services.targetActors,
     services.snapshotActor)?.targetSystems ?? null);
   return (spec, target, request) => {
+    // One worked out on the Action's user is already in its rules (withUserAmount); one still here can't be read.
+    if ( spec.expression ) return null;
     let amount;
     if ( spec.formula != null ) {
       const key = `amount:${request.id}:${rollModeTargetKey(target)}`;
@@ -5767,11 +5769,11 @@ function riderDurability(input, rider, childState) {
   if ( !durability ) return durability;
   const protectedId = (rider.protects === "target") ? protectedTokenId(childState) : null;
   // Its reactor and Action (`by`, `actionId`) name it in damage.reduced (damageReducedReactionEvent); planning ignores them.
-  // Off the damage of some types only (`types`), or all of it (`all`).
-  const {amount=rider.reduceDamage, types=null, all=false} = rider.reduceDamage ?? {};
+  // Off the damage of some types only (`types`), or all of it (`all`); off each of the Action's hits on it (`every`), not one.
+  const {amount=rider.reduceDamage, types=null, all=false, every=false} = rider.reduceDamage ?? {};
   if ( all || (Number(amount) > 0) ) durability = withDamageReduction(durability,
     protectedId ?? childState?.source?.tokenId ?? childState?.source?.actorId ?? null,
-    {id: `rider:${childState?.id ?? "rider"}`, ...(all ? {type: "scaled", scale: 1} : {type: "flat", amount: Number(amount)}), ...(types ? {damageTypes: types} : {}),
+    {id: `rider:${childState?.id ?? "rider"}`, ...(all ? {type: "scaled", scale: 1} : {type: "flat", amount: Number(amount)}), ...(types ? {damageTypes: types} : {}), ...(every ? {every: true} : {}),
       by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
   if ( rider.redirectTo?.target ) durability = withRedirect(durability, protectedId ?? protectedTokenId(childState), rider.redirectTo,
     rider.redirectDamage);

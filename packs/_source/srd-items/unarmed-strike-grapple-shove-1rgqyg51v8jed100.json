@@ -55,6 +55,7 @@
           "conditionId": "grappled",
           "saveOutcomePolicy": "failure",
           "metadata": {
+            "escapeDC": "save",
             "endsWhen": [
               {
                 "when": "incapacitated",

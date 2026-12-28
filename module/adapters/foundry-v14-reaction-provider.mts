@@ -14,7 +14,7 @@ import {movedToward} from "./foundry-v14-forced-movement.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
-import {carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, shownName, summonedOwners} from "../helpers/effect-sources.mjs";
+import {carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, shownName, speciesFacts, summonedOwners} from "../helpers/effect-sources.mjs";
 import {bindOwn, bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {withReplacedCosts} from "../helpers/action-configuration.mjs";
@@ -258,6 +258,8 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
           .map(effect => [slug(effect.name), true])),
         targetType: (target?.actor?.system as {details?: {type?: string}} | undefined)?.details?.type || null,
+        // Its species by name and family (`targetSpecies.elf`: a Ghoul's Claw spares elves).
+        targetSpecies: speciesFacts(target?.actor),
         // That creature's Hit Points as they stand now (`targetHealth.value`; on `attack.hit`, before its damage: "a creature
         // that has fewer than 100 Hit Points"), null with no creature, so a number check on it fails.
         targetHealth: healthOf(target?.actor?.system as {resources?: {health?: {value?: number; max?: number; temp?: number}}} | undefined),
@@ -401,6 +403,8 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
         // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
         // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
         if ( data.replaceCost ) definition.definition = (withReplacedCosts as (definition: unknown, swap: unknown) => Data)(definition.definition, data.replaceCost);
+        // What its Action does to the Action it answers for this Trigger alone (`rider`: Shield takes a Magic Missile's damage away).
+        if ( data.rider ) definition.definition = {...definition.definition, rider: {...(definition.definition.rider as Data | undefined), ...(data.rider as Data)}};
         // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
         if ( data.commonAction ) definition.definition = {...definition.definition,
           label: String((actionItem as {name?: string}).name ?? "")

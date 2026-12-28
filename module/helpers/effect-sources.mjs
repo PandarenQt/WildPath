@@ -462,15 +462,30 @@ export function attunementRequirements(item, binding=null) {
     && (normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT));
 }
 
+const speciesSlug = text => String(text ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+/** What names a creature's species, slugged: the sheet's text, and each species Item's identifier, source identifier and name. */
+const speciesKinds = actor => [actor?.system?.details?.ancestry, ...[...(actor?.items ?? [])].filter(item => item.type === "species")
+  .flatMap(item => [item.system?.identifier, item.flags?.wildpath?.source?.identifier, item.name])].map(speciesSlug).filter(Boolean);
+
+/**
+ * A creature's species as facts a predicate reads (`targetSpecies.elf`): each name of it and each word of one ("elf-high": elf,
+ * high), so "elf" is any elf; a half-elf is `half-elf` alone. A stat block's is its subtype. A name with no Latin letter or
+ * digit names none.
+ */
+export function speciesFacts(actor) {
+  const kinds = [...speciesKinds(actor), speciesSlug(actor?.system?.details?.subtype)].filter(Boolean);
+  return Object.fromEntries(kinds.flatMap(kind => [kind, ...(kind.match(/half-[a-z0-9]+|[a-z0-9]+/g) ?? [])]).map(word => [word, true]));
+}
+
 function meetsAttunement(rule, actor) {
   const {classes, species, spellcaster, ability, score, requires} = rule.data ?? {};
   if ( rule.predicate || !evaluateRuleElement(rule, {}).ok ) return false;
   const system = actor?.system ?? {}, items = [...(actor?.items ?? [])];
   const context = {actor, actorSystem: system, conditions: [...(actor?.statuses ?? [])]};
-  const named = text => String(text ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const named = speciesSlug;
   // "elf" is any elf: a species' own identifier or name ("elf-high", "High Elf"), or the sheet's text; a half-elf is its own.
-  const kinds = [system.details?.ancestry, ...items.filter(item => item.type === "species").flatMap(item => [item.system?.identifier,
-    item.flags?.wildpath?.source?.identifier, item.name])].map(kind => `-${named(kind)}-`);
+  const kinds = speciesKinds(actor).map(kind => `-${kind}-`);
   const tests = [
     classes && classes.some(name => evaluatePredicate({any: [{classLevel: {class: name}}, {classLevel: {class: named(name)}}]}, context).ok),
     species && species.some(name => kinds.some(kind => new RegExp(`(?<!-half)-${named(name)}-`).test(kind))),

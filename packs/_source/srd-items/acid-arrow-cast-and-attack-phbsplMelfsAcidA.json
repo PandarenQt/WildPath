@@ -54,7 +54,8 @@
             "faces": 4
           },
           "damageType": "acid",
-          "provenance": "spell-base"
+          "provenance": "spell-base",
+          "missOutcomePolicy": "half"
         }
       ],
       "effects": [

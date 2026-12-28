@@ -876,3 +876,21 @@ test("a Trigger's asOpportunity, eachAction and replaceCost are validated", asyn
   assert.equal(check({eachAction: {unknown: 1}}), false, "eachAction is a predicate");
   assert.equal(check({replaceCost: {from: "action"}}), false, "replaceCost names both capabilities");
 });
+
+test("a reaction's facts name its target's species by family: any elf, not a half-elf; a stat block's subtype", () => {
+  const ghoul = token("ghoul", -1, [strike()]);
+  const victim = token("victim", 1);
+  const scene = {grid: {distance: 5}, tokens: [ghoul, victim]};
+  const species = (items, details={}) => {
+    victim.actor = {...victim.actor, items, system: {details}};
+    return createFoundryReactionProvider({resolve: () => null})({scene, token: ghoul}).reactions?.context({event: {targets: [{tokenId: "victim"}]}}).targetSpecies;
+  };
+  victim.actor.items = [strike()];
+  const elf = identifier => [strike(), {type: "species", name: "Lineage", system: {identifier}}];
+  assert.equal(species(elf("elf-high")).elf, true);
+  assert.equal(species(elf("elf-drow")).elf, true);
+  assert.deepEqual([species(elf("half-elf")).elf, species(elf("half-elf"))["half-elf"]], [undefined, true]);
+  assert.equal(species(elf("human")).elf, undefined);
+  assert.equal(species([strike()], {subtype: "Elf"}).elf, true, "a stat block");
+  assert.deepEqual(Object.keys(species([strike()], {ancestry: "\u042d\u043b\u044c\u0444"})), ["-"], "a name in another script names none, and stops no reaction");
+});

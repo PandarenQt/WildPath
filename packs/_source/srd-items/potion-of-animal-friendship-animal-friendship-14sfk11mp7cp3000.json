@@ -40,10 +40,20 @@
         "required": true,
         "count": 1,
         "eligible": {
-          "equals": {
-            "path": "seenBySource",
-            "value": true
-          }
+          "all": [
+            {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            },
+            {
+              "equals": {
+                "path": "actor.system.details.type",
+                "value": "beast"
+              }
+            }
+          ]
         }
       },
       "save": {

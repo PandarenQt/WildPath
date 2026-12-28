@@ -562,7 +562,9 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
   a Bite's own "on a hit". Only a reaction's `match` binds it, not an automatic Trigger's.
 - `asOpportunity: true` offers it exactly when its creature's Opportunity Attack could be, beside that attack;
   `eachAction` (a predicate over `{tags: actionTags, action}`) makes one option of each matching Action Item of its
-  creature; `replaceCost: {from, to}` pays its Action's `from` capability as `to`. War Caster's reactive spell is the
+  creature; `rider: {...}` adds to its Action's `rider` for that Trigger alone (2026-12-28: Shield's second Trigger, on a
+  Magic Missile's damage, has `rider: {reduceDamage: {all: true, every: true}}`, which its first, on an attack, has not);
+  `replaceCost: {from, to}` pays its Action's `from` capability as `to`. War Caster's reactive spell is the
   three together (reactions.md). `besideOpportunity: true` (movement only) keeps the common Opportunity Attack offered
   beside a movement reaction of its own, which is offered when the mover enters its own Action's reach (Reactive Strike).
 
@@ -1009,7 +1011,10 @@ amounts of the Action it runs:
   stands for the reactor's Token), and the Action a creature hit runs reads its own (its dealer's still reads the total).
   A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
   deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
-- `damage.taken`: what the creature took, after defenses.
+- `damage.taken`: what the creature took, after defenses. The event's tags are the Action's own (`definition.tags`). Damage
+  passed on to another creature (2026-12-28, Warding Bond: "you take the same amount of damage") is such a Trigger on the
+  bond's effect with `actsFor: "giver"`, dealing `event.data.damage` untyped; its Action is tagged `shared-damage` and its
+  `match` refuses that tag, so two creatures bonded to each other do not pass one hit back and forth.
 - `damage.subjected` (2026-12-27): what it was dealt before its defenses, so a creature Immune to it answers too, sent only
   to one with a Trigger on it. `event.data.becameBloodied` is true on the hit that brought it to half its Hit Points. An
   ooze's Split answers it, by its `size` (an automatic Trigger's predicate reads its Token's: `{oneOf: {path: "size", ...}}`).

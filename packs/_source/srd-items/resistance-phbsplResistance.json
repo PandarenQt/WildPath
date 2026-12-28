@@ -48,12 +48,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "acid-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "acid"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.acid",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "acid"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -72,12 +110,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "bludgeoning-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "bludgeoning"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.bludgeoning",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "bludgeoning"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -96,12 +172,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "cold-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "cold"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.cold",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "cold"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -120,12 +234,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "fire-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "fire"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.fire",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "fire"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -144,12 +296,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "lightning-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "lightning"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.lightning",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "lightning"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -168,12 +358,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "necrotic-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "necrotic"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.necrotic",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "necrotic"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -192,12 +420,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "piercing-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "piercing"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.piercing",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "piercing"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -216,12 +482,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "poison-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "poison"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.poison",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "poison"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -240,12 +544,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "radiant-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "radiant"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.radiant",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "radiant"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -264,12 +606,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "slashing-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "slashing"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.slashing",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "slashing"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],
@@ -288,12 +668,50 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "thunder-resistance",
-              "type": "GrantResistance",
+              "id": "resistance-reduction",
+              "type": "Trigger",
               "data": {
-                "damageTypes": [
-                  "thunder"
-                ]
+                "kind": "reaction",
+                "event": "damage.applied",
+                "match": {
+                  "phase": "before",
+                  "targetTokenId": "{self}"
+                },
+                "policy": "always",
+                "once": "turn",
+                "onceKey": "resistance-reduction",
+                "triggerPredicate": {
+                  "atLeast": {
+                    "path": "event.data.relations.{self}.damageByType.thunder",
+                    "value": 1
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:resistance-reduction",
+                  "label": "Resistance",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "rider": {
+                    "reduceDamage": {
+                      "dice": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "types": [
+                        "thunder"
+                      ]
+                    }
+                  }
+                }
               }
             }
           ],

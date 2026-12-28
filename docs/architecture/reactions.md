@@ -605,8 +605,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   no activation. It is an Action with no cost and a reaction Trigger on `attack.hit` by its own creature, matching the
   tag `hit:<item>` its attack's Action carries, set to Always: each hit with that attack rolls the save. A save with a
   condition of its own or with no ability stays passive; an Otyugh's after a Long Rest is a `rest.completed` Trigger
-  beside the Poisoned its hit gives (wave E C6a). shortcut: a clause on who is
-  spared ("unless it is an Undead or an Elf") is by hand; a Homunculus's two outcomes are still an effect choice.
+  beside the Poisoned its hit gives (wave E C6a). A clause on whom it is
+  on ("a creature that isn't an Undead or elf", `riddenTypes`) is the Trigger's predicate on `targetType` and, for a word
+  that is no creature type, `targetSpecies.<word>`. shortcut: a Homunculus's two outcomes are still an effect choice.
 - **Superior Hunter's Defense (2026-12-27, `resistsDamageTaken`).** "Resistance to that damage and any other damage of the
   same type until the end of the current turn": one Trigger per damage type on `damage.applied`'s `before` phase, each
   carrying its own Action (the Reaction, that type's `GrantResistance` for `{value: 0, units: "turns", expiry: "turnEnd"}`).
@@ -624,7 +625,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     Fortitude modifier) is rolled when it is paid (`riderRoll`, as Cutting Words' die), and that much comes off the
     damage its own creature takes (`durability.reductionsByTarget`, by its Token), no one else's.
     `reduceDamage.types: ["fire"]` takes it off the damage of those types only, no more than there is of them, and
-    `reduceDamage: {all: true}` takes all of it (with `types`, all of those types) without a roll. `all` beside `dice` or
+    `reduceDamage: {all: true}` takes all of it (with `types`, all of those types) without a roll, of one hit of the Action it answers, or with `every: true` of
+    each (2026-12-28: every dart of a Magic Missile, for Shield). `all` beside `dice` or
     `bonus`, a `types` that is no list of damage types, or one with neither `dice` nor `all` is refused
     (`rider.reduceDamage.<key>`). Without either field it takes from the whole hit, as before. `dice` may also be an
     amount without dice, rounded down: half its fire is a `divide` of `event.data.damageByType.fire` by 2 with `types: ["fire"]`.
@@ -1104,7 +1106,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   `toTarget.{self}.movedToward` at least 20 is a charge on the creature it hit.
 
 Beside `targetType` and `sourceType` stand `targetSubtype` and `sourceSubtype` (`system.details.subtype`), and `round`, the
-round of the source's started combat (null outside one).
+round of the source's started combat (null outside one). `targetSpecies` (2026-12-28, `speciesFacts`) is the target's species as
+`{<word>: true}`: its species Items' identifiers and names, the sheet's ancestry text and a stat block's subtype, whole and
+word by word, so `targetSpecies.elf` holds for a High Elf and a Drow (a half-elf is `half-elf` alone).
 
 `toArea.<tokenId>.distance` (2026-11-29, wave E B14, `relationsToArea`) is the feet from each Token's space to the
 origin of the area the event's Action placed (`action.declared`'s `event.data.areaPoints`, from the runtime's

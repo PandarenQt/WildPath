@@ -24,7 +24,7 @@ import {
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {
   fakeScene, fakeTokenDocument, runtimeStatistic, fakeActor, actorSystem, targetActorSystem, setGlobal, completed, meleeStrikeDefinition,
-  syntheticRuntimeFixture, plannedWithConditions, fortitudeBlast, counterattackFixture, SPELL_A_IMMUNITY, walled, afterCastFixture
+  syntheticRuntimeFixture, plannedWithConditions, fortitudeBlast, counterattackFixture, packCreatureItem, SPELL_A_IMMUNITY, walled, afterCastFixture
 } from "./fixtures/action-runtime.mjs";
 
 test("a reaction to taking damage (Hellish Rebuke) is offered once the damage is planned, and strikes whoever dealt it", async t => {
@@ -2860,4 +2860,68 @@ test("Flash of Genius: any failed check or save of an ally within 30 ft, adding 
     "a use and its Reaction");
   inventor.system.resources.reaction.value = 0;
   assert.equal(withAllyTestOffers(null, targetToken, {effects: []}, {}, "save", {chooser: "target-controller"}), null, "no Reaction left");
+});
+
+test("the Resistance cantrip: a die off the damage of its type, without asking and once a turn", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const row = srdItem("resistance-phb").system.definition.effects.find(effect => effect.name === "Slashing Protection");
+  const run = async (effectRow, used=null) => {
+    const fixture = counterattackFixture(t, {holderItems: [], gmQueue: [{natural: 3, total: 3}]});
+    const held = {id: "warded", name: effectRow.name, statuses: new Set(), system: {level: 1, ruleElements: effectRow.ruleElements},
+      flags: {wildpath: {conditionEffect: {conditionId: "warded", sourceRef: fixture.targetActor.uuid}}}};
+    fixture.targetActor.effects = [{...held, toObject: () => structuredClone(held)}];
+    if ( used ) fixture.targetActor.flags = {wildpath: {onceUsed: used}};
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    assert.equal(fixture.offers.length, 0, "never asked");
+    return [fixture.targetActor.system.resources.health.value, fixture.targetActor.flags?.wildpath?.onceUsed ?? {}];
+  };
+  const [left, used] = await run(row);
+  assert.equal(left, 27, "6 Slashing less the 3 rolled, not halved");
+  assert.deepEqual(Object.keys(used), ["resistance-reduction"]);
+  assert.equal((await run(row, used))[0], 24, "its next hit this turn lands whole");
+  assert.equal((await run(srdItem("resistance-phb").system.definition.effects.find(effect => effect.name === "Fire Protection")))[0], 24, "another type");
+});
+
+test("Shield answers a Magic Missile aimed at its creature: every dart's damage gone, and a hit's only its AC", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const free = name => {
+    const item = srdItem(name);
+    const {configuration: _slot, ...definition} = item.system.definition;
+    return {id: item._id, ...item, system: {...item.system, definition}, flags: {}};
+  };
+  const run = async (decision, darts) => {
+    const fixture = counterattackFixture(t, {holderItems: [free("shield-phbspl")], decision, gmQueue: []});
+    if ( darts ) {
+      const [item] = [...fixture.sourceActor.items.values()];
+      item.system.definition = {...free("magic-missile-phb").system.definition, damage: [{id: "damage-1", expression: {type: "constant", value: 4}, damageType: "force", provenance: "spell-base"}]};
+      delete item.system.definition.targeting.eligible;
+      fixture.intent.targetRefs = Array.from({length: 3}, () => fixture.intent.targetRefs[0]);
+    }
+    const declared = await fixture.player.declareActionIntent(fixture.intent);
+    const record = fixture.gm.getRecord(declared.resolutionId);
+    assert.equal(record?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record?.state.errors ?? declared).slice(0, 1500));
+    return [fixture.offers.length, fixture.targetActor.system.resources.health.value, fixture.targetActor.system.resources.reaction.value];
+  };
+  assert.deepEqual(await run("use", true), [1, 30, 0], "asked once, no damage");
+  assert.deepEqual(await run("decline", true), [1, 18, 1], "three darts of 4");
+});
+
+test("a Gray Ooze's Corrosive Form wears the weapon that hit it, unasked; a Pirate Captain's Riposte makes a hit a miss", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const children = [];
+  const hit = async (file, name, ac) => {
+    const fixture = counterattackFixture(t, {holderItems: [packCreatureItem(file, name)], gmQueue: [], afterChild: event => { children.push(event.state); }});
+    fixture.targetActor.system.defenses = {ac: {value: ac}};
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return [fixture.offers.length, fixture.targetActor.system.resources.health.value];
+  };
+  assert.deepEqual(await hit("gray-ooze-mmGrayOoze000000", "Corrosive Form", 10), [0, 24]);
+  assert.deepEqual(children[0].results.itemOutcomes.map(row => [row.outcome, row.target.id, row.wear]),
+    [["wear", "token:scene-models.source-token", {weapon: 5, struck: true}]]);
+  assert.ok(children[0].sourceEvent.tags.includes("item:action:runtime-melee-strike"), "and knows which weapon");
+  // Its attack totals 22.
+  assert.deepEqual(await hit("pirate-captain-mmPirateCaptain0", "Riposte", 20), [1, 30], "3 more AC makes it miss");
+  assert.deepEqual(await hit("pirate-captain-mmPirateCaptain0", "Riposte", 19), [1, 24]);
 });

@@ -7,6 +7,8 @@ import {AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, 
   from "../helpers/automation-events.mjs";
 import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
+import {effectSourceOutOfSight} from "./foundry-v14-fear.mjs";
+import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
@@ -318,9 +320,11 @@ interface RepeatTally {successes?: number; failures?: number}
  * Dominate Person): one per Action, source and save (ability and DC), with every effect that save ends. Each effect stored its save
  * (`metadata.repeatSave`: timing, onDamage, ability, DC) when it was applied. The damage of the Action that gave an effect,
  * or that a reaction giving it answered (`resolutionId`, named in its `metadata.resolutionIds`), repeats nothing, as it
- * ends no `endsWhen: "damaged"` effect.
+ * ends no `endsWhen: "damaged"` effect. One with a `when` (Fear: only out of its giver's sight) is repeated only while that
+ * predicate holds on `facts` of its effect.
  */
-export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType: string, resolutionId: unknown = null) {
+export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType: string, resolutionId: unknown = null,
+  facts: (effect: RepeatSaveEffect) => Data = () => ({})) {
   const timing = REPEAT_SAVE_EVENTS[eventType];
   const damaged = eventType === "damage.taken";
   const groups = new Map<string, {key: string; name: string; ability: string; dc: number; effectIds: string[]; against: string[];
@@ -329,11 +333,12 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
   for ( const effect of effects ) {
     const flag = effect.flags?.wildpath?.conditionEffect;
     const repeat = flag?.metadata?.repeatSave as {timing?: string; onDamage?: boolean; ability?: string; dc?: number; tags?: string[];
-      damage?: Data[]; successes?: number; failures?: number; failed?: Data[]; persists?: boolean} | undefined;
+      damage?: Data[]; successes?: number; failures?: number; failed?: Data[]; persists?: boolean; when?: Data} | undefined;
     // A suppressed effect (sourceSuppressed: a spell inside an Antimagic Field) is not saved against while it is.
     if ( damaged && resolutionId && ((flag?.metadata?.resolutionIds ?? []) as unknown[]).includes(resolutionId) ) continue;
     if ( effect.disabled || !repeat || (damaged ? (repeat.onDamage !== true) : (repeat.timing !== timing)) || !repeat.ability
-      || !Number.isFinite(Number(repeat.dc)) || sourceSuppressed(effect) ) continue;
+      || !Number.isFinite(Number(repeat.dc)) || sourceSuppressed(effect)
+      || (repeat.when && !evaluatePredicate(repeat.when as never, facts(effect)).ok) ) continue;
     // Rows of one Action with saves of their own (a row's own repeatSave ability or DC) are saves of their own.
     const key = `${effectGroupKey(effect)}|${repeat.ability}|${Number(repeat.dc)}`;
     // A save its creature's damage brought is tagged so (`repeat:damaged`: Hideous Laughter's Advantage on it).
@@ -813,7 +818,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     if ( type === "turn.ended" ) await suffocate(actor as SuffocatingActor, token, legacyRules() ? dropToZero : null);
     // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
     for ( const group of repeatSaveGroups([...((actor.effects ?? []) as Iterable<RepeatSaveEffect>)].filter(effect => !hadEffects || hadEffects.has(effect.id)),
-      type, data.resolutionId) ) {
+      type, data.resolutionId, effect => ({sourceOutOfSight: effectSourceOutOfSight(token as never, effect as never)})) ) {
       const rollOnSelf = async (kind: string, itsDefinition: Data) => {
         const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
           resolutionId: `${kind}:${actor.id}:${dispatchId}:${group.key}`, definition: itsDefinition, label: group.name, actorRef: actor.uuid,

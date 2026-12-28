@@ -206,10 +206,14 @@ function adjustDamageForTarget({damageResult, target, adjustments, adjustmentPro
   const targetProfile = resolveTargetLookupValue(adjustmentProfiles, target, damageResult) ?? null;
   // What a reaction took off this creature's own damage (Stone's Endurance), by its Token, and a reaction's pool taking it
   // (Projected Ward): one Reaction, one hit, so only its first damage result (Magic Missile's other darts on it keep
-  // their damage).
+  // their damage), but for a reduction of `every` one (Shield's against those darts).
   const once = byTarget => {
     const found = resolveTargetLookupValue(byTarget, target, damageResult) ?? null;
-    if ( !found || spentReductions.has(found) || !((Number(damageResult.total) || 0) > 0) ) return null;
+    if ( !found || !((Number(damageResult.total) || 0) > 0) ) return null;
+    if ( spentReductions.has(found) ) {
+      const lasting = found.filter?.(entry => entry?.every) ?? [];
+      return lasting.length ? lasting : null;
+    }
     spentReductions.add(found);
     return found;
   };

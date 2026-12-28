@@ -479,7 +479,9 @@
         "subtype": "eldritchInvocation"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "reaction: when it is used is by hand"
+        ]
       },
       "prerequisites": {
         "level": 5,

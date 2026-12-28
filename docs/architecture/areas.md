@@ -70,7 +70,7 @@ On hexes it is the straight line of hexes through both clicks, each beside the l
   `widthDistance`), the second on the other side of the corner it starts from, so a 10-foot-wide Line is centred on that
   corner; on a square grid's diagonal about 1.4 times as many, each being narrower. Never on its source's own fields.
 - **Radial: hollow.** Only the fields farther than `size - width` from its center (`createRadialFootprint`'s
-  `widthDistance`): a radial `size: 30, width: 5` is Blade Barrier's ring, a radial 15 with width 5 Prismatic Wall's globe,
+  `widthDistance`): a radial `size: 30, width: 5` is Blade Barrier's ring, a radial 15 with width 5 Prismatic Wall's globe, a radial 10 with width 5 Wall of Fire's ring,
   and a homebrew ring of thorns or a moat of fire is the same data with its own triggers. It works on hex grids too.
   At least its outer row of fields is kept, also where its size and inside floor to one field (15 and 10 feet on a
   10-ft grid). shortcut: a 1-inch shell is drawn as one ring of fields; upgrade with gridless shells.

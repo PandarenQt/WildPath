@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {barredComponentsOf, burnsOil, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf,
-  ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf, convertProgression, equipmentGold} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf, corrosiveRule, riposteAnswer, convertProgression, equipmentGold} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads, SRD, activity} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
@@ -2396,4 +2396,52 @@ test("an enchantment for its bearer and allies nearby shares its roll modes as a
     [30, "allies", [["RollMode", {domains: ["initiative"], mode: "advantage"}]]]);
   assert.deepEqual(ruleIssues(shared), []);
   assert.deepEqual(rules("You gain the following benefits.").map(rule => rule.type), ["Modifier", "Modifier", "RollMode"]);
+});
+
+test("a stat block's Reactions are offered: a Riposte, a gaze at a turn's start, a weapon that corrodes; one with no Trigger says so", () => {
+  const ooze = doc("feat", "Corrosive Form", "corrosive-form", {description: {value: "<p>Any nonmagical weapon takes a cumulative −1 penalty to attack rolls "
+    + "immediately after dealing damage to the gray ooze and coming into contact with it. The weapon is destroyed if the penalty reaches −5.</p>"}});
+  const [rule] = convertItem(ooze).items[0].system.ruleElements;
+  assert.deepEqual([rule.data.event, rule.data.match.tagsAll, rule.data.policy, rule.data.action.effects[0].wear],
+    ["damage.applied", ["hit", "melee"], "always", {weapon: 5, struck: true}]);
+  assert.deepEqual(ruleIssues([rule]), []);
+  assert.equal(corrosiveRule("The weapon is destroyed if the penalty reaches −5.", "Corrosive Form"), null);
+
+  const riposte = text => riposteAnswer(text);
+  const said = "Trigger: The pirate is hit by a melee attack roll while holding a weapon. Response: The pirate adds 3 to its AC against that attack, "
+    + "possibly causing it to miss. On a miss, the pirate makes one Rapier attack against the triggering creature if within range.";
+  assert.deepEqual([riposte(said).attackPenalty.bonus.value, riposte(said).uses[0].when], [3, "missed"]);
+  assert.equal(riposte(said.replace("On a miss, ", "")), null, "a Parry");
+
+  const gaze = trigger => convertItem(doc("feat", "Gaze", "gaze", {description: {value: `<p>Trigger: A creature the devil can see ${trigger} 30 feet of the devil `
+    + "and can see the devil.</p><p>Failure: The target has the Frightened condition until the end of its turn.</p>"},
+  activities: {a: activity("save", {activation: {type: "reaction"}, target: {template: {type: "radius", size: "30", units: "ft"}},
+    save: {ability: "wis", dc: {formula: "15"}}, damage: {parts: []}, effects: [{_id: "scared", onSave: false}]})}},
+  [{_id: "scared", name: "Frightened", statuses: ["frightened"], duration: {turns: 1}, system: {changes: []}}]));
+  const [answer] = actions(gaze("starts its turn within"));
+  valid(answer);
+  const [trigger] = answer.system.ruleElements;
+  assert.deepEqual([trigger.data.event, trigger.data.around, trigger.data.action.costs.allOf[0].capability, trigger.data.action.configuration[0].id],
+    ["turn.started", {radius: 30, affects: "enemies", on: "others"}, "reaction", "use"]);
+  assert.deepEqual(answer.system.definition.effects[0].duration, {value: 0, units: "turns", expiry: "turnEnd"}, "until that turn ends");
+  assert.deepEqual(ruleIssues([trigger]), []);
+  const silent = gaze("sneezes within");
+  assert.ok(silent.notes.includes("reaction: when it is used is by hand"), silent.notes.join());
+});
+
+test("an instantaneous spell leaves its Difficult Terrain until its caster's next turn (Ice Storm), and nothing that repeats", () => {
+  const storm = srdItem("ice-storm").system.definition;
+  assert.deepEqual(storm.area.persistence, {duration: {unit: "turnEnd", value: 1}, concentration: false, difficultTerrain: {types: ["ice"]},
+    elevation: {bottom: 0, top: 0}, triggers: []});
+  assert.equal(storm.damage.length, 2, "the cast's own damage stays");
+  assert.equal(storm.save.ability, "agility");
+});
+
+test("Wall of Fire's ring is hollow, its hot side past it noted; a Cylinder with no width stays filled", () => {
+  const ring = srdItem("wall-of-fire-create-ring-");
+  assert.deepEqual([ring.system.definition.area.size.value, ring.system.definition.area.width], [10, {value: 5, unit: "ft"}]);
+  const note = "area: what one side of it does up to 10 feet away is by hand";
+  assert.deepEqual([ring, srdItem("wall-of-fire-create-wall-")].map(item => item.flags.wildpath.conversion.notes), [[note], [note]]);
+  assert.equal(noteReason(note), "area: what one side of a wall does past it (by hand)");
+  assert.equal(srdItem("ice-storm").system.definition.area.width, undefined);
 });

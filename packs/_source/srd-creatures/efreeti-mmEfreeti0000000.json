@@ -1474,7 +1474,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "area: what one side of it does up to 10 feet away is by hand"
+            ]
           }
         }
       }
@@ -1526,6 +1528,10 @@
             "shape": "radial",
             "size": {
               "value": 10,
+              "unit": "ft"
+            },
+            "width": {
+              "value": 5,
               "unit": "ft"
             },
             "height": {
@@ -1684,7 +1690,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "area: what one side of it does up to 10 feet away is by hand"
+            ]
           }
         }
       }
@@ -1756,7 +1764,8 @@
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: effect: \"Gaseous Form\" change img (override) not converted",
-          "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest"
+          "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest",
+          "Spellcasting: area: what one side of it does up to 10 feet away is by hand"
         ]
       }
     }

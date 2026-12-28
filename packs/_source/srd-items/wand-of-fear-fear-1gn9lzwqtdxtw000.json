@@ -58,7 +58,76 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "when": {
+                "equals": {
+                  "path": "sourceOutOfSight",
+                  "value": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "effect-2",
+          "type": "effect",
+          "name": "Fleeing",
+          "slug": "fleeing",
+          "img": "icons/svg/wingfoot.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "fleeing",
+              "type": "Forbid",
+              "predicate": {
+                "hasCondition": "frightened"
+              },
+              "data": {
+                "reason": "WILDPATH.REFUSAL.Fleeing",
+                "actions": {
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "cost:action"
+                      ]
+                    },
+                    {
+                      "notTagsAny": [
+                        "id:common:dash",
+                        "id:common:escape",
+                        "id:common:free"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "concentration": true,
+          "metadata": {
+            "endsWhen": {
+              "when": "statusEnds",
+              "status": "frightened"
+            },
+            "repeatSave": {
+              "when": {
+                "equals": {
+                  "path": "sourceOutOfSight",
+                  "value": true
+                }
+              }
+            }
+          },
+          "repeatSave": "turnEnd"
         },
         {
           "id": "drops",
@@ -215,7 +284,9 @@
         "castBy": "Wand of Fear"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: the move away on its turns is by hand"
+        ]
       },
       "price": 4000,
       "rarity": "rare"

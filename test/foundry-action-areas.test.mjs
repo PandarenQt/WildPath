@@ -4229,3 +4229,38 @@ test("over a floor, what an area leaves lies where that area lay, and one its ca
   await areas.move({options: {areaMove: {sceneId: scene.id, regionId: beam.id, fields}}});
   assert.deepEqual([beam.flags.wildpath.area.band, areaCovers(beam.flags.wildpath.area, farToken)], [{bottom: 0, top: 40}, true], "and back down");
 });
+
+test("damage passed on to an effect's giver (Warding Bond) deals it the same amount, and damage so passed on is not passed on again", async t => {
+  const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  setGlobal(t, "fromUuidSync", ref => ((ref === sourceActor.uuid) ? sourceActor : null));
+  sourceActor.documentName = "Actor";
+  sourceActor.system.resources.health = {value: 30, max: 30};
+  targetActor.system.resources.health = {value: 20, max: 30};
+  targetActor.effects = [{id: "bond", type: "effect", name: "Bonded", disabled: false, flags: {wildpath: {conditionEffect: {sourceRef: sourceActor.uuid}}},
+    system: {ruleElements: [{schemaVersion: 1, id: "share", type: "Trigger", data: {kind: "automation", event: "damage.taken", actsFor: "giver",
+      match: {notTagsAny: ["shared-damage"]}, action: {schemaVersion: 1, id: "action:share", label: "Bond", tags: ["shared-damage"], costs: {allOf: []},
+        range: {type: "self"}, targeting: {type: "self"}, damage: [{id: "damage-1", expression: {type: "context", path: "event.data.damage"}, damageType: "untyped"}]}}}]}}];
+  const taken = tags => automation.dispatch("damage.taken", {actor: targetActor, token: targetToken, data: {damage: 7, damageByType: {fire: 7}}, tags});
+  await taken([]);
+  assert.deepEqual([sourceActor, targetActor].map(actor => actor.system.resources.health.value), [23, 20]);
+  await taken(["shared-damage"]);
+  assert.equal(sourceActor.system.resources.health.value, 23, "damage already passed on stops there");
+});
+
+test("a Reaction used as another's turn starts (Unnerving Gaze) spends the Reaction; spent, it is not used again", async t => {
+  const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  const use = {id: "use", type: "option", label: "Use", required: true, defaultValue: "use", options: [{id: "use", label: "Use it", value: "use"},
+    {id: "decline", label: "Not now", value: "decline", effects: [{type: "decline"}]}]};
+  const gaze = triggerFeature("gaze", {event: "turn.started", around: {radius: 30, affects: "others", on: "others"},
+    action: {...BURNING, costs: {allOf: [{capability: "reaction", amount: 1}]}, configuration: [use]}});
+  sourceActor.items = [{...gaze, flags: {wildpath: {reactionPolicy: "never"}}}];
+  const health = () => targetActor.system.resources.health.value;
+  const full = health();
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(health(), full, "set to Never");
+  sourceActor.items = [{...gaze, flags: {wildpath: {reactionPolicy: "always"}}}];
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(health(), full - 4);
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(health(), full - 4, "its Reaction is spent");
+});

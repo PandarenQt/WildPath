@@ -255,7 +255,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what one side of it does up to 10 feet away is by hand"
+        ]
       }
     }
   }

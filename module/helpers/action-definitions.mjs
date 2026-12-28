@@ -1,7 +1,7 @@
 import {ECONOMY_CAPABILITIES, economyResourcesFromActorResources, normalizeActivationCost, resolvePaymentOptions} from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
-import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {evaluateValueExpression, fillContextPaths, selectTableRows} from "./value-expressions.mjs";
 import {RELATED_CREATURES} from "./related-creatures.mjs";
 import {
   DEFAULT_RULE_ELEMENT_REGISTRY,
@@ -35,7 +35,8 @@ import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNul
  * moves 5 feet or more"); the gear it came from is unequipped, unattuned or no longer carried (`itemGone`), or only
  * unattuned or no longer carried (`itemLost`); its creature's move ended where `where` holds (`place`: `inSunlight`,
  * `inBrightLight`, `environment.<tag>`); or its creature, or its giver (`of: "source"`), gets a condition that includes
- * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's).
+ * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's), or only one of `status` (Warding Bond's Unconscious
+ * or Dead: "if you drop to 0 Hit Points").
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "damagedByAllyOfSource", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
@@ -1377,6 +1378,19 @@ function repeatSaveMetadata(effect, evaluationContext, dcBonus=0) {
   return {repeatSave: {...repeat, dc: Number.isFinite(dc) ? dc + (Number(dcBonus) || 0) : dc}};
 }
 
+/**
+ * An effect whose amount is worked out on the Action's user (`amount: {expression}`: Heroism's spellcasting modifier), with
+ * that number written into its rules as a constant and no amount left to work out; one it can't read keeps it, which fails
+ * the Action (AMOUNT_UNAVAILABLE). 0 is a number, so the rest of the effect still lands.
+ */
+function withUserAmount(effect, evaluationContext) {
+  if ( !effect.amount?.expression ) return effect;
+  const worked = evaluateValueExpression(effect.amount.expression, evaluationContext ?? {});
+  if ( !worked.ok ) return effect;
+  const {amount: _amount, ...rest} = effect;
+  return {...rest, ruleElements: fillContextPaths(clonePlain(effect.ruleElements ?? []), {amount: Math.max(0, Math.trunc(worked.value))})};
+}
+
 function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evaluationContext) {
   if ( !definition.effects.length ) return runtimeEffects ?? null;
   // The DC of a save its effect carries is this cast's, a number from here on, its caster's bonus and all (Exhale, Sanctuary).
@@ -1386,6 +1400,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
   });
   const conditions = definition.effects
     .filter(effect => (effect.type === "condition") || (effect.type === "effect"))
+    .map(effect => withUserAmount(effect, evaluationContext))
     .map(effect => ({
       id: effect.id,
       conditionId: (effect.type === "effect") ? customEffectId(definition.id, effect) : (effect.conditionId ?? effect.ref),
@@ -2709,10 +2724,11 @@ function validateRerollDamage(definition, errors) {
  * the damage of those types in a mixed hit, `all` takes all of it.
  */
 function validateReduceDamage(reduceDamage, errors) {
-  const {types, all, dice, bonus} = reduceDamage;
+  const {types, all, every, dice, bonus} = reduceDamage;
   const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.reduceDamage.${key}`, reason));
   if ( (types != null) && !(Array.isArray(types) && types.length && types.every(isValidDamageType)) ) fail("types", "reduceDamage's types is a list of damage types.");
   if ( (all != null) && (typeof all !== "boolean") ) fail("all", "reduceDamage's all is true or false.");
+  if ( (every != null) && ((typeof every !== "boolean") || (every && !all)) ) fail("every", "reduceDamage's every is true or false, beside all: true.");
   if ( (all === true) && ((dice != null) || (bonus != null)) ) fail("all", "reduceDamage takes all of the damage or an amount of it (dice, bonus), not both.");
   if ( isPlainObject(reduceDamage) && !all && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
 }
@@ -2798,6 +2814,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     // too, giving `failed` (effect rows its creature gets: Prismatic Spray's Indigo Petrified) or, without it, leaving its
     // effects with no more saves (Contagion). `persists: true`: no save ends it, and each failure gives `failed`.
     const counted = effect.metadata?.repeatSave;
+    // The predicate it is repeated only while (repeatSaveGroups: `sourceOutOfSight`).
+    if ( counted?.when != null ) validatePredicate(counted.when, `${path}.metadata.repeatSave.when`, errors);
     for ( const key of ["successes", "failures"] ) {
       if ( (counted?.[key] != null) && !(Number.isInteger(counted[key]) && (counted[key] >= 1)) ) {
         errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.${key}`,
@@ -2857,7 +2875,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
  * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
  * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
  * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
- * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at. A `recharge` row (granting
+ * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at; `struck: true` beside
+ * `weapon` alone wears the weapon its Trigger's attack was made with. A `recharge` row (granting
  * only) has `amount: {formula}` and only it does; `keepAttack: true` is on a `nonmagical` row only.
  */
 function validateItemRow(effect, path, errors) {
@@ -2879,11 +2898,13 @@ function validateItemRow(effect, path, errors) {
     fail("withPool", "withPool is true, on a granting item row that destroys.");
   }
   const {wear} = effect;
-  const limits = isPlainObject(wear) ? Object.entries(wear) : [];
+  const {struck, ...kinds} = isPlainObject(wear) ? wear : {};
+  const limits = Object.entries(kinds);
   if ( (effect.outcome === "wear") !== (wear !== undefined) ) fail("wear", "wear is on an item row whose outcome is wear, and only there.");
   else if ( (wear !== undefined) && ((effect.item !== "held") || !limits.length
-    || limits.some(([kind, limit]) => !["armor", "weapon"].includes(kind) || !Number.isInteger(limit) || (limit < 1))) ) {
-    fail("wear", "wear is on a held row: {armor?, weapon?}, at least one, each a whole number of 1 or more.");
+    || limits.some(([kind, limit]) => !["armor", "weapon"].includes(kind) || !Number.isInteger(limit) || (limit < 1))
+    || ((struck !== undefined) && ((struck !== true) || !kinds.weapon || kinds.armor))) ) {
+    fail("wear", "wear is on a held row: {armor?, weapon?}, at least one, each a whole number of 1 or more; struck is true, beside weapon alone.");
   }
 }
 
@@ -3056,10 +3077,10 @@ function validateEndsWhen(endsWhen, path, errors) {
     const place = when === "place";
     const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
-      || (["status", "of"].includes(key) && watched) || ((key === "of") && incapacitated) || (["feet", "willing"].includes(key) && moves)
+      || (["status", "of"].includes(key) && (watched || incapacitated)) || (["feet", "willing"].includes(key) && moves)
       || ((key === "feet") && far) || ((key === "where") && place))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status only on statusEnds; of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -3067,8 +3088,9 @@ function validateEndsWhen(endsWhen, path, errors) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "moves is {when: \"moves\", feet?: a number of 0 or more, willing?: a boolean}."));
       return;
     }
-    if ( incapacitated && ![undefined, "self", "source"].includes(ending?.of) ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "incapacitated is {when: \"incapacitated\", of?: \"self\" | \"source\"}."));
+    if ( incapacitated && (![undefined, "self", "source"].includes(ending?.of)
+      || ((ending?.status !== undefined) && !([ending.status].flat().length && [ending.status].flat().every(status => status && (typeof status === "string"))))) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "incapacitated is {when: \"incapacitated\", of?: \"self\" | \"source\", status?: a condition id or a list of them}."));
       return;
     }
     if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {
@@ -3102,14 +3124,17 @@ function validStoredCast(stored) {
 
 /**
  * An effect's amount, worked out for each creature as it lands: the damage its Action dealt it (`damage`: "all", or the
- * damage types counted), dice its Action's user rolls (`formula`), or the Temporary Hit Points its Action gave it
- * (`temporaryHealth: true`); at most `cap` (a ValueExpression over that creature).
+ * damage types counted), dice its Action's user rolls (`formula`), the Temporary Hit Points its Action gave it
+ * (`temporaryHealth: true`), or a ValueExpression over its Action's user (`expression`, the same for every creature); at
+ * most `cap` (a ValueExpression over that creature; not with `expression`).
  */
 function validateEffectAmount(amount, path, errors) {
   const fail = message => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, path, message));
-  if ( [amount.damage, amount.formula, amount.temporaryHealth].filter(value => value != null).length !== 1 ) {
-    return fail("An effect's amount is one of its damage taken, a formula or the Temporary Hit Points given.");
+  if ( [amount.damage, amount.formula, amount.temporaryHealth, amount.expression].filter(value => value != null).length !== 1 ) {
+    return fail("An effect's amount is one of its damage taken, a formula, an expression or the Temporary Hit Points given.");
   }
+  if ( amount.expression && amount.cap ) return fail("An effect's amount expression takes no cap: use a min in it.");
+  validateValueExpressionShape(amount.expression, `${path}.expression`, errors);
   if ( (amount.temporaryHealth != null) && (amount.temporaryHealth !== true) ) return fail("An effect's temporaryHealth amount is true.");
   if ( (amount.damage != null) && (amount.damage !== "all")
     && !(Array.isArray(amount.damage) && amount.damage.length && amount.damage.every(type => typeof type === "string")) ) {
