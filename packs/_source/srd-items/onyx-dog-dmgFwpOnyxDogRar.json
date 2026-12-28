@@ -6,7 +6,7 @@
   "img": "icons/sundries/misc/pet-collar-red.webp",
   "system": {
     "active": true,
-    "description": "<p><em>See Figurine of Wondrous Power</em></p><p>This onyx statuette of a dog can become a <strong>Mastiff</strong> for up to 6 hours. The mastiff has an Intelligence of 8 and can speak Common. It also has Blindsight with a range of 60 feet. Once it has been used, it can't be used again until 7 days have passed.</p><section class=\"secret\" id=\"secret-61PsF1VxjiD2gq06\"><p><strong>Foundry Note</strong></p><p>This item's limited uses represent the 7 days required before the figurine can be used again.</p></section>",
+    "description": "<p><em>See Figurine of Wondrous Power</em></p><p>This onyx statuette of a dog can become a <strong>Mastiff</strong> for up to 6 hours. The mastiff has an Intelligence of 8 and can speak Common. It also has Blindsight with a range of 60 feet. Once it has been used, it can't be used again until 7 days have passed.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-onyx-dog",

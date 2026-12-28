@@ -6,7 +6,7 @@
   "img": "icons/magic/life/heart-cross-strong-purple-orange.webp",
   "system": {
     "active": true,
-    "description": "<p>Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.</p><section class=\"secret\" id=\"secret-FK9DFLudP5EzEss9\"><p><strong>Foundry Note</strong></p><p>The Hit Point maximum increase is handled automatically each level.</p></section>",
+    "description": "<p>Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.</p>",
     "ruleElements": [
       {
         "schemaVersion": 1,

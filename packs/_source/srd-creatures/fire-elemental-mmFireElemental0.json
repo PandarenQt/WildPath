@@ -278,7 +278,7 @@
       "img": "icons/magic/water/orb-water-bubbles-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">The fire elemental takes 3 (1d6) Cold damage damage for every 5 feet the fire elemental moves in water or for every gallon of water splashed on it.</p><section class=\"secret\" id=\"secret-8tKSKGttxgiryprr\"><p><strong>Foundry Note</strong></p><p>Scaling is configured to roll the correct number of dice based on the distance traveled through water. 1 is default for 5 feet, 2 is for 10 feet, and so forth.</p></section>",
+        "description": "<p class=\"feature\">The fire elemental takes 3 (1d6) Cold damage damage for every 5 feet the fire elemental moves in water or for every gallon of water splashed on it.</p>",
         "ruleElements": []
       },
       "flags": {

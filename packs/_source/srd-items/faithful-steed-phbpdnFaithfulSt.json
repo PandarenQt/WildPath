@@ -6,7 +6,7 @@
   "img": "icons/environment/creatures/horse-brown.webp",
   "system": {
     "active": true,
-    "description": "<p>You can call on the aid of an otherworldly steed. You always have the Find Steed spell prepared.</p><p>You can also cast the spell once without expending a spell slot, and you regain the ability to do so when you finish a Long Rest.</p><section class=\"secret\" id=\"secret-XC2S9ToogFr41act\"><p><strong>Foundry Note</strong></p><p>The Find Steed spell is added to your spell list as always prepared and with a free use per Long Rest when you reach this level.</p></section>",
+    "description": "<p>You can call on the aid of an otherworldly steed. You always have the Find Steed spell prepared.</p><p>You can also cast the spell once without expending a spell slot, and you regain the ability to do so when you finish a Long Rest.</p>",
     "ruleElements": [
       {
         "schemaVersion": 1,

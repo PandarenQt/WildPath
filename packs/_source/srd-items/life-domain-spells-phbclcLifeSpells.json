@@ -6,7 +6,7 @@
   "img": "icons/magic/life/cross-flared-green.webp",
   "system": {
     "active": true,
-    "description": "<p>Your connection to this divine domain ensures you always have certain spells ready. When you reach a Cleric level specified in the Life Domain Spells table, you thereafter always have the listed spells prepared.</p><table><caption>Life Domain Spells</caption><thead><tr><td>Cleric Level</td><td>Prepared Spells</td></tr></thead><tbody><tr><td>3</td><td><p>Aid, Bless, Cure Wounds,<br />Lesser Restoration</p></td></tr><tr><td>5</td><td>Mass Healing Word, Revivify</td></tr><tr><td>7</td><td>Aura of Life, Death Ward</td></tr><tr><td>9</td><td>Greater Restoration, Mass Cure Wounds</td></tr></tbody></table><section class=\"secret\" id=\"secret-Z9pAhvumQlf7onuP\"><p><strong>Foundry Note</strong></p><p>These spells are granted automatically as you advance.</p></section>",
+    "description": "<p>Your connection to this divine domain ensures you always have certain spells ready. When you reach a Cleric level specified in the Life Domain Spells table, you thereafter always have the listed spells prepared.</p><table><caption>Life Domain Spells</caption><thead><tr><td>Cleric Level</td><td>Prepared Spells</td></tr></thead><tbody><tr><td>3</td><td><p>Aid, Bless, Cure Wounds,<br />Lesser Restoration</p></td></tr><tr><td>5</td><td>Mass Healing Word, Revivify</td></tr><tr><td>7</td><td>Aura of Life, Death Ward</td></tr><tr><td>9</td><td>Greater Restoration, Mass Cure Wounds</td></tr></tbody></table>",
     "ruleElements": []
   },
   "flags": {

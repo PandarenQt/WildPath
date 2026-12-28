@@ -6,7 +6,7 @@
   "img": "icons/skills/melee/strike-axe-blood-red.webp",
   "system": {
     "active": true,
-    "description": "<p>The extra damage of your Brutal Strike increases to 2d10. In addition, you can use two different Brutal Strike effects whenever you use your Brutal Strike feature.</p><section id=\"secret-XCUecJBPB6amtvj9\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>The damage roll in Brutal Strike will automatically scale to use this new value.</p></section>",
+    "description": "<p>The extra damage of your Brutal Strike increases to 2d10. In addition, you can use two different Brutal Strike effects whenever you use your Brutal Strike feature.</p>",
     "ruleElements": []
   },
   "flags": {

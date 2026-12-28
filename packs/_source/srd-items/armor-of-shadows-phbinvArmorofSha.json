@@ -6,7 +6,7 @@
   "img": "icons/magic/control/control-influence-rally-purple.webp",
   "system": {
     "active": true,
-    "description": "<p>You can cast Mage Armor on yourself without expending a spell slot.</p><section id=\"secret-G6Bmiw5YEqEfBh2e\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>The <strong>Mage Armor</strong> activity is configured with the spell's effect and duration, including an Active Effect to set the spell's provided AC formula.</p></section>",
+    "description": "<p>You can cast Mage Armor on yourself without expending a spell slot.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-armor-of-shadows-mage-armor",

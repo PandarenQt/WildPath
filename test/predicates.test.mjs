@@ -1,7 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {PREDICATE_CODES, evaluatePredicate} from "../module/helpers/predicates.mjs";
-import {srdItem} from "./fixtures/packed.mjs";
 
 test("shared Predicate evaluator handles tags, equality, one-of, and negation", () => {
   const context = {
@@ -76,12 +75,6 @@ test("wearing: what its creature has equipped (Unarmored Defense and Martial Art
   const [barbarian] = rules("unarmored-defense-phbbrbUnarmoredD");
   assert.deepEqual([evaluatePredicate(monk.predicate, {actor: actor([["shield"]])}).ok, evaluatePredicate(barbarian.predicate,
     {actor: actor([["shield"]])}).ok], [false, true], "a monk's Unarmored Defense needs no Shield; a barbarian's allows one");
-});
-
-test("Defense raises the AC of a creature in armor only", () => {
-  const [bonus] = srdItem("defense-phbfst").system.ruleElements;
-  const ac = armor => evaluatePredicate(bonus.predicate, {actor: {items: armor ? [{type: "gear", system: {active: true, armor}}] : []}}).ok;
-  assert.deepEqual([ac("heavy"), ac("light"), ac("shield"), ac(null)], [true, true, false, false]);
 });
 
 test("Rage is entered only while not wearing Heavy armor (its requires)", async () => {

@@ -6,7 +6,7 @@
   "img": "icons/commodities/bones/hurn-curved-yellow.webp",
   "system": {
     "active": true,
-    "description": "<p><em>See Figurine of Wondrous Power</em></p><p>This bronze statuette is of a griffon rampant. It can become a <strong>Griffon</strong> for up to 6 hours. Once it has been used, it can't be used again until 5 days have passed.</p><section class=\"secret\" id=\"secret-CyXRwZfsh4tOiRUf\"><p><strong>Foundry Note</strong></p><p>This item's limited uses represent the 5 days required before the figurine can be used again.</p></section>",
+    "description": "<p><em>See Figurine of Wondrous Power</em></p><p>This bronze statuette is of a griffon rampant. It can become a <strong>Griffon</strong> for up to 6 hours. Once it has been used, it can't be used again until 5 days have passed.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-bronze-griffon",

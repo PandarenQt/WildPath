@@ -6,7 +6,7 @@
   "img": "icons/skills/ranged/target-bullseye-arrow-glowing.webp",
   "system": {
     "active": true,
-    "description": "<p>Whenever you make an ability check that uses one of your skill or tool proficiencies, you can treat a d20 roll of 9 or lower as a 10.</p><section class=\"secret\" id=\"secret-FOATC0HOce35kD20\"><p><strong>Foundry Note</strong></p><p>This feature includes an Active Effect which automates the minimum roll of 10 on your skill and tool proficiencies.</p></section>",
+    "description": "<p>Whenever you make an ability check that uses one of your skill or tool proficiencies, you can treat a d20 roll of 9 or lower as a 10.</p>",
     "ruleElements": [
       {
         "schemaVersion": 1,

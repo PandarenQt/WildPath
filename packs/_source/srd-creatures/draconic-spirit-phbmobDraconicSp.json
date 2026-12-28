@@ -73,7 +73,7 @@
       "img": "icons/magic/symbols/triangle-glowing-green.webp",
       "system": {
         "active": true,
-        "description": "<p>When you summon the spirit, choose one of its Resistances. You have Resistance to the chosen damage type until the spell ends.</p><section id=\"secret-FlNLM1mGXlBLAFfA\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>Active effects and activities applying those effects on this item are provided for optional application of the chosen resistance.</p></section>",
+        "description": "<p>When you summon the spirit, choose one of its Resistances. You have Resistance to the chosen damage type until the spell ends.</p>",
         "ruleElements": []
       },
       "flags": {

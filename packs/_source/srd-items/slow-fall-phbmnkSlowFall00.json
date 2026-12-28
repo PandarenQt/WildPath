@@ -6,7 +6,7 @@
   "img": "icons/magic/control/silhouette-fall-slip-prone.webp",
   "system": {
     "active": true,
-    "description": "<p>You can take a Reaction when you fall to reduce any damage you take from the fall by an amount equal to five times your Monk level.</p><section id=\"secret-VRAItEYXrZxp3s8Z\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>This feature includes a <strong>Reduce</strong> activity which can be used to restore lost Hit Points equal to five times your Monk level.</p></section>",
+    "description": "<p>You can take a Reaction when you fall to reduce any damage you take from the fall by an amount equal to five times your Monk level.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-slow-fall-reduce",

@@ -6,7 +6,7 @@
   "img": "icons/skills/melee/strike-sword-dagger-runes-gray.webp",
   "system": {
     "active": true,
-    "description": "<p>Your attack rolls with weapons and Unarmed Strikes can score a Critical Hit on a roll of 19 or 20 on the d20.</p><section class=\"secret\" id=\"secret-dBJx5qqxTcKzMys8\"><p><strong>Foundry Note</strong></p><p>This feature automatically increases the Critical Hit threshold to 19.</p></section>",
+    "description": "<p>Your attack rolls with weapons and Unarmed Strikes can score a Critical Hit on a roll of 19 or 20 on the d20.</p>",
     "ruleElements": [
       {
         "schemaVersion": 1,

@@ -6,7 +6,7 @@
   "img": "icons/weapons/staves/staff-ornate-jeweled-blue.webp",
   "system": {
     "active": true,
-    "description": "<p>An Arcane Focus is bejeweled or carved to channel arcane magic. A Sorcerer, Warlock, or Wizard can use such an item as a Spellcasting Focus.</p><p>This item also functions as a Quarterstaff</p><section class=\"secret\" id=\"secret-wJ4SJVg9unbYSBJb\"><p><strong>Foundry Note</strong></p><p>This item has been configured with the additional properties of a Quarterstaff.</p></section>",
+    "description": "<p>An Arcane Focus is bejeweled or carved to channel arcane magic. A Sorcerer, Warlock, or Wizard can use such an item as a Spellcasting Focus.</p><p>This item also functions as a Quarterstaff</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-staff-two-handed",

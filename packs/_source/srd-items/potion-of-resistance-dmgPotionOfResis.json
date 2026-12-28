@@ -6,7 +6,7 @@
   "img": "icons/consumables/potions/potion-bottle-labeled-medicine-capped-red-black.webp",
   "system": {
     "active": true,
-    "description": "<p><em>Potion, Uncommon</em></p><p>When you drink this potion, you have Resistance to one type of damage for 1 hour. The GM chooses the type or determines it randomly by rolling on the following table.</p><p></p><section class=\"secret\" id=\"secret-yI26znYuybVCz6iX\"><p><strong>Foundry Note</strong></p><p>This item includes Active Effects for each type of resistance. Use the AE for the type of damage chosen by your DM.</p></section>",
+    "description": "<p><em>Potion, Uncommon</em></p><p>When you drink this potion, you have Resistance to one type of damage for 1 hour. The GM chooses the type or determines it randomly by rolling on the following table.</p><p></p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-potion-of-resistance-drink-potion",

@@ -6,7 +6,7 @@
   "img": "icons/creatures/mammals/deer-movement-leap-green.webp",
   "system": {
     "active": true,
-    "description": "<blockquote><p>Prerequisite: Level 2+ Warlock</p></blockquote><p>You can cast Jump on yourself without expending a spell slot.</p><section id=\"secret-JpQyXOJAkEKVXxff\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>This feature can be used in place of the Jump spell and includes an Active Effect for tracking.</p></section>",
+    "description": "<blockquote><p>Prerequisite: Level 2+ Warlock</p></blockquote><p>You can cast Jump on yourself without expending a spell slot.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-otherworldly-leap",

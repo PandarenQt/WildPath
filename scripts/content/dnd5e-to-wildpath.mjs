@@ -3313,7 +3313,7 @@ function martialArtsActions(document, img, source, scales) {
  * Martial Arts die in place of the weapon's own when larger, and Dexterity in place of Strength when better.
  */
 /** Features whose passive rules hold only while their creature wears what their 2024 text allows (`wearing`). */
-const WEARING_GATES = Object.freeze({defense: {armor: true}, "unarmored-movement": {armor: false, shield: false}, "fast-movement": {heavy: false}, roving: {heavy: false}});
+const WEARING_GATES = Object.freeze({"unarmored-movement": {armor: false, shield: false}, "fast-movement": {heavy: false}, roving: {heavy: false}});
 /** Actions used only while their creature wears what their 2024 text allows (`requires`). */
 const USED_WHILE_WEARING = Object.freeze({rage: {heavy: false}});
 
@@ -20179,22 +20179,22 @@ function templateText(template={}) {
  * The source's own description with dnd5e's enrichers resolved: links become their labels, and inline rolls,
  * stat-block attacks, damage, saves and checks become the words dnd5e shows. A creature's numbers come from it.
  */
-/** Features WildPath automates where dnd5e's GM note says it does not, or says to track it by hand: the note goes. */
-const AUTOMATED_NOTES = new Set(["bracers-of-archery", "circle-of-the-land-spells", "natural-recovery"]);
+/** dnd5e's own notes ("Foundry Note") on how its activities are set up: not so here. A hidden curse's secret section stays. */
+const withoutSystemNotes = html => html.replace(/<section[^>]*class="secret"[^>]*>[\s\S]*?<\/section>/gu,
+  section => (/Foundry Note|\bactivity\b/iu.test(section) ? "" : section));
 
 /**
  * A feature's text where WildPath's rules differ from the book's (maintainer decisions): the Defense Fighting Style's
  * +1 AC needs no armor (2026-10-15), so its armor clause and dnd5e's note about turning the effect off go.
  */
 export function houseText(document, html) {
-  if ( AUTOMATED_NOTES.has(identifierOf(document)) ) return html.replace(/<section[^>]*class="secret"[^>]*>[\s\S]*?<\/section>/gu, "");
   if ( (document.type !== "feat") || (document.system?.type?.subtype !== "fightingStyle") || (document.name !== "Defense") ) return html;
   return html.replace(/While you(?:'re|’re| are) wearing [^<.]*?armor, you gain/u, "You gain")
     .replace(/<section[^>]*class="secret"[^>]*>[\s\S]*?<\/section>/gu, "");
 }
 
 export function describe(document, {names={}, creature=null}={}) {
-  const html = String(document.system?.description?.value ?? "");
+  const html = withoutSystemNotes(String(document.system?.description?.value ?? ""));
   if ( !html.trim() ) return "";
   const system = document.system ?? {};
   const activities = Object.values(system.activities ?? {}).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));

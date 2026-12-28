@@ -6,7 +6,7 @@
   "img": "icons/skills/movement/feet-winged-boots-brown.webp",
   "system": {
     "active": true,
-    "description": "<p>Your speed increases by 10 feet while you aren't wearing Heavy armor.</p><section id=\"secret-6cmMiIJhUk5cpOGz\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>This feature includes an Active Effect which will automatically increase your movement speed. Disable the Fast Movement Active Effect if you're wearing Heavy armor.</p></section>",
+    "description": "<p>Your speed increases by 10 feet while you aren't wearing Heavy armor.</p>",
     "ruleElements": [
       {
         "schemaVersion": 1,

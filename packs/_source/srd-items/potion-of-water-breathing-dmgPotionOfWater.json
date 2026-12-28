@@ -6,7 +6,7 @@
   "img": "icons/consumables/potions/potion-bottle-corked-labeled-green.webp",
   "system": {
     "active": true,
-    "description": "<p><em>Potion, Uncommon</em></p><p>You can breathe underwater for 24 hours after drinking this potion.</p><p>This potion's cloudy green fluid smells of the sea and has a jellyfish-like bubble floating in it.</p><section class=\"secret\" id=\"secret-Hak8pdfo1Rbwhrgv\"><p><strong>Foundry Note</strong></p><p>The <strong>Water Breather</strong> Active Effect can be used for tracking.</p></section>",
+    "description": "<p><em>Potion, Uncommon</em></p><p>You can breathe underwater for 24 hours after drinking this potion.</p><p>This potion's cloudy green fluid smells of the sea and has a jellyfish-like bubble floating in it.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-potion-of-water-breathing-drink",

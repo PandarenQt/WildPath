@@ -6,7 +6,7 @@
   "img": "icons/magic/life/heart-glowing-red.webp",
   "system": {
     "active": true,
-    "description": "<p>You and your allies have Immunity to the Charmed condition while in your Aura of Protection. If a Charmed ally enters the aura, that condition has no effect on that ally while there.</p><section id=\"secret-FUisOAkgNW9r118u\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>This feature includes an Active Effect for tracking characters impacted by your aura but does not automate the effects.</p></section>",
+    "description": "<p>You and your allies have Immunity to the Charmed condition while in your Aura of Protection. If a Charmed ally enters the aura, that condition has no effect on that ally while there.</p>",
     "ruleElements": [
       {
         "schemaVersion": 1,

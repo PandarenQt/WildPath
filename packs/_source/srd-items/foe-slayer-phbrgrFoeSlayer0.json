@@ -6,7 +6,7 @@
   "img": "icons/skills/targeting/crosshair-triple-strike-orange.webp",
   "system": {
     "active": true,
-    "description": "<p>Hunter's Mark is a d10 rather than a d6.</p><section id=\"secret-GUET2urq4zcuitcV\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>You may use this feature in place of the <strong>Bonus Mark Damage</strong> activity on the <em>Hunter's Mark</em> spell.</p></section>",
+    "description": "<p>Hunter's Mark is a d10 rather than a d6.</p>",
     "ruleElements": []
   },
   "flags": {

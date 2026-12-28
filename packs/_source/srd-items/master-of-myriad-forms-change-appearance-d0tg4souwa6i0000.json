@@ -6,7 +6,7 @@
   "img": "icons/creatures/abilities/cougar-pounce-stalk-black.webp",
   "system": {
     "active": true,
-    "description": "<blockquote><p>Prerequisite: Level 5+ Warlock</p></blockquote><p>You can cast Alter Self without expending a spell slot.</p><section class=\"secret\" id=\"secret-x7wmXuFqGaXQspxB\"><p><strong>Foundry Note</strong></p><p>This feature includes Alter Self's activities.</p><p>The <strong>Aquatic Adaptation</strong>, <strong>Change Appearance</strong>, and <strong>Natural Weapons</strong> activities include Active Effects for tracking your choice and require Concentration.</p><p>The <strong>Attack</strong> activities can be used for your attack/damage rolls when you choose the <strong>Natural Weapons</strong> option.</p></section>",
+    "description": "<blockquote><p>Prerequisite: Level 5+ Warlock</p></blockquote><p>You can cast Alter Self without expending a spell slot.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-master-of-myriad-forms-change-appearance",

@@ -1569,6 +1569,12 @@ test("house text: the Defense Fighting Style's +1 AC needs no armor, and says so
   assert.equal(houseText({...defense, name: "Archery"}, html), html, "other features keep their text");
 });
 
+test("dnd5e's notes on its own activities are not copied; a curse's secret text is", () => {
+  const secret = text => `<section id="s" class="secret"><p>${text}</p></section>`;
+  const value = `<p>Rules.</p>${secret("<strong>Foundry Note</strong></p><p>Roll it by hand.")}${secret("The Reduce activity heals you.")}${secret("Curse. It is cursed.")}`;
+  assert.equal(describe({name: "Thing", type: "feat", system: {description: {value}}}), `<p>Rules.</p>${secret("Curse. It is cursed.")}`);
+});
+
 test("a weapon's kind: its base (WildPath's name), simple or martial, and its mastery", () => {
   assert.deepEqual(weaponOf({type: "weapon", system: {type: {value: "simpleR", baseItem: "lightcrossbow"}, mastery: "slow"}}),
     {category: "simple", base: "light-crossbow", mastery: "slow"});

@@ -701,7 +701,7 @@
       "img": "icons/magic/control/silhouette-grow-shrink-tan.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">The werebear shape-shifts into a Large bear-humanoid hybrid form or a Large bear, or it returns to its true humanoid form, or it returns to its true form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed.</p><section class=\"secret\" id=\"secret-sXqQQUhRZU9Efayl\"><p><strong>Foundry Note</strong></p><p>This feature also provides an <strong>Active Effect (AE)</strong> that will modify this creature's speed in bear form. You can enable the AE in the effects tab of the character sheet.</p></section>",
+        "description": "<p class=\"feature\">The werebear shape-shifts into a Large bear-humanoid hybrid form or a Large bear, or it returns to its true humanoid form, or it returns to its true form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-shape-shift-expend-use",

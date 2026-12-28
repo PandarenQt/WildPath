@@ -6,7 +6,7 @@
   "img": "icons/equipment/hand/glove-tooled-leather-red-purple.webp",
   "system": {
     "active": false,
-    "description": "<p><em>Wondrous Item, Uncommon</em></p><p>These gloves are imperceptible while worn. While wearing them, you gain a +5 bonus to Dexterity (Sleight of Hand) checks.</p><section id=\"secret-MTbVEJqcHy1oERli\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>The <strong>Gloves On</strong> Active Effect automates the +5 to your Sleight of Hand checks.</p></section>",
+    "description": "<p><em>Wondrous Item, Uncommon</em></p><p>These gloves are imperceptible while worn. While wearing them, you gain a +5 bonus to Dexterity (Sleight of Hand) checks.</p>",
     "quantity": 1,
     "weight": 0,
     "slot": "",

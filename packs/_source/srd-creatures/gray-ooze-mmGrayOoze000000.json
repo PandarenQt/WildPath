@@ -101,7 +101,7 @@
       "img": "icons/skills/melee/sword-damaged-broken-purple.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Nonmagical ammunition is destroyed immediately after hitting the gray ooze and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the gray ooze and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the <em>Mending</em> spell on the weapon.</p><p class=\"feature\">The gray ooze can eat through 2-inch-thick, nonmagical metal or wood in 1 round.</p><section class=\"secret\" id=\"secret-NtgKYdQoCuiAaxOa\"><p><strong>Foundry Note</strong></p><p>This feature provides an <strong>Attack Penalty</strong> active effect that will modify a targeted weapon. Since this penalty can be applied multiple times to multiple nonmagical weapons, this active effect needs to be dragged from this item's Effect tab onto the target Item's weapons.</p></section>",
+        "description": "<p class=\"feature\">Nonmagical ammunition is destroyed immediately after hitting the gray ooze and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the gray ooze and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the <em>Mending</em> spell on the weapon.</p><p class=\"feature\">The gray ooze can eat through 2-inch-thick, nonmagical metal or wood in 1 round.</p>",
         "ruleElements": [
           {
             "schemaVersion": 1,
@@ -187,7 +187,7 @@
       "img": "icons/creatures/slimes/slime-movement-pseudopods-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +3, reach 5 ft. Hit: 10 (2d8 + 1) Acid damage. Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty reduces its AC to 10. The penalty can be removed by casting the <em>Mending</em> spell on the armor.</p><section class=\"secret\" id=\"secret-RpEIbnL6lqJ2F9gS\"><p><strong>Foundry Note</strong></p><p>This feature provides an <strong>AC Penalty</strong> enchantment that will modify a targeted armor. Since this penalty can be applied multiple times, this enchantment needs to be dragged from this item's Effect tab onto the target armor item.</p></section>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +3, reach 5 ft. Hit: 10 (2d8 + 1) Acid damage. Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty reduces its AC to 10. The penalty can be removed by casting the <em>Mending</em> spell on the armor.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-pseudopod",

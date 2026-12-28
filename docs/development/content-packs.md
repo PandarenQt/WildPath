@@ -756,7 +756,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (Unarmored Defense, the Defense fighting style).
 - **House text** (`houseText`): where WildPath's rule differs from the book, the text says what WildPath does. The
   Defense Fighting Style's +1 AC needs no armor (maintainer, 2026-10-15: too weak to need it), so its armor clause
-  and dnd5e's note about turning the effect off are dropped.
+  is dropped. dnd5e's own notes in any text ("Foundry Note": how its activities are set up) are dropped too
+  (`withoutSystemNotes`); a curse's secret section stays.
 - **AC calculations** in effects become `ArmorClass` rules: Mage Armor, Draconic Resilience, and the Barbarian's,
   Monk's and College of Dance's Unarmored Defense.
 - **Hover (G6).** A creature's fly Speed keeps dnd5e's hover (`GrantMovement` `hover: true`), so it does not fall

@@ -6,7 +6,7 @@
   "img": "icons/weapons/staves/staff-nature-spiral.webp",
   "system": {
     "active": true,
-    "description": "<p>A Druidic Focus takes one of the forms in the Druidic Focuses table and is carved, tied with ribbon, or painted to channel primal magic. A Druid or Ranger can use such an object as a Spellcasting Focus.</p><p>This item also functions as a Quarterstaff</p><section class=\"secret\" id=\"secret-XEbhgCaozZsnw6QT\"><p><strong>Foundry Note</strong></p><p>This item has been configured with the additional properties of a Quarterstaff.</p></section>",
+    "description": "<p>A Druidic Focus takes one of the forms in the Druidic Focuses table and is carved, tied with ribbon, or painted to channel primal magic. A Druid or Ranger can use such an object as a Spellcasting Focus.</p><p>This item also functions as a Quarterstaff</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-wooden-staff-two-handed",

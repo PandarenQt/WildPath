@@ -6,7 +6,7 @@
   "img": "icons/magic/symbols/chevron-elipse-circle-blue.webp",
   "system": {
     "active": true,
-    "description": "<p>Choose two of your skill proficiencies with which you lack Expertise. You gain Expertise in those skills.</p><section class=\"secret\" id=\"secret-8Sp7JCTIzt2U5K6u\"><p><strong>Foundry Note</strong></p><p>You will be prompted with a choice when you reach this level.</p></section>",
+    "description": "<p>Choose two of your skill proficiencies with which you lack Expertise. You gain Expertise in those skills.</p>",
     "ruleElements": []
   },
   "flags": {

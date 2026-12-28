@@ -6,7 +6,7 @@
   "img": "icons/magic/life/cross-worn-green.webp",
   "system": {
     "active": true,
-    "description": "<p>Primal forces now help fuel you on your journeys, granting you the following benefits.</p><p><strong>Temporary Hit Points.</strong> As a Magic action, you can give yourself a number of Temporary Hit Points equal to 1d8 plus your Wisdom modifier (minimum of 1). You can use this action a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.</p><p><strong>Decrease Exhaustion.</strong> Whenever you finish a Short Rest, your Exhaustion level, if any, decreases by 1.</p><section id=\"secret-wlhwV2MDwGKQ8plw\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>The <strong>Temporary Hit Points</strong> activity can apply the Temporary Hit Points to you.</p><p>The <strong>Decrease Exhaustion</strong> activity will decrease your Exhaustion.</p></section>",
+    "description": "<p>Primal forces now help fuel you on your journeys, granting you the following benefits.</p><p><strong>Temporary Hit Points.</strong> As a Magic action, you can give yourself a number of Temporary Hit Points equal to 1d8 plus your Wisdom modifier (minimum of 1). You can use this action a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.</p><p><strong>Decrease Exhaustion.</strong> Whenever you finish a Short Rest, your Exhaustion level, if any, decreases by 1.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-tireless-temporary-hit-points",

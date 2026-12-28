@@ -6,7 +6,7 @@
   "img": "icons/commodities/materials/feather-white.webp",
   "system": {
     "active": true,
-    "description": "<p><em>See Figurine of Wondrous Power</em></p><p>This serpentine statuette of an owl can become a <strong>Giant Owl</strong> for up to 8 hours. The owl can communicate telepathically with you at any range if you and it are on the same plane of existence. Once it has been used, it can't be used again until 2 days have passed.</p><section class=\"secret\" id=\"secret-lvDPI4uyHQj4dE5a\"><p><strong>Foundry Note</strong></p><p>This item's limited uses represent the 2 days required before the figurine can be used again.</p></section>",
+    "description": "<p><em>See Figurine of Wondrous Power</em></p><p>This serpentine statuette of an owl can become a <strong>Giant Owl</strong> for up to 8 hours. The owl can communicate telepathically with you at any range if you and it are on the same plane of existence. Once it has been used, it can't be used again until 2 days have passed.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-serpentine-owl",

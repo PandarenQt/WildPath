@@ -6,7 +6,7 @@
   "img": "icons/creatures/magical/spirit-undead-masked-blue.webp",
   "system": {
     "active": true,
-    "description": "<blockquote><p>Prerequisite: Level 2+ Warlock</p></blockquote><p>You can cast Disguise Self without expending a spell slot.</p><section class=\"secret\" id=\"secret-vIzXrLvsSDtyMciU\"><p><strong>Foundry Note</strong></p><p>The <strong>Cast</strong> activity can be used in-place of Disguise Self and includes an Active Effect for tracking when you are disguised.</p></section>",
+    "description": "<blockquote><p>Prerequisite: Level 2+ Warlock</p></blockquote><p>You can cast Disguise Self without expending a spell slot.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-mask-of-many-faces",

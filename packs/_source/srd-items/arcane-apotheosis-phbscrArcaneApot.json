@@ -6,7 +6,7 @@
   "img": "icons/magic/symbols/circled-gem-pink.webp",
   "system": {
     "active": true,
-    "description": "<p>While your Innate Sorcery feature is active, you can use one Metamagic option on each of your turns without spending Sorcery Points on it.</p><section class=\"secret\" id=\"secret-iZWf2qqSDxd9o6eN\"><p><strong>Foundry Note</strong></p><p>Uncheck the Consumption option when using the Metamagic option you would like to use for free.</p></section>",
+    "description": "<p>While your Innate Sorcery feature is active, you can use one Metamagic option on each of your turns without spending Sorcery Points on it.</p>",
     "ruleElements": []
   },
   "flags": {

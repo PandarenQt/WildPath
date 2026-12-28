@@ -473,7 +473,7 @@
       "img": "icons/skills/melee/swords-parry-block-yellow.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Trigger:</em> The pirate captain is hit by a melee attack roll while holding a weapon.</p><p class=\"feature\"><em>Response:</em> The pirate captain adds 3 to its AC against that attack, possibly causing it to miss. On a miss, the pirate captain makes one Rapier attack against the triggering creature if within range.</p><section class=\"secret\" id=\"secret-VqXu1b39RjadyOE4\"><p><strong>Foundry Note</strong></p><p>This feature also provides an <strong>Active Effect (AE)</strong> that will modify this creature's <strong>Armor Class</strong> when you utilize the reaction. You can enable the AE in the effects tab of the character sheet.</p></section>",
+        "description": "<p class=\"feature\"><em>Trigger:</em> The pirate captain is hit by a melee attack roll while holding a weapon.</p><p class=\"feature\"><em>Response:</em> The pirate captain adds 3 to its AC against that attack, possibly causing it to miss. On a miss, the pirate captain makes one Rapier attack against the triggering creature if within range.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-riposte-expend-use",

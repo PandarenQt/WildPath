@@ -6,7 +6,7 @@
   "img": "icons/magic/lightning/orb-ball-purple.webp",
   "system": {
     "active": true,
-    "description": "<p>When you use your Magical Cunning feature, you regain all your expended Pact Magic spell slots.</p><section id=\"secret-Ei3yWRJ5hdPjWIH0\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>Use this feature to restore all expended Pact Magic spell slots. It will consume the free use from your Magical Cunning feature.</p></section>",
+    "description": "<p>When you use your Magical Cunning feature, you regain all your expended Pact Magic spell slots.</p>",
     "ruleElements": []
   },
   "flags": {

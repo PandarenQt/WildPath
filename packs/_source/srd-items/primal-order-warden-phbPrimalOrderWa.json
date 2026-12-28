@@ -6,7 +6,7 @@
   "img": "icons/magic/nature/barrier-shield-wood-vines.webp",
   "system": {
     "active": true,
-    "description": "<p>Trained for battle, you gain proficiency with Martial weapons and training with Medium armor.</p><section id=\"secret-hVQSjHcU93Zpf54G\" class=\"secret\"><p><strong>Foundry Note</strong></p><p>This feature includes an Active Effect which automates the addition of your Martial weapons proficiency and Medium armor training.</p></section>",
+    "description": "<p>Trained for battle, you gain proficiency with Martial weapons and training with Medium armor.</p>",
     "ruleElements": []
   },
   "flags": {

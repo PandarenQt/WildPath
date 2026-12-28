@@ -507,8 +507,7 @@ needing Warlock levels was offered. Armor of Shadows was added.
     `free-cast.natural-recovery` (1, Long Rest), so one level 1+ Circle Spell casts once without a slot, at its own
     level; another spell does not. The feature keeps the land chosen (`flags.wildpath.grantChoice.<choiceId>`), so the
     level-up dialog adds a new druid level's row at once (`grantItemsFor`), and asks the land when the feature first comes
-    (a druid made at level 3 or higher, or one just taking the Circle); dnd5e's GM notes on both features go
-    (`AUTOMATED_NOTES`).
+    (a druid made at level 3 or higher, or one just taking the Circle).
 - **The pool chosen pays.** A resource choice's option is paid from the pool it named (`resourceId` on the requirement),
   not from another pool with the same capability: Pact Magic slots chosen are not swapped for a level-1 slot.
 - **One spell slot per turn (2026-12-28, Q163 (b)).** The `oneSpellSlotPerTurn` world setting, off by default.

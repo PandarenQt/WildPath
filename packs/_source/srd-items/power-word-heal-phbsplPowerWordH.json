@@ -6,7 +6,7 @@
   "img": "icons/magic/life/heart-red-blue.webp",
   "system": {
     "active": true,
-    "description": "<p>A wave of healing energy washes over one creature you can see within range. The target regains all its Hit Points. If the creature has the Charmed, Frightened, Paralyzed, Poisoned, or Stunned condition, the condition ends. If the creature has the Prone condition, it can use its Reaction to stand up.</p><section id=\"secret-TZTRxIEOucKFdjFi\" class=\"secret\"><p>Foundry Note</p><p>The <strong>Heal Fully</strong> activity is configured to heal 1,000 Hit Points such that any single creature can be healed fully.</p></section>",
+    "description": "<p>A wave of healing energy washes over one creature you can see within range. The target regains all its Hit Points. If the creature has the Charmed, Frightened, Paralyzed, Poisoned, or Stunned condition, the condition ends. If the creature has the Prone condition, it can use its Reaction to stand up.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-power-word-heal-heal-fully",
