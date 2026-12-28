@@ -24,6 +24,14 @@ test("windows are flat: Foundry's shadows are reset and none is added", () => {
   assert.doesNotMatch(css, /(?:box|text)-shadow: (?!none)/u);
 });
 
+test("the actor sheet's tabs stick to the top, its sections are panels, and its headings are lines", () => {
+  const own = selector => rules.find(([entry]) => entry === `.wildpath.actor-sheet ${selector}`)?.[1] ?? "";
+  assert.match(own(".sheet-nav"), /position: sticky;[^}]*grid-template-columns: repeat\(5/u);
+  assert.match(own(".sheet-nav .section-link"), /background: transparent/u);
+  assert.match(own(".sheet-section"), /border: 1px solid var\(--wp-border\)/u);
+  assert.match(own(":is(.section-heading, .list-heading)"), /display: flex/u);
+});
+
 test("a row that can't be used fades its picture only, and its reason shows whole", () => {
   const faded = rules.filter(([selector, body]) => selector.includes(".unavailable") && /opacity/u.test(body)).map(([selector]) => selector);
   assert.deepEqual(faded, [".wildpath.actor-sheet .sheet-row.unavailable .row-image"]);

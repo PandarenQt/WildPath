@@ -234,6 +234,86 @@
 /* A list of any length: it wraps inside its pill. */
 .wildpath.actor-sheet .actor-summary .actor-defenses { border-radius: 8px; white-space: normal; }
 
+.wildpath.actor-sheet .actor-pill {
+  color: var(--wp-accent);
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.wildpath.actor-sheet button,
+.wildpath.actor-sheet .row-command {
+  min-height: 1.9rem;
+  border-radius: 6px;
+}
+
+.wildpath.actor-sheet .sheet-nav {
+  position: sticky;
+  /* Over the sheet's own padding, so nothing shows above it. */
+  top: -0.75rem;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+  border: 1px solid var(--wp-border);
+  border-radius: 8px;
+  padding: 0.25rem;
+  background: var(--wp-surface-strong);
+}
+
+.wildpath.actor-sheet .sheet-nav .section-link {
+  display: flex;
+  border: 0;
+  background: transparent;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.wildpath.actor-sheet .sheet-nav .section-link:hover,
+.wildpath.actor-sheet .sheet-nav .section-link:focus {
+  background: var(--wp-accent-tint);
+}
+
+.wildpath.actor-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.wildpath.actor-sheet .sheet-section {
+  display: grid;
+  gap: 0.65rem;
+  border: 1px solid var(--wp-border);
+  border-radius: 8px;
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.38);
+}
+
+/* A list's name, what it counts, and its commands at the end of the line. */
+.wildpath.actor-sheet :is(.section-heading, .list-heading) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+.wildpath.actor-sheet :is(.section-heading, .list-heading) > .row-command { margin-left: auto; }
+
+.wildpath.actor-sheet .section-heading {
+  border-bottom: 1px solid var(--wp-border);
+  padding-bottom: 0.45rem;
+}
+
+.wildpath.actor-sheet h3,
+.wildpath.actor-sheet h4 {
+  margin: 0;
+  letter-spacing: 0;
+}
+
 .wildpath.actor-sheet .overview-grid,
 .wildpath.actor-sheet .inventory-columns {
   display: grid;
