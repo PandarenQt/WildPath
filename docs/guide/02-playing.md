@@ -45,6 +45,8 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
   - Escape or right-click cancels, and nothing is spent.
 - **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it can't be used now. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
 
+**On a number key.** Drag an Action from your sheet to Foundry's hotbar, and its slot uses it. Drag anything else there and its slot opens it.
+
 **End Turn** is on the action bar while it is your turn, and in the turn order at the top of the screen. Hover the one in the turn order to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
 **Other creatures in your way.** You can move through the space of any creature that isn't hostile. You can move through a hostile creature's space only if it is Tiny, two or more sizes larger or smaller than you, or Incapacitated. You can't end your move in another creature's space. The GM's own drags are not checked, and the GM can turn the rule off with **Creatures block movement** in the settings.

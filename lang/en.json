@@ -2414,6 +2414,7 @@
     "ITEM": {
       "RuntimeMissing": "WildPath's action runtime isn't running yet; reload the world.",
       "NotPrepared": "{name} is not prepared.",
+      "MacroGone": "The Action this macro uses is gone. Drag it to the hotbar again.",
       "CannotUse": "{name} can't be used right now.",
       "Unavailable": "{name}: {reason}",
       "Unidentified": "Unidentified item",

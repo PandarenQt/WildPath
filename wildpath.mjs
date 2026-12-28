@@ -2,6 +2,7 @@ import {gmNotice} from "./module/helpers/gm-notice.mjs";
 import {isNewWorld, runMigrations} from "./module/helpers/migrations.mjs";
 import {announceStale, onRefreshCardRender} from "./module/adapters/foundry-v14-pack-refresh.mjs";
 import {onWelcomeCardRender, registerGuideMenu, welcome} from "./module/applications/welcome.mjs";
+import {onHotbarDrop, useItem} from "./module/applications/item-macro.mjs";
 import {tokenFormCreatures} from "./module/helpers/transformations.mjs";
 import {WILDPATH} from "./module/config.mjs";
 import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14-status-effects-adapter.mjs";
@@ -330,6 +331,7 @@ Hooks.once("init", () => {
     editable: [{key: "KeyN", modifiers: ["Shift"]}],
     onDown: () => pressEndTurn()
   });
+  Hooks.on("hotbarDrop", onHotbarDrop);
   Hooks.on("renderHotbar", (_app, element) => followHotbar(element));
   keepKeyboardFocus();
 
@@ -365,7 +367,7 @@ Hooks.once("ready", async () => {
   // The GM's Rules Inspector: an Inspect link on each resolution card, and game.wildpath.inspect().
   const {openRulesInspector, registerRulesInspector} = await import("./module/applications/rules-inspector.mjs");
   registerRulesInspector();
-  game.wildpath = {...(game.wildpath ?? {}), inspect: openRulesInspector};
+  game.wildpath = {...(game.wildpath ?? {}), inspect: openRulesInspector, useItem};
   // The GM's refresh of world Items from their compendiums (a settings menu; Settings reads its menus when it opens).
   const {WildPathRefreshItems} = await import("./module/applications/refresh-items.mjs");
   game.settings.registerMenu("wildpath", "refreshItems", {name: "WILDPATH.REFRESH.Title", label: "WILDPATH.REFRESH.Open",
