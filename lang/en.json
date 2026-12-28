@@ -178,6 +178,7 @@
         "ConcentrationLost": "Concentration lost",
         "Immune": "Immune",
         "Unaffected": "Unaffected",
+        "NoDamage": "No damage",
         "Redirected": "Redirected to {name}",
         "Share": "×{count}",
         "ShareHint": "Targeted {count} times",

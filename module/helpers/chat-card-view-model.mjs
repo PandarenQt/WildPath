@@ -19,6 +19,7 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
     threeQuarters: "WILDPATH.COVER.threeQuarters",
     immune: "WILDPATH.CHAT.Outcome.Immune",
     unaffected: "WILDPATH.CHAT.Outcome.Unaffected",
+    noDamage: "WILDPATH.CHAT.Outcome.NoDamage",
     redirected: "WILDPATH.CHAT.Outcome.Redirected",
     share: "WILDPATH.CHAT.Outcome.Share",
     shareHint: "WILDPATH.CHAT.Outcome.ShareHint",
@@ -66,6 +67,7 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
                 ...(coverKey ? { cover: { label: coverKey } } : {}),
                 ...((result.outcomes?.unaffected ?? []).some(spared => sameTarget(spared, target))
                     ? { unaffected: { label: CHAT_OUTCOME_KEYS.unaffected } } : {}),
+                ...((result.outcomes?.stopped ?? []).some(spared => sameTarget(spared, target)) ? { stopped: { label: CHAT_OUTCOME_KEYS.noDamage } } : {}),
                 ...(redirectedTo ? { redirected: { label: CHAT_OUTCOME_KEYS.redirected, name: redirectedTo } } : {}),
                 ...((share > 1) ? { share: { label: CHAT_OUTCOME_KEYS.share, hint: CHAT_OUTCOME_KEYS.shareHint, count: share } } : {}),
                 ...(effects.length ? { effects } : {})

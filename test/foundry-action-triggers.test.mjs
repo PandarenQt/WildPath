@@ -17,6 +17,8 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {damageProfileFromRuleElements, rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
+import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
+import {projectResolutionResultForCard, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
 import {
   actionCompletedEvent, buildFoundryActionUseIntent, counteredCastEvent, foundryActionIntentToStagedOptions, recordAttackHostility,
   recordCastLevel, reportActionCompleted, actionCompletedFollowUps, reportCountered, reportReactionCompleted, usedOptionActions,
@@ -2922,10 +2924,12 @@ test("Shield answers a Magic Missile aimed at its creature: every dart's damage 
     const declared = await fixture.player.declareActionIntent(fixture.intent);
     const record = fixture.gm.getRecord(declared.resolutionId);
     assert.equal(record?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record?.state.errors ?? declared).slice(0, 1500));
-    return [fixture.offers.length, fixture.targetActor.system.resources.health.value, fixture.targetActor.system.resources.reaction.value];
+    const [target] = createResolutionCardViewModel(projectResolutionResultForCard(sanitizeResolutionResultForTransport({state: record.state}))).targets;
+    return [fixture.offers.length, fixture.targetActor.system.resources.health.value, fixture.targetActor.system.resources.reaction.value,
+      target.stopped?.label ?? null];
   };
-  assert.deepEqual(await run("use", true), [1, 30, 0], "asked once, no damage");
-  assert.deepEqual(await run("decline", true), [1, 18, 1], "three darts of 4");
+  assert.deepEqual(await run("use", true), [1, 30, 0, "WILDPATH.CHAT.Outcome.NoDamage"], "asked once, no damage, and the card says so");
+  assert.deepEqual(await run("decline", true), [1, 18, 1, null], "three darts of 4");
 });
 
 test("a Gray Ooze's Corrosive Form wears the weapon that hit it, unasked; a Pirate Captain's Riposte makes a hit a miss", async t => {

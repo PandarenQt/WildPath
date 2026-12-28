@@ -9,6 +9,7 @@ import {
 import {collectionContents} from "./collections.mjs";
 import {MAX_AREA_PLACEMENTS} from "./action-definitions.mjs";
 import {mutationTargetIdentity} from "./mutation-target.mjs";
+import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
@@ -506,7 +507,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {}),
       ...(current.input?.context?.untargeted ? {untargeted: current.input.context.untargeted} : {}),
       // Each target given more than one of the Action's instances (Magic Missile's darts at one creature): its share.
-      ...(instanceShares(current).length ? {shares: instanceShares(current)} : {})
+      ...(instanceShares(current).length ? {shares: instanceShares(current)} : {}),
+      ...(stoppedDamage(current).length ? {stopped: stoppedDamage(current)} : {})
     },
     committedMutations: sanitizeCommittedMutations(transaction),
     trace: (current.trace ?? []).map(entry => ({
@@ -661,6 +663,9 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // How many of its darts or rays each target was given, as the table sees them strike.
       ...(normalizeArray(data.outcomes?.shares).length ? {shares: normalizeArray(data.outcomes.shares).filter(entry => entry?.target)
         .map(entry => ({target: projectEntityRefForDisclosure(entry.target), count: Number(entry.count) || 0}))} : {}),
+      // Whose damage a reaction took off whole (Shield against Magic Missile), as its Hit Points staying as they are shows.
+      ...(normalizeArray(data.outcomes?.stopped).length ? {stopped: normalizeArray(data.outcomes.stopped)
+        .map(projectEntityRefForDisclosure)} : {}),
       // The conditions and effects it gave or ended, by target, as their icons on its Tokens show anyway: a condition by
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
@@ -685,6 +690,20 @@ function instanceShares(state) {
   return normalizeArray(state.results?.targetResolution?.targetContexts)
     .filter(context => !context?.excluded && context.target && Number.isInteger(context.instances) && (context.instances > 1))
     .map(context => ({target: mutationTargetIdentity(context.target), count: context.instances}));
+}
+
+/** The targets a reaction's reduction (`reductionsByTarget`) left with no damage from any of the Action's hits on them. */
+function stoppedDamage(state) {
+  const reduced = state.input?.durability?.reductionsByTarget;
+  if ( !reduced ) return [];
+  const totals = new Map();
+  for ( const {target, total} of normalizeArray(state.results?.damageDurabilityResolution?.adjustedDamageResults) ) {
+    if ( !target || !resolveTargetLookupValue(reduced, target) ) continue;
+    const identity = mutationTargetIdentity(target);
+    const key = JSON.stringify(identity);
+    totals.set(key, {identity, total: (totals.get(key)?.total ?? 0) + (Number(total) || 0)});
+  }
+  return [...totals.values()].filter(entry => entry.total === 0).map(entry => entry.identity);
 }
 
 /** A damage resolution's redirected results as the card shows them: whose damage it was, and who took it. */

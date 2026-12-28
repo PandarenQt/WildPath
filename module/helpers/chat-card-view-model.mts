@@ -62,6 +62,8 @@ export interface PublicResolutionResult {
     readonly cover?: readonly {readonly target?: PublicRef | null; readonly degree?: string | null}[];
     /** The targets the Action did nothing to (`Unaffected`). */
     readonly unaffected?: readonly PublicRef[];
+    /** The targets a reaction left with no damage at all (Shield against Magic Missile). */
+    readonly stopped?: readonly PublicRef[];
     /** Whose damage another creature took instead (`to`: Arrow-Catching Shield). */
     readonly redirected?: readonly {readonly target?: PublicRef | null; readonly to?: PublicRef | null}[];
     /** It was used with no confirmed target; `dc` its save DC, when shown. */
@@ -90,6 +92,7 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
   threeQuarters: "WILDPATH.COVER.threeQuarters",
   immune: "WILDPATH.CHAT.Outcome.Immune",
   unaffected: "WILDPATH.CHAT.Outcome.Unaffected",
+  noDamage: "WILDPATH.CHAT.Outcome.NoDamage",
   redirected: "WILDPATH.CHAT.Outcome.Redirected",
   share: "WILDPATH.CHAT.Outcome.Share",
   shareHint: "WILDPATH.CHAT.Outcome.ShareHint",
@@ -120,6 +123,7 @@ export interface ResolutionCardTarget {
   readonly cover?: {readonly label: string} | null;
   /** The Action did nothing to it (`Unaffected`): it was targeted, and the Action spent. */
   readonly unaffected?: {readonly label: string} | null;
+  readonly stopped?: {readonly label: string} | null;
   /** Who took its damage instead, by name ("Redirected to Catcher"). */
   readonly redirected?: {readonly label: string; readonly name: string} | null;
   /** How many of the Action's instances were sent at it, when more than one ("×3": three darts); `hint` names the count. */
@@ -183,6 +187,7 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
         ...(coverKey ? {cover: {label: coverKey}} : {}),
         ...((result.outcomes?.unaffected ?? []).some(spared => sameTarget(spared, target))
           ? {unaffected: {label: CHAT_OUTCOME_KEYS.unaffected}} : {}),
+        ...((result.outcomes?.stopped ?? []).some(spared => sameTarget(spared, target)) ? {stopped: {label: CHAT_OUTCOME_KEYS.noDamage}} : {}),
         ...(redirectedTo ? {redirected: {label: CHAT_OUTCOME_KEYS.redirected, name: redirectedTo}} : {}),
         ...((share > 1) ? {share: {label: CHAT_OUTCOME_KEYS.share, hint: CHAT_OUTCOME_KEYS.shareHint, count: share}} : {}),
         ...(effects.length ? {effects} : {})
