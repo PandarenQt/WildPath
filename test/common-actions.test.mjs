@@ -874,3 +874,13 @@ test("Ready a Spell holds a cantrip without a slot, and is offered only with a s
   assert.deepEqual(configuration[0].options.map(option => [option.value, option.effects[0].min, option.effects[0].max]), [["fireball", 3, undefined], ["firebolt", 0, 0]]);
   assert.equal(commonAction((await readied(t, {running: ARCHER, statuses: []})).actor, "readyspell"), null, "no spell");
 });
+
+test("finding the Opportunity Attack works out only the attacks up to the weapon used (asked of every creature at every step)", () => {
+  const read = [];
+  const item = (name, definition) => ({type: "action", name, system: {definition: {schemaVersion: 1, id: `action:${name}`, label: name, costs: {allOf: []}, ...definition}},
+    get actor() { read.push(name); return null; }});
+  const melee = {attack: {type: "melee"}, targeting: {type: "single"}};
+  const items = [item("bless", {}), item("bow", {attack: {type: "ranged"}, targeting: {type: "single"}}), item("axe", melee), item("sword", melee)];
+  assert.equal(commonAction({items}, "opportunity").system.definition.id, "action:axe");
+  assert.deepEqual([...new Set(read)], ["bow", "axe"]);
+});
