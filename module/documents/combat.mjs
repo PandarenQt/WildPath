@@ -497,10 +497,11 @@ async function offerTurnEndActions(actor, token) {
       targetInRange: definition => eligibleTargetInRange(definition, token), place: placeContext(token)}) ) continue;
     // Its cost as written: an Action standing in for a spent Bonus Action (the project's rule) is not what it left unspent.
     if ( !actor.canUseAction(item, {policies: {allowActionForSpentBonusAction: false}}) ) continue;
-    const format = key => i18n?.format?.(key, {name: item.name, creature: actor.name}) ?? item.name;
+    // Escaped for both: Foundry shows a notice's text as HTML too.
+    const format = key => i18n?.format?.(key, {name: escape(item.name), creature: escape(actor.name)}) ?? escape(item.name);
     const yes = (policy === "always") || await globalThis.foundry?.applications?.api?.DialogV2?.confirm?.({
       classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.COMBAT.TurnEndOfferTitle")},
-      content: `<p>${escape(format("WILDPATH.COMBAT.TurnEndOffer"))}</p>`, rejectClose: false});
+      content: `<p>${format("WILDPATH.COMBAT.TurnEndOffer")}</p>`, rejectClose: false});
     if ( yes && (await item.use()) ) {
       globalThis.ui?.notifications?.info?.(format("WILDPATH.COMBAT.TurnEndOfferUsed"));
       return true;
