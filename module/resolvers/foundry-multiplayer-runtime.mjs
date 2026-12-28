@@ -87,6 +87,7 @@ import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
 import {partyMembers} from "../applications/party-rest.mjs";
+import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
 import {createFoundryContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {
@@ -386,6 +387,9 @@ export function registerFoundryV14MultiplayerResolution({
   const gmDamage = createGmDamage({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction,
     abilities: Object.keys(globalThis.CONFIG?.WILDPATH?.ABILITIES ?? {})});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_DAMAGE_QUERY] = gmDamage.handleQuery;
+  // Gear and coins given to another player's character, or taken from a dead or opened creature, on the active GM's client.
+  const handOver = createHandOver({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), ...handOverPorts});
+  if ( globalThis.CONFIG?.queries ) Object.assign(globalThis.CONFIG.queries, {[HAND_OVER_QUERY]: handOver.handleQuery, [HAND_OVER_CONSENT_QUERY]: handOver.handleConsent});
   // Able to breathe by a new effect or Item, a suffocating creature does so at once (active GM).
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "createItem", "updateItem"] ) {
     globalThis.Hooks?.on?.(hook, document => void automation.onBreathChanged(document).catch(stepFailed("EffectEnded")));
@@ -571,6 +575,7 @@ export function registerFoundryV14MultiplayerResolution({
     requestRoll: (rollRequest, {title=null}={}) => answerRollLocally({rollRequest, title, promptPorts, rollProviders,
       context: {...rollContext}, notify: event => notifyMultiplayerFailure(event, {logger})}),
     dealDamage: data => gmDamage.deal(data, game.user),
+    handOver: handOver.request,
     executeActionIntent: runtime.executeActionIntent,
     executeMovementIntent: runtime.executeMovementIntent
   };

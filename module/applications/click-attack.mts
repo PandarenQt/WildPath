@@ -4,6 +4,7 @@ import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {commonAction} from "../helpers/common-actions.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {deadCreature, ownTurnCombat} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {canBeSearched, searchCreature} from "./give-take.mjs";
 import {placeContext, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
 import {tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
@@ -17,7 +18,7 @@ import {actionCover, foundryActionOdds} from "../resolvers/foundry-multiplayer-r
  * attack `chooseClickAttack` picks, through `Item#use` like any other; hovering it shows that attack first. Out of range
  * or behind Total Cover,
  * the first click shows the way there within the movement left, and the second walks it and attacks. Every other
- * click stays Foundry's: the GM's, one on a creature its user owns, one with a key held, one off turn or out of combat.
+ * click stays Foundry's (but a player's double click on a creature that can be searched: give-take): the GM's, one on a creature its user owns, one with a key held, one off turn or out of combat.
  */
 
 type Data = Record<string, unknown>;
@@ -40,6 +41,7 @@ interface Walker extends WalkToken {document: WalkToken["document"] & {move(wayp
 interface Walk {source: Walker; target: ClickToken; points: Array<{x: number; y: number}>; cost: number; warnings: string[]}
 interface TokenBase {
   _canControl(user: unknown, event?: PointerLike): boolean;
+  _canView(user: unknown, event?: PointerLike): boolean; _onClickLeft2(event: PointerLike): unknown;
   _onClickLeft(event: PointerLike): unknown; _onUnclickLeft(event: PointerLike): unknown;
   _onLongPress(event: PointerLike, origin: unknown): unknown;
   _onHoverIn(event: PointerLike, options?: unknown): unknown; _onHoverOut(event: PointerLike, options?: unknown): unknown;
@@ -282,6 +284,10 @@ function refreshCard() {
 const plain = (event?: PointerLike) => (event?.type === "pointerdown") && ((event.button ?? 0) === 0)
   && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
 
+/** Whether a double click on `token` searches it: it can be, and this player may not open its sheet. */
+const searchedOnly = (token: ClickToken) => !globals.game.user?.isGM && !token.document.hidden && canBeSearched(token.document.actor as never)
+  && !(token.document.actor as unknown as {testUserPermission(user: unknown, level: string): boolean}).testUserPermission(globals.game.user, "LIMITED");
+
 /** Let a player's click on an enemy's Token attack it (at init: Tokens drawn later use this class). */
 export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   const Base = config.Token?.objectClass as (new (...args: never[]) => TokenBase) | undefined;
@@ -293,6 +299,19 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
     /** @inheritDoc A player may not control an enemy's Token, so Foundry would drop the press before `_onClickLeft`. */
     override _canControl(user: unknown, event?: PointerLike) {
       return super._canControl(user, event) || (plain(event) && !!clickAttackOn(this as unknown as ClickToken));
+    }
+
+    /** @inheritDoc A dead creature, or one the GM opened, is searched by a player who may not open its sheet. */
+    override _canView(user: unknown, event?: PointerLike) {
+      return super._canView(user, event) || (plain(event) && (globals.game.activeTool === "select") && searchedOnly(this as unknown as ClickToken));
+    }
+
+    /** @inheritDoc */
+    override _onClickLeft2(event: PointerLike) {
+      if ( !searchedOnly(this as unknown as ClickToken) ) return super._onClickLeft2(event);
+      (event as unknown as Event).stopPropagation();
+      const {actor, name} = (this as unknown as ClickToken).document;
+      void searchCreature(actor as never, undefined, name);
     }
 
     /** @inheritDoc The attack waits for the release, so a drag or a long press (a ping) is none. */

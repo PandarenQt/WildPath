@@ -259,6 +259,10 @@ command only to a GM is never the gate. The GM decision card adapter answers `wi
 targetIds}` (2026-11-22, wave D A18) the same way: a press of a `gmPrompt` card's button on a client that is not the
 active GM, refused unless the sender's `user.isGM` is true and the card's author is a GM, its entry claimed (`used:
 true`) before its Action runs (action-definitions.md, "The GM's Decision Card").
+`wildpath.handOver {op, from, to, ...}` (applications/give-take.mts) is a Player's gift of gear or coins, or what they take
+from a dead creature or one the GM opened (`flags.wildpath.openToTake`): the active GM's client checks who owns the acting
+creature, the distance and the goods, asks the receiver's Player with `wildpath.handOverConsent` (unanswered: refused),
+checks again and writes, one hand-over at a time.
 
 The envelope validator rejects non-plain values such as `Map`, `Set`, `Date`, functions, class
 instances, Foundry Documents, Roll instances, Applications, PIXI objects, and Promises.

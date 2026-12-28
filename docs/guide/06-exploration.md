@@ -12,11 +12,15 @@ The sheet's gear list shows what you carry against your capacity, and what the l
 
 ## Coins
 
-Your coins (PP, GP, EP, SP, CP) are with your gear on the sheet. Crafting and buying pay from them and make change. When the party finds coins, the GM can split them with **Share Coins**, among the Token controls. To give coins to another player's character, change both sheets.
+Your coins (PP, GP, EP, SP, CP) are with your gear on the sheet. Crafting and buying pay from them and make change. When the party finds coins, the GM can split them with **Share Coins**, among the Token controls. To give coins to another player's character, use **Give** (below).
 
 ## Handing gear over
 
-Drag an item from one creature's sheet to another's to hand it over. You must own both creatures; otherwise ask the GM to drag it. A stack moves whole. If the item was attuned, its new holder must attune to it again. Dragging a feature, a spell or a natural attack such as a bite copies it. A weapon you made yourself moves only if its **Weapon kind** is set (Simple or Martial) in its Builder; otherwise it is copied too. What an item brought, such as a wand's spell, goes with the item and can't be dragged by itself.
+To give something to another player's character, press **Give** beside your gear, and choose who gets it, the item and how many, and any coins. If both of you stand on the map, you must be within 5 feet. The other player is asked first; with no player there, the GM is. A GM must be connected.
+
+To take gear from a dead creature, double-click its Token, or press **Search** beside your gear. Your character must be within 5 feet. Tick what you take. The GM can let you take from a living creature or a chest too, by ticking **Players may take its gear** on its sheet. Giving and taking cost no Action in combat.
+
+Between two creatures you own, drag the item from one sheet to the other's. A dragged stack moves whole. If the item was attuned, its new holder must attune to it again. Dragging a feature, a spell or a natural attack such as a bite copies it. A weapon you made yourself moves only if its **Weapon kind** is set (Simple or Martial) in its Builder; otherwise it is copied too. What an item brought, such as a wand's spell, goes with the item and can't be dragged by itself.
 
 A vehicle takes cargo the same way: drag items to its sheet, where they are listed under **Cargo**, and back to a character's to unload them. Players can do this when the GM makes them owners of the vehicle. Cargo has no effect on the vehicle and can't be used from it. To mount a weapon on the vehicle, the GM opens it from Cargo and ticks **Active**: it then stands among the vehicle's Actions. Unloaded gear arrives unequipped. Nothing checks the load against the vehicle's Cargo limit.
 

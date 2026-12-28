@@ -1,6 +1,7 @@
 import {experienceOf, xpForLevel} from "../helpers/encounters.mjs";
 import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} from "../helpers/bastions.mjs";
 import {canCraft, enlargeFacility, shareBastion} from "./bastions.mjs";
+import {askGive, askSearch} from "./give-take.mjs";
 import {receiveItem} from "./hand-over.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
@@ -135,6 +136,8 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       levelUp: WildPathActorSheet.#onLevelUp,
       abilityScores: WildPathActorSheet.#onAbilityScores,
       companion: function() { return askCompanion(this.actor); },
+      give: function() { return askGive(this.actor); },
+      search: function() { return askSearch(this.actor); },
       togglePrepared: WildPathActorSheet.#onTogglePrepared,
       toggleSpellChoice: WildPathActorSheet.#onToggleSpellChoice,
       rollTest: WildPathActorSheet.#onRollTest,
@@ -219,6 +222,8 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       }
     }
     context.otherItems = (context.otherItems ?? []).filter(item => item.type !== "facility");
+    // A creature whose gear players may take while it lives (a chest, a shop), as the GM says.
+    if ( game.user.isGM && (this.actor.type === "npc") ) context.openToTake = {on: this.actor.flags?.wildpath?.openToTake === true};
     // A character's coins.
     if ( this.actor.type === "character" ) context.coins = ["pp", "gp", "ep", "sp", "cp"].map(id => ({id, label: `WILDPATH.COINS.${id}`,
       value: Number(this.actor.system.currency?.[id]) || 0}));
