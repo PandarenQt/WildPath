@@ -15,6 +15,7 @@
         "school:enchantment",
         "spell:geas",
         "damage:psychic",
+        "spell-effect",
         "geas-damage",
         "component:none"
       ],

@@ -24,17 +24,25 @@ export function creatureRefs(actor, game=globalThis.game) {
     `token:${token.parent?.id}.${token.id}`])]);
 }
 
+/** Whether `value` names one of `refs` (a creature's creatureRefs), or an Item of it. */
+function namedIn(refs, value) {
+  const ref = String(value ?? "").replace(/^uuid:/, "");
+  return !!ref && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
+}
+
 /**
- * The enabled effects on `holder` that came from `source`: its Actor, one of its Tokens, or one of its Items.
+ * The enabled effects on `holder` that came from `source`: its Actor, one of its Tokens, or one of its Items (as
+ * effectGiverActor, by the `originRef`'s owner once what the `sourceRef` names is gone: a caster's Token placed anew).
  * `disabled: true` keeps the disabled ones too (what ending them reaches).
  */
 export function effectsFrom(holder, source, game=globalThis.game, {disabled=false}={}) {
   if ( !holder?.effects || !source?.uuid ) return [];
   const refs = creatureRefs(source, game);
+  const names = value => namedIn(refs, value);
   return collectionContents(holder.effects).filter(effect => {
-    const flag = effect?.flags?.wildpath?.conditionEffect ?? {};
-    const ref = String(flag.sourceRef ?? flag.originRef ?? effect?.origin ?? "").replace(/^uuid:/, "");
-    return ref && (disabled || !effect.disabled) && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
+    const {sourceRef, originRef} = effect?.flags?.wildpath?.conditionEffect ?? {};
+    return (disabled || !effect.disabled) && (names(sourceRef ?? originRef ?? effect?.origin)
+      || (!!sourceRef && names(originRef) && !sourceRefDocument(sourceRef, {game})));
   });
 }
 
@@ -50,10 +58,7 @@ export const CONCENTRATION_MARKERS = Object.freeze(["concentrationMarker", "area
 export function sustainsEffect(actor, effect, holder, refs, game=globalThis.game) {
   const flags = effect?.flags?.wildpath ?? {};
   const {sourceRef, originRef} = flags.conditionEffect?.concentration ?? {};
-  const names = value => {
-    const ref = String(value ?? "").replace(/^uuid:/, "");
-    return !!ref && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
-  };
+  const names = value => namedIn(refs, value);
   if ( !sourceRef || names(sourceRef) ) return !!sourceRef;
   const own = (holder?.uuid === actor.uuid) && CONCENTRATION_MARKERS.some(flag => flags[flag]);
   return (own || names(originRef)) && !sourceRefDocument(sourceRef, {game});

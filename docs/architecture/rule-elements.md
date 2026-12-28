@@ -2363,7 +2363,8 @@ turn.
 
 **On its bearer's attacks: against its source, or anyone else (2026-11-07).** A rule on an effect's attacker side sees
 `attack.fromTarget`: the statuses of the effects the attacker bears whose source (`sourceRef`, else `originRef` or
-`origin`) is the attack's target, its Actor, one of its Tokens or one of its Items (`conditionsFrom`). A custom effect's
+`origin`) is the attack's target, its Actor, one of its Tokens or one of its Items (`conditionsFrom`; the `originRef` also
+once the Token its `sourceRef` names is gone, `effectsFrom`). A custom effect's
 status is its `slug`, so an effect can name itself. Two forms, as data a homebrewer writes on any effect:
 - **Against you**: predicate `{equals: {path: "attack.fromTarget.<slug>", value: true}}`. Bestow Curse's Curse Attacks
   (`cursed-attacks`) gives Disadvantage on its bearer's attacks against the caster.

@@ -770,6 +770,7 @@ test("the SRD's own long casts take their time (longUse); an item's cast, a rune
   assert.deepEqual(read("heroes-feast-consume-feast"), [{value: 1, units: "hours"}, false], "a time of its own");
   assert.deepEqual(read("glyph-of-warding-explosive-rune"), [null, true]);
   assert.deepEqual(read("instant-summons-recall-object"), [null, true], "only its cast's time");
+  assert.deepEqual(read("magical-cunning"), [{value: 1, units: "minutes"}, false], "a feature's rite too");
   assert.deepEqual(read("crystal-ball-scrying-11x9")[0], null, "paid with an Action");
 });
 
@@ -802,7 +803,7 @@ test("Geas and Curse Resilience deal nothing as they are cast; Geas' damage is a
     return created;
   };
   const use = definition => planStagedActionResolution({id: `resolution:${definition.id}`, actorSystem: {resources: {}, pools: []},
-    action: {id: "used", type: "action", name: "Used", system: {definition}}, source: {actorId: "bard"},
+    action: {id: "used", uuid: "Actor.bard.Item.used", type: "action", name: "Used", system: {definition}}, source: {actorId: "bard", tokenId: "T1"},
     targets: [{id: "noble", actorId: "noble", tokenId: "token-noble", disposition: "enemy"}]}).state;
   const land = async state => {
     for ( const plan of state.mutationPlans.filter(entry => entry.type === "conditionEffect") ) await commitConditionEffectMutationPlan(noble, plan);
@@ -812,8 +813,11 @@ test("Geas and Curse Resilience deal nothing as they are cast; Geas' damage is a
   const failed = rollReply(use({...cast, targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 15}}}), 2).state;
   assert.deepEqual([failed.pendingRequests, failed.mutationPlans.map(plan => plan.type)], [[], ["conditionEffect", "resourcePayment"]], "Charmed, unhurt");
   await land(failed);
-  const reached = [[noble, bard], [noble, other], [bystander, bard]].map(([holder, source]) => markedBy(holder, source, later.targeting.sourceCondition, {}));
-  assert.deepEqual(reached, [true, false, false], "only the creature this caster has under it");
+  const world = (tokenId, caster) => ({scenes: [{id: "S", tokens: [{id: tokenId, actorLink: true, actorId: caster.id, actor: caster}]}]});
+  const reached = game => [[noble, bard], [noble, other], [bystander, bard]].map(([holder, source]) => markedBy(holder, source, later.targeting.sourceCondition, game));
+  assert.deepEqual(reached(world("T1", bard)), [true, false, false], "only the creature this caster has under it");
+  assert.deepEqual(reached(world("T2", bard)), [true, false, false], "still, once the Token that cast it is gone (the party's new Tokens)");
+  assert.equal(reached(world("T1", other))[0], false, "while that Token stands, it is its own creature's");
 
   const untouched = () => Boolean(unaffectingRule(noble.effects.map(effect => ({ruleElements: effect.system.ruleElements ?? [], source: {type: "effect", id: effect.id}})), later, {actor: noble}));
   assert.equal(untouched(), false);

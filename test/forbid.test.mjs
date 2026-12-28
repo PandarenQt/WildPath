@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const {default: WildPathActor, invalidateRules, restTags} = await import("../module/documents/actor.mjs");
 const {evaluateRuleElement, actionFacts, actionTags} = await import("../module/helpers/rule-elements.mjs");
@@ -103,6 +104,7 @@ test("states forbid by rule: Gaseous Form attacks and spells, a transformation s
   assert.equal(shaped.forbiddingRule(strike), null);
   const potion = {id: "action:potion", tags: ["spell", "spell-effect"]};
   assert.equal(shaped.forbiddingRule(potion), null, "a potion's spell effect is no casting");
+  assert.equal(shaped.forbiddingRule(srdItem("geas-damage").system.definition), null, "nor is damage a spell already cast deals");
 
   // Command's Flee: an Action or Bonus Action only to Dash or Disengage; what costs neither is free.
   const fleeing = creature({statuses: ["commanded-flee"]});

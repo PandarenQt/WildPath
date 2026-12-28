@@ -1366,7 +1366,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **Damage a cast deals later (2026-12-28).** "While <Condition>, the creature takes <dice> damage if it ..." (Geas) is no
   part of the failed save (`damageIfItActs`). It is the spell's follow-up "<name> (Damage)": no slot, no cost, only on a
   creature its caster has under that cast (`targeting.sourceCondition` naming the cast's Action, a stat block's cast its
-  own). "no more than once each day" leaves that creature Unaffected by it for 24 hours. shortcut (commented): not through
+  own; found by the cast's `originRef` once the casting Token is gone). It is tagged `spell-effect`: no casting, so a
+  transformation, untrained armor or Rage lets it be. "no more than once each day" leaves that creature Unaffected by it for 24 hours. shortcut (commented): not through
   Total Cover or on another Scene.
 - **Reactions (2026-10-19).** Shield, Parry (7 SRD creatures, their own +2 to +5 AC), Uncanny Dodge, Counterspell,
   Hellish Rebuke and Storm's Thunder are offered by the engine when they apply (reactions.md); before, they only spent a

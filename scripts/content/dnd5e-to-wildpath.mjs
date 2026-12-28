@@ -5841,7 +5841,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( identifierOf(document) === "magical-cunning" ) {
       definition = {...definition, range: {type: "self"}, targeting: {type: "self"},
         restores: [...(definition.restores ?? []), structuredClone(MAGICAL_CUNNING_RESTORE)]};
-      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated|^consumption: attribute|^activation: 1 minute/.test(note)));
+      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated|^consumption: attribute/.test(note)));
     }
     const push = forcedMovement(document, definition, {creature});
     if ( push ) definition = {...definition, push};
@@ -14044,7 +14044,7 @@ export function damageIfItActs(text) {
 
 /**
  * That damage's own Action (damageIfItActs): no slot and no cost, on a creature this Action's own condition is on from its
- * user (`targeting.sourceCondition`), at any distance. Once a day: it leaves its creature Unaffected by it for 24 hours.
+ * user (`targeting.sourceCondition`), at any distance. No casting (`spell-effect`): what bars casting lets it be. Once a day: it leaves its creature Unaffected by it for 24 hours.
  * Null for a document that says no such thing. shortcut: a creature behind Total Cover, or on another Scene, is out of its
  * reach; upgrade when a follow-up can name a creature its caster can't see.
  */
@@ -14052,7 +14052,7 @@ function damageIfItActsDefinition(document, definition) {
   const later = (definition.save && definition.effects?.length) ? damageIfItActs(describedText(document)) : null;
   if ( !later ) return null;
   const own = `${identifierOf(document)}-damage`;
-  return {schemaVersion: 1, id: `${definition.id}-damage`, tags: [...(definition.tags ?? []).filter(tag => !/^(?:component|damage):/u.test(tag)), "component:none", `damage:${later.damageType}`, own],
+  return {schemaVersion: 1, id: `${definition.id}-damage`, tags: [...(definition.tags ?? []).filter(tag => !/^(?:component|damage):/u.test(tag)), "component:none", `damage:${later.damageType}`, "spell-effect", own],
     costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1, sourceCondition: definition.id},
     damage: [{id: "damage-1", expression: dice(later.number, later.faces), damageType: later.damageType, provenance: "spell-base"}],
     ...(later.daily ? {effects: [{id: "effect-1", type: "effect", name: `${document.name} (Damage)`, duration: {value: 24, units: "hours"},
