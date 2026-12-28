@@ -2243,6 +2243,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const applied = [];
     const closing: AreaRegion[] = [];
     for ( const {region, flag: read} of sceneAreas(token.parent) ) {
+      // Gone meanwhile: an earlier area here broke the concentration that held it.
+      if ( ![...(token.parent.regions ?? [])].includes(region) ) continue;
       // An area whose rounds have run out is gone before anyone starts a turn in it.
       // The turn's own combat, not the one the GM's tracker shows.
       if ( (event === AREA_EVENTS.TURN_STARTED) && areaExpired(read, combatant?.combat) ) {

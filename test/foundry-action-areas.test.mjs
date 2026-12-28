@@ -578,6 +578,19 @@ test("a trigger with once: \"turn\" keeps its own record: an entering neither re
   }
 });
 
+test("a lasting area an earlier one ended during the same turn is passed by", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t);
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [first] = scene.regions;
+  const second = {...first, id: "second", flags: structuredClone(first.flags), async update() { throw new Error("id [second] does not exist"); }};
+  scene.regions.push(second);
+  // The first area's burn breaks the concentration that holds the second.
+  const update = first.update;
+  first.update = async function(changes) { scene.regions = scene.regions.filter(region => region !== second); return update.call(this, changes); };
+  await areas.onTurn("turn.started", {combatant: {token: targetToken, combat: game.combat}, context: {round: 1, turn: 0}});
+  assert.equal(targetActor.system.resources.health.value, 20, "burned by the first alone");
+});
+
 test("a lasting area's trigger may answer its caster's turn (turnOf: \"source\") and come once in the area's life (once: \"area\")", () => {
   const reasons = trigger => validateActionDefinition({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
     targeting: {type: "area"}, area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {triggers: [trigger]}}})

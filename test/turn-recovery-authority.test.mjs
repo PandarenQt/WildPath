@@ -286,6 +286,18 @@ test("a turn's start and end hand lasting areas Foundry's turn context, since a 
     ["turn.ended", combatantA, {round: 1, turn: 0, skipped: false}]]);
 });
 
+test("a lasting area that fails on a turn does not keep the creature's own Triggers from running", async t => {
+  const {combat, combatantA} = managedTurnContext({actorA: fakeActor("actor-a"), turn: 0});
+  restoreGlobals(t, "game");
+  t.mock.method(console, "warn", () => {});
+  const events = [];
+  globalThis.game = {wildpath: {areas: {onTurn: async () => { throw new Error("id [second] does not exist"); }},
+    automation: {dispatch: async event => { events.push(event); }}}};
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  await combat._onEndTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  assert.deepEqual(events, ["turn.started", "turn.ended"]);
+});
+
 test("stepping the turn back and forward runs nothing twice; the next round, a missed start and a fight begun again do", async t => {
   const actor = fakeActor("actor-a");
   const {combat, combatantA, combatantB} = managedTurnContext({actorA: actor, actorB: fakeActor("actor-b"), turn: 0});

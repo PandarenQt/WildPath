@@ -466,13 +466,18 @@ export default class WildPathCombat extends FoundryCombatDocument {
   }
 
   async #applyTurnEvent(event, combatant, context) {
+    // Each on its own: an area that fails (its Region deleted meanwhile) takes no Trigger with it.
     try {
       await globalThis.game?.wildpath?.areas?.onTurn?.(event, {combatant, context});
+    } catch (error) {
+      console.warn(`Wild Path | Lasting areas failed on ${event}`, error);
+    }
+    try {
       await globalThis.game?.wildpath?.automation?.dispatch?.(event, {actor: combatant?.actor ?? null, token: combatant?.token ?? null,
         // Its own round: a turn that ended has already passed the combat on.
         data: {round: context?.round ?? null}});
     } catch (error) {
-      console.warn(`Wild Path | Lasting areas or automatic triggers failed on ${event}`, error);
+      console.warn(`Wild Path | Automatic triggers failed on ${event}`, error);
     }
   }
 }
