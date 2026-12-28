@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {parseFormula} from "../module/helpers/formula.mjs";
 import {optionFacts, summarizeActionDefinition} from "../module/helpers/action-definition-summary.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
@@ -45,6 +46,25 @@ test("the summary speaks the Builder's words, and names every cost: a spell's sl
   assert.equal(said({save: {ability: "wits", dc: {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "constant", value: 4}]}}}}).Save, "Wits DC 12");
   assert.equal(said({damage: [{expression: {type: "context", path: "summon.mod"}, damageType: "force"}]}).Damage, "a formula on the Advanced tab Force");
   assert.equal(said({summon: {actorRef: "Actor.wolf"}}, {creatureName: () => "Wolf"}).Summon, "Wolf ×1");
+});
+
+test("the summary keeps two ways to pay apart from what is always paid, and names a later choice's cost and a pool in a formula", () => {
+  const said = (definition, pools) => Object.fromEntries(summarizeActionDefinition(definition, localize, {pools}));
+  const action = {allOf: [{capability: "action", amount: 1}]};
+  const either = {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "free-use", amount: 1}]]};
+  assert.equal(said({costs: action, configuration: [{id: "slot", cost: either, dependsOn: []}]}, new Map([["free-use", "Free use"]])).Cost,
+    "Action + (Level 1 spell slot or Free use)");
+  assert.equal(said({configuration: [{id: "slot", cost: either}]}).Cost, "Level 1 spell slot or free-use");
+  const later = said({costs: action, configuration: [{id: "a", label: "Smite"}, {id: "b", label: "Prone", cost: {allOf: [{capability: "ki", amount: 2}]}, dependsOn: ["a"]}]});
+  assert.deepEqual([later.Cost, later.Choices], ["Action", "Smite, Prone (ki ×2)"]);
+  const healing = (text, pools) => said({healing: [{expression: parseFormula(text).expression}]}, pools).Healing;
+  assert.equal(healing("4 * resource(prof-staff)", new Map([["prof-staff", "Staff of Power"]])), "4 * Staff of Power left");
+  assert.equal(healing("resourcemax(ki) + score(might)"), "ki maximum + Might score");
+  assert.equal(healing("(table(level, 1: 1, 5: 2))d8"), "(1 at character level 1, 2 at character level 5)d8");
+  assert.equal(healing("table(level(monk), 10: table(level(monk), 1: 2d6, 5: 2d8), else: 0)"),
+    "(2d6 at Monk level 1, 2d8 at Monk level 5) at Monk level 10, 0 otherwise");
+  assert.equal(said({effects: [{type: "item", item: "held", outcome: "drop"}, {type: "item", item: "granting", outcome: "destroy"}]}).Effects,
+    "what the target holds, the item itself");
 });
 
 test("a spell a player may choose is told by its school, a weapon by its mastery", () => {
