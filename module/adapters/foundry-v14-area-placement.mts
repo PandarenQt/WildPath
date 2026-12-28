@@ -3,7 +3,7 @@ import {
   AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst,
   hexCubeCoresAgainst
 } from "../helpers/tactical-areas.mjs";
-import {GRID_TOPOLOGIES, createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {GRID_TOPOLOGIES, createReachFootprint, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
 
 type Data = Record<string, unknown>;
@@ -57,7 +57,7 @@ const rangeFeet = (definition: AreaDefinition) => Number(definition.range?.norma
 
 /** Whether `target` lies beyond the Action's range of its caster; never without a range. */
 const outOfRange = (definition: AreaDefinition, source: Footprint, target: Pick<Footprint, "topology" | "fields">, gridDistance: number) =>
-  footprintDistance(source, target) * gridDistance > rangeFeet(definition);
+  fieldsToFeet(footprintDistance(source, target), gridDistance) > rangeFeet(definition);
 const OUT_OF_RANGE = {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"} as const;
 
 /** Whether a canvas point's field is within the Action's range of the caster; true when the Action has no range. */

@@ -19,6 +19,7 @@ test("a step into Difficult Terrain costs twice its distance; beside it, forced 
   assert.deepEqual(cost(step(11)), {amount: 10, source: "difficult-terrain"});
   assert.equal(cost(step(12)), null, "beside it");
   assert.equal(cost(step(11, {movementKind: "forced"})), null, "pushed into it");
+  assert.deepEqual([1150, 1250].map(x => cost({points: [{x, y: 1050}], defaultAmount: 1})?.amount), [2, undefined], "a point, on a Scene without fields");
   assert.equal(difficultTerrainPolicy(hero([])), null, "a Scene without any");
   assert.equal(difficultTerrainPolicy(hero([region({disabled: true})])), null, "a disabled behavior");
   assert.deepEqual(difficultTerrainPolicy(hero([region({difficulties: {walk: 1, fly: 3}})]))(step(11, {movementMode: "fly"})).amount, 15,

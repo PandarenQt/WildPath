@@ -5,7 +5,7 @@
  * giver (effect-sources.mjs); the giver's Tokens on the creature's Scene are where a compulsion is measured from.
  */
 import { effectsFrom, hostedRules } from "../helpers/effect-sources.mjs";
-import { footprintDistance } from "../helpers/grid-footprints.mjs";
+import { feetApart, fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { collectRuleElementContributions } from "../helpers/rule-elements.mjs";
 import { WILDPATH } from "../config.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -111,8 +111,8 @@ export function directedMovementPolicy(token) {
         if ((movementKind && (movementKind !== "voluntary")) || !fromFootprint || !toFootprint)
             return { ok: true };
         for (const source of placed) {
-            const before = fields(fromFootprint, source.footprint) * gridFeet;
-            const after = fields(toFootprint, source.footprint) * gridFeet;
+            const before = fieldsToFeet(fields(fromFootprint, source.footprint), gridFeet);
+            const after = fieldsToFeet(fields(toFootprint, source.footprint), gridFeet);
             const feet = source.feet ?? 0;
             const refused = { away: after < before, toward: after > before, within: (after > before) && (after > feet),
                 outside: (after < before) && (after <= feet) }[source.rule];
@@ -133,11 +133,11 @@ export function compelledAttackBarred(sourceToken, targetToken) {
     if (!scene || !targetToken || !compelledBy(sourceToken.actor).some(({ rules }) => rules.some(rule => rule.attack === "nearest")))
         return false;
     const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
-    const from = grid.tokenToFootprint(sourceToken);
+    const from = grid.tokenToSpace(sourceToken);
     if (!from.ok)
         return false;
-    const fields = footprintDistance;
-    const distanceTo = (token) => { const to = grid.tokenToFootprint(token); return to.ok ? fields(from.footprint, to.footprint) : Infinity; };
+    const feet = feetApart;
+    const distanceTo = (token) => { const to = grid.tokenToSpace(token); return to.ok ? feet(from.footprint, to.footprint, scene.grid?.distance) : Infinity; };
     const sees = tokenSees;
     // A creature on another plane, or removed from the scene (Banished, Trapped), is neither seen nor a target.
     const plane = planeOf(sourceToken.actor);

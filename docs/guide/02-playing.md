@@ -51,7 +51,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move, or if the move dragged or carried another creature: ask the GM then.
 
-**Scenes without a grid.** Outside combat you move your Token freely. In combat only the GM can move Tokens there, at no cost in movement. Areas, and any Action used on another creature, need a square or hex grid.
+**Scenes without a grid.** Outside combat you move your Token freely. In combat a move costs its distance in feet, rounded down. Ctrl+Z takes back a route with waypoints one waypoint at a time. Your reach and range run from the edge of your Token to the edge of your target's. Areas such as Fireball need a square or hex grid. Creatures don't block your way there and get no Opportunity Attacks: the GM decides.
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+O goes to the turn order, to the creature whose turn it is; there Enter moves the view to a creature. Shift+N presses End Turn. Change these keys in Foundry's Configure Controls.
 

@@ -54,7 +54,7 @@ Once the undo commits, what the move paid is taken off `movement.spent`, once, a
 was paid in. Each operation keeps what it paid (`paidFeet`) and whether it is `undone`, so the move before can be undone next.
 
 In an encounter most moves are held at a checkpoint each step, which Foundry keeps as one undo a step. The mover's client
-joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move. Where another change
+joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move (not on a gridless Scene, below). Where another change
 came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The Token layer runs one
 undo at a time (`foundry-v14-undo-queue.mts`), so a second Ctrl+Z is judged once the first is done. The records are
 session-local, so a Player's move made before the active GM reloaded or changed can't be undone. When the GM undoes a move
@@ -701,15 +701,23 @@ back on its controller's turn; companions.md, 2026-11-20). Outside one:
 Steady Aim's "hasn't moved this turn" always holds outside combat. Without a Foundry world to tell (tests),
 movement is tracked.
 
-## Gridless Scenes (2026-12-27)
+## Gridless Scenes (2026-12-27; in combat 2026-12-28)
 
-A gridless Scene has no fields, so a move there has no path to judge or pay for (`authorizeGridlessMovement`). A GM's move,
-resize or both, and any move that isn't tracked (no encounter), is approved with `path`, `evaluation` and `payment` null
-(`approvedWithoutRoute`); its completion is committed at once, for nothing, with no movement events. The next step of a route
-with checkpoints is approved by itself. A Player's move in an encounter is refused with `GRIDLESS_UNSUPPORTED`, as is an
-Action at another creature (`RANGE_NEEDS_GRID`) and an area (`NoGrid`).
-shortcuts: directed movement and creatures' spaces are not judged there, nothing is carried, and a Player's own Ctrl+Z is
-refused, as it needs a recorded route; upgrade with measured movement on gridless Scenes.
+A gridless Scene has no fields, so a move there has no path to judge (`authorizeGridlessMovement`): it is approved with
+`path` and `evaluation` null (`approvedWithoutRoute`), and its completion is committed at once, with no movement events.
+- One that isn't tracked (no encounter), a resize, and a forced move or teleport (Foundry's Blink) cost nothing: `payment` is null.
+- In an encounter a creature's own move, a GM's drag too, costs what Foundry measures (`grid.measurePath`, straight from
+  waypoint to waypoint, height included), each foot in Difficult Terrain at its difficulty (`gridlessMoveFeet` reads the
+  Token's centre at every foot). `movement.spent` holds whole feet, so the sum is rounded down, as the ruler's "left" is. More than
+  the mode's remaining movement is refused (`MOVEMENT_UNAFFORDABLE`); it is always counted in feet, never in fields.
+- Of a route with waypoints each step is approved and paid by itself, once the whole of what remains is affordable.
+- A change of height alone is free, as on a grid (`gridlessMoveFeet`): a height typed in the Token HUD.
+- A Player's own Ctrl+Z takes back the last step and its feet. The steps of a route keep an undo each, since each is a move of
+  its own to the authority: the next Ctrl+Z takes back the step before.
+- An Action at another creature is measured between their spaces (`feetApart`: tactical-grid.md); an area is refused (`NoGrid`).
+
+shortcuts: directed movement (Frightened) and creatures' spaces are not judged there, nothing is carried or dragged, no move
+provokes an Opportunity Attack, and `movement.free` counts for each step of a route; upgrade with gridless geometry.
 
 ## Frightened and Commands: directed movement (2026-10-20)
 

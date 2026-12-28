@@ -6,7 +6,7 @@
  */
 
 import {effectsFrom, hostedRules} from "../helpers/effect-sources.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {feetApart, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {collectRuleElementContributions} from "../helpers/rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -122,8 +122,8 @@ export function directedMovementPolicy(token: FearToken | null | undefined) {
   return ({fromFootprint, toFootprint, movementKind}: {fromFootprint?: unknown; toFootprint?: unknown; movementKind?: string}) => {
     if ( (movementKind && (movementKind !== "voluntary")) || !fromFootprint || !toFootprint ) return {ok: true};
     for ( const source of placed ) {
-      const before = fields(fromFootprint, source.footprint) * gridFeet;
-      const after = fields(toFootprint, source.footprint) * gridFeet;
+      const before = fieldsToFeet(fields(fromFootprint, source.footprint), gridFeet);
+      const after = fieldsToFeet(fields(toFootprint, source.footprint), gridFeet);
       const feet = source.feet ?? 0;
       const refused = {away: after < before, toward: after > before, within: (after > before) && (after > feet),
         outside: (after < before) && (after <= feet)}[source.rule];
@@ -142,11 +142,11 @@ export function directedMovementPolicy(token: FearToken | null | undefined) {
 export function compelledAttackBarred(sourceToken: FearToken | null | undefined, targetToken: FearToken | null | undefined): boolean {
   const scene = sourceToken?.parent;
   if ( !scene || !targetToken || !compelledBy(sourceToken.actor).some(({rules}) => rules.some(rule => rule.attack === "nearest")) ) return false;
-  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
-  const from = grid.tokenToFootprint(sourceToken);
+  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToSpace(token: unknown): {ok: boolean; footprint?: unknown}};
+  const from = grid.tokenToSpace(sourceToken);
   if ( !from.ok ) return false;
-  const fields = footprintDistance as unknown as (a: unknown, b: unknown) => number;
-  const distanceTo = (token: FearToken) => { const to = grid.tokenToFootprint(token); return to.ok ? fields(from.footprint, to.footprint) : Infinity; };
+  const feet = feetApart as unknown as (a: unknown, b: unknown, gridDistance: unknown) => number;
+  const distanceTo = (token: FearToken) => { const to = grid.tokenToSpace(token); return to.ok ? feet(from.footprint, to.footprint, scene.grid?.distance) : Infinity; };
   const sees = tokenSees as unknown as (scene: unknown, viewer: unknown, seen: unknown) => boolean;
   // A creature on another plane, or removed from the scene (Banished, Trapped), is neither seen nor a target.
   const plane = planeOf(sourceToken.actor);

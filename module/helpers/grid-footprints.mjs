@@ -216,6 +216,32 @@ export function footprintDistance(sourceFootprint, targetFootprint) {
   return (a && b) ? Math.max(distance, b.bottom - a.top, a.bottom - b.top) : distance;
 }
 
+/**
+ * The feet `fields` grid fields apart is (footprintDistance's): 0 in the same space, else one grid distance a field, but a
+ * neighbour is never more than 5 feet away, so a 5-foot reach works on fields larger than that.
+ */
+export function fieldsToFeet(fields, gridDistance) {
+  const size = Number(gridDistance) || 5;
+  return fields > 0 ? (fields * size) - Math.max(size - 5, 0) : fields;
+}
+
+/**
+ * The feet between two creatures' spaces: by their fields (fieldsToFeet), or on a Scene without a grid from edge to edge,
+ * through the air, to a tenth of a foot. Such a space has no fields but the `box` its Token fills, in feet: `[from, to]`
+ * along x, y and height. Two that touch or overlap are 0 feet apart.
+ */
+export function feetApart(source, target, gridDistance) {
+  if ( !source.box || !target.box ) return fieldsToFeet(footprintDistance(source, target), gridDistance);
+  const gaps = source.box.map(([from, to], axis) => Math.max(target.box[axis][0] - to, from - target.box[axis][1], 0));
+  return Math.round(Math.hypot(...gaps) * 10) / 10;
+}
+
+/** The most fields within `feet`: fieldsToFeet's inverse. */
+export function feetToFields(feet, gridDistance) {
+  const size = Number(gridDistance) || 5;
+  return Math.floor((Math.max(Number(feet) || 0, 0) + Math.max(size - 5, 0)) / size);
+}
+
 /** The grid-sized cubes a creature fills, from its elevation and height (feet): `{bottom, top}`, inclusive. */
 export function footprintLevels(elevation, height, gridDistance) {
   const size = Number(gridDistance) || 5;
@@ -265,7 +291,7 @@ export function expandFootprint(footprint, layers, {includeOrigin=false}={}) {
 }
 
 export function createReachFootprint({source, reachDistance=5, gridDistance=5, layers=null, includeOccupied=false}={}) {
-  const resolvedLayers = layers ?? Math.floor(Math.max(Number(reachDistance) || 0, 0) / Math.max(Number(gridDistance) || 1, 1));
+  const resolvedLayers = layers ?? feetToFields(reachDistance, gridDistance);
   const fields = expandFootprint(source, resolvedLayers, {includeOrigin: includeOccupied});
   return {
     type: "ReachFootprint",

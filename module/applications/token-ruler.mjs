@@ -1,4 +1,5 @@
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import { fieldsToFeet } from "../helpers/grid-footprints.mjs";
 import { observersLeftBehind } from "../helpers/movement-transition.mjs";
 import { areaCovers, areaFields, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { rulesVersion } from "../helpers/rules-version.mjs";
@@ -55,7 +56,7 @@ function hostilesAround(document) {
     if (kept?.version === version)
         return kept;
     const observers = (globals.game.wildpath?.reactionServices?.({ scene: document.parent, token: document })?.movement?.observers ?? [])
-        .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor, document.actor, { distance: observer.reachFields * (Number(document.parent?.grid?.distance) || 5),
+        .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor, document.actor, { distance: fieldsToFeet(observer.reachFields, document.parent?.grid?.distance),
         grounded: onGround(document) })));
     const adapter = createFoundryV14TacticalGridAdapter({ scene: document.parent });
     const footprints = new Map(observers.flatMap(observer => {
@@ -103,7 +104,9 @@ export function registerTokenRuler() {
                 return context;
             const { i18n } = globals.game;
             const value = this.token.actor?.system?.resources?.movement?.value;
-            const left = Number.isFinite(value) && Number.isFinite(waypoint.measurement.cost) ? value - waypoint.measurement.cost : null;
+            // Without a grid the authority charges whole feet (authorizeGridlessMovement).
+            const cost = globals.canvas.grid.isGridless ? Math.floor(waypoint.measurement.cost) : waypoint.measurement.cost;
+            const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
             return { ...context, wildpath: {
                     ...(left === null ? {} : { left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
                             : i18n.format("WILDPATH.RULER.Left", { distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units }), over: left < 0 }),

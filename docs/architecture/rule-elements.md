@@ -955,8 +955,8 @@ A trigger's predicate also sees its creature as `actor`, the Item or effect carr
 works only attuned: `{not: {equals: {path: "owner.system.attunement", value: "required"}}}`; an automatic trigger
 does not otherwise wait for attunement), and `damaged`, whether its creature is missing Hit Points. It also sees
 `form.distance` (2026-11-22, wave D B18), how far a possession's Token stands from its body's, as an Action's `requires`
-does (action-definitions.md): null without one, or when its Tokens cannot be measured (gone, on another Scene, or
-gridless; shortcut: an `atLeast` never fires then). Magic Jar's spell ending gives its caster Dead when its possession is
+does (action-definitions.md): null without one, or when its Tokens cannot be measured (gone or on another Scene;
+shortcut: an `atLeast` never fires then). Magic Jar's spell ending gives its caster Dead when its possession is
 more than 100 feet from its body (`{atLeast: {path: "form.distance", value: 101}}`, wave D MJ1); a homebrew tether ending
 when its rider strays reads it too.
 

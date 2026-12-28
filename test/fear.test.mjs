@@ -79,4 +79,6 @@ test("a Compel to attack the nearest creature bars an attack on any farther one 
   hero.actor.statuses = new Set(["ethereal"]);
   near.actor.statuses = new Set(["ethereal"]);
   assert.deepEqual([near, far].map(target => compelledAttackBarred(hero, target)), [false, true], "on its own plane it is");
+  Object.assign(scene.grid, {type: 0, isGridless: true});
+  assert.deepEqual([near, far].map(target => compelledAttackBarred(hero, target)), [false, true], "without a grid too");
 });

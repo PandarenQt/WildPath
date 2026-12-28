@@ -624,18 +624,69 @@ export async function authorizeFoundryMovementIntent({
 }
 
 /**
- * A gridless Scene has no fields to judge or measure a move by. A GM's, or one that isn't tracked (no encounter), is
- * approved without a path or a cost; a tracked one is refused as before. Null on a gridded Scene.
- * shortcut: a route's rules (Frightened, creatures' spaces, a mode without a Speed) aren't judged there; upgrade when
- * tracked movement is measured on gridless Scenes.
+ * A gridless Scene has no fields to judge a move by, so it is approved without a path. In an encounter a creature's own move
+ * costs the feet Foundry measures (gridlessMoveFeet), rounded down to whole feet, and is refused beyond the movement it has
+ * left. Of a route with waypoints each step is approved, and paid, by itself. Null on a gridded Scene.
+ * shortcut: what needs a creature's fields (Frightened, creatures' spaces, dragging, Opportunity Attacks, lasting areas)
+ * isn't judged there, and `movement.free` counts for each step; upgrade with gridless geometry (tactical-grid.md).
  */
 function authorizeGridlessMovement({documents, game}) {
-  const {scene, actor, intent} = documents;
+  const {scene, token, actor, intent} = documents;
   const sceneContext = createFoundryV14TacticalGridAdapter({scene}).getSceneContext();
   if ( !sceneContext.context?.grid.gridless ) return null;
-  const free = (game?.users?.get?.(intent.sourceUserId)?.isGM === true) || !movementTracked(actor, {game});
-  return movementApproval(free, {intent, ...(free ? {code: FOUNDRY_MOVEMENT_CODES.OK} : {
-    code: FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED, reason: "Movement in combat needs a square or hex grid."})});
+  const free = movementApproval(true, {intent});
+  const refused = (code, reason) => movementApproval(false, {intent, code, reason});
+  if ( !movementTracked(actor, {game}) ) return free;
+  const operationType = foundryTokenOperationTypeFromIntent(intent);
+  if ( operationType === FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION_RESIZE ) {
+    return game?.users?.get?.(intent.sourceUserId)?.isGM ? free : refused(FOUNDRY_MOVEMENT_CODES.UNSUPPORTED_TOKEN_OPERATION,
+      "Combined Token translation and footprint resize is not yet supported by WildPath movement authority.");
+  }
+  if ( (operationType === FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE) || (intent.movementKind !== MOVEMENT_KINDS.VOLUNTARY) ) return free;
+
+  const {position: origin} = tokenSourceFootprintPosition(token);
+  if ( !origin || ["x", "y", "elevation"].some(key => (intent.origin?.[key] ?? 0) !== (origin[key] ?? 0)) ) return refused(
+    FOUNDRY_MOVEMENT_CODES.ORIGIN_MISMATCH, "MovementIntent origin does not match the authoritative Token source state.");
+  const {grid} = sceneContext.context;
+  const {ok, code, reason, budget} = movementBudgetForActor({actor, movementMode: intent.movementMode,
+    measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE, grid});
+  if ( !ok ) return refused(code, reason);
+  const feet = waypoints => gridlessMoveFeet({token, scene, origin, waypoints, movementMode: intent.movementMode});
+  const whole = feet(intent.waypoints?.length ? intent.waypoints : [intent.destination]);
+  if ( whole > budget.current ) return refused(FOUNDRY_MOVEMENT_CODES.MOVEMENT_UNAFFORDABLE, "Movement exceeds the available movement budget.");
+  const passed = intent.foundry?.passedWaypoints;
+  return movementApproval(true, {intent, payment: movementPaymentFromEvaluation({budget,
+    cost: {amount: passed?.length ? feet(passed) : whole, unit: grid.units || "ft"}})});
+}
+
+/**
+ * The whole feet of a move without a grid, as Foundry measures it from waypoint to waypoint, Difficult Terrain read at each
+ * foot. Straight up or down (a height typed in the Token HUD) is free, as on a grid.
+ */
+function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
+  const terrain = difficultTerrainPolicy(token);
+  const {width, height} = token;
+  const centre = {x: (Number(width) || 1) * scene.grid.size / 2, y: (Number(height) || 1) * scene.grid.size / 2};
+  let feet = 0;
+  let from = origin;
+  for ( const waypoint of waypoints ) {
+    const to = {...from, ...waypoint};
+    if ( (to.x === from.x) && (to.y === from.y) ) {
+      from = to;
+      continue;
+    }
+    const place = ({x, y, elevation}) => ({x, y, elevation: elevation ?? 0});
+    const {distance} = scene.grid.measurePath([place(from), place(to)]);
+    const steps = terrain ? Math.max(Math.ceil(distance), 1) : 1;
+    for ( let step = 0; step < steps; step++ ) {
+      const part = (step + 0.5) / steps;
+      const point = {x: from.x + ((to.x - from.x) * part) + centre.x, y: from.y + ((to.y - from.y) * part) + centre.y};
+      feet += terrain?.({points: [point], defaultAmount: distance / steps, movementMode})?.amount ?? (distance / steps);
+    }
+    from = to;
+  }
+  // Thirty steps of a foot must not add up to 29.99.
+  return Math.floor(feet + 1e-6);
 }
 
 /** Whether a move was approved without a route to follow (authorizeGridlessMovement). */

@@ -5,7 +5,7 @@ import {createActionResolutionState, createActionReactionChildState} from "../re
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {hitDieContext} from "../helpers/spellcasting.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {feetApart} from "../helpers/grid-footprints.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
 import {closeCombatContext, longRangeContext, underwaterContext} from "./foundry-v14-senses.mjs";
 import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs";
@@ -105,8 +105,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     && entry.system?.definition?.id === definition.id) ?? null;
   // The same advantage, disadvantage and forced critical hits as any attack: a Prone target within 5 ft, a Paralyzed one.
   const type = definition.attack?.type ?? null;
-  const fields = footprintDistance(sourceFootprint as never, (targetFootprint as {footprint: never}).footprint);
-  const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
+  const distance = feetApart(sourceFootprint as never, (targetFootprint as {footprint: never}).footprint, sceneContext.grid.distance);
   const attackDefinitionTags = [...((definition as {tags?: readonly string[]}).tags ?? [])];
   const ability = definition.attack ? (attackAbility as unknown as (a: unknown, d: unknown, o: Data) => string | null)(reactor.actor, definition.attack,
     {tags: attackDefinitionTags}) : null;
@@ -297,7 +296,7 @@ export function foundryActionReactionServices({game, scene, token, supplied, pre
       if (!target) throw new Error("A reaction's target must be a Token on this Scene.");
       const targetResult = adapter.tokenToTargetFootprint(target, {disposition: DISPOSITIONS[String(target.disposition ?? 0)]});
       if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint) throw new Error("Reaction target footprint is invalid.");
-      const sourceResult = adapter.tokenToFootprint(reactor);
+      const sourceResult = adapter.tokenToSpace(reactor);
       if (!sourceResult.ok || !("footprint" in sourceResult) || !sourceResult.footprint) throw new Error("Reaction source footprint is invalid.");
       // Who may save against it: its target (Hellish Rebuke's attacker), or each creature on its Scene when its creature
       // picks one as it runs (`targetChoice.from: "creatures"`, the pick then offering only those prepared). Their

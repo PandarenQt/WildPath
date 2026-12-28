@@ -1,7 +1,7 @@
 import {effectsFrom} from "../helpers/effect-sources.mjs";
 import {summonerUuid} from "../helpers/related-creatures.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
-import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {fieldDistance, feetApart, feetToFields} from "../helpers/grid-footprints.mjs";
 import {WILDPATH} from "../config.mjs";
 import {bestAuraCopies} from "../helpers/rule-elements.mjs";
 import {creatureTokens, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
@@ -18,7 +18,7 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
  */
 
 type Data = Record<string, unknown>;
-interface Footprint {topology: string; fields: Data[]}
+interface Footprint {topology: string; fields: Data[]; box?: number[][]}
 interface AuraEntry {id: string; radius: number; affects: "allies" | "enemies" | "all"; bearerOnly?: boolean; ruleElements: Data[];
   source?: Data | null}
 interface AuraActor {uuid?: string; isToken?: boolean; statuses?: Iterable<string>; token?: AuraToken | null; getDependentTokens?(options?: {linked?: boolean; concreteOnly?: boolean}): AuraToken[];
@@ -28,7 +28,8 @@ interface AuraToken {id: string; parent?: AuraScene | null; actor?: AuraActor | 
 interface AuraScene {id: string; grid: {distance: number}; tokens: Iterable<AuraToken>}
 
 type GridAdapter = ReturnType<typeof createFoundryV14TacticalGridAdapter>;
-const footprintOf = (adapter: GridAdapter, token: AuraToken) => (adapter.tokenToFootprint(token) as {footprint?: Footprint}).footprint ?? null;
+const footprintOf = (adapter: GridAdapter, token: AuraToken) => (adapter.tokenToSpace(token) as {footprint?: Footprint}).footprint ?? null;
+const apart = feetApart as unknown as (a: unknown, b: unknown, gridDistance: number) => number;
 
 /**
  * Where a Scene's own Token stands, kept until a rule moves (rulesVersion), as every attack of an action bar and every
@@ -67,7 +68,7 @@ export function allyNearTarget(attacker: AuraToken | null, target: AuraToken | n
     const statuses = [...((token.actor as {statuses?: Iterable<string>} | null)?.statuses ?? [])];
     if ( !token.actor || statuses.some(status => conditions[status]?.endsConcentration) ) return false;
     const ally = keptFootprint(adapter, token);
-    return !!ally && ((footprintDistance as (a: unknown, b: unknown) => number)(ally, at) * scene.grid.distance <= 5);
+    return !!ally && (apart(ally, at, scene.grid.distance) <= 5);
   });
 }
 
@@ -114,7 +115,7 @@ export function allyDistance(token: AuraToken | null, other: AuraToken | null): 
 }
 
 /**
- * How far `other` stands from `token` on its Scene, in feet, between their footprints; null when either has none. With
+ * How far `other` stands from `token` on its Scene, in feet, between their spaces (feetApart); null when either has none. With
  * `committed`, from where each was written to (`_source`), not where its movement animation has it.
  */
 export function tokenDistance(token: AuraToken, other: AuraToken, {committed=false}: {committed?: boolean} = {}): number | null {
@@ -122,10 +123,10 @@ export function tokenDistance(token: AuraToken, other: AuraToken, {committed=fal
   if ( !scene ) return null;
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const at = (each: AuraToken) => (committed ? (each as {_source?: {x?: number; y?: number; elevation?: number}})._source : undefined);
-  const footprintOf = (each: AuraToken) => (adapter.tokenToFootprint(each, at(each) ? {position: {x: at(each)!.x, y: at(each)!.y, elevation: at(each)!.elevation}} : {}) as
+  const footprintOf = (each: AuraToken) => (adapter.tokenToSpace(each, at(each) ? {position: {x: at(each)!.x, y: at(each)!.y, elevation: at(each)!.elevation}} : {}) as
     {footprint?: Data}).footprint ?? null;
   const [from, to] = [footprintOf(token), footprintOf(other)];
-  return (from && to) ? (footprintDistance as (a: Data, b: Data) => number)(from, to) * scene.grid.distance : null;
+  return (from && to) ? apart(from, to, scene.grid.distance) : null;
 }
 
 /**
@@ -149,7 +150,8 @@ export function eligibleTargetInRange(definition: {range?: Data | null; targetin
  * one wholly inside its own spaces is not.
  */
 function within(scene: AuraScene, from: Footprint | null, there: Footprint | null, radius: number) {
-  const layers = radius / Math.max(Number(scene.grid.distance) || 1, 1);
+  if ( from?.box ) return !!there && (apart(from, there, scene.grid.distance) <= radius);
+  const layers = feetToFields(radius, scene.grid.distance);
   return !!from && !!there && there.fields.some(field => {
     const distance = Math.min(...from.fields.map(own => fieldDistance(own, field, from.topology)));
     return (distance > 0) && (distance <= layers);
@@ -189,7 +191,7 @@ export function enemiesWithin(token: AuraToken | null | undefined): Record<numbe
     const at = footprintOf(adapter, token);
     return !at ? [] : [...scene.tokens].filter(other => other.actor && !other.hidden && affectsToken("enemies", token, other)
       && samePlane(token, other) && !deadCreature(other.actor)).map(other => footprintOf(adapter, other))
-      .map(there => (there ? (footprintDistance as (a: unknown, b: unknown) => number)(at, there) * scene.grid.distance : Infinity));
+      .map(there => (there ? apart(at, there, scene.grid.distance) : Infinity));
   };
   return Object.defineProperties({}, Object.fromEntries(NEAR_FEET.map(feet => [feet, {enumerable: true,
     get: () => (distances ??= measure()).filter(distance => distance <= feet).length}])));

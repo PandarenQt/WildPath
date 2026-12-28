@@ -105,7 +105,7 @@ import {signed} from "../helpers/breakdowns.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
-import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
@@ -580,10 +580,11 @@ export function registerFoundryV14MultiplayerResolution({
 
 /**
  * A move held at checkpoints is one Token update a step, and Foundry keeps an undo for each: a later step's is dropped, so
- * Ctrl+Z takes back the whole move. One with another change between keeps its own.
+ * Ctrl+Z takes back the whole move. One with another change between keeps its own, and so does each step on a gridless
+ * Scene, which the authority approved, and gives back, by itself.
  */
 function joinMoveHistory(token, movement, history=globalThis.canvas?.tokens?.history) {
-  if ( !movement?.chain?.length || !(history?.length > 1) ) return;
+  if ( !movement?.chain?.length || !(history?.length > 1) || token.parent?.grid?.isGridless ) return;
   const [before, last] = history.slice(-2);
   if ( (last.data.length === 1) && last.options?.movement?.[token.id] && before.options?.movement?.[token.id] ) history.pop();
 }
@@ -1706,7 +1707,7 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
   const coverOf = token => (attacker ? actionCover({definition: {tags: coverFrom.tags ?? [], attack: {}},
     sourceToken: attacker, targetToken: token}) : "none");
   const grid = scene ? createFoundryV14TacticalGridAdapter({scene}) : null;
-  const footprintOf = token => { const result = grid?.tokenToFootprint(token); return result?.ok ? result.footprint : null; };
+  const footprintOf = token => { const result = grid?.tokenToSpace(token); return result?.ok ? result.footprint : null; };
   return (tokenIds ? tokens.filter(token => token.actor && tokenIds.includes(token.id)
     && !ineligibleTarget(eligible, token, tokens.find(own => own.id === viewer) ?? token))
     : redirectTokens(scene, {around, viewer, range, exclude, notHostile, notAllied, eligible, turns}))
@@ -3213,9 +3214,8 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     preferredSceneId: sourceToken?.parent?.id ?? null}) : null;
   const source = spatial?.context?.sourceFootprint ?? null;
   const footprint = source && token?.parent
-    ? createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToFootprint(token) : null;
-  const fields = footprint?.ok && footprint.footprint ? footprintDistance(source, footprint.footprint) : null;
-  const distance = Number.isFinite(fields) ? fields * spatial.context.gridDistance : null;
+    ? createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToSpace(token) : null;
+  const distance = footprint?.ok ? feetApart(source, footprint.footprint, spatial.context.gridDistance) : null;
   return attackFacts({type, attacker, target: entry?.actor ?? null, attackerToken: sourceToken, targetToken: token, distance, game});
 }
 
@@ -4943,9 +4943,7 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
   const sceneContext = adapter.getSceneContext();
   if ( !sceneContext.ok ) return null;
-  // No footprints without a grid: the range stage says so (RANGE_NEEDS_GRID).
-  if ( sceneContext.context.grid.gridless ) return {targetFootprints: [], context: {sceneContext: sceneContext.context, targetFootprints: []}};
-  const sourceFootprintResult = adapter.tokenToFootprint(sourceToken);
+  const sourceFootprintResult = adapter.tokenToSpace(sourceToken);
   if ( !sourceFootprintResult.ok || !sourceFootprintResult.footprint ) return null;
 
   const targetFootprints = [];
