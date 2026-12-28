@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Cubes and walls work on hex maps: Thunderwave, Web, Entangle, Wall of Fire. A 10- or 20-foot Cube is centered on the corner nearest your click, a 5- or 15-foot one on the hex. Before, they were refused.
 - A Vampire's Bite on a creature that isn't Grappled, Incapacitated or Restrained asks that creature's player, or the GM, whether it is willing. If not, the Bite doesn't happen and costs nothing. Before, it worked on anyone. Use Refresh items on Vampires you already have.
 - A bonus to spell attack rolls, such as a Wand of the War Mage's, also counts on spell attacks with a set attack bonus: a Circlet of Blasting, a Ring of the Ram, a Spell Scroll. A spell held in a Ring of Spell Storing keeps the bonus of the caster who stored it.
 - A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
@@ -20,7 +21,6 @@
 - An aura such as Spirit Guardians goes with its caster to another Scene, through a portal or by cut and paste, with the time it has left. So does the area around a summon, such as Flaming Sphere's. Before, the aura and its concentration ended. It still ends on a Scene without a grid.
 - When the GM deletes a creature's Token, the creature lets go: its Grapple, the spells it concentrates on, their areas and its summons end. Before, they stayed on everyone else and the GM had to remove each one. A player character keeps its spells, except an aura around that Token; its Grapple on that Scene ends. Undoing the deletion doesn't bring them back. While a duplicated Scene has a copy of the creature, deleting either one ends nothing.
 - When the GM opens a Scene whose grid isn't in feet, a message says so, once per Scene and session. WildPath counts distances in feet, so on a grid of 1.5 m squares every range and Speed was more than three times too long, without a word.
-- On a hex map, a Cube or a wall (Thunderwave, Web, Wall of Fire) now says it needs a square grid. Before, it said the shape was not supported yet.
 - On a Scene without a grid, Tokens can move: the GM's always, a player's outside combat. Before, every move was refused. In combat, a player's move, an area and an Action used on another creature are still refused there, and the message now says the Scene needs a grid.
 - When the GM deletes the last creature of a concentration summoning from the Scene, its caster stops concentrating. Before, the caster kept concentrating on nothing. Undoing the deletion doesn't bring the concentration back.
 - Concentration goes on when a caster gets a new Token, on the next Scene for example. Its chip and its End button stay, damage asks for the Concentration save, and a new concentration spell ends the old one. Before, all of that was lost once the old Token was deleted. A form given by Polymorph is found this way only when cast from now on.

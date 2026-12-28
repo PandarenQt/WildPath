@@ -55,11 +55,15 @@ It is a domain helper; Foundry Scene/Grid adapters should feed it snapped fields
 - "Originating from you" (a `self` range: Thunderwave), it is the block touching the caster's Token, not covering
   it, whose center is nearest the click (`cubeCornersAgainst`).
 
-A Cube and a wall need a square grid; on hexes the placement is refused before any click counts (`NeedsSquareGrid`).
+**On hexes (2026-12-28, B12, Q167 (b)).** An odd Cube is counted from the clicked hex (15 feet: 7 hexes), an even one from
+the grid corner nearest the click, as on squares: the three hexes that share it and `side / 2 - 1` rows around them (10
+feet: 3 hexes, 20 feet: 12), so it is never wider than its side and no size needs rounding. "Originating from you" works as
+on squares, with `hexCubeCoresAgainst`.
 
-**Wall (2026-10-15, G6).** A wall on a square grid takes two clicks. It starts on the first field, which must be in
+**Wall (2026-10-15, G6).** A wall takes two clicks. It starts on the first field, which must be in
 range, and runs toward the second for its whole length (`createWallFootprint`), a field a step at any angle. A panel
 wall (Wall of Stone, ten 10-ft panels) is its panels end to end. Shortcut: in one straight line.
+On hexes it is the straight line of hexes through both clicks, each beside the last; a thick one has slanted ends.
 
 **Width: lines, rings and thick walls (2026-11-23, wave E A12).** `area.width: {value, unit: "ft"}` shapes three areas:
 - **Line (2026-12-27).** `round(width / grid distance)` lanes of fields side by side (`createLineFootprint`'s

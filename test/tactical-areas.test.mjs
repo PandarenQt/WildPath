@@ -4,7 +4,9 @@ import {
   CREATURE_SIZES,
   GRID_TOPOLOGIES,
   createTokenGridFootprint,
-  fieldKey
+  fieldDistance,
+  fieldKey,
+  footprintDistance
 } from "../module/helpers/grid-footprints.mjs";
 import {
   AREA_SHAPES,
@@ -14,6 +16,7 @@ import {
   createRadialFootprint,
   createWallFootprint,
   cubeCornersAgainst,
+  hexCubeCoresAgainst,
   suggestLanes,
   wallSections
 } from "../module/helpers/tactical-areas.mjs";
@@ -119,10 +122,50 @@ test("a Cube is a square block of fields; one originating from a creature touche
   const cube = createCubeFootprint({corner: {x: 2, y: 3}, side: 2});
   assert.deepEqual(cube.fields.map(field => [field.x, field.y]).sort(), [[2, 3], [2, 4], [3, 3], [3, 4]]);
   assert.equal(cube.shape, AREA_SHAPES.CUBE);
-  assert.equal(createCubeFootprint({topology: GRID_TOPOLOGIES.HEX, corner: {x: 0, y: 0}, side: 2}), null, "square grids only");
   const corners = cubeCornersAgainst([{x: 0, y: 0}], 3);
   assert.equal(corners.length, 5 * 5 - 9, "every 3x3 block touching a 1x1 creature that does not cover it");
   assert.ok(corners.every(({x, y}) => !((x <= 0) && (x + 2 >= 0) && (y <= 0) && (y + 2 >= 0))));
+});
+
+test("on hexes an odd Cube is counted from a field, an even one from the three fields at an intersection", () => {
+  const corner = [{q: 0, r: 0}, {q: 1, r: 0}, {q: 1, r: -1}];
+  const rows = (side, core) => {
+    const counts = {};
+    for ( const {r} of createCubeFootprint({topology: GRID_TOPOLOGIES.HEX, core, side}).fields ) counts[r] = (counts[r] ?? 0) + 1;
+    return Object.keys(counts).sort((a, b) => a - b).map(row => counts[row]);
+  };
+  assert.deepEqual([rows(1, [corner[0]]), rows(2, corner), rows(3, [corner[0]]), rows(4, corner)], [[1], [1, 2], [2, 3, 2], [2, 3, 4, 3]],
+    "never wider than its side");
+});
+
+test("on hexes a Cube originating from a creature touches it without covering it, all around", () => {
+  const large = [{q: 0, r: 0}, {q: 1, r: 0}, {q: 0, r: 1}];
+  for ( const side of [1, 2, 3, 4] ) {
+    const cubes = hexCubeCoresAgainst(large, side).map(core => createCubeFootprint({topology: GRID_TOPOLOGIES.HEX, core, side}));
+    assert.equal(new Set(cubes.map(cube => cube.fieldKeys.join())).size, cubes.length, "each place once");
+    assert.ok(cubes.every(cube => footprintDistance({topology: GRID_TOPOLOGIES.HEX, fields: large}, cube) === 1), `${side} wide`);
+  }
+  assert.deepEqual([1, 2, 3].map(side => hexCubeCoresAgainst([{q: 0, r: 0}], side).length), [6, 18, 12],
+    "its neighbors; the outer corners of those; the ring beyond them");
+});
+
+test("on hexes a wall is a straight line of fields, each beside the last, for its whole length", () => {
+  const wall = (end, length, thickness) => createWallFootprint({topology: GRID_TOPOLOGIES.HEX, start: {q: 2, r: 2}, end, length, thickness}).fields;
+  assert.deepEqual(wall({q: 3, r: 2}, 4), [{q: 2, r: 2}, {q: 3, r: 2}, {q: 4, r: 2}, {q: 5, r: 2}]);
+  assert.equal(wall({q: 2, r: 2}, 4).length, 1, "no direction");
+  for ( const end of [{q: 5, r: 0}, {q: 1, r: 4}, {q: -4, r: 3}, {q: 3, r: 6}, {q: 4, r: -2}] ) {
+    const fields = wall(end, 12);
+    const far = field => fieldDistance({q: 2, r: 2}, field, GRID_TOPOLOGIES.HEX);
+    assert.deepEqual(fields.map(far).sort((a, b) => a - b), Array.from({length: 12}, (_, i) => i), "one field a step");
+    assert.ok(fields.some(field => (field.q === end.q) && (field.r === end.r)), "through the second point");
+    const sections = wallSections(fields, 2);
+    assert.deepEqual(sections.map(section => section.length), [2, 2, 2, 2, 2, 2]);
+    assert.ok(sections.every(([a, b]) => fieldDistance(a, b, GRID_TOPOLOGIES.HEX) === 1), "a section's fields are adjacent");
+  }
+  const thick = wall({q: 9, r: 2}, 6, 3);
+  assert.equal(thick.length, 18);
+  assert.deepEqual([...new Set(thick.map(field => field.r))].sort(), [1, 2, 3], "one row to each side");
+  assert.deepEqual(wallSections(thick, 2).map(section => section.length), [6, 6, 6], "a section cuts across the whole thickness");
 });
 
 test("a wall runs from its start toward the second point, at any angle, for its whole length", () => {
@@ -131,7 +174,6 @@ test("a wall runs from its start toward the second point, at any angle, for its 
   const slanted = createWallFootprint({start: {x: 0, y: 0}, end: {x: 2, y: 4}, length: 5});
   assert.equal(slanted.fields.length, 5);
   assert.deepEqual(slanted.fields.map(field => field.y).sort((a, b) => a - b), [0, 1, 2, 3, 4], "one field a step");
-  assert.equal(createWallFootprint({topology: GRID_TOPOLOGIES.HEX, start: {x: 0, y: 0}, end: {x: 1, y: 0}, length: 2}), null);
 });
 
 test("a radial area with a width is hollow: only its fields farther than its size less its width (a ring, a globe)", () => {

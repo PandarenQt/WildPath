@@ -451,7 +451,6 @@
       "OffGrid": "That point is not on the grid.",
       "OutOfRange": "That point is out of range.",
       "UnsupportedShape": "This area shape is not supported yet.",
-      "NeedsSquareGrid": "Cubes and walls need a square grid.",
       "NotOnEdge": "Start the area at a corner on your Token's edge.",
       "NeedDirection": "Choose the area's direction.",
       "BadDirection": "That direction is not allowed."

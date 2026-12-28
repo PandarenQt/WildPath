@@ -1,6 +1,7 @@
 import {createFoundryV14TacticalGridAdapter, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {
-  AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst
+  AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst,
+  hexCubeCoresAgainst
 } from "../helpers/tactical-areas.mjs";
 import {GRID_TOPOLOGIES, createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
@@ -16,7 +17,7 @@ interface AreaDefinition {
   range?: {type?: string; normal?: {value?: number}; distance?: {value?: number}} | null;
 }
 /** Why a placement is not (yet) valid; the placement UI shows `WILDPATH.AREA.<code>`. */
-export type AreaCode = "NoGrid" | "NoFootprint" | "NeedOrigin" | "OffGrid" | "OutOfRange" | "UnsupportedShape" | "NeedsSquareGrid"
+export type AreaCode = "NoGrid" | "NoFootprint" | "NeedOrigin" | "OffGrid" | "OutOfRange" | "UnsupportedShape"
   | "NotOnEdge" | "NeedDirection" | "BadDirection";
 type AreaResult = {ok: true; footprint: Footprint} | {ok: false; code: AreaCode; reason: string; needs?: "origin" | "direction"};
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
@@ -28,6 +29,7 @@ const reachFootprint = createReachFootprint as unknown as (options: Data) => {fi
 const createCube = createCubeFootprint as unknown as (options: Data) => Footprint;
 const createWall = createWallFootprint as unknown as (options: Data) => Footprint;
 const cornersAgainst = cubeCornersAgainst as unknown as (fields: Array<{x: number; y: number}>, side: number) => Array<{x: number; y: number}>;
+const coresAgainst = hexCubeCoresAgainst as unknown as (fields: Field[], side: number) => Field[][];
 
 /** Clicks that place this area: none for an emanation, one field for a radial area or a Cube, a corner and a direction otherwise. */
 export function areaClickCount(definition: AreaDefinition): number {
@@ -96,10 +98,6 @@ export function foundryAreaFootprint({definition, sourceToken, points}: {
       includeOccupied: definition.area?.persistence?.includesSpace === true}).fields;
     return {ok: true, footprint: {topology, fields, shape}};
   }
-  // Said before any click counts: neither has a hex form (createCubeFootprint, createWallFootprint).
-  if (((shape === AREA_SHAPES.CUBE) || (shape === AREA_SHAPES.WALL)) && (topology !== GRID_TOPOLOGIES.SQUARE)) {
-    return {ok: false, code: "NeedsSquareGrid", reason: "Cubes and walls need a square grid."};
-  }
   const [first, second] = points;
   if (!first) return {ok: false, code: "NeedOrigin", reason: "Choose where the area starts.", needs: "origin"};
 
@@ -130,7 +128,7 @@ export function foundryAreaFootprint({definition, sourceToken, points}: {
 }
 
 /**
- * A Cube (2024) on a square grid, `size` across. Originating from its caster ("a 15-foot Cube originating from you",
+ * A Cube (2024), `size` across. Originating from its caster ("a 15-foot Cube originating from you",
  * a `self` range), it touches the caster's Token on the side toward the click; otherwise it is centered on the click,
  * within range when any of its fields is.
  */
@@ -140,6 +138,7 @@ function cubeFootprint({definition, adapter, source, point, topology, size, grid
   const side = Math.max(1, Math.round(size / gridDistance));
   const fieldResult = adapter.pointToField(point) as {ok: boolean; field?: {x: number; y: number}};
   if (!fieldResult.ok || !fieldResult.field) return {ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin"};
+  if (topology === GRID_TOPOLOGIES.HEX) return hexCubeFootprint({definition, adapter, source, point, clicked: fieldResult.field, side, gridDistance});
   const clicked = fieldResult.field;
   const cube = (corner: {x: number; y: number}) => createCube({topology, corner, side});
   if (definition.range?.type === "self") {
@@ -161,8 +160,29 @@ function cubeFootprint({definition, adapter, source, point, topology, size, grid
   return outOfRange(definition, source, footprint, gridDistance) ? OUT_OF_RANGE : {ok: true, footprint};
 }
 
+/** cubeFootprint on hexes: an even side is counted from the grid corner nearest the click, as on squares. */
+function hexCubeFootprint({definition, adapter, source, point, clicked, side, gridDistance}: {definition: AreaDefinition;
+  adapter: ReturnType<typeof createFoundryV14TacticalGridAdapter>; source: Footprint; point: Point; clicked: Field; side: number;
+  gridDistance: number}): AreaResult {
+  const topology = GRID_TOPOLOGIES.HEX;
+  if (definition.range?.type === "self") {
+    // The one touching the caster whose center is nearest the click.
+    const away = (core: Field[]) => {
+      const centers = core.map(field => (adapter.fieldToCenterPoint(field as never) as {point: Point}).point);
+      const mean = (axis: "x" | "y") => centers.reduce((sum, center) => sum + center[axis], 0) / centers.length;
+      return Math.hypot(mean("x") - point.x, mean("y") - point.y);
+    };
+    const best = coresAgainst(source.fields, side).reduce((nearest, core) => (away(core) < away(nearest) ? core : nearest));
+    return {ok: true, footprint: createCube({topology, core: best, side})};
+  }
+  const vertex = (side % 2) ? null : (adapter.pointToVertex(point) as {vertex?: {incidentFields: Field[]}}).vertex;
+  if (vertex === undefined) return {ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin"};
+  const footprint = {...createCube({topology, core: vertex?.incidentFields ?? [clicked], side}), point: clicked};
+  return outOfRange(definition, source, footprint, gridDistance) ? OUT_OF_RANGE : {ok: true, footprint};
+}
+
 /**
- * A wall (2024: Wall of Fire, Wall of Thorns, Blade Barrier) on a square grid: it starts on the first clicked field,
+ * A wall (2024: Wall of Fire, Wall of Thorns, Blade Barrier): it starts on the first clicked field,
  * within range, and runs toward the second for its whole length, in a straight grid path at any angle.
  */
 function wallFootprint({definition, adapter, source, points, topology, size, gridDistance}: {definition: AreaDefinition;
