@@ -6,6 +6,9 @@ import {workingEnchantmentKeys} from "./effect-sources.mjs";
 import {uniqueStrings} from "./values.mjs";
 import {collectionContents} from "./collections.mjs";
 
+/** How far ahead of its rider a controlled mount stands in the turn order; a summon stands thousandths behind its caster. */
+export const MOUNT_AHEAD = 0.0005;
+
 export const TURN_RECOVERY_CODES = Object.freeze({
   OK: "OK",
   MISSING_COMBAT: "TURN_RECOVERY_MISSING_COMBAT",

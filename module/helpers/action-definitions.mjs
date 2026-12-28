@@ -37,11 +37,12 @@ import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNul
  * unattuned or no longer carried (`itemLost`); its creature's move ended where `where` holds (`place`: `inSunlight`,
  * `inBrightLight`, `environment.<tag>`); or its creature, or its giver (`of: "source"`), gets a condition that includes
  * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's), or only one of `status` (Warding Bond's Unconscious
- * or Dead: "if you drop to 0 Hit Points").
+ * or Dead: "if you drop to 0 Hit Points"); or its creature no longer rides a mount (`dismounts`: "while it is on the nightmare").
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "damagedByAllyOfSource", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
-  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place", "incapacitated"]);
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place", "incapacitated",
+  "dismounts"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -3479,7 +3480,7 @@ function normalizeTargetingDefinition(targeting) {
     ...(targeting.notSelf === true ? {notSelf: true} : {}),
     // ... and has this condition from its source (Reel: "each creature Grappled by it").
     ...(targeting.sourceCondition != null ? {sourceCondition: targeting.sourceCondition} : {}),
-    // ... and passes this predicate over what the Scene says of it (`seesSource`, `seesLitSource`, `seenBySource`,
+    // ... and passes this predicate over what the Scene says of it (`seesSource`, `seesLitSource`, `seenBySource`, `ridesSource`,
     // `conditions`, `actor.system.details`): Dreadful Glare's "If the target can see the mummy". The Foundry runtime reads
     // it (ineligibleTarget): a target failing it is refused, an area or an automatic trigger leaves it out.
     ...(targeting.eligible != null ? {eligible: clonePlain(targeting.eligible)} : {}),

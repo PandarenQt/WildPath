@@ -565,7 +565,8 @@ summon dismissed the first.
 - **Controlled.** The effect's `metadata.control` makes the rider its controller while it lasts (as any such effect),
   `metadata.controllerTurn` lets it move and act on that controller's turn although it has a Combatant of its own
   (`movementTurn`), and a `Forbid` leaves its Action Dash, Disengage and Dodge. Its Combatant is kept 0.0005 above its rider's
-  initiative, so its own turn, and its refill, come first; it joins its rider's fight if it isn't in it, and has its turn's
+  initiative, so its own turn, and its refill, come first, and names its rider's (`flags.wildpath.before`, optional): the turn
+  order (`WildPathCombat#_sortCombatants`) gives it that rider's place, so one tied with the rider keeps its own; it joins its rider's fight if it isn't in it, and has its turn's
   resources back as it is mounted, when that changed its place (not for getting off and on again). One rider controls it: a
   second is a passenger. An independent mount has none of this.
 - **Moving.** Whatever moves the mount's Token (its own steps, a push, a teleport, a fall, the GM), the rider's is Blinked to
@@ -582,13 +583,23 @@ summon dismissed the first.
   When the mount falls from a height its rider falls as far with it: falling writes both heights and counts both as falling,
   so a rider its mount's death takes off meanwhile falls once, and is set beside it once both are down (`falling.landed`).
 - **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride, and
-  so does taking either to another Scene (the effect goes from the mount's new Token too). Off a flying
+  so does taking a rider alone to another Scene. Off a flying
   mount, a rider that fell or can't fly drops.
+  What lasts only while a creature rides (`endsWhen: "dismounts"`) ends as its Token forgets its mount, or goes, or its Scene
+  does, unless another Token of it still rides; on the active Scene only its Tokens there count.
+- **To another Scene** (2026-12-28). A mount taken there (a portal, cut and paste) leaves its riders; as its old Token's
+  deletion names the new one (`replacements`), the active GM's client takes them after it, onto it, as V14 takes a Token
+  through a portal (one batch: made there with `keepId`, deleted here, neither on the GM's undo list). The ride, its effect and its control go on, an unlinked
+  rider's renamed to its new Actor. When that fails, the ride ends. shortcut: V14 shows a player the new Scene when they moved
+  the mount; a passenger's player is not taken along (the GM pulls them).
 - **Tokens made** (`onTokenCreated`: placed, pasted, a deletion undone). One that names a mount its creature doesn't ride
   forgets it, and a mount's `ridden` effects go when no Token of its creature carries a rider. Neither is a dismount: nothing
   moves or falls. On the active Scene only riders there count, and a Scene that becomes active is gone through the same way
   (`onSceneActivated`): a linked mount whose ride was left on the last map is free on the next, and the riders left behind forget
   it where they are. Placing Tokens on a map that isn't active yet ends no ride. A Token on its way from another Scene (V14 makes it with `keepId`) is left to the deletion of the old one,
   after which a rider that came without its mount forgets it (the mount would keep its id if it followed).
-- shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a rider stays behind
-  when its mount is taken to another Scene; a pasted linked rider sits on its original's mount.
+- **A whole Scene** duplicated or deleted (`onSceneCreated`, `onSceneDeleted`) calls no hook for its Tokens. A duplicate's keep
+  their ids, so its riders would ride there too (and the first one's dismount would set them down): they forget it, and an
+  unlinked mount's copy its `ridden` effects. Deleting one frees a linked mount no Token of which is ridden on another. Neither
+  moves anyone, nor ends a ride that goes on elsewhere.
+- shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a pasted linked rider sits on its original's mount.

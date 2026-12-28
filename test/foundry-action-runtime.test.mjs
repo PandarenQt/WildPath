@@ -4674,6 +4674,27 @@ test("up to a number of creatures of a player's choice in an area: a GM-hidden o
   assert.equal(gm.answer([]).ok, false);
 });
 
+test("Heightened, Careful and Sculpt Spells in a player's area: a GM-hidden creature is never offered, nor told of by a prompt", async t => {
+  const asked = async (extra, ...hidden) => {
+    const {planned} = await chosenAreaPlan(t, {}, fixture => {
+      for ( const token of hidden ) fixture[token].hidden = true;
+      for ( const token of ["targetToken", "farToken"] ) fixture[token].disposition = fixture.sourceToken.disposition;
+      fixture.sourceActor.hasPlayerOwner = true;
+      fixture.action.system.definition.save = {ability: "agility", dc: {value: 13}, ...extra};
+    });
+    const choice = planned.state.pendingRequests.find(request => request.type === RESOLUTION_REQUEST_TYPES.CHOICE);
+    return choice ? [choice.payload.options.map(option => option.value), choice.payload.defaultValue]
+      : Object.entries(planned.state.input.save.rollModesByTarget ?? {}).filter(([, mode]) => mode === "disadvantage").map(([key]) => key);
+  };
+  for ( const extra of [{careful: 2}, {spared: 2}] ) {
+    assert.deepEqual(await asked(extra), [["target-token", "far-token"], ["target-token", "far-token"]], JSON.stringify(extra));
+    assert.deepEqual(await asked(extra, "farToken"), [["target-token"], ["target-token"]], JSON.stringify(extra));
+    assert.deepEqual(await asked(extra, "targetToken", "farToken"), [], "nobody shown: asked nothing, as for an empty area");
+  }
+  assert.deepEqual((await asked({heightened: true}))[0], ["target-token", "far-token"]);
+  assert.deepEqual(await asked({heightened: true}, "farToken"), ["target-token"], "the one shown has the Disadvantage, unasked");
+});
+
 test("an area's from: \"area\" healing goes to a creature it covered, chosen or not, though none was chosen (Land's Aid, Q77, Q105 (b))", async t => {
   const aid = fixture => {
     fixture.action.system.definition.healing = [{id: "aid", healingType: "healing", expression: {type: "constant", value: 5},

@@ -5969,6 +5969,9 @@ test("features that are Actions of their own: Tactical Shift and Instinctive Pou
   assert.equal(validateActionDefinition(confer.system.definition).ok, true);
   assert.deepEqual([confer.system.definition.targeting.type, confer.system.definition.effects[0].ruleElements[0].data.damageTypes],
     ["single", ["fire"]]);
+  // "to a rider while it is on the nightmare".
+  assert.deepEqual([confer.system.definition.targeting.eligible, confer.system.definition.effects[0].endsWhen],
+    [{equals: {path: "ridesSource", value: true}}, "dismounts"]);
 });
 
 test("Studied Attacks: a missed attack marks its target, and the fighter's next attack against it has Advantage", () => {

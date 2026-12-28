@@ -479,13 +479,15 @@ export function registerFoundryV14MultiplayerResolution({
   const teleports = createFoundryTeleports({game});
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
-    settled: () => carry.settled()});
+    settled: () => carry.settled(), onDismounted: endEffectsOffMount});
   globalThis.Hooks?.on?.("updateToken", (token, changed, options) => void mounts.onTokenUpdated(token, changed, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createToken", (token, options) => void mounts.onTokenCreated(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteToken", (token, options) => void mounts.onTokenDeleted(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("updateScene", (scene, changed) => {
     if ( changed?.active === true ) void mounts.onSceneActivated(scene).catch(stepFailed("Mount"));
   });
+  globalThis.Hooks?.on?.("createScene", scene => void mounts.onSceneCreated(scene).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("deleteScene", scene => void mounts.onSceneDeleted(scene).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => mounts.onEffectCreated(effect), "moved").catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void mounts.onEffectDeleted(effect).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createCombatant", combatant => void mounts.onInitiative(combatant).catch(stepFailed("Mount")));
@@ -4424,6 +4426,12 @@ export async function endEffectsWithItem(item, {gone=false, game=globalThis.game
     ended.push(...await endOnce(holder, ending.map(effect => ({effect, when: endingOf(effect)}))));
   }
   return ended;
+}
+
+/** Effects that end once their creature rides no mount (`dismounts`), on the active GM: foundry-v14-mounts tells when. */
+export async function endEffectsOffMount(actor) {
+  const ending = [...(actor?.effects ?? [])].filter(effect => endsOn(effect, "dismounts") && !statusEndingsPending.has(`${actor.uuid}.${effect.id}`));
+  return ending.length ? endOnce(actor, ending.map(effect => ({effect, when: "dismounts"}))) : [];
 }
 
 // The effects a watcher run is deleting: one batch removing two statuses calls the hooks back to back on the same final

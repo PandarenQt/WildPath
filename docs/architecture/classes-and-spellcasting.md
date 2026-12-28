@@ -1552,7 +1552,9 @@ attuned when it needs it.
   itself nor its enemies (allies ticked), and they succeed and take no damage; with none caught, nothing is asked.
   A save its lasting area asks for later (Delayed Blast Fireball's explosion, Gust of Wind's turn end) has it too, asked
   again each time. A spell with no slot to choose (a wand's) counts its own level.
-  shortcut: whether its caster sees them is not checked.
+  Neither it nor Heightened or Careful Spell offers a player a GM-hidden creature (`undisclosed`: targeting.md,
+  Refinement), and each asks as if that creature were not there.
+  shortcut: whether its caster sees the others is not checked.
 - **A second pick (`again: "<choice id>"`, 2026-12-27).** No option itself: while its `when` holds, that choice is asked
   twice (`<choice id>:again`, named by its `label`), with the same options. The same option twice is refused, Transmuted
   Spell's types being one option (`metadata.once`, action-configuration.md), and the pool must pay for both. Not asked
