@@ -6777,8 +6777,9 @@ const SLOT_RECALL = Object.freeze({dice: {type: "dice", number: 1, faces: 4}, ma
 export const SILENT_NOTE = "silent: its text names a rule that is not converted (by hand)";
 /** Words that name a rule in a feature's text (silent features, above). */
 // Also what refills, rerolls or changes dice (Perfect Focus, Great Weapon Fighting were missed by the first list), and
-// "damage dice" (Savage Attacker's rolling them twice).
-const SILENT_MECHANICS = /\b(?:Advantage|Disadvantage|Resistance|Immunity|immune|Speeds?|bonus(?:es)? to|can't|Hit Point maximums?|Armor Class|regain(?:s|ed|ing)?|reroll(?:s|ed|ing)?|rolls? Initiative|damage (?:die|dice)|extra damage|Temporary Hit Points?|saving throws?)\b/u;
+// "damage dice" (Savage Attacker's rolling them twice); and a second turn, use or target (Thief's Reflexes, Fleet Step,
+// Words of Creation). What a partly converted document lacks is text-facts.mjs'.
+const SILENT_MECHANICS = /\b(?:Advantage|Disadvantage|Resistance|Immunity|immune|Speeds?|bonus(?:es)? to|can't|Hit Point maximums?|Armor Class|regain(?:s|ed|ing)?|reroll(?:s|ed|ing)?|rolls? Initiative|damage (?:die|dice)|extra damage|Temporary Hit Points?|saving throws?|Heroic Inspiration|two turns|can also use|second creature|doesn't end that condition|make it as a)\b/u;
 const SILENT_MECHANICS_ANY_CASE = new RegExp(SILENT_MECHANICS.source, "iu");
 /**
  * Features whose rule is their class's or species' advancement, which the level-up dialog runs (`improvement`, `choice`),
