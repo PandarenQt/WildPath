@@ -213,8 +213,8 @@ A GM makes a Spell Scroll from any spell's Action (its item sheet's "Make Spell 
 gear's `grants` are). That Action (`helpers/spell-scrolls.mjs`):
 - casts the spell at its own level with no slot, with the scroll's save DC and attack bonus (2024 DMG: DC 13 and +5 for
   cantrips to 2nd level, up to DC 19 and +11 at 9th; `attack.fixedBonus`, an optional attack field an item's own "+5 to hit" fills too, replaces its
-  reader's bonus: ability, proficiency and `attack.spell` or `attack.weapon` Modifiers. Those on `attack` and `attack.ranged`
-  or `attack.melee` still count: Bless, Exhaustion); its DC is also that of a save its effects give (Irresistible Dance's repeat, Dragon's Breath's Exhale),
+  reader's ability, proficiency and `attack.weapon` Modifiers. Those on `attack` and `attack.ranged` or `attack.melee` still
+  count (Bless, Exhaustion), and on a spell attack those on `attack.spell` too: a Wand of the War Mage, 2026-12-28, Q167 (a)); its DC is also that of a save its effects give (Irresistible Dance's repeat, Dragon's Breath's Exhale),
   and its reader's `dc.spell` bonus never raises it (`spellDcBonus: 0`, 2026-12-27);
 - can't be read by a creature that casts no spells; one whose highest spell level is below the spell's first rolls its
   spellcasting ability, DC 10 + the spell's level, and on a failure the spell fades (`Item#use`);

@@ -112,7 +112,7 @@ export function withCasterNumbers(spell, caster) {
   const dc = raw.save?.dc?.valueExpression ? evaluateValueExpression(raw.save.dc.valueExpression, context) : null;
   const dcBonus = Number(caster.getStatistic?.("dc.spell", {item: spell, tags})?.totalModifier) || 0;
   const attackBonus = attack => Number(resolveActorAttackStatistic(caster, attack, {item: spell, tags})?.totalModifier) || 0;
-  const attack = raw.attack ? attackBonus(raw.attack) - attackBonus({...raw.attack, fixedBonus: 0}) : null;
+  const attack = raw.attack ? attackBonus(raw.attack) - attackBonus({...raw.attack, statistic: null, fixedBonus: 0}) : null;
   const summon = (raw.summon && (raw.summon.copyTarget == null)) ? {...raw.summon, match: {...(raw.summon.match ?? {}),
     ...(raw.summon.match?.attacks ? {attacks: summonerAttackBonus(caster)} : {}),
     ...(raw.summon.match?.saves ? {saves: summonerSaveDC(caster, {item: spell, tags})} : {}),

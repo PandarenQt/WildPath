@@ -50,6 +50,9 @@ test("a held spell keeps its storer's DC and attack bonuses, and never takes its
   const held = heldSpellEntry(hold, robed, 3, {gear: {name: "Ring"}, randomID}).system.definition;
   assert.deepEqual([held.save.dc, held.spellDcBonus], [{value: 15}, 2]);
   assert.equal(heldSpellEntry(bolt, robed, 1, {gear: {name: "Ring"}, randomID}).system.definition.attack.fixedBonus, 8, "+7 and the robe's +1");
+  const own = heldSpellEntry(bolt, robed, 1, {gear: {name: "Ring"}, randomID});
+  assert.deepEqual([robed, caster].map(actor => resolveActorAttackStatistic(actor, own.system.definition.attack, {item: own}).totalModifier), [8, 8],
+    "whoever casts it: its storer's bonus once, its bearer's not");
   // Exhaustion (-2 to any attack roll) is its caster's as it is cast, not its storer's as it was stored: neither missed nor twice.
   const tired = {...caster, getStatistic: domains => ({totalModifier: [domains].flat().includes("attack") ? -2 : 0})};
   const stored = heldSpellEntry(bolt, tired, 1, {gear: {name: "Ring"}, randomID}).system.definition.attack;

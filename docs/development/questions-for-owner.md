@@ -1948,3 +1948,4 @@ A: (a) one each: the SRD text says "each time you use this class's Channel Divin
 - Default until answered: (a) no; (b) down, when built; (c) nothing, when built.
 - Recommendation: the defaults.
 A: (a) yes; (b) count from an intersection, just like a even square grid (if it still matters down), when built; (c) Yes (but confirm if they want to attack with no confirmed target as some can be invisible), when built.
+- **(a) built 2026-12-28**: `attack.spell` counts on a set attack bonus (`attack.fixedBonus`), a Spell Scroll's too, not on a held spell.
