@@ -11,7 +11,7 @@ WildPath plays by the 2024 rules unless your GM sets **Rules** to 2014. Conditio
 - **Half, Three-Quarters and Total Cover**: cover you have wherever you stand (inside a creature that swallowed you, for instance). Walls between you and an attacker may give more. A creature with Total Cover can't be targeted directly.
 - **Surprised**: your initiative roll has Disadvantage, and rolling it ends this. Under the 2014 rules you instead can't move or act on your first turn, nor take a Reaction until it ends.
 - **Gaseous** (Gaseous Form, Wind Walk): you are a cloud of mist and can't attack or cast spells.
-- **Suffocating**: you can't breathe. You hold your breath for 1 + your Constitution modifier minutes (at least 3 turns); after that you gain a level of Exhaustion at the end of each of your turns. When you can breathe again, those levels go.
+- **Suffocating**: you can't breathe. You hold your breath for 1 + your Fortitude modifier minutes (at least 3 turns); after that you gain a level of Exhaustion at the end of each of your turns. When you can breathe again, those levels go.
 - **Confused**: at the start of each of your turns, your behavior for that turn is rolled and posted to chat.
 - **Resurrection Sickness**: after Raise Dead, −4 to your D20 Tests; each Long Rest lifts 1.
 - **Enlarged or Reduced**: your Token grows or shrinks one size while it lasts, and goes back afterwards.
@@ -54,8 +54,8 @@ With **Rules** set to 2014, these use the 2014 versions:
 - a Short Rest works at 0 Hit Points;
 - the save to keep Concentration has no highest DC (2024 stops at 30);
 - a creature you knock out is stable at 0 Hit Points instead of keeping 1;
-- suffocating: out of breath, you last as many turns more as your Constitution modifier (at least 1), then drop to 0 Hit Points instead of gaining Exhaustion. Until you can breathe again, you can't regain Hit Points or be stabilized;
-- Grapple, both Shoves and Escape are contests. You roll Strength (Athletics). The other creature rolls Strength (Athletics) or Dexterity (Acrobatics), its player's choice, or the GM's. The higher total wins, and a tie changes nothing. An Incapacitated creature is grappled or shoved without a roll. To escape a Grapple you choose Athletics or Acrobatics, and the grappler rolls Athletics. A monster's hold whose text gives an escape DC keeps that DC.
+- suffocating: out of breath, you last as many turns more as your Fortitude modifier (at least 1), then drop to 0 Hit Points instead of gaining Exhaustion. Until you can breathe again, you can't regain Hit Points or be stabilized;
+- Grapple, both Shoves and Escape are contests. You roll Might (Athletics). The other creature rolls Might (Athletics) or Agility (Acrobatics), its player's choice, or the GM's. The higher total wins, and a tie changes nothing. An Incapacitated creature is grappled or shoved without a roll. To escape a Grapple you choose Athletics or Acrobatics, and the grappler rolls Athletics. A monster's hold whose text gives an escape DC keeps that DC.
 
 Hide still works as in 2024.
 

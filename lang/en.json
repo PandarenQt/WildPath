@@ -109,6 +109,14 @@
         "Milestone": "Milestones"
       }
     },
+    "ABILITY_HINTS": {
+      "Might": "Called Strength in rules text",
+      "Agility": "Called Dexterity in rules text",
+      "Fortitude": "Called Constitution in rules text",
+      "Intellect": "Called Intelligence in rules text",
+      "Wits": "Called Wisdom in rules text",
+      "Presence": "Called Charisma in rules text"
+    },
     "ABILITIES": {
       "Might": "Might",
       "Agility": "Agility",

@@ -11,7 +11,7 @@ interface ScoreActor {name: string; items?: Iterable<unknown>; update(data: Data
 interface Globals {
   foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}}};
   game: {i18n: {localize(key: string): string; format(key: string, data: Data): string}};
-  CONFIG: {WILDPATH: {ABILITIES: Record<string, {label: string}>}};
+  CONFIG: {WILDPATH: {ABILITIES: Record<string, {label: string; hint?: string}>}};
   ChatMessage: {getSpeaker(data: Data): Data};
 }
 
@@ -19,10 +19,12 @@ const globals = () => globalThis as unknown as Globals;
 const localize = (key: string) => globals().game.i18n.localize(key);
 const format = (key: string, data: Data) => globals().game.i18n.format(key, data);
 
+const tooltip = (key?: string) => (key ? ` data-tooltip="${key}"` : "");
+
 /** The dialog's form: a method, and per ability a value from the pool (array, rolls) or a bought score. */
 function content(abilities: string[]) {
   const {ABILITIES} = globals().CONFIG.WILDPATH;
-  const rows = abilities.map(ability => `<label class="ability-score-row">${localize(ABILITIES[ability]?.label ?? ability)}
+  const rows = abilities.map(ability => `<label class="ability-score-row"${tooltip(ABILITIES[ability]?.hint)}>${localize(ABILITIES[ability]?.label ?? ability)}
     <select name="pick.${ability}" data-pool></select>
     <input type="number" name="buy.${ability}" value="8" min="8" max="15" step="1" data-buy hidden></label>`).join("");
   return `<div class="wildpath ability-scores">

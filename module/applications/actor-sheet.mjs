@@ -235,6 +235,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       const mine = own.abilities?.[ability.key]?.saveProficient === true;
       ability.saveGranted = !mine && (saveProficiency(this.actor, ability.key) > 0);
       ability.saveProficient = mine;
+      ability.hint = CONFIG.WILDPATH.ABILITIES[ability.key]?.hint;
       const [check, save] = [checkBreakdown(this.actor, {ability: ability.key}), saveBreakdown(this.actor, ability.key)];
       ability.check = {total: signed(check.total), parts: parts(check)};
       ability.save = {total: signed(save.total), parts: parts(save)};
