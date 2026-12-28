@@ -429,7 +429,7 @@ function rollVisibility(request, rollResult) {
 }
 
 export function sanitizeResolutionResultForTransport({state=null, result=null, authorityUserId=null, initiatorUserId=null}={}) {
-  const current = clonePlainData(state ?? result?.state ?? {}, "resolutionResult.state") ?? {};
+  const current = state ?? result?.state ?? {};
   const actionResult = current.results?.actionResult ?? null;
   const transaction = actionResult?.steps?.at?.(-1)?.data?.transaction
     ?? actionResult?.steps?.[actionResult.steps.length - 1]?.data?.transaction

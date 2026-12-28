@@ -8,6 +8,7 @@ import {
   normalizeEntityRef as normalizeEntityRefString,
   parseEntityRef
 } from "./entity-refs.mjs";
+import {sharedPlain} from "./resolution-state.mjs";
 import {clonePlain, uniqueStrings} from "./values.mjs";
 
 export const ACTION_RESOLUTION_STAGES = Object.freeze({
@@ -111,13 +112,13 @@ export function createActionResult({
     status,
     code,
     context: context ? createActionContext(context) : null,
-    steps: steps.map(clonePlain),
-    events: events.map(clonePlain),
-    consequences: consequences.map(clonePlain),
-    mutationPlans: mutationPlans.map(clonePlain),
-    errors: errors.map(clonePlain),
-    warnings: warnings.map(clonePlain),
-    metadata: clonePlain(metadata) ?? {}
+    steps: steps.map(sharedPlain),
+    events: events.map(sharedPlain),
+    consequences: consequences.map(sharedPlain),
+    mutationPlans: mutationPlans.map(sharedPlain),
+    errors: errors.map(sharedPlain),
+    warnings: warnings.map(sharedPlain),
+    metadata: sharedPlain(metadata) ?? {}
   };
 }
 
@@ -165,9 +166,8 @@ export function addResolutionStep(result, {
     stage: stage ?? null,
     status,
     code,
-    data: clonePlain(data) ?? {}
+    data: sharedPlain(data) ?? {}
   };
-  const nextErrors = [...result.errors.map(clonePlain), ...errors.map(clonePlain)];
   const nextStatus = status === ACTION_RESULT_STATUS.FAILED ? ACTION_RESULT_STATUS.FAILED : result.status;
   const nextCode = status === ACTION_RESULT_STATUS.FAILED ? code : result.code;
   return createActionResult({
@@ -178,8 +178,8 @@ export function addResolutionStep(result, {
     events: [...result.events, ...events],
     consequences: [...result.consequences, ...consequences],
     mutationPlans: [...result.mutationPlans, ...mutationPlans],
-    errors: nextErrors,
-    warnings: [...result.warnings.map(clonePlain), ...warnings.map(clonePlain)]
+    errors: [...result.errors, ...errors],
+    warnings: [...result.warnings, ...warnings]
   });
 }
 
@@ -203,10 +203,10 @@ export function failActionResult(result, {
         stage,
         status: ACTION_RESULT_STATUS.FAILED,
         code,
-        data: clonePlain(data) ?? {}
+        data: sharedPlain(data) ?? {}
       }
     ],
-    errors: [...result.errors.map(clonePlain), ...normalizedErrors.map(clonePlain)]
+    errors: [...result.errors, ...normalizedErrors]
   });
 }
 
@@ -232,7 +232,7 @@ export function succeedActionResult(result, {
         stage: ACTION_RESOLUTION_STAGES.COMPLETE,
         status: ACTION_RESULT_STATUS.SUCCEEDED,
         code,
-        data: clonePlain(data) ?? {}
+        data: sharedPlain(data) ?? {}
       }
     ],
     events: [...result.events, ...events],
