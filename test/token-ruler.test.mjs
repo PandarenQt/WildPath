@@ -69,6 +69,29 @@ test("without a grid the ruler's movement left counts whole feet, as the authori
   [globalThis.canvas, globalThis.game] = saved;
 });
 
+test("the ruler says a jump is too far only in an encounter, and counts the turn's earlier moves as paid", t => {
+  const saved = [globalThis.canvas, globalThis.game];
+  t.after(() => { [globalThis.canvas, globalThis.game] = saved; });
+  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class { _getWaypointLabelContext() { return {}; } }}}};
+  globalThis.CONFIG = {Token: {movement: {actions: {}}}};
+  registerTokenRuler();
+  const actor = {uuid: "Actor.ana", statuses: new Set(), system: {abilities: {might: {value: 10}}, resources: {movement: {value: 20}}}};
+  const grid = {type: FOUNDRY_GRID_TYPES.GRIDLESS, isGridless: true, distance: 5, measurePath: ([a, b]) => ({distance: Math.abs(b.x - a.x) / 20, spaces: 0})};
+  const document = {id: "ana", actor, parent: {grid, tokens: [], regions: []}, toObject: () => ({})};
+  const ruler = Object.assign(new globalThis.CONFIG.Token.rulerClass(), {token: {document, actor, getSnappedPosition: point => point}});
+  globalThis.canvas = {grid: {size: 100, units: "ft", isGridless: true}};
+  const start = {x: 0, y: 0, stage: "passed", measurement: {cost: 0}};
+  const walked = {x: 100, y: 0, action: "walk", stage: "passed", previous: start, measurement: {cost: 5}};
+  const label = started => {
+    globalThis.game = {user: {}, i18n: {format: (key, data) => `${key} ${data.limit ?? data.distance}`, localize: key => key},
+      combats: [{started, combatants: [{actor}]}]};
+    const {left, threats} = ruler._getWaypointLabelContext({x: 300, y: 0, action: "jump", stage: "planned", previous: walked, measurement: {cost: 15}}, {}).wildpath;
+    return [left, threats];
+  };
+  assert.deepEqual(label(true), ["WILDPATH.RULER.Left 10", ["WILDPATH.RULER.Jump 5"]]);
+  assert.deepEqual(label(false), ["WILDPATH.RULER.Left 10", []]);
+});
+
 test("the ruler names the lasting areas a path walks into, reading where each lies once however long the path", t => {
   const saved = [globalThis.game, globalThis.CONST];
   t.after(() => { [globalThis.game, globalThis.CONST] = saved; });

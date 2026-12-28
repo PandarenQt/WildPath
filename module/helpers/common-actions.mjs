@@ -162,7 +162,8 @@ export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportu
  * The creature's Opportunity Attack: its first melee attack Action made with a weapon, not a spell attack (2024: "one melee
  * attack with a weapon or an Unarmed Strike"; a spell needs War Caster), else its Unarmed Strike, costing its Reaction.
  * The weapon's own definition id is kept, so the weapon's own modifiers still count. `meets` passes over an Action whose
- * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken. Null for a
+ * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken; so is one its
+ * creature's rules forbid as this attack (a Greatsword while it wields a Shield). Null for a
  * creature with nothing to strike with: one, no character, whose melee attacks are all spell attacks, not all of them
  * spells it casts (a Spiritual Weapon).
  */
@@ -172,11 +173,12 @@ function opportunityDefinition(actor, meets = () => true) {
     const armed = melee.filter(item => (unreadied(item).attack.statistic ?? "weapon") === "weapon");
     if (!armed.length && (actor.type !== "character") && melee.some(item => !unreadied(item).tags?.includes("spell")))
         return null;
-    const weapon = armed.find(item => meets(unreadied(item)));
-    const definition = weapon ? unreadied(weapon) : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) };
     // Tagged as one (Sentinel's Halt answers its hits).
-    return { weapon: weapon ? shownName(weapon) : null, definition: { ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
-            tags: [...new Set([...(definition.tags ?? []), "opportunity"])] } };
+    const asOpportunity = (definition) => ({ ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
+        tags: [...new Set([...(definition.tags ?? []), "opportunity"])] });
+    const weapon = armed.find(item => meets(unreadied(item)) && !actor.forbiddingRule?.(asOpportunity(unreadied(item))));
+    return { weapon: weapon ? shownName(weapon) : null, definition: asOpportunity(weapon ? unreadied(weapon)
+            : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) }) };
 }
 /** Which use gave a condition effect: the same Action's effects from the same source share it (a repeated save, an escape). */
 export function effectGroupKey(effect) {

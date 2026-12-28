@@ -969,7 +969,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip). In a started encounter only on its own turn, or its controller's when it has no Combatant (`requires` `movementTurn`), as movement left on another's turn is last turn's (2026-12-27) |
 | Disarm | "Disarm Trap", only within 5 feet of a seen lasting area with a `disarmDC`: the Action, then a Sleight of Hand check that ends the area when it meets the DC (areas.md, Traps) (2026-12-28) |
 | Extinguish | Only while it has a condition that can be put out (`putOut` on its definition: Burning): the Action, no check; it lands Prone and every instance ends (`metadata.endsEffects`, as Slip) (2026-12-28) |
-| Opportunity Attack | A reaction: the creature's first melee weapon attack Action (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
+| Opportunity Attack | A reaction: the creature's first melee weapon attack Action that its rules don't forbid (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
 
 - **Built by the authority.** An intent names one as `actionRef: "common:<id>"`. The authority builds the Action
   from the system's own definition, so a client can name a common action but never supply its rules. An unknown id

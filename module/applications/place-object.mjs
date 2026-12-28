@@ -43,7 +43,7 @@ export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, A
   if ( !actor ) return;
   // The view's middle is the stage's pivot; the Scene as it is now, as the dialog doesn't stop the GM changing it.
   const {x, y} = canvas.grid.getTopLeftPoint({x: canvas.stage.pivot.x, y: canvas.stage.pivot.y});
-  const token = await actor.getTokenDocument({x, y, ...(canvas.level ? {level: canvas.level.id} : {})}, {parent: canvas.scene});
+  const token = await actor.getTokenDocument({x, y, ...(canvas.level ? {level: canvas.level.id, elevation: canvas.level.elevation.base} : {})}, {parent: canvas.scene});
   await canvas.scene.createEmbeddedDocuments("Token", [token.toObject()]);
 }
 

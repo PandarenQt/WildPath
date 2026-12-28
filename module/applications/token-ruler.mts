@@ -7,6 +7,7 @@ import {economyResourcesFromActorResources, resolvePaymentOptions} from "../help
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
 import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {jumpCheck} from "../adapters/foundry-v14-jump.mjs";
+import {movementTracked} from "../helpers/combat.mjs";
 import {willingCostMultiplier} from "../helpers/movement-modes.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
@@ -146,7 +147,8 @@ export function registerTokenRuler() {
       const value = this.token.actor?.system?.resources?.movement?.value;
       // Without a grid the authority charges whole feet (authorizeGridlessMovement).
       const {origin, waypoints} = plannedPart(waypoint);
-      const jumps = jumpCheck(this.token.document as never, {origin, waypoints});
+      // As the authority: a jump has a length only in an encounter.
+      const jumps = movementTracked(this.token.actor as never) ? jumpCheck(this.token.document as never, {origin, waypoints}) : null;
       const planned = waypoint.measurement.cost - (waypoints.length ? origin.measurement?.cost ?? 0 : 0) - (jumps?.saved ?? 0);
       const cost = globals.canvas.grid.isGridless ? Math.floor(planned) : planned;
       const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;

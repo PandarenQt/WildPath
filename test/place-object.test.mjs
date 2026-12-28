@@ -23,10 +23,10 @@ test("the tool puts the object in the middle of the view, and nothing when close
   const made = [];
   const Actor = {create: async data => ({getTokenDocument: async place => ({toObject: () => ({name: data.name, ...place})})})};
   const canvas = {scene: {createEmbeddedDocuments: async (type, data) => made.push([type, ...data])}, stage: {pivot: {x: 260, y: 140}},
-    level: {id: "ground"}, grid: {getTopLeftPoint: ({x, y}) => ({x: x - (x % 100), y: y - (y % 100)})}};
+    level: {id: "upper", elevation: {base: 10}}, grid: {getTopLeftPoint: ({x, y}) => ({x: x - (x % 100), y: y - (y % 100)})}};
   await askAndPlace({canvas, Actor});
   assert.deepEqual(made, []);
   answer = {name: " Oak chest ", material: "wood", size: "small", resilient: true, ac: null, hp: null};
   await askAndPlace({canvas, Actor});
-  assert.deepEqual(made, [["Token", {name: "Oak chest", x: 200, y: 100, level: "ground"}]]);
+  assert.deepEqual(made, [["Token", {name: "Oak chest", x: 200, y: 100, level: "upper", elevation: 10}]]);
 });

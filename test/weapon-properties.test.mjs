@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
 import {attackRollModeSources, attackTags} from "../module/helpers/combat-statistics.mjs";
 import {buildFoundryActionUseIntent} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
@@ -54,6 +55,9 @@ test("a two-handed weapon attack is refused while wielding a Shield, unless a ru
   const refused = (actor, id) => actor.forbiddingRule(read(actor, id))?.reason ?? null;
   const armed = hero(t, items());
   assert.deepEqual(["longsword", "greatsword"].map(id => refused(armed, id)), [null, "WILDPATH.REFUSAL.ShieldHand"]);
+  // Its Opportunity Attack passes over the weapon it can't use, wherever that stands among its Items.
+  assert.equal(commonAction(hero(t, items().reverse()), "opportunity").system.definition.id, "action:longsword");
+  assert.equal(commonAction(hero(t, items().slice(1)), "opportunity").system.definition.id, "common:unarmed");
   const lowered = items();
   lowered[2].system.active = false;
   assert.equal(refused(hero(t, lowered), "greatsword"), null, "not equipped");
