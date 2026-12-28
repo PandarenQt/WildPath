@@ -58,7 +58,8 @@ joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back th
 came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The Token layer runs one
 undo at a time (`foundry-v14-undo-queue.mts`), so a second Ctrl+Z is judged once the first is done. The records are
 session-local, so a Player's move made before the active GM reloaded or changed can't be undone. When the GM undoes a move
-that took a creature along, that creature stays where the move left it, and a hold it is then beyond the reach of ends.
+that took a creature along, that creature stays where the move left it, and a hold it is then beyond the reach of ends. A
+mount's rider goes back with it (companions.md, Mounts).
 
 ## Canonical Path
 

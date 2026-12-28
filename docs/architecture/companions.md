@@ -571,6 +571,9 @@ summon dismissed the first.
   (`liesOnCreature`) and for distances, reach and an Action's area stands where its mount does (`foundryTokenToSpace`);
   a lasting area counts its own Token's space. The mount provokes
   Opportunity Attacks as any mover; its rider, moved without its own movement, provokes none (2024).
+- **Undo.** What a ride writes on its rider's Token (its flag, the Blink after its mount) is marked `options.wildpath.ofRide`,
+  and the active GM's client takes it off its own undo list (`canvas.tokens.history`) as it lands (`forgetUndo`). Ctrl+Z
+  then reaches the GM's own changes: undoing the mount's move takes its rider back with it, and the ride goes on.
 - **Falling off.** A forced move of the mount, or Prone on either, has the rider save (DC 10, `falling-off` authority Action).
   When the mount falls from a height its rider falls as far with it.
 - **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride, and

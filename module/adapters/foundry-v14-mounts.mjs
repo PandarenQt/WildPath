@@ -10,6 +10,8 @@ import { centreOf, foundryTokenCreatureSize, standingAt } from "./foundry-v14-ta
 import { blink, spaceBeside } from "./foundry-v14-teleport.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 const FALLING_OFF = "action:falling-off";
+/** Marks a ride's own update of its rider's Token (`options.wildpath`): the GM's undo list doesn't keep it. */
+const OF_RIDE = { ofRide: true };
 /** How far ahead of its rider a controlled mount stands in the turn order; a summon stands thousandths behind its caster. */
 const AHEAD = 0.0005;
 const sizeOf = (token) => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(token));
@@ -18,6 +20,16 @@ const flies = (actor) => (actor?.getGrantedMovement?.() ?? []).some(movement => 
 export function mayMount(rider, mount) {
     return Boolean(rider && mount?.actor && (rider !== mount) && !mountOf(rider) && !mountOf(mount) && (mount.actor.type !== "vehicle") && !deadCreature(mount.actor)
         && (sizeOf(mount) > sizeOf(rider)) && !tokensHostile(rider, mount));
+}
+/**
+ * Takes the update of `token` that is landing off this client's undo list. Foundry adds it just before the update's hook, in
+ * the same step, so it is the newest entry; with the Scene not in view none is added, and the newest is not `token`'s.
+ */
+function forgetUndo(token) {
+    const history = globalThis.canvas?.tokens?.history;
+    const last = history?.at(-1);
+    if ((last?.type === "update") && (last.data.length === 1) && (last.data[0]._id === token.id))
+        history.pop();
 }
 /** Where `rider` stands on `mount`: the field at its centre, or without a grid its very centre. */
 function seat(rider, mount) {
@@ -48,7 +60,7 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
     async function place(rider, at) {
         moving.add(rider.id);
         try {
-            await blink(rider, at);
+            await blink(rider, at, "teleport", OF_RIDE);
         }
         finally {
             moving.delete(rider.id);
@@ -79,7 +91,7 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 await effect.delete?.();
             return;
         }
-        await rider.update({ "flags.wildpath.mount": mount.id, sort: (Number(mount.sort) || 0) + 1 });
+        await rider.update({ "flags.wildpath.mount": mount.id, sort: (Number(mount.sort) || 0) + 1 }, { wildpath: OF_RIDE });
         await follow(rider);
         if (!controlledBy(mount, rider))
             return;
@@ -94,7 +106,7 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
      * nothing is free. Off a flying mount, one that `fell` or can't fly itself drops from there.
      */
     async function getOff(rider, mount, { fell = false } = {}) {
-        await rider.update({ "flags.wildpath.mount": null });
+        await rider.update({ "flags.wildpath.mount": null }, { wildpath: OF_RIDE });
         // A mount whose Token is gone was seen to by onTokenDeleted: an unlinked one's effects went with it and can't be deleted.
         const stands = Boolean(rider.parent?.tokens.get?.(mount.id));
         if (stands)
@@ -175,7 +187,11 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
     }
     /** A Token moved: its riders go along, and a rider moved off its mount no longer rides it. */
     async function onTokenUpdated(token, changed = {}, options = {}) {
-        if (!isActiveGM() || !["x", "y", "elevation", "level"].some(key => key in changed))
+        if (!isActiveGM())
+            return;
+        if (options.wildpath?.ofRide)
+            forgetUndo(token);
+        if (!["x", "y", "elevation", "level"].some(key => key in changed))
             return;
         const mount = mountOf(token);
         if (mount && !moving.has(token.id) && !seated(token, mount))

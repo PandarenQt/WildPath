@@ -9,6 +9,7 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {movementTurn} from "../module/helpers/combat.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const RIDE = {ridden: true, control: true, controllerTurn: true};
 const turns = () => new Promise(resolve => setImmediate(resolve));
@@ -31,6 +32,9 @@ function world({metadata=RIDE, movement=[], inCombat=true}={}) {
         .map(j => ({i: Math.floor(p.y / 100) + i, j: Math.floor(p.x / 100) + j}))),
       async update(data, operation={}) {
         token.updates.push({data, operation});
+        // As Foundry's Scene does: each change but an undo goes on the undo list, just before the update's hook.
+        if ( !operation.isUndo ) globalThis.canvas?.tokens.history.push({type: "update",
+          data: [{_id: id, ...Object.fromEntries(Object.keys(data).filter(key => key in token).map(key => [key, token[key]]))}]});
         for ( const [key, value] of Object.entries(data) ) {
           if ( key === "flags.wildpath.mount" ) token.flags = {wildpath: {mount: value}};
           else token[key] = value;
@@ -262,6 +266,34 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
   taken.scene.tokens.push(landed);
   await taken.mounts.onTokenDeleted(taken.horse, {replacements: {horse: landed.uuid}});
   assert.deepEqual([deleted, taken.hero.flags.wildpath.mount], [["ride"], null]);
+});
+
+test("the GM's Ctrl+Z takes back the mount's move, its rider with it, and never the ride's own changes alone", async t => {
+  restoreGlobals(t, "canvas");
+  const own = {type: "update", data: [{_id: "hero", x: 100}]};
+  const history = [own];
+  globalThis.canvas = {tokens: {history}};
+  const {scene, hero, horse, falls, mount, mounts, state} = world({movement: [{mode: "fly"}]});
+  const undo = async () => {
+    const {data: [{_id, ...data}]} = history.pop();
+    await scene.tokens.get(_id).update(data, {isUndo: true});
+    await turns();
+  };
+  await mount();
+  assert.deepEqual(history, [own], "mounting adds nothing, and the GM's own move of the rider before it stays");
+  await horse.update({x: 1000});
+  await turns();
+  assert.deepEqual([at(hero), history.map(entry => entry.data[0]._id)], [[6, 11], ["hero", "horse"]]);
+  await undo();
+  assert.deepEqual([at(horse), at(hero), mountOf(hero), horse.actor.effects.length, falls], [[5, 5], [6, 6], horse, 1, []]);
+  assert.deepEqual(history, [own]);
+  // Another change of the GM's landing while the rider follows keeps its place.
+  await horse.update({x: 1000});
+  history.push({type: "update", data: [{_id: "other", x: 700}]});
+  await turns();
+  await mounts.afterResolution({state: state({mount: "off"}, hero)});
+  assert.equal(mountOf(hero), null);
+  assert.deepEqual(history.map(entry => entry.data[0]._id), ["hero", "horse", "other"], "nor does Dismount");
 });
 
 test("a rider's own move is refused to a player: it moves with its mount", async () => {
