@@ -85,7 +85,7 @@ function table(t, {apart=1}={}) {
   };
   const me = place("me", hero, 0, 1, true);
   const foe = place("foe", goblin, apart, -1, false);
-  const combat = {id: "c", started: true, round: 1, turn: 0, scene, combatant: {id: "1", tokenId: "me", sceneId: "scene"},
+  const combat = {id: "c", started: true, round: 1, turn: 0, scene, combatant: {id: "1", tokenId: "me", sceneId: "scene", actor: hero},
     combatants: [{id: "1", tokenId: "me", sceneId: "scene", actor: hero}, {id: "2", tokenId: "foe", sceneId: "scene", actor: goblin}]};
   globalThis.canvas = {ready: true, scene, tokens: {active: true, controlled: [me], placeables: [me, foe]}, controls: {ruler: {active: false}}, regions: {},
     clientCoordinatesFromCanvas: point => point};
@@ -94,7 +94,7 @@ function table(t, {apart=1}={}) {
   globalThis.ui = {notifications: {warn: message => warned.push(message), info: () => {}}};
   globalThis.CONFIG = {...globalThis.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
   globalThis.Hooks = {on: () => 0};
-  const body = {dataset: {}, append: () => {}};
+  const body = {dataset: {}, append: () => {}, classList: {add() {}, remove() {}}};
   globalThis.document = {body, createElement: () => ({dataset: {}, style: {}, getBoundingClientRect: () => ({width: 0, height: 0}), append() {}, replaceChildren(...lines) { this.lines = lines; }})};
   globalThis.window = {innerWidth: 1000};
   return {me, foe, hero, goblin, combat, used, warned, sword, resources};
