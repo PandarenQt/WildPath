@@ -4795,13 +4795,15 @@ test("spells that end conditions: Lesser Restoration's choice of four, Heal's th
 });
 
 test("a feature spending another feature's uses spends that feature's pool (Channel Divinity's options, Land's Aid's Wild Shape)", () => {
-  const names = nameIndex([{_id: "phbclcChannelDiv", name: "Channel Divinity", type: "feat", system: {identifier: "channel-divinity-cleric"}},
+  const names = nameIndex([{_id: "phbclcChannelDiv", name: "Channel Divinity", type: "feat", system: {identifier: "channel-divinity-cleric",
+    uses: {max: "@scale.cleric.channel-divinity"}}},
     {_id: "phbdrdWildShape0", name: "Wild Shape", type: "feat", system: {identifier: "wild-shape"}}]);
   const spending = (id, target) => ({_id: id, name: id, type: "feat", img: "icons/svg/sun.svg", effects: [],
     system: {source: SRD, identifier: id, type: {value: "class"}, uses: {max: "", recovery: []},
       activities: {a: activity("heal", {activation: {type: "action", override: false}, consumption: {targets: [{type: "itemUses", value: "1", target}]},
         healing: {number: 1, denomination: 6, types: ["healing"]}})}}});
-  for ( const [target, pool] of [["feat:channel-divinity-cleric", "channel-divinity"], ["Compendium.dnd5e.classes24.Item.phbdrdWildShape0", "wild-shape"]] ) {
+  for ( const [target, pool] of [["feat:channel-divinity-cleric", "channel-divinity-cleric"],
+    ["Compendium.dnd5e.classes24.Item.phbclcChannelDiv", "channel-divinity-cleric"], ["Compendium.dnd5e.classes24.Item.phbdrdWildShape0", "wild-shape"]] ) {
     const [item] = convertItem(spending("preserve", target), {names}).items;
     assert.deepEqual(item.system.definition.costs.allOf.map(cost => cost.capability), ["action", pool]);
     assert.deepEqual(item.system.ruleElements.filter(rule => rule.type === "GrantResource"), [], "the spent feature grants the pool");
@@ -4813,7 +4815,8 @@ test("a Tasha's option spending a 2014 class feature's uses spends the 2024 pool
     system: {source: SRD, identifier: "option", type: {value: "class"}, uses: {max: "", recovery: []},
       activities: {a: activity("utility", {activation: {type: "bonus", override: false},
         consumption: {targets: [{type: "itemUses", value: "1", target: `Compendium.dnd5e.classfeatures.Item.${target}`}]}})}}});
-  for ( const [target, pool] of [["10b6z2W1txNkrGP7", "monk-s-focus"], ["8M7uOPhbTxoxxJSo", "channel-divinity"]] ) {
+  for ( const [target, pool] of [["10b6z2W1txNkrGP7", "monk-s-focus"], ["8M7uOPhbTxoxxJSo", "channel-divinity-paladin"],
+    ["YpiLQEKGalROn7iJ", "channel-divinity-cleric"]] ) {
     const [item] = convertItem(spending(target), {names: {}}).items;
     assert.deepEqual(item.system.definition.costs.allOf, [{capability: "bonus-action", amount: 1}, {capability: pool, amount: 1}]);
     assert.equal(item.flags.wildpath.conversion.notes.some(note => note.startsWith("consumption:")), false);
@@ -4926,7 +4929,8 @@ test("dnd5e's marked status: attack rolls against its creature have Advantage; o
 });
 
 test("weapon enchantments: Sacred Weapon (no longer passive) and Shillelagh pick a weapon; a rider attack is not an Action", () => {
-  const names = nameIndex([{_id: "phbpdnChannelDiv", name: "Channel Divinity", type: "feat", system: {identifier: "channel-divinity-paladin"}}]);
+  const names = nameIndex([{_id: "phbpdnChannelDiv", name: "Channel Divinity", type: "feat", system: {identifier: "channel-divinity-paladin",
+    uses: {max: "@scale.paladin.channel-divinity"}}}]);
   const sacred = {_id: "testSacredWeap01", name: "Sacred Weapon", type: "feat", img: "icons/svg/sun.svg", effects: [],
     system: {source: SRD, identifier: "sacred-weapon", type: {value: "class"}, uses: {max: "", recovery: []},
       activities: {a: activity("enchant", {activation: {type: "special", override: false},
@@ -4934,7 +4938,7 @@ test("weapon enchantments: Sacred Weapon (no longer passive) and Shillelagh pick
         duration: {units: "minute", value: "10", override: false}})}}};
   const [item] = convertItem(sacred, {names}).items;
   const {definition} = item.system;
-  assert.deepEqual(definition.costs.allOf.map(cost => cost.capability), ["channel-divinity"]);
+  assert.deepEqual(definition.costs.allOf.map(cost => cost.capability), ["channel-divinity-paladin"]);
   assert.deepEqual(definition.configuration.map(choice => [choice.id, choice.optionsFrom]), [["weapon", {type: "weapons"}]]);
   assert.deepEqual([definition.effects[0].duration, definition.effects[0].ruleElements[0].predicate],
     [{value: 10, units: "minutes"}, {tagsAny: ["weapon:{{weapon}}"]}]);
@@ -5108,7 +5112,7 @@ test("consumption targets: a pool traded for another is an Action spending one a
   assert.deepEqual(shape("wild-resurgence-regain-wild-shape-phbdrdWildResurg"), {costs: [], restores: ["wild-shape"], choices: ["slot"]});
   assert.deepEqual(shape("wild-resurgence-regain-spell-slot-ioonfu2p71060000"), {costs: ["wild-resurgence", "wild-shape"],
     restores: ["spell-slot.1"], choices: []});
-  assert.ok(srdItem("sacred-weapon-phbpdnSacredWeap").system.definition.costs.allOf.some(cost => cost.capability === "channel-divinity"),
+  assert.ok(srdItem("sacred-weapon-phbpdnSacredWeap").system.definition.costs.allOf.some(cost => cost.capability === "channel-divinity-paladin"),
     "a converter path without names still charges its feature's pool");
   assert.equal(packFiles("srd-items").some(file => file.startsWith("bag-of-beans-count-beans")), false,
     "a rolled give-back (3d4 beans) is no Action");
@@ -5373,7 +5377,7 @@ test("succeed instead on a failed save is a test offer: Ring of Evasion and Scar
 test("dice, a bonus or a reroll on a failed d20 test as test-offer rows: by activity name, beside other Actions, a scale's .die", () => {
   const scales = {"soulknife.die": {3: {number: 4, faces: 6}, 5: {number: 6, faces: 8}},
     "battle-master.superiority": {3: {number: 4, faces: 8}, 10: {number: 5, faces: 10}}};
-  const names = {phbftrCombatSupe: "Combat Superiority", phbclcChannelDiv: "Channel Divinity", phbrgePsionicPow: "Psionic Power"};
+  const names = {phbftrCombatSupe: "Combat Superiority", phbclcChannelDiv: "Channel Divinity", "pool:phbclcChannelDiv": "channel-divinity-cleric", phbrgePsionicPow: "Psionic Power"};
   const passive = (id, name, data={}) => ({...activity("utility", {name, activation: {type: "", override: false}, ...data}), _id: id});
   const spends = target => ({consumption: {targets: [{type: "itemUses", value: "1", target: target ? `Compendium.dnd-players-handbook.classes.Item.${target}` : ""}]}});
   const convert = (identifier, activities, uses={max: "", recovery: []}) => convertItem({_id: `test${identifier.replace(/-/g, "").slice(0, 12)}`.padEnd(16, "0"),
@@ -5392,7 +5396,7 @@ test("dice, a bonus or a reroll on a failed d20 test as test-offer rows: by acti
   const guided = convert("guided-strike", {a: passive("actGuideSelf0001", "Guide Yourself", spends("phbclcChannelDiv")),
     b: passive("actGuideOther001", "Guide Another Creature", {...spends("phbclcChannelDiv"), activation: {type: "reaction", override: false}})});
   assert.deepEqual([guided.map(item => item.type), offerOf(guided), notesOf(guided)], [["feature"],
-    {tests: ["attack"], range: 30, add: 10, reaction: "others", nonhostile: true, pool: "channel-divinity"}, []]);
+    {tests: ["attack"], range: 30, add: 10, reaction: "others", nonhostile: true, pool: "channel-divinity-cleric"}, []]);
 
   // Soul Blades: Homing Strikes (by its activity's name) is an offer feature of its own beside the Psychic Teleportation Action.
   const blades = convert("soul-blades", {a: passive("actHoming0000001", "Homing Strikes", {roll: {formula: "@scale.soulknife.die.die"},

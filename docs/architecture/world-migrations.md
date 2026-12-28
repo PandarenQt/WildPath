@@ -16,8 +16,8 @@
   its packs. Unlinked Tokens inside world Scene packs are not reached.
 - An Actor being created (a pack import, a paste, a JSON import) takes migrations 1 and 3 before it is stored
   (`actorCreateFix`, in `WildPathActor#_preCreate`), since the world migrations only reach what existed when they ran.
-  Migrations 2, 4 and 5 are not applied on creation: 2 could drop a pool whose granting Item is added after the
-  Actor, and 4 and 5 would need compendium lookups on every creation.
+  Migrations 2, 4, 5 and 6 are not applied on creation: 2 could drop a pool whose granting Item is added after the
+  Actor, and 4, 5 and 6 would need compendium lookups on every creation.
 - A character being created links its Tokens to its sheet (`prototypeToken.actorLink`, the owner, 2026-12-24), and they
   start friendly and with vision on (`disposition`, `sight.enabled`, 2026-12-27), each unless its creation data says
   either way. Characters made before, and Tokens already placed, are not changed.
@@ -33,6 +33,7 @@
 | 3 | A character built by level-up records the Fortitude modifier its Hit Points count for each level (`perLevelFortitude`), its stored Fortitude's, so a later change counts for every level. |
 | 4 | An NPC with no creature type takes its compendium creature's: by its converted source's id, the compendium entry Foundry recorded, its own id, or a name only one compendium creature has. |
 | 5 | Features that used to be engine code keyed on their identifier get their data shapes from their compendium copy (`featureShapeFix`, see below). |
+| 6 | An NPC with a blank spellcasting ability takes its compendium creature's, found as in 4 among the creatures that name one (Q164). It runs once: a field a GM blanks later stays blank, and a book reconverted later fills nothing. |
 
 ## Feature shapes (migration 5)
 

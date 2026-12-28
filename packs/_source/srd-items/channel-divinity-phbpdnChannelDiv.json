@@ -17,7 +17,7 @@
             "amount": 1
           },
           {
-            "capability": "channel-divinity",
+            "capability": "channel-divinity-paladin",
             "amount": 1
           }
         ]
@@ -56,11 +56,11 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
-        "id": "channel-divinity-uses",
+        "id": "channel-divinity-paladin-uses",
         "type": "GrantResource",
         "data": {
-          "resourceId": "channel-divinity",
-          "label": "Channel Divinity",
+          "resourceId": "channel-divinity-paladin",
+          "label": "Channel Divinity (Paladin)",
           "maximum": {
             "type": "table",
             "key": {

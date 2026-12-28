@@ -2323,7 +2323,7 @@ const FREE_CASTS = Object.freeze({"faithful-steed": {spells: ["find-steed"], rec
   // Blessing's two spells for a Channel Divinity.
   "shadow-arts": {spells: ["darkness"], resourceId: "monk-s-focus",
     note: "free cast: Darkness without components, seeing within it and moving it each turn are by hand"},
-  "war-gods-blessing": {spells: ["shield-of-faith", "spiritual-weapon"], resourceId: "channel-divinity",
+  "war-gods-blessing": {spells: ["shield-of-faith", "spiritual-weapon"], resourceId: "channel-divinity-cleric",
     note: "free cast: the spell lasting 1 minute without Concentration is by hand"},
   // Fey Touched, Shadow Touched: a named spell and a level 1 spell of two schools its creature marks (`chosen`: its
   // spellChoice, cast from a pool of its own, `.chosen`), each once per Long Rest.
@@ -2444,8 +2444,9 @@ export function paidCastOption(text, {name="", pool=null}={}) {
       ...(/\bor using any Verbal or Somatic components?\b/iu.test(slotless) ? [{type: "remove-components", components: ["verbal", "somatic"]}] : [])],
     byHand: "cast option: only a spell written in it is by hand"};
   const spared = pool ? SPARED_USE.exec(plain)?.[1] : null;
+  const from = spared ? slugify(spared.replace(/['’]/g, "")) : null;
   return spared ? {name, anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
-    effects: [{type: "replace-cost", from: slugify(spared.replace(/['’]/g, "")), to: pool}]} : null;
+    effects: [{type: "replace-cost", from: CLASS_POOLS[from] ? [...CLASS_POOLS[from]] : from, to: pool}]} : null;
 }
 
 /**
@@ -11416,6 +11417,28 @@ const LEGACY_FEATURES = Object.freeze({"10b6z2W1txNkrGP7": "Monk's Focus", LBKCh
   "8M7uOPhbTxoxxJSo": "Channel Divinity", YpiLQEKGalROn7iJ: "Channel Divinity", swK0r5TOIxredxWS: "Wild Shape",
   hpLNiGq7y67d2EHA: "Bardic Inspiration"});
 
+/** The pools of the features two classes have under one name, by that name: each class's own (Q166 (a)). */
+const CLASS_POOLS = Object.freeze({"channel-divinity": Object.freeze(["channel-divinity-cleric", "channel-divinity-paladin"])});
+/** The 2014 features of LEGACY_FEATURES that are one class's own pool now. */
+const LEGACY_CLASS_POOLS = Object.freeze({"8M7uOPhbTxoxxJSo": "channel-divinity-paladin", YpiLQEKGalROn7iJ: "channel-divinity-cleric"});
+
+/**
+ * The pool of a class feature another class has under the same name, as `{id, label}`: its dnd5e identifier is its name
+ * with the class its uses scale with ("channel-divinity-cleric", "@scale.cleric.channel-divinity"). Null for any other.
+ */
+function classPool(document) {
+  const owner = /^@scale\.([a-z0-9-]+)\./iu.exec(String(document.system?.uses?.max ?? ""))?.[1];
+  const id = owner ? `${slugify(document.name)}-${owner}` : null;
+  return (id && (document.system.identifier === id)) ? {id, label: `${document.name} (${titleCase(owner)})`} : null;
+}
+
+/** The pool of the feature a dnd5e consumption target names: its class's own (classPool), else by its name; or null. */
+function namedPoolId(target, names) {
+  const id = String(target).split(".").pop();
+  const name = targetName(target, names);
+  return names[`pool:${id}`] ?? LEGACY_CLASS_POOLS[id] ?? (name ? slugify(name) : null);
+}
+
 /** The name of the feature a dnd5e consumption target names (`feat:<identifier>` or a uuid), or null. */
 function targetName(target, names) {
   const id = String(target).split(".").pop();
@@ -14270,13 +14293,13 @@ function manualDefinition({document, activity, system, spell, level, notes, pool
 /**
  * The pool of another feature whose uses its activities spend, for a feature without uses of its own (Channel
  * Divinity's options, Cutting Words' Bardic Inspiration, Land's Aid's Wild Shape): `{id}`, named as that feature's own
- * pool is (its name), with no rule, as that feature grants it. dnd5e names it `feat:<identifier>` or by uuid.
+ * pool is (namedPoolId), with no rule, as that feature grants it. dnd5e names it `feat:<identifier>` or by uuid.
  */
 function spentPool(activities, names) {
   const target = activities.flatMap(activity => activity.consumption?.targets ?? [])
     .find(entry => (entry.type === "itemUses") && entry.target)?.target;
-  const name = target ? targetName(target, names) : null;
-  return name ? {id: slugify(name), notes: [], rule: null} : null;
+  const id = target ? namedPoolId(target, names) : null;
+  return id ? {id, notes: [], rule: null} : null;
 }
 
 /** Whether a converted definition sustains something on concentration (an effect, a lasting area, a summon, a form). */
@@ -14290,7 +14313,7 @@ function usesPool({document, scales}) {
   const uses = (identifierOf(document) === "wild-shape") ? WILD_SHAPE_2014.uses
     : (document.system?.uses?.max ? document.system.uses : (chargesInText(document) ?? drunkOnce(document) ?? madeOnce(document)
       ?? document.system?.uses));
-  const pool = poolOf(uses, {id: slugify(document.name), label: document.name, scales, text: plainText(document)});
+  const pool = poolOf(uses, {id: slugify(document.name), label: document.name, ...classPool(document), scales, text: plainText(document)});
   // A spell's pool dnd5e starts spent (Freezing Sphere's held globe, Heroes' Feast's servings) starts empty: an Action
   // of the spell fills it.
   if ( pool && (document.type === "spell") && (number(uses.spent) > 0) && (number(uses.spent) >= number(uses.max)) ) pool.rule.data.current = 0;
@@ -15871,13 +15894,12 @@ function tradesPools({document, activity, pool, names, scales}) {
 }
 
 /**
- * The pool a dnd5e consumption target names: its item's own (no target), else another feature's, by its name; without
+ * The pool a dnd5e consumption target names: its item's own (no target), else another feature's (namedPoolId); without
  * the names (a converter path that has none), the item's pool.
  */
 function targetPoolId(target, pool, names) {
   if ( !target.target ) return pool?.id ?? null;
-  const name = targetName(target.target, names);
-  return name ? slugify(name) : (pool?.id ?? null);
+  return namedPoolId(target.target, names) ?? pool?.id ?? null;
 }
 
 /**
@@ -16812,7 +16834,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   // Its healer's rules know a Channel Divinity's healing from any other's (highestHealingRule).
-  if ( healing.length && definition.costs?.allOf?.some(cost => cost.capability === "channel-divinity") ) {
+  if ( healing.length && definition.costs?.allOf?.some(cost => CLASS_POOLS["channel-divinity"].includes(cost.capability)) ) {
     definition.tags = [...new Set([...(definition.tags ?? []), "channel-divinity"])];
   }
   // 2024 Mirror Image: dnd5e's "Duplicate" effects (each adds 1 to a `mirrorImages` flag) are one effect with a level for
@@ -19449,6 +19471,9 @@ export function nameIndex(documents=[]) {
     if ( (typeof value._id === "string") && (typeof value.name === "string") ) names[value._id] = value.name;
     // dnd5e's "feat:channel-divinity-cleric": a consumption target by identifier.
     if ( value.type && value.system?.identifier && (typeof value.name === "string") ) names[`${value.type}:${value.system.identifier}`] = value.name;
+    // A class's own pool, by either way a consumption target names its feature (namedPoolId).
+    const pool = classPool(value);
+    if ( pool ) names[`pool:${value._id}`] = names[`pool:${value.type}:${value.system.identifier}`] = pool.id;
     // A tool by its dnd5e key ("baseItem:thief": "Thieves' Tools"), which a check enricher names; the first item seen wins.
     if ( (value.type === "tool") && value.system?.type?.baseItem && (typeof value.name === "string") ) names[`baseItem:${value.system.type.baseItem}`] ??= value.name;
     // A hold's body by its name ("holder:net": "AC 10; 5 HP; Immunity to ..."), for a text pointing to it (holderOf).

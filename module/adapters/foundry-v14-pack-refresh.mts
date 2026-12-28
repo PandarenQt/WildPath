@@ -190,22 +190,93 @@ export function onRefreshCardRender(message: Data, html: HTMLElement, {game, ope
   (html.querySelector(".message-content") ?? html).append(button);
 }
 
+/** The pools an Item's rules grant, by id, with their labels. */
+const grantsOf = (rules: Data[] | undefined) => new Map<string, string>((rules ?? []).filter(rule => rule.type === "GrantResource")
+  .map(rule => [String(rule.data?.resourceId), rule.data?.label]));
+
+/**
+ * The pools the converter renamed (`{from, to, label}`): one these Items granted and no longer do, for the one each now
+ * grants instead (Channel Divinity, now each class's own).
+ */
+function renamedPools(entries: readonly StaleItem[]) {
+  return entries.flatMap(({item, changes}) => {
+    if ( !changes.system.ruleElements ) return [];
+    const [before, after] = [grantsOf(item.toObject().system?.ruleElements), grantsOf(changes.system.ruleElements)];
+    const gone = [...before.keys()].filter(id => !after.has(id));
+    const come = [...after.keys()].filter(id => !before.has(id));
+    return ((gone.length === 1) && (come.length === 1)) ? [{from: gone[0]!, to: come[0]!, label: after.get(come[0]!)}] : [];
+  });
+}
+
+/**
+ * The entries that would take a renamed pool (`renamedPools`) from another of `parent`'s Items: one this refresh leaves
+ * spending the old pool (its book not converted again, homebrew), when no Item would grant that pool any more. With the
+ * pool's label and those Items (`by`).
+ */
+function heldEntries(parent: Data, entries: readonly StaleItem[]): {held: Set<StaleItem>; pools: {label: string; by: Data[]}[]} {
+  const held = new Set<StaleItem>();
+  const pools: {label: string; by: Data[]}[] = [];
+  const renamed = new Set(renamedPools(entries).map(pool => pool.from));
+  if ( !renamed.size ) return {held, pools};
+  const changed = new Map(entries.map(({item, changes}) => [item.id, changes]));
+  const after = (item: Data) => {
+    const {system, flags} = item.toObject();
+    const changes = changed.get(item.id);
+    return {system: {...system, ...changes?.system}, flags: {...flags?.wildpath, ...changes?.flags}};
+  };
+  const items = [...parent.items].map((item: Data) => ({item, next: after(item)}));
+  for ( const from of renamed ) {
+    if ( items.some(({next}) => grantsOf(next.system.ruleElements).has(from)) ) continue;
+    // Only where a pool is spent: a tag or a source identifier may have the same name.
+    const spends = ({system, flags}: Data) => ["capability", "resourceId", "from"].some(key => JSON.stringify([system, flags]).includes(`"${key}":"${from}"`));
+    const by = items.filter(({next}) => spends(next)).map(({item}) => item);
+    if ( !by.length ) continue;
+    for ( const entry of entries ) if ( !by.some(item => item.id === entry.item.id) ) {
+      const {system, flags} = entry.item.toObject();
+      if ( spends({system, flags: flags?.wildpath}) ) held.add(entry);
+    }
+    pools.push({label: parent.toObject(true).system.pools?.find((pool: Data) => pool.id === from)?.label ?? from, by});
+  }
+  return {held, pools};
+}
+
 /**
  * Refresh `stale` Items, a batch per parent (none for world Items; a synthetic Actor's write its delta). An object is replaced whole (ForcedReplacement): V14 merges nested
- * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced.
+ * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced. A pool
+ * the converter renamed keeps the uses it has left. Returns how many it refreshed, and the pools whose Items it left as
+ * they were (`heldEntries`).
+ * shortcut: an unlinked Token's own copy of a renamed pool starts full; carry it over too when a creature's pool is renamed.
  */
 export async function refreshItems(stale: readonly StaleItem[], {ForcedReplacement, Item}: {ForcedReplacement: {create(value: unknown): unknown};
   Item: {updateDocuments(updates: Data[]): Promise<unknown>}}) {
   const value = (entry: unknown) => ((entry && (typeof entry === "object") && !Array.isArray(entry)) ? ForcedReplacement.create(entry) : entry);
-  for ( const [parent, entries] of Map.groupBy(stale, entry => entry.item.parent ?? null) ) {
+  const held: {actor: Data; label: string; by: Data[]}[] = [];
+  let count = 0;
+  for ( const [parent, all] of Map.groupBy(stale, entry => entry.item.parent ?? null) ) {
+    const back = parent ? heldEntries(parent, all) : null;
+    held.push(...(back?.pools ?? []).map(pool => ({actor: parent!, ...pool})));
+    const entries = all.filter(entry => !back?.held.has(entry));
+    if ( !entries.length ) continue;
+    count += entries.length;
     const updates = entries.map(({item, changes}) => ({_id: item.id,
       ...(changes.type ? {type: changes.type, system: ForcedReplacement.create(changes.system)}
         : Object.fromEntries(Object.entries(changes.system).map(([field, entry]) => [`system.${field}`, value(entry)]))),
       ...Object.fromEntries(Object.entries(changes.flags).map(([key, entry]) => [`flags.wildpath.${key}`, value(entry)]))}));
+    const renamed = parent ? renamedPools(entries) : [];
+    // Before its Items, whose update stores the pools it lacks, full.
+    if ( renamed.length ) await parent.addPools(() => (parent.toObject(true).system.pools ?? []).flatMap((pool: Data) =>
+      [...new Map(renamed.filter(({from}) => from === pool.id).map(({to, label}) => [to, {...pool, id: to, label: label ?? pool.label}])).values()]));
     if ( parent ) await parent.updateEmbeddedDocuments("Item", updates);
     else await Item.updateDocuments(updates);
+    if ( renamed.length ) {
+      await parent.recordsSettled();
+      const granted = new Set([...parent.items].flatMap((item: Data) => [...grantsOf(item.toObject().system?.ruleElements).keys()]));
+      const pools: Data[] = parent.toObject(true).system.pools ?? [];
+      const kept = pools.filter(pool => granted.has(pool.id) || !renamed.some(({from}) => from === pool.id));
+      if ( kept.length < pools.length ) await parent.update({"system.pools": kept});
+    }
   }
-  return stale.length;
+  return {count, held};
 }
 
 /**

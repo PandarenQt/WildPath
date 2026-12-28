@@ -60,9 +60,11 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     const {game, ui} = globals;
     const checked = this.#boxes("refresh", this.#stale);
     if ( !game.user?.isGM || !checked.length ) return;
-    const count = await refreshItems(checked, {ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
+    const {count, held} = await refreshItems(checked, {ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
       Item: globals.Item.implementation});
     ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", {count}));
+    for ( const {actor, label, by} of held ) ui.notifications?.warn(game.i18n.format("WILDPATH.REFRESH.Held",
+      {name: actor.name, pool: label, items: by.map(item => item.name).join(", ")}), {permanent: true});
     await this.render();
   }
 

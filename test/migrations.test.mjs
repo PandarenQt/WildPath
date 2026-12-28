@@ -277,3 +277,37 @@ test("creature types (migration 4) are written to a world's old creatures from t
   assert.deepEqual(old.updates, [{"system.details.type": "beast", "system.details.subtype": "bird"}]);
   assert.deepEqual(typed.updates, []);
 });
+
+test("spellcasting abilities (migration 6) fill a creature's blank one from the compendium, once, on the active GM", async () => {
+  const creature = (name, spellcastingAbility, {id=null, type="npc"}={}) => ({updates: [], async update(changes) { this.updates.push(changes); },
+    toObject: () => ({type, name, system: {details: {threat: 1, type: "humanoid", spellcastingAbility}}, flags: {wildpath: {source: {id}}}})});
+  const renamed = creature("Elminster", "", {id: "archmage"});
+  const own = creature("Archmage", "wits", {id: "archmage"});
+  const byName = creature("Archmage", undefined);
+  const shared = creature("Cultist", "");
+  const homebrew = creature("Village Witch", "");
+  const character = creature("Archmage", "", {type: "character"});
+  const synthetic = Object.assign(creature("Archmage", "", {id: "archmage"}), {actorLink: false});
+  const entry = (_id, name, spellcastingAbility) => ({_id, name, system: {details: {type: "humanoid", spellcastingAbility}}});
+  const pack = {documentName: "Actor", metadata: {packageType: "system"}, locked: true, getIndex: async ({fields}) => {
+    assert.ok(fields.includes("system.details.spellcastingAbility"));
+    return [entry("archmage", "Archmage", "intellect"), entry("old", "Archmage", ""), entry("c1", "Cultist", "wits"), entry("c2", "Cultist", "presence")];
+  }};
+  const stored = {migrationVersion: 5, contentStamp: ""};
+  const gm = {isGM: true}, other = {isGM: true};
+  const game = {user: other, users: {activeGM: gm}, i18n: {localize: key => key}, modules: [], items: [], packs: [pack],
+    actors: [renamed, own, byName, shared, homebrew, character],
+    scenes: [{tokens: [{actorLink: false, actor: synthetic}]}],
+    settings: {get: (_scope, key) => stored[key], set: async (_scope, key, value) => { stored[key] = value; }}};
+  const migrations = MIGRATIONS.filter(migration => migration.version === 6);
+  await runMigrations({game, ui: null, migrations});
+  assert.deepEqual([renamed.updates, stored.migrationVersion], [[], 5], "another GM's client leaves it");
+  game.user = gm;
+  await runMigrations({game, ui: null, migrations});
+  await runMigrations({game, ui: null, migrations});
+  const filled = [{"system.details.spellcastingAbility": "intellect"}];
+  assert.deepEqual([renamed, byName, synthetic].map(actor => actor.updates), [filled, filled, filled], "each once");
+  assert.deepEqual([own, shared, homebrew, character].map(actor => actor.updates), [[], [], [], []],
+    "its own ability, a name two abilities share, no compendium creature, a character");
+  assert.equal(stored.migrationVersion, 6);
+});
