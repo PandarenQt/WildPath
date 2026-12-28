@@ -311,6 +311,19 @@ const defaultAction = (id: string, label: string | null): Data => ({schemaVersio
 export const ownReactionRule = (rules: Data[]): Data => ({schemaVersion: 1, id: nextRowId(rules, "rule"), type: "Trigger",
   data: writeHead({when: "struck", own: true}, {}, null)});
 
+/** `rules` without the one ownReactionRule adds, if nobody changed it. */
+export const withoutOwnReaction = (rules: Data[]): Data[] => {
+  const own = JSON.stringify(ownReactionRule([]).data);
+  return rules.filter(rule => JSON.stringify(rule.data) !== own);
+};
+
+/** Whether an Action Item's own rule uses that Action, or another in its stead, by itself: as a reaction, or as a Trigger that runs it. */
+export function runsByItself(rule: Data | null | undefined): boolean {
+  const {kind, triggerKind, action, actionId}: Data = rule?.data ?? {};
+  return (rule?.type === "Trigger") && (rule.enabled !== false)
+    && (((kind ?? triggerKind) === "reaction") || (((kind ?? triggerKind ?? "automation") === "automation") && !action && !actionId));
+}
+
 /** Whether a rule offers an Action Item as a reaction, as the reaction provider reads it: its own Item's, or (`actionId`) the Action it names. */
 export function offersReaction(rule: Data | null | undefined, actionId: string | null = null): boolean {
   const {kind, triggerKind, action, commonAction, eachAction, reaction}: Data = rule?.data ?? {};

@@ -1414,6 +1414,20 @@ export function addBuilderRow(definition, section, { conditions = null, alternat
         syncEffectChoice(next, definition);
     return next;
 }
+/** The builder's `values` with an unsaved draft's `submitted` ones over them: what a sheet with a mistake in it shows. */
+export function withBuilderDraft(values, submitted = {}) {
+    // A save the draft adds counts, as it does once saved: half damage on a success until the form says otherwise.
+    const over = (stored, row, save) => ({ ...stored, ...((save && (row.onSuccess === undefined)) ? { onSuccess: "half" } : {}), ...row });
+    const next = { ...values };
+    for (const [section, posted] of Object.entries(submitted)) {
+        if (Array.isArray(next[section]))
+            next[section] = next[section].map((row, index) => (posted?.[index]
+                ? over(row, posted[index], (section === "triggers") && !row.save && Boolean(posted[index].save)) : row));
+        else if (next[section])
+            next[section] = over(next[section], posted ?? {}, (section === "roll") && (next.roll.kind !== "save") && (posted?.kind === "save"));
+    }
+    return next;
+}
 /** The definition without row `index` of `section`. */
 export function removeBuilderRow(definition, section, index) {
     const next = clone(definition);
@@ -1437,20 +1451,22 @@ export function removeBuilderRow(definition, section, index) {
         next[section].splice(index, 1);
     if (section === "effects")
         syncEffectChoice(next, definition);
-    // What a higher slot or more charges add goes to the first row left, or goes with the last one.
+    // What a higher slot or more charges add goes to the first row left, unless that row has its own (Flame Strike).
     const scale = ["upcast", "healing"].find(key => ROWS_OF_SCALE[key] === section);
-    if (scale && Array.isArray(next.configuration))
-        for (const entry of next.configuration) {
-            if (!scaleOf(entry, scale)?.componentIds?.includes(removedId))
-                continue;
-            entry.effects = entry.effects.flatMap((effect) => {
-                if (!isScale(effect, scale))
-                    return [effect];
-                const left = (effect.componentIds ?? []).filter((id) => id !== removedId);
-                const componentIds = left.length ? left : [next[section][0]?.id].filter(Boolean);
-                return componentIds.length ? [{ ...effect, componentIds }] : [];
-            });
-        }
+    if (scale && Array.isArray(next.configuration)) {
+        const scaled = new Set(next.configuration.flatMap((entry) => (entry?.effects ?? [])
+            .flatMap((effect) => isScale(effect, scale) ? effect.componentIds ?? [] : [])));
+        const first = next[section][0]?.id;
+        for (const entry of next.configuration)
+            if (scaleOf(entry, scale))
+                entry.effects = entry.effects.flatMap((effect) => {
+                    if (!isScale(effect, scale) || !effect.componentIds?.includes(removedId))
+                        return [effect];
+                    const left = effect.componentIds.filter((id) => id !== removedId);
+                    const componentIds = left.length ? left : (first && !scaled.has(first)) ? [first] : [];
+                    return componentIds.length ? [{ ...effect, componentIds }] : [];
+                });
+    }
     // A removed damage row takes its chosen type with it.
     if ((section === "damage") && Array.isArray(next.configuration)) {
         const ids = new Set((next.damage ?? []).map((component) => component.id));

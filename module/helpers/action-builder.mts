@@ -1299,6 +1299,19 @@ export function addBuilderRow(definition: Data, section: RowSection, {conditions
   return next;
 }
 
+/** The builder's `values` with an unsaved draft's `submitted` ones over them: what a sheet with a mistake in it shows. */
+export function withBuilderDraft(values: Data, submitted: Data = {}): Data {
+  // A save the draft adds counts, as it does once saved: half damage on a success until the form says otherwise.
+  const over = (stored: Data, row: Data, save: boolean) => ({...stored, ...((save && (row.onSuccess === undefined)) ? {onSuccess: "half"} : {}), ...row});
+  const next = {...values};
+  for ( const [section, posted] of Object.entries(submitted) ) {
+    if ( Array.isArray(next[section]) ) next[section] = next[section].map((row: Data, index: number) => (posted?.[index]
+      ? over(row, posted[index], (section === "triggers") && !row.save && Boolean(posted[index].save)) : row));
+    else if ( next[section] ) next[section] = over(next[section], posted ?? {}, (section === "roll") && (next.roll.kind !== "save") && (posted?.kind === "save"));
+  }
+  return next;
+}
+
 /** The definition without row `index` of `section`. */
 export function removeBuilderRow(definition: Data, section: RowSection, index: number) {
   const next: Data = clone(definition);
@@ -1318,14 +1331,16 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
   } else if ( section === "triggers" ) next.area?.persistence?.triggers?.splice(index, 1);
   else if ( Array.isArray(next[section]) ) next[section].splice(index, 1);
   if ( section === "effects" ) syncEffectChoice(next, definition);
-  // What a higher slot or more charges add goes to the first row left, or goes with the last one.
+  // What a higher slot or more charges add goes to the first row left, unless that row has its own (Flame Strike).
   const scale = (["upcast", "healing"] as const).find(key => ROWS_OF_SCALE[key] === section);
-  if ( scale && Array.isArray(next.configuration) ) for ( const entry of next.configuration ) {
-    if ( !scaleOf(entry, scale)?.componentIds?.includes(removedId) ) continue;
-    entry.effects = entry.effects.flatMap((effect: Data) => {
-      if ( !isScale(effect, scale) ) return [effect];
-      const left = (effect.componentIds ?? []).filter((id: string) => id !== removedId);
-      const componentIds = left.length ? left : [next[section][0]?.id].filter(Boolean);
+  if ( scale && Array.isArray(next.configuration) ) {
+    const scaled = new Set(next.configuration.flatMap((entry: Data) => (entry?.effects ?? [])
+      .flatMap((effect: Data) => isScale(effect, scale) ? effect.componentIds ?? [] : [])));
+    const first = next[section][0]?.id;
+    for ( const entry of next.configuration ) if ( scaleOf(entry, scale) ) entry.effects = entry.effects.flatMap((effect: Data) => {
+      if ( !isScale(effect, scale) || !effect.componentIds?.includes(removedId) ) return [effect];
+      const left = effect.componentIds.filter((id: string) => id !== removedId);
+      const componentIds = left.length ? left : (first && !scaled.has(first)) ? [first] : [];
       return componentIds.length ? [{...effect, componentIds}] : [];
     });
   }

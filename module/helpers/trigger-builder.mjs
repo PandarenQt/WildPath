@@ -329,6 +329,17 @@ const defaultAction = (id, label) => ({ schemaVersion: 1, id: `action:${id}`, ..
 /** A rule offering an Action Item as its own reaction when an attack hits its creature, beside `rules`. */
 export const ownReactionRule = (rules) => ({ schemaVersion: 1, id: nextRowId(rules, "rule"), type: "Trigger",
     data: writeHead({ when: "struck", own: true }, {}, null) });
+/** `rules` without the one ownReactionRule adds, if nobody changed it. */
+export const withoutOwnReaction = (rules) => {
+    const own = JSON.stringify(ownReactionRule([]).data);
+    return rules.filter(rule => JSON.stringify(rule.data) !== own);
+};
+/** Whether an Action Item's own rule uses that Action, or another in its stead, by itself: as a reaction, or as a Trigger that runs it. */
+export function runsByItself(rule) {
+    const { kind, triggerKind, action, actionId } = rule?.data ?? {};
+    return (rule?.type === "Trigger") && (rule.enabled !== false)
+        && (((kind ?? triggerKind) === "reaction") || (((kind ?? triggerKind ?? "automation") === "automation") && !action && !actionId));
+}
 /** Whether a rule offers an Action Item as a reaction, as the reaction provider reads it: its own Item's, or (`actionId`) the Action it names. */
 export function offersReaction(rule, actionId = null) {
     const { kind, triggerKind, action, commonAction, eachAction, reaction } = rule?.data ?? {};

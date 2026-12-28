@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {ACTION_TEMPLATES, EFFECT_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
-  removeBuilderRow} from "../module/helpers/action-builder.mjs";
+  removeBuilderRow, withBuilderDraft} from "../module/helpers/action-builder.mjs";
 import {nextRowId} from "../module/helpers/builder-rows.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
 import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -864,4 +864,21 @@ test("removing the first damage or healing row keeps what a higher slot adds", (
     assert.deepEqual(scale(removeBuilderRow(scaled, section, 1)), scale(scaled), "another row went");
     assert.equal(scale(removeBuilderRow(left, section, 0)), undefined, "nothing left to grow");
   }
+});
+
+test("a removed damage row leaves the other row's own slot scaling as it was", () => {
+  const strike = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/flame-strike-phbsplFlameStrik.json", import.meta.url), "utf8")).system.definition;
+  const scales = definition => definition.configuration.flatMap(entry => entry.effects ?? []).filter(effect => effect.type === "scaleDamage");
+  assert.equal(scales(strike).length, 2);
+  for ( const [removed, kept] of [[0, 1], [1, 0]] )
+    assert.deepEqual(scales(removeBuilderRow(strike, "damage", removed)), [scales(strike)[kept]], `without row ${removed}`);
+});
+
+test("a save chosen while the sheet holds a mistake still halves damage, unless the form says otherwise", () => {
+  const view = {roll: {kind: "none", onSuccess: "full"}, triggers: [{save: "", onSuccess: "full"}, {save: "agility", onSuccess: "full"}]};
+  const shown = submitted => withBuilderDraft(view, submitted);
+  assert.equal(shown({roll: {kind: "save"}}).roll.onSuccess, "half");
+  assert.equal(shown({roll: {kind: "save", onSuccess: "full"}}).roll.onSuccess, "full");
+  assert.equal(shown({roll: {kind: "attack"}}).roll.onSuccess, "full");
+  assert.deepEqual(shown({triggers: {0: {save: "wits"}, 1: {save: "wits"}}}).triggers.map(row => row.onSuccess), ["half", "full"]);
 });

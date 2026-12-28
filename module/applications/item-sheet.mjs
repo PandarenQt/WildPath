@@ -6,10 +6,10 @@ import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
-  definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
+  definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
-import {offersReaction, ownReactionRule} from "../helpers/trigger-builder.mjs";
+import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from "../helpers/trigger-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
@@ -122,7 +122,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
    */
   #issuesOf(definition) {
     const id = definition.id || this.#builderOptions.fallbackId;
-    const offered = (this.item.system.ruleElements ?? []).some(rule => offersReaction(rule))
+    const offered = (this.item.system.ruleElements ?? []).some(runsByItself)
       || [...(this.item.actor?.items ?? [])].some(item => (item.system.ruleElements ?? []).some(rule => offersReaction(rule, id)));
     return builderIssues({...definition, id}, {pools: this.item.actor ? this.#pools : null, offered});
   }
@@ -511,10 +511,11 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     if ( !definition ) return;
     delete this.#drafts.builder;
     delete this.#drafts.definition;
-    // A reaction is offered only by a rule that says when.
+    // A reaction is offered only by a rule that says when, which another template has no use for.
     const rules = this.item.toObject(true).system.ruleElements ?? [];
-    await this.item.update({system: {definition: this.#replacement(definition),
-      ...(((key === "reaction") && !rules.some(rule => offersReaction(rule))) ? {ruleElements: [...rules, ownReactionRule(rules)]} : {})}});
+    const ruleElements = (key !== "reaction") ? withoutOwnReaction(rules)
+      : rules.some(rule => offersReaction(rule)) ? rules : [...rules, ownReactionRule(rules)];
+    await this.item.update({system: {definition: this.#replacement(definition), ...((ruleElements.length !== rules.length) ? {ruleElements} : {})}});
   }
 
   /* -------------------------------------------- */
@@ -614,13 +615,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
 
   /** The Builder tab: the definition's builder values (or the draft being fixed), its choices and its issues. */
   #builderContext(definition) {
-    const values = definitionToBuilder(definition);
     const draft = this.#drafts.builder;
-    for ( const [section, submitted] of Object.entries(draft?.values ?? {}) ) {
-      if ( Array.isArray(values[section]) ) {
-        for ( const [index, row] of Object.entries(submitted ?? {}) ) if ( values[section][index] ) Object.assign(values[section][index], row);
-      } else if ( values[section] ) Object.assign(values[section], submitted);
-    }
+    const values = withBuilderDraft(definitionToBuilder(definition), draft?.values);
     const fieldErrors = Object.fromEntries((draft?.errors ?? []).map(error => [error.field,
       game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data)]));
     const rows = section => values[section].map((row, index) => ({...row, error: fieldErrors[`${section}.${index}.formula`],

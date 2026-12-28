@@ -1,8 +1,9 @@
 import {test} from "node:test";
+import {readFileSync, readdirSync} from "node:fs";
 import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
 import {addRule, defaultRule, removeRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
-import {TRIGGER_MOMENTS} from "../module/helpers/trigger-builder.mjs";
+import {TRIGGER_MOMENTS, ownReactionRule, runsByItself, withoutOwnReaction} from "../module/helpers/trigger-builder.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {createAutomationEvent, evaluateTrigger} from "../module/helpers/automation-events.mjs";
 import {reactionTargetTokenId} from "../module/resolvers/reaction-resolver.mjs";
@@ -319,4 +320,25 @@ test("every SRD rule list survives its rows: an unchanged form writes nothing, o
     assert.equal(JSON.stringify(rules), before, "the stored list is never changed in place");
   }
   assert.ok(shown > 50, `${shown} Triggers are rows`);
+});
+
+test("another template takes the reaction template's rule along, and leaves one the GM changed", () => {
+  const other = {id: "rule-1", type: "Trigger", data: {kind: "reaction", event: "attack.hit"}};
+  const own = ownReactionRule([other]);
+  assert.deepEqual(withoutOwnReaction([other, own]), [other]);
+  const changed = {...own, data: {...own.data, priority: 5}};
+  assert.deepEqual(withoutOwnReaction([changed]), [changed]);
+});
+
+test("shipped reactions that their own rules run are not called unoffered", () => {
+  const source = new URL("../packs/_source/", import.meta.url);
+  const rulesOf = (folder, start) => {
+    const file = readdirSync(new URL(folder, source)).find(name => name.startsWith(start));
+    const document = JSON.parse(readFileSync(new URL(`${folder}${file}`, source), "utf8"));
+    return (document.items?.find(item => item.name.startsWith("Split")) ?? document).system.ruleElements;
+  };
+  for ( const [folder, start] of [["srd-items/", "retaliation"], ["srd-items/", "superior-hunter-s-defense"], ["srd-creatures/", "black-pudding"], ["srd-creatures/", "ochre-jelly"]] )
+    assert.equal(rulesOf(folder, start).some(runsByItself), true, start);
+  assert.equal(runsByItself({type: "Trigger", data: {kind: "automation", event: "pool.changed", action: {}}}), false);
+  assert.equal(runsByItself({type: "Trigger", enabled: false, data: {kind: "reaction"}}), false);
 });
