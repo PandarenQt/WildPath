@@ -429,7 +429,8 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   // One line for each, though a choice adds to what the Action already spends of it (a wand's further charges).
   const spent = new Map();
   for ( const {resourceId, amount} of preview.costs?.payment?.selectedPaymentPlan?.resources ?? [] ) spent.set(resourceId, (spent.get(resourceId) ?? 0) + amount);
-  const spends = [...spent].map(([id, amount]) => `${labelOf(id)}${amount > 1 ? ` ×${amount}` : ""}`);
+  const spends = [...spent].map(([id, amount]) => ((id === "economy.movement") ? localize("WILDPATH.CAROUSEL.MovementLeft", {feet: amount})
+    : `${labelOf(id)}${amount > 1 ? ` ×${amount}` : ""}`));
   if ( spends.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Spends"), spends.join(", ")]);
   if ( definition.metadata?.openedAttack ) lines.push([localize("WILDPATH.PROMPT.Configure.ExtraAttack"),
     localize(definition.metadata.openedAttack.label ?? "WILDPATH.PROMPT.Configure.ExtraAttackOther")]);
@@ -517,10 +518,15 @@ function localize(key, data=null) {
     : i18n.localize(key);
 }
 
+/** The most characters of an option that show in a select beside its label, in a dialog of Foundry's own width. */
+const BESIDE_LABEL = 28;
+
 function renderPromptContent(viewModel) {
   // A choice asks a question (an offer's "Hero's attack roll of 17 missed."): the
   // question above its options, full width, instead of a narrow label column it wraps in.
-  const stacked = viewModel.requestType === RESOLUTION_REQUEST_TYPES.CHOICE;
+  // So does any prompt with an option too long for the field beside a label, which a select would cut.
+  const stacked = (viewModel.requestType === RESOLUTION_REQUEST_TYPES.CHOICE)
+    || viewModel.controls.some(control => control.options.some(option => String(option.label).length > BESIDE_LABEL));
   const controls = (viewModel.requestType === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE)
     // A reaction's options are the dialog's buttons (reactionButtons): only its question here.
     ? viewModel.controls.map(control => `<p>${escapeHtml(control.label)}</p>`).join("")
