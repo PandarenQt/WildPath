@@ -153,14 +153,17 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
   };
 
   /**
-   * Part of a stack: onto the receiver's own stack of the same thing, or a new one, with a copy of its other forms (a Silver
+   * Part of a stack: onto the receiver's own stack of the very same thing (as identified, as lasting), or a new one, with a copy of its other forms (a Silver
    * Raven's summon), first: a write that fails leaves no stack behind.
    */
   const copyPart = async (item: Item, quantity: number, to: Actor) => {
     const plain = (each: Stack) => (each.system.attunement !== "attuned") && !ownPools(each as never).length
       && ![...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
-    const sourceId = (each: Item) => (each.flags?.wildpath?.source as {id?: string} | undefined)?.id;
-    const own = plain(item as Stack) && ([...to.items] as Stack[]).find(each => (each.type === "gear") && (each.name === item.name) && (sourceId(each) === sourceId(item)) && plain(each));
+    const kind = (each: Item) => {
+      const {name, system: {quantity: _quantity, active: _active, ...system}, flags} = each.toObject() as Item & {system: {active?: boolean}};
+      return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+    };
+    const own = plain(item as Stack) && ([...to.items] as Stack[]).find(each => (each.type === "gear") && plain(each) && (kind(each) === kind(item)));
     if ( own ) return void await own.update({"system.quantity": (Number(own.system.quantity) || 0) + quantity});
     for ( const form of (otherForms as (item: Item) => Item[])(item) ) await giveItem(to, form);
     await giveItem(to, item, quantity);

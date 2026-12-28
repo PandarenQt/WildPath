@@ -130,14 +130,17 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
             throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
     };
     /**
-     * Part of a stack: onto the receiver's own stack of the same thing, or a new one, with a copy of its other forms (a Silver
+     * Part of a stack: onto the receiver's own stack of the very same thing (as identified, as lasting), or a new one, with a copy of its other forms (a Silver
      * Raven's summon), first: a write that fails leaves no stack behind.
      */
     const copyPart = async (item, quantity, to) => {
         const plain = (each) => (each.system.attunement !== "attuned") && !ownPools(each).length
             && ![...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
-        const sourceId = (each) => each.flags?.wildpath?.source?.id;
-        const own = plain(item) && [...to.items].find(each => (each.type === "gear") && (each.name === item.name) && (sourceId(each) === sourceId(item)) && plain(each));
+        const kind = (each) => {
+            const { name, system: { quantity: _quantity, active: _active, ...system }, flags } = each.toObject();
+            return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+        };
+        const own = plain(item) && [...to.items].find(each => (each.type === "gear") && plain(each) && (kind(each) === kind(item)));
         if (own)
             return void await own.update({ "system.quantity": (Number(own.system.quantity) || 0) + quantity });
         for (const form of otherForms(item))

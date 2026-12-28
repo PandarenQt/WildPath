@@ -1133,6 +1133,60 @@ test("a level undone on another client while its subclass's window or its die is
   }
 });
 
+test("a level undone and taken again on another client keeps its record and gets nothing twice from the window left open", async () => {
+  const {actor, classItem, form, state} = await cutOffBard();
+  globalThis.game.settings.get = () => false;
+  let answer = null;
+  const answers = [Promise.resolve(form), new Promise(resolve => { answer = resolve; }), Promise.resolve(form), Promise.resolve(new FormData())];
+  globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  const levelled = levelUp(actor, classItem, {level: 3});
+  await settled();
+  const elsewhere = await import("../module/applications/level-up.mjs?other=again");
+  // Another id for each Item made, as in Foundry.
+  const create = actor.createEmbeddedDocuments;
+  actor.createEmbeddedDocuments = async (...made) => (await create(...made)).map(item => Object.assign(item, {id: `again-${item.id}`}));
+  assert.equal(await elsewhere.undoLevel(actor, classItem), true);
+  assert.equal(await elsewhere.levelUp(actor, classItem, {level: 3}), true);
+  const after = state();
+  answer(new FormData());
+  await levelled;
+  assert.deepEqual(state(), after);
+  assert.equal(globalThis.ui.notifications.warned.filter(text => text === "WILDPATH.LEVELUP.UndoneMeanwhile").length, 1);
+});
+
+test("a level undone on another client while a feature it gave asks which Items it grants gives nothing more", async () => {
+  const {actor, classItem, form, state} = await cutOffBard();
+  globalThis.game.settings.get = () => false;
+  const create = actor.createEmbeddedDocuments;
+  const written = [];
+  actor.createEmbeddedDocuments = async (...data) => {
+    const made = await create(...data);
+    for ( const item of made ) if ( item.type === "subclass" ) {
+      item.system.ruleElements = [{data: {action: {label: "Land", grantItems: {choiceId: "land", options: {}}, configuration: [{id: "land", options: [{value: "arid"}]}]}}}];
+      item.update = async changes => { written.push(changes); };
+    }
+    return made;
+  };
+  let answer = null;
+  const answers = [Promise.resolve(form), Promise.resolve(new FormData()), new Promise(resolve => { answer = resolve; })];
+  globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+  const before = state();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  const levelled = levelUp(actor, classItem, {level: 3});
+  await settled();
+  assert.equal(answers.length, 0);
+  written.length = 0;
+  const {undoLevel: elsewhere} = await import("../module/applications/level-up.mjs?other=grants");
+  assert.equal(await elsewhere(actor, classItem), true);
+  const land = new FormData();
+  land.append("value", "arid");
+  answer(land);
+  await levelled;
+  assert.deepEqual([state(), written], [before, []]);
+  assert.ok(globalThis.ui.notifications.warned.includes("WILDPATH.LEVELUP.UndoneMeanwhile"));
+});
+
 test("a finished level-up's record", async () => {
   const {actor, classItem, form, state, items} = await cutOffBard();
   globalThis.game.settings.get = () => false;

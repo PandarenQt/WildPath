@@ -567,9 +567,7 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
   if ( isClass && stillLevelling(actor) ) return false;
   if ( isClass ) levelling.add(actor);
   try {
-    const applied = await apply(actor, item, {level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools});
-    if ( isClass && !levelRecords(item).some(entry => entry.level === level) ) globals().ui.notifications.warn(format("WILDPATH.LEVELUP.UndoneMeanwhile", {name: actor.name}));
-    return applied;
+    return await apply(actor, item, {level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools});
   } finally {
     if ( isClass ) levelling.delete(actor);
   }
@@ -584,15 +582,17 @@ function stillLevelling(actor: LevelActor) {
   return true;
 }
 
+/** Whether `entry` is what a class stores of `record`: not the same level undone and taken again on another client, which made other Items. */
+const isStored = (entry: LevelRecord, record: LevelRecord) => (entry.order === record.order) && entry.made.every(id => record.made.includes(id));
 /** The class that still has `record`: none once the level was undone on another client while a window or die was open. */
 const classWith = (actor: LevelActor, record: LevelRecord) => actor.items.filter(entry => entry.type === "class")
-  .find(entry => levelRecords(entry).some(({order}) => order === record.order));
+  .find(entry => levelRecords(entry).some(stored => isStored(stored, record)));
 
 /** Store a class level's `record` as it is by now, so a level cut off here can be undone. False once it was undone (classWith). */
 async function keepRecord(actor: LevelActor, record: LevelRecord): Promise<boolean> {
   const owner = classWith(actor, record);
   // A copy: `record` still grows.
-  await owner?.update({"flags.wildpath.levelUps": levelRecords(owner).map(entry => (entry.order === record.order) ? structuredClone(record) : entry)});
+  await owner?.update({"flags.wildpath.levelUps": levelRecords(owner).map(entry => isStored(entry, record) ? structuredClone(record) : entry)});
   return !!owner;
 }
 
@@ -611,6 +611,12 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   const note = (owner: LevelItem) => {
     const {training=[], increases=null} = (owner as HeldItem).flags?.wildpath ?? {};
     if ( record ) record.owners[owner.id] ??= {training: [...training], increases: increases && {...increases}};
+  };
+  // Its record is stored as it is by now, or its level was undone meanwhile: nothing more is given, and its player is told once.
+  const undone = async () => {
+    if ( !record || await keepRecord(actor, record) ) return false;
+    if ( item.type === "class" ) globals().ui.notifications.warn(format("WILDPATH.LEVELUP.UndoneMeanwhile", {name: actor.name}));
+    return true;
   };
   const picked = (name: string) => form.getAll(name).map(String).filter(Boolean);
   const uuids: string[] = [];
@@ -692,7 +698,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     record.order = 1 + Math.max(0, ...actor.items.filter(entry => entry.type === "class").flatMap(entry => levelRecords(entry)).map(({order}) => order));
     await item.update({...((level > (Number(item.system.levels) || 1)) ? {"system.levels": level} : {}),
       "flags.wildpath.levelUps": [...levelRecords(item, level), structuredClone(record)]});
-  } else if ( record && !await keepRecord(actor, record) ) return true;
+  } else if ( await undone() ) return true;
   for ( const [owner, keys] of traits ) {
     const known = ((owner as {flags?: {wildpath?: {training?: string[]}}}).flags?.wildpath?.training) ?? [];
     if ( !keys.length ) continue;
@@ -711,7 +717,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const flavor = format("WILDPATH.LEVELUP.HitPointsRoll", {name: actor.name, class: item.name, level});
     const shown = rolled ? await requestShownDice(`1d${hitDie}`, {title: flavor}) : null;
     // Undone on another client while the die was open.
-    if ( rolled && !classWith(actor, record!) ) return true;
+    if ( rolled && await undone() ) return true;
     if ( shown ) {
       await shown.roll.toMessage({flavor});
       gained = Math.max(1, shown.result.total + fortitude);
@@ -728,7 +734,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   }
   // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
   await actor.update(updates, {wildpath: {notHealing: true}});
-  if ( record && (item.type === "class") && !await keepRecord(actor, record) ) return true;
+  if ( (item.type === "class") && await undone() ) return true;
   for ( const [owner, added] of increases ) {
     const known = increasesOf([owner]);
     await owner.update({"flags.wildpath.increases": {...known, ...Object.fromEntries(Object.entries(added).map(([key, value]) => [key, (known[key] ?? 0) + value]))}});
@@ -757,16 +763,16 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   }
   // A feat that gives choices of its own (Eldritch Adept) asks them now, as its own level 0.
   for ( const created of added ) if ( (created.type === "feature") && (created.system.advancement ?? []).length ) {
-    if ( record && !await keepRecord(actor, record) ) return true;
+    if ( await undone() ) return true;
     await levelUp(actor, created, {level: 0, confirm: false, nested: true, replacing, record});
   }
   if ( subclass ) {
     const [created] = await addItems(actor, [subclass], item, {record});
-    if ( record && !await keepRecord(actor, record) ) return true;
+    if ( await undone() ) return true;
     if ( created ) await levelUp(actor, created, {level, confirm: false, record});
   }
   // It may ask too (Circle of the Land).
-  if ( record && !await keepRecord(actor, record) ) return true;
+  if ( await undone() ) return true;
   await levelChoiceGrants(actor);
   if ( record && (item.type === "class") ) {
     // Once the Actor has stored what the level and all it gave make of it, so this write isn't stale: one more Hit Die to
@@ -775,7 +781,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const {pools, added: more} = raisedPools(actor.toObject(true).system.pools, maxima, poolMaxima(actor));
     record.pools = more;
     if ( more.length && classWith(actor, record) ) await actor.update({"system.pools": pools});
-    if ( !await keepRecord(actor, record) ) return true;
+    if ( await undone() ) return true;
   }
   // Its own from now on, not `grantedBy` its class: it stays when the class goes, and can be handed over.
   for ( const {uuid, count} of equipment ) {
@@ -954,7 +960,8 @@ async function levelChoiceGrants(actor: LevelActor, {ask=true}={}) {
         const form = await askForm({title: format("WILDPATH.LEVELUP.Origin", {name: action.label ?? owner.name}), width: 400, ok: localize("WILDPATH.LEVELUP.Confirm"),
           content: `<div class="wildpath level-up"><label>${escape(choice?.label ?? "")} <select name="value">${options}</select></label></div>`});
         value = String(form?.get("value") ?? "");
-        if ( !value ) continue;
+        // Gone when its level was undone on another client while this was open.
+        if ( !value || !actor.items.filter(entry => entry === owner).length ) continue;
         await owner.update({[`flags.wildpath.grantChoice.${spec.choiceId}`]: value});
       }
       await grantItemsFor(actor, owner, spec, value);

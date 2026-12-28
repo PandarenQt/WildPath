@@ -76,11 +76,12 @@ test("part of a stack joins no attuned, enchanted or other stack of its name, an
   const {creature, send} = table(t);
   const stone = (id, more={}) => ({...arrows(2), id, name: "Stone", ...more});
   const [ana, bo] = [creature("Ana", "ana", {items: [stone("mine"), stone("bound", {system: {quantity: 2, attunement: "attuned"}})]}), creature("Bo", "bo", {items: [
-    stone("a", {system: {quantity: 1, attunement: "attuned"}}), stone("b", {effects: [{flags: {wildpath: {enchantment: {}}}}]}), stone("c", {flags: {wildpath: {source: {id: "other"}}}})]})];
+    stone("a", {system: {quantity: 1, attunement: "attuned"}}), stone("b", {effects: [{flags: {wildpath: {enchantment: {}}}}]}), stone("c", {flags: {wildpath: {source: {id: "other"}}}}),
+    stone("d", {system: {quantity: 2, identified: false}}), stone("e", {flags: {wildpath: {restsLeft: 1}}})]})];
   const give = itemId => send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId, quantity: 1});
   assert.equal((await give("bound")).reason, "WholeStack");
   assert.deepEqual(await give("mine"), {ok: true});
-  assert.deepEqual(names(bo), ["Stone 1", "Stone 2", "Stone 2", "Stone 1"]);
+  assert.deepEqual(names(bo), ["Stone 1", "Stone 2", "Stone 2", "Stone 2", "Stone 2", "Stone 1"], "nor one not identified, nor one that will vanish");
 });
 
 test("a whole Item moves; declined, unanswered, too far, another's or not enough changes nothing", async t => {
