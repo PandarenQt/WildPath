@@ -329,6 +329,10 @@ Tactile and confident: a control you press.
 - The item and effect sheets use Foundry's own tab bar. The open tab has a Verdigris Tint fill, a 1px Verdigris border
   and bold text.
 
+### Item sheet header
+- What each level of a class gives is a closed disclosure with a bold name, so the tabs and the description under it stay in
+  sight. Three levels or fewer (a species, a background) start open.
+
 ### Rules Inspector
 - A list of resolutions beside the detail. The selected entry has a Verdigris Tint fill, a 1px Verdigris edge and a
   bold label, so the selection never rests on colour alone. Statuses are in Faded Ink.

@@ -43,6 +43,12 @@ test("on a tablet the AC and Spell DC pills stay pills: their numbers reach 24px
   assert.match(bodyOf("button.explained"), /min-height: 24px/u);
 });
 
+test("a class's list of levels folds, and stays as its reader left it, so the tabs under it are in reach", () => {
+  const header = read("templates/item/header.hbs");
+  assert.match(header, /<details class="progression-levels" data-sync="levels"\{\{#if \(lte progression\.levels\.length 3\)\}\} open\{\{\/if\}\}>\s*<summary>/u);
+  assert.match(header, /\{\{#each progression\.levels as \|row\|\}\}[\s\S]*<\/ol>\s*<\/details>/u);
+});
+
 test("a row that can't be used fades its picture only, and its reason shows whole", () => {
   const faded = rules.filter(([selector, body]) => selector.includes(".unavailable") && /opacity/u.test(body)).map(([selector]) => selector);
   assert.deepEqual(faded, [".wildpath.actor-sheet .sheet-row.unavailable .row-image"]);

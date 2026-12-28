@@ -54,11 +54,15 @@
 {{/if}}
 {{#if undoLevel}}<button type="button" data-action="undoLevel">{{undoLevel}}</button>{{/if}}
 {{#if progression.levels.length}}
-<ol class="progression-levels">
-  {{#each progression.levels as |row|}}
-    <li><strong>{{localize "WILDPATH.ITEMSHEET.Level" level=row.level}}</strong> {{row.entries}}</li>
-  {{/each}}
-</ol>
+{{!-- A class's twenty levels would push the tabs off the window; a species' few lines stay in sight. --}}
+<details class="progression-levels" data-sync="levels"{{#if (lte progression.levels.length 3)}} open{{/if}}>
+  <summary>{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}</summary>
+  <ol>
+    {{#each progression.levels as |row|}}
+      <li><strong>{{localize "WILDPATH.ITEMSHEET.Level" level=row.level}}</strong> {{row.entries}}</li>
+    {{/each}}
+  </ol>
+</details>
 {{/if}}
 {{/if}}
 {{#if (and isFacility isGM)}}
