@@ -1,6 +1,6 @@
 import {resolveTargetLookupValue, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
-import {createActorUpdateTransactionOperation, rollbackActorUpdateOperation} from "./resolution-transaction-resolver.mjs";
+import {commitActorUpdateOperation, createActorUpdateTransactionOperation, rollbackActorUpdateOperation} from "./resolution-transaction-resolver.mjs";
 import {
   commitActorDurabilityMutationPlan,
   rebaseActorDurabilityMutationPlan,
@@ -71,7 +71,8 @@ export function prepareTargetMutationCommitOperations({
     const innerPlan = mutationPlan.plan ?? mutationPlan;
     const rollbackPlan = rollbackPlanFor(mutationPlan, {persistencePort});
     let commitResult = null;
-    operations.push(createActorUpdateTransactionOperation({
+    const gone = () => persistencePort?.actorGone?.(actor) === true;
+    operations.push(skippedWhenGone(gone, createActorUpdateTransactionOperation({
       id: `target:${index}:${mutationPlan.type}`,
       type: mutationPlan.type,
       actorRef: mutationPlan.targetRef ?? targetLookupRefs(target)[0] ?? null,
@@ -105,18 +106,19 @@ export function prepareTargetMutationCommitOperations({
         rollback: operation => serializeActorWrite(actor, () => rollbackActorUpdateOperation({...operation,
           rollbackUpdates: revertActorDurabilityMutationPlan(snapshotActor(actor), commitResult.plan, commitResult.landed)}))
       } : {
-        commit: async () => {
+        // In the creature's queue too: two levels given at once each read what the other wrote.
+        commit: () => serializeActorWrite(actor, async () => {
           commitResult = await commitPlan(actor, innerPlan, {persistencePort, deferEndings: true,
             ...(commitOperation ? {operation: commitOperation} : {})});
           if ( commitResult?.ok === false ) throw new Error(commitResult.reason ?? commitResult.code ?? "Target mutation commit failed.");
           return commitResult !== false;
-        },
+        }),
         afterCommit: () => endEffectsAfterCommit(commitResult),
         ...(rollbackPlan ? {
-          rollback: () => rollbackPlan(actor, innerPlan, mutationPlan, commitResult)
+          rollback: () => serializeActorWrite(actor, () => rollbackPlan(actor, innerPlan, mutationPlan, commitResult))
         } : {})
       })
-    }));
+    })));
   }
 
   return {
@@ -128,13 +130,43 @@ export function prepareTargetMutationCommitOperations({
   };
 }
 
+/**
+ * A target deleted while the Action waited (its Token, or a world Actor) takes nothing and stops nobody else's share: its
+ * operation writes nothing and is marked `metadata.skipped`. Asked just before the write, and again when that write fails.
+ */
+function skippedWhenGone(gone, operation) {
+  const commit = operation.commit ?? commitActorUpdateOperation;
+  const {rollback, afterCommit} = operation;
+  let skipped = false;
+  const skip = live => {
+    skipped = true;
+    live.updates = {};
+    live.rollbackUpdates = {};
+    live.metadata.skipped = true;
+    return true;
+  };
+  return {...operation,
+    commit: async live => {
+      if ( gone() ) return skip(live);
+      try {
+        return await commit(live);
+      } catch (error) {
+        if ( gone() ) return skip(live);
+        throw error;
+      }
+    },
+    ...(afterCommit ? {afterCommit: live => (skipped ? null : afterCommit(live))} : {}),
+    // One deleted since its write has nothing to put back.
+    ...(rollback ? {rollback: live => ((skipped || gone()) ? true : rollback(live))} : {})};
+}
+
 /* -------------------------------------------- */
 
-/** Each creature's durability and payment commits and rollbacks, in order. */
+/** Each creature's durability, condition and payment commits and rollbacks, in order. */
 const actorWriteQueues = new Map();
 
 /**
- * One durability or payment read-then-write at a time per creature, so each one reads what the one before it wrote (as
+ * One durability, condition or payment read-then-write at a time per creature, so each one reads what the one before it wrote (as
  * serializeMovement does for a creature's moves).
  * shortcut: a sheet edit or another client's write landing between the read and Foundry's server write can still be
  * overwritten, as Foundry has no conditional update; route those through here too if that shows in play.

@@ -17,6 +17,7 @@ import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosu
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {WAITING_NOTICE_MS, createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
+import {createFoundryV14DocumentPersistenceAdapter} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-mastery.mjs";
 import {inspectResolution} from "../module/helpers/resolution-inspection.mjs";
@@ -1667,6 +1668,41 @@ for ( const decision of ["use", "decline"] ) test(`a counterattack Trigger on th
     assert.equal(sourceActor.system.resources.health.value, 20);
     assert.equal(targetActor.system.resources.reaction.value, 1);
   }
+});
+
+for ( const gone of [false, true] ) test(`a multi-target save Action ${gone ? "still lands on the others when one target's Token was deleted while it waited" : "lands on each target"}`, async t => {
+  const fixture = syntheticRuntimeFixture(t, {...routedSave(), targeting: {type: "multiple", required: true, count: 2},
+    effects: [{id: "prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}, {targetHealth: 30});
+  const {scene, sourceActor, targetActor, targetToken, action, game} = fixture;
+  const goblin = withFoundryActorSystem(fakeActor("goblin", {system: targetActorSystem(20, 20), owners: []}));
+  const token = fakeTokenDocument({id: "goblin-token", actor: goblin, scene, offset: {i: 0, j: 1}});
+  Object.assign(goblin, {uuid: `${token.uuid}.Actor.goblin`, documentName: "Actor", isToken: true, token, tokens: [token]});
+  scene.tokens.push(token);
+  scene.tokens.has = id => scene.tokens.some(entry => entry.id === id);
+  const found = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => (ref === goblin.uuid ? (scene.tokens.has(token.id) ? goblin : null) : found(ref));
+  // As Foundry's strict lookup does, a write to the deleted Token's Actor throws.
+  const base = createTestDocumentPersistenceAdapter();
+  const strict = write => async operation => {
+    if ( ((operation.actor ?? operation.parent) === goblin) && !scene.tokens.has(token.id) ) throw new Error("goblin does not exist");
+    return write.call(base, operation);
+  };
+  const persistencePort = {...base, updateActor: strict(base.updateActor), createEmbeddedDocuments: strict(base.createEmbeddedDocuments),
+    actorGone: createFoundryV14DocumentPersistenceAdapter().actorGone};
+  const {hub, gm} = runtimeClients({game, persistencePort, gm: {rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})]}});
+  hub.createEndpoint({userId: "player-a"}).register(() => ({ok: true}));
+  const {intent} = buildFoundryActionUseIntent({actor: sourceActor, action,
+    game: {user: {targets: new Set([targetToken, token].map(document => ({document})))}}});
+  const {resolutionId} = await gm.declareActionIntent(intent);
+  assert.deepEqual(gm.waitingRequests().map(entry => entry.userId), ["player-a"]);
+  if ( gone ) scene.tokens.splice(scene.tokens.indexOf(token), 1);
+  await gm.answerForUsers(resolutionId);
+  const {state} = gm.getRecord(resolutionId);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
+  assert.deepEqual([targetActor.system.resources.health.value, goblin.system.resources.health.value, sourceActor.system.resources.action.value],
+    [26, gone ? 20 : 16, 0], "the others take theirs and the Action is spent");
+  assert.deepEqual([targetActor.effects.length, goblin.effects.length], [1, gone ? 0 : 1]);
+  assert.equal(state.mutationPlans.filter(plan => plan.type !== "resourcePayment").length, gone ? 2 : 4, "what the deleted one did not take is no part of the result");
 });
 
 test("a Player who leaves during their reaction prompt leaves it to the GM, and the attack goes on", async t => {

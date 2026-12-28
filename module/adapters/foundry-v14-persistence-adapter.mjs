@@ -84,6 +84,13 @@ export function createFoundryV14DocumentPersistenceAdapter({documentResolver=nul
     id: "foundry-v14-document-persistence",
     type: "foundry-v14-document-persistence",
     label: "Foundry V14 Document Persistence",
+
+    /** Whether this Actor was deleted since it was read: its Token is off its Scene, or it is no longer in the world. */
+    actorGone(actor) {
+      if ( (actor?.documentName !== "Actor") || actor.pack ) return false;
+      const [held, id] = actor.isToken ? [actor.token?.parent?.tokens, actor.token?.id] : [globalThis.game?.actors, actor.id];
+      return Boolean(held?.has) && !held.has(id);
+    },
     updateActor({actor=null, actorRef=null, updates={}, operation={}, metadata={}}={}) {
       return operate({document: actor, ref: actorRef, noun: "Actor document", missing: "Actor document could not be resolved.",
         method: "update", updates, metadata}, async document => {

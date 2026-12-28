@@ -142,6 +142,8 @@ export interface DocumentPersistencePort {
   createEmbeddedDocuments(operation: EmbeddedDocumentCreatePersistenceOperation): Promise<PersistenceOperationResult> | PersistenceOperationResult;
   updateDocument(operation: DocumentUpdatePersistenceOperation): Promise<PersistenceOperationResult> | PersistenceOperationResult;
   deleteDocument(operation: DocumentDeletePersistenceOperation): Promise<PersistenceOperationResult> | PersistenceOperationResult;
+  /** Whether a target was deleted since it was read; its share of an Action is then skipped. */
+  actorGone?(actor: unknown): boolean;
   toggleStatusEffect?(operation: ToggleStatusEffectPersistenceOperation): Promise<PersistenceOperationResult> | PersistenceOperationResult;
 }
 

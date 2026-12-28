@@ -67,6 +67,12 @@ rolls already-committed operations back in reverse order if a later commit fails
 writes occur through the `DocumentPersistencePort`; see
 `docs/architecture/foundry-persistence-ports.md`.
 
+A target deleted while the Action waited (its Token left the Scene, or its world Actor the world: the port's
+`actorGone`) takes no share and stops nobody else's: its operations write nothing, are marked `metadata.skipped` and
+leave the committed `mutationPlans`, and the follow-ups no longer see its Actor. A missing payer or source still fails
+the Action. Each creature's durability, condition and payment writes go through one queue (`serializeActorWrite`), so two
+Actions that commit together both count.
+
 `module/resolvers/effect-resolver.mjs` is the current condition-first effect planner. It can produce
 condition mutation plans without writing ActiveEffect documents.
 

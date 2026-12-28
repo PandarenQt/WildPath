@@ -195,7 +195,7 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     return {
       ok: true,
       transaction,
-      // A plan its drop to 0 no longer held (whenDropped) wrote nothing, so it is left out.
+      // A plan its drop to 0 no longer held (whenDropped), or whose creature is gone, wrote nothing, so it is left out.
       mutationPlans: result.mutationPlans.flatMap(plan => {
         const payment = paymentMutationPlans.indexOf(plan);
         const committed = (payment >= 0) ? committedPayments.get(payment)
@@ -233,6 +233,8 @@ function onDrop(operation, drops) {
   const commit = operation.commit ?? commitActorUpdateOperation;
   if ( mutationPlan?.type === "durabilityDamage" ) return {...operation, commit: async live => {
     const ok = await commit(live);
+    // Its creature is gone (skippedWhenGone): it dropped nobody.
+    if ( live.metadata?.skipped ) return ok;
     drops.push({refs: targetLookupRefs(mutationTargetIdentity(mutationPlan.target ?? mutationPlan.plan?.target ?? {})),
       plan: live.metadata?.mutationPlan?.plan ?? mutationPlan.plan ?? {}});
     return ok;

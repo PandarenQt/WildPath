@@ -3098,7 +3098,12 @@ export function configuredOptions({options, state}={}) {
   if ( !options || !definition ) return options;
   const has = {endsConcentration: startsConcentration(definition), persistentArea: Boolean(definition.area?.persistence),
     areaMove: Boolean(definition.moveArea), teleport: Boolean(definition.teleport)};
-  return Object.fromEntries(Object.entries(options).filter(([key]) => has[key] ?? true));
+  const configured = Object.fromEntries(Object.entries(options).filter(([key]) => has[key] ?? true));
+  // A target deleted while the Action waited took no share of it (skippedWhenGone), so no follow-up writes to it either.
+  const gone = options.persistencePort?.actorGone;
+  if ( gone && options.targetActors ) configured.targetActors = Object.fromEntries(Object.entries(options.targetActors)
+    .filter(([, target]) => !gone(target?.actor ?? target)));
+  return configured;
 }
 
 /**
