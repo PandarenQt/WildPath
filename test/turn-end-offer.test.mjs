@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 // Foundry's Combat#nextTurn, recorded: WildPath's override runs the turn-end offers before it.
 class FakeFoundryCombat {
   advanced = 0;
+  begun = 0;
+  async startCombat() { this.begun += 1; return this; }
   async _manageTurnEvents() { return this.work?.(); }
   async nextRound() {
     this.advanced += 1;
@@ -23,7 +25,7 @@ globalThis.foundry = {documents: {Combat: FakeFoundryCombat}, applications: {api
   asked.push(options.content);
   return typeof answer === "function" ? answer() : answer;
 }}}}};
-globalThis.game = {i18n: {localize: key => key, format: (key, data) => `${key} ${data.name} ${data.creature}`}};
+globalThis.game = {users: {activeGM: {isSelf: true}}, i18n: {localize: key => key, format: (key, data) => `${key} ${data.name} ${data.creature}`}};
 const notices = [];
 globalThis.ui = {notifications: {info: message => notices.push(message)}};
 
@@ -168,6 +170,46 @@ test("Next pressed while the last turn change still runs waits for it, and passe
   assert.equal(combat.advanced, 1);
 });
 
+test("Start with initiative missing asks: roll and start, start anyway, or cancel; a roll left open does not start", async () => {
+  const {DialogV2} = foundry.applications.api;
+  const fight = initiatives => {
+    const combat = new WildPathCombat();
+    const combatants = initiatives.map((initiative, index) => ({id: `c${index}`, name: `C${index}`, initiative}));
+    return Object.assign(combat, {round: 0, started: false, combatants, rolled: [], rollInitiative: async function(ids) {
+      this.rolled.push(...ids);
+      for ( const combatant of combatants ) if ( ids.includes(combatant.id) && !this.closed ) combatant.initiative = 10;
+    }});
+  };
+  const said = [];
+  let choice = null;
+  DialogV2.wait = async options => { said.push(options.content); return choice; };
+  foundry.utils = {escapeHTML: text => text};
+  const {format} = game.i18n;
+  game.i18n.format = (key, {names}) => `${key} ${names}`;
+  try {
+    const run = async (answered, initiatives, extra={}, options=undefined) => {
+      choice = answered;
+      const combat = Object.assign(fight(initiatives), extra);
+      await combat.startCombat(options);
+      return [combat.begun, combat.rolled];
+    };
+    assert.deepEqual(await run("roll", [11, null, null]), [1, ["c1", "c2"]]);
+    assert.deepEqual(said, ["<p>WILDPATH.COMBAT.InitiativeMissing C1, C2</p>"]);
+    assert.deepEqual(await run("roll", [11, null], {closed: true}), [0, ["c1"]]);
+    assert.deepEqual(await run("start", [11, null]), [1, []]);
+    assert.deepEqual(await run("cancel", [11, null]), [0, []]);
+    assert.deepEqual(await run(null, [11, null]), [0, []]);
+    said.length = 0;
+    assert.deepEqual(await run("cancel", [11, 0]), [1, []], "all rolled: not asked");
+    assert.deepEqual(await run("cancel", [11, null], {}, {askInitiative: false}), [1, []]);
+    assert.deepEqual(said, []);
+  } finally {
+    delete DialogV2.wait;
+    delete foundry.utils;
+    game.i18n.format = format;
+  }
+});
+
 test("a player's Next waits for the active GM's turn work, and is held while the GM has not answered", async () => {
   const game = globalThis.game;
   const ui = globalThis.ui;
@@ -193,9 +235,15 @@ test("a player's Next waits for the active GM's turn work, and is held while the
     await mine.nextTurn();
     assert.equal(mine.advanced, 1, "still running there: pressed again, it waits again");
     assert.deepEqual(told, ["WILDPATH.COMBAT.TurnWorkHeld"], "and its user is told");
-    gm.active = false;
+    // The GM leaves meanwhile, and none is there: the next creature's turn start would run nowhere.
+    gm.query = async () => { game.users = globalThis.game.users; globalThis.game.users = {activeGM: null}; throw new Error("timed out"); };
     await mine.nextTurn();
-    assert.equal(mine.advanced, 2, "the GM has left");
+    await mine.nextTurn();
+    await mine.nextRound();
+    assert.deepEqual([mine.advanced, told.slice(1)], [1, Array(3).fill("WILDPATH.COMBAT.TurnNeedsGM")]);
+    mine.started = false;
+    await mine.nextTurn();
+    assert.equal(mine.advanced, 2, "a combat not started has no turns to run");
   } finally {
     globalThis.game = game;
     delete globalThis.CONFIG;

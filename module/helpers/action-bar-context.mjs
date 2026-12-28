@@ -8,7 +8,7 @@ import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { barredUnprepared } from "./cast-options.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
-import { requiresContext, slotTurnOf, tooLongForCombat } from "./combat.mjs";
+import { requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
 const viewModel = createActionBarViewModel;
 const policyOf = reactionPolicyOf;
@@ -175,7 +175,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         return choices.some(choice => (choice?.options ?? []).some(option => (option?.effects ?? []).some(lifts))) ? null : forbid;
     };
     const requiresMet = (action) => {
-        if (forbidden(action) || tooLongForCombat(rawDefinition(action), actor))
+        if (forbidden(action) || tooLongForCombat(rawDefinition(action), actor) || waitsForTurn(rawDefinition(action), actor, { controller }))
             return false;
         const requires = rawDefinition(action)?.requires;
         return !requires || evaluatePredicate(requires, { ...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); } }).ok;
@@ -208,6 +208,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             return { key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? "" };
         if (tooLongForCombat(rawDefinition(action), actor))
             return { key: "WILDPATH.REFUSAL.LongUse", name: action.label };
+        if (waitsForTurn(rawDefinition(action), actor, { controller }))
+            return { key: "WILDPATH.ACTIONBAR.Reason.OwnTurn", name: "" };
         if (!requiresMet(action))
             return {
                 key: String(rawDefinition(action)?.metadata?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""

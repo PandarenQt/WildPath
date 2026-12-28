@@ -85,7 +85,7 @@ function table(t, {apart=1}={}) {
   };
   const me = place("me", hero, 0, 1, true);
   const foe = place("foe", goblin, apart, -1, false);
-  const combat = {id: "c", started: true, round: 1, turn: 0, scene, combatant: {id: "1", tokenId: "me", sceneId: "scene"},
+  const combat = {id: "c", started: true, round: 1, turn: 0, scene, combatant: {id: "1", tokenId: "me", sceneId: "scene", actor: hero},
     combatants: [{id: "1", tokenId: "me", sceneId: "scene", actor: hero}, {id: "2", tokenId: "foe", sceneId: "scene", actor: goblin}]};
   globalThis.canvas = {ready: true, scene, tokens: {active: true, controlled: [me], placeables: [me, foe]}, controls: {ruler: {active: false}}, regions: {},
     clientCoordinatesFromCanvas: point => point};
@@ -94,7 +94,7 @@ function table(t, {apart=1}={}) {
   globalThis.ui = {notifications: {warn: message => warned.push(message), info: () => {}}};
   globalThis.CONFIG = {...globalThis.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
   globalThis.Hooks = {on: () => 0};
-  const body = {dataset: {}, append: () => {}};
+  const body = {dataset: {}, append: () => {}, classList: {add() {}, remove() {}}};
   globalThis.document = {body, createElement: () => ({dataset: {}, style: {}, getBoundingClientRect: () => ({width: 0, height: 0}), append() {}, replaceChildren(...lines) { this.lines = lines; }})};
   globalThis.window = {innerWidth: 1000};
   return {me, foe, hero, goblin, combat, used, warned, sword, resources};
@@ -314,6 +314,32 @@ function board(t) {
   const event = more => ({button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}, ...more});
   return {heard, event};
 }
+
+test("the page is marked while a creature is picked, a second pick included, and its button has the focus back after", async t => {
+  const {me, sword} = table(t);
+  const {heard, event} = board(t);
+  const saved = globalThis.document;
+  t.after(() => { globalThis.document = saved; });
+  const classes = new Set();
+  let focused = 0;
+  globalThis.document = {activeElement: {focus: () => { focused++; }}, body: {classList: {add: name => classes.add(name), remove: name => classes.delete(name)}}};
+  const aim = () => pickFoundryTargets({definition: sword.system.definition, sourceToken: me.document, tokens: () => canvas.tokens.placeables});
+  const first = aim();
+  const second = aim();
+  await first;
+  assert.deepEqual([...classes], ["wildpath-picking"]);
+  heard.keydown(event({key: "Escape"}));
+  assert.equal(await second, null);
+  assert.deepEqual([[...classes], focused], [[], 2]);
+  // Targeting redrew the bar meanwhile: the button now there has the focus.
+  let anew = 0;
+  Object.assign(globalThis.document, {activeElement: {name: "use:action:sword", isConnected: false, focus: () => { focused++; }},
+    getElementsByName: name => [{focus: () => { if ( name === "use:action:sword" ) anew++; }}]});
+  const third = aim();
+  heard.keydown(event({key: "Escape"}));
+  await third;
+  assert.deepEqual([focused, anew], [2, 1]);
+});
 
 test("aiming takes the next creature clicked in range, and Escape cancels", async t => {
   const {me, foe, warned, sword} = table(t);

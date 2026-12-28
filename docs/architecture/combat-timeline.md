@@ -53,15 +53,27 @@ only after its first start waits for the next round's.
 (`turnStartedOpen`, `turnEndedOpen`; optional, so a combat saved before has none and tells nothing). The work is on the
 active GM's page only, so a reload during one of its prompts leaves the flag true. The next active GM's client, as it
 becomes ready or takes over (not when another GM leaves an active one at work), whispers the GMs which turn was cut off and what may be missing
-(`WildPathCombat#tellCutTurns`), and clears it. shortcut: nothing is run again. Which areas and Triggers had already
-answered is not recorded, so finishing the rest could deal their damage twice. After a cut end the next creature's start never began, so the message
-has the GM step back and forward: the end that ran does nothing, and the missed start runs whole.
+(`WildPathCombat#tellCutTurns`), and clears it. A GM's client that another GM takes over from leaves the flag true too, as
+its prompts are cancelled and its last steps refused; an end or start its loop had not begun yet is left to the new one. shortcut: nothing begun is run again. Which areas and Triggers had already
+answered is not recorded, so finishing the rest could deal their damage twice.
+
+**A turn no GM ran (2026-12-28).** Foundry runs turn events on the active GM only, and never again. In a started combat
+with no active GM, or one that leaves while asked, `nextTurn` and `nextRound` therefore refuse and tell their user. A turn
+passed all the same (a macro, or a GM gone right after the update) is found by `tellCutTurns`: the current Combatant's
+`turnStarted` below the Combat's round means its start never ran, and it runs then, with what Foundry does after one: Token movement
+histories cleared, effects due at a turn start expired (not Region events, which are private) (at the end of the runtime's
+registration, with its ports in place). An earlier turn in the order with `turnStarted` above `turnEnded` never got its end,
+which is told and not run. A fight in which no turn was ever recorded is left alone.
+
+**Initiative before the start (2026-12-28).** `WildPathCombat#startCombat` asks the GM when a Combatant has no initiative:
+roll the missing ones and start, start anyway, or cancel. One rolled later sorts before the creature already acting and loses its
+first turn. `startCombat({askInitiative: false})` does not ask (Quench, macros).
 
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
 refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait
 for it, then advance only if the round and turn are unchanged. Another user's client asks the active GM's to tell it when
-the work is done (the `wildpath.turnWork` query, 60 seconds; not done by then, its user is told to try again). After a second a notice says
+the work is done (the `wildpath.turnWork` query, 60 seconds; not done by then, or the GM gone, its user is told to try again). After a second a notice says
 what is waited for. The work includes every Action the turn change runs, so a prompt another player answers (a death save, a
 repeated save, an area's save) holds the turn until it is answered, or the GM answers it or cancels the Action from the
 Inspector (Shift+I). Previous Turn does not wait, but it is no way out: an advance after it still waits for the older work.
@@ -158,9 +170,12 @@ each character's XP budget by level (Low, Moderate, High; no multiplier for numb
 `applications/encounters.mjs`, for the GM:
 - The combat tracker names the viewed combat's difficulty: its hostile creatures' XP (Token disposition hostile, NPCs)
   against its player characters' budgets, e.g. "Encounter: Moderate (750 XP; Low 600, Moderate 900, High 1600)".
-- With the **Level Advancement** setting at experience points (the default; else milestones), a combat's end asks the
-  GM to award the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`), split evenly among its player characters
-  (`system.details.xp`, a new optional field), and the chat names who may now level up. A character's sheet shows its
+- With the **Level Advancement** setting at experience points (the default; else milestones), a combat's end
+  offers the GMs the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`) for its player characters
+  (`system.details.xp`, a new optional field), and the chat names who may now level up. The offer is a whispered card
+  (`flags.wildpath.xpAward`: `xp`, `members`, `given`; 2026-12-28) whose button opens the Award Experience form filled in
+  (`askAndAward`), also a tool among the Token controls: an amount, split evenly among the characters ticked. The card is marked
+  as given before the XP is written, and unmarked when that fails (`writeInOrder`). A character's sheet shows its
   XP and the next level's.
 - XP counts from at least what the character's level needs (`experienceOf`, 2026-12-27), on the sheet and in the award:
   one made at level 5 has 0 stored. A defeated foe whose Token the GM deletes mid-fight leaves its XP on the Combat

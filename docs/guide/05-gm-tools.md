@@ -147,7 +147,8 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 ## Encounters and experience
 
 - **Difficulty.** The combat tracker names the difficulty of the combat being viewed: its hostile creatures' XP against the player characters' budgets (2024 Low, Moderate and High).
-- **Awarding XP.** With **Level Advancement** set to experience points, ending a combat offers the XP of the hostile creatures it defeated, split evenly among the player characters. A defeated creature still counts if you deleted its Token during the fight. The chat names anyone who may now level up.
+- **Awarding XP.** With **Level Advancement** set to experience points, ending a combat puts a card in the GMs' chat with the XP of the hostile creatures it defeated. Its **Award Experience** button opens a form with that amount and the characters who fought. Change either, then award: the XP is split evenly, and the chat names anyone who may now level up. The card stays until you use it, and works once. A defeated creature still counts if you deleted its Token during the fight.
+- **XP for anything else.** Use **Award Experience** among the Token controls for foes who fled or were talked round, or for a finished quest: enter the XP and tick the characters.
 
 ## Making and crafting items
 
@@ -166,9 +167,13 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - Its picture and its dice are not hidden. Change the picture on its sheet if it gives the item away.
   - An Action you built yourself has the box only if it is a weapon attack. For anything else, make a gear item that brings the Action.
 
-## If your page reloads during a turn change
+## Turn changes
 
-A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. If a turn's end was cut off, the next creature's turn has not started: press Previous Turn, then Next Turn.
+**Starting a combat.** If a creature has no initiative yet, **Start Combat** names it and asks: **Roll and start**, **Start anyway**, or **Cancel**.
+
+**If your page reloads.** A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. The same message comes when another GM takes over in the middle of it. If the current creature's turn never started, it starts once your page is back.
+
+**With no GM connected,** a turn doesn't pass: whoever presses Next Turn is told that a GM must be connected.
 
 ## Traps, poisons and contagions
 

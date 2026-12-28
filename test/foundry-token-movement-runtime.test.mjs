@@ -3738,7 +3738,7 @@ async function undoTo(fixture, offset, {id, user=PLAYER, refire=false}={}) {
 /** A creature in a started combat, on its turn, its movement counted. */
 function fightFixture() {
   const fixture = modeFixture({walk: 30});
-  const combat = {id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]};
+  const combat = {id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}], get combatant() { return this.combatants[this.turn]; }};
   fixture.playerGame.combats = fixture.gmGame.combats = [combat];
   return {...fixture, combat, spent: () => fixture.actor.system.resources.movement.spent};
 }
@@ -3808,7 +3808,7 @@ test("a player's undo of a move that dragged a Grappled creature is refused, onc
       tookAlong: (...move) => carry.tookAlong(...move)});
     carry = createFoundryCarry({game: fixture.gmGame});
     fixture.actor.system.resources.movement.spent = 0;
-    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}];
+    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}], get combatant() { return this.combatants[this.turn]; }}];
     const ogre = fakeTokenDocument({id: "ogre", actor: fakeActor("ogre"), scene: fixture.scene, offset: {i: 1, j: 0}});
     ogre.actor.effects = [{statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: fixture.actor.uuid,
       metadata: {endsWhen: [{when: "sourceFar", feet: 5}]}}}}}];
@@ -3858,7 +3858,7 @@ test("a move held at checkpoints is undone whole with all it paid; not once a re
   for ( const answer of [null, "reaction", "action"] ) {
     const fixture = movementReactionFixture({match: answer === "reaction"});
     fixture.actor.system.resources.movement.spent = 0;
-    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}];
+    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}], get combatant() { return this.combatants[this.turn]; }}];
     const root = await openMovementReaction(fixture);
     if ( answer === "reaction" ) await fixture.playerTransport.send(reactionResponse(latestReactionRequest(fixture), "use"));
     const continued = checkpointOperation(fixture.token, {id: "rest", chain: [root.id], offsets: [{i: 2, j: 0}], passedCount: 1});
@@ -3941,7 +3941,7 @@ function gridlessFixture({fighting=false}={}) {
     measurePath: ([a, b]) => ({distance: Math.hypot(...[a.x - b.x, a.y - b.y].map(pixels => pixels / 50 * 5), a.elevation - b.elevation)})});
   const fixture = createMovementRuntimeFixture({grid, actor: fightFixture().actor});
   fixture.playerGame.combats = fixture.gmGame.combats = fighting
-    ? [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}] : [];
+    ? [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}], get combatant() { return this.combatants[this.turn]; }}] : [];
   const drag = async (movement, user=PLAYER) => {
     const game = user.isGM ? fixture.gmGame : fixture.playerGame;
     if ( await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game}) === false ) return null;
@@ -3953,6 +3953,34 @@ function gridlessFixture({fighting=false}={}) {
   };
   return {...fixture, drag, spent: () => fixture.actor.system.resources.movement.spent};
 }
+
+test("in combat a player moves a creature on its own turn, or the feet an effect gives it on another's; a GM moves it at any time", async () => {
+  for ( const gridless of [false, true] ) {
+    const fixture = gridless ? gridlessFixture({fighting: true}) : fightFixture();
+    const combat = fixture.gmGame.combats[0];
+    combat.combatants.push({actor: fakeActor("other")});
+    combat.turn = 1;
+    const go = async (id, to, user=PLAYER) => {
+      const movement = movementOperation(fixture.token, {id, offsets: [{i: to, j: 0}]});
+      const game = user.isGM ? fixture.gmGame : fixture.playerGame;
+      if ( await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game}) === false ) return false;
+      fixture.token.setSourceOffset({i: to, j: 0});
+      const result = await fireMoveTokenHook(fixture, {movement, user});
+      moveTokenToOffset(fixture.token, {i: to, j: 0});
+      return result.ok;
+    };
+    const spent = () => fixture.actor.system.resources.movement.spent;
+    assert.equal(await go("late", 1), false);
+    assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.MovementTurn");
+    assert.deepEqual([await go("gm", 1, GM), spent()], [true, 5], "the GM's drag pays as ever");
+    fixture.actor.getStatistic = domain => ({applied: (domain === "movement.free") ? [{domains: ["movement.free"], value: 10}] : []});
+    assert.equal(await go("far", 4), false, "15 feet of 10 given");
+    assert.deepEqual([await go("given", 3), spent()], [true, 5], "given feet spend no Speed");
+    delete fixture.actor.getStatistic;
+    combat.turn = 0;
+    assert.deepEqual([await go("own", 4), spent()], [true, 10]);
+  }
+});
 
 test("on a gridless Scene a Token moves outside combat, or as the GM places it in one, and pays nothing", async () => {
   for ( const [label, options, user, kind] of [["a player exploring", {}, PLAYER], ["the GM in combat", {fighting: true}, GM, "teleport"]] ) {

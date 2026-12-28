@@ -767,6 +767,23 @@ test("an Action that takes a minute or longer is greyed in a started combat, say
   assert.equal(strike().enabled, true);
 });
 
+test("an Action is greyed on another creature's turn, saying why; not for a GM", t => {
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  const actor = Object.assign(creature(), {uuid: "Actor.hero"});
+  actor.items[0].system.definition = {costs: {allOf: [{capability: "action", amount: 1}]}};
+  const strike = () => actionBarContext({actor, conditions}).groups[0].actions[0];
+  const combatants = [{actor}, {actor: {uuid: "Actor.foe"}}];
+  const combat = {id: "c", started: true, round: 1, turn: 1, combatants, combatant: combatants[1]};
+  globalThis.game = {combat, combats: [combat], user: {isGM: false}};
+  assert.deepEqual([strike().enabled, strike().reason], [false, {key: "WILDPATH.ACTIONBAR.Reason.OwnTurn", name: ""}]);
+  globalThis.game.user.isGM = true;
+  assert.equal(strike().enabled, true);
+  globalThis.game.user.isGM = false;
+  combat.combatant = combatants[0];
+  assert.equal(strike().enabled, true);
+});
+
 test("a group folded in this browser stays folded over a redraw, and unfolding it is remembered too", async t => {
   barGlobals(t);
   let folded = [];

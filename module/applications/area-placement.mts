@@ -220,6 +220,7 @@ function placeLanding({token, hint, landingAt}: {token: TeleportToken; hint: str
  * with `highlight` showing the fields (top-left points) the next click would give. Clicks go to the placement
  * only, never to Foundry's Token selection. Escape or right-click cancels.
  */
+const PICKING = "wildpath-picking";
 let cancelPick: (() => void) | null = null;
 /** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
 export const isPicking = () => cancelPick !== null;
@@ -242,6 +243,10 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
   cancelPick?.();
   grid.addHighlightLayer(LAYER);
   if ( hint ) ui.notifications.info(game.i18n.localize(hint));
+  // The action bar folds to its header meanwhile (wildpath.css), so it does not cover where to click.
+  const page = globalThis.document;
+  const focused = page?.activeElement as HTMLElement | null | undefined;
+  page?.body.classList.add(PICKING);
 
   return new Promise<{points: Point[]} | null>(resolve => {
     const toCanvas = (event: PointerEvent) => canvas.canvasCoordinatesFromClient({x: event.clientX, y: event.clientY});
@@ -259,6 +264,11 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
       globalThis.removeEventListener("keydown", onKey, true);
       grid.destroyHighlightLayer(LAYER);
       cancelPick = null;
+      page?.body.classList.remove(PICKING);
+      // The bar's button, which its folding took the focus from: the new one, once a target redrew the bar.
+      const name = (focused as HTMLButtonElement | null | undefined)?.name;
+      const back = (focused?.isConnected === false) && name ? page?.getElementsByName(name)[0] : focused;
+      back?.focus?.({preventScroll: true});
       if ( !value ) release?.();
       resolve(value);
     };
@@ -283,7 +293,7 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
     };
     const onKey = (event: KeyboardEvent) => {
       if ( enough && (event.key === "Enter") && !event.repeat && !(event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable], dialog, .application.dialog") ) {
-        // Kept from the bar's button, which still has the focus.
+        // Kept from whatever has the focus.
         event.stopImmediatePropagation();
         event.preventDefault();
         return enough() ? finish({points}) : void ui.notifications.warn(game.i18n.localize("WILDPATH.AIM.NoCreature"));

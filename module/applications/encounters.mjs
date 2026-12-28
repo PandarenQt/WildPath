@@ -1,15 +1,17 @@
 import {encounterDifficulty, experienceOf, levelForXp, xpForThreat} from "../helpers/encounters.mjs";
 import {isKnockedOut} from "../helpers/death-saves.mjs";
 import {partyMembers} from "./party-rest.mjs";
-import {localize} from "./gm-tool.mjs";
+import {writeInOrder} from "../helpers/crafting.mjs";
+import {format, gmTool, localize} from "./gm-tool.mjs";
 
 /**
  * Encounters in play (2026-10-22, helpers/encounters.mjs), for the GM:
  * - the combat tracker names the running combat's difficulty: its hostile creatures' XP against its player characters'
  *   budgets (2024 Low, Moderate, High);
- * - when a combat ends, with the `advancement` setting at XP, the GM is asked to award the XP of the hostile creatures
- *   it defeated, split among its player characters, and told who may level up. A defeated foe whose Token is deleted before
- *   that leaves its XP on the combat (`flags.wildpath.fallen`, by Token id).
+ * - with the `advancement` setting at XP, Award Experience among the Token controls splits an amount among the characters
+ *   ticked and tells who may level up. When a combat ends, a card to the GMs offers it filled in with the XP of the hostile
+ *   creatures it defeated and its player characters. A defeated foe whose Token is deleted before that leaves its XP on the
+ *   combat (`flags.wildpath.fallen`, by Token id).
  */
 
 const hostile = combatant => (Number(combatant.token?.disposition) < 0) && (combatant.actor?.type === "npc");
@@ -56,24 +58,80 @@ export async function recordFallen(token, options, game=globalThis.game) {
   }
 }
 
+/**
+ * A combat's end leaves its award as a card to the GMs (`flags.wildpath.xpAward`: its XP and its party's uuids), whose
+ * button opens the form (`askAndAward`): closed, or the page reloaded, it can still be given later.
+ */
 export async function offerAward(combat) {
   const game = globalThis.game;
-  if ( !isActiveGM(game) ) return;
-  if ( game.settings.get("wildpath", "advancement") !== "xp" ) return;
+  if ( !isActiveGM(game) || !countsXp(game) ) return;
   const {xp, members, each} = combatAward(combat);
   if ( !xp || !each ) return;
-  const award = await globalThis.foundry?.applications?.api?.DialogV2?.confirm?.({classes: ["wildpath", "themed", "theme-light"],
-    window: {title: localize("WILDPATH.ENCOUNTER.Award")},
-    content: `<p>${game.i18n.format("WILDPATH.ENCOUNTER.AwardHint", {xp, each, names: members.map(actor => actor.name).join(", ")})}</p>`});
-  if ( !award ) return;
-  const ready = [];
-  for ( const actor of members ) {
-    const total = experienceOf(actor) + each;
-    await actor.update({"system.details.xp": total});
-    if ( levelForXp(total) > (Number(actor.system?.details?.level) || 1) ) ready.push(actor.name);
+  await globalThis.ChatMessage.create({content: `<p>${globalThis.foundry.utils.escapeHTML(format("WILDPATH.ENCOUNTER.AwardHint",
+    {xp, each, names: members.map(actor => actor.name).join(", ")}))}</p>`,
+  whisper: globalThis.ChatMessage.getWhisperRecipients("GM").map(user => user.id),
+  flags: {wildpath: {xpAward: {xp, members: members.map(actor => actor.uuid), given: false}}}});
+}
+
+const countsXp = game => game.settings.get("wildpath", "advancement") === "xp";
+
+/** Give each of `actors` an even share of `xp`, all or none; null when there is too little for 1 each. `claim` runs first. */
+export async function awardXp(xp, actors, {claim=null}={}) {
+  const each = actors.length ? Math.floor(Math.max(Number(xp) || 0, 0) / actors.length) : 0;
+  if ( !each ) return null;
+  const totals = actors.map(actor => experienceOf(actor) + each);
+  await writeInOrder([...(claim ? [claim] : []), ...actors.map((actor, index) => [actor, {"system.details.xp": totals[index]}])]);
+  return {each, ready: actors.filter((actor, index) => levelForXp(totals[index]) > (Number(actor.system?.details?.level) || 1))};
+}
+
+/**
+ * Ask the GM how much XP to award and to whom, give it, and say so in the chat. `card`: a combat's award (offerAward), which
+ * fills the form in and is marked as given before anyone's XP is written, so it is never given twice.
+ */
+export async function askAndAward({card=null, game=globalThis.game, ChatMessage=globalThis.ChatMessage, ui=globalThis.ui}={}) {
+  const {applications: {api: {DialogV2}}, utils: {escapeHTML}} = globalThis.foundry;
+  if ( !countsXp(game) ) return void ui.notifications.warn(localize("WILDPATH.ENCOUNTER.Milestones"));
+  const award = card?.flags?.wildpath?.xpAward ?? null;
+  const taken = () => (card?.flags?.wildpath?.xpAward?.given === true) && (ui.notifications.warn(localize("WILDPATH.ENCOUNTER.Given")), true);
+  if ( taken() ) return;
+  const fought = (await Promise.all((award?.members ?? []).map(uuid => globalThis.fromUuid(uuid)))).filter(Boolean);
+  const characters = [...fought, ...partyMembers(game.actors).filter(actor => !fought.some(({uuid}) => uuid === actor.uuid))];
+  if ( !characters.length ) return void ui.notifications.warn(localize("WILDPATH.SHARE.NoOne"));
+  const boxes = characters.map((actor, index) => `<label class="checkbox"><input type="checkbox" name="character.${index}"${
+    (!award || fought.includes(actor)) ? " checked" : ""}> ${escapeHTML(actor.name)}</label>`).join("");
+  const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.ENCOUNTER.Award")},
+    content: `<p>${localize("WILDPATH.ENCOUNTER.AwardFormHint")}</p><div class="form-group"><label for="wildpath-award-xp">${
+      localize("WILDPATH.ENCOUNTER.AwardAmount")}</label><div class="form-fields"><input id="wildpath-award-xp" type="number" name="xp" min="0" step="1" value="${
+      Number(award?.xp) || ""}" autofocus></div></div><fieldset><legend>${localize("WILDPATH.SHARE.Among")}</legend>${boxes}</fieldset>`,
+    ok: {label: localize("WILDPATH.ENCOUNTER.AwardGive")}, rejectClose: false});
+  if ( !answer ) return;
+  const actors = characters.filter((_actor, index) => answer[`character.${index}`] === true);
+  // Another GM may have given it while this form was open.
+  if ( taken() ) return;
+  let given = null;
+  try {
+    given = await awardXp(answer.xp, actors, {claim: card ? [card, {"flags.wildpath.xpAward.given": true}] : null});
+  } catch (error) {
+    console.error("Wild Path | awarding experience failed", error);
+    return void ui.notifications.error(localize(error instanceof AggregateError ? "WILDPATH.ENCOUNTER.FailedUndo" : "WILDPATH.ENCOUNTER.Failed"));
   }
-  await globalThis.ChatMessage?.create?.({content: game.i18n.format("WILDPATH.ENCOUNTER.Awarded", {each, names: members.map(actor => actor.name)
-    .join(", ")}) + (ready.length ? ` ${game.i18n.format("WILDPATH.ENCOUNTER.LevelUp", {names: ready.join(", ")})}` : "")});
+  if ( !given ) return void ui.notifications.warn(localize("WILDPATH.ENCOUNTER.Nothing"));
+  const names = list => list.map(actor => actor.name).join(", ");
+  await ChatMessage.create({content: `<p>${escapeHTML(format("WILDPATH.ENCOUNTER.Awarded", {each: given.each, names: names(actors)}))}${
+    given.ready.length ? ` ${escapeHTML(format("WILDPATH.ENCOUNTER.LevelUp", {names: names(given.ready)}))}` : ""}</p>`});
+}
+
+/** The button of a combat's award card, for a GM, on a card a GM's client wrote. */
+export function awardButton(message, html) {
+  const award = message.flags?.wildpath?.xpAward;
+  if ( !award || !globalThis.game.user?.isGM || !message.author?.isGM ) return;
+  const button = globalThis.document.createElement("button");
+  button.type = "button";
+  button.className = "wildpath-chat-button";
+  button.textContent = localize(award.given ? "WILDPATH.ENCOUNTER.Given" : "WILDPATH.ENCOUNTER.Award");
+  button.disabled = award.given === true;
+  button.addEventListener("click", () => void askAndAward({card: message}));
+  (html.querySelector?.(".message-content") ?? html).append(button);
 }
 
 /** Its difficulty atop the combat tracker, for the GM. */
@@ -95,4 +153,6 @@ export function registerEncounters() {
   globalThis.Hooks?.on?.("renderCombatTracker", showDifficulty);
   globalThis.Hooks?.on?.("deleteToken", (token, options) => void recordFallen(token, options));
   globalThis.Hooks?.on?.("deleteCombat", combat => void offerAward(combat));
+  globalThis.Hooks?.on?.("renderChatMessageHTML", awardButton);
+  gmTool({name: "awardXp", title: "WILDPATH.ENCOUNTER.Award", icon: "fa-solid fa-star", run: () => askAndAward()});
 }

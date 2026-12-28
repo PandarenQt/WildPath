@@ -6,7 +6,8 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
 import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {willingCostMultiplier} from "../helpers/movement-modes.mjs";
+import {freeMovementFeet, willingCostMultiplier} from "../helpers/movement-modes.mjs";
+import {movementTurn} from "../helpers/combat.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
 import type {TokenGridFootprint} from "../types/contracts.js";
@@ -21,14 +22,15 @@ import type {TokenGridFootprint} from "../types/contracts.js";
 
 type Data = Record<string, unknown>;
 interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data; statuses?: Set<string>} | null; toObject(source: boolean): Data}
-interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}} | null;
+interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}; getStatistic?(domain: string): {applied?: {domains?: string[]; value?: unknown}[]} | null} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
-interface Waypoint {x: number; y: number; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
+interface Waypoint {x: number; y: number; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
 interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
+interface SpaceCost {to: object; cost: number}
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
     _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void}}}}};
-  CONFIG: {Token: {rulerClass: unknown; movement: {actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) =>
+  CONFIG: {Token: {rulerClass: unknown; movement: {costAggregator?: (results: SpaceCost[]) => number; actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) =>
     (cost: number, from: unknown, to: unknown, distance: number) => number}>}}};
   canvas: {grid: {size: number; units: string; isGridless?: boolean}};
   CONST: {REGION_VISIBILITY: {ALWAYS: number}};
@@ -38,11 +40,23 @@ interface Globals {
 const globals = globalThis as unknown as Globals;
 const leftBehind = observersLeftBehind as unknown as (path: TokenGridFootprint[], observers: MovementObserver[]) => string[];
 
-/** The Token's positions along the path to `last`: its waypoints, and each grid step between them, from the start. */
+/**
+ * Where the path to `last` starts: its last recorded waypoint. In combat the ruler goes on from this turn's moves
+ * (`passed`), which are paid for already and whose Opportunity Attacks and areas have been answered.
+ */
+function pathStart(last: Waypoint): Waypoint {
+  let start = last;
+  while ( (start.stage !== "passed") && start.previous ) start = start.previous;
+  return start;
+}
+
+/** The Token's positions along the path to `last`: its waypoints, and each grid step between them, from its start. */
 function pathPositions(token: TokenLike, last: Waypoint): Data[] {
   const source = token.document.toObject(true);
   const waypoints: Waypoint[] = [];
-  for ( let waypoint: Waypoint | null | undefined = last; waypoint; waypoint = waypoint.previous ) waypoints.unshift(waypoint);
+  const start = pathStart(last);
+  for ( let waypoint = last; waypoint !== start; waypoint = waypoint.previous! ) waypoints.unshift(waypoint);
+  waypoints.unshift(start);
   const size = globals.canvas.grid.size;
   return waypoints.flatMap((waypoint, index) => {
     const from = waypoints[index - 1] ?? waypoint;
@@ -132,11 +146,18 @@ export function registerTokenRuler() {
 
     override _getWaypointLabelContext(waypoint: Waypoint, state: object) {
       const context = super._getWaypointLabelContext(waypoint, state);
-      if ( !context || waypoint.next ) return context;
+      if ( !context || waypoint.next || (waypoint.stage === "passed") ) return context;
       const {i18n} = globals.game;
-      const value = this.token.actor?.system?.resources?.movement?.value;
+      const actor = this.token.actor;
+      const speed = actor?.system?.resources?.movement?.value;
+      // On another creature's turn a player's creature has only the feet an effect gives it (movementBudgetForActor).
+      const own = globals.game.user?.isGM || !actor || movementTurn(actor);
+      const value = Number.isFinite(speed) ? (own ? speed! : 0) + freeMovementFeet(actor) : undefined;
       // Without a grid the authority charges whole feet (authorizeGridlessMovement).
-      const cost = globals.canvas.grid.isGridless ? Math.floor(waypoint.measurement.cost) : waypoint.measurement.cost;
+      const start = pathStart(waypoint);
+      const planned = waypoint.measurement.cost - ((start === waypoint) || (start.stage !== "passed") ? 0 : start.measurement.cost);
+      // Two sums of Difficult Terrain's parts of a foot must not come to 9.99.
+      const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
       const left = Number.isFinite(value) && Number.isFinite(cost) ? value! - cost : null;
       return {...context, wildpath: {
         ...(left === null ? {} : {left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
@@ -146,9 +167,13 @@ export function registerTokenRuler() {
   }
   globals.CONFIG.Token.rulerClass = WildPathTokenRuler;
   // Foundry's own cost of these moves, on the ruler: what the authority charges, the mode's extra feet beside the terrain's
-  // and those of a creature it drags.
-  // shortcut: V14 costs a larger Token space by space and takes the median, so its ruler can show a drag a step early;
-  // upgrade when the ruler shows the authority's own cost.
+  // and those of a creature it drags. V14 costs a larger Token space by space and takes the median; the authority charges
+  // Difficult Terrain when any space is in it, and a drag when none is still beside the creature dragged.
+  const drag = new WeakMap<object, number>();
+  globals.CONFIG.Token.movement.costAggregator = results => {
+    const dragged = results.map(({to}) => drag.get(to) ?? 0);
+    return Math.max(...results.map(({cost}, index) => cost - dragged[index]!)) + Math.min(...dragged);
+  };
   for ( const mode of ["walk", "jump", "crawl", "swim", "climb", "fly", "burrow"] ) {
     const action = globals.CONFIG.Token.movement.actions[mode];
     if ( action ) action.getCostFunction = token => {
@@ -158,7 +183,11 @@ export function registerTokenRuler() {
         const {field} = foundryOffsetToGridField(to as never, {scene: token.parent} as never) as {field?: Data};
         return Boolean(field && drags?.([field]));
       };
-      return (cost, _from, to, distance) => cost + (distance * (extra + ((drags && dragged(to)) ? 1 : 0)));
+      return (cost, _from, to, distance) => {
+        const pulled = (drags && dragged(to)) ? distance : 0;
+        drag.set(to as object, pulled); // `to` is the aggregator's own entry
+        return cost + (distance * extra) + pulled;
+      };
     };
   }
 }

@@ -59,6 +59,8 @@ was not outlined, since the authority does not target it either. Escape cancelle
 - **The bar.**
   - Buttons keep their size and wrap within their group, rather than overlapping.
   - The common actions show as icons, named in their tooltip.
+  - While a creature or a place is picked on the canvas (`pickPoints`), the body has the class `wildpath-picking` and the bar
+    shows only its header (2026-12-28).
   - Every button's tooltip names it, with its odds below when there are any.
 
 Live: Player1's bar showed Prone's summary on hover, and the common actions as a row of icons.
@@ -84,7 +86,11 @@ it never puts off a redraw already waiting. A creature's own walk still redraws 
 **Movement that warns (2026-10-14, after Baldur's Gate 3).** `WildPathTokenRuler` (`module/applications/token-ruler.mts`,
 `CONFIG.Token.rulerClass`) adds two things to a dragged Token's destination label:
 - **Movement left.** The creature's remaining movement less the path's cost, shown as "Not enough movement" in red
-  when it would run out. The authority still decides.
+  when it would run out. The authority still decides. In combat Foundry measures this turn's recorded moves and the
+  planned path as one; the recorded part is paid already, so only what lies beyond the last recorded (`passed`) waypoint
+  is subtracted, and only it is warned of (2026-12-28). `CONFIG.Token.movement.costAggregator` charges a larger creature as
+  the authority does: Difficult Terrain when any of its spaces is in it (V14's own takes the median), dragging when none of
+  them is still beside the creature dragged.
 - **Opportunity Attacks.** Each hostile creature, still with its Reaction, whose reach the path leaves. The
   reactors are the production reaction provider's observers, and the reach relations are the authority's
   (`movementTransitionRelations`), sampled at each grid step (`observersLeftBehind`). Hidden creatures show only

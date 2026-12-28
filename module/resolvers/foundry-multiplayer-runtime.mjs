@@ -25,7 +25,7 @@ import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foun
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat} from "../helpers/combat.mjs";
+import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -275,7 +275,6 @@ export function registerFoundryV14MultiplayerResolution({
     if ( !leads() ) return;
     for ( const combat of game.combats?.contents ?? [] ) void combat.tellCutTurns?.()?.catch(error => logger?.warn?.("Wild Path | A cut-off turn could not be told", error));
   };
-  tellCutTurns();
   // This client listens now: the active GM is told (it sends what it waits on from this user again), or tells everyone.
   void coordinator.announceReady();
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => areas.onEffectDeleted(effect));
@@ -579,6 +578,7 @@ export function registerFoundryV14MultiplayerResolution({
     executeActionIntent: runtime.executeActionIntent,
     executeMovementIntent: runtime.executeMovementIntent
   };
+  tellCutTurns(); // last: a missed turn start runs with everything above in place
   return {
     ok: registration.ok !== false && movementRegistration.ok !== false,
     code: registration.ok === false
@@ -1032,6 +1032,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const controller = await foundryActionController({action, actor, intent, sender, game, accepts: requiresMet});
   if ( !controller.ok ) return {ok: false, code: controller.code, reason: controller.reason};
   if ( !authorityAction && !requiresMet(controller.actor) ) return refused(definition?.metadata?.requiresReason ?? "WILDPATH.ITEM.CannotUse", {name: shownName(action)});
+  if ( !authorityAction && waitsForTurn(action.system?.definition ?? definition, actor, {game, user: sender, controller: controller.actor}) ) {
+    return refused("WILDPATH.REFUSAL.OwnTurn", {name: shownName(action)});
+  }
   // A magic item's Action (a wand's spell) needs its item equipped and, when it needs attunement, attuned (2024).
   // An Action it replaced (inactive: an Invocation, a Maneuver) is not used.
   if ( !authorityAction && (action.system?.active === false) ) return refused("WILDPATH.LEVELUP.Replaced", {name: shownName(action)});

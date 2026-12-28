@@ -14,10 +14,10 @@ import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.
 import {attackProficient, attackTags, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
-import {combatTurnKey, movementTurn} from "./combat.mjs";
+import {combatTurnKey, movementTracked, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
-import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
+import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNull} from "./values.mjs";
 
 /**
@@ -483,8 +483,11 @@ export function actionDefinitionFromItem(item, options={}) {
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(attacking, actor), item), item), actor), actor);
-  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withUnpreparedCast(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor, item), item), item), item), actor), item), item), item), actor ?? options.actor ?? null);
+  // A held spell's slot was paid as it was readied: it is cast free at that level, whatever other ways it has.
+  const held = (stored !== bound) ? readiedCast(actor) : null;
+  const free = definition => (held ? atCastLevel(definition, held.level) : definition);
+  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(free(withUnpreparedCast(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor, item), item), item), item)), actor), item), item), item), actor ?? options.actor ?? null);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -536,11 +539,14 @@ function withFreeBinding(raw, actor) {
 /**
  * An Action costing the Action, while its creature is Readied and the turn is another's (movementTurn): it costs the
  * Reaction instead, tagged `readied`, which ends Readied (the common Ready). Its other ways to pay are left out, and it
- * stands in for no attack. Read here, as withToggledOff, so the bar and the authority agree. Not with `readied: false`:
- * the Actions a creature's own reactions answer with (War Caster), which cost the Reaction already.
+ * stands in for no attack. One that holds a spell (readiedCast) answers with that spell alone, outside an encounter too,
+ * where no turn is another's and its slot is paid all the same. Read here, as withToggledOff, so the bar and the authority
+ * agree. Not with `readied: false`: the Actions a creature's own reactions answer with (War Caster), which cost the
+ * Reaction already.
  */
 function withReadiedCost(raw, actor) {
-  if ( !raw?.costs || !actor?.statuses?.has?.("readied") || movementTurn(actor) ) return raw;
+  if ( !raw?.costs || !readiedFor(actor, raw) ) return raw;
+  if ( movementTurn(actor) && (movementTracked(actor) || !readiedCast(actor)) ) return raw;
   const ways = (raw.costs.anyOf ?? [raw.costs.allOf]).map(normalizeArray).filter(way => way.some(cost => cost?.capability === "action"))
     .map(way => way.map(cost => ((cost?.capability === "action") ? {...cost, capability: "reaction"} : cost)));
   if ( !ways.length ) return raw;

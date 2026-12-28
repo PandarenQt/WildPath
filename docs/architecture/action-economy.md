@@ -91,6 +91,18 @@ the Action's `actionTags`. Two fixed semantics:
   "id:common:hide", "id:common:utilize"], notTagsAny: ["spell", "cost:bonus-action"]}}}
 ```
 
+**Whose turn it is (2026-12-28).** In a started combat a player's creature pays the Action, the Bonus Action and its own
+movement only on its own turn, or on its controller's when it has no Combatant (`movementTurn`):
+
+- `waitsForTurn` (`helpers/combat.mjs`) holds an Action when every way to pay it, or its `controllerCosts`, takes the Action or Bonus
+  Action. The action bar (`Reason.OwnTurn`), `Item#use` and the authority (`REFUSAL.OwnTurn`) all ask it. It reads the
+  definition as written, so attacks left in an Extra Attack pool wait too. A companion commanded for its controller's cost may
+  act on that controller's turn.
+- Not held: costs of anything else (Reactions, Legendary and Lair pools, free Actions), a readied Action, what the authority
+  runs itself (Triggers, reactions, lasting areas), and any GM.
+- A willing move on another creature's turn has only the feet an effect gives it (`movement.free`), else it is refused
+  (`MOVEMENT_NOT_ON_ITS_TURN`; `movementBudgetForActor`'s `ownTurn`). Forced moves, teleports and a GM's drags are not judged.
+
 **A readied Action (2026-12-27).** The common Ready costs the Action on its creature's own turn and gives the effect
 Readied (status `readied`) until the start of its next turn. While it lasts and the running turn is another creature's
 (`movementTurn`), `actionDefinitionFromItem` reads each Action of its creature that costs the Action as costing the
@@ -103,10 +115,22 @@ Reaction, tagged `readied` (`withReadiedCost`), so the bar, the prompts and the 
 - The bar keeps it in its usual group. Without a Reaction it is refused as any Action that can't be paid.
 - A creature's own reactions (`readied: false`: its Opportunity Attack, War Caster's spells) read their Actions at their
   own costs.
-- Which Action was readied, and for what, is said at the table: nothing stores it.
+- Which Action was readied, and for what, is said at the table: nothing stores it but a held spell.
 
-By hand: moving as the response, and holding a readied spell (its slot spent on readying it, Concentration until it is
-released). The slot is spent as the spell is cast on the other creature's turn.
+**A readied move (2026-12-28).** The common `readymove`, offered only while its creature is Readied on another's turn, costs
+the Action, so the Reaction, and gives its Speed once as `movement.free` with `endsWhen: "moves"` until that turn ends; its
+player drags the Token.
+
+**A readied spell (2026-12-28).** The common `readyspell`, offered to a creature with a spell to hold, chooses a spell that
+costs the Action (`optionsFrom: {type: "spells"}`) and pays its slot at once. Its Readied is a Concentration effect with
+`storedCast: {action, level}` (action-definitions.md, "A stored cast"):
+
+- A creature holding a spell may answer with that spell alone (`readiedFor`, `helpers/combat.mjs`), which then costs the
+  Reaction (also outside an encounter, where no turn is another's) and is cast free at the held level (`atCastLevel`); its targets and other choices are picked at the release.
+- Completing it ends Readied as any readied Action does. Losing Concentration, or its next turn starting, loses the spell
+  and its slot. The GM's Release of a stored cast does not show on it (`storedCastOf`).
+- shortcut: only a spell slot or a cantrip. A spell paid another way (a feature's free cast, a monster's daily use) is
+  readied with Ready and paid as it is cast, without Concentration; Ready does not refuse a spell for that reason.
 
 `WildPathActor#canUseAction` still passes raw tags.
 

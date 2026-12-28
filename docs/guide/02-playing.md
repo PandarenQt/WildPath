@@ -26,6 +26,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
 - Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.
 - Escape or right-click cancels, and nothing is spent.
+- While you pick a creature or a place, the bar folds to its top line so you can see the map.
 - **No target you can see.** If a creature is invisible, or you play without a map, use the attack with nobody targeted, or click an empty space when it asks for a target. You are asked first. If you agree, it costs what it always does (Action, spell slot, ammunition) and the attack and damage are rolled. Nothing is applied: the GM decides whether it hits, and applies the damage. **Attack an unseen creature** rolls with Disadvantage. Extra damage that only some targets take, or that comes once a turn (Sneak Attack, Hunter's Mark), is not rolled. This works for damage and healing too; for a save, the card shows your DC. An Action with several attacks, such as Scorching Ray, rolls each one with its own damage. Magic Missile's darts share one damage roll, as always.
 
 **Click an enemy to attack.** On your turn in combat, with one Token selected, click a hostile creature. Your first usable weapon attack that reaches it is made, melee before ranged, or else an Unarmed Strike.
@@ -43,7 +44,8 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
   - For a cone or a line, click a corner on your Token's edge, then the direction.
   - Before you click, the creatures it would reach are outlined: allies in amber, others in red.
   - Escape or right-click cancels, and nothing is spent.
-- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it can't be used now. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
+- **On your turn.** In a started combat you use Actions and Bonus Actions, and move, only on your own turn. Reactions, Legendary Actions and a readied Action are for other creatures' turns, and so is a move someone gives you. A creature you control that has no place in the turn order acts on your turn. The GM can do any of this at any time.
+- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it isn't your turn. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
 
 **End Turn** is on the action bar while it is your turn, and in the turn order at the top of the screen. Hover the one in the turn order to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
@@ -55,11 +57,13 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+O goes to the turn order, to the creature whose turn it is; there Enter moves the view to a creature. Shift+N presses End Turn. Change these keys in Foundry's Configure Controls.
 
-**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can.
+**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Ready a Spell, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can.
 
 **Hide** is greyed out until you are Heavily Obscured, or behind Three-Quarters or Total Cover from every foe that has a line to you. You make a Stealth check against DC 15; on a success you become Invisible. That ends when you make an attack roll, cast a spell with a Verbal component, or a foe's Search finds you. If you make a loud noise, end it by hand.
 
-**Ready** keeps your Action for later. Use it on your turn and say what you wait for. Until your next turn starts you are Readied: on another creature's turn, the first Action you use costs your Reaction instead, and Readied ends. A readied weapon attack is one attack, even with Extra Attack. Two things are by hand: moving instead of taking an Action, and a readied spell, which should spend its slot and need Concentration while you hold it.
+**Ready** keeps your Action for later. Use it on your turn and say what you wait for. Until your next turn starts you are Readied: on another creature's turn, the first Action you use costs your Reaction instead, and Readied ends. A readied weapon attack is one attack, even with Extra Attack. To move instead, use Readied Move, which appears in the Common group on another creature's turn: it costs your Reaction, and you then drag your token up to your Speed.
+
+**Ready a Spell** holds a spell. Choose the spell and its slot: the slot is spent now, and you hold the spell with Concentration. On another creature's turn, cast it for your Reaction without a slot. If you lose Concentration, or your next turn starts first, the spell and its slot are lost. A spell you cast without a slot, through a feature, is readied with Ready instead and paid for when you cast it.
 
 ## Reactions
 

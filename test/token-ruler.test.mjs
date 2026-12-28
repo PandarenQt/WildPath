@@ -69,6 +69,64 @@ test("without a grid the ruler's movement left counts whole feet, as the authori
   [globalThis.canvas, globalThis.game] = saved;
 });
 
+test("a second drag in a turn: only the planned part is charged and warned of, and a recorded waypoint says nothing", t => {
+  const saved = [globalThis.canvas, globalThis.game, globalThis.CONST];
+  t.after(() => { [globalThis.canvas, globalThis.game, globalThis.CONST] = saved; });
+  globalThis.game = {user: {isGM: true}, i18n: {format: (_key, data) => data.name ?? data.distance, localize: key => key}};
+  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class { _getWaypointLabelContext() { return {}; } }}}};
+  globalThis.CONFIG = {Token: {movement: {actions: {}}}};
+  registerTokenRuler();
+  globalThis.canvas = {grid: {size: 100, units: "ft"}};
+  const scene = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [],
+    regions: [{name: "Fire", visibility: 2, flags: {wildpath: {area: {topology: "square", fields: [{x: 1, y: 0}], band: {bottom: null, top: null},
+      persistence: {triggers: [{on: ["area.entered"]}]}}}}}]};
+  const document = {id: "ana", x: 200, y: 0, width: 1, height: 1, elevation: 0, parent: scene,
+    toObject: () => ({x: 200, y: 0, width: 1, height: 1, elevation: 0})};
+  // 30 feet, 10 of them walked through the fire: 20 left. Another 10 leaves 10.
+  const ruler = Object.assign(new globalThis.CONFIG.Token.rulerClass(), {token: {document, actor: {system: {resources: {movement: {value: 20}}}},
+    getSnappedPosition: point => point}});
+  const [first, walked, origin, last] = [[0, 0, "passed"], [200, 10, "passed"], [200, 10, "planned"], [400, 20, "planned"]]
+    .map(([x, cost, stage]) => ({x, y: 0, stage, measurement: {cost}}));
+  Object.assign(walked, {previous: first});
+  Object.assign(origin, {previous: walked, next: last});
+  Object.assign(last, {previous: origin});
+  assert.deepEqual(ruler._getWaypointLabelContext(last, {}).wildpath, {left: 10, over: false, threats: []});
+  assert.equal(ruler._getWaypointLabelContext(walked, {}).wildpath, undefined);
+  // On another creature's turn a player's creature has only the feet an effect gives it (a readied move), beside its Speed on its own.
+  const {actor} = ruler.token;
+  scene.regions = [];
+  Object.assign(actor, {uuid: "Actor.ana", getStatistic: domain => ({applied: [{domains: [domain], value: 15}]})});
+  const combatants = ["Actor.ana", "Actor.ogre"].map(uuid => ({actor: {uuid}}));
+  const left = (isGM, combatant) => {
+    Object.assign(globalThis.game, {user: {isGM}, combats: [{started: true, combatants, combatant}]});
+    return ruler._getWaypointLabelContext(last, {}).wildpath.left;
+  };
+  assert.deepEqual([left(false, combatants[0]), left(false, combatants[1]), left(true, combatants[1])], [25, 5, 25]);
+});
+
+test("a large creature's step costs what the authority charges: Difficult Terrain under any space, a drag from every space", () => {
+  const actions = {walk: {}};
+  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class {}}}};
+  globalThis.CONFIG = {Token: {movement: {actions}}};
+  registerTokenRuler();
+  const scene = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, size: 100, distance: 5, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)})},
+    dimensions: {size: 100, distance: 5}};
+  const hold = {statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: "Actor.ogre", metadata: {endsWhen: {when: "sourceFar", feet: 5}}}}}};
+  const [ogre, thug] = [["ogre", 1, 2], ["thug", 3, 1]].map(([id, column, size]) => ({id, x: column * 100, y: 0, width: size, height: size, parent: scene,
+    actor: {uuid: `Actor.${id}`, statuses: new Set(), effects: (id === "thug") ? [hold] : [], system: {speeds: {walk: 30}}}}));
+  scene.tokens = [ogre];
+  // As V14's square cost function: each of the four spaces, its result's own `to`, then the aggregator.
+  const step = (column, difficult) => {
+    const cost = actions.walk.getCostFunction(ogre);
+    const results = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([i, j]) => ({from: {}, to: {i, j: column + j}, cost: 0}));
+    for ( const result of results ) result.cost = cost((result.to.i < difficult) ? 10 : 5, result.from, result.to, 5);
+    return globalThis.CONFIG.Token.movement.costAggregator(results);
+  };
+  assert.deepEqual([step(1, 0), step(1, 1), step(1, 2)], [5, 10, 10], "half in a Web is in it");
+  scene.tokens = [ogre, thug];
+  assert.deepEqual([step(2, 0), step(1, 0), step(0, 0), step(0, 1)], [5, 5, 10, 15], "away from the thug it drags it; its near spaces first still reach");
+});
+
 test("the ruler names the lasting areas a path walks into, reading where each lies once however long the path", t => {
   const saved = [globalThis.game, globalThis.CONST];
   t.after(() => { [globalThis.game, globalThis.CONST] = saved; });

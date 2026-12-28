@@ -336,9 +336,11 @@ export const RELEASE_QUERY = "wildpath.releaseStored";
 /**
  * The cast an effect holds for a later release (`storedCast` on its custom effect definition: Contingency's spell), as
  * bound when it was applied: `{action: <Item id>, level: 0-9}`; null for an effect with none, or with a `{{token}}` its
- * casting never bound.
+ * casting never bound, or a spell its creature readied, which it casts itself (readiedCast).
  */
 export function storedCastOf(effect) {
+    if (effect?.statuses?.has?.("readied"))
+        return null;
     const stored = effect
         ?.flags?.wildpath?.conditionEffect?.definition?.storedCast;
     const level = stored?.level;
