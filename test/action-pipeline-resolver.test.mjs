@@ -1,5 +1,4 @@
 import {test} from "node:test";
-import {readFileSync} from "node:fs";
 import {projectPendingRequestPayloadForChooser, projectResolutionResultForDisclosure, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import assert from "node:assert/strict";
@@ -24,7 +23,8 @@ import {
   planStagedActionResolution,
   resumeStagedActionResolution
 } from "../module/resolvers/action-pipeline-resolver.mjs";
-import {actorSystem as baseSystem, targetActorSystem, actionItem, configurableDefinition, target} from "./fixtures/action-pipeline.mjs";
+import {actorSystem as baseSystem, targetActorSystem, actionItem, configurableDefinition, target, legacyAction} from "./fixtures/action-pipeline.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const actorSystem = (value=1, {resources, pools}={}) => baseSystem({resources: {action: {value, max: 1}, ...resources}, pools});
 
@@ -52,17 +52,21 @@ function actorWithCalls(id, calls, {system=actorSystem(1), fail=false, statistic
   };
 }
 
-function legacyAction(cost={allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}) {
-  return {
-    id: "strike",
-    type: "action",
-    name: "Strike",
-    system: {
-      tags: ["weapon-attack"],
-      getActivationCost: () => cost
-    }
-  };
-}
+/** Answers the first pending request with `value`, or with what it returns for that request. */
+const respond = (state, value, services={}) => {
+  const [request] = state.pendingRequests;
+  return resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+    value: typeof value === "function" ? value(request) : value}});
+};
+/** The full RollResult these fields are, for the request it answers. */
+const rollOf = fields => ({payload: {rollRequest}, resolutionId}) => ({requestId: rollRequest.id, resolutionId, type: rollRequest.type, ...fields});
+/** `respond`, a roll's fields as its full RollResult. */
+const answerFirst = (state, value, services) => respond(state, state.pendingRequests[0].payload?.rollRequest ? rollOf(value) : value, services);
+/** Answers the plan's first pending roll: the formula it asked for, and what comes `next`. */
+const answerStep = ({state}, value) => ({formula: rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula, next: respond(state, value)});
+/** An orc of this Armor Class as an attack's one target. */
+const orcAt = ac => ({required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: ac}}}),
+  actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]});
 
 function attackDefinition() {
   return {
@@ -525,12 +529,7 @@ test("each target rolls its own save, all asked for at once, and gets its own ou
     save: {saveKey: "dex", dc: {value: 10}},
     damage: {saveOutcomePolicy: {success: "half", failure: "full"}, components: [{id: "burst", amount: 10, damageType: "fire"}]}
   });
-  const answer = (state, natural) => {
-    const request = state.pendingRequests[0];
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: state.id,
-        type: request.payload.rollRequest.type, natural, total: natural}}});
-  };
+  const answer = (state, natural) => answerFirst(state, {natural, total: natural});
   const [first, second] = plan.state.pendingRequests;
   assert.equal(plan.state.pendingRequests.length, 2, "both saves wait together, so their rollers roll side by side");
   assert.equal(first.id, "request:resolution:fan-out:save-roll", "the first save keeps the single-target id");
@@ -563,12 +562,7 @@ test("a concentrating creature that is damaged checks to keep it, and a failure 
           concentration: {required: true, sourceRef: "token:token-caster", breakRemovesEffect: true}}}}}]}]
     }
   });
-  const answer = (state, natural) => {
-    const request = state.pendingRequests[0];
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: state.id,
-        type: request.payload.rollRequest.type, natural, total: natural}}});
-  };
+  const answer = (state, natural) => answerFirst(state, {natural, total: natural});
   const waiting = plan("resolution:concentration-break");
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollKind, "concentration");
@@ -733,8 +727,7 @@ test("weapon damage adds the attack's ability modifier once: after the dice, kep
     action: actionItem({...attackDefinition(), damage: [damage]}),
     source: {actorId: "actor-source"},
     damage: {modifierTotal: 3},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}
+    targeting: orcAt(12)
   });
   const hit = (waiting, natural) => resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id,
     requestId: waiting.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: natural + 5, die: natural}}});
@@ -755,29 +748,22 @@ test("each damage component is its own roll: a Flaming Longsword rolls 1d8 + 3 a
       {id: "flame", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", provenance: "additional"}]};
   const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {modifierTotal: 3},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 10}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]},
+    targeting: orcAt(10),
     durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 30, max: 30}}}},
       adjustmentProfiles: {"actor:actor-orc": {resistances: [{damageTypes: ["fire"], multiplier: 0.5}]}}}});
-  const answer = (result, value) => {
-    const request = result.state.pendingRequests[0];
-    return {formula: rollFormulaForRequest(request.payload.rollRequest).formula,
-      next: resumeStagedActionResolution({state: result.state, response: {resolutionId: result.state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value}})};
-  };
-  let step = answer(strike("resolution:longsword"), {total: 15, die: 10});
-  step = answer(step.next, {total: 9});
+  let step = answerStep(strike("resolution:longsword"), {total: 15, die: 10});
+  step = answerStep(step.next, {total: 9});
   assert.equal(step.formula, "1d8 + 3", "the weapon's ability modifier rides on the weapon's own dice");
-  step = answer(step.next, {total: 4});
+  step = answerStep(step.next, {total: 4});
   assert.equal(step.formula, "1d6");
   assert.equal(step.next.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(step.next.state.errors));
   const plan = step.next.state.mutationPlans.find(entry => entry.type === "durabilityDamage")?.plan;
   assert.equal(plan.appliedAmount, 11, "9 slashing (the 3 is in that roll), and 4 fire halved to 2");
 
-  let crit = answer(strike("resolution:longsword-crit"), {total: 25, die: 20});
-  crit = answer(crit.next, {total: 13});
+  let crit = answerStep(strike("resolution:longsword-crit"), {total: 25, die: 20});
+  crit = answerStep(crit.next, {total: 13});
   assert.equal(crit.formula, "2d8 + 3", "a critical hit doubles the dice, not the modifier");
-  assert.equal(answer(crit.next, {total: 7}).formula, "2d6");
+  assert.equal(answerStep(crit.next, {total: 7}).formula, "2d6");
 });
 
 test("a critical hit forced on one of several targets doubles the dice for that target only", () => {
@@ -789,30 +775,24 @@ test("a critical hit forced on one of several targets doubles the dice for that 
     source: {actorId: "actor-source"}, damage: {modifierTotal: 3}, attack: {outcomesByTarget},
     targeting: {required: true, candidates: ids.map(id => ({id, target: target(id, {defenses: {ac: {value: 10}}, ...extra}),
       actor: {id: extra.actorId ?? `actor-${id}`}, disposition: "enemy", kind: "creature"}))}});
-  const answer = (result, value) => {
-    const request = result.state.pendingRequests[0];
-    return {formula: rollFormulaForRequest(request.payload.rollRequest).formula,
-      next: resumeStagedActionResolution({state: result.state, response: {resolutionId: result.state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value}})};
-  };
   const totals = state => Object.fromEntries(state.results.damageResolution.results.map(entry => [entry.target.id, entry.total]));
-  let step = answer(strike("resolution:sweep-paralyzed", {"token-orc": "critical-on-hit"}), {total: 17, die: 12});
-  step = answer(step.next, {total: 9});
+  let step = answerStep(strike("resolution:sweep-paralyzed", {"token-orc": "critical-on-hit"}), {total: 17, die: 12});
+  step = answerStep(step.next, {total: 9});
   assert.equal(step.formula, "1d8 + 4", "the goblin's hit is no critical, so the shared roll is not doubled");
-  step = answer(step.next, {total: 5});
+  step = answerStep(step.next, {total: 5});
   assert.equal(step.formula, "1d8", "the orc's critical rolls the dice again, without the flat parts");
   assert.equal(step.next.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(step.next.state.errors));
   assert.deepEqual(totals(step.next.state), {orc: 14, goblin: 9});
 
-  let both = answer(strike("resolution:sweep-both", {"token-orc": "critical-on-hit", "token-goblin": "critical-on-hit"}), {total: 17, die: 12});
-  both = answer(both.next, {total: 15});
+  let both = answerStep(strike("resolution:sweep-both", {"token-orc": "critical-on-hit", "token-goblin": "critical-on-hit"}), {total: 17, die: 12});
+  both = answerStep(both.next, {total: 15});
   assert.equal(both.formula, "2d8 + 4", "every hit a critical: one doubled roll, as before");
   assert.deepEqual(totals(both.next.state), {orc: 15, goblin: 15});
 
   // Two unlinked Tokens of one goblin Actor share its id: the critical is keyed by Token.
-  let twins = answer(strike("resolution:sweep-twins", {"token-a": "critical-on-hit"}, ["a", "b"], {actorId: "actor-goblin"}), {total: 17, die: 12});
-  twins = answer(twins.next, {total: 9});
-  twins = answer(twins.next, {total: 5});
+  let twins = answerStep(strike("resolution:sweep-twins", {"token-a": "critical-on-hit"}, ["a", "b"], {actorId: "actor-goblin"}), {total: 17, die: 12});
+  twins = answerStep(twins.next, {total: 9});
+  twins = answerStep(twins.next, {total: 5});
   assert.equal(twins.next.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(twins.next.state.errors));
   assert.deepEqual(totals(twins.next.state), {a: 14, b: 9}, "goblin B, not critically hit, takes the shared roll alone");
 });
@@ -888,22 +868,15 @@ test("extra damage is its own roll, doubled on a critical, and a hit records its
   const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {extraComponents: [{id: "extra:feat-sneak", expression: {type: "dice", number: 1, faces: 6},
       damageType: "fire", provenance: "additional", once: {key: "feat-sneak", turn: "c:1:0"}}]},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
-  const answer = (result, value) => {
-    const request = result.state.pendingRequests[0];
-    return {formula: rollFormulaForRequest(request.payload.rollRequest).formula,
-      next: resumeStagedActionResolution({state: result.state, response: {resolutionId: result.state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value}})};
-  };
-  let step = answer(strike("resolution:sneak-crit"), {total: 20, die: 20});
-  step = answer(step.next, {total: 5});
+    targeting: orcAt(12)});
+  let step = answerStep(strike("resolution:sneak-crit"), {total: 20, die: 20});
+  step = answerStep(step.next, {total: 5});
   assert.equal(step.formula, "2d4");
-  step = answer(step.next, {total: 7});
+  step = answerStep(step.next, {total: 7});
   assert.equal(step.formula, "2d6", "the extra damage is its own roll, doubled on a critical");
   const used = step.next.state.mutationPlans.find(entry => entry.type === "sourceUpdate");
   assert.deepEqual(used?.updates, {"flags.wildpath.onceUsed.feat-sneak": "c:1:0"}, "the hit records the use for this turn");
-  const missed = answer(strike("resolution:sneak-miss"), {total: 3, die: 3}).next;
+  const missed = answerStep(strike("resolution:sneak-miss"), {total: 3, die: 3}).next;
   assert.equal(missed.state.mutationPlans.some(entry => entry.type === "sourceUpdate"), false, "a miss uses nothing");
 });
 
@@ -919,17 +892,14 @@ test("Inspiring Help: a die added to the missed attack spends its effect, so the
     source: {actorId: "actor-source"}, attack: {inspiration: offer},
     damage: {extraComponents: [{id: "extra:inspiring-help-damage", expression: {type: "dice", number: 2, faces: 6}, damageType: "piercing",
       provenance: "additional", metadata: {ruleId: "inspiring-help-damage", effectId: "helped"}}]},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
+    targeting: orcAt(12)});
   let state = null;
   const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    const [request] = state.pendingRequests;
+    state = respond(state, value).state;
     return request.payload?.rollRequest ? rollFormulaForRequest(request.payload.rollRequest).formula : request.type;
   };
-  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id,
-    type: request.payload.rollRequest.type, total, die: total});
+  const roll = total => rollOf({total, die: total});
   state = strike("resolution:inspired-roll").state;
   answer(roll(8));
   assert.equal(answer("add:helped"), "choice", "the miss offers the die");
@@ -951,17 +921,11 @@ test("a die or number an offer adds to a missed attack is named on the card by i
     {value: "ally-offer:gs", addFlat: 10, name: "Guided Strike", label: "Add 10 with Cleric's Guided Strike"},
     {value: "spend:hero", title: "WILDPATH.INSPIRATION.Title", label: "Reroll"}]};
   let state = null;
-  const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
-  };
-  const roll = (total, die=total) => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id,
-    type: request.payload.rollRequest.type, total, die});
+  const answer = value => { state = respond(state, value).state; };
+  const roll = (total, die=total) => rollOf({total, die});
   const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, attack: {inspiration: offer},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
+    targeting: orcAt(12)}).state;
   const rows = () => sanitizeResolutionResultForTransport({state}).rolls.map(entry => [entry.label, entry.rollResult?.total]);
   state = strike("resolution:precision");
   answer(roll(8, 3));
@@ -989,8 +953,7 @@ test("an offer's question says what the roll came to with its total, the AC only
   const asked = (offer, total, metadata={}, attack={}) => {
     let state = planStagedActionResolution({id: `resolution:outcome-${total}`, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, attack: {inspiration: offer, ...attack},
-      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
+      targeting: orcAt(12)}).state;
     const request = state.pendingRequests[0];
     state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
       value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, total, die: 3,
@@ -1032,18 +995,15 @@ test("a foe's offer on a hit: its dice taken off (named on the card), its critic
   const own = {value: "test-offer:pa", addDice: {number: 1, faces: 8}, name: "Precision Attack", label: "Add Precision Attack (d8)"};
   let state = null;
   const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    const [request] = state.pendingRequests;
+    state = respond(state, value).state;
     return request;
   };
-  const roll = (total, die=total) => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id,
-    type: request.payload.rollRequest.type, total, die});
+  const roll = (total, die=total) => rollOf({total, die});
   const strike = (id, options, outcomesByTarget=null) => planStagedActionResolution({id, actorSystem: actorSystem(1),
     action: actionItem(definition), source: {actorId: "actor-source"},
     attack: {inspiration: {own: true, chooser: "source-controller", label: "x", options}, ...(outcomesByTarget ? {outcomesByTarget} : {})},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
+    targeting: orcAt(12)}).state;
   const asked = () => state.pendingRequests[0]?.payload?.options?.map(option => option.value) ?? null;
 
   // 8 + 5 = 13 hits AC 12: the bearer is asked in its own words (not the roller's own Precision Attack), and its 2 taken
@@ -1091,32 +1051,32 @@ test("a foe's offer on a hit: its dice taken off (named on the card), its critic
   assert.equal(state.results.attackResolution.hits.length, 0, "the new 6 misses");
 });
 
+/** An orc's longsword attack on a hero with AC 15, and what may change its roll. */
+const orcStrikesHero = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1),
+  action: actionItem({schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}}),
+  source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
+    {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
+const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
+const HEROIC_REROLL = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
+  plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
+
 test("a roll-mode offer before the d20 (Restore Balance, Q72): asked first, the d20 then rolls normally and its bearer pays; a reroll keeps the mode", () => {
-  const definition = {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
-    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}};
   const sorcerer = {kind: "specific", userIds: ["player-s"]};
   const plan = {ok: true, updates: {"system.pools.0.value": 1, "system.resources.reaction.value": 0}, payments: []};
   const balance = {value: `roll-mode-offer:Actor.sorcerer:rb`, name: "Restore Balance", payerRef: "Actor.sorcerer", plan,
     authority: sorcerer, label: "Sorcerer's Restore Balance: it rolls normally"};
   // The roller's own miss may then be rerolled with Heroic Inspiration, from its own pool.
-  const inspiration = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
-    plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
   let state = null;
   const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    const [request] = state.pendingRequests;
+    state = respond(state, value).state;
     return request;
   };
-  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
-    natural: total, total});
-  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
-    source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
-      {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
-  const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
+  const roll = total => rollOf({natural: total, total});
 
   // A foe's Advantage: its bearer is asked before any d20, in its own words; taken, the d20 rolls normally.
-  state = strike("resolution:balance", {rollMode: "advantage", rollModeOffer: offer([balance]), inspiration});
+  state = orcStrikesHero("resolution:balance", {rollMode: "advantage", rollModeOffer: offer([balance]), inspiration: HEROIC_REROLL});
   const asked = answer(balance.value);
   assert.deepEqual([asked.type, asked.stageId, asked.authority, asked.payload.label, asked.payload.labelData, asked.metadata.title,
     asked.payload.options.map(option => option.value)],
@@ -1134,20 +1094,20 @@ test("a roll-mode offer before the d20 (Restore Balance, Q72): asked first, the 
     "its use and Reaction, in the Action's transaction");
 
   // Kept: the d20 keeps its Advantage and nothing is paid.
-  state = strike("resolution:balance-kept", {rollMode: "advantage", rollModeOffer: offer([balance])});
+  state = orcStrikesHero("resolution:balance-kept", {rollMode: "advantage", rollModeOffer: offer([balance])});
   answer("keep");
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "advantage");
   answer(roll(18));
   assert.equal(state.mutationPlans.some(entry => entry.payerRef === "Actor.sorcerer"), false);
   // Not asked on a normal roll; asked on Disadvantage as on Advantage, whoever rolls (the owner's answer: either mode).
-  state = strike("resolution:balance-normal", {rollMode: "normal", rollModeOffer: offer([balance])});
+  state = orcStrikesHero("resolution:balance-normal", {rollMode: "normal", rollModeOffer: offer([balance])});
   assert.deepEqual([state.pendingRequests[0].type, state.pendingRequests[0].payload.rollRequest.rollMode], [RESOLUTION_REQUEST_TYPES.ROLL, "normal"]);
-  state = strike("resolution:balance-disadvantage", {rollMode: "disadvantage", rollModeOffer: offer([balance])});
+  state = orcStrikesHero("resolution:balance-disadvantage", {rollMode: "disadvantage", rollModeOffer: offer([balance])});
   assert.deepEqual([state.pendingRequests[0].type, state.pendingRequests[0].payload.label], [RESOLUTION_REQUEST_TYPES.CHOICE,
     "WILDPATH.ROLLMODEOFFER.Disadvantage"]);
   // An ally's (here its own) Disadvantage, paid from elsewhere: a later offer spending the same Reaction is not asked again.
   const flash = {value: "ally-offer:Actor.sorcerer:fg", payerRef: "Actor.sorcerer", plan, authority: sorcerer, addFlat: 3, label: "Flash"};
-  state = strike("resolution:balance-paid", {rollMode: "disadvantage", rollModeOffer: offer([balance]),
+  state = orcStrikesHero("resolution:balance-paid", {rollMode: "disadvantage", rollModeOffer: offer([balance]),
     inspiration: {own: true, chooser: "source-controller", label: "x", options: [flash]}});
   answer(balance.value);
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
@@ -1162,9 +1122,8 @@ test("a roll-mode offer before a check's d20 and before each saver's, a bearer p
     label: "Restore Balance"};
   let state = null;
   const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    const [request] = state.pendingRequests;
+    state = respond(state, value).state;
     return request;
   };
   // A check: the creature's own option, asked of the roll's own chooser.
@@ -1177,7 +1136,7 @@ test("a roll-mode offer before a check's d20 and before each saver's, a bearer p
   assert.deepEqual([asked.stageId, asked.authority, asked.payload.label], ["action.check-roll", {kind: "source-controller"},
     "WILDPATH.ROLLMODEOFFER.Disadvantage"]);
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 12, total: 14}));
+  answer(rollOf({natural: 12, total: 14}));
   assert.equal(state.mutationPlans.filter(entry => entry.payerRef === "Actor.sorcerer").length, 1);
 
   // Two savers with Disadvantage: the first's offer is asked, then nobody else's (its one Reaction), then both roll.
@@ -1214,13 +1173,11 @@ test("a roll-mode offer taken on an Action's attack is not asked again on its sa
     attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}, save: {ability: "fortitude", dc: {value: 13}}};
   let state = null;
   const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    const [request] = state.pendingRequests;
+    state = respond(state, value).state;
     return request;
   };
-  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
-    natural: total, total});
+  const roll = total => rollOf({natural: total, total});
   const offer = {chooser: "source-controller", rollerName: "x", options: [balance]};
   const run = (id, choice) => {
     state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(bite), source: {actorId: "actor-wolf"},
@@ -1251,31 +1208,21 @@ test("a roll-mode offer taken on an Action's attack is not asked again on its sa
 });
 
 test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll it would change, one more source on that d20 only", () => {
-  const definition = {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
-    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}};
   const plan = {ok: true, updates: {"system.pools.0.value": 0}, payments: []};
   const lucky = {value: "roll-mode-offer:Actor.orc:lucky:0:advantage", name: "Lucky", payerRef: "Actor.orc", plan, add: "advantage", label: "Advantage"};
   const hinder = {value: "roll-mode-offer:Actor.knight:rune:disadvantage", name: "Storm Rune", payerRef: "Actor.knight", add: "disadvantage",
     plan: {ok: true, updates: {"system.resources.reaction.value": 0}, payments: []}, authority: {kind: "gm"}, label: "Disadvantage"};
-  const inspiration = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
-    plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
   let state = null;
   const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    const [request] = state.pendingRequests;
+    state = respond(state, value).state;
     return request;
   };
-  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
-    natural: total, total});
-  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
-    source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
-      {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
-  const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
+  const roll = total => rollOf({natural: total, total});
 
   // A normal roll: asked, in the plain question; taken, this d20 has Advantage and Lucky's point is paid. A reroll of it
   // keeps the attack's own (normal) mode.
-  state = strike("resolution:lucky", {rollMode: "normal", rollModeOffer: offer([lucky]), inspiration});
+  state = orcStrikesHero("resolution:lucky", {rollMode: "normal", rollModeOffer: offer([lucky]), inspiration: HEROIC_REROLL});
   const asked = answer(lucky.value);
   assert.deepEqual([asked.payload.label, asked.payload.options.map(option => option.value)],
     ["WILDPATH.ROLLMODEOFFER.Normal", [lucky.value, "keep"]]);
@@ -1286,23 +1233,23 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll 
   answer(roll(18));
   assert.equal(state.mutationPlans.filter(entry => entry.plan?.updates?.["system.pools.0.value"] === 0).length, 1, "its point, once");
   // Already with Advantage, adding it changes nothing: not asked. Disadvantage added to it is (the roll is then normal).
-  state = strike("resolution:lucky-moot", {rollMode: "advantage", rollModeOffer: offer([lucky])});
+  state = orcStrikesHero("resolution:lucky-moot", {rollMode: "advantage", rollModeOffer: offer([lucky])});
   assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
-  state = strike("resolution:rune", {rollMode: "advantage", rollModeOffer: offer([lucky, hinder])});
+  state = orcStrikesHero("resolution:rune", {rollMode: "advantage", rollModeOffer: offer([lucky, hinder])});
   const ruled = answer(hinder.value);
   assert.deepEqual([ruled.payload.label, ruled.payload.options.map(option => option.value)],
     ["WILDPATH.ROLLMODEOFFER.Advantage", [hinder.value, "keep"]], "only the option that would change it");
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
   // Source for source: one Advantage against two Disadvantages leaves Disadvantage, so it is not asked.
-  state = strike("resolution:lucky-outweighed", {rollMode: "disadvantage", rollModeSources: ["disadvantage", "disadvantage"],
+  state = orcStrikesHero("resolution:lucky-outweighed", {rollMode: "disadvantage", rollModeSources: ["disadvantage", "disadvantage"],
     rollModeOffer: offer([lucky])});
   assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
-  state = strike("resolution:lucky-even", {rollMode: "disadvantage", rollModeSources: ["disadvantage"], rollModeOffer: offer([lucky])});
+  state = orcStrikesHero("resolution:lucky-even", {rollMode: "disadvantage", rollModeSources: ["disadvantage"], rollModeOffer: offer([lucky])});
   answer(lucky.value);
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal", "one against one");
   // Two deciders who both add: the attacker's own Lucky taken, the target's Disadvantage is still asked about the roll as
   // it now stands, and both are paid; declined, the target is asked about the normal roll.
-  state = strike("resolution:lucky-both", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
+  state = orcStrikesHero("resolution:lucky-both", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
   answer(lucky.value);
   assert.deepEqual(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Advantage", "the target asked after the attacker");
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
@@ -1310,7 +1257,7 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll 
   for ( const path of ["system.pools.0.value", "system.resources.reaction.value"] ) {
     assert.equal(state.mutationPlans.filter(entry => entry.plan?.updates?.[path] === 0).length, 1, path);
   }
-  state = strike("resolution:lucky-declined", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
+  state = orcStrikesHero("resolution:lucky-declined", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
   answer("keep");
   assert.equal(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Normal");
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
@@ -1331,21 +1278,14 @@ test("Savage Attacker: a hit's weapon dice are rolled twice, the higher kept, do
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
   const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {modifierTotal: 3, bestOfTwo: {once: {key: "savage-attacker", turn: "c:1:0"}}},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
-  const answer = (result, value) => {
-    const request = result.state.pendingRequests[0];
-    return {formula: rollFormulaForRequest(request.payload.rollRequest).formula,
-      next: resumeStagedActionResolution({state: result.state, response: {resolutionId: result.state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value}})};
-  };
-  let step = answer(strike("resolution:savage"), {total: 15, die: 15});
-  step = answer(step.next, {total: 9});
+    targeting: orcAt(12)});
+  let step = answerStep(strike("resolution:savage"), {total: 15, die: 15});
+  step = answerStep(step.next, {total: 9});
   assert.equal(step.formula, "{1d8,1d8}kh + 3");
   assert.deepEqual(step.next.state.mutationPlans.find(entry => entry.type === "sourceUpdate")?.updates,
     {"flags.wildpath.onceUsed.savage-attacker": "c:1:0"});
-  step = answer(strike("resolution:savage-crit"), {total: 20, die: 20});
-  assert.equal(answer(step.next, {total: 12}).formula, "{2d8,2d8}kh + 3", "a critical doubles the dice in both rolls");
+  step = answerStep(strike("resolution:savage-crit"), {total: 20, die: 20});
+  assert.equal(answerStep(step.next, {total: 12}).formula, "{2d8,2d8}kh + 3", "a critical doubles the dice in both rolls");
 });
 
 test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die below average is rolled again, once a turn", () => {
@@ -1353,33 +1293,26 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "point", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
   const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
-    source: {actorId: "actor-source"}, damage, targeting: {required: true, candidates: [{id: "orc",
-      target: target("orc", {defenses: {ac: {value: 12}}}), actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
-  const answer = (result, value) => {
-    const request = result.state.pendingRequests[0];
-    return {formula: rollFormulaForRequest(request.payload.rollRequest).formula,
-      next: resumeStagedActionResolution({state: result.state, response: {resolutionId: result.state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value}})};
-  };
+    source: {actorId: "actor-source"}, damage, targeting: orcAt(12)});
   const dice = results => ({total: results.reduce((sum, value) => sum + value, 0),
     dice: [{number: results.length, faces: 8, results: results.map(result => ({result, active: true}))}]});
   const used = state => state.mutationPlans.filter(entry => entry.type === "sourceUpdate").map(entry => entry.updates);
-  const crit = answer(strike("resolution:piercer-crit", {criticalDice: [{dice: 1, damageTypes: ["piercing"]}]}), {total: 20, die: 20});
-  assert.equal(answer(crit.next, dice([5, 5, 5])).formula, "3d8", "doubled, then one more");
+  const crit = answerStep(strike("resolution:piercer-crit", {criticalDice: [{dice: 1, damageTypes: ["piercing"]}]}), {total: 20, die: 20});
+  assert.equal(answerStep(crit.next, dice([5, 5, 5])).formula, "3d8", "doubled, then one more");
   const puncture = {rerollDice: [{count: 1, once: {key: "f-piercer-puncture", turn: "c:1:0"}}]};
-  let step = answer(strike("resolution:puncture", puncture), {total: 15, die: 15});
-  step = answer(step.next, dice([2]));
-  step = answer(step.next, dice([7]));
+  let step = answerStep(strike("resolution:puncture", puncture), {total: 15, die: 15});
+  step = answerStep(step.next, dice([2]));
+  step = answerStep(step.next, dice([7]));
   assert.equal(step.formula, "1d8", "the 2, below the average 4.5, is rolled again");
   assert.equal(step.next.state.input.damage.components[0].amount, 7);
   assert.deepEqual(used(step.next.state), [{"flags.wildpath.onceUsed.f-piercer-puncture": "c:1:0"}]);
   const beside = {rerollDice: [...puncture.rerollDice, {count: 1, damageTypes: ["cold"], once: {key: "f-frost", turn: "c:1:0"}}]};
-  step = answer(answer(answer(strike("resolution:puncture-beside", beside), {total: 15, die: 15}).next, dice([2])).next, dice([7]));
+  step = answerStep(answerStep(answerStep(strike("resolution:puncture-beside", beside), {total: 15, die: 15}).next, dice([2])).next, dice([7]));
   assert.deepEqual(used(step.next.state), [{"flags.wildpath.onceUsed.f-piercer-puncture": "c:1:0"}], "a reroll with no die of its type keeps its use");
-  step = answer(strike("resolution:puncture-high", puncture), {total: 15, die: 15});
-  step = answer(step.next, dice([6]));
+  step = answerStep(strike("resolution:puncture-high", puncture), {total: 15, die: 15});
+  step = answerStep(step.next, dice([6]));
   assert.deepEqual([step.next.state.pendingRequests.length, used(step.next.state)], [0, []], "no die to reroll: its use is kept");
-  const missed = answer(strike("resolution:puncture-miss", puncture), {total: 3, die: 3}).next;
+  const missed = answerStep(strike("resolution:puncture-miss", puncture), {total: 3, die: 3}).next;
   assert.deepEqual(used(missed.state), [], "a miss rolls nothing");
 });
 
@@ -1388,8 +1321,7 @@ test("explode (a damage component's: Sorcerous Burst): each die showing its face
     action: actionItem({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       damage: [{id: "burst", expression: {type: "dice", number, faces: 8}, damageType: "acid", provenance: "spell-base", ...(explode ? {explode} : {})}]}),
     targets: [target("orc")]}).state;
-  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
-    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const answer = (state, value) => respond(state, value).state;
   const formula = state => rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula;
   const dice = results => ({total: results.reduce((sum, value) => sum + value, 0),
     dice: [{number: results.length, faces: 8, results: results.map(result => ({result, active: true}))}]});
@@ -1448,8 +1380,7 @@ test("maximumDice (a RollOutcome maximum on damage: Sword of Sharpness against a
       faces: 6}, damageType: "fire", provenance: "additional"}], ...damage},
     targeting: {required: true, candidates: [{id: "door", target: target("door", {defenses: {ac: {value: 12}}}),
       actor: {id: "actor-door"}, disposition: "neutral", kind: "creature"}]}});
-  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
-    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const answer = (state, value) => respond(state, value).state;
   const formula = state => rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula;
   let state = answer(strike("resolution:maximum", {maximumDice: true}).state, {total: 15, die: 15});
   assert.equal(formula(state), "1d6", "the blade is not rolled: only the fire is");
@@ -1470,8 +1401,7 @@ test("damageTypeOptions (a RollOutcome damage-types: Exceptional Training's Forc
       actor: {id: "actor-golem"}, disposition: "enemy", kind: "creature"}]},
     durability: {targetSystems: {"actor:actor-golem": {resources: {health: {value: 30, max: 30}}}},
       adjustmentProfiles: {"actor:actor-golem": {resistances: [{damageTypes: ["piercing"], multiplier: 0.5}]}}}});
-  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
-    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const answer = (state, value) => respond(state, value).state;
   const dealt = damage => {
     const state = answer(answer(bite(`resolution:bite-${Boolean(damage.damageTypeOptions)}`, damage).state, {total: 15, die: 15}), {total: 8});
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
@@ -1492,8 +1422,7 @@ test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only 
       action: actionItem(definition), source: {actorId: "actor-source"}, attack: {policy},
       damage: {extraComponents: [{id: "extra:smiting", expression, damageType: "bludgeoning",
         provenance: "additional", metadata: {ruleId: "smiting", natural}, once: {key: "smiting", turn: "c:1:0"}}]},
-      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}, services}).state;
+      targeting: orcAt(12), services}).state;
     const request = state.pendingRequests[0];
     state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
       type: RESOLUTION_REQUEST_TYPES.ROLL, value: roll}}).state;
@@ -1528,8 +1457,7 @@ test("extra damage gated on the roll mode (rollModes: Sneak Attack's Advantage) 
       action: actionItem(definition), source: {actorId: "actor-source"}, attack: {rollMode},
       damage: {extraComponents: [{id: "extra:sneak", expression: {type: "constant", value: 7}, damageType: "piercing",
         provenance: "additional", metadata: {ruleId: "sneak-attack", rollModes}, once: {key: "sneak", turn: "c:1:0"}}]},
-      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}, services}).state;
+      targeting: orcAt(12), services}).state;
     const request = state.pendingRequests[0];
     assert.equal(request.payload.rollRequest.rollMode, rollMode);
     state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
@@ -1566,8 +1494,7 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
           metadata: {ruleId: "smiting", natural: 20, sourceName: "Mace of Smiting"}},
         {id: "extra:flame", expression: {type: "constant", value: 2}, damageType: "fire", provenance: "additional",
           metadata: {ruleId: "flame", sourceName: "Flame Tongue"}}, ...extras]},
-      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
+      targeting: orcAt(12)}).state;
     for ( const value of [attackRoll, {total: 9, visibility: "gm-only"}] ) {
       const request = state.pendingRequests[0];
       if ( !request ) break;
@@ -1631,23 +1558,16 @@ test("a penalty die is rolled once even on a critical, then taken off the hit's 
   const strike = (id, minimum) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {extraComponents: [{id: "extra:reduced", expression: {type: "dice", number: 1, faces: 4},
       damageType: "piercing", provenance: "additional", metadata: {ruleId: "reduced", subtract: true, ...(minimum ? {minimum} : {})}}]},
-    targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
-      actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
-  const answer = (result, value) => {
-    const request = result.state.pendingRequests[0];
-    return {formula: rollFormulaForRequest(request.payload.rollRequest).formula,
-      next: resumeStagedActionResolution({state: result.state, response: {resolutionId: result.state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value}})};
-  };
+    targeting: orcAt(12)});
   const dealt = state => state.input.damage.components.map(component => component.amount);
-  let step = answer(strike("resolution:reduced-crit"), {total: 20, die: 20});
-  step = answer(step.next, {total: 6});
+  let step = answerStep(strike("resolution:reduced-crit"), {total: 20, die: 20});
+  step = answerStep(step.next, {total: 6});
   assert.equal(step.formula, "2d4", "the dagger's own dice are doubled");
-  step = answer(step.next, {total: 2});
+  step = answerStep(step.next, {total: 2});
   assert.equal(step.formula, "1d4", "the penalty's are not");
   assert.deepEqual(dealt(step.next.state), [4, 0], "6 less 2");
   assert.equal(step.next.state.input.damage.components[1].metadata.subtracted, 2);
-  const lessFour = (id, minimum) => dealt(answer(answer(answer(strike(id, minimum), {total: 15, die: 15}).next, {total: 2}).next,
+  const lessFour = (id, minimum) => dealt(answerStep(answerStep(answerStep(strike(id, minimum), {total: 15, die: 15}).next, {total: 2}).next,
     {total: 4}).next.state);
   assert.deepEqual(lessFour("resolution:reduced-floor", 1), [1, 0], "Reduce: 2 less 4 is still 1 damage");
   assert.deepEqual(lessFour("resolution:enfeebled", undefined), [0, 0], "Ray of Enfeeblement: none");
@@ -1681,11 +1601,7 @@ function recalledCast(id, {cost="spell-slot.2", pool=cost, tags=["spell"], class
     action: actionItem(bolt), source: {actorId: "actor-source"}, slotRecall: recall});
 }
 
-function answerRoll(plan, value) {
-  const request = plan.state.pendingRequests[0];
-  return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value}});
-}
+const answerRoll = (plan, value) => respond(plan.state, value);
 
 const paidUpdates = state => state.mutationPlans.find(entry => entry.type === "resourcePayment").plan.updates;
 
@@ -1731,7 +1647,7 @@ test("Boon of Spell Recall: a Pact Magic slot rolls at its Pact Magic level, eve
 });
 
 test("Boon of Spell Recall: 2024 Wild Companion casts Find Familiar with its slot, so a 1 keeps a level-1 slot", () => {
-  const companion = JSON.parse(readFileSync("packs/_source/srd-items/wild-companion-summon-with-spell-slot-phbdrdWildCompan.json", "utf8"))
+  const companion = srdItem("wild-companion-summon-with-spell-slot-phbdrdWildCompan")
     .system.definition;
   assert.ok(companion.tags.includes("component:verbal") && !companion.tags.includes("component:material"), "Counterspell sees it; no Material");
   const plan = planStagedActionResolution({id: "resolution:wild-companion", actorSystem: actorSystem(1, {pools: [{id: "spell-slot.1", value: 1, max: 2}]}),
@@ -1961,10 +1877,7 @@ test("a Portent on a floored save (Trance of Order) counts its die at the floor 
     let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(shove),
       source: {actorId: "actor-source"}, targets: [target("sorcerer")], save: {modifiersByTarget: {"token-sorcerer": 2},
         naturalMinimumByTarget: {"token-sorcerer": 10}, inspirationByTarget: {"token-sorcerer": offer}}}).state;
-    const answer = value => {
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type, value}}).state;
-    };
+    const answer = value => { state = respond(state, value).state; };
     answer({die: 3});
     answer("use:0");
     return state.results.saveResolution.results[0].total;
@@ -2165,11 +2078,7 @@ test("source damage (Overchannel's backlash): rolled after the maximized damage,
     durability: {targetSystems: {"token-orc": targetActorSystem(30, 30), "token-caster": targetActorSystem(40, 40)},
       adjustmentProfiles: {"token-caster": {resistances: ["necrotic"], immunities: ["necrotic"]}}},
     concentration: {states: {"token-caster": {concentrating: true, actorId: "actor-caster", sourceRef: "token:token-caster"}}, dependents: []}});
-  const answer = (state, total) => {
-    const request = state.pendingRequests[0];
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: total, total}}});
-  };
+  const answer = (state, total) => answerFirst(state, {natural: total, total});
   const waiting = plan("resolution:backlash", 2);
   assert.deepEqual(waiting.state.pendingRequests.map(request => request.payload.rollKind), ["sourceDamage"],
     "its own damage is not rolled: 3d6 at their maximum");
@@ -2219,15 +2128,9 @@ test("source damage threatens the concentration its Action starts: a failed chec
   assert.equal(kept.state.results.concentrationResolution.startedLost, undefined);
 });
 
-/** Healing its own user (`appliesTo`): a source with Hit Points to regain, and the answer to its first pending request. */
+/** Healing its own user (`appliesTo`): a source with Hit Points to regain. */
 const ownHealingSource = {actorId: "actor-source", tokenId: "token-source"};
 const userAt = value => actorSystem(1, {resources: {health: {value, max: 40, temp: 0}}});
-const answerFirst = (state, value, services={}) => {
-  const request = state.pendingRequests[0];
-  return resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-    value: request.payload?.rollRequest ? {requestId: request.payload.rollRequest.id, resolutionId: state.id,
-      type: request.payload.rollRequest.type, ...value} : value}});
-};
 const healingPlansOn = (state, tokenId) => state.mutationPlans.filter(entry => (entry.type === "durabilityHealing")
   && (entry.target?.tokenId === tokenId)).map(entry => [entry.plan.from, entry.plan.to]);
 
@@ -2698,7 +2601,7 @@ test("a worked-out number of dice: a critical hit doubles it, none stays none, a
       damage: [{id: "swing", expression: {type: "add", terms: [lit, {type: "dice", number: 1, faces: 4}]}, damageType: "fire"}]};
     const start = planStagedActionResolution({id: "resolution:swing", actorSystem: {...actorSystem(1), abilities: {might: {value: 10 + (might * 2), mod: might}}},
       action: actionItem(definition), source: {actorId: "actor-source"}, attack: {},
-      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 10}}}), actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
+      targeting: orcAt(10)});
     const request = start.state.pendingRequests[0];
     const next = resumeStagedActionResolution({state: start.state, response: {resolutionId: start.state.id, requestId: request.id,
       type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: die, die}}});

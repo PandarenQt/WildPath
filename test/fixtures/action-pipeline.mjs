@@ -30,6 +30,18 @@ export const actionItem = definition => ({id: definition.id, type: "action", nam
 /** An Action Item that still holds the old cost numbers beside its definition. */
 export const costedActionItem = definition => ({id: "item-action", uuid: "Item.item-action", type: "action", name: definition.label ?? "Action",
   system: {definition, cost: {action: 0, bonus: 0, reaction: 0, movement: 0, custom: []}}});
+/** An Action with no definition, only the cost it reports: an Action unless given. */
+export function legacyAction(cost={allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}) {
+  return {
+    id: "strike",
+    type: "action",
+    name: "Strike",
+    system: {
+      tags: ["weapon-attack"],
+      getActivationCost: () => cost
+    }
+  };
+}
 export const actionCost = () => ({allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]});
 
 /** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */

@@ -11,7 +11,21 @@ import {
   createTriggerDefinition,
   matchAutomationEvent
 } from "../module/helpers/automation-events.mjs";
-import {createBuiltinEconomyResource} from "../module/helpers/action-economy.mjs";
+import {createBuiltinEconomyResource, economyResourcesFromActorResources} from "../module/helpers/action-economy.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
+import {automationTriggers, createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+
+/** The automation of the client whose user is `gm` (the active GM is "gm"), and the `intents` it resolved, each completed at once. */
+function dispatcher(gm, {game={}, fromUuid}={}) {
+  const intents = [];
+  const resolveAction = async ({intent, action, sourceEvent}) => { intents.push({intent, action, sourceEvent}); return {ok: true}; };
+  const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+  return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, ...game}, coordinator,
+    resolveAction, logger: {warn() {}}, fromUuid})};
+}
 
 test("automation events normalize source, targets, tags, and payload without mutating inputs", () => {
   const data = {attack: {total: 18}};
@@ -170,10 +184,8 @@ test("spent reactions are rejected as unavailable reaction windows", () => {
   assert.equal(result.rejected.find(rejection => rejection.triggerId === "shield").code, AUTOMATION_CODES.REACTION_UNAVAILABLE);
 });
 
-test("Persistent Rage: its Trigger answers initiative while Rage is spent and its own use is left", async () => {
-  const fs = await import("node:fs");
-  const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const feature = JSON.parse(fs.readFileSync("packs/_source/srd-items/persistent-rage-phbbrbPersistent.json", "utf8"));
+test("Persistent Rage: its Trigger answers initiative while Rage is spent and its own use is left", () => {
+  const feature = srdItem("persistent-rage-phbbrbPersistent");
   const actorWith = (rage, own) => ({id: "barb", items: [{id: feature._id, type: "feature", name: feature.name, system: feature.system}],
     effects: [], system: {pools: [{id: "rage", value: rage, max: 5}, {id: "persistent-rage", value: own, max: 1}]}});
   const event = {type: "initiative.rolled"};
@@ -183,7 +195,6 @@ test("Persistent Rage: its Trigger answers initiative while Rage is spent and it
   assert.equal(automationTriggers(actorWith(5, 1), event).length, 0, "Rage full");
   assert.equal(automationTriggers(actorWith(0, 0), event).length, 0, "already used this Long Rest");
   // "You can": its creature chooses; "Not now" leaves Rage and its own use untouched.
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const effective = use => resolveActionConfiguration({definition: trigger.definition, actorSystem: actorWith(0, 1).system,
     choices: {use}}).configuration.effectiveDefinition;
   assert.deepEqual([effective("use").restores.length > 0, effective("decline").restores ?? [], effective("decline").costs.allOf], [true, [], []]);
@@ -193,10 +204,8 @@ test("Persistent Rage: its Trigger answers initiative while Rage is spent and it
     "its Item's reaction setting answers it (Ask by default)");
 });
 
-test("Survivor's Heroic Rally answers its turn's start while Bloodied and above 0 Hit Points", async () => {
-  const fs = await import("node:fs");
-  const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const feature = JSON.parse(fs.readFileSync("packs/_source/srd-items/survivor-phbftrSurvivor00.json", "utf8"));
+test("Survivor's Heroic Rally answers its turn's start while Bloodied and above 0 Hit Points", () => {
+  const feature = srdItem("survivor-phbftrSurvivor00");
   const actorAt = value => ({id: "f", items: [{id: feature._id, type: "feature", name: feature.name, system: feature.system}], effects: [],
     system: {resources: {health: {value, max: 40}}, pools: []}});
   const event = {type: "turn.started"};
@@ -205,20 +214,16 @@ test("Survivor's Heroic Rally answers its turn's start while Bloodied and above 
   assert.equal(automationTriggers(actorAt(0), event).length, 0, "at 0 Hit Points");
 });
 
-test("Tireless: a Short Rest's rest.completed takes one Exhaustion level off; a Long Rest's does not", async () => {
-  const fs = await import("node:fs");
-  const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const item = JSON.parse(fs.readFileSync("packs/_source/srd-items/tireless-temporary-hit-points-phbrgrTireless00.json", "utf8"));
+test("Tireless: a Short Rest's rest.completed takes one Exhaustion level off; a Long Rest's does not", () => {
+  const item = srdItem("tireless-temporary-hit-points-phbrgrTireless00");
   const actor = {id: "ranger", items: [{id: item._id, type: "action", name: item.name, system: item.system}], effects: [], system: {pools: []}};
   const [trigger] = automationTriggers(actor, {type: "rest.completed", data: {restType: "shortRest"}});
   assert.deepEqual(trigger?.definition.effects, [{id: "effect-1", type: "condition", conditionId: "exhaustion", levels: -1}]);
   assert.equal(automationTriggers(actor, {type: "rest.completed", data: {restType: "longRest"}}).length, 0);
 });
 
-test("a reaction whose required resource choice it can't pay (Eldritch Smite with no Pact Magic slot) is not offered", async () => {
-  const fs = await import("node:fs");
-  const {economyResourcesFromActorResources} = await import("../module/helpers/action-economy.mjs");
-  const smite = JSON.parse(fs.readFileSync("packs/_source/srd-items/eldritch-smite-phbinvEldritchSm.json", "utf8")).system.definition;
+test("a reaction whose required resource choice it can't pay (Eldritch Smite with no Pact Magic slot) is not offered", () => {
+  const smite = srdItem("eldritch-smite-phbinvEldritchSm").system.definition;
   const event = createAutomationEvent({type: AUTOMATION_EVENT_TYPES.ATTACK_HIT, phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
     source: {actorId: "warlock"}, targets: [{actorId: "orc"}]});
   const trigger = createReactionTrigger({id: "smite", event: AUTOMATION_EVENT_TYPES.ATTACK_HIT,
@@ -231,8 +236,7 @@ test("a reaction whose required resource choice it can't pay (Eldritch Smite wit
   assert.deepEqual([none.windows.length, none.rejected[0].code], [0, AUTOMATION_CODES.REACTION_UNAVAILABLE], "none left");
 });
 
-test("atMost: the number at a path is at most a value; missing is not", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+test("atMost: the number at a path is at most a value; missing is not", () => {
   const near = {atMost: {path: "event.data.relations.me.distance", value: 5}};
   assert.equal(evaluatePredicate(near, {event: {data: {relations: {me: {distance: 5}}}}}).ok, true);
   assert.equal(evaluatePredicate(near, {event: {data: {relations: {me: {distance: 10}}}}}).ok, false);
@@ -241,9 +245,7 @@ test("atMost: the number at a path is at most a value; missing is not", async ()
 });
 
 test("an effect that ends runs only its own effect.ended Triggers, on the active GM, but not when rolled back (Haste)", async () => {
-  const fs = await import("node:fs");
-  const {automationTriggers, createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const haste = JSON.parse(fs.readFileSync("packs/_source/srd-items/haste-cast-phbsplHaste00000.json", "utf8"));
+  const haste = srdItem("haste-cast-phbsplHaste00000");
   const hasted = haste.system.definition.effects[0];
   const effect = id => ({id, type: "effect", name: hasted.name, disabled: false, system: {ruleElements: structuredClone(hasted.ruleElements)}});
   const ended = effect("hasted-a");
@@ -256,13 +258,6 @@ test("an effect that ends runs only its own effect.ended Triggers, on the active
   assert.deepEqual(own.definition.effects.map(entry => entry.conditionId ?? entry.name), ["incapacitated", "Lethargy"]);
   assert.equal(automationTriggers(actor, {type: "turn.ended"}, {}, [ended]).length, 0);
 
-  const dispatcher = gm => {
-    const intents = [];
-    const resolveAction = async ({intent, action}) => { intents.push({intent, action}); return {ok: true}; };
-    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
-    return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}}, coordinator,
-      resolveAction, logger: {warn() {}}})};
-  };
   const {intents, automation} = dispatcher("gm");
   assert.equal((await automation.onEffectDeleted(ended, {})).length, 1);
   assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef, intents[0].intent.targetRefs],
@@ -282,7 +277,6 @@ test("an effect that ends runs only its own effect.ended Triggers, on the active
 });
 
 test("endsEffect: an effect's Trigger deletes its effect before its Action runs; an entry listed before the deletion runs nothing; an Item's deletes nothing", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   const burning = id => ({id, type: "Trigger", data: {event: "damage.taken", endsEffect: true,
     predicate: {equals: {path: "event.data.damageTaken.fire", value: true}},
     action: {id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}}}});
@@ -307,7 +301,6 @@ test("endsEffect: an effect's Trigger deletes its effect before its Action runs;
 });
 
 test("endsEffect ends its effect as its event comes, though its Action reaches nobody or can't be paid; an interval's only once it is over", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   const run = async (data, {event="damage.taken", payload={}, flags={}, more=[]}={}) => {
     const mark = {id: "mark", type: "effect", name: "Mark", disabled: false, flags, system: {ruleElements: [{id: "once", type: "Trigger",
       data: {event, endsEffect: true, action: {id: "action:once", label: "Once", costs: {allOf: []}, targeting: {type: "self"}}, ...data}}, ...more]},
@@ -337,7 +330,6 @@ test("endsEffect ends its effect as its event comes, though its Action reaches n
 });
 
 test("a status newly gained runs its creature's effect.applied Triggers matching it, on the active GM (Prone Deficiency)", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   // Hand-written: a trait answering Prone (the converter's conditionGainedRoll shape, without its draw).
   const trait = {id: "trait", type: "feature", name: "Topple Weakness", system: {ruleElements: [{type: "Trigger", data: {kind: "automation",
     event: "effect.applied", match: {tagsAny: ["status:prone"]}, action: {id: "action:topple", label: "Topple", costs: {allOf: []},
@@ -345,13 +337,6 @@ test("a status newly gained runs its creature's effect.applied Triggers matching
   const actor = {id: "npc", uuid: "Actor.npc", documentName: "Actor", items: [trait], effects: [], statuses: new Set(),
     getActiveTokens: () => [], getDependentTokens: () => [{id: "token-npc", parent: {id: "scene"}}]};
   const status = (id, statuses, extra={}) => ({id, statuses: new Set(statuses), disabled: false, parent: actor, ...extra});
-  const dispatcher = gm => {
-    const intents = [];
-    const resolveAction = async ({intent, action, sourceEvent}) => { intents.push({intent, action, sourceEvent}); return {ok: true}; };
-    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
-    return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}}, coordinator,
-      resolveAction, logger: {warn() {}}})};
-  };
   const {intents, automation} = dispatcher("gm");
   const prone = status("prone-a", ["prone"]);
   actor.effects = [prone];
@@ -389,7 +374,6 @@ test("a status newly gained runs its creature's effect.applied Triggers matching
 });
 
 test("an Item's enchantment that ends runs its effect.ended Triggers on its creator, not on the creature holding the Item", async () => {
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   // Hand-written: a binding whose ending ends a status on its creator (a soul vessel broken).
   const ending = {type: "Trigger", data: {event: "effect.ended", action: {id: "action:vessel-lost", label: "Vessel Lost",
     costs: {allOf: []}, targeting: {type: "self"}, ends: {statuses: ["vessel"]}}}};
@@ -401,15 +385,11 @@ test("an Item's enchantment that ends runs its effect.ended Triggers on its crea
   const binding = (flags, ruleElements=[ending], parent=gem) => ({id: "binding", type: "effect", name: "Vessel", disabled: false, parent,
     flags: {wildpath: flags}, system: {ruleElements}});
   const enchanted = binding({enchantment: {key: "vessel", creatorRef: "Actor.wizard", at: 7}});
-  const dispatcher = (gm, found = {"Actor.wizard": wizard}, actors = []) => {
-    const intents = [];
+  const run = (gm, found={"Actor.wizard": wizard}, actors=[]) => {
     const looked = [];
-    const resolveAction = async ({intent, action}) => { intents.push({intent, action}); return {ok: true}; };
-    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
-    return {intents, looked, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, actors, scenes: []}, coordinator,
-      resolveAction, logger: {warn() {}}, fromUuid: uuid => { looked.push(uuid); return found[uuid] ?? null; }})};
+    return {looked, ...dispatcher(gm, {game: {actors, scenes: []}, fromUuid: uuid => { looked.push(uuid); return found[uuid] ?? null; }})};
   };
-  const {intents, looked, automation} = dispatcher("gm");
+  const {intents, looked, automation} = run("gm");
   assert.equal((await automation.onEffectDeleted(enchanted, {})).length, 1);
   assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef, intents[0].intent.targetRefs],
     ["action:vessel-lost", "Actor.wizard", [{actorRef: "Actor.wizard", tokenId: "token-wizard", sceneId: "scene"}]], "on its creator");
@@ -422,21 +402,18 @@ test("an Item's enchantment that ends runs its effect.ended Triggers on its crea
   assert.deepEqual([intents.length, looked], [1, ["Actor.wizard"]], "its creator looked up only for the one that ran");
   // A copy left on another creature (dropped by a user not owning the first): the same key, creator and making.
   const copyOn = (at) => ({items: [{id: "gem", effects: [{flags: {wildpath: {enchantment: {key: "vessel", creatorRef: "Actor.wizard", at}}}}]}]});
-  assert.deepEqual(await dispatcher("gm", undefined, [copyOn(7)]).automation.onEffectDeleted(enchanted, {}), [], "a duplicate going");
-  assert.equal((await dispatcher("gm", undefined, [copyOn(9)]).automation.onEffectDeleted(enchanted, {})).length, 1,
+  assert.deepEqual(await run("gm", undefined, [copyOn(7)]).automation.onEffectDeleted(enchanted, {}), [], "a duplicate going");
+  assert.equal((await run("gm", undefined, [copyOn(9)]).automation.onEffectDeleted(enchanted, {})).length, 1,
     "another binding of the creator's with that key is no copy");
-  const gone = dispatcher("gm", {});
+  const gone = run("gm", {});
   assert.deepEqual(await gone.automation.onEffectDeleted(enchanted, {}), [], "a creator that is gone");
-  const player = dispatcher("player");
+  const player = run("player");
   assert.deepEqual(await player.automation.onEffectDeleted(enchanted, {}), [], "only the active GM runs it");
   assert.deepEqual([player.intents.length, player.looked], [0, []]);
 });
 
 test("Magic Jar's vessel ending releases only its caster's container: the converted Trigger on its self target, on the active GM", async () => {
-  const fs = await import("node:fs");
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const jar = JSON.parse(fs.readFileSync("packs/_source/srd-items/magic-jar-cast-and-transfer-soul-phbsplMagicJar00.json", "utf8"));
+  const jar = srdItem("magic-jar-cast-and-transfer-soul-phbsplMagicJar00");
   const vessel = jar.system.definition.effects.find(effect => effect.statuses?.includes("magic-jar-vessel"));
   const scene = {id: "scene", tokens: new Map()};
   const caster = {id: "wizard", uuid: "Actor.wizard", documentName: "Actor", items: [], effects: [], statuses: new Set(),
@@ -448,17 +425,10 @@ test("Magic Jar's vessel ending releases only its caster's container: the conver
   const unbound = [];
   const binding = (id, creatorRef) => ({id, flags: {wildpath: {enchantment: {key: "magic-jar", creatorRef, at: 1}}}, async delete() { unbound.push(id); }});
   const holder = {id: "fighter", items: [{id: "gem", effects: [binding("jar", "Actor.wizard"), binding("other-jar", "Actor.sorcerer")]}]};
-  const dispatcher = gm => {
-    const intents = [];
-    const resolveAction = async ({intent, action}) => { intents.push({intent, action}); return {ok: true}; };
-    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
-    return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, actors: [holder], scenes: []},
-      coordinator, resolveAction, logger: {warn() {}}})};
-  };
-  const player = dispatcher("gm2");
+  const player = dispatcher("gm2", {game: {actors: [holder], scenes: []}});
   assert.deepEqual(await player.automation.onEffectDeleted(ended, {}), [], "a client not the active GM runs nothing");
   assert.equal(player.intents.length, 0);
-  const {intents, automation} = dispatcher("gm");
+  const {intents, automation} = dispatcher("gm", {game: {actors: [holder], scenes: []}});
   await automation.onEffectDeleted(ended, {});
   // Not possessing a body, so only the release runs (its soul-returns and body-too-far need its possessing status).
   assert.deepEqual(intents.map(({action}) => action.id), ["action:srd-magic-jar-cast-and-transfer-soul:container-released"]);
