@@ -588,6 +588,7 @@ summon dismissed the first.
   forgets it, and a mount's `ridden` effects go when no Token of its creature carries a rider. Neither is a dismount: nothing
   moves or falls. On the active Scene only riders there count, and a Scene that becomes active is gone through the same way
   (`onSceneActivated`): a linked mount whose ride was left on the last map is free on the next, and the riders left behind forget
-  it where they are. Placing Tokens on a map that isn't active yet ends no ride. A Token on its way from another Scene (V14 makes it with `keepId`) is left to the deletion of the old one.
+  it where they are. Placing Tokens on a map that isn't active yet ends no ride. A Token on its way from another Scene (V14 makes it with `keepId`) is left to the deletion of the old one,
+  after which a rider that came without its mount forgets it (the mount would keep its id if it followed).
 - shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a rider stays behind
   when its mount is taken to another Scene; a pasted linked rider sits on its original's mount.

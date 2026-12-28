@@ -266,9 +266,13 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     if ( !isActiveGM() ) return;
     const mount = mountOf(token);
     if ( mount ) for ( const effect of rides(mount, token) ) await effect.delete?.();
+    const wasRidden = [...(token.actor?.effects ?? [])].some(ridden);
+    const taken = (wasRidden || (token.flags as RiderFlags)?.wildpath?.mount) ? replacements[token.id] : null;
+    const arrived = taken ? await fromUuid(taken) as MountToken | null : null;
+    // V14 keeps a Token's id on the next Scene: a mount left behind that comes after would find its rider naming it still.
+    if ( arrived && (arrived.flags as RiderFlags)?.wildpath?.mount && !mountOf(arrived) ) await forgetMount(arrived);
     // What it was ridden by stays on a creature that lives on: on its new Token, or a world Actor ridden nowhere else.
-    const taken = [...(token.actor?.effects ?? [])].some(ridden) ? replacements[token.id] : null;
-    const left = taken ? (await fromUuid(taken) as MountToken | null)?.actor : (token.actor?.isToken ? null : token.actor);
+    const left = (taken && wasRidden) ? arrived?.actor : (token.actor?.isToken ? null : token.actor);
     if ( left && !(creatureTokens(left as never) as unknown as MountToken[]).some(other => ridersOf(other).length) ) {
       for ( const effect of [...(left.effects ?? [])].filter(ridden) ) await effect.delete?.();
     }

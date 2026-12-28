@@ -334,6 +334,17 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
   taken.scene.tokens.push(landed);
   await taken.mounts.onTokenDeleted(taken.horse, {replacements: {horse: landed.uuid}});
   assert.deepEqual([deleted, taken.hero.flags.wildpath.mount], [["ride"], null]);
+  // The rider taken alone: it forgets its mount, which keeps its id if it follows; a pair taken together rides on.
+  for ( const together of [false, true] ) {
+    const {scene, hero, horse, mounts, mount} = world();
+    await mount();
+    const next = {id: "next", tokens: {get: id => (together && (id === "horse")) ? horse : undefined}};
+    const arrived = {...hero, uuid: "Scene.next.Token.hero", parent: next, flags: structuredClone(hero.flags),
+      async update(data) { this.flags = {wildpath: {mount: data["flags.wildpath.mount"]}}; }};
+    scene.tokens.splice(0, together ? 2 : 1, arrived);
+    await mounts.onTokenDeleted(hero, {replacements: {hero: arrived.uuid}});
+    assert.equal(arrived.flags.wildpath.mount, together ? "horse" : null);
+  }
 });
 
 test("a Token pasted or restored keeps no half of a ride; a pair restored together rides on", async () => {
