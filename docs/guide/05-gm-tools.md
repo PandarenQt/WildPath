@@ -113,6 +113,7 @@ Asks for a skill check, an ability check or a saving throw.
 
 Give a creature to a player with the **Companion** button on its sheet: a Beast Master's beast, a Shield Guardian, a hired sidekick. Tick
 the characters that control it. Their players then own it and use its Actions. Untick them all to free it. A summon gets its caster by itself.
+A mount that a character controls gets its rider the same way, for as long as it is ridden.
 
 ## Party Rest
 

@@ -549,3 +549,28 @@ summon dismissed the first.
 - By hand (noted on the summoning Action): the common actions need no command (the Steel Defender's shortcut too);
   commanding the beast's Strike by giving up one of its summoner's attacks; its acting freely while its summoner is
   Incapacitated. Primal Companion's revival within an hour stays its converted healing use.
+
+## Mounts (2026-12-28, Q161 (c))
+
+2024 Mounted Combat, the basic rules (`module/adapters/foundry-v14-mounts.mts`, run by the active GM's client).
+
+- **Who rides whom** is the rider's Token flag `flags.wildpath.mount`, its mount's Token id (`mountOf`, `ridersOf`). The mount
+  carries a `ridden` effect its rider gave it. Both are new and optional: no migration.
+- **Getting on and off.** Any Action with `mount: "on"` puts its creature on its target when that target got a `ridden` effect
+  from it; `mount: "off"` takes its creature off, or with a save those who failed it. The common actions Mount and Dismount use
+  them (action-definitions.md). Needs an active GM, as a teleport does.
+- **Controlled.** The effect's `metadata.control` makes the rider its controller while it lasts (as any such effect),
+  `metadata.controllerTurn` lets it move and act on that controller's turn although it has a Combatant of its own
+  (`movementTurn`), and a `Forbid` leaves its Action Dash, Disengage and Dodge. Its Combatant is kept 0.0005 above its rider's
+  initiative, so its own turn, and its refill, come first; it joins its rider's fight if it isn't in it, and has its turn's
+  resources back as it is mounted. An independent mount has none of this.
+- **Moving.** Whatever moves the mount's Token (its own steps, a push, a teleport, a fall, the GM), the rider's is Blinked to
+  the field at its centre after it. A player's own move of a rider is refused (`MOVEMENT_RIDING`). A rider holds no space
+  (`liesOnCreature`) and for distances, reach and areas stands where its mount does (`foundryTokenToSpace`). The mount provokes
+  Opportunity Attacks as any mover; its rider, moved without its own movement, provokes none (2024).
+- **Falling off.** A forced move of the mount, or Prone on either, has the rider save (DC 10, `falling-off` authority Action).
+  When the mount falls from a height its rider falls as far with it.
+- **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride. Off a flying
+  mount, a rider that fell or can't fly drops.
+- shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a rider stays behind
+  when its mount is taken to another Scene.

@@ -65,6 +65,15 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **Improvised weapons.** Improvised Weapon swings an object at hand, such as a chair or a bottle, at a creature within your reach, and Improvised Weapon (Thrown) throws it: normal range 20 feet, long range 60. Either deals 1d4 plus your modifier: Might when you swing it, Agility when you throw it. You don't add your Proficiency Bonus to the attack roll. Choose the damage type that fits the object; the GM has the last word. For an object that is much like a real weapon, such as a table leg like a Club, the GM can give you that weapon instead.
 
+**Riding.** To ride a creature, target it from within 5 feet and use Mount, which then appears in the Common group. It must be at least one size larger than you and not hostile. On your turn it spends half your Speed. Choose how it acts:
+
+- **Controlled**, for a trained mount such as a Warhorse or your Find Steed. It takes its place just before you in the turn order. You move it by its own Token, on your turn too, and it can only Dash, Disengage or Dodge.
+- **Independent**, for a mount that acts as it likes. It keeps its own turn. Another player's character is always independent, and its player is asked first.
+
+Your Token goes wherever the mount goes and can't be moved by itself. You reach from any part of the mount's space, and an area that touches the mount reaches you too. An enemy the mount leaves can make an Opportunity Attack against the mount, not you.
+
+When something moves the mount against its will, or knocks it or you Prone, you make a DC 10 Agility save. On a failure you fall off beside it, Prone. Dismount, also half your Speed, puts you in the free space beside the mount nearest you. The ride also ends when either of you dies, your mount disappears, or you are moved away from it. It goes on after a fight.
+
 **Traps.** Search (Perception) finds a hidden trap within 30 feet when your total meets its DC. A pit's lid is found with Study (Investigation) instead.
 
 **Hide** is greyed out until you are Heavily Obscured, or behind Three-Quarters or Total Cover from every foe that has a line to you. You make a Stealth check against DC 15; on a success you become Invisible. That ends when you make an attack roll, cast a spell with a Verbal component, or a foe's Search finds you. If you make a loud noise, end it by hand.

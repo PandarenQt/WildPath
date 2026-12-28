@@ -252,6 +252,7 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.stableAtZero != null ? {stableAtZero: raw.stableAtZero} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
+    ...(["on", "off"].includes(raw.mount) ? {mount: raw.mount} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
     // its use cancels it (an Ioun Stone of Absorption). `wastes`: "any resources used to cast it are wasted", its slot too.
     ...(raw.counters === true ? {counters: true} : {}),
@@ -3439,6 +3440,9 @@ function normalizeTargetingDefinition(targeting) {
     // How many sizes larger than its source a target may be (2024 Grapple and Shove: one).
     ...(Number.isFinite(Number(targeting.maxSizeAboveSource)) && (targeting.maxSizeAboveSource !== null)
       ? {maxSizeAboveSource: Number(targeting.maxSizeAboveSource)} : {}),
+    // ... and how many sizes larger it must be at least (2024 mounts: one).
+    ...(Number.isFinite(Number(targeting.minSizeAboveSource)) && (targeting.minSizeAboveSource != null)
+      ? {minSizeAboveSource: Number(targeting.minSizeAboveSource)} : {}),
     // The largest size a target may be ("You can try to move a Huge or smaller creature": Telekinesis).
     ...(targeting.maxSize != null ? {maxSize: targeting.maxSize} : {}),
     // A target may not be hostile to its source ("a willing creature": Heightened Focus' carry).

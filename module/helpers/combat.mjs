@@ -51,15 +51,21 @@ const controls = (combatant, actor) => {
   return controllers.length > 0 && controllers.includes(combatantActorUuid(combatant));
 };
 
+/** Whether an effect has `actor` act on its controller's turn too, with a Combatant of its own (`controllerTurn`: a controlled mount). */
+const onControllerTurn = actor => collectionContents(actor.effects).some(effect => !effect.disabled
+  && (effect.flags?.wildpath?.conditionEffect?.metadata?.controllerTurn === true));
+
 /**
  * Whether the running turn is the one whose movement a creature spends: its own in its started combat, or its controller's
- * when it has no Combatant there (it has its movement back then). Any time is, where movement isn't tracked.
+ * when it has no Combatant there (it has its movement back then) or acts then too (onControllerTurn). Any time is, where
+ * movement isn't tracked.
  */
 export function movementTurn(actor, {game=globalThis.game}={}) {
   if ( !game?.combats || !movementTracked(actor, {game}) ) return true;
   const started = [...game.combats].filter(combat => combat?.started);
   const own = started.filter(combat => [...(combat.combatants ?? [])].some(combatant => isCombatantOf(combatant, actor)));
-  return own.length ? own.some(combat => isCombatantOf(combat.combatant, actor)) : started.some(combat => controls(combat.combatant, actor));
+  return own.some(combat => isCombatantOf(combat.combatant, actor))
+    || ((!own.length || onControllerTurn(actor)) && started.some(combat => controls(combat.combatant, actor)));
 }
 
 /**
@@ -199,7 +205,7 @@ export function donningOf(item, actor, {game=globalThis.game}={}) {
 
 /**
  * Has `actor` pay for putting `item` on, or taking it off, now (donningOf). Null once it may, else why not, with nothing
- * spent: `ArmorInCombat` or `ShieldAction` (`WILDPATH.SHEET`, `WILDPATH.HANDOVER.Refused`).
+ * spent: `ArmorInCombat` or `ShieldAction` (under both `WILDPATH.SHEET` and HANDOVER's `Refused`).
  */
 export async function payDonning(item, actor, {game=globalThis.game}={}) {
   const donning = donningOf(item, actor, {game});

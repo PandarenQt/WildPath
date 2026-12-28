@@ -1902,7 +1902,13 @@ Asked by the wave E srd-area-reads design.
 - **(d) answered 2026-12-28: use the 2024 rules.** Built: two common actions beside the Unarmed Strike, Improvised Weapon and
   its throw: 1d4 of a type chosen to fit the object, no Proficiency Bonus, thrown 20/60. Swung by Might, thrown by Agility.
   For an object that resembles a weapon the GM hands out that weapon, so nothing is built for it.
-- (b), (c) and (e) are open; mounts (c) still wait for you.
+- **(c) answered 2026-12-28: build the basic 2024 rules.** Built: Mount and Dismount as common actions; the rider goes with its
+  mount; a controlled mount goes just before its rider in the turn order, acts on both turns and only Dashes, Disengages or
+  Dodges; an independent one keeps its own turn; the DC 10 save against falling off. Defaults chosen here, each easy to change:
+  the rider counts as filling its mount's whole space (its reach, distances to it, and areas); the save comes once the mount
+  has moved, not before; another player's character can only be an independent mount, and its player is asked; whether a
+  creature is trained to be controlled is left to the table.
+- (b) and (e) are open.
 
 ### Q162. An ooze that splits (2026-12-27)
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.

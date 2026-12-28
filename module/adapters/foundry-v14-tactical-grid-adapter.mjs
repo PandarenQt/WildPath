@@ -14,6 +14,7 @@ import {
   sortGridFields
 } from "../helpers/grid-footprints.mjs";
 import {clonePlain, finiteNumber} from "../helpers/values.mjs";
+import {mountOf} from "./foundry-v14-creature-tokens.mjs";
 
 export const FOUNDRY_GRID_TYPES = Object.freeze({
   GRIDLESS: 0,
@@ -553,11 +554,13 @@ export function foundryTokenToTokenGridFootprint(token, {
 
 /**
  * Where a creature stands, for a distance (feetApart): its footprint, or on a gridless Scene the box its Token fills
- * (`box`, in feet), which has no fields.
+ * (`box`, in feet), which has no fields. A rider stands where its mount does, unless asked about another `position`.
  */
 export function foundryTokenToSpace(token, options={}) {
   const {scene=null, grid=null, size=null} = options;
   const tokenDocument = resolveTokenDocument(token);
+  const mount = options.position ? null : mountOf(tokenDocument);
+  if ( mount ) return foundryTokenToSpace(mount, options);
   if ( !tokenDocument || !identifyFoundryGrid({scene, grid}).gridless ) return foundryTokenToTokenGridFootprint(token, options);
   const sceneCheck = validateTokenScene(tokenDocument, scene);
   if ( !sceneCheck.ok ) return sceneCheck;

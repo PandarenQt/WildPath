@@ -65,6 +65,7 @@ const MOVEMENT_PATTERNS = Object.freeze([
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
   [/MOVEMENT_MODE_NOT_SUPPORTED/, "WILDPATH.REFUSAL.MovementMode"],
   [/MOVEMENT_NOT_ON_ITS_TURN/, "WILDPATH.REFUSAL.MovementTurn"],
+  [/MOVEMENT_RIDING/, "WILDPATH.REFUSAL.MovementRiding"],
   [/MOVEMENT_JUMP_TOO_FAR/, "WILDPATH.REFUSAL.JumpTooFar"],
   [/MOVEMENT_PRONE/, "WILDPATH.REFUSAL.MovementProne"],
   [/reaction stopped|reaction-stopped/i, "WILDPATH.REFUSAL.ReactionStopped"],

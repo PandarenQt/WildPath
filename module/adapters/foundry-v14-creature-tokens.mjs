@@ -3,6 +3,7 @@
  * (the combat the tracker shows): the active GM, who resolves automation, may be viewing another Scene.
  */
 import { WILDPATH } from "../config.mjs";
+import { collectionContents } from "../helpers/collections.mjs";
 /** Every Token that is `actor` on any Scene: a synthetic Actor's own, else the world Actor's linked ones. */
 export function creatureTokens(actor) {
     if (!actor)
@@ -31,11 +32,24 @@ export function deadCreature(actor) {
     return new Set(actor?.statuses ?? []).has(defeated);
 }
 /**
- * Whether `token` lies on a creature (a hold's body, flagged `holds` by foundry-v14-holders): it holds no space and gives
- * no cover, so every occupancy, landing, placement and cover check leaves it out.
+ * The Token of the creature `token`'s rides (`flags.wildpath.mount`, foundry-v14-mounts), or null. Its rider fills the
+ * mount's space, for distances and areas (foundryTokenToSpace), and moves only with it.
+ */
+export function mountOf(token) {
+    const rider = token;
+    const id = rider?.flags?.wildpath?.mount;
+    return (id ? rider.parent?.tokens?.get?.(id) : null) ?? null;
+}
+/** The Tokens riding `token`'s creature on its Scene. */
+export function ridersOf(token) {
+    return collectionContents(token?.parent?.tokens).filter(other => mountOf(other) === token);
+}
+/**
+ * Whether `token` lies on a creature (a hold's body, flagged `holds` by foundry-v14-holders, or a rider on its mount): it
+ * holds no space and gives no cover, so every occupancy, landing, placement and cover check leaves it out.
  */
 export function liesOnCreature(token) {
-    return Boolean(token?.flags?.wildpath?.holds);
+    return Boolean(token?.flags?.wildpath?.holds) || (mountOf(token) !== null);
 }
 /**
  * The plane `actor` is on: the `plane` of the first of its statuses whose config (WILDPATH.CONDITIONS) names one (Ethereal's

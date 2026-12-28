@@ -7,7 +7,7 @@
 import { boxesOverlap, centreOf, spacesOf, standingAt, tokenBox } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
 import { pushedTargets } from "../helpers/forced-movement.mjs";
-import { liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { liesOnCreature, mountOf, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { areaBarsLanding } from "./foundry-v14-persistent-areas.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 /**
@@ -198,7 +198,8 @@ export function createFoundryTeleports({ game }) {
             return token;
         for (const target of completedTargetRefs(state)) {
             const other = scene?.tokens.get?.(String(target?.tokenId ?? ""));
-            if (!other || (other === token))
+            // A rider has gone with its mount (foundry-v14-mounts).
+            if (!other || (other === token) || (mountOf(other) === token))
                 continue;
             // Never a space across a lasting area's teleport bar (Forbiddance), skipping one its teleporter carries along.
             const point = spaceBeside(other, token, position => !areaBarsLanding(other, position, "teleport", { along: [token] }));

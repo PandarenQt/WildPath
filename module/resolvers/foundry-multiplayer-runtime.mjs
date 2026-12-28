@@ -3,7 +3,7 @@ import {movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf, combatTurnContext, creatureToken, creatureTokens, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -139,6 +139,7 @@ import {
   checkProficiency,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
+import {createFoundryMounts} from "../adapters/foundry-v14-mounts.mjs";
 import {createTakeBack} from "../adapters/foundry-v14-take-back.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
@@ -202,7 +203,7 @@ export function registerFoundryV14MultiplayerResolution({
     dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
     turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds)};
   // Read as an Action completes: the adapters below are built after the coordinator.
-  const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, masteries, gmPrompts,
+  const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
     teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event))}});
   // The newest Action, kept on the active GM's client so it can be taken back from its card.
@@ -474,6 +475,17 @@ export function registerFoundryV14MultiplayerResolution({
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction});
   const teleports = createFoundryTeleports({game});
+  // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
+  const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
+    settled: () => carry.settled()});
+  globalThis.Hooks?.on?.("updateToken", (token, changed, options) => void mounts.onTokenUpdated(token, changed, options).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("deleteToken", token => void mounts.onTokenDeleted(token).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => mounts.onEffectCreated(effect), "moved").catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void mounts.onEffectDeleted(effect).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("createCombatant", combatant => void mounts.onInitiative(combatant).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("updateCombatant", (combatant, changed) => {
+    if ( "initiative" in (changed ?? {}) ) void mounts.onInitiative(combatant).catch(stepFailed("Mount"));
+  });
   // The last Action's teleport, until everyone it moves has landed (endEffectsBeyondGiver).
   let teleporting = null;
   // A creature carried along (Step of the Wind): after its carrier's move, the active GM walks it the same route.
@@ -1311,6 +1323,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const limits = [
     // 2024 Grapple and Shove: "The target must be no more than one size larger than you" (`targeting.maxSizeAboveSource`).
     [entry => Number.isFinite(above) && Boolean(sourceToken) && (rank(tokenOf(entry)) > rank(sourceToken) + above), ["WILDPATH.COMMON.TooLarge"]],
+    // 2024 mounts: "a willing creature that is at least one size larger than you" (`targeting.minSizeAboveSource`).
+    [entry => (definition?.targeting?.minSizeAboveSource != null) && Boolean(sourceToken)
+      && (rank(tokenOf(entry)) < rank(sourceToken) + definition.targeting.minSizeAboveSource), ["WILDPATH.COMMON.TooSmall"]],
     // No target larger than `targeting.maxSize` (Telekinesis: "a Huge or smaller creature"), judged as its push judges it.
     [entry => maxSize && !pushable(foundryTokenCreatureSize(tokenOf(entry)), maxSize),
       ["WILDPATH.COMMON.TargetTooLarge", {size: globalThis.game?.i18n?.localize?.(`WILDPATH.SIZES.${maxSize}`) ?? maxSize}]],
@@ -2270,7 +2285,7 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
 
 /** What a completed Action does (the coordinator's afterCompleted), in this order. */
 export async function afterActionCompleted(completed, {game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments,
-  teleports, masteries, gmPrompts, steps=COMPLETION_STEPS}) {
+  teleports, mounts, masteries, gmPrompts, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // Its own copy of the state: a state's parts are frozen, and Foundry writes into the data a document is made from.
   const event = {...completed, state: structuredClone(completed.state), options: configuredOptions(completed)};
@@ -2303,6 +2318,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await falling.afterResolution(event);
   await areas.move(event);
   await teleports.afterResolution(event);
+  // Up on its mount, or off it.
+  await mounts.afterResolution(event);
   await masteries.afterResolution(event);
   await steps.endEffectsOnTargets(event, endings);
   await steps.endEffectsAfterAction(event, {game});
@@ -5080,7 +5097,7 @@ function foundryDispositionLabel(disposition) {
 /* -------------------------------------------- */
 
 /** The parts of an Action that only the active GM's client carries out, once it has been paid for (`afterCompleted`). */
-const ACTIVE_GM_PARTS = Object.freeze(["teleport", "summon", "push", "swap", "fall", "enchant", "moveArea", "gmPrompt", "opens"]);
+const ACTIVE_GM_PARTS = Object.freeze(["mount", "teleport", "summon", "push", "swap", "fall", "enchant", "moveArea", "gmPrompt", "opens"]);
 
 /** Whether an Action, configured as `choices` have it, leaves something only an active GM's client carries out. */
 function needsActiveGM(action, actor, choices) {
@@ -5129,6 +5146,7 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
     return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
+      mountable: true, riding: creatureTokens(actor).some(token => mountOf(token) !== null),
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});
   }
   const value = ref && await resolveFoundryDocumentRef(ref, {game, kind: "item"});

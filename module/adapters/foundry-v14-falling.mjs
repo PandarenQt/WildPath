@@ -1,5 +1,5 @@
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
-import { creatureToken } from "./foundry-v14-creature-tokens.mjs";
+import { creatureToken, mountOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
 import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
@@ -47,8 +47,9 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
     async function drop(actor, token, elevation, height) {
         dropping.set(token.id, (dropping.get(token.id) ?? 0) + 1);
         try {
+            const riders = ridersOf(token);
             await token.update({ elevation }, { wildpath: { movementKind: "forced" } });
-            await resolveFall(actor, token, height);
+            await Promise.all([resolveFall(actor, token, height), ...riders.map(rider => rider.actor && resolveFall(rider.actor, rider, height))]);
         }
         finally {
             const left = (dropping.get(token.id) ?? 1) - 1;
@@ -91,6 +92,9 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
     async function fall(actor, token, { safely = false } = {}) {
         const floor = floorOf(token);
         const height = elevationOf(token) - floor;
+        // A rider falls with its mount, or once it is off it (foundry-v14-mounts).
+        if (mountOf(token))
+            return false;
         if (isFalling(token) || (height <= 0) || (actor.getGrantedMovement?.() ?? []).some(movement => movement.hover))
             return false;
         await drop(actor, token, floor, safely ? 0 : height);
