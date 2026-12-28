@@ -191,9 +191,10 @@ only what one level asks, and adds what it grants:
   Second Wind) is added to its value too, once everything the level gave is stored (`raisedPools`); what was spent stays spent.
   Not a pool nothing refills, nor one that starts below its maximum. Kept in the level's record (`pools`), so Undo takes it back.
 - **A level undone (2026-12-28).** A class level records on its class what it changed: `flags.wildpath.levelUps`, a list of
-  `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration). It is written with the level itself, again once
-  the Hit Points are stored and before each window of what the level gave, and last when all is done (`keepRecord`), so a
-  level cut off by a reload can be undone. While its windows are open, Undo is refused on that client; undone on
+  `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration). It is written with the level itself, again before each batch of
+  Items (their ids are chosen first, `keepId`), once the Hit Points are stored, before each window of what the level gave, and last when all is done (`keepRecord`), so a
+  level cut off by a reload can be undone. shortcut: cut off between the write of its Hit Points and scores and the record's
+  next one, Undo leaves those; upgrade if Foundry gains multi-document transactions. While its windows are open, Undo is refused on that client; undone on
   another, the level gives nothing more (`classWith`), with a notice. It
   holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
   Items it replaced, the training and increases each Item had before it, the Hit Points it added and the Fortitude modifier
@@ -203,7 +204,8 @@ only what one level asks, and adds what it grants:
   - It asks first, then deletes what the level made, gives back what it replaced or took over, restores training and
     scores, and takes off the Hit Points and what the level added to its pools (one Hit Die for a record without `pools`). A Weapon Mastery changed at a rest since goes back too. A spell
     list chosen by class level (Circle of the Land) loses the rows above the new level.
-  - The level a class was dropped with takes the class along. Starting equipment and coins stay.
+  - The level a class was dropped with takes the class along. Starting equipment and coins stay. The coins are the
+    level's last write (2026-12-28), so a level cut off, undone and taken again adds them once.
   - Full Hit Points stay full; others lose what the level added, down to 1. A base that counts another Fortitude modifier by
     now is brought to the one before the level, for the levels left, so the maximum falls by this level's alone.
   - A spell picked at a level that something dropped since (a species, background or feat) gives too became that Item's: the
@@ -367,7 +369,7 @@ An `equipment` entry of a class (level 1, `classRestriction: "primary"`: a multi
 (a Bard's instrument), in a list open only while its option is chosen. The field is additive; an Item without it asks nothing.
 - Its Items come through `giveItem` (helpers/crafting.mjs's `wholeObject`), last of all: a weapon with all its attacks, gear
   with the Actions it grants. They are not `grantedBy` the class, so they stay when it goes and can be handed over. Coins are
-  added to `system.currency`.
+  added to `system.currency` after them.
 - `count` is a gear's quantity. A weapon is an Action with no quantity, so 8 Javelins are one Javelin and its throw.
   Two or more of a Light weapon (2 Daggers, 4 Handaxes) are given twice, each with its own throw: the extra Light attack
   needs a second weapon.

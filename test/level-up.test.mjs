@@ -287,7 +287,7 @@ async function casterLevelUp(answer, more=[]) {
   const entries = [spell("spark", 0), spell("a", 1), spell("b", 1), spell("c", 1), spell("given", 1), spell("far", 2)];
   globalThis.Actor ??= class {};
   globalThis.foundry ??= {documents: {Combat: class {}, Combatant: class {}}, data: {fields: {}, ActiveEffectTypeDataModel: class {}}};
-  globalThis.foundry.utils = {escapeHTML: value => String(value), mergeObject: (original, other) => {
+  globalThis.foundry.utils = {escapeHTML: value => String(value), randomID: () => crypto.randomUUID(), mergeObject: (original, other) => {
     const merged = structuredClone(original);
     for ( const [path, value] of Object.entries(other) ) {
       const keys = path.split(".");
@@ -337,8 +337,8 @@ async function srdCreature(name, {level, held=[], training={}}) {
   })));
   const uuidOf = wanted => [...documents].find(([, data]) => data.name === wanted)[0];
   const items = [];
-  const own = data => {
-    const item = {...structuredClone(data), id: `${data.name}-${items.length}`};
+  const own = (data, id) => {
+    const item = {...structuredClone(data), id: id ?? `${data.name}-${items.length}`};
     item.update = async changes => Object.assign(item, globalThis.foundry.utils.mergeObject({...item, update: undefined}, changes), {update: item.update});
     items.push(item);
     return item;
@@ -358,7 +358,7 @@ async function srdCreature(name, {level, held=[], training={}}) {
     update: async changes => {
       for ( const field of ["base", "value"] ) actor.system.resources.health[field] = changes[`system.resources.health.${field}`] ?? actor.system.resources.health[field];
     },
-    createEmbeddedDocuments: async (_type, data) => data.map(own)};
+    createEmbeddedDocuments: async (_type, data, {keepId}={}) => data.map(entry => own(entry, keepId ? entry._id : undefined))};
   return {actor, classItem, items, uuidOf};
 }
 
@@ -674,7 +674,6 @@ test("a second window open for the same level gives nothing more, not even while
   for ( const rolled of [false, true] ) {
     const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});
     globalThis.game.settings.get = (_scope, key) => rolled && (key === "rollHitPoints");
-    globalThis.foundry.utils.randomID = () => "id";
     const windows = [];
     globalThis.foundry.applications.api.DialogV2.wait = () => new Promise(resolve => windows.push(resolve));
     const {levelUp} = await import("../module/applications/level-up.mjs");
@@ -1018,7 +1017,7 @@ test("the SRD features that say to choose spells or an Origin feat ask for them 
   const asked = [];
   const setPath = (target, keys, value) => { keys.slice(0, -1).reduce((at, key) => (at[key] ??= {}), target)[keys.at(-1)] = value; };
   globalThis.foundry.applications = {api: {DialogV2: {wait: async ({content}) => { asked.push(content); return answers.shift(); }}}};
-  globalThis.foundry.utils = {escapeHTML: value => String(value), mergeObject: (original, other) => {
+  globalThis.foundry.utils = {escapeHTML: value => String(value), randomID: () => crypto.randomUUID(), mergeObject: (original, other) => {
     const merged = structuredClone(original);
     for ( const [path, value] of Object.entries(other) ) setPath(merged, path.split("."), value);
     return merged;
@@ -1122,7 +1121,6 @@ async function cutOffBard() {
     for ( const pool of changes["system.pools"] ?? [] ) Object.assign(pools.find(({id}) => id === pool.id), pool);
   };
   globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
-  globalThis.foundry.utils.randomID = () => "id";
   globalThis.CONFIG.WILDPATH.SKILLS = {arcana: {label: "Arcana"}, stealth: {label: "Stealth"}, history: {label: "History"}};
   const form = new FormData();
   form.append(`s${stepsForLevel(classItem, 3).findIndex(step => step.kind === "subclass")}`, uuidOf("College of Lore"));
@@ -1151,6 +1149,52 @@ test("a level cut off at its Hit Point die or its subclass's window can be undon
     const {undoLevel: afterReload} = await import(`../module/applications/level-up.mjs?reload=${at}`);
     assert.equal(await afterReload(actor, classItem), true, at);
     assert.deepEqual(state(), before, at);
+  }
+});
+
+test("a level cut off before its last writes, undone and taken again gives its coins once, and leaves no Item it made or took over", async () => {
+  // Cut off at its subclass's window, or as each of its batches of Items has just been made or its picked spell just taken over.
+  for ( const at of ["window", "class", "subclass", "taken"] ) {
+    const {actor, classItem, items, form, state, uuidOf} = await cutOffBard();
+    globalThis.game.settings.get = () => false;
+    classItem.system.advancement.push({level: 3, type: "equipment", options: [{items: [], coins: {gp: 20}}]},
+      {level: 3, type: "grant", items: [uuidOf("Bless"), uuidOf("Aid")]});
+    await actor.createEmbeddedDocuments("Item", [globalThis.game.items.fromCompendium(await globalThis.fromUuid(uuidOf("Bless")))]);
+    const [bless] = items.slice(-1);
+    form.append(`s${stepsForLevel(classItem, 3).findIndex(step => step.kind === "equipment")}`, "0");
+    actor.system.currency = {gp: 5};
+    const {update, createEmbeddedDocuments: create} = actor;
+    actor.update = async changes => {
+      if ( "system.currency.gp" in changes ) actor.system.currency.gp = changes["system.currency.gp"];
+      await update(changes);
+    };
+    const never = new Promise(() => {});
+    let done = 0;
+    if ( (at === "class") || (at === "subclass") ) actor.createEmbeddedDocuments = async (...data) => {
+      const made = await create(...data);
+      return ((at === "class") === made.some(({name}) => name === "Aid")) ? (done++, never) : made;
+    };
+    const {update: change} = bless;
+    if ( at === "taken" ) bless.update = async changes => { await change(changes); done++; return never; };
+    let answers = [Promise.resolve(form), never];
+    globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+    const given = () => items.map(({name, flags}) => [name, flags.wildpath?.grantedBy ?? null]);
+    const before = [state(), given()];
+    const {levelUp} = await import(`../module/applications/level-up.mjs?cut=${at}`);
+    void levelUp(actor, classItem, {level: 3});
+    await settled();
+    assert.equal((at === "window") ? answers.length : done, (at === "window") ? 0 : 1, at);
+    Object.assign(actor, {createEmbeddedDocuments: create});
+    bless.update = change;
+    const reloaded = await import(`../module/applications/level-up.mjs?reload=${at}-coins`);
+    assert.equal(await reloaded.undoLevel(actor, classItem), true, at);
+    assert.deepEqual([state(), given(), actor.system.currency.gp], [...before, 5], at);
+    answers = [form];
+    globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+    assert.equal(await reloaded.levelUp(actor, classItem, {level: 3}), true);
+    assert.equal(actor.system.currency.gp, 25, "once");
+    assert.equal(await reloaded.undoLevel(actor, classItem), true);
+    assert.equal(actor.system.currency.gp, 25, "a finished level's coins stay, as the question says");
   }
 });
 

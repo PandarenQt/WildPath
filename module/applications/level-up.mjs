@@ -458,7 +458,8 @@ function without(actor, replacing) {
 /**
  * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
  * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
- * `record` learns which it made and which it took over. Without one, no class level's undoing takes back what was taken over.
+ * `record` learns which it makes and which it takes over, and is stored first (their ids are chosen here), so a level cut off
+ * between the two leaves none behind; undone meanwhile, nothing is added. Without one, no class level's undoing takes back what was taken over.
  */
 async function addItems(actor, uuids, item, { changes, record = null } = {}) {
     const { foundry: { utils }, game } = globals();
@@ -468,7 +469,18 @@ async function addItems(actor, uuids, item, { changes, record = null } = {}) {
         return (type === "action") && (system.active !== false) && !!system.definition?.tags?.includes("spell")
             && !flags?.wildpath?.grantedBy && uuids.includes(_stats?.compendiumSource ?? "");
     });
-    record?.adopted.push(...picked.map(spell => ({ id: spell.id, prepared: spell.system.prepared !== false })));
+    const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
+    const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async (uuid) => ({ uuid, document: await globals().fromUuid(uuid) })));
+    for (const { uuid, document } of found)
+        if (!document)
+            warnMissing(uuid);
+    const documents = found.flatMap(({ document }) => document ? [{ document, _id: utils.randomID() }] : []);
+    if (record && (picked.length || documents.length)) {
+        record.adopted.push(...picked.map(spell => ({ id: spell.id, prepared: spell.system.prepared !== false })));
+        record.made.push(...documents.map(({ _id }) => _id));
+        if (!await keepRecord(actor, record))
+            return [];
+    }
     for (const spell of picked)
         await spell.update({ ...given, "system.prepared": true });
     if (!record && picked.length)
@@ -477,17 +489,9 @@ async function addItems(actor, uuids, item, { changes, record = null } = {}) {
             if (levelUps.length)
                 await entry.update({ "flags.wildpath.levelUps": levelUps });
         }
-    const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
-    const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async (uuid) => ({ uuid, document: await globals().fromUuid(uuid) })));
-    for (const { uuid, document } of found)
-        if (!document)
-            warnMissing(uuid);
-    const documents = found.flatMap(({ document }) => document ? [document] : []);
     if (!documents.length)
         return [];
-    const made = await actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) })));
-    record?.made.push(...made.map(entry => entry.id));
-    return made;
+    return await actor.createEmbeddedDocuments("Item", documents.map(({ document, _id }) => ({ ...utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) }), _id })), { keepId: true });
 }
 /**
  * Apply `level` of a class (with its subclass's steps), or a species or background (level 0), to a creature: ask what
@@ -706,8 +710,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     const updates = { ...Object.fromEntries(Object.entries(abilities)
             .map(([key, ability]) => [key, ability.value + (lost[key] ?? 0)])
             .filter(([key, value]) => value !== storedScore(actor.system.abilities?.[key]))
-            .map(([key, value]) => [`system.abilities.${key}.value`, value])),
-        ...Object.fromEntries(Object.entries(coins).map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count])) };
+            .map(([key, value]) => [`system.abilities.${key}.value`, value])) };
     const footprint = size ? TOKEN_SIZES[size] : undefined;
     if (footprint)
         Object.assign(updates, { "prototypeToken.width": footprint, "prototypeToken.height": footprint });
@@ -807,6 +810,10 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         for (let given = 0; given < (pair ? 2 : 1); given++)
             await giveItem(actor, document, count);
     }
+    // Last, as Undo leaves them: a level cut off before this and taken again adds them once.
+    if (Object.keys(coins).length)
+        await actor.update(Object.fromEntries(Object.entries(coins)
+            .map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count])));
     return true;
 }
 /**

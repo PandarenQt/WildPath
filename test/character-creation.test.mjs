@@ -20,7 +20,7 @@ globalThis.foundry = {
   sheets: {ActorSheetV2: SheetBase, ItemSheetV2: class {}}},
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
   documents: {Combat: class {}, Combatant: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0, escapeHTML: String,
+  utils: {randomID: () => crypto.randomUUID(), isEmpty: value => Object.keys(value).length === 0, escapeHTML: String,
     mergeObject: (original, other) => ({...original, flags: {wildpath: {grantedBy: other["flags.wildpath.grantedBy"]}}})}
 };
 globalThis.game = {i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}`}, packs: [], settings: {get: () => false},
@@ -54,14 +54,14 @@ function character({value=10, fortitude=10, others=10}={}) {
     system: {abilities: scores, resources: {health}}, forbidsActivity: () => false, recordsSettled: async () => {},
     toObject: () => ({system: {pools: []}}), getActiveTokens: () => [],
     update: async (data, options) => { updates.push(options); write(actor, data); },
-    add: data => {
-      const item = {flags: {}, ...structuredClone(data), id: `item-${items.length}`};
+    add: (data, id) => {
+      const item = {flags: {}, ...structuredClone(data), id: id ?? `item-${items.length}`};
       item.update = async changes => write(item, changes);
       item.delete = async () => void items.splice(items.indexOf(item), 1);
       items.push(item);
       return item;
     },
-    createEmbeddedDocuments: async (_type, list) => list.map(actor.add)};
+    createEmbeddedDocuments: async (_type, list, {keepId}={}) => list.map(data => actor.add(data, keepId ? data._id : undefined))};
   const sheet = Object.assign(Object.create(WildPathActorSheet.prototype), {actor});
   Object.defineProperty(sheet, "isEditable", {value: true});
   opened.length = notices.length = answers.length = 0;
@@ -178,9 +178,9 @@ function deletingCharacter(options) {
   delete hero.recordsSettled;
   actor.recordsSettled = () => hero.recordsSettled();
   const {add} = actor;
-  actor.add = data => {
+  actor.add = (data, id) => {
     const item = add(data);
-    item.id = `made-${count++}`;
+    item.id = id ?? `made-${count++}`;
     item.toObject = () => structuredClone({system: item.system, flags: item.flags});
     const remove = item.delete;
     item.delete = async () => {

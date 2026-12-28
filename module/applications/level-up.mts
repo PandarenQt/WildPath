@@ -32,7 +32,7 @@ export interface LevelActor {
   getGrantedResources?(): Array<{id: string; current: number; maximum: number}>;
   /** A rule's proficiencies with these (`weapon.martial`). */
   getProficiencies?(domains: string[]): Array<{level?: string}>;
-  createEmbeddedDocuments(type: string, data: Data[]): Promise<LevelItem[]>;
+  createEmbeddedDocuments(type: string, data: Data[], options?: Data): Promise<LevelItem[]>;
   deleteEmbeddedDocuments(type: string, ids: string[]): Promise<unknown>;
   getActiveTokens(linked?: boolean, document?: boolean): Array<{update(data: Data): Promise<unknown>}>;
 }
@@ -41,7 +41,7 @@ interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: strin
   system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string; type?: string}; prerequisites?: Prerequisites}}}
 interface Globals {
   foundry: {applications: {ux: {TextEditor: {implementation: {enrichHTML(html: string, options: Data): Promise<string>}}}; instances: Map<string, {close(): Promise<unknown>; position: {top: number}; setPosition(position: {top: number}): unknown}>; api: {DialogV2: {confirm(config: Data): Promise<unknown>}}};
-    utils: {escapeHTML(text: string): string; mergeObject(target: Data, source: Data): Data}};
+    utils: {escapeHTML(text: string): string; randomID(): string; mergeObject(target: Data, source: Data): Data}};
   game: {i18n: {localize(key: string): string; format(key: string, data: Data): string};
     packs: Iterable<{documentName: string; metadata?: {packageName?: string}; getIndex(options: {fields: string[]}): Promise<Iterable<IndexEntry>>}>;
     settings: {get(scope: string, key: string): unknown}; items: {fromCompendium(document: unknown): Data}};
@@ -516,7 +516,8 @@ function without(actor: LevelActor, replacing: readonly LevelItem[]): Pick<View,
 /**
  * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
  * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
- * `record` learns which it made and which it took over. Without one, no class level's undoing takes back what was taken over.
+ * `record` learns which it makes and which it takes over, and is stored first (their ids are chosen here), so a level cut off
+ * between the two leaves none behind; undone meanwhile, nothing is added. Without one, no class level's undoing takes back what was taken over.
  */
 async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, {changes, record=null}: {changes?: Data | undefined; record?: LevelRecord | null}={}) {
   const {foundry: {utils}, game} = globals();
@@ -526,21 +527,23 @@ async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, {ch
     return (type === "action") && (system.active !== false) && !!system.definition?.tags?.includes("spell")
       && !flags?.wildpath?.grantedBy && uuids.includes(_stats?.compendiumSource ?? "");
   }) as HeldItem[];
-  record?.adopted.push(...picked.map(spell => ({id: spell.id, prepared: spell.system.prepared !== false})));
+  const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
+  const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async uuid => ({uuid, document: await globals().fromUuid(uuid)})));
+  for ( const {uuid, document} of found ) if ( !document ) warnMissing(uuid);
+  const documents = found.flatMap(({document}) => document ? [{document, _id: utils.randomID()}] : []);
+  if ( record && (picked.length || documents.length) ) {
+    record.adopted.push(...picked.map(spell => ({id: spell.id, prepared: spell.system.prepared !== false})));
+    record.made.push(...documents.map(({_id}) => _id));
+    if ( !await keepRecord(actor, record) ) return [];
+  }
   for ( const spell of picked ) await spell.update({...given, "system.prepared": true});
   if ( !record && picked.length ) for ( const entry of actor.items.filter(({type}) => type === "class") ) {
     const levelUps = levelRecords(entry).map(level => ({...level, made: level.made.filter(id => !picked.some(spell => spell.id === id))}));
     if ( levelUps.length ) await entry.update({"flags.wildpath.levelUps": levelUps});
   }
-  const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
-  const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async uuid => ({uuid, document: await globals().fromUuid(uuid)})));
-  for ( const {uuid, document} of found ) if ( !document ) warnMissing(uuid);
-  const documents = found.flatMap(({document}) => document ? [document] : []);
   if ( !documents.length ) return [];
-  const made = await actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document),
-    {...(changes ?? given)})));
-  record?.made.push(...made.map(entry => entry.id));
-  return made;
+  return await actor.createEmbeddedDocuments("Item", documents.map(({document, _id}) => ({...utils.mergeObject(game.items.fromCompendium(document),
+    {...(changes ?? given)}), _id})), {keepId: true});
 }
 
 /**
@@ -738,8 +741,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   const updates: Data = {...Object.fromEntries(Object.entries(abilities)
     .map(([key, ability]) => [key, ability.value + (lost[key] ?? 0)] as const)
     .filter(([key, value]) => value !== storedScore(actor.system.abilities?.[key]))
-    .map(([key, value]) => [`system.abilities.${key}.value`, value])),
-    ...Object.fromEntries(Object.entries(coins).map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count]))};
+    .map(([key, value]) => [`system.abilities.${key}.value`, value]))};
   const footprint = size ? TOKEN_SIZES[size] : undefined;
   if ( footprint ) Object.assign(updates, {"prototypeToken.width": footprint, "prototypeToken.height": footprint});
   if ( item.type === "class" ) {
@@ -826,6 +828,9 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const pair = (count >= 2) && attack?.weapon && (attack.properties ?? []).includes("light");
     for ( let given = 0; given < (pair ? 2 : 1); given++ ) await giveItem(actor, document, count);
   }
+  // Last, as Undo leaves them: a level cut off before this and taken again adds them once.
+  if ( Object.keys(coins).length ) await actor.update(Object.fromEntries(Object.entries(coins)
+    .map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count])));
   return true;
 }
 
