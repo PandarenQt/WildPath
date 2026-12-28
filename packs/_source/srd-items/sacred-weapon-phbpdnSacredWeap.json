@@ -32,7 +32,8 @@
           "required": true,
           "options": [],
           "optionsFrom": {
-            "type": "weapons"
+            "type": "weapons",
+            "melee": true
           },
           "effects": [
             {

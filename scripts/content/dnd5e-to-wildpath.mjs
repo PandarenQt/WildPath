@@ -2124,7 +2124,8 @@ const nonmagical = document => (/\bnonmagical weapons?\b/iu.test(plainText(docum
 function enchantDefinition({document, activity, system, spell, level, pool, enchant}) {
   const definition = manualDefinition({document, activity, system, spell, level, notes: [], pool});
   const choice = {id: "weapon", type: "select-one", label: "Weapon", required: true, options: [],
-    optionsFrom: {type: "weapons", ...(enchant.melee ? {melee: true} : {}), ...(enchant.bases ? {bases: enchant.bases} : {}), ...nonmagical(document)},
+    // 2024 Sacred Weapon is for "one Melee weapon"; 2014's for any weapon.
+    optionsFrom: {type: "weapons", ...((enchant.melee || /\bone Melee weapon\b/iu.test(plainText(document))) ? {melee: true} : {}), ...(enchant.bases ? {bases: enchant.bases} : {}), ...nonmagical(document)},
     effects: [{type: "bindChoice"}]};
   const configuration = (definition.configuration ?? []).map(entry => ((enchant.bySlot && entry.levelByResourceId)
     ? {...entry, effects: [...(entry.effects ?? []), {type: "bindChoice"}]} : entry));

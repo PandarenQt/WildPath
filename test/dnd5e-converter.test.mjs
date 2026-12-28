@@ -6208,6 +6208,7 @@ test("the books' silent features, second batch: third-person saves, Fey Ancestry
   // A creature's weapon named Sacred Weapon is its attack, not the paladin's Channel Divinity enchantment.
   const sacred = convertItem({...weapon, _id: "testSacredWeap01", name: "Sacred Weapon", system: {...weapon.system, identifier: "sacred-weapon"}}).items;
   assert.equal(sacred.some(item => item.system?.definition?.attack), true);
+  assert.equal(srdItem("sacred-weapon-phbpdnSacredWeap").system.definition.configuration[0].optionsFrom.melee, true, "2024's is for a Melee weapon");
 });
 
 test("Sentinel: Opportunity Attacks on a Disengage or a hit on another creature beside it, and its Halt on an Opportunity Attack hit", () => {
