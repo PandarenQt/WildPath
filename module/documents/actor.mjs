@@ -9,6 +9,7 @@ import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf} from "../helpers/related-creatures.mjs";
 import {requiresContext} from "../helpers/combat.mjs";
+import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
@@ -75,18 +76,15 @@ const UNARMORED = Object.freeze({schemaVersion: 1, id: "unarmored", type: "Armor
  * are worked out once per creature until something that can move a rule changes (a creature prepared, a Token moved, a
  * Scene, combat or setting changed: `invalidateRules`).
  */
-let rulesTick = 0;
 const RULES_CACHE = new WeakMap();
 /** Creatures whose condition immunities are being worked out: their own conditions are not suppressed meanwhile. */
 const READING_IMMUNITIES = new WeakSet();
 /** Creatures being prepared: the auras around them are left out (a Token being made would build its Actor again). */
 const PREPARING = new WeakSet();
-export function invalidateRules() { rulesTick++; }
-/** Which change rules are at: what is kept for one reading stays good while this is the same. */
-export function rulesVersion() { return rulesTick; }
+export {invalidateRules};
 function cachedRules(actor, key, compute) {
   let entry = RULES_CACHE.get(actor);
-  if ( entry?.tick !== rulesTick ) RULES_CACHE.set(actor, entry = {tick: rulesTick});
+  if ( entry?.tick !== rulesVersion() ) RULES_CACHE.set(actor, entry = {tick: rulesVersion()});
   if ( !(key in entry) ) entry[key] = compute();
   return entry[key];
 }

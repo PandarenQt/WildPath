@@ -2,10 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {
   AREA_TARGETING_CODES,
-  resolveAreaTargetCandidates,
-  resolveAreaTargetSet
+  resolveAreaTargetCandidates
 } from "../module/helpers/area-targeting.mjs";
-import {TARGET_OPERATIONS} from "../module/helpers/targeting.mjs";
+import {TARGET_OPERATIONS, refineTargetSet, resolveTargetEligibility} from "../module/helpers/targeting.mjs";
 
 function token(id, fields, data={}) {
   return {
@@ -50,7 +49,7 @@ test("area targeting reports a structured failure when no footprint fields exist
 
 test("area targeting pipeline supports eligibility, refinement, and per-target overrides", () => {
   const footprint = {id: "fireball", fields: ["a", "b", "c", "d", "e", "f"]};
-  const result = resolveAreaTargetSet({
+  const physical = resolveAreaTargetCandidates({
     footprint,
     tokenFootprints: [
       token("enemy-a", ["a"], {disposition: "enemy"}),
@@ -59,9 +58,12 @@ test("area targeting pipeline supports eligibility, refinement, and per-target o
       token("ally-a", ["d"], {disposition: "ally"}),
       token("ally-b", ["e"], {disposition: "ally"}),
       token("crate", ["f"], {kind: "object", disposition: "neutral"})
-    ],
-    eligibilityPolicy: {kinds: ["creature"]},
-    refinementPolicy: {
+    ]
+  });
+  const eligible = resolveTargetEligibility(physical.targetSet, {kinds: ["creature"]});
+  const refinement = refineTargetSet({
+    targetSet: eligible,
+    policy: {
       allowedOperations: [TARGET_OPERATIONS.OVERRIDE],
       selectionPredicate: {equals: {path: "disposition", value: "ally"}},
       maxChoices: 2
@@ -72,10 +74,10 @@ test("area targeting pipeline supports eligibility, refinement, and per-target o
     ]
   });
 
-  assert.equal(result.ok, true);
-  assert.equal(result.physical.candidates.length, 6);
-  assert.equal(result.eligible.candidates.filter(candidate => candidate.eligibility.ok).length, 5);
-  assert.equal(result.refinement.finalTargets.length, 5);
-  assert.equal(Object.keys(result.refinement.overrides).length, 2);
-  assert.deepEqual(result.refinement.unchanged.map(target => target.id), ["enemy-a", "enemy-b", "enemy-c"]);
+  assert.equal(physical.ok && refinement.ok, true);
+  assert.equal(physical.candidates.length, 6);
+  assert.equal(eligible.candidates.filter(candidate => candidate.eligibility.ok).length, 5);
+  assert.equal(refinement.finalTargets.length, 5);
+  assert.equal(Object.keys(refinement.overrides).length, 2);
+  assert.deepEqual(refinement.unchanged.map(target => target.id), ["enemy-a", "enemy-b", "enemy-c"]);
 });

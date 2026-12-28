@@ -29,14 +29,6 @@ function occupiedKeys(footprint) {
   return new Set(footprint.fields.map(field => fieldKey(field, footprint.topology)));
 }
 
-function assertBoundaryEdgesAreExternal(footprint) {
-  const occupied = occupiedKeys(footprint);
-  for ( const edge of footprint.boundaryEdges ) {
-    assert.equal(occupied.has(fieldKey(edge.field, footprint.topology)), true);
-    assert.equal(occupied.has(fieldKey(edge.outsideField, footprint.topology)), false);
-  }
-}
-
 test("D&D-style standard size footprints cover all creature sizes on square and hex grids", () => {
   const expected = {
     [GRID_TOPOLOGIES.SQUARE]: {tiny: 1, small: 1, medium: 1, large: 4, huge: 9, gargantuan: 16},
@@ -56,11 +48,9 @@ test("D&D-style standard size footprints cover all creature sizes on square and 
 test("Large square footprint is 2 by 2 with exterior boundary only", () => {
   const footprint = tokenFootprint(CREATURE_SIZES.LARGE, GRID_TOPOLOGIES.SQUARE, {x: 0, y: 0});
   assert.deepEqual(footprint.fields, [{x: 0, y: 0}, {x: 0, y: 1}, {x: 1, y: 0}, {x: 1, y: 1}]);
-  assert.equal(footprint.boundaryEdges.length, 8);
   assert.equal(footprint.boundaryVertices.length, 8);
   assert.equal(footprint.boundaryVertices.some(vertex => vertex.id === "square-vertex:1,1"), false);
   assert.equal(footprint.internalVertices.some(vertex => vertex.id === "square-vertex:1,1"), true);
-  assertBoundaryEdgesAreExternal(footprint);
 });
 
 test("square footprint connectivity remains edge-adjacent, not diagonal", () => {
@@ -73,13 +63,11 @@ test("square footprint connectivity remains edge-adjacent, not diagonal", () => 
 test("Huge square footprint is 3 by 3 with internal vertices excluded", () => {
   const footprint = tokenFootprint(CREATURE_SIZES.HUGE, GRID_TOPOLOGIES.SQUARE, {x: 0, y: 0});
   assert.equal(footprint.fields.length, 9);
-  assert.equal(footprint.boundaryEdges.length, 12);
   assert.equal(footprint.boundaryVertices.length, 12);
   for ( const id of ["square-vertex:1,1", "square-vertex:2,1", "square-vertex:1,2", "square-vertex:2,2"] ) {
     assert.equal(footprint.boundaryVertices.some(vertex => vertex.id === id), false);
     assert.equal(footprint.internalVertices.some(vertex => vertex.id === id), true);
   }
-  assertBoundaryEdgesAreExternal(footprint);
 });
 
 test("Large and Huge hex footprints use explicit connected hex layouts", () => {
@@ -87,15 +75,11 @@ test("Large and Huge hex footprints use explicit connected hex layouts", () => {
   const huge = tokenFootprint(CREATURE_SIZES.HUGE, GRID_TOPOLOGIES.HEX, {q: 0, r: 0});
 
   assert.equal(large.fields.length, 3);
-  assert.equal(large.boundaryEdges.length, 12);
   assert.equal(large.internalVertices.length > 0, true);
-  assertBoundaryEdgesAreExternal(large);
 
   assert.equal(huge.fields.length, 7);
-  assert.equal(huge.boundaryEdges.length, 18);
   assert.equal(huge.fields.every(field => fieldDistance({q: 0, r: 0}, field, GRID_TOPOLOGIES.HEX) <= 1), true);
   assert.equal(huge.internalVertices.length > 0, true);
-  assertBoundaryEdgesAreExternal(huge);
 });
 
 test("full source footprint determines range for Large and Huge square and hex creatures", () => {

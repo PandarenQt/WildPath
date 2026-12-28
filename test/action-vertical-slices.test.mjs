@@ -718,7 +718,7 @@ function areaFixture(topology) {
     offset: {i: 6, j: 0},
     size: CREATURE_SIZES.MEDIUM
   });
-  scene.tokens = [sourceToken, insideToken, hugeToken, outsideToken];
+  scene.tokens = [insideToken, hugeToken, outsideToken];
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const sourceFootprint = adapter.tokenToFootprint(sourceToken).footprint;
   const origin = topology === GRID_TOPOLOGIES.HEX ? {q: 0, r: 0} : {x: 0, y: 0};
@@ -728,10 +728,7 @@ function areaFixture(topology) {
     radiusDistance: 10,
     gridDistance: 5
   });
-  const area = adapter.resolveAreaTargetCandidates({
-    footprint,
-    tokens: [insideToken, hugeToken, outsideToken]
-  });
+  const area = adapter.resolveAreaTargetCandidates({footprint});
   return {
     adapter,
     sourceFootprint,

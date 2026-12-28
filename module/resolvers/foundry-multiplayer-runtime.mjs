@@ -3147,12 +3147,6 @@ function foundryAttackOutcomes({actor, action, definition, targets, targetEntrie
   return Object.keys(outcomes).length ? outcomes : null;
 }
 
-/**
- * What RuleElement predicates see about an attack on one target: its type, whether it is within 5 ft, the
- * conditions the attacker has from that target (`fromTarget.grappled`) and the target from the attacker
- * (`fromAttacker`, a Vex), whether one of the attacker's allies
- * stands within 5 ft of it (`allyNearTarget`, Pack Tactics), and whether the attacker stands in sunlight (`inSunlight`).
- */
 /** Whether a creature is missing Hit Points (Colossus Slayer). */
 export function targetDamaged(actor) {
   const health = actor?.system?.resources?.health;
@@ -3173,37 +3167,49 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     ? createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToFootprint(token) : null;
   const fields = footprint?.ok && footprint.footprint ? footprintDistance(source, footprint.footprint) : null;
   const distance = Number.isFinite(fields) ? fields * spatial.context.gridDistance : null;
-  const sight = (attacker && entry?.actor) ? attackSight({attacker, target: entry.actor, attackerToken: sourceToken, targetToken: token,
-    distance}) : {};
+  return attackFacts({type, attacker, target: entry?.actor ?? null, attackerToken: sourceToken, targetToken: token, distance, game});
+}
+
+/**
+ * What RuleElement predicates see about an attack on one target, a declared one or a reaction's: its type, whether it is
+ * within 5 ft, the conditions the attacker has from that target (`fromTarget.grappled`) and the target from the attacker
+ * (`fromAttacker`, a Vex), whether one of the attacker's allies stands within 5 ft of it (`allyNearTarget`, Pack Tactics),
+ * and whether the attacker stands in sunlight (`inSunlight`). `distance`: feet between the two footprints (a target in its
+ * attacker's own 15-foot Emanation, Conjure Minor Elementals), null when not measured. `footprint`: where the target is
+ * when that isn't where its Token stands (a mover judged at its step).
+ * @param {{type: string|null, attacker: object|null, target: object|null, attackerToken: object|null, targetToken: object|null,
+ *   distance: number|null, footprint?: object|null, game: object}} options
+ */
+export function attackFacts({type, attacker, target, attackerToken, targetToken, distance, footprint=null, game}) {
   // A summoned attacker's summoner, by its Token's summon link.
-  const summoner = summonerFromToken(sourceToken);
-  // `distance`: feet between the two footprints (a target in its attacker's own 15-foot Emanation, Conjure Minor Elementals).
-  return {attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance <= 5, distance} : {}), ...sight,
-    fromTarget: conditionsFrom(attacker, entry?.actor, game), fromAttacker: conditionsFrom(entry?.actor, attacker, game),
+  const summoner = summonerFromToken(attackerToken);
+  return {attack: {type, ...(distance === null ? {} : {adjacent: distance <= 5, distance}),
+    ...((attacker && target) ? attackSight({attacker, target, attackerToken, targetToken, distance}) : {}),
+    fromTarget: conditionsFrom(attacker, target, game), fromAttacker: conditionsFrom(target, attacker, game),
     // ... and from its summoner (`fromSummoner`: a beast's extra damage against its ranger's Hunter's Mark, Bestial Fury).
-    fromSummoner: summoner ? conditionsFrom(entry?.actor, summoner, game) : {},
-    allyNearTarget: allyNearTarget(sourceToken, token), targetDamaged: targetDamaged(entry?.actor), targetBloodied: targetBloodied(entry?.actor),
+    fromSummoner: summoner ? conditionsFrom(target, summoner, game) : {},
+    allyNearTarget: allyNearTarget(attackerToken, targetToken, footprint), targetDamaged: targetDamaged(target), targetBloodied: targetBloodied(target),
     // An ally of the attacker Helped against this target (2024 Help: its Distracted).
-    helpedByAlly: helpedByAlly(sourceToken, entry?.actor),
+    helpedByAlly: helpedByAlly(attackerToken, target),
     // The attacker's allies' Token ids, for an aura granting its bearer's allies alone (`source.bearerTokenId`: Wolf).
-    attackerAllies: alliesOf(sourceToken),
+    attackerAllies: alliesOf(attackerToken),
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
-    targetType: entry?.actor?.system?.details?.type || null, targetSubtype: entry?.actor?.system?.details?.subtype || null,
+    targetType: target?.system?.details?.type || null, targetSubtype: target?.system?.details?.subtype || null,
     // ... whether it is in the air
-    targetFlying: inTheAir(token),
+    targetFlying: inTheAir(targetToken),
     // ... and what attacks it (Protection from Evil and Good).
     attackerType: attacker?.system?.details?.type || null, attackerSubtype: attacker?.system?.details?.subtype || null,
     // The feet the attacker has moved straight toward it this turn.
-    movedToward: movedToward(sourceToken, token),
+    movedToward: movedToward(attackerToken, targetToken),
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
-    ...combatTurnContext(sourceToken, token, game),
+    ...combatTurnContext(attackerToken, targetToken, game),
     // The attacker's own turn, and the target's side, immunities and place.
-    ...targetFacts(sourceToken, token, {attacker, target: entry?.actor, game})},
+    ...targetFacts(attackerToken, targetToken, {attacker, target, game})},
     // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
-    related: {target: entry?.actor ?? null},
+    related: {target},
     // How many enemies stand near the attacker (`enemiesWithin.10`).
-    enemiesWithin: enemiesWithin(sourceToken),
-    ...sunlightContext(sourceToken), ...environmentContext(sourceToken), ...fearContext(sourceToken)};
+    enemiesWithin: enemiesWithin(attackerToken),
+    ...sunlightContext(attackerToken), ...environmentContext(attackerToken), ...fearContext(attackerToken)};
 }
 
 /**

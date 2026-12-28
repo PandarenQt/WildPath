@@ -9,18 +9,6 @@ import { tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 const ALLY = 0xffaa00;
 const OTHER = 0xff3333;
 const LAYER = "wildpath-area-placement";
-const CODE_KEYS = {
-    NoGrid: "WILDPATH.AREA.NoGrid",
-    NoFootprint: "WILDPATH.AREA.NoFootprint",
-    NeedOrigin: "WILDPATH.AREA.NeedOrigin",
-    OffGrid: "WILDPATH.AREA.OffGrid",
-    OutOfRange: "WILDPATH.AREA.OutOfRange",
-    UnsupportedShape: "WILDPATH.AREA.UnsupportedShape",
-    NeedsSquareGrid: "WILDPATH.AREA.NeedsSquareGrid",
-    NotOnEdge: "WILDPATH.AREA.NotOnEdge",
-    NeedDirection: "WILDPATH.AREA.NeedDirection",
-    BadDirection: "WILDPATH.AREA.BadDirection"
-};
 /**
  * Place an area Action with WildPath's own clicks. A radial area takes one click on a field; a cone or line
  * takes a corner on the caster's Token edge, then a direction; a wall takes its start field in range, then a direction.
@@ -56,7 +44,7 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
         // A click counts only when it advances placement: a valid origin first, then a valid whole area.
         accept: (points, point) => {
             const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, point] });
-            return (result.ok || ((points.length === 0) && (needed === 2) && (result.needs === "direction"))) ? null : CODE_KEYS[result.code];
+            return (result.ok || ((points.length === 0) && (needed === 2) && (result.needs === "direction"))) ? null : `WILDPATH.AREA.${result.code}`;
         }
     });
 }
@@ -124,7 +112,7 @@ export function placeFoundrySummons({ definition, sourceToken, count }) {
         needed: count,
         hint: "WILDPATH.SUMMON.Place",
         highlight: (points, cursor) => [...points, cursor].map(field),
-        accept: (points, point) => (foundryPointInRange({ definition, sourceToken: sourceToken, point }) ? null : CODE_KEYS.OutOfRange)
+        accept: (points, point) => (foundryPointInRange({ definition, sourceToken: sourceToken, point }) ? null : "WILDPATH.AREA.OutOfRange")
     });
 }
 /**

@@ -42,6 +42,16 @@ test("cover from walls: none, Half (at most half the lines), Three-Quarters, Tot
   assert.deepEqual([COVER_BONUS.half, COVER_BONUS.threeQuarters], [2, 5]);
 });
 
+test("a corner with a clear view of a whole space ends the search", () => {
+  const s = scene();
+  const large = (id, j) => ({id, parent: s, getOccupiedGridSpaceOffsets: () => [0, 1].flatMap(i => [{i, j}, {i, j: j + 1}])});
+  let lines = 0;
+  const [attacker, target] = [large("attacker", 0), large("target", 4)];
+  s.tokens.push(attacker, target);
+  assert.equal(coverBetween({source: attacker, target, collides: () => { lines++; return false; }}), "none");
+  assert.equal(lines, 4);
+});
+
 test("a creature between them gives Half cover; one beside the line does not", () => {
   assert.equal(cover([], [["ally", 0, 2]]), "half");
   assert.equal(cover([], [["bystander", 3, 2]]), "none");

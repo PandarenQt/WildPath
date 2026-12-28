@@ -1,14 +1,25 @@
 import { effectsFrom } from "../helpers/effect-sources.mjs";
 import { summonerUuid } from "../helpers/related-creatures.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { createReachFootprint, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { fieldDistance, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { WILDPATH } from "../config.mjs";
-import { areaCovers } from "./foundry-v14-persistent-areas.mjs";
 import { bestAuraCopies } from "../helpers/rule-elements.mjs";
 import { creatureTokens, deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
 import { onGround } from "../helpers/senses.mjs";
-const reachFootprint = createReachFootprint;
+import { rulesVersion } from "../helpers/rules-version.mjs";
+const footprintOf = (adapter, token) => adapter.tokenToFootprint(token).footprint ?? null;
+/**
+ * Where a Scene's own Token stands, kept until a rule moves (rulesVersion), as every attack of an action bar and every
+ * creature's auras ask it of the same Tokens. Never for a dragged Token's preview, which moves without one.
+ */
+const FOOTPRINTS = new WeakMap();
+function keptFootprint(adapter, token) {
+    let kept = FOOTPRINTS.get(token);
+    if (kept?.version !== rulesVersion())
+        FOOTPRINTS.set(token, kept = { version: rulesVersion(), footprint: footprintOf(adapter, token) });
+    return kept.footprint;
+}
 /** Whether two creatures are on one plane (planeOf): an aura or an ally on another (an Ethereal one) does not reach. */
 const samePlane = (a, b) => planeOf(a.actor) === planeOf(b.actor);
 /** Whether an aura of `affects` from `bearer` reaches the creature standing at `token`, by their dispositions. */
@@ -27,8 +38,7 @@ export function allyNearTarget(attacker, target, footprint = null) {
     if (!attacker || !scene)
         return false;
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
-    const footprintOf = (token) => adapter.tokenToFootprint(token).footprint ?? null;
-    const at = footprint ?? footprintOf(target);
+    const at = footprint ?? footprintOf(adapter, target);
     if (!at)
         return false;
     const conditions = WILDPATH.CONDITIONS ?? {};
@@ -38,7 +48,7 @@ export function allyNearTarget(attacker, target, footprint = null) {
         const statuses = [...(token.actor?.statuses ?? [])];
         if (!token.actor || statuses.some(status => conditions[status]?.endsConcentration))
             return false;
-        const ally = footprintOf(token);
+        const ally = keptFootprint(adapter, token);
         return !!ally && (footprintDistance(ally, at) * scene.grid.distance <= 5);
     });
 }
@@ -111,14 +121,16 @@ export function eligibleTargetInRange(definition, token) {
         && !ineligibleTarget(definition.targeting?.eligible, other, token)
         && (!Number.isFinite(feet) || ((tokenDistance(token, other) ?? Infinity) <= feet)));
 }
-/** Whether `token` stands within `radius` feet of `bearer` (its footprint's reach; the lasting-area coverage test). */
-function within(adapter, topology, scene, bearer, token, radius) {
-    const footprint = adapter.tokenToFootprint(bearer);
-    if (!footprint.ok || !footprint.footprint)
-        return false;
-    const fields = reachFootprint({ source: footprint.footprint, reachDistance: radius, gridDistance: scene.grid.distance }).fields;
-    const flag = { attached: false, sourceTokenId: bearer.id, topology, size: radius, band: { bottom: null, top: null }, fields };
-    return areaCovers(flag, token, { fields });
+/**
+ * Whether a creature on `there` stands within `radius` feet of one on `from`, in the spaces around it (createReachFootprint's):
+ * one wholly inside its own spaces is not.
+ */
+function within(scene, from, there, radius) {
+    const layers = radius / Math.max(Number(scene.grid.distance) || 1, 1);
+    return !!from && !!there && there.fields.some(field => {
+        const distance = Math.min(...from.fields.map(own => fieldDistance(own, field, from.topology)));
+        return (distance > 0) && (distance <= layers);
+    });
 }
 /**
  * The other Tokens within `radius` feet of `bearer` on its Scene (a creature's own Emanation, 2024): all of them, or
@@ -131,13 +143,10 @@ export function tokensAround(bearer, { radius, affects = "others", notSummoner =
     if (!bearer || !scene || !(Number(radius) > 0))
         return [];
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
-    const context = adapter.getSceneContext();
-    if (!context.ok || !context.context)
-        return [];
-    const topology = context.context.grid.topology;
+    const from = footprintOf(adapter, bearer);
     const summoner = notSummoner ? summonerUuid(bearer) : null;
     return [...scene.tokens].filter(token => (token.id !== bearer.id) && token.actor && !deadCreature(token.actor) && (!summoner || (token.actor.uuid !== summoner))
-        && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(adapter, topology, scene, bearer, token, Number(radius)));
+        && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(scene, from, footprintOf(adapter, token), Number(radius)));
 }
 const NEAR_FEET = Object.freeze(Array.from({ length: 12 }, (_, index) => (index + 1) * 5));
 /**
@@ -152,10 +161,9 @@ export function enemiesWithin(token) {
         if (!token || !scene)
             return [];
         const adapter = createFoundryV14TacticalGridAdapter({ scene });
-        const footprintOf = (each) => adapter.tokenToFootprint(each).footprint ?? null;
-        const at = footprintOf(token);
+        const at = footprintOf(adapter, token);
         return !at ? [] : [...scene.tokens].filter(other => other.actor && !other.hidden && affectsToken("enemies", token, other)
-            && samePlane(token, other) && !deadCreature(other.actor)).map(footprintOf)
+            && samePlane(token, other) && !deadCreature(other.actor)).map(other => footprintOf(adapter, other))
             .map(there => (there ? footprintDistance(at, there) * scene.grid.distance : Infinity));
     };
     return Object.defineProperties({}, Object.fromEntries(NEAR_FEET.map(feet => [feet, { enumerable: true,
@@ -182,18 +190,15 @@ export function createFoundryAuras() {
             if (!scene)
                 continue;
             const adapter = createFoundryV14TacticalGridAdapter({ scene });
-            const context = adapter.getSceneContext();
-            if (!context.ok || !context.context)
-                continue;
-            const topology = context.context.grid.topology;
+            const near = (bearer, other, radius) => within(scene, keptFootprint(adapter, bearer), keptFootprint(adapter, other), radius);
             for (const bearer of scene.tokens) {
                 for (const aura of bearer.actor?.getAuras?.() ?? []) {
                     const reaches = aura.bearerOnly
                         ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !!other.actor && samePlane(bearer, other)
-                            && affectsToken(aura.affects, bearer, other) && within(adapter, topology, scene, bearer, other, aura.radius))
+                            && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius))
                         // Its bearer whatever its disposition: a neutral creature has no allies, but keeps its own aura.
                         : (bearer.id === token.id) ? (aura.affects !== "enemies")
-                            : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token) && within(adapter, topology, scene, bearer, token, aura.radius);
+                            : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token) && near(bearer, token, aura.radius);
                     if (!reaches)
                         continue;
                     owners.push({ ruleElements: aura.ruleElements, source: { ...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id } });

@@ -1,4 +1,4 @@
-import {areaClickCount, areaPlacementHint, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange, type AreaCode}
+import {areaClickCount, areaPlacementHint, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange}
   from "../adapters/foundry-v14-area-placement.mjs";
 import {createFoundryV14TacticalGridAdapter} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {teleportDestination, type TeleportToken} from "../adapters/foundry-v14-teleport.mjs";
@@ -36,18 +36,6 @@ interface Globals {
 }
 
 const LAYER = "wildpath-area-placement";
-const CODE_KEYS: Record<AreaCode, string> = {
-  NoGrid: "WILDPATH.AREA.NoGrid",
-  NoFootprint: "WILDPATH.AREA.NoFootprint",
-  NeedOrigin: "WILDPATH.AREA.NeedOrigin",
-  OffGrid: "WILDPATH.AREA.OffGrid",
-  OutOfRange: "WILDPATH.AREA.OutOfRange",
-  UnsupportedShape: "WILDPATH.AREA.UnsupportedShape",
-  NeedsSquareGrid: "WILDPATH.AREA.NeedsSquareGrid",
-  NotOnEdge: "WILDPATH.AREA.NotOnEdge",
-  NeedDirection: "WILDPATH.AREA.NeedDirection",
-  BadDirection: "WILDPATH.AREA.BadDirection"
-};
 
 /**
  * Place an area Action with WildPath's own clicks. A radial area takes one click on a field; a cone or line
@@ -85,7 +73,7 @@ export function placeFoundryArea({definition, sourceToken, marked=[]}: {definiti
     // A click counts only when it advances placement: a valid origin first, then a valid whole area.
     accept: (points, point) => {
       const result = foundryAreaFootprint({definition, sourceToken, points: [...points, point]});
-      return (result.ok || ((points.length === 0) && (needed === 2) && (result.needs === "direction"))) ? null : CODE_KEYS[result.code];
+      return (result.ok || ((points.length === 0) && (needed === 2) && (result.needs === "direction"))) ? null : `WILDPATH.AREA.${result.code}`;
     }
   });
 }
@@ -157,7 +145,7 @@ export function placeFoundrySummons({definition, sourceToken, count}: {definitio
     needed: count,
     hint: "WILDPATH.SUMMON.Place",
     highlight: (points, cursor) => [...points, cursor].map(field),
-    accept: (points, point) => (foundryPointInRange({definition, sourceToken: sourceToken as never, point}) ? null : CODE_KEYS.OutOfRange)
+    accept: (points, point) => (foundryPointInRange({definition, sourceToken: sourceToken as never, point}) ? null : "WILDPATH.AREA.OutOfRange")
   });
 }
 

@@ -21,14 +21,6 @@ export const AREA_SHAPES = Object.freeze({
   CUBE: "cube"
 });
 
-export const TACTICAL_AREA_CODES = Object.freeze({
-  OK: "OK",
-  SOURCE_NOT_ELIGIBLE: "SOURCE_NOT_ELIGIBLE",
-  VERTEX_NOT_ON_SOURCE_BOUNDARY: "VERTEX_NOT_ON_SOURCE_BOUNDARY",
-  DIRECTION_REQUIRED: "DIRECTION_REQUIRED",
-  INVALID_DIRECTION: "INVALID_DIRECTION"
-});
-
 /* -------------------------------------------- */
 
 export function createGridFootprint({
@@ -36,8 +28,7 @@ export function createGridFootprint({
   fields=[],
   shape=null,
   origin=null,
-  direction=null,
-  metadata={}
+  direction=null
 }={}) {
   const normalizedTopology = normalizeTopology(topology);
   const normalizedFields = sortGridFields(fields.map(field => normalizeGridField(field, normalizedTopology)), normalizedTopology);
@@ -48,8 +39,7 @@ export function createGridFootprint({
     origin: origin ? clonePlain(origin) : null,
     direction: direction ? clonePlain(direction) : null,
     fields: normalizedFields,
-    fieldKeys: normalizedFields.map(field => fieldKey(field, normalizedTopology)),
-    metadata: clonePlain(metadata)
+    fieldKeys: normalizedFields.map(field => fieldKey(field, normalizedTopology))
   };
 }
 
@@ -64,13 +54,10 @@ export function createRadialFootprint({
   origin,
   radiusDistance=0,
   gridDistance=5,
-  layers=null,
-  includeOrigin=true,
-  widthDistance=0,
-  metadata={}
+  widthDistance=0
 }={}) {
   const normalizedTopology = normalizeTopology(topology);
-  const resolvedLayers = layers ?? distanceToLayers(radiusDistance, gridDistance);
+  const layers = distanceToLayers(radiusDistance, gridDistance);
   const center = normalizeGridField(origin, normalizedTopology);
   const source = {
     topology: normalizedTopology,
@@ -78,15 +65,14 @@ export function createRadialFootprint({
   };
   // At least its outer row: a size and inside flooring to one layer (15 and 10 feet on a 10-ft grid) would leave none.
   const inside = (Number(widthDistance) > 0)
-    ? Math.min(distanceToLayers(radiusDistance - widthDistance, gridDistance), resolvedLayers - 1) : -1;
-  const fields = expandFootprint(source, resolvedLayers, {includeOrigin})
+    ? Math.min(distanceToLayers(radiusDistance - widthDistance, gridDistance), layers - 1) : -1;
+  const fields = expandFootprint(source, layers, {includeOrigin: true})
     .filter(field => fieldDistance(center, field, normalizedTopology) > inside);
   return createGridFootprint({
     topology: normalizedTopology,
     fields,
     shape: AREA_SHAPES.RADIAL,
-    origin: normalizeGridField(origin, normalizedTopology),
-    metadata: {layers: resolvedLayers, radiusDistance, gridDistance, ...metadata}
+    origin: center
   });
 }
 
@@ -94,13 +80,13 @@ export function createRadialFootprint({
 
 /**
  * A Cube on a square grid: `side` fields across, from its top-left field `corner`. Null on other grids.
- * @param {{topology?: string, corner: {x: number, y: number}, side: number, metadata?: object}} options
+ * @param {{topology?: string, corner: {x: number, y: number}, side: number}} options
  */
-export function createCubeFootprint({topology=GRID_TOPOLOGIES.SQUARE, corner, side, metadata={}}={}) {
+export function createCubeFootprint({topology=GRID_TOPOLOGIES.SQUARE, corner, side}={}) {
   if ( normalizeTopology(topology) !== GRID_TOPOLOGIES.SQUARE ) return null;
   const fields = [];
   for ( let dx = 0; dx < side; dx++ ) for ( let dy = 0; dy < side; dy++ ) fields.push({x: Number(corner.x) + dx, y: Number(corner.y) + dy});
-  return createGridFootprint({topology, fields, shape: AREA_SHAPES.CUBE, origin: corner, metadata: {side, ...metadata}});
+  return createGridFootprint({topology, fields, shape: AREA_SHAPES.CUBE, origin: corner});
 }
 
 /**
@@ -109,9 +95,9 @@ export function createCubeFootprint({topology=GRID_TOPOLOGIES.SQUARE, corner, si
  * other grids. A thick wall grows across its main axis (the one it steps a field a time on) only, `floor((thickness - 1) / 2)`
  * fields to one side and the rest to the other, so its length stays its own.
  * shortcut: a diagonal wall grows along y, so it is about 0.7 of its thickness thick across; upgrade with a true normal.
- * @param {{topology?: string, start: {x: number, y: number}, end: {x: number, y: number}, length: number, thickness?: number, metadata?: object}} options
+ * @param {{topology?: string, start: {x: number, y: number}, end: {x: number, y: number}, length: number, thickness?: number}} options
  */
-export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end, length, thickness=1, metadata={}}={}) {
+export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end, length, thickness=1}={}) {
   if ( normalizeTopology(topology) !== GRID_TOPOLOGIES.SQUARE ) return null;
   const [x0, y0, x1, y1] = [start.x, start.y, end.x, end.y].map(Number);
   const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
@@ -126,8 +112,7 @@ export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end
       fields.push({x: Math.round(x0 + (dx * i)) + (ax * j), y: Math.round(y0 + (dy * i)) + (ay * j)});
     }
   }
-  return createGridFootprint({topology, fields, shape: AREA_SHAPES.WALL, origin: start,
-    metadata: {length: count, ...metadata}});
+  return createGridFootprint({topology, fields, shape: AREA_SHAPES.WALL, origin: start});
 }
 
 /**
@@ -227,11 +212,8 @@ export function createLineFootprint({
   direction=null,
   rangeDistance=0,
   gridDistance=5,
-  steps=null,
   widthDistance=0,
-  sourceFootprint=null,
-  variableLength=false,
-  metadata={}
+  sourceFootprint=null
 }={}) {
   const normalizedTopology = normalizeTopology(topology);
   const resolvedDirection = resolveTacticalDirection({
@@ -240,12 +222,9 @@ export function createLineFootprint({
     directionVertex,
     direction
   });
-  if ( !resolvedDirection.ok ) return failedFootprint(resolvedDirection.code, resolvedDirection.reason);
+  if ( !resolvedDirection.ok ) return resolvedDirection;
 
-  const configuredSteps = steps ?? distanceToLayers(rangeDistance, gridDistance);
-  const maxSteps = variableLength && directionVertex
-    ? Math.max(1, Math.min(configuredSteps, vertexDistance(originVertex, directionVertex, normalizedTopology)))
-    : configuredSteps;
+  const steps = distanceToLayers(rangeDistance, gridDistance);
   const firstField = selectFirstAreaField({
     topology: normalizedTopology,
     originVertex,
@@ -255,19 +234,17 @@ export function createLineFootprint({
   const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, normalizedTopology)));
   const fields = lineLanes({topology: normalizedTopology, direction: resolvedDirection.direction, firstField, originVertex,
     count: Math.max(1, Math.round((Number(widthDistance) || 0) / (Number(gridDistance) || 5)))}).flatMap((start, lane) =>
-    Array.from({length: maxSteps}, (_, i) => offsetGridField(start, multiplyDirection(resolvedDirection.direction, i), normalizedTopology))
+    Array.from({length: steps}, (_, i) => offsetGridField(start, multiplyDirection(resolvedDirection.direction, i), normalizedTopology))
       .filter(field => !lane || !occupied.has(fieldKey(field, normalizedTopology))));
 
   return {
     ok: true,
-    code: TACTICAL_AREA_CODES.OK,
     footprint: createGridFootprint({
       topology: normalizedTopology,
       fields,
       shape: AREA_SHAPES.LINE,
       origin: originVertex,
-      direction: resolvedDirection.direction,
-      metadata: {steps: maxSteps, configuredSteps, rangeDistance, gridDistance, variableLength, ...metadata}
+      direction: resolvedDirection.direction
     })
   };
 }
@@ -281,10 +258,7 @@ export function createConeFootprint({
   direction=null,
   rangeDistance=0,
   gridDistance=5,
-  depth=null,
-  sourceFootprint=null,
-  policy="widen-by-layer",
-  metadata={}
+  sourceFootprint=null
 }={}) {
   const normalizedTopology = normalizeTopology(topology);
   const resolvedDirection = resolveTacticalDirection({
@@ -293,9 +267,9 @@ export function createConeFootprint({
     directionVertex,
     direction
   });
-  if ( !resolvedDirection.ok ) return failedFootprint(resolvedDirection.code, resolvedDirection.reason);
+  if ( !resolvedDirection.ok ) return resolvedDirection;
 
-  const resolvedDepth = depth ?? distanceToLayers(rangeDistance, gridDistance);
+  const depth = distanceToLayers(rangeDistance, gridDistance);
   const firstField = selectFirstAreaField({
     topology: normalizedTopology,
     originVertex,
@@ -303,96 +277,20 @@ export function createConeFootprint({
     direction: resolvedDirection.direction
   });
   const fields = [];
-  for ( let layer = 0; layer < resolvedDepth; layer++ ) {
+  for ( let layer = 0; layer < depth; layer++ ) {
     const center = offsetGridField(firstField, multiplyDirection(resolvedDirection.direction, layer), normalizedTopology);
     fields.push(...coneLayerFields(center, resolvedDirection.direction, layer, normalizedTopology));
   }
 
   return {
     ok: true,
-    code: TACTICAL_AREA_CODES.OK,
     footprint: createGridFootprint({
       topology: normalizedTopology,
       fields,
       shape: AREA_SHAPES.CONE,
       origin: originVertex,
-      direction: resolvedDirection.direction,
-      metadata: {depth: resolvedDepth, rangeDistance, gridDistance, policy, ...metadata}
+      direction: resolvedDirection.direction
     })
-  };
-}
-
-/* -------------------------------------------- */
-
-export function selectSourceBoundaryOrigin({sources=[], sourceId=null, vertexId}={}) {
-  for ( const source of sources ) {
-    if ( sourceId && source.id !== sourceId ) continue;
-    const vertex = (source.footprint?.boundaryVertices ?? []).find(candidate => candidate.id === vertexId);
-    if ( vertex ) {
-      return {
-        ok: true,
-        code: TACTICAL_AREA_CODES.OK,
-        source,
-        sourceId: source.id,
-        token: clonePlain(source.token),
-        actor: source.actor ? clonePlain(source.actor) : null,
-        originVertex: clonePlain(vertex)
-      };
-    }
-    const internal = (source.footprint?.internalVertices ?? []).find(candidate => candidate.id === vertexId);
-    if ( internal ) {
-      return {
-        ok: false,
-        code: TACTICAL_AREA_CODES.VERTEX_NOT_ON_SOURCE_BOUNDARY,
-        reason: "vertex is internal to the source footprint"
-      };
-    }
-  }
-  return {
-    ok: false,
-    code: TACTICAL_AREA_CODES.VERTEX_NOT_ON_SOURCE_BOUNDARY,
-    reason: "vertex is not on any eligible source boundary"
-  };
-}
-
-/* -------------------------------------------- */
-
-export function previewSourceBoundaryArea({
-  shape,
-  placement,
-  directionVertex=null,
-  direction=null,
-  rangeDistance=0,
-  gridDistance=5,
-  widthDistance=0,
-  topology=null
-}={}) {
-  if ( !placement?.ok ) return {ok: false, code: placement?.code ?? TACTICAL_AREA_CODES.SOURCE_NOT_ELIGIBLE};
-  const resolvedTopology = normalizeTopology(topology ?? placement.source.footprint.topology);
-  const common = {
-    topology: resolvedTopology,
-    originVertex: placement.originVertex,
-    directionVertex,
-    direction,
-    rangeDistance,
-    gridDistance,
-    sourceFootprint: placement.source.footprint,
-    metadata: {sourceId: placement.sourceId, token: placement.token, actor: placement.actor}
-  };
-  const result = shape === AREA_SHAPES.CONE ? createConeFootprint(common) : createLineFootprint({...common, widthDistance});
-  if ( !result.ok ) return result;
-  return {
-    ok: true,
-    code: TACTICAL_AREA_CODES.OK,
-    preview: result.footprint,
-    committed: result.footprint,
-    resolved: result.footprint,
-    placement: {
-      sourceId: placement.sourceId,
-      token: placement.token,
-      actor: placement.actor,
-      originVertex: placement.originVertex
-    }
   };
 }
 
@@ -403,12 +301,12 @@ export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, origi
   if ( direction ) {
     const normalized = normalizeDirection(direction, normalizedTopology);
     if ( isZeroDirection(normalized, normalizedTopology) ) {
-      return {ok: false, code: TACTICAL_AREA_CODES.INVALID_DIRECTION, reason: "direction must not be zero"};
+      return {ok: false, reason: "direction must not be zero"};
     }
-    return {ok: true, code: TACTICAL_AREA_CODES.OK, direction: normalized};
+    return {ok: true, direction: normalized};
   }
   if ( !originVertex || !directionVertex ) {
-    return {ok: false, code: TACTICAL_AREA_CODES.DIRECTION_REQUIRED, reason: "direction vertex is required"};
+    return {ok: false, reason: "direction vertex is required"};
   }
   if ( normalizedTopology === GRID_TOPOLOGIES.HEX ) {
     const vector = hexVertexVector(originVertex, directionVertex);
@@ -426,7 +324,7 @@ function selectFirstAreaField({topology, originVertex, sourceFootprint, directio
   const outside = incident.filter(field => !occupied.has(fieldKey(field, topology)));
   const candidates = outside.length ? outside : incident;
   return candidates.sort((a, b) => {
-    const projection = projectField(b, direction, topology) - projectField(a, direction, topology);
+    const projection = dotDirection(b, direction, topology) - dotDirection(a, direction, topology);
     if ( projection ) return projection;
     return fieldKey(a, topology).localeCompare(fieldKey(b, topology));
   })[0];
@@ -460,32 +358,18 @@ function coneLayerFields(center, direction, layer, topology) {
   return fields;
 }
 
+/** The two directions beside a line's or cone's own (resolveTacticalDirection's). */
 function lateralDirections(direction, topology) {
-  const directions = getGridDirections(topology, {includeDiagonals: topology === GRID_TOPOLOGIES.SQUARE});
-  const forwardKey = directionKey(normalizeDirection(direction, topology), topology);
-  const reverseKey = directionKey(multiplyDirection(direction, -1), topology);
-  if ( topology === GRID_TOPOLOGIES.SQUARE ) {
-    const forward = normalizeDirection(direction, topology);
-    return [
-      {x: -forward.y, y: forward.x},
-      {x: forward.y, y: -forward.x}
-    ].filter(side => !isZeroDirection(side, topology));
-  }
-  const index = directions.findIndex(candidate => directionKey(candidate, topology) === forwardKey);
-  if ( index >= 0 ) return [
-    directions[(index + 1) % directions.length],
-    directions[(index + directions.length - 1) % directions.length]
-  ];
-  return directions.filter(candidate => {
-    const key = directionKey(candidate, topology);
-    return key !== forwardKey && key !== reverseKey && dotDirection(candidate, direction, topology) >= 0;
-  }).slice(0, 2);
+  if ( topology === GRID_TOPOLOGIES.SQUARE ) return [{x: -direction.y, y: direction.x}, {x: direction.y, y: -direction.x}];
+  const directions = getGridDirections(topology);
+  const index = directions.findIndex(({q, r}) => (q === direction.q) && (r === direction.r));
+  return [directions[(index + 1) % directions.length], directions[(index + directions.length - 1) % directions.length]];
 }
 
 function nearestDirection(vector, topology) {
   const normalizedTopology = normalizeTopology(topology);
   if ( isZeroDirection(vector, normalizedTopology) ) {
-    return {ok: false, code: TACTICAL_AREA_CODES.INVALID_DIRECTION, reason: "direction must not be zero"};
+    return {ok: false, reason: "direction must not be zero"};
   }
   const directions = getGridDirections(normalizedTopology, {includeDiagonals: normalizedTopology === GRID_TOPOLOGIES.SQUARE});
   // The grid direction nearest the aim by angle on the canvas, so a click a little off an axis keeps that axis.
@@ -499,7 +383,7 @@ function nearestDirection(vector, topology) {
     if ( Math.abs(projection) > 1e-9 ) return projection;
     return directionKey(a, normalizedTopology).localeCompare(directionKey(b, normalizedTopology));
   })[0];
-  return {ok: true, code: TACTICAL_AREA_CODES.OK, direction: normalizeDirection(best, normalizedTopology)};
+  return {ok: true, direction: normalizeDirection(best, normalizedTopology)};
 }
 
 // Axial hex to Euclidean (pointy layout; a flat layout is the same lattice rotated, so angles between vectors agree).
@@ -511,26 +395,15 @@ function canvasVector(vector, topology) {
 }
 
 function hexVertexVector(originVertex, directionVertex) {
-  const origin = vertexCentroid(originVertex, GRID_TOPOLOGIES.HEX);
-  const target = vertexCentroid(directionVertex, GRID_TOPOLOGIES.HEX);
+  const origin = hexVertexCentroid(originVertex);
+  const target = hexVertexCentroid(directionVertex);
   return {q: target.q - origin.q, r: target.r - origin.r};
 }
 
-function vertexCentroid(vertex, topology) {
-  const fields = vertex.incidentFields ?? [];
-  const total = fields.reduce((sum, field) => {
-    const normalized = normalizeGridField(field, topology);
-    if ( topology === GRID_TOPOLOGIES.HEX ) return {q: sum.q + normalized.q, r: sum.r + normalized.r};
-    return {x: sum.x + normalized.x, y: sum.y + normalized.y};
-  }, topology === GRID_TOPOLOGIES.HEX ? {q: 0, r: 0} : {x: 0, y: 0});
-  const divisor = Math.max(fields.length, 1);
-  return topology === GRID_TOPOLOGIES.HEX
-    ? {q: total.q / divisor, r: total.r / divisor}
-    : {x: total.x / divisor, y: total.y / divisor};
-}
-
-function projectField(field, direction, topology) {
-  return dotDirection(field, direction, topology);
+function hexVertexCentroid(vertex) {
+  const fields = (vertex.incidentFields ?? []).map(field => normalizeGridField(field, GRID_TOPOLOGIES.HEX));
+  const mean = axis => fields.reduce((sum, field) => sum + field[axis], 0) / Math.max(fields.length, 1);
+  return {q: mean("q"), r: mean("r")};
 }
 
 function dotDirection(a, b, topology) {
@@ -545,11 +418,7 @@ function directionKey(direction, topology) {
 
 function normalizeDirection(direction, topology) {
   if ( topology === GRID_TOPOLOGIES.HEX ) {
-    const q = Math.sign(Number(direction.q ?? direction.x ?? 0));
-    const r = Math.sign(Number(direction.r ?? direction.y ?? 0));
-    const directions = getGridDirections(GRID_TOPOLOGIES.HEX);
-    const exact = directions.find(candidate => candidate.q === q && candidate.r === r);
-    return exact ? {q: exact.q, r: exact.r} : {q, r};
+    return {q: Math.sign(Number(direction.q ?? direction.x ?? 0)), r: Math.sign(Number(direction.r ?? direction.y ?? 0))};
   }
   return {x: Math.sign(Number(direction.x ?? direction.q ?? 0)), y: Math.sign(Number(direction.y ?? direction.r ?? 0))};
 }
@@ -564,35 +433,8 @@ function isZeroDirection(direction, topology) {
   return !(Number(direction.x ?? 0) || Number(direction.y ?? 0));
 }
 
-function vertexDistance(originVertex, directionVertex, topology) {
-  const origin = vertexCentroid(originVertex, topology);
-  const target = vertexCentroid(directionVertex, topology);
-  if ( topology === GRID_TOPOLOGIES.HEX ) return Math.max(1, fieldDistance(roundAxial(origin), roundAxial(target), topology));
-  return Math.max(1, Math.max(Math.abs(Math.round(target.x - origin.x)), Math.abs(Math.round(target.y - origin.y))));
-}
-
-function roundAxial({q, r}) {
-  let x = q;
-  let z = r;
-  let y = -x - z;
-  let rx = Math.round(x);
-  let ry = Math.round(y);
-  let rz = Math.round(z);
-  const xDiff = Math.abs(rx - x);
-  const yDiff = Math.abs(ry - y);
-  const zDiff = Math.abs(rz - z);
-  if ( xDiff > yDiff && xDiff > zDiff ) rx = -ry - rz;
-  else if ( yDiff > zDiff ) ry = -rx - rz;
-  else rz = -rx - ry;
-  return {q: rx, r: rz};
-}
-
 function distanceToLayers(distance, gridDistance) {
   return Math.max(Math.floor((Number(distance) || 0) / Math.max(Number(gridDistance) || 1, 1)), 0);
-}
-
-function failedFootprint(code, reason=null) {
-  return {ok: false, code, reason, footprint: null};
 }
 
 function normalizeTopology(topology) {

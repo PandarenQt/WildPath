@@ -321,6 +321,24 @@ test("a reaction's weapon attack is hindered underwater, and beyond its normal r
   assert.deepEqual(await attacked({...shot, tags: {water: true}}), [false, true]);
 });
 
+test("a summon's Opportunity Attack sees what its mover has from its summoner (Bestial Fury on Hunter's Mark), as a declared attack does", async t => {
+  const previous = globalThis.fromUuidSync;
+  t.after(() => { globalThis.fromUuidSync = previous; });
+  const f = fixture({decision: "use", auto: false});
+  const ranger = actor("ranger", "reactor-user");
+  globalThis.fromUuidSync = uuid => ((uuid === ranger.uuid) ? ranger : null);
+  f.reactorTokens[0].flags = {wildpath: {summon: {casterUuid: ranger.uuid, kind: "summon"}}};
+  f.mover.effects.push({id: "mark", statuses: new Set(["hunters-mark"]), flags: {wildpath: {conditionEffect: {sourceRef: ranger.uuid}}}});
+  let seen;
+  f.reactors[0].getExtraDamage = (_domains, {context}) => { seen = context.attack.fromSummoner; return []; };
+  createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
+    promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
+    rollProviders: [createTestRollProvider({result: {total: 14, natural: 10}})]}).register();
+  await f.start();
+  assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+  assert.deepEqual(seen, {"hunters-mark": true});
+});
+
 test("an Opportunity Attack sees its mover as its target (related) and the combat's round and turns, as a declared attack does", async () => {
   // The reactor's rules: Advantage against a Frightened target, and in round 1 against one that hasn't acted (each alone).
   const advantage = predicate => [{schemaVersion: 1, id: "rule", type: "RollMode", predicate, data: {domains: ["attack"], mode: "advantage"}}];

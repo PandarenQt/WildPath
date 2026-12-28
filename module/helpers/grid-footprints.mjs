@@ -54,6 +54,9 @@ const HEX_DIRECTIONS = Object.freeze([
 
 const TINY_SHARE_CAPACITY = 4;
 
+/** Orders as localeCompare does, faster. */
+const collator = new Intl.Collator();
+
 /* -------------------------------------------- */
 
 export function createDnd5eCreatureFootprintProvider({overrides={}}={}) {
@@ -78,7 +81,7 @@ export const DND5E_CREATURE_FOOTPRINT_PROVIDER = createDnd5eCreatureFootprintPro
 
 /* -------------------------------------------- */
 
-export function createTokenFootprintDefinition({size, topology, offsets, creaturesPerField=1, minimumFields=null, metadata={}}) {
+export function createTokenFootprintDefinition({size, topology, offsets, creaturesPerField=1, metadata={}}) {
   const normalizedTopology = normalizeTopology(topology);
   const normalizedSize = normalizeSize(size);
   if ( !Object.values(GRID_TOPOLOGIES).includes(normalizedTopology) ) {
@@ -93,7 +96,6 @@ export function createTokenFootprintDefinition({size, topology, offsets, creatur
     offsets: normalizedOffsets,
     fieldCount: normalizedOffsets.length,
     creaturesPerField,
-    minimumFields: minimumFields ?? normalizedOffsets.length,
     metadata: clonePlain(metadata)
   };
 }
@@ -132,8 +134,6 @@ export function createTokenGridFootprint({
   const vertices = getFootprintVertices(footprint);
   return {
     ...footprint,
-    boundaryFields: getBoundaryFields(footprint),
-    boundaryEdges: getBoundaryEdges(footprint),
     boundaryVertices: vertices.filter(vertex => vertex.external),
     internalVertices: vertices.filter(vertex => !vertex.external)
   };
@@ -175,37 +175,6 @@ export function isConnectedFootprint(fields, topology) {
 
 /* -------------------------------------------- */
 
-export function getBoundaryFields(footprint) {
-  const topology = normalizeTopology(footprint.topology);
-  const occupied = fieldKeySet(footprint.fields, topology);
-  return footprint.fields.filter(field => {
-    return adjacentFields(field, topology).some(neighbor => !occupied.has(fieldKey(neighbor, topology)));
-  }).map(field => cloneField(field, topology));
-}
-
-export function getBoundaryEdges(footprint) {
-  const topology = normalizeTopology(footprint.topology);
-  const occupied = fieldKeySet(footprint.fields, topology);
-  const directions = topology === GRID_TOPOLOGIES.HEX ? HEX_DIRECTIONS : SQUARE_DIRECTIONS;
-  const edges = [];
-
-  for ( const field of footprint.fields ) {
-    for ( const direction of directions ) {
-      const neighbor = addOffset(field, direction, topology);
-      if ( occupied.has(fieldKey(neighbor, topology)) ) continue;
-      edges.push({
-        id: `${fieldKey(field, topology)}>${direction.name}`,
-        topology,
-        field: cloneField(field, topology),
-        outsideField: cloneField(neighbor, topology),
-        direction: direction.name
-      });
-    }
-  }
-
-  return edges.sort((a, b) => a.id.localeCompare(b.id));
-}
-
 export function getFootprintVertices(footprint) {
   const topology = normalizeTopology(footprint.topology);
   const occupied = fieldKeySet(footprint.fields, topology);
@@ -216,12 +185,11 @@ export function getFootprintVertices(footprint) {
     for ( const vertex of vertices ) {
       const existing = byId.get(vertex.id);
       if ( existing ) continue;
-      const occupiedIncidentFields = vertex.incidentFields.filter(incident => occupied.has(fieldKey(incident, topology)));
+      const occupiedCount = vertex.incidentFields.filter(incident => occupied.has(fieldKey(incident, topology))).length;
       byId.set(vertex.id, {
         ...vertex,
         topology,
-        occupiedIncidentFields: occupiedIncidentFields.map(field => cloneField(field, topology)),
-        external: occupiedIncidentFields.length > 0 && occupiedIncidentFields.length < vertex.incidentFields.length
+        external: occupiedCount > 0 && occupiedCount < vertex.incidentFields.length
       });
     }
   }
@@ -505,7 +473,8 @@ function uniqueFields(fields, topology) {
 
 function sortFields(fields, topology) {
   const normalizedTopology = normalizeTopology(topology);
-  return uniqueFields(fields, normalizedTopology).sort((a, b) => fieldKey(a, normalizedTopology).localeCompare(fieldKey(b, normalizedTopology)));
+  return [...new Map(fields.map(field => [fieldKey(field, normalizedTopology), cloneField(field, normalizedTopology)]))]
+    .sort(([a], [b]) => collator.compare(a, b)).map(([, field]) => field);
 }
 
 function cloneField(field, topology) {

@@ -21,7 +21,7 @@ import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {alliedTokens, enemiesWithin} from "./foundry-v14-auras.mjs";
+import {alliedTokens, enemiesWithin, tokenDistance} from "./foundry-v14-auras.mjs";
 import {deadCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../config.mjs";
 
@@ -127,12 +127,7 @@ export function tokenSees(scene: unknown, viewer: SightToken | null | undefined,
   {distance, lit=false, space=false}: {distance?: number | null; lit?: boolean; space?: boolean} = {}) {
   if ( !viewer?.actor || !seen?.actor ) return false;
   if ( viewer.id === seen.id ) return true;
-  if ( distance === undefined ) {
-    const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
-    const [from, to] = [viewer, seen].map(token => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; });
-    const fields = (from && to) ? (footprintDistance as unknown as (a: unknown, b: unknown) => number)(from, to) : NaN;
-    distance = Number.isFinite(fields) ? fields * (Number((scene as {grid?: {distance?: number}})?.grid?.distance) || 5) : null;
-  }
+  if ( distance === undefined ) distance = tokenDistance(viewer as never, seen as never);
   const collides = foundrySightCollision(scene);
   if ( collides && (coverBetween({source: viewer as never, target: seen as never, collides}) === "total") ) return false;
   // Its space: only `perceives` reads the seen creature, for its Invisible.
@@ -180,10 +175,9 @@ export function coverFromFoes(token: (FoeToken & {parent?: {id?: string; tokens?
   const scene = token?.parent;
   const collides = foundrySightCollision(scene);
   if ( !token || !scene || !collides ) return null;
-  const defeated = (globalThis as {CONFIG?: {specialStatusEffects?: {DEFEATED?: string}}}).CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
   let least: CoverDegree | null = null;
   for ( const foe of scene.tokens ?? [] ) {
-    if ( !foe.actor || (foe.id === token.id) || (foe.hidden === true) || foe.actor.statuses?.has?.(defeated) || !tokensHostile(token, foe) ) continue;
+    if ( !foe.actor || (foe.id === token.id) || (foe.hidden === true) || deadCreature(foe.actor as never) || !tokensHostile(token, foe) ) continue;
     const held = heldCover(token, foe);
     const walls = (held === "total") ? held : coverBetween({source: foe as never, target: token as never, collides});
     const degree = (COVER_ORDER.indexOf(walls) >= COVER_ORDER.indexOf(held)) ? walls : held;

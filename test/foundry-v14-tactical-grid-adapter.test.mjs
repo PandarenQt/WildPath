@@ -1,14 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {resolveAreaTargetSet} from "../module/helpers/area-targeting.mjs";
+import {resolveAreaTargetCandidates} from "../module/helpers/area-targeting.mjs";
+import {resolveTargetEligibility} from "../module/helpers/targeting.mjs";
 import {
-  AREA_SHAPES,
-  previewSourceBoundaryArea,
-  selectSourceBoundaryOrigin
+  createConeFootprint,
+  createLineFootprint
 } from "../module/helpers/tactical-areas.mjs";
 import {
   CREATURE_SIZES,
   GRID_TOPOLOGIES,
+  adjacentFields,
   createReachFootprint,
   createTokenGridFootprint,
   fieldDistance,
@@ -20,9 +21,10 @@ import {
   FOUNDRY_HEX_OFFSET_VARIANTS,
   FOUNDRY_TACTICAL_GRID_CODES,
   createFoundryV14TacticalGridAdapter,
-  sceneDistanceToGridFields
+  foundryOffsetToGridField,
+  gridFieldToGridVertices
 } from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial} from "./fixtures/foundry-grids.mjs";
+import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial, v14HexGrid} from "./fixtures/foundry-grids.mjs";
 
 /** Foundry V14's own square convention: offset `i` is the row, `j` the column; vertices clockwise from top-left. */
 class FoundryOrderSquareGrid extends SnappingSquareGrid {
@@ -91,23 +93,19 @@ function fakeToken({id, scene, grid, offset={i: 0, j: 0}, size=CREATURE_SIZES.ME
   };
 }
 
-function sourceFromAdapter(id, footprintResult) {
-  return {
-    id,
-    token: footprintResult.token,
-    actor: footprintResult.actor,
-    footprint: footprintResult.footprint,
-    controlled: true,
-    present: true
-  };
-}
+const keysOf = (fields, topology) => fields.map(field => fieldKey(field, topology)).sort();
+/** The keys of the fields Foundry's own grid puts beside `offset`. */
+const foundryAdjacentKeys = (offset, scene) => {
+  const beside = scene.grid.getAdjacentOffsets(offset).map(each => foundryOffsetToGridField(each, {scene}));
+  return keysOf(beside.map(({field}) => field), beside[0].topology);
+};
 
 test("scene context detects square, gridless, and all Foundry V14 hex offset variants", () => {
   const square = createFoundryV14TacticalGridAdapter({scene: fakeScene(new SnappingSquareGrid())}).getSceneContext();
   assert.equal(square.ok, true);
   assert.equal(square.context.grid.type, "square");
   assert.equal(square.context.grid.topology, GRID_TOPOLOGIES.SQUARE);
-  assert.equal(square.context.capabilities.fields, true);
+  assert.equal(square.context.grid.gridless, false);
 
   const expectedHex = new Map([
     [FOUNDRY_GRID_TYPES.HEXODDR, FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R],
@@ -123,12 +121,11 @@ test("scene context detects square, gridless, and all Foundry V14 hex offset var
     assert.equal(context.context.grid.offsetVariant, variant);
   }
 
-  const gridless = createFoundryV14TacticalGridAdapter({scene: fakeScene(new FakeGridlessGrid())});
-  const context = gridless.getSceneContext();
+  const gridless = fakeScene(new FakeGridlessGrid());
+  const context = createFoundryV14TacticalGridAdapter({scene: gridless}).getSceneContext();
   assert.equal(context.ok, true);
   assert.equal(context.context.grid.gridless, true);
-  assert.equal(context.context.capabilities.fields, false);
-  assert.equal(gridless.offsetToField({i: 0, j: 0}).code, FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED);
+  assert.equal(foundryOffsetToGridField({i: 0, j: 0}, {scene: gridless}).code, FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED);
 });
 
 test("square offsets, fields, centers, vertices, and adjacency round-trip through stable WildPath identities", () => {
@@ -136,14 +133,13 @@ test("square offsets, fields, centers, vertices, and adjacency round-trip throug
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
 
-  const field = adapter.offsetToField({i: 2, j: 3});
+  const field = foundryOffsetToGridField({i: 2, j: 3}, {scene});
   const offset = adapter.fieldToOffset(field.field);
   const center = adapter.fieldToCenterPoint(field.field);
   const point = adapter.pointToField({x: 126, y: 176});
-  const verticesA = adapter.fieldToVertices({x: 0, y: 0});
-  const verticesB = adapter.fieldToVertices({x: 1, y: 0});
+  const verticesA = gridFieldToGridVertices({x: 0, y: 0}, {scene, grid});
+  const verticesB = gridFieldToGridVertices({x: 1, y: 0}, {scene, grid});
   const shared = new Set(verticesA.vertices.map(vertex => vertex.id));
-  const adjacency = adapter.compareAdjacentOffsets({x: 2, y: 3});
 
   assert.deepEqual(field.field, {x: 2, y: 3});
   assert.deepEqual(offset.offset, {i: 2, j: 3});
@@ -152,8 +148,8 @@ test("square offsets, fields, centers, vertices, and adjacency round-trip throug
   assert.equal(verticesA.vertices.some(vertex => vertex.id === "square-vertex:1,0"), true);
   assert.equal(verticesB.vertices.some(vertex => shared.has(vertex.id)), true);
   assert.equal(verticesA.vertices[0].metadata.foundry.point != null, true);
-  assert.equal(adjacency.ok, true);
-  assert.deepEqual(adjacency.wildPathAdjacent.map(field => fieldKey(field, GRID_TOPOLOGIES.SQUARE)).sort(), [
+  assert.deepEqual(keysOf(adjacentFields({x: 2, y: 3}, GRID_TOPOLOGIES.SQUARE), GRID_TOPOLOGIES.SQUARE), foundryAdjacentKeys({i: 2, j: 3}, scene));
+  assert.deepEqual(foundryAdjacentKeys({i: 2, j: 3}, scene), [
     "square:1,3",
     "square:2,2",
     "square:2,4",
@@ -181,24 +177,25 @@ test("all Foundry V14 hex offset variants round-trip into canonical axial WildPa
 
   for ( const fixture of fixtures ) {
     const grid = new FakeHexGrid(fixture.type);
-    const adapter = createFoundryV14TacticalGridAdapter({scene: fakeScene(grid)});
-    const converted = adapter.offsetToField(fixture.offset);
+    const scene = fakeScene(grid);
+    const adapter = createFoundryV14TacticalGridAdapter({scene});
+    const converted = foundryOffsetToGridField(fixture.offset, {scene});
     const roundTrip = adapter.fieldToOffset(converted.field);
-    const adjacency = adapter.compareAdjacentOffsets(converted.field);
-    const adjacentKeys = adjacency.wildPathAdjacent.map(field => fieldKey(field, GRID_TOPOLOGIES.HEX)).sort();
+    const adjacentKeys = keysOf(adjacentFields(converted.field, GRID_TOPOLOGIES.HEX), GRID_TOPOLOGIES.HEX);
 
     assert.deepEqual(converted.field, fixture.field);
     assert.deepEqual(roundTrip.offset, fixture.offset);
-    assert.equal(adjacency.ok, true);
+    assert.deepEqual(adjacentKeys, foundryAdjacentKeys(fixture.offset, scene));
     assert.equal(adjacentKeys.length, 6);
   }
 });
 
 test("hex conversion uses injected V14 HexagonalGrid cube/offset methods when they are available", () => {
   const grid = new FakeHexGrid(FOUNDRY_GRID_TYPES.HEXODDR, {useCubeMethods: true});
-  const adapter = createFoundryV14TacticalGridAdapter({scene: fakeScene(grid)});
+  const scene = fakeScene(grid);
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
 
-  const converted = adapter.offsetToField({i: 3, j: 3});
+  const converted = foundryOffsetToGridField({i: 3, j: 3}, {scene});
   const roundTrip = adapter.fieldToOffset(converted.field);
 
   assert.equal(converted.ok, true);
@@ -243,7 +240,7 @@ test("hex Token placement remains topology-aware across all Foundry offset varia
     const grid = new FakeHexGrid(type);
     const scene = fakeScene(grid);
     const adapter = createFoundryV14TacticalGridAdapter({scene});
-    const anchor = adapter.offsetToField({i: 4, j: 5}).field;
+    const anchor = foundryOffsetToGridField({i: 4, j: 5}, {scene}).field;
     const largeExpected = createTokenGridFootprint({size: CREATURE_SIZES.LARGE, topology: GRID_TOPOLOGIES.HEX, anchor});
     const hugeExpected = createTokenGridFootprint({size: CREATURE_SIZES.HUGE, topology: GRID_TOPOLOGIES.HEX, anchor});
     const largeToken = fakeToken({id: `hex-large-${type}`, scene, grid, offset: {i: 4, j: 5}, size: CREATURE_SIZES.LARGE, representedFields: largeExpected.fields});
@@ -355,14 +352,6 @@ test("explicit Large square footprint uses B-based occupied spaces without a foo
   ]));
 });
 
-test("scene scale conversion centralizes physical distance to tactical fields", () => {
-  const fiveFoot = sceneDistanceToGridFields(30, {scene: fakeScene(new SnappingSquareGrid({distance: 5}))});
-  const tenFoot = sceneDistanceToGridFields(30, {scene: fakeScene(new SnappingSquareGrid({distance: 10}))});
-
-  assert.equal(fiveFoot.fields, 6);
-  assert.equal(tenFoot.fields, 3);
-});
-
 test("adapter footprints compose with existing full-footprint range and reach on square and hex scenes", () => {
   const squareGrid = new SnappingSquareGrid();
   const squareScene = fakeScene(squareGrid);
@@ -469,28 +458,25 @@ test("square vertical proof adapts source boundary line placement through existi
   });
   const sourceFootprint = adapter.tokenToFootprint(sourceToken);
   const targetFootprint = adapter.tokenToTargetFootprint(targetToken);
-  const source = sourceFromAdapter("dragon", sourceFootprint);
-  const rejected = selectSourceBoundaryOrigin({sources: [source], vertexId: "square-vertex:1,1"});
-  const placement = selectSourceBoundaryOrigin({sources: [source], vertexId: "square-vertex:2,0"});
-  const placedArea = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.LINE,
-    placement,
+  const source = sourceFootprint.footprint;
+  const edge = id => source.boundaryVertices.find(vertex => vertex.id === id);
+  const placedArea = createLineFootprint({
+    originVertex: edge("square-vertex:2,0"),
     directionVertex: {id: "square-vertex:3,0", x: 3, y: 0, incidentFields: []},
+    sourceFootprint: source,
     rangeDistance: 30,
     gridDistance: 5
   });
-  const result = resolveAreaTargetSet({
-    footprint: placedArea.resolved,
+  const result = resolveAreaTargetCandidates({
+    footprint: placedArea.footprint,
     tokenFootprints: [targetFootprint.tokenFootprint]
   });
 
-  assert.equal(rejected.ok, false);
-  assert.equal(placement.ok, true);
-  assert.equal(placedArea.preview, placedArea.committed);
-  assert.equal(placedArea.committed, placedArea.resolved);
+  assert.equal(edge("square-vertex:1,1"), undefined, "the corner inside its space");
+  assert.equal(placedArea.ok, true);
   assert.equal(result.ok, true);
-  assert.deepEqual(result.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.ogre`]);
-  assert.equal(result.physical.candidates[0].intersectingFields.length, 3);
+  assert.deepEqual(result.candidates.map(target => target.id), [`token:${scene.id}.ogre`]);
+  assert.equal(result.candidates[0].intersectingFields.length, 3);
 });
 
 test("hex vertical proof adapts source boundary cone placement through existing area targeting", () => {
@@ -514,41 +500,39 @@ test("hex vertical proof adapts source boundary cone placement through existing 
   });
   const sourceFootprint = adapter.tokenToFootprint(sourceToken);
   const targetFootprint = adapter.tokenToTargetFootprint(targetToken);
-  const source = sourceFromAdapter("wyvern", sourceFootprint);
-  const origin = boundaryVertexWithOutsideField(source.footprint, {q: 2, r: 0});
-  const placement = selectSourceBoundaryOrigin({sources: [source], vertexId: origin.id});
-  const placedArea = previewSourceBoundaryArea({
-    shape: AREA_SHAPES.CONE,
-    placement,
+  const source = sourceFootprint.footprint;
+  const origin = boundaryVertexWithOutsideField(source, {q: 2, r: 0});
+  const placedArea = createConeFootprint({
+    topology: GRID_TOPOLOGIES.HEX,
+    originVertex: origin,
     direction: {q: 1, r: 0},
+    sourceFootprint: source,
     rangeDistance: 15,
     gridDistance: 5
   });
-  const result = resolveAreaTargetSet({
-    footprint: placedArea.resolved,
+  const result = resolveAreaTargetCandidates({
+    footprint: placedArea.footprint,
     tokenFootprints: [targetFootprint.tokenFootprint]
   });
 
   assert.equal(origin.external, true);
-  assert.equal(placement.ok, true);
   assert.equal(placedArea.ok, true);
-  assert.equal(placedArea.preview, placedArea.resolved);
   assert.equal(result.ok, true);
-  assert.deepEqual(result.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.giant`]);
+  assert.deepEqual(result.candidates.map(target => target.id), [`token:${scene.id}.giant`]);
 });
 
-test("level and elevation metadata reject unsupported cross-level targeting predictably", () => {
+test("an area leaves out Tokens on another Level than its source, and keeps those at another elevation", () => {
   const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
-  const source = fakeToken({id: "source", scene, grid, levelId: "ground", elevation: 0});
-  const same = fakeToken({id: "same", scene, grid, levelId: "ground", elevation: 0});
-  const otherLevel = fakeToken({id: "other-level", scene, grid, levelId: "balcony", elevation: 0});
-  const otherElevation = fakeToken({id: "other-elevation", scene, grid, levelId: "ground", elevation: 10});
+  const token = (id, levelId, elevation=0) => fakeToken({id, scene, grid, levelId, elevation});
+  const source = token("source", "ground");
+  scene.tokens = [source, token("same", "ground"), token("other-level", "balcony"), token("other-elevation", "ground", 10), token("no-level", null)];
+  const footprint = {fields: [{x: 0, y: 0}]};
+  const names = options => adapter.resolveAreaTargetCandidates({footprint, ...options}).candidates.map(({metadata}) => metadata.foundry.tokenId);
 
-  assert.equal(adapter.validateTokenLevelRelation(source, same).ok, true);
-  assert.equal(adapter.validateTokenLevelRelation(source, otherLevel).code, FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_LEVEL_RELATION);
-  assert.equal(adapter.validateTokenLevelRelation(source, otherElevation).code, FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_LEVEL_RELATION);
+  assert.deepEqual(names({sourceToken: source}), ["source", "same", "other-elevation", "no-level"]);
+  assert.deepEqual(names(), ["source", "same", "other-level", "other-elevation", "no-level"]);
 });
 
 test("target candidates keep Foundry disposition as metadata rather than automatic enemy eligibility", () => {
@@ -558,15 +542,12 @@ test("target candidates keep Foundry disposition as metadata rather than automat
   const token = fakeToken({id: "hostile-looking", scene, grid, disposition: -1});
 
   const result = adapter.tokenToTargetFootprint(token);
-  const targeting = adapter.resolveAreaTargetSet({
-    footprint: {fields: [{x: 0, y: 0}]},
-    tokens: [token],
-    eligibilityPolicy: {dispositions: ["enemy"]}
-  });
+  scene.tokens = [token];
+  const {targetSet} = adapter.resolveAreaTargetCandidates({footprint: {fields: [{x: 0, y: 0}]}});
 
   assert.equal(result.tokenFootprint.disposition, "unknown");
   assert.equal(result.tokenFootprint.metadata.foundry.disposition, -1);
-  assert.equal(targeting.refinement.finalTargets.length, 0);
+  assert.deepEqual(resolveTargetEligibility(targetSet, {dispositions: ["enemy"]}).candidates.map(({eligibility}) => eligibility.ok), [false]);
 });
 
 function boundaryVertexWithOutsideField(footprint, outsideField) {
@@ -610,9 +591,10 @@ function tokenGridUnitsForSize(size) {
 }
 
 test("square vertices map to their own canvas corners when Foundry's offset i is the row (V14)", () => {
-  const adapter = createFoundryV14TacticalGridAdapter({scene: fakeScene(new FoundryOrderSquareGrid({size: 100}))});
+  const scene = fakeScene(new FoundryOrderSquareGrid({size: 100}));
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
   const field = adapter.pointToField({x: 250, y: 450}).field;
-  const corners = Object.fromEntries(adapter.fieldToVertices(field).vertices
+  const corners = Object.fromEntries(gridFieldToGridVertices(field, {scene, grid: scene.grid}).vertices
     .map(vertex => [vertex.id, vertex.metadata.foundry.point]));
   assert.deepEqual(corners, {
     [`square-vertex:${field.x},${field.y}`]: {x: 200, y: 400},
@@ -622,4 +604,9 @@ test("square vertices map to their own canvas corners when Foundry's offset i is
   });
   // A click near the bottom-right corner picks that corner, not a neighbour that once shared its point.
   assert.equal(adapter.pointToVertex({x: 296, y: 507}).vertex.id, `square-vertex:${field.x + 1},${field.y + 1}`);
+});
+
+test("a hex offset is read as Foundry's grid counts it, from its Scene alone too", () => {
+  const read = [2, 3, 4, 5].map(type => foundryOffsetToGridField({i: 3, j: 4}, {scene: fakeScene(v14HexGrid(type))}).field);
+  assert.deepEqual(read, [{q: 3, r: 3}, {q: 2, r: 3}, {q: 4, r: 1}, {q: 4, r: 1}]);
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
+- On a hex map, a lasting area whose Region the GM drags covers the hexes it is drawn on, and the drag ruler counts the extra cost of a grappled creature from the right hex. Before, both read the hex's row as its column.
 - A converted book's feature that recharges when you roll Initiative now lists what it leaves by hand, such as healing the converter could not read. Before, the list left it out.
 - A form beyond your limits (Wild Shape, Shapechange, Animal Shapes) is refused with the reason: its Challenge Rating, or a Fly or Swim Speed you can't take yet. Before, a player only read that the action could not be completed.
 - When Polymorph's form is too strong for its target, the GM gets one warning. Before, two said the same.
