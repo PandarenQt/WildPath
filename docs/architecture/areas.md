@@ -69,6 +69,7 @@ On hexes it is the straight line of hexes through both clicks, each beside the l
 - **Line (2026-12-27).** `round(width / grid distance)` lanes of fields side by side (`createLineFootprint`'s
   `widthDistance`), the second on the other side of the corner it starts from, so a 10-foot-wide Line is centred on that
   corner; on a square grid's diagonal about 1.4 times as many, each being narrower. Never on its source's own fields.
+  A line starts on the field a cone from the same corner would, on hexes too (2026-12-28).
 - **Radial: hollow.** Only the fields farther than `size - width` from its center (`createRadialFootprint`'s
   `widthDistance`): a radial `size: 30, width: 5` is Blade Barrier's ring, a radial 15 with width 5 Prismatic Wall's globe, a radial 10 with width 5 Wall of Fire's ring,
   and a homebrew ring of thorns or a moat of fire is the same data with its own triggers. It works on hex grids too.
