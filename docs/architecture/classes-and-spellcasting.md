@@ -179,6 +179,9 @@ only what one level asks, and adds what it grants:
   raised this creature's scores. The Ability Scores dialog adds the recorded increases to the scores it sets. An Item from
   before the record takes nothing off; replaced, the question says that its increases stay. shortcut: a score typed on the
   sheet counts as holding the increases, as nothing says whether it does.
+- **New uses arrive to spend.** What a class level adds to the maximum of a pool the creature had (a Hit Die, spell slots,
+  Second Wind) is added to its value too, once everything the level gave is stored (`raisedPools`); what was spent stays spent.
+  Not a pool nothing refills, nor one that starts below its maximum. Kept in the level's record (`pools`), so Undo takes it back.
 - **A level undone (2026-12-28).** A class level records on its class what it changed: `flags.wildpath.levelUps`, a list of
   `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration), written once all its windows are answered. It
   holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
@@ -187,7 +190,7 @@ only what one level asks, and adds what it grants:
   creature's last one (`undoableLevel`: no other class has a later record, by `order`), so levels are undone newest first,
   whatever class was deleted since.
   - It asks first, then deletes what the level made, gives back what it replaced or took over, restores training and
-    scores, and takes off the Hit Points and one Hit Die. A Weapon Mastery changed at a rest since goes back too. A spell
+    scores, and takes off the Hit Points and what the level added to its pools (one Hit Die for a record without `pools`). A Weapon Mastery changed at a rest since goes back too. A spell
     list chosen by class level (Circle of the Land) loses the rows above the new level.
   - The level a class was dropped with takes the class along. Starting equipment and coins stay.
   - Full Hit Points stay full; others lose what the level added, down to 1. A base that counts another Fortitude modifier by

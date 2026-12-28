@@ -498,11 +498,32 @@ export function increasesOf(items: Iterable<unknown>): Record<string, number> {
  * the `made` Items; the spells it took over (`adopted`) and Items it switched off (`replaced`); the training and
  * increases its Items (`owners`, by id) had before it; and what it added to the Hit Points (`value`) and, for
  * this level alone, their base (`gained`), the Fortitude modifier that base counts since (`counted`) and counted before
- * (`before`). `order`: higher than every level its creature had recorded by then. `dropped`: the class came with it.
+ * (`before`). `pools`: what it added to pools the creature had already (Hit Dice, spell slots, uses); a record without it
+ * added one Hit Die. `order`: higher than every level its creature had recorded by then. `dropped`: the class came with it.
  */
 export interface LevelRecord {level: number; order: number; dropped?: boolean; made: string[]; adopted: Array<{id: string; prepared: boolean}>;
   replaced: string[]; owners: Record<string, {training: string[]; increases: Record<string, number> | null}>;
-  health: {value: number; gained: number; counted: number; before: number | null}}
+  health: {value: number; gained: number; counted: number; before: number | null}; pools?: Array<{id: string; value: number}>}
+
+interface StoredPool {id: string; value: number}
+
+/**
+ * A creature's stored `pools` after a level: what the level adds to a maximum is there to spend, as its Hit Points are.
+ * `before` and `after` are the pools' maxima by id; one not in `before` is new and started as its grant says. Also what
+ * was `added` to each.
+ */
+export function raisedPools<T extends StoredPool>(pools: readonly T[], before: Readonly<Record<string, number>>, after: Readonly<Record<string, number>>) {
+  const added: StoredPool[] = [];
+  const raised = pools.map(pool => {
+    const [old, now] = [before[pool.id], after[pool.id]];
+    if ( (old === undefined) || (now === undefined) || (now <= old) ) return pool;
+    const value = Math.min(Math.min(pool.value, old) + now - old, now);
+    if ( value <= pool.value ) return pool;
+    added.push({id: pool.id, value: value - pool.value});
+    return {...pool, value};
+  });
+  return {pools: raised, added};
+}
 
 /** The levels recorded on a class, those below `level`. */
 export const levelRecords = (item: unknown, level=Infinity): LevelRecord[] =>

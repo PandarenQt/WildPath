@@ -456,6 +456,25 @@ export function increasesOf(items) {
     }
     return sum;
 }
+/**
+ * A creature's stored `pools` after a level: what the level adds to a maximum is there to spend, as its Hit Points are.
+ * `before` and `after` are the pools' maxima by id; one not in `before` is new and started as its grant says. Also what
+ * was `added` to each.
+ */
+export function raisedPools(pools, before, after) {
+    const added = [];
+    const raised = pools.map(pool => {
+        const [old, now] = [before[pool.id], after[pool.id]];
+        if ((old === undefined) || (now === undefined) || (now <= old))
+            return pool;
+        const value = Math.min(Math.min(pool.value, old) + now - old, now);
+        if (value <= pool.value)
+            return pool;
+        added.push({ id: pool.id, value: value - pool.value });
+        return { ...pool, value };
+    });
+    return { pools: raised, added };
+}
 /** The levels recorded on a class, those below `level`. */
 export const levelRecords = (item, level = Infinity) => (item.flags?.wildpath?.levelUps ?? []).filter(record => record.level < level);
 /**

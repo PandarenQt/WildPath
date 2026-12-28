@@ -7,7 +7,7 @@ import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
-import {levelUp} from "./level-up.mjs";
+import {levelUp, poolMaxima} from "./level-up.mjs";
 import {announceRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
@@ -472,13 +472,14 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       if ( !yes ) return null;
     }
     const refill = asks ? keepingFull(this.actor) : null;
+    const pools = asks ? poolMaxima(this.actor) : undefined;
     // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
     if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor)
       && Object.values(this.actor.system.abilities).every(ability => (ability.base ?? ability.value) === 10) ) await chooseAbilityScores(this.actor);
     const {created, given} = await receiveItem(this.actor, item, dropped => super._onDropItem(event, dropped));
     if ( !created || !asks ) return created;
     const answered = await levelUp(this.actor, created, LEVELLED.has(created.type)
-      ? {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0, replacing: old} : {level: 0, confirm: false});
+      ? {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0, replacing: old, pools} : {level: 0, confirm: false});
     // Only once the new one's choices are made; one deleted while they were open is gone already.
     if ( answered ) for ( const {id} of old ) await this.actor.items.get(id)?.delete();
     // One moved here from another creature stays: its original is gone.

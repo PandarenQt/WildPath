@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import {choiceOptions, groupedOptions, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey,
+import {choiceOptions, groupedOptions, raisedPools, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey,
   stepsForLevel, undoableLevel, unmetPrerequisites, WEAPONS} from "../helpers/level-up.mjs";
 import type {AdvancementEntry, LevelRecord, LevelStep, PrerequisiteFacts, Prerequisites} from "../helpers/level-up.mjs";
 import {hitDiePoolId, preparedSpellCount, preparedSpellLimit} from "../helpers/spellcasting.mjs";
@@ -26,6 +26,7 @@ export interface LevelActor {
   toObject(source?: boolean): {system: {pools: Array<{id: string; value: number}>}};
   update(data: Data, options?: Data): Promise<unknown>;
   recordsSettled?(): Promise<void>;
+  getGrantedResources?(): Array<{id: string; current: number; maximum: number}>;
   /** A rule's proficiencies with these (`weapon.martial`). */
   getProficiencies?(domains: string[]): Array<{level?: string}>;
   createEmbeddedDocuments(type: string, data: Data[]): Promise<LevelItem[]>;
@@ -98,6 +99,16 @@ function canMaster(key: string, actor: LevelActor, gained: readonly string[]) {
   if ( (kind !== "masteries") || !category ) return true;
   return attackProficient({system: {training: {weapons: [...(actor.system.training?.weapons ?? []), ...gained]}},
     getProficiencies: (domains: string[]) => actor.getProficiencies?.(domains) ?? []}, {proficient: true, weapon: {category, base}});
+}
+
+/**
+ * A creature's pool maxima by id, for what a level adds to them (raisedPools). Not a pool that nothing refills (Heroic
+ * Inspiration), nor one that starts below its maximum (a Multiattack's attacks).
+ */
+export function poolMaxima(actor: LevelActor): Record<string, number> {
+  const partial = new Set((actor.getGrantedResources?.() ?? []).filter(({current, maximum}) => current < maximum).map(({id}) => id));
+  return Object.fromEntries(((actor.system.pools ?? []) as Array<{id: string; max: number; recovery?: string}>)
+    .filter(({id, recovery}) => (recovery !== "none") && !partial.has(id)).map(({id, max}) => [id, max]));
 }
 
 interface View {feats: IndexEntry[]; subclasses: IndexEntry[]; hitPoints: string | null;
@@ -411,10 +422,11 @@ async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, {ch
  * points and Hit Die. A class's `levels` becomes `level`; when they changed while its window was open (a second window
  * for the same level), nothing is applied. A subclass whose window is closed still gives what it asks nothing for, as its
  * class has the level by then. What the Items `replacing` gave, which go once this is applied, can be chosen again.
+ * `pools`: its pool maxima before a class just dropped came (poolMaxima); by default, those it has now.
  * Returns whether it was applied.
  */
-export async function levelUp(actor: LevelActor, item: LevelItem, {level, confirm=true, nested=false, replacing=[], record=null}: {level: number; confirm?: boolean;
-  nested?: boolean; replacing?: readonly LevelItem[]; record?: LevelRecord | null}): Promise<boolean> {
+export async function levelUp(actor: LevelActor, item: LevelItem, {level, confirm=true, nested=false, replacing=[], record=null, pools}: {level: number; confirm?: boolean;
+  nested?: boolean; replacing?: readonly LevelItem[]; record?: LevelRecord | null; pools?: Record<string, number> | undefined}): Promise<boolean> {
   const {game} = globals();
   const classes = actor.items.filter(entry => entry.type === "class");
   const isClass = item.type === "class";
@@ -442,7 +454,7 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
     hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", {die: `d${hitDie}`, fortitude})
       : format("WILDPATH.LEVELUP.HitPoints", {value: hitPointsForLevel({hitDie, first, fortitude})})) : null};
   const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
-  if ( !confirm && !/<(?:input|select)\b| data-empty>/u.test(sections) && !view.hitPoints ) return apply(actor, item, {level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record});
+  if ( !confirm && !/<(?:input|select)\b| data-empty>/u.test(sections) && !view.hitPoints ) return apply(actor, item, {level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools});
   const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${
     sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
   const form = await askForm({title: isClass ? format("WILDPATH.LEVELUP.Title", {name: item.name, level}) : format("WILDPATH.LEVELUP.Origin", {name: item.name}),
@@ -453,16 +465,16 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
     globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", {name: item.name}));
     return false;
   }
-  return apply(actor, item, {level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record});
+  return apply(actor, item, {level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools});
 }
 
 /**
  * What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps.
  * A class level records it all on the class, for undoLevel; `outer`: the record of the level that gave this Item.
  */
-async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer}: {level: number;
+async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer, pools: maxima=poolMaxima(actor)}: {level: number;
   steps: LevelStep[]; form: FormData; first: boolean; hitDie: number; fortitude: number; rolled: boolean; earlier: number;
-  replacing: readonly LevelItem[]; record: LevelRecord | null}): Promise<boolean> {
+  replacing: readonly LevelItem[]; record: LevelRecord | null; pools?: Record<string, number> | undefined}): Promise<boolean> {
   const record: LevelRecord | null = (item.type !== "class") ? outer : {level, order: 0, ...((level <= (Number(item.system.levels) || 1)) ? {dropped: true} : {}),
     made: [], adopted: [], replaced: [], owners: {}, health: {value: 0, gained: 0, counted: fortitude, before: actor.system.resources.health.perLevelFortitude ?? null}};
   const note = (owner: LevelItem) => {
@@ -569,17 +581,6 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     Object.assign(record!.health, {gained: first ? gained - health.base : gained,
       value: Number(updates["system.resources.health.value"]) - health.value});
     updates["system.resources.health.perLevelFortitude"] = fortitude;
-    // One more Hit Die to spend (a new class's pool starts full; the maximum is its classes' levels), read once the
-    // Actor has stored what the new level makes of it (its class records and pools), so this write isn't stale.
-    await actor.recordsSettled?.();
-    const pools = actor.toObject(true).system.pools;
-    const pool = pools.find(entry => entry.id === hitDiePoolId(hitDie));
-    const count = actor.items.filter(entry => (entry.type === "class") && (Number(entry.system.hitDie) === hitDie))
-      .reduce((sum, entry) => sum + (Number(entry.system.levels) || 0), 0);
-    if ( pool && (pool.value < count) ) {
-      pool.value += 1;
-      updates["system.pools"] = pools;
-    }
   }
   // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
   await actor.update(updates, {wildpath: {notHealing: true}});
@@ -620,6 +621,12 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   }
   await levelChoiceGrants(actor);
   if ( record && (item.type === "class") ) {
+    // Once the Actor has stored what the level and all it gave make of it, so this write isn't stale: one more Hit Die to
+    // spend, its new spell slots, its features' new uses.
+    await actor.recordsSettled?.();
+    const {pools, added: more} = raisedPools(actor.toObject(true).system.pools, maxima, poolMaxima(actor));
+    record.pools = more;
+    if ( more.length ) await actor.update({"system.pools": pools});
     record.order = 1 + Math.max(0, ...actor.items.filter(entry => entry.type === "class").flatMap(entry => levelRecords(entry)).map(({order}) => order));
     await item.update({"flags.wildpath.levelUps": [...levelRecords(item, level), record]});
   }
@@ -689,10 +696,10 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
     "system.resources.health.base": health.base - gained + counted + ((before ?? counted) * (levels - 1)) - ((health.perLevelFortitude ?? counted) * levels),
     "system.resources.health.perLevelFortitude": before};
   const pools = actor.toObject(true).system.pools;
-  const hitDie = Number(item.system.hitDie) || 8;
-  const pool = pools.find(entry => entry.id === hitDiePoolId(hitDie));
-  if ( pool ) {
-    pool.value = Math.max(pool.value - 1, 0);
+  for ( const {id, value: more} of record.pools ?? [{id: hitDiePoolId(Number(item.system.hitDie) || 8), value: 1}] ) {
+    const pool = pools.find(entry => entry.id === id);
+    if ( !pool ) continue;
+    pool.value = Math.max(pool.value - more, 0);
     updates["system.pools"] = pools;
   }
   await actor.update(updates, {wildpath: {notHealing: true}});

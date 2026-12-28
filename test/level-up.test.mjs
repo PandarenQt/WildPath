@@ -426,6 +426,41 @@ test("undoing a level: what it gave goes, a spell it took over is picked again, 
   }
 });
 
+test("a level's new slots, uses and Hit Die of a pool already owned are there to spend, and undoing the level takes them back", async () => {
+  const {raisedPools} = await import("../module/helpers/level-up.mjs");
+  assert.deepEqual(raisedPools([{id: "slot", value: 1}, {id: "same", value: 0}, {id: "new", value: 2}, {id: "gone", value: 1}],
+    {slot: 2, same: 3, gone: 1}, {slot: 4, same: 3, new: 2}), {pools: [{id: "slot", value: 3}, {id: "same", value: 0}, {id: "new", value: 2}, {id: "gone", value: 1}],
+    added: [{id: "slot", value: 2}]}, "one spent stays spent");
+  const {deriveClassData, spellSlotPoolId} = await import("../module/helpers/spellcasting.mjs");
+  const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+  const {actor, classItem, items} = await srdCreature("Wizard", {level: 2});
+  // As the data model works them out: maxima from the class's level, a missing pool made full.
+  const stored = [{id: "heroic-inspiration", value: 1, recovery: "none"}, {id: "attacks", value: 0, recovery: "turn"}];
+  const maxima = () => {
+    const {spellcasting, hitDice} = deriveClassData([{id: "wizard", level: classItem.system.levels, hitDie: 6, spellcasting: {progression: "full"}}]);
+    return {...Object.fromEntries(spellcasting.slots.map((count, at) => [spellSlotPoolId(at + 1), count]).filter(([, count]) => count)), ...hitDice,
+      "heroic-inspiration": 1 + classItem.system.levels, attacks: classItem.system.levels};
+  };
+  const settle = () => { for ( const [id, max] of Object.entries(maxima()) ) if ( !stored.some(pool => pool.id === id) ) stored.push({id, value: max, recovery: "longRest"}); };
+  settle();
+  stored.find(pool => pool.id === "spell-slot.1").value = 1;
+  Object.defineProperty(actor.system, "pools", {get: () => stored.map(pool => ({...pool, max: maxima()[pool.id] ?? 0, value: Math.min(pool.value, maxima()[pool.id] ?? 0)}))});
+  Object.assign(actor, {recordsSettled: async () => settle(), toObject: () => structuredClone({system: {pools: stored}}),
+    getGrantedResources: () => [{id: "attacks", current: 0, maximum: 2}], deleteEmbeddedDocuments: async (_type, ids) => {
+      for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); }});
+  const {update} = actor;
+  actor.update = async changes => { for ( const pool of changes["system.pools"] ?? [] ) stored.find(entry => entry.id === pool.id).value = pool.value; return update(changes); };
+  const left = () => Object.fromEntries(actor.system.pools.filter(pool => pool.max).map(pool => [pool.id, `${pool.value}/${pool.max}`]));
+  globalThis.foundry.applications.api.DialogV2.wait = async () => new FormData();
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const start = left();
+  assert.deepEqual(start, {"heroic-inspiration": "1/2", attacks: "0/1", "spell-slot.1": "1/2", "hit-die.d6": "1/1"});
+  for ( const level of [2, 3] ) await levelUp(actor, classItem, {level});
+  assert.deepEqual(left(), {"heroic-inspiration": "1/4", attacks: "0/3", "spell-slot.1": "3/4", "hit-die.d6": "3/3", "spell-slot.2": "2/2"}, "the one spent stays spent");
+  for ( let level = 3; level > 1; level-- ) assert.equal(await undoLevel(actor, classItem), true);
+  assert.deepEqual(left(), start);
+});
+
 test("undoing a level leaves a spell picked at it that a species dropped since gives", async () => {
   const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
   const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 1});
