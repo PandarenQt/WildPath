@@ -9,6 +9,8 @@
 5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
 6. Equip the armor your starting equipment gave you, and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
+A subclass comes with the level that gives it. You can also drop one on the sheet, once its class is there.
+
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 
 **Another species or background.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features, training and ability score increases, once you confirm the new one's choices. Close that window and you keep the old one. Starting equipment and coins from the old background stay: remove them yourself if you take the new one's.

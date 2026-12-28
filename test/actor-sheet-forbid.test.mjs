@@ -253,3 +253,22 @@ test("a creature with three attuned Items attunes no fourth, until it ends one o
   assert.equal(await toggle("a"), "1111");
   assert.equal(warned.length, 2);
 });
+
+test("a subclass is refused without its class or a second time, and taken otherwise", async () => {
+  const {sheet} = sheetOf(null);
+  const champion = {name: "Champion", type: "subclass", parent: null, system: {identifier: "champion", classIdentifier: "fighter"}};
+  const drop = async (...items) => {
+    warned.length = dropped.length = 0;
+    sheet.actor.items = Object.assign(items, {get: () => null});
+    await sheet._onDropItem({}, champion);
+    return [dropped.length, warned.map(message => message.split(":")[0])];
+  };
+  const fighter = {name: "Fighter", type: "class", system: {identifier: "fighter"}};
+  assert.deepEqual(await drop(), [0, ["WILDPATH.LEVELUP.SubclassNoClass"]]);
+  assert.deepEqual(await drop({name: "Wizard", type: "class", system: {identifier: "wizard"}}), [0, ["WILDPATH.LEVELUP.SubclassNoClass"]]);
+  assert.deepEqual(await drop(fighter), [1, []]);
+  assert.deepEqual(await drop({name: "Fighter", type: "class", system: {}}), [1, []], "a class without an identifier goes by its name");
+  assert.deepEqual(await drop(fighter, {...champion}), [0, ["WILDPATH.LEVELUP.SubclassTwice"]]);
+  champion.system = {identifier: "champion", classIdentifier: ""};
+  assert.deepEqual(await drop(), [1, []], "a subclass that names no class");
+});

@@ -10,7 +10,7 @@ import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {levelUp} from "./level-up.mjs";
 import {announceRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
-import {restTags} from "../documents/actor.mjs";
+import {identifierOf, restTags} from "../documents/actor.mjs";
 import {movementTracked} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
@@ -31,6 +31,17 @@ import {creatureDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
+
+/**
+ * Why a subclass dropped on a creature is refused (a `WILDPATH.LEVELUP` key), or null: its class is not there, or it is
+ * there already. One that names no class (homebrew not finished) is let through.
+ */
+function subclassProblem(actor, subclass) {
+  const items = [...actor.items];
+  if ( items.some(item => (item.type === "subclass") && (identifierOf(item) === identifierOf(subclass))) ) return "SubclassTwice";
+  const of = subclass.system?.classIdentifier;
+  return (of && !items.some(item => (item.type === "class") && (identifierOf(item) === of))) ? "SubclassNoClass" : null;
+}
 
 /** The pools of Hit Dice a creature has left to spend. */
 const hitDicePools = actor => (actor.system.pools ?? []).filter(pool => pool.id.startsWith("hit-die.d") && (pool.value > 0));
@@ -442,6 +453,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   /**
    * A class, species or background dropped from elsewhere asks its level's choices (G8), and a feat its own; closed
    * unanswered, it is not added. A creature has one species and one background: another replaces it, if its player says so.
+   * A subclass needs its class there first, and is taken once.
    */
   async _onDropItem(event, item) {
     // An Item dropped on a facility that crafts is what its next Craft orders make.
@@ -458,6 +470,11 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     // A class's level is barred where it starts (`level-up`), before the Item exists; levelUp also runs for a species's,
     // a background's or a feat's own choices, which stay open.
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
+    const problem = (!moved && (item.type === "subclass")) ? subclassProblem(this.actor, item) : null;
+    if ( problem ) {
+      ui.notifications.warn(game.i18n.format(`WILDPATH.LEVELUP.${problem}`, {name: item.name, actor: this.actor.name, class: item.system.classIdentifier}));
+      return null;
+    }
     // A feat's own choices (the ability it increases) are asked as when a level gives it.
     const asks = !moved && (LEVELLED.has(item.type) || ((item.type === "feature") && !!item.system.advancement?.length));
     const old = (!moved && ORIGIN_TYPES.has(item.type)) ? [...this.actor.items].filter(entry => entry.type === item.type) : [];
