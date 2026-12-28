@@ -3700,10 +3700,14 @@ function createHealingStage() {
       const {actionContext} = planning;
       let {actionResult} = planning;
 
+      // The dead regain no Hit Points, save from what also raises them (Revivify takes Dead away).
+      const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
+      const revives = normalizeArray(definition?.effects).some(effect => (effect?.conditionId === "dead") && (Number(effect.levels) < 0));
       const targetHealing = divided.healing ? resolveActionHealing({
         healing: divided.healing,
         targetResolution: state.results?.targetResolution ?? null,
-        actionContext
+        actionContext,
+        heals: target => revives || ![...(targetActorOf(services, target)?.statuses ?? [])].includes("dead")
       }) : null;
       if ( targetHealing && !targetHealing.ok ) {
         return failActionPlanningStage({

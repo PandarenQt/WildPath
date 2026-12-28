@@ -475,7 +475,8 @@ export function resolveDamageDurability({damage, durability, damageResolution, a
   });
 }
 
-export function resolveActionHealing({healing, targetResolution, actionContext}) {
+/** `heals(target)`: whether it can regain Hit Points at all (a dead creature cannot); one that can't is skipped. */
+export function resolveActionHealing({healing, targetResolution, actionContext, heals=() => true}) {
   const targetContexts = healing.targetContexts
     ?? targetResolution?.targetContexts
     ?? [];
@@ -486,6 +487,7 @@ export function resolveActionHealing({healing, targetResolution, actionContext})
     // `metadata.maximum` where the others take the roll.
     componentsForTarget: (targetContext, components) => {
       const target = targetContext.target ?? targetContext;
+      if ( !heals(target) ) return [];
       const most = resolveTargetLookupValue(healing.maximumByTarget, target) === true;
       return components.filter(component => !Array.isArray(component.metadata?.targetRefs)
         || sameTargetRefs(component.metadata.targetRefs, targetLookupRefs(target)))
