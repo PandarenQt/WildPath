@@ -445,11 +445,12 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * A creature in a `hitPoints: "form"` form that drops to 0 drops its form instead (dropForm): `killed` collects a form
    * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans. `apart`: its Triggers
    * on the damage (an ooze splitting) are not awaited, as they run Actions and a reaction's parent waits for it.
+   * `spentWards`: the effects that kept a creature up earlier in the Action (zeroHpFor).
    */
   async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
-    dropped=new Set<string>(), kills=false, stable=false, knockOut=false, definition=null, resolutionId=null, apart=false}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
+    dropped=new Set<string>(), kills=false, stable=false, knockOut=false, definition=null, resolutionId=null, apart=false, spentWards=[]}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
     dropped?: Set<string>; kills?: boolean; stable?: boolean; knockOut?: boolean; definition?: Data | null; resolutionId?: string | null;
-    apart?: boolean}={}) {
+    apart?: boolean; spentWards?: readonly unknown[]}={}) {
     if ( !actor || !isActiveGM() ) return false;
     let died = false;
     let fell = false;
@@ -459,7 +460,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       if ( dropped.has(actor.uuid) ) break;
       const change = ((entry.plan as DurabilityChange | undefined) ?? entry) as DurabilityChange & {type?: string};
       const type = String((entry.plan ? (change.type ?? entry.type) : entry.type) ?? "");
-      const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change as DurabilityChange & Data, critical, definition);
+      const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change as DurabilityChange & Data, critical, definition, spentWards);
       // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
       if ( DAMAGE.has(type) ) await recordStoppingDamage(actor, entry);
       if ( DAMAGE.has(type) ) {
@@ -550,13 +551,13 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * save-only authority Action on it, so the dice policy prompts its controller or rolls. True when it stayed up.
    */
   async function rescueAtZero(actor: DyingActor, change: DurabilityChange & Data, critical = false,
-    definition: Data | null = null): Promise<boolean> {
+    definition: Data | null = null, spentWards: readonly unknown[] = []): Promise<boolean> {
     if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0) ) return false;
     const massive = (Number(change.overflow) || 0) >= (Number(change.max) || 0);
     let system: Data;
     try { system = foundryActorSystemSnapshot(actor as never) as Data; } catch { return false; }
     // The damaging Action's definition, so a rule its outright kill bars (notOn killed) is passed over as in planning.
-    const rule = zeroHpFor(actor as unknown as Data, system, {definition, instantDeath: massive});
+    const rule = zeroHpFor(actor as unknown as Data, system, {definition, instantDeath: massive, spentWards});
     if ( !rule ) return false;
     const metadata = (change.metadata ?? {}) as {damageType?: string; damageResult?: {byDamageType?: Record<string, number>}};
     const byType = metadata.damageResult?.byDamageType ?? {};
@@ -608,6 +609,9 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const hits = ((state?.results as Data | undefined)?.attackResolution as {hits?: Array<{outcome?: string; target?: Data}>} | undefined)?.hits ?? [];
     const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
     const dropped = new Set<string>();
+    // A ward one of its hits used is still on its creature (endEffectsAfterAction ends it), but answers no second hit.
+    const spentWards = ((state?.results as {zeroHp?: Data[]} | undefined)?.zeroHp ?? []).filter(record => record.kept && record.effectUuid)
+      .map(record => record.effectUuid);
     const stableAtZero = (state?.actionDefinition as {stableAtZero?: boolean} | undefined)?.stableAtZero === true;
     // Its user chose to knock out whom it drops: stable at 0 in 2014, at 1 Hit Point in 2024. An Action's own stableAtZero stays as written.
     const knockOut = !stableAtZero && ((state?.input as {context?: {knockOut?: boolean}} | undefined)?.context?.knockOut === true);
@@ -632,7 +636,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         continue;
       }
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
-        rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, killed, dropped,
+        rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, spentWards, killed, dropped,
         apart: !options, definition: (state?.actionDefinition as Data | undefined) ?? null, resolutionId: (state?.id as string | undefined) ?? null,
         kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data),
         // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.

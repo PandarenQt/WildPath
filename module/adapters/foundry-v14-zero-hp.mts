@@ -29,16 +29,18 @@ function payerOf(spec: Data, effect: Data | null, actor: Data, actorSystem: Data
  * (killsAtZeroFor: Relentless Endurance's "but not killed outright" against Disintegrate). With `instantDeath`, only a rule
  * that also stops an effect killing its creature with no damage, and massive damage (`zeroHp.instantDeath`: Death Ward).
  * shortcut: such a rule paying a pool or asking for a save is passed over there; upgrade when one exists.
+ * `spentWards` are the effects that kept it up already and end once their Action is over: none answers again.
  */
 export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | null | undefined,
-  {register, definition, instantDeath=false}: {register?: (payer: Data) => void; definition?: Data | null; instantDeath?: boolean} = {}): Data | null {
+  {register, definition, instantDeath=false, spentWards=[]}: {register?: (payer: Data) => void; definition?: Data | null; instantDeath?: boolean;
+    spentWards?: readonly unknown[]} = {}): Data | null {
   if ( !actor ) return null;
   // Its features' rules, and its effects' (2024 Death Ward: "the target instead drops to 1 Hit Point, and the spell
   // ends"): a Trigger from an effect names it (`effectUuid`), which ends once it is used unless its spec
   // says `endsEffect: false` (a name on Gift of the Protectors' page stays); a Phase's effect stays.
   // Neither while a Suppress rule of its creature silences it (an Antimagic Field over Death Ward).
   const owners = [...[...(actor.items ?? [])].filter((item: Data) => itemCounts(item, actor)).map((item: Data) => ({item, effect: null})),
-    ...[...(actor.effects ?? [])].filter((effect: Data) => !effect?.disabled && !sourceSuppressed(effect, actor))
+    ...[...(actor.effects ?? [])].filter((effect: Data) => !effect?.disabled && !spentWards.includes(effect.uuid) && !sourceSuppressed(effect, actor))
       .map((effect: Data) => ({item: effect, effect}))];
   for ( const {item, effect} of owners ) {
     for ( const rule of item?.system?.ruleElements ?? [] ) {
