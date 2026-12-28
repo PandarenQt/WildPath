@@ -10,16 +10,58 @@ const owners = {"Actor.summoner": ["ana"], "Actor.fighter": ["bo"]};
 const owns = (userId, ref) => (owners[ref] ?? []).includes(userId);
 
 test("every Player who owns a controller controls the companion; GMs and others are left alone", () => {
-  assert.deepEqual(companionOwnershipChanges({controllers: ["Actor.summoner"], users, owns}), {ana: 3});
+  assert.deepEqual(companionOwnershipChanges({controllers: ["Actor.summoner"], users, owns}).changes, {ana: 3});
   assert.deepEqual(companionOwnershipChanges({ownership: {ana: 3}, previous: ["Actor.summoner"],
-    controllers: ["Actor.summoner", "Actor.fighter"], users, owns}), {bo: 3}, "sharing control adds the fighter's Player");
+    controllers: ["Actor.summoner", "Actor.fighter"], users, owns}).changes, {bo: 3}, "sharing control adds the fighter's Player");
 });
 
 test("a Player who controlled a companion only through a removed controller returns to the default", () => {
   assert.deepEqual(companionOwnershipChanges({ownership: {ana: 3, bo: 3}, previous: ["Actor.summoner", "Actor.fighter"],
-    controllers: ["Actor.fighter"], users, owns}), {ana: -1});
-  assert.deepEqual(companionOwnershipChanges({ownership: {cy: 3}, previous: ["Actor.summoner"], controllers: [], users, owns}),
+    controllers: ["Actor.fighter"], users, owns}).changes, {ana: -1});
+  assert.deepEqual(companionOwnershipChanges({ownership: {cy: 3}, previous: ["Actor.summoner"], controllers: [], users, owns}).changes,
     {}, "an owner the GM set by hand is not touched");
+});
+
+test("a Player whose control ends has the ownership they had before it, whichever way it was given", async () => {
+  const {createFoundryCompanions} = await import("../module/adapters/foundry-v14-companions.mjs");
+  const heroes = Object.fromEntries(["one", "two"].map(name => [`Actor.${name}`, {uuid: `Actor.${name}`, testUserPermission: user => user?.id === "ana"}]));
+  const game = {user: {id: "gm", isGM: true}, users: Object.assign([...users], {activeGM: {id: "gm"}})};
+  const companions = createFoundryCompanions({game, fromUuid: ref => heroes[ref] ?? null});
+  const creature = (ownership, controllers=[]) => ({uuid: "Actor.horse", ownership, flags: {}, system: {companion: {kind: "companion", controllers}},
+    async update(data) {
+      for ( const [path, value] of Object.entries(data) ) {
+        const keys = path.split("."), last = keys.pop();
+        keys.reduce((at, key) => (at[key] ??= {}), this)[last] = value;
+      }
+    }});
+  /** Ana's ownership after each of `steps` (who controls the creature then). */
+  const levels = async (horse, ...steps) => {
+    const seen = [];
+    for ( const step of steps ) {
+      await companions.setControllers(horse, {controllers: step.map(name => `Actor.${name}`)});
+      seen.push(horse.ownership.ana);
+    }
+    return seen;
+  };
+  assert.deepEqual(await levels(creature({default: 0, ana: 3}), ["one"], [], ["one"], []), [3, 3, 3, 3], "the GM made her its Owner by hand");
+  assert.deepEqual(await levels(creature({default: 0, ana: 2}), ["one"], [], ["one"], []), [3, 2, 3, 2], "an Observer");
+  assert.deepEqual(await levels(creature({default: 0}), ["one"], []), [3, -1], "a summon: nothing before");
+  // Two heroes of one player, one after the other and overlapping.
+  assert.deepEqual(await levels(creature({default: 0, ana: 2}), ["one"], ["one", "two"], ["two"], []), [3, 3, 3, 2]);
+  assert.deepEqual(await levels(creature({default: 0, ana: 3}), ["one"], ["one", "two"], ["two"], []), [3, 3, 3, 3]);
+  assert.deepEqual(await levels(creature({default: 0, ana: 2}), ["one"], ["two"], []), [3, 3, 2]);
+  // A world from before the record: controlled already, with nothing noted.
+  assert.deepEqual(await levels(creature({default: 0, ana: 3}, ["Actor.one"]), ["one", "two"], [], ["one"], []), [3, -1, 3, -1]);
+  // The GM lowered it meanwhile: that stays.
+  const lowered = creature({default: 0, ana: 3});
+  await levels(lowered, ["one"]);
+  lowered.ownership.ana = 1;
+  assert.deepEqual(await levels(lowered, []), [1]);
+  // Its controller deleted: the record still says whose control ends.
+  const orphan = creature({default: 0, ana: 2});
+  await levels(orphan, ["one"]);
+  delete heroes["Actor.one"];
+  assert.deepEqual(await levels(orphan, []), [2]);
 });
 
 test("controller costs are validated like the Action's own costs", () => {

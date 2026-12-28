@@ -32,9 +32,11 @@ well.
 - **Who applies it.** Only a GM may change ownership in Foundry. A GM applies the change directly. A Player
   who owns the companion asks the active GM through the V14 user query `wildpath.companionControl`; Foundry's
   server names the sender, and the GM accepts only an owner of the companion.
-- **Ownership.** Each Player who owns a new controller becomes an owner of the companion. A Player who owned
-  it only through a removed controller returns to the default. GMs, and owners the GM set by hand, are not
-  touched (`companionOwnershipChanges`, `module/adapters/foundry-v14-companions.mts`).
+- **Ownership.** Each Player who owns a new controller becomes an owner of the companion. The companion notes what
+  each had before (`flags.wildpath.ownershipBefore`, by user id; -1 is the default), and a Player who no longer owns any
+  controller has that back: an owner the GM set by hand stays one, an Observer is an Observer again. The flag is optional:
+  a Player who gained control before it existed returns to the default. An ownership the GM lowers meanwhile stays. GMs are
+  not touched (`companionOwnershipChanges`, `module/adapters/foundry-v14-companions.mts`).
 
 ## Control by an effect (2026-11-21, Q18.6)
 

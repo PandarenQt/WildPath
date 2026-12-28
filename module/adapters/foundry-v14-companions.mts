@@ -7,11 +7,14 @@
 import {effectGiverActor} from "../helpers/effect-sources.mjs";
 
 type Data = Record<string, unknown>;
+/** Each Player's ownership of a companion before they controlled it, by user id; null once it is given back. */
+type OwnershipRecord = Record<string, number | null>;
 interface User {id: string; isGM?: boolean}
 interface CompanionActor {
   uuid: string;
   ownership?: Record<string, number>;
   system?: {companion?: {kind?: string; controllers?: string[]}};
+  flags?: {wildpath?: {ownershipBefore?: OwnershipRecord}};
   testUserPermission?(user: unknown, level: string): boolean;
   update(data: Data): Promise<unknown>;
 }
@@ -23,22 +26,32 @@ const INHERIT = -1;
 const MAX_CONTROLLERS = 20;
 
 /**
- * The ownership changes that make every Player who owns one of `controllers` an owner of the companion, and
- * return a Player who controlled it only through a removed controller to the default. GMs are left alone.
+ * The ownership changes that make every Player who owns one of `controllers` an owner of the companion, and return a
+ * Player who no longer owns any to what they had before. GMs are left alone. `record` holds what each Player had, noted as
+ * they gain control, and `noted` the changes to it. One who gained it before there was a record returns to the default.
  */
-export function companionOwnershipChanges({ownership={}, previous=[], controllers, users, owns}: {
-  ownership?: Record<string, number> | undefined; previous?: readonly string[]; controllers: readonly string[];
-  users: Iterable<User>; owns(userId: string, controllerRef: string): boolean;
+export function companionOwnershipChanges({ownership={}, record={}, previous=[], controllers, users, owns}: {
+  ownership?: Record<string, number> | undefined; record?: OwnershipRecord | undefined; previous?: readonly string[];
+  controllers: readonly string[]; users: Iterable<User>; owns(userId: string, controllerRef: string): boolean;
 }) {
   const changes: Record<string, number> = {};
+  const noted: OwnershipRecord = {};
   for ( const user of users ) {
     if ( user.isGM ) continue;
     const now = controllers.some(ref => owns(user.id, ref));
-    const before = previous.some(ref => owns(user.id, ref));
-    if ( now && (ownership[user.id] !== OWNER) ) changes[user.id] = OWNER;
-    else if ( !now && before && (ownership[user.id] === OWNER) ) changes[user.id] = INHERIT;
+    const level = ownership[user.id] ?? INHERIT;
+    const had = record[user.id] ?? null;
+    const before = (had !== null) || previous.some(ref => owns(user.id, ref));
+    if ( now ) {
+      if ( (had === null) && (!before || (level !== OWNER)) ) noted[user.id] = level;
+      if ( level !== OWNER ) changes[user.id] = OWNER;
+    } else if ( before ) {
+      if ( had !== null ) noted[user.id] = null;
+      // An ownership the GM changed meanwhile stays.
+      if ( (level === OWNER) && (had !== OWNER) ) changes[user.id] = had ?? INHERIT;
+    }
   }
-  return changes;
+  return {changes, noted};
 }
 
 export function createFoundryCompanions({game, fromUuid}: {
@@ -56,11 +69,12 @@ export function createFoundryCompanions({game, fromUuid}: {
     for ( const ref of new Set([...refs, ...previous]) ) documents.set(ref, await resolve(ref));
     const kept = refs.filter(ref => documents.get(ref));
     const users = [...(game.users ?? [])];
-    const changes = companionOwnershipChanges({ownership: companion.ownership, previous, controllers: kept, users,
+    const {changes, noted} = companionOwnershipChanges({ownership: companion.ownership, record: companion.flags?.wildpath?.ownershipBefore, previous, controllers: kept, users,
       owns: (userId, ref) => documents.get(ref)?.testUserPermission?.(users.find(user => user.id === userId), "OWNER") === true});
     await companion.update({
       "system.companion": {kind: COMPANION_KINDS.includes(String(kind)) ? kind : (current.kind ?? "companion"), controllers: kept},
-      ...Object.fromEntries(Object.entries(changes).map(([id, level]) => [`ownership.${id}`, level]))
+      ...Object.fromEntries(Object.entries(changes).map(([id, level]) => [`ownership.${id}`, level])),
+      ...Object.fromEntries(Object.entries(noted).map(([id, level]) => [`flags.wildpath.ownershipBefore.${id}`, level]))
     });
     return {ok: true, controllers: kept};
   }
