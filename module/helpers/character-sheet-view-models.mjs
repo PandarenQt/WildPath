@@ -173,12 +173,13 @@ function normalizeResources(resources={}, labels={}) {
   }));
 }
 
+/** The pools to show. A class's (its spell slots, Hit Dice) that is empty at its level now, as after an undone one, is not. */
 function normalizePools(pools=[]) {
   return (pools ?? []).map((pool, index) => ({
     ...pool,
     index,
     ratio: pool?.max > 0 ? (Number(pool.value ?? 0) || 0) / pool.max : 0
-  }));
+  })).filter(pool => (pool.max !== 0) || !/^(?:spell-slot|hit-die)\./u.test(pool.id));
 }
 
 function normalizeResourceSummary(key, resource) {

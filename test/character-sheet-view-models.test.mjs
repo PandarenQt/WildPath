@@ -160,6 +160,8 @@ test("an Action row is ready only when the action bar's button is: a spent slot,
     .map(item => [item.id, [item.availability.enabled, item.availability.reason, item.availability.reasonData?.name ?? null]]));
   assert.deepEqual(rows(), {fireball: [false, "WILDPATH.ACTIONBAR.Reason.Spent", "3rd-level slot"],
     zap: [false, "WILDPATH.ACTIONBAR.Reason.ItemNotReady", "Wand"]});
+  assert.deepEqual(createActorSheetViewModel({actor: {...actor, system: {...actor.system, pools: [{id: "spell-slot.4", max: 0, value: 0},
+    ...actor.system.pools]}}}).pools.map(({id, index}) => [id, index]), [["spell-slot.3", 1]], "no row for slots its level gives none of");
   actor.system.pools[0].value = 1;
   wand.system.active = true;
   assert.deepEqual(rows(), {fireball: [true, "WILDPATH.SHEET.Availability.Ready", null], zap: [true, "WILDPATH.SHEET.Availability.Ready", null]});

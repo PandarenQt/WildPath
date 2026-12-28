@@ -38,7 +38,7 @@ function traitLabel(key, { kindless = false } = {}) {
         const tool = localize(`WILDPATH.TOOLS.${value}`);
         return kindless ? tool : `${localize("WILDPATH.SHEET.Training.tools")}: ${tool}`;
     }
-    const name = value.split(/[-:]/u).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+    const name = (kind === "expertise") && SKILLS[value] ? localize(SKILLS[value].label) : value.split(/[-:]/u).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
     return kindless ? name : `${localize(`WILDPATH.SHEET.Training.${kind}`)}: ${name}`;
 }
 /** Whether a creature already has a trait, so a choice does not offer it again. */

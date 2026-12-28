@@ -75,7 +75,7 @@ function traitLabel(key: string, {kindless=false}: {kindless?: boolean}={}) {
     const tool = localize(`WILDPATH.TOOLS.${value}`);
     return kindless ? tool : `${localize("WILDPATH.SHEET.Training.tools")}: ${tool}`;
   }
-  const name = value.split(/[-:]/u).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  const name = (kind === "expertise") && SKILLS[value] ? localize(SKILLS[value].label) : value.split(/[-:]/u).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
   return kindless ? name : `${localize(`WILDPATH.SHEET.Training.${kind}`)}: ${name}`;
 }
 

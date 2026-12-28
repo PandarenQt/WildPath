@@ -492,6 +492,15 @@ test("a level lets a class replace one of its cantrips and spells, not one somet
   assert.deepEqual(items.map(item => [item.name, item.system.active !== false, item.system.prepared !== false]), before);
 });
 
+test("Expertise names a skill as the skills list does", async () => {
+  const {actor, classItem} = await srdCreature("Bard", {level: 2});
+  globalThis.CONFIG.WILDPATH.SKILLS = {"sleight-of-hand": {label: "Sleight of Hand"}};
+  let content = "";
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { ({content} = config); return null; };
+  await (await import("../module/applications/level-up.mjs")).levelUp(actor, classItem, {level: 2});
+  assert.match(content, /value="expertise:sleight-of-hand"[^>]*> Sleight of Hand</u);
+});
+
 test("a replaced spell or cantrip needs another in its place before OK", async () => {
   const boxes = ["a", "b", "c"].map(value => ({value, name: "s0", dataset: {}, checked: false, defaultChecked: false, disabled: false}));
   const select = {value: "", required: false};
