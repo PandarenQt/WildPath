@@ -33,7 +33,7 @@ Foundry's Compendium Packs sidebar tab.
     with the count and a button that opens the window (`announceStale`); a new world, or one with nothing to list, gets none.
   - Taken from the pack: `system.definition`, `ruleElements`, `modifiers`, `description`, `cost`, `advancement`,
     and the pack's own `flags.wildpath` keys (helpers/pack-refresh.mjs); a class's `spellcasting.cantrips` and
-    `spellcasting.spellbook` only where its own are empty. Objects are replaced whole
+    `spellcasting.spellbook`, and its `spellcasting.swaps`, only where its own are empty. Objects are replaced whole
     (ForcedReplacement).
   - Kept: name, image, active, prepared, quantity, identified, and the flags play writes (`KEPT_FLAGS`: reaction
     setting, training, Arcanum, replaced, grantedBy, build cost). An Item with no reaction setting takes the pack's: a
@@ -1715,6 +1715,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
   `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
   level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.
+  `spellcasting.swaps` is when it may replace a cantrip or its prepared spells, from "Whenever you gain a ... level" or "finish
+  a Long Rest, you can replace one of your cantrips", "one spell on your list" or "change your list of prepared spells"
+  (`spellSwapsOf`). A Savant's "whenever you gain access to a new level of spell slots" is a `spells` step of its subclass at
+  each such level (`laterSpellSteps`).
 - **Class and species features (2026-12-27).** A save its text puts in an attack's place ("When you take the Attack action, you
   can replace one of your attacks with ...") costing one Action gets `replacesAttack` (`replacesAnAttack`: Breath Weapon, and
   thrown Acid, Alchemist's Fire, Holy Water, Net and Oil; not Oil poured on the ground). A Dash that gives Temporary Hit Points

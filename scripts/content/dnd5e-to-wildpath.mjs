@@ -7328,6 +7328,35 @@ export function spellbookTable(documents) {
 }
 
 /**
+ * When a class lets one of its cantrips or prepared spells be replaced (`spellcasting.swaps`, SPELL_SWAPS), from the text of
+ * a feature it grants: "Whenever you gain a ... level, you can replace one of your cantrips", "Whenever you finish a Long
+ * Rest, you can replace one spell on your list" or "change your list of prepared spells"; null when none says so.
+ */
+export function spellSwapsOf(documents) {
+  const swaps = {};
+  for ( const text of documents.map(plainText) ) {
+    for ( const [, rest, cantrip, all] of text.matchAll(/\bWhenever you (?:gain a [\w ]+? level|(finish a Long Rest)), you can (?:replace one (?:of (your cantrips)|spell on your list)|(change your list of prepared spells))\b/giu) ) {
+      swaps[cantrip ? "cantrips" : "spells"] = !rest ? "level" : all ? "longRestAll" : "longRest";
+    }
+  }
+  return Object.keys(swaps).length ? swaps : null;
+}
+
+/**
+ * The spells a Wizard subclass's feature adds to the spellbook later, a `spells` step at each level that opens a slot level
+ * above the 2nd it came with: "whenever you gain access to a new level of spell slots in this class, you can add one Wizard
+ * spell from the Evocation school to your spellbook" (a Savant's; its first two are its own step, FEAT_ADVANCEMENT).
+ */
+export function laterSpellSteps(documents) {
+  return documents.flatMap(document => {
+    const [, count, list, school] = /\bwhenever you gain access to a new level of spell slots in this class, you can add (\w+) (\w+) spells? from the (\w+) school to your spellbook\b/iu
+      .exec(plainText(document)) ?? [];
+    return !COUNTS[count] ? [] : Array.from({length: 7}, (_, index) => ({level: (2 * index) + 5, title: document.name, type: "spells", count: COUNTS[count],
+      pool: {spellLists: [list.toLowerCase()], maxSpellLevel: index + 3, tagsAll: [`school:${school.toLowerCase()}`]}}));
+  });
+}
+
+/**
  * The effects an Item gives its holder while it is had: its enabled transfer effects, but not one a summon applies to
  * the creature it summons (an Onyx Dog's "Mastiff Figurine" is the mastiff's Intellect, Common and Blindsight), nor one
  * its own Action switches on (Boots of Speed's double Speed, had by clicking its heels).
@@ -8453,6 +8482,9 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
   const spellbook = spellbookTable(granted);
   if ( cantrips.length ) spellcasting.cantrips = cantrips;
   if ( spellbook.length ) spellcasting.spellbook = spellbook;
+  const swaps = (type === "class") ? spellSwapsOf(granted) : null;
+  if ( swaps ) spellcasting.swaps = swaps;
+  if ( type === "subclass" ) advancement.push(...laterSpellSteps(granted));
   if ( type === "class" ) {
     Object.assign(fields, {levels: 1, hitDie: Number(String(system.hd?.denomination ?? "d8").slice(1)) || 8, original: false,
       primaryAbility: {abilities: (system.primaryAbility?.value ?? []).map(key => ABILITY_MAP[key] ?? key), all: system.primaryAbility?.all !== false},
@@ -18605,7 +18637,7 @@ const FEAT_ADVANCEMENT = Object.freeze({
   "pact-of-the-tome": {advancement: [["Cantrips", 3, {spellLevel: 0}], ["Rituals", 2, {spellLevel: 1, tagsAll: ["ritual"]}]].map(([title, count, pool]) =>
     ({level: 0, type: "choice", title, count, pool: {spellLists: SPELL_CLASSES, ...pool}})), castingAbilities: ["presence"]},
   // A Savant's "two Wizard spells" of its school, "no higher than level 2", join the spellbook as a level's own do (type
-  // `spells`: not always prepared). shortcut: its one more spell with each new slot level is by hand.
+  // `spells`: not always prepared). Its one more spell with each new slot level is its subclass's step (laterSpellSteps).
   ...Object.fromEntries(["abjuration", "divination", "evocation", "illusion"].map(school => [`${school}-savant`, {advancement: [{level: 0,
     type: "spells", title: null, count: 2, pool: {spellLists: ["wizard"], maxSpellLevel: 2, tagsAll: [`school:${school}`]}}]}])),
   "lessons-of-the-first-ones": {advancement: [{level: 0, type: "choice", title: "Origin Feat", count: 1, pool: {subtype: "origin"}}]},

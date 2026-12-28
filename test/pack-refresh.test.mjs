@@ -472,9 +472,9 @@ test("a class from before cantrip and spellbook tables gets them, and is then of
     ["cleric-phbclcCleric0000", [["spells", 1]], [["cantrips", 1], ["spells", 1]]]] ) {
     const packClass = await classItem(file);
     const old = structuredClone(packClass);
-    Object.assign(old.system.spellcasting, {cantrips: [], spellbook: [], ability: "presence"});
+    Object.assign(old.system.spellcasting, {cantrips: [], spellbook: [], swaps: {cantrips: "", spells: ""}, ability: "presence"});
     const changes = refreshChanges(old, packClass);
-    assert.ok(Object.keys(changes.system).every(field => /^spellcasting\.(cantrips|spellbook)$/.test(field)), `${file}: its chosen ability stays`);
+    assert.ok(Object.keys(changes.system).every(field => /^spellcasting\.(cantrips|spellbook|swaps\.(cantrips|spells))$/.test(field)), `${file}: its chosen ability stays`);
     assert.deepEqual([offered(old), offered(old, changes)], [before, after], file);
     old.system.spellcasting.cantrips = [9];
     assert.ok(!Object.hasOwn(refreshChanges(old, packClass)?.system ?? {}, "spellcasting.cantrips"), `${file}: a table filled in by hand stays`);

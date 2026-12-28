@@ -34,7 +34,7 @@ export function summarizeActionDefinition(definition, localize = key => key) {
                 // A count that grows (Eldritch Blast's beams by level) is named as its formula or type, as damage is.
                 ? `${d.targeting.type}${d.targeting.count ? ` (${(typeof d.targeting.count === "number") ? d.targeting.count
                     : amountText(d.targeting.count)})` : ""}` : null],
-        ["WILDPATH.BUILDER.Section.range", d.range?.type ? `${d.range.type} ${d.range.distance?.value ?? d.range.normal?.value ?? ""}${d.range.long?.value ? `/${d.range.long.value}` : ""} ft` : null],
+        ["WILDPATH.BUILDER.Section.range", d.range?.type ? `${d.range.type}${(d.range.distance ?? d.range.normal) ? ` ${(d.range.distance ?? d.range.normal).value ?? ""}${d.range.long?.value ? `/${d.range.long.value}` : ""} ft` : ""}` : null],
         ["WILDPATH.BUILDER.Section.area", d.area?.shape
                 ? `${d.area.shape} ${((d.area.size?.value != null) && (typeof d.area.size.value === "object")) ? amountText(d.area.size.value)
                     : (d.area.size?.value ?? "?")} ft${d.area.persistence ? ", lasting" : ""}` : null],
@@ -56,4 +56,19 @@ export function summarizeActionDefinition(definition, localize = key => key) {
         ["WILDPATH.BUILDER.Summary.Stabilize", d.stabilize ? "dying targets" : null]
     ];
     return lines.filter((line) => line[1] !== null).map(([label, text]) => [localize(label), text]);
+}
+/** The parts optionFacts keeps of a summary. */
+const FACTS = new Set(["Section.costs", "Summary.LongUse", "Section.range", "Section.area", "Summary.Save", "Section.damage",
+    "Section.healing"].map(key => `WILDPATH.BUILDER.${key}`));
+/**
+ * What a player choosing an Action (a spell, a weapon to master) wants to know at a glance: its school, its mastery
+ * property, its cost, range, area, save and amounts, one "label: text" each. A table by level reads as its first row.
+ */
+export function optionFacts(definition, localize = (key) => key) {
+    const { tags, attack } = (definition ?? {});
+    const school = tags?.find(tag => tag.startsWith("school:"))?.slice("school:".length);
+    const mastery = attack?.weapon?.mastery;
+    return [...(school ? [localize(`WILDPATH.BUILDER.School.${school}`)] : []),
+        ...(mastery ? [`${localize("WILDPATH.BUILDER.Roll.Mastery")}: ${localize(`WILDPATH.MASTERY.${mastery}`)}`] : []),
+        ...summarizeActionDefinition(definition).filter(([key]) => FACTS.has(key)).map(([key, text]) => `${localize(key)}: ${localize(text.replace(/table\([^:]*: ([^,)]*)[^)]*\)/gu, "$1").replace(" DC ?", ""))}`)];
 }

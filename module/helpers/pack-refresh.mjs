@@ -105,5 +105,8 @@ export function refreshChanges(source, packSource) {
     const value = packSource.system?.spellcasting?.[table];
     if ( value?.length && !source.system?.spellcasting?.[table]?.length ) system[`spellcasting.${table}`] = clone(value);
   }
+  // When its spells may be replaced, the same way.
+  const swaps = Object.entries(packSource.system?.spellcasting?.swaps ?? {}).filter(([kind, when]) => when && !source.system?.spellcasting?.swaps?.[kind]);
+  for ( const [kind, when] of swaps ) system[`spellcasting.swaps.${kind}`] = when;
   return (Object.keys(system).length || Object.keys(flags).length) ? {system, flags} : null;
 }

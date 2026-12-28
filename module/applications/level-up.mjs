@@ -2,10 +2,11 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
+import { optionFacts } from "../helpers/action-definition-summary.mjs";
 import { giveItem } from "../helpers/crafting.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { askForm } from "./ability-scores.mjs";
@@ -67,7 +68,47 @@ function canMaster(key, actor, gained) {
     return attackProficient({ system: { training: { weapons: [...(actor.system.training?.weapons ?? []), ...gained] } },
         getProficiencies: (domains) => actor.getProficiencies?.(domains) ?? [] }, { proficient: true, weapon: { category, base } });
 }
-const checkbox = (name, value, label, checked = false, needs = "") => `<label class="level-up-option"><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>`;
+/**
+ * A creature's pool maxima by id, for what a level adds to them (raisedPools). Not a pool that nothing refills (Heroic
+ * Inspiration), nor one that starts below its maximum (a Multiattack's attacks).
+ */
+export function poolMaxima(actor) {
+    const partial = new Set((actor.getGrantedResources?.() ?? []).filter(({ current, maximum }) => current < maximum).map(({ id }) => id));
+    return Object.fromEntries((actor.system.pools ?? [])
+        .filter(({ id, recovery }) => (recovery !== "none") && !partial.has(id)).map(({ id, max }) => [id, max]));
+}
+/** A button that opens what Items (`uuids`, comma-joined) do under their option (toggleInfo), or those the list `select` has chosen. */
+const infoButton = (label, { uuids = "", select = "" }) => `<button type="button" class="level-up-info" ${select ? `data-select="${select}"` : `data-uuids="${escape(uuids)}"`} aria-expanded="false" aria-label="${escape(format("WILDPATH.LEVELUP.About", { name: label }))}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>`;
+const checkbox = (name, value, label, { checked = false, needs = "", uuids = "" } = {}) => `<div class="level-up-option"><label><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>${uuids ? infoButton(label, { uuids }) : ""}</div>`;
+/** The compendium weapon a mastery is for ("masteries:longsword"), whose facts name its mastery property; "" for another trait. */
+const weaponOf = (key, entries) => (!key.startsWith("masteries:") ? "" : [...entries.values()].find(({ flags }) => (flags?.wildpath?.source?.type === "weapon") && (flags.wildpath.source.identifier === key.slice("masteries:".length)))?.uuid ?? "");
+/** What Items (`uuids`, comma-joined) do: their facts and description, each text once (a spell's Items share theirs). */
+async function infoHtml(uuids) {
+    const { foundry: { applications: { ux: { TextEditor } } }, fromUuid } = globals();
+    const documents = (await Promise.all(uuids.split(",").map(uuid => fromUuid(uuid))));
+    const parts = new Set();
+    for (const document of documents) {
+        if (document?.system?.definition)
+            parts.add(`<p class="hint">${escape(optionFacts(document.system.definition, localize).join(" · "))}</p>`);
+        if (document?.system?.description)
+            parts.add(await TextEditor.implementation.enrichHTML(document.system.description, { relativeTo: document }));
+    }
+    return [...parts].join("") || `<p>${localize("WILDPATH.LEVELUP.NoDescription")}</p>`;
+}
+/** Open or close what an option's button tells of, in the row under it. */
+async function toggleInfo(button, form) {
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(open));
+    const option = button.parentElement;
+    if (!open)
+        return option.nextElementSibling?.remove();
+    const { uuids, select } = button.dataset;
+    const panel = option.ownerDocument.createElement("div");
+    panel.className = "level-up-description";
+    panel.setAttribute("role", "status");
+    option.after(panel);
+    panel.innerHTML = await infoHtml(uuids ?? form.querySelector(`select[name="${select}"]`).value);
+}
 const nameOf = (uuid) => globals().fromUuidSync(uuid)?.name ?? uuid;
 const warnMissing = (uuid) => globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) }));
 /** Its name, with a prerequisite it can't check shown beside it ("Agonizing Blast (Warlock Cantrip That Deals Damage)"). */
@@ -75,18 +116,34 @@ const labelOf = (uuid, view) => {
     const text = view.entries.get(uuid)?.flags?.wildpath?.prerequisites?.text;
     return `${view.entries.get(uuid)?.name ?? nameOf(uuid)}${text ? ` (${text})` : ""}`;
 };
+/** A choice nothing is left for, said rather than skipped; the level can still be taken. */
+const noOptions = (legend) => `<fieldset data-empty>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoOptions")}</p></fieldset>`;
+/** Spells as options, those of each level (`byLevel`) under their own heading. */
+const spellBoxes = (options, name, byLevel) => options.map((option, at) => `${(byLevel && (option.level !== options[at - 1]?.level)) ? `<p class="hint">${option.level ? format("WILDPATH.ITEMSHEET.Level", { level: option.level })
+    : localize("WILDPATH.LEVELUP.Step.cantrips")}</p>` : ""}${checkbox(name, option.value, option.label, { checked: option.checked === true, uuids: option.uuids ?? option.value })}`).join("");
+const sourceOf = (item) => String(item._stats?.compendiumSource ?? "");
+const isActive = (item) => item.system.active !== false;
+/** The list of what a step may replace: each one's Items' ids, comma-joined, by name; "" when there is none. */
+const replaceList = (name, options) => (!options.length ? ""
+    : `<label>${localize("WILDPATH.LEVELUP.Replace")} <select name="${name}.replace" data-replace>
+        <option value="">${localize("WILDPATH.LEVELUP.ReplaceNone")}</option>${options.map(({ value, label }) => `<option value="${escape(value)}">${escape(label)}</option>`).join("")}</select></label>`);
 /**
  * A choice of spells (Magic Initiate, a class's cantrips or spells): one option per spell, not one its creature already
- * has or gets at this level (spellChoiceOptions). A class's may be left open (`optional`), and are listed by level.
+ * has or gets at this level (spellChoiceOptions; one replaced before may be picked again). A class's may be left open
+ * (`optional`), are listed by level, and may replace one it has where the class allows it at that level.
  */
 function spellChoiceHtml(entry, name, legend, view, { optional = false } = {}) {
-    const owned = new Set([...view.granted, ...view.items.map(item => String(item._stats?.compendiumSource ?? ""))]);
+    const owned = new Set([...view.granted, ...view.items.filter(isActive).map(sourceOf)]);
     const options = spellChoiceOptions(view.entries.values(), entry.pool, owned);
-    if (!options.length || !entry.count)
+    const replace = entry.replacement ? replaceList(name, ownSpells(view.items, entry.pool?.spellLists ?? [], { cantrips: entry.pool?.spellLevel === 0 })
+        .filter(({ level }) => level <= (entry.pool?.maxSpellLevel ?? 0))
+        .map(({ items, name: label }) => ({ value: items.map(({ id }) => id).join(","), label }))) : "";
+    if (!entry.count && (!replace || !options.length))
         return "";
-    return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, { count: entry.count })}</p>
-    ${options.map((option, at) => `${(entry.pool?.maxSpellLevel && (option.level !== options[at - 1]?.level))
-        ? `<p class="hint">${option.level ? format("WILDPATH.ITEMSHEET.Level", { level: option.level }) : localize("WILDPATH.LEVELUP.Step.cantrips")}</p>` : ""}${checkbox(name, option.value, option.label)}`).join("")}</fieldset>`;
+    if (!options.length)
+        return noOptions(legend);
+    return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${entry.count ? format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, { count: entry.count }) : localize("WILDPATH.LEVELUP.ReplaceOnly")}</p>${replace}
+    ${spellBoxes(options, name, !!entry.pool?.maxSpellLevel)}</fieldset>`;
 }
 /** One step's form section, or "" when it neither gives nor asks anything. */
 function stepHtml(step, index, actor, view) {
@@ -98,8 +155,8 @@ function stepHtml(step, index, actor, view) {
             const items = entry.items ?? [];
             if (!items.length)
                 return "";
-            return `<fieldset>${legend}${items.map(uuid => (entry.optional ? checkbox(name, uuid, nameOf(uuid), true)
-                : `<div class="level-up-option">${escape(nameOf(uuid))}</div>`)).join("")}</fieldset>`;
+            return `<fieldset>${legend}${items.map(uuid => (entry.optional ? checkbox(name, uuid, nameOf(uuid), { checked: true, uuids: uuid })
+                : `<div class="level-up-option">${escape(nameOf(uuid))}${infoButton(nameOf(uuid), { uuids: uuid })}</div>`)).join("")}</fieldset>`;
         }
         case "choice": {
             // Not what it already has; one it has may be replaced where the class allows it (Fighting Style, Invocations).
@@ -110,23 +167,28 @@ function stepHtml(step, index, actor, view) {
                 === entry.pool.subtype).map(option => option.uuid) : []);
             const { options: all, owned } = choiceOptions(pool, view.items);
             // One option per source: a rune's Items together (its value their uuids, comma-joined).
-            const sourceOf = (uuid) => {
+            const groupOf = (uuid) => {
                 const id = view.entries.get(uuid)?.flags?.wildpath?.source?.id;
                 return id ? `${uuid.split(".Item.")[0]}:${id}` : null;
             };
-            const options = groupedOptions(all.filter(uuid => view.allows(uuid, Number(entry.level) || 0)), sourceOf);
+            const options = groupedOptions(all.filter(uuid => view.allows(uuid, Number(entry.level) || 0)), groupOf);
             // What it may replace, the same way: a rune's Items together (their ids, comma-joined).
             const ownedSource = new Map(view.items.map(item => [item.id,
                 item.flags?.wildpath?.source?.id ?? null]));
             const names = new Map(owned.map(item => [item.id, item.name]));
+            // A level that only lets one be replaced lets a creature with none pick its first (it was left open at an earlier one).
+            const missed = !entry.count && !!entry.replacement && !owned.length;
+            const count = missed ? 1 : (entry.count ?? 0);
             const replaceable = groupedOptions(owned.map(item => item.id), id => ownedSource.get(id) ?? null);
-            const replace = (entry.replacement && owned.length) ? `<label>${localize("WILDPATH.LEVELUP.Replace")} <select name="${name}.replace" data-replace>
-        <option value="">${localize("WILDPATH.LEVELUP.ReplaceNone")}</option>${replaceable.map(value => `<option value="${escape(value)}">${escape(value.includes(",") ? (names.get(value.split(",")[0]) ?? "").replace(/ \([^)]*\)$/u, "") : (names.get(value) ?? value))}</option>`).join("")}</select></label>` : "";
-            if (!options.length || (!entry.count && !replace))
+            const replace = entry.replacement ? replaceList(name, replaceable.map(value => ({ value,
+                label: value.includes(",") ? (names.get(value.split(",")[0]) ?? "").replace(/ \([^)]*\)$/u, "") : (names.get(value) ?? value) }))) : "";
+            if (!options.length)
+                return entry.count ? noOptions(legend) : "";
+            if (!count && !replace)
                 return "";
-            return `<fieldset data-count="${entry.count ?? 0}">${legend}<p class="hint">${format("WILDPATH.LEVELUP.Choose", { count: entry.count ?? 0 })}</p>
+            return `<fieldset data-count="${count}"${missed ? " data-optional" : ""}>${legend}<p class="hint">${count ? format(`WILDPATH.LEVELUP.${missed ? "ChooseUpTo" : "Choose"}`, { count }) : localize("WILDPATH.LEVELUP.ReplaceOnly")}</p>
         ${replace}${options.map(value => checkbox(name, value, value.includes(",")
-                ? labelOf(value.split(",")[0], view).replace(/ \([^)]*\)$/u, "") : labelOf(value, view))).join("")}</fieldset>`;
+                ? labelOf(value.split(",")[0], view).replace(/ \([^)]*\)$/u, "") : labelOf(value, view), { uuids: value })).join("")}</fieldset>`;
         }
         case "cantrips":
         case "spells": return spellChoiceHtml(entry, name, legend, view, { optional: true });
@@ -140,8 +202,8 @@ function stepHtml(step, index, actor, view) {
                 if (!options.length)
                     return "";
                 return `<div data-count="${choice.count}"><p class="hint">${format("WILDPATH.LEVELUP.Choose", { count: choice.count })}</p>
-          ${options.map(key => checkbox(`${name}.${at}`, key, traitLabel(key, { kindless: true }), false, (key.startsWith("expertise:")
-                    && !((actor.system.skills?.[key.slice(10)]?.proficiency ?? 0) > 0)) ? `skills:${key.slice(10)}` : "")).join("")}</div>`;
+          ${options.map(key => checkbox(`${name}.${at}`, key, traitLabel(key, { kindless: true }), { uuids: weaponOf(key, view.entries), needs: (key.startsWith("expertise:")
+                        && !((actor.system.skills?.[key.slice(10)]?.proficiency ?? 0) > 0)) ? `skills:${key.slice(10)}` : "" })).join("")}</div>`;
             }).join("");
             return (grants || choices) ? `<fieldset>${legend}${grants}${choices}</fieldset>` : "";
         }
@@ -154,12 +216,12 @@ function stepHtml(step, index, actor, view) {
             const inputs = (entry.abilities ?? []).map(ability => `<label class="level-up-ability">${escape(localize(ABILITIES[ability]?.label ?? ability))}
         <span>${storedScore(actor.system.abilities?.[ability]) - (view.lost[ability] ?? 0)}</span> +
         <input type="number" name="${name}.${ability}" value="0" min="0" max="${entry.cap ?? 2}" step="1"></label>`).join("");
-            const feats = entry.feat ? `<label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
-                .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>` : "";
+            const feats = entry.feat ? `<div class="level-up-pick"><label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
+                .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>${infoButton(localize("WILDPATH.LEVELUP.Feat"), { select: `${name}.feat` })}</div>` : "";
             return `<fieldset data-points="${entry.points}">${legend}${raises}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20 })}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
         }
         // None offered (a homebrew class without one, its source turned off): the level can still be taken.
-        case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset>${legend}<select name="${name}" required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select></fieldset>`;
+        case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset>${legend}<div class="level-up-pick"><select name="${name}" required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select>${infoButton(localize("WILDPATH.LEVELUP.Step.subclass"), { select: name })}</div></fieldset>`;
         case "size": {
             const sizes = entry.sizes ?? [];
             if (sizes.length < 2)
@@ -183,7 +245,7 @@ function stepHtml(step, index, actor, view) {
     }
 }
 /**
- * A count is met exactly (a `data-optional` one at most), points are spent exactly (or a feat is taken), a required select is set, one
+ * A count is met exactly (a `data-optional` one at most, but at least `data-min` and the one taken in place of another), points are spent exactly (or a feat is taken), a required select is set, one
  * of a `data-one` step's options is chosen: then OK. An option
  * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. At most
  * `data-swaps` of a group's picks are new ones (a Long Rest's changes). Until then a line beside OK names the steps still open.
@@ -203,18 +265,18 @@ function watchForm(form, ok) {
             .some(other => (other !== box) && (other.value === box.value) && (other.name !== box.name));
         const blocked = (box) => (!!box.dataset.needs && !given.has(box.dataset.needs)) || (!box.checked && chosen(box));
         for (const group of form.querySelectorAll("[data-count]")) {
-            const boxes = [...group.querySelectorAll(":scope > label > input[type=checkbox]")];
+            const boxes = [...group.querySelectorAll("input[type=checkbox]")];
             for (const box of boxes)
                 if (blocked(box))
                     box.checked = false;
             // Replacing one it has picks one more in its place.
-            const replacing = group.querySelector(":scope > label > select[data-replace]")?.value ? 1 : 0;
+            const replacing = group.querySelector("select[data-replace]")?.value ? 1 : 0;
             const wanted = Math.min((Number(group.dataset.count) || 0) + replacing, boxes.filter(box => !blocked(box)).length);
             const checked = boxes.filter(box => box.checked).length;
             const full = boxes.filter(box => box.checked && !box.defaultChecked).length >= Number(group.dataset.swaps ?? Infinity);
             for (const box of boxes)
                 box.disabled = blocked(box) || (!box.checked && ((checked >= wanted) || (full && !box.defaultChecked)));
-            need(group, (group.dataset.optional !== undefined) || (checked === wanted));
+            need(group, (group.dataset.optional !== undefined) ? (checked >= Math.min((Number(group.dataset.min) || 0) + replacing, wanted)) : (checked === wanted));
         }
         for (const group of form.querySelectorAll("[data-points]")) {
             const feat = group.querySelector("select")?.value;
@@ -232,12 +294,26 @@ function watchForm(form, ok) {
         }
         for (const select of form.querySelectorAll("select[required]:enabled"))
             need(select, !!select.value);
+        for (const button of form.querySelectorAll("button[data-select]")) {
+            button.disabled = !form.querySelector(`select[name="${button.dataset.select}"]`)?.value;
+        }
         if (ok)
             ok.disabled = open.size > 0;
         const steps = [...form.querySelectorAll("fieldset")].filter(step => open.has(step)).map(step => step.querySelector("legend")?.textContent ?? "");
         if (missing)
             missing.textContent = steps.length ? format("WILDPATH.LEVELUP.Missing", { steps: steps.join(", ") }) : "";
     };
+    form.addEventListener("click", event => {
+        const button = event.target.closest("button.level-up-info");
+        if (button)
+            void toggleInfo(button, form);
+    });
+    // Another feat or subclass chosen: what was told of the one before closes.
+    form.addEventListener("change", event => {
+        const button = form.querySelector(`button[data-select="${event.target.name}"][aria-expanded="true"]`);
+        if (button)
+            void toggleInfo(button, form);
+    });
     form.addEventListener("change", check);
     form.addEventListener("input", check);
     check();
@@ -256,45 +332,81 @@ function prerequisiteFacts(actor, held) {
         identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name)])
             .filter((key) => !!key)) };
 }
-/** The feats and subclasses the compendiums offer, those its creature meets the prerequisites of. */
-async function compendiumOptions(item, totalLevel, actor, held) {
+/** Every compendium Item's index entry, and whether this world offers its source (its source settings; all of them by default). */
+async function offeredEntries() {
+    const { game } = globals();
+    const all = [];
+    for (const pack of game.packs) {
+        if (pack.documentName !== "Item")
+            continue;
+        for (const entry of await pack.getIndex({ fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier",
+                "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"] })) {
+            const gate = sourceGate(entry.flags?.wildpath?.source, pack.metadata?.packageName ?? "");
+            all.push({ entry, offered: game.settings.get("wildpath", `source${gate.replace(/^./, letter => letter.toUpperCase())}`) !== false });
+        }
+    }
+    return all;
+}
+/**
+ * Ask which Item of a `type` (class, species, background) to take from the compendiums this world offers; null when closed.
+ * Those of the same name say which book they are from.
+ */
+export async function pickFromCompendiums(type) {
+    const label = localize(`TYPES.Item.${type}`);
+    const entries = (await offeredEntries()).flatMap(({ entry, offered }) => (offered && (entry.type === type)) ? [entry] : [])
+        .sort((a, b) => a.name.localeCompare(b.name));
+    if (!entries.length) {
+        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.NoneToPick", { type: label }));
+        return null;
+    }
+    const nameIn = ({ name, flags }) => {
+        const book = flags?.wildpath?.source?.book;
+        return (book && (entries.filter(other => other.name === name).length > 1)) ? `${name} (${book})` : name;
+    };
+    const form = await askForm({ title: label, width: 420, watch: watchForm, ok: localize("WILDPATH.LEVELUP.Confirm"),
+        content: `<div class="wildpath level-up"><fieldset><legend>${escape(label)}</legend><div class="level-up-pick"><select name="uuid" required aria-label="${escape(label)}"><option value=""></option>${entries.map(entry => `<option value="${escape(entry.uuid)}">${escape(nameIn(entry))}</option>`).join("")}</select>${infoButton(label, { select: "uuid" })}</div></fieldset></div><p class="level-up-missing" role="status"></p>` });
+    const uuid = String(form?.get("uuid") ?? "");
+    return uuid ? await globals().fromUuid(uuid) : null;
+}
+/**
+ * The feats and subclasses the compendiums offer, those its creature meets the prerequisites of: with what this level
+ * itself `granted` (a Fighting Style feat needs the feature its own level gives).
+ */
+async function compendiumOptions(item, totalLevel, actor, held, granted) {
     const feats = new Map();
     const subclasses = new Map();
     const entries = new Map();
-    const facts = prerequisiteFacts(actor, held);
+    const given = [];
+    let facts;
     // A feat by its creature's level; a class option by the level its class reaches. Something it has, unless repeatable.
     const allows = (uuid, level) => {
         const entry = entries.get(uuid);
         return !unmetPrerequisites(entry?.flags?.wildpath?.prerequisites, { ...facts, level }, { identifier: entry?.flags?.wildpath?.source?.identifier ?? null }).length;
     };
     const categories = totalLevel >= 19 ? [...FEATS, "epicBoon"] : FEATS;
-    const { game } = globals();
-    // The sources this world offers (its source settings; all of them by default).
-    const allowed = (entry, packageName) => game.settings.get("wildpath", `source${sourceGate(entry.flags?.wildpath?.source, packageName).replace(/^./, letter => letter.toUpperCase())}`) !== false;
-    for (const pack of game.packs) {
-        if (pack.documentName !== "Item")
+    for (const { entry, offered } of await offeredEntries()) {
+        // What a level grants comes even from a source this world does not offer.
+        if (granted.has(entry.uuid))
+            given.push(entry);
+        if (!offered)
             continue;
-        for (const entry of await pack.getIndex({ fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier",
-                "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"] })) {
-            if (!allowed(entry, pack.metadata?.packageName ?? ""))
-                continue;
-            entries.set(entry.uuid, entry);
-            // A feat converted into several Items (Chef's Actions) is one option, its Items taken together; by name, the
-            // first package's wins (the SRD's Alert over the PHB's).
-            if (categories.includes(entry.flags?.wildpath?.source?.feat ?? "")) {
-                const name = entry.name.replace(/ \([^)]*\)$/, "");
-                const known = feats.get(name);
-                if (!known)
-                    feats.set(name, { ...entry, name, uuids: [entry.uuid] });
-                else if (known.flags?.wildpath?.source?.id && (known.flags.wildpath.source.id === entry.flags?.wildpath?.source?.id)
-                    && (known.uuid.split(".Item.")[0] === entry.uuid.split(".Item.")[0]))
-                    known.uuids.push(entry.uuid);
-            }
-            if ((entry.type === "subclass") && item.system.identifier && (entry.system?.classIdentifier === item.system.identifier)
-                && !subclasses.has(entry.name))
-                subclasses.set(entry.name, entry);
+        entries.set(entry.uuid, entry);
+        // A feat converted into several Items (Chef's Actions) is one option, its Items taken together; by name, the
+        // first package's wins (the SRD's Alert over the PHB's).
+        if (categories.includes(entry.flags?.wildpath?.source?.feat ?? "")) {
+            const name = entry.name.replace(/ \([^)]*\)$/, "");
+            const known = feats.get(name);
+            if (!known)
+                feats.set(name, { ...entry, name, uuids: [entry.uuid] });
+            else if (known.flags?.wildpath?.source?.id && (known.flags.wildpath.source.id === entry.flags?.wildpath?.source?.id)
+                && (known.uuid.split(".Item.")[0] === entry.uuid.split(".Item.")[0]))
+                known.uuids.push(entry.uuid);
         }
+        if ((entry.type === "subclass") && item.system.identifier && (entry.system?.classIdentifier === item.system.identifier)
+            && !subclasses.has(entry.name))
+            subclasses.set(entry.name, entry);
     }
+    facts = prerequisiteFacts(actor, [...held, ...given]);
     const byName = (a, b) => a.name.localeCompare(b.name);
     return { feats: [...feats.values()].filter(feat => allows(feat.uuid, totalLevel)).sort(byName), subclasses: [...subclasses.values()].sort(byName),
         entries, allows };
@@ -354,9 +466,10 @@ async function addItems(actor, uuids, item, { changes, record = null } = {}) {
  * points and Hit Die. A class's `levels` becomes `level`; when they changed while its window was open (a second window
  * for the same level), nothing is applied. A subclass whose window is closed still gives what it asks nothing for, as its
  * class has the level by then. What the Items `replacing` gave, which go once this is applied, can be chosen again.
+ * `pools`: its pool maxima before a class just dropped came (poolMaxima); by default, those it has now.
  * Returns whether it was applied.
  */
-export async function levelUp(actor, item, { level, confirm = true, nested = false, replacing = [], record = null }) {
+export async function levelUp(actor, item, { level, confirm = true, nested = false, replacing = [], record = null, pools }) {
     const { game } = globals();
     const classes = actor.items.filter(entry => entry.type === "class");
     const isClass = item.type === "class";
@@ -379,14 +492,14 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
     const fortitude = actorAbilityModifier(actor, "fortitude") ?? 0;
     const rolled = isClass && !first && (game.settings.get("wildpath", "rollHitPoints") === true);
     const held = without(actor, replacing);
-    const view = { ...held, ...await compendiumOptions(item, otherLevels + level, actor, held.items),
-        granted: new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : [])),
+    const granted = new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : []));
+    const view = { ...held, ...await compendiumOptions(item, otherLevels + level, actor, held.items, granted), granted,
         weapons: steps.flatMap(step => step.entry.grants ?? []).filter(key => key.startsWith("weapons:")).map(key => key.slice("weapons:".length)),
         hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", { die: `d${hitDie}`, fortitude })
             : format("WILDPATH.LEVELUP.HitPoints", { value: hitPointsForLevel({ hitDie, first, fortitude }) })) : null };
     const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
-    if (!confirm && !/<(?:input|select)\b/u.test(sections) && !view.hitPoints)
-        return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record });
+    if (!confirm && !/<(?:input|select)\b| data-empty>/u.test(sections) && !view.hitPoints)
+        return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools });
     const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
     const form = await askForm({ title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }),
         content, ok: localize("WILDPATH.LEVELUP.Confirm"), width: 520, watch: watchForm });
@@ -398,13 +511,13 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
         globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
         return false;
     }
-    return apply(actor, item, { level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record });
+    return apply(actor, item, { level, steps, form: form ?? new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools });
 }
 /**
  * What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps.
  * A class level records it all on the class, for undoLevel; `outer`: the record of the level that gave this Item.
  */
-async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer }) {
+async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer, pools: maxima = poolMaxima(actor) }) {
     const record = (item.type !== "class") ? outer : { level, order: 0, ...((level <= (Number(item.system.levels) || 1)) ? { dropped: true } : {}),
         made: [], adopted: [], replaced: [], owners: {}, health: { value: 0, gained: 0, counted: fortitude, before: actor.system.resources.health.perLevelFortitude ?? null } };
     const note = (owner) => {
@@ -424,6 +537,10 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     let size = null;
     let subclass = null;
     const replaced = [];
+    const replace = (name, by) => {
+        for (const id of picked(`${name}.replace`)[0]?.split(",") ?? [])
+            replaced.push({ id, by });
+    };
     // A class's own cantrips and spells, each option its Items' uuids comma-joined.
     const learned = { cantrips: [], spells: [] };
     // What a species' or background's step grants is that Item's (`grantedBy`), not the class level's that reached it.
@@ -440,13 +557,12 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             // A grouped option is its Items' uuids, comma-joined (a spell's, a rune's); so is one it replaces (their ids).
             const chosen = picked(name).flatMap(value => value.split(","));
             into.push(...chosen);
-            const old = picked(`${name}.replace`)[0];
-            if (old)
-                for (const id of old.split(","))
-                    replaced.push({ id, by: chosen });
+            replace(name, chosen);
         }
-        else if (learned[kind])
+        else if (learned[kind]) {
             learned[kind].push(...picked(name));
+            replace(name, picked(name).flatMap(value => value.split(",")));
+        }
         else if (kind === "trait") {
             const owner = source ?? item;
             traits.set(owner, [...(traits.get(owner) ?? []), ...(entry.grants ?? []), ...(entry.choices ?? []).flatMap((_choice, at) => picked(`${name}.${at}`))]);
@@ -528,17 +644,6 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         Object.assign(record.health, { gained: first ? gained - health.base : gained,
             value: Number(updates["system.resources.health.value"]) - health.value });
         updates["system.resources.health.perLevelFortitude"] = fortitude;
-        // One more Hit Die to spend (a new class's pool starts full; the maximum is its classes' levels), read once the
-        // Actor has stored what the new level makes of it (its class records and pools), so this write isn't stale.
-        await actor.recordsSettled?.();
-        const pools = actor.toObject(true).system.pools;
-        const pool = pools.find(entry => entry.id === hitDiePoolId(hitDie));
-        const count = actor.items.filter(entry => (entry.type === "class") && (Number(entry.system.hitDie) === hitDie))
-            .reduce((sum, entry) => sum + (Number(entry.system.levels) || 0), 0);
-        if (pool && (pool.value < count)) {
-            pool.value += 1;
-            updates["system.pools"] = pools;
-        }
     }
     // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
     await actor.update(updates, { wildpath: { notHealing: true } });
@@ -549,6 +654,12 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     }
     if (footprint)
         await Promise.all(actor.getActiveTokens(false, true).map(token => token.update({ width: footprint, height: footprint })));
+    // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back). Before
+    // the new ones come, so a replaced spell leaves its place among the prepared ones.
+    for (const { id, by } of replaced)
+        await actor.items.get?.(id)?.update({ "system.active": false,
+            "flags.wildpath.replaced": { atLevel: level, by } });
+    record?.replaced.push(...replaced.map(({ id }) => id));
     const added = [...await addItems(actor, uuids, item, { record })];
     // Not `grantedBy` its class: a spell something gave is always prepared, and these count against what it prepares. Those
     // past that number (a Wizard's spellbook) arrive unprepared.
@@ -571,11 +682,6 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         if ((created.type === "feature") && (created.system.advancement ?? []).length) {
             await levelUp(actor, created, { level: 0, confirm: false, nested: true, replacing, record });
         }
-    // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back).
-    for (const { id, by } of replaced)
-        await actor.items.get?.(id)?.update({ "system.active": false,
-            "flags.wildpath.replaced": { atLevel: level, by } });
-    record?.replaced.push(...replaced.map(({ id }) => id));
     if (subclass) {
         const [created] = await addItems(actor, [subclass], item, { record });
         if (created)
@@ -583,6 +689,13 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     }
     await levelChoiceGrants(actor);
     if (record && (item.type === "class")) {
+        // Once the Actor has stored what the level and all it gave make of it, so this write isn't stale: one more Hit Die to
+        // spend, its new spell slots, its features' new uses.
+        await actor.recordsSettled?.();
+        const { pools, added: more } = raisedPools(actor.toObject(true).system.pools, maxima, poolMaxima(actor));
+        record.pools = more;
+        if (more.length)
+            await actor.update({ "system.pools": pools });
         record.order = 1 + Math.max(0, ...actor.items.filter(entry => entry.type === "class").flatMap(entry => levelRecords(entry)).map(({ order }) => order));
         await item.update({ "flags.wildpath.levelUps": [...levelRecords(item, level), record] });
     }
@@ -659,10 +772,11 @@ export async function undoLevel(actor, item) {
         "system.resources.health.base": health.base - gained + counted + ((before ?? counted) * (levels - 1)) - ((health.perLevelFortitude ?? counted) * levels),
         "system.resources.health.perLevelFortitude": before };
     const pools = actor.toObject(true).system.pools;
-    const hitDie = Number(item.system.hitDie) || 8;
-    const pool = pools.find(entry => entry.id === hitDiePoolId(hitDie));
-    if (pool) {
-        pool.value = Math.max(pool.value - 1, 0);
+    for (const { id, value: more } of record.pools ?? [{ id: hitDiePoolId(Number(item.system.hitDie) || 8), value: 1 }]) {
+        const pool = pools.find(entry => entry.id === id);
+        if (!pool)
+            continue;
+        pool.value = Math.max(pool.value - more, 0);
         updates["system.pools"] = pools;
     }
     await actor.update(updates, { wildpath: { notHealing: true } });
@@ -673,7 +787,9 @@ export async function undoLevel(actor, item) {
     return true;
 }
 /**
- * After a Long Rest, ask which of its picks a creature changes (restSwapsOf: 2024 Weapon Mastery), the present ones ticked.
+ * After a Long Rest, ask which of its picks a creature changes (restSwapsOf: 2024 Weapon Mastery) and which of its classes'
+ * cantrips and prepared spells (spellSwapsOf), the present ones ticked. A spell no longer prepared stays, unprepared; a
+ * replaced cantrip stays, switched off.
  * Keeping them, or closing the window, changes nothing. No window when nothing else can be picked. A window still open from
  * an earlier rest closes; one answered on another client first leaves this one's answer unused, with a warning.
  */
@@ -683,12 +799,26 @@ export async function changeRestPicks(actor) {
     await instances.get(id)?.close();
     const swaps = restSwapsOf(actor.items.filter(() => true), { skills: Object.keys(WILDPATH.SKILLS) }).map(swap => ({ ...swap,
         options: swap.options.filter(key => !hasTrait(key, actor.system) && canMaster(key, actor, [])) })).filter(swap => swap.options.length);
-    if (!swaps.length)
+    const spells = spellSwapsOf(actor.items.filter(() => true));
+    if (!swaps.length && !spells.length)
+        return;
+    const entries = new Map((await offeredEntries()).filter(({ offered }) => offered).map(({ entry }) => [entry.uuid, entry]));
+    const has = new Set(actor.items.filter(isActive).map(sourceOf));
+    const heldOption = ({ items, name: label, level }, checked) => ({ value: items.map(({ id }) => id).join(","), label, level, checked,
+        uuids: items.map(({ uuid }) => uuid).join(",") });
+    const spellSections = spells.map(({ owner, kind, picked, held, pool, count, changes }, index) => {
+        const options = [...picked.map(spell => heldOption(spell, true)), ...held.map(spell => heldOption(spell, false)),
+            ...(pool ? spellChoiceOptions(entries.values(), pool, has) : [])].sort((a, b) => (a.level - b.level) || a.label.localeCompare(b.label));
+        if (options.length === picked.length)
+            return "";
+        return `<fieldset data-count="${count}" data-swaps="${changes}" data-min="${picked.length}" data-optional><legend>${escape(owner.name)}: ${localize(`WILDPATH.LEVELUP.Step.${kind}`)}</legend><p class="hint">${format("WILDPATH.REST.SwapSpells", { count, swaps: changes })}</p>${spellBoxes(options, `spells${index}`, kind === "spells")}</fieldset>`;
+    }).join("");
+    if (!swaps.length && !spellSections)
         return;
     const sections = swaps.map(({ feature, owner, picked, options, count }, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${format("WILDPATH.REST.Swap", { count: picked.length, swaps: count })}</p>${[...picked, ...options].map(key => ({ key, label: traitLabel(key, { kindless: true }) }))
-        .sort((a, b) => a.label.localeCompare(b.label)).map(({ key, label }) => checkbox(`s${index}`, key, label, picked.includes(key))).join("")}</fieldset>`).join("");
+        .sort((a, b) => a.label.localeCompare(b.label)).map(({ key, label }) => checkbox(`s${index}`, key, label, { checked: picked.includes(key), uuids: weaponOf(key, entries) })).join("")}</fieldset>`).join("");
     const form = await askForm({ title: format("WILDPATH.REST.LongRestTitle", { name: actor.name }), id, width: 520, watch: watchForm, ok: localize("WILDPATH.REST.Change"),
-        content: `<div class="wildpath level-up">${sections}</div><p class="level-up-missing" role="status"></p>`,
+        content: `<div class="wildpath level-up">${sections}${spellSections}</div><p class="level-up-missing" role="status"></p>`,
         // Keep first: Enter in a checkbox presses a form's first button.
         before: [{ action: "keep", label: localize("WILDPATH.REST.Keep"), default: true }] });
     if (!form)
@@ -704,6 +834,35 @@ export async function changeRestPicks(actor) {
             continue;
         }
         await owner.update({ "flags.wildpath.training": [...new Set([...now.filter(key => !picked.includes(key)), ...keys])] });
+    }
+    for (const [index, { owner, kind, picked }] of spells.entries()) {
+        const values = form.getAll(`spells${index}`).map(String);
+        const valueOf = ({ items }) => items.map(({ id }) => id).join(",");
+        const dropped = picked.filter(spell => !values.includes(valueOf(spell)));
+        const chosen = values.filter(value => !picked.some(spell => valueOf(spell) === value)).flatMap(value => value.split(","));
+        if (!spellSections.includes(`name="spells${index}"`) || (!dropped.length && !chosen.length))
+            continue;
+        const held = new Map(actor.items.filter(() => true).map(item => [item.id, item]));
+        if (!picked.every(({ items }) => items.every(({ id }) => held.has(id) && isActive(held.get(id)) && ((kind === "cantrips") || (held.get(id).system.prepared !== false))))) {
+            ui.notifications.warn(format("WILDPATH.REST.SwapStale", { name: actor.name }));
+            continue;
+        }
+        for (const { id } of dropped.flatMap(({ items }) => items))
+            await held.get(id).update((kind === "cantrips")
+                ? { "system.active": false, "flags.wildpath.replaced": { atLevel: Number(owner.system.levels) || 1, by: chosen } } : { "system.prepared": false });
+        // One it has is prepared again, or a cantrip replaced before switched on again; the rest come from the compendiums.
+        const again = [...held.values()].filter(item => chosen.includes(item.id)
+            || (!isActive(item) && !!item.flags?.wildpath?.replaced && !item.flags.wildpath.grantedBy && chosen.includes(sourceOf(item))));
+        for (const item of again)
+            await item.update({ "system.active": true, "system.prepared": true, "flags.wildpath.replaced": null });
+        const known = new Set(again.flatMap(item => [item.id, sourceOf(item)]));
+        const made = await addItems(actor, chosen.filter(value => !known.has(value)), owner, { changes: {} });
+        // A cantrip in place of one a level gave goes with that level when it is undone.
+        const gone = new Set(dropped.flatMap(({ items }) => items.map(({ id }) => id)));
+        const levelUps = levelRecords(owner);
+        const record = (kind === "cantrips") && made.length ? levelUps.find(level => level.made.some(id => gone.has(id))) : null;
+        if (record)
+            await owner.update({ "flags.wildpath.levelUps": levelUps.map(level => (level !== record) ? level : { ...level, made: [...level.made, ...made.map(({ id }) => id)] }) });
     }
 }
 /**

@@ -8,6 +8,7 @@ import {summarizeActionDefinition} from "../helpers/action-definition-summary.mj
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
+import {SPELL_SWAPS} from "../helpers/spellcasting.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
 import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from "../helpers/trigger-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
@@ -574,6 +575,9 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       tables: ((source.spellcasting?.progression ?? "none") === "none") ? [] : SPELL_TABLES[this.item.type].map(key => ({key,
         label: `WILDPATH.ITEMSHEET.SpellTables.${key}`, text: this.#drafts[key]?.text ?? source.spellcasting[key].join(", "),
         error: this.#drafts[key]?.errors[0] ?? null, errorId: `wildpath-${this.item.id}-${key}-error`})),
+      swaps: ((this.item.type !== "class") || ((source.spellcasting?.progression ?? "none") === "none")) ? [] : Object.entries(SPELL_SWAPS).map(([kind, times]) =>
+        ({kind, label: `WILDPATH.ITEMSHEET.SpellSwaps.${kind}`, value: source.spellcasting.swaps?.[kind] ?? "",
+          choices: Object.fromEntries(["", ...times].map(when => [when, `WILDPATH.ITEMSHEET.SpellSwaps.${when || "never"}`]))})),
       abilities: Object.fromEntries([["", "WILDPATH.SHEET.SpellcastingAbility"], ...Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])]),
       sizes: Object.fromEntries(CREATURE_SIZE_ORDER.map(size => [size, `WILDPATH.SIZES.${size}`])),
       levels: Object.entries(Object.groupBy(this.item.system.advancement ?? [], entry => Number(entry.level) || 1))

@@ -327,7 +327,11 @@
         40,
         42,
         44
-      ]
+      ],
+      "swaps": {
+        "cantrips": "longRest",
+        "spells": "longRestAll"
+      }
     }
   },
   "flags": {

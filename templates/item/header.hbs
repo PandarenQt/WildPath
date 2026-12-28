@@ -40,6 +40,10 @@
       <input type="text" name="wildpath.tables.{{table.key}}" value="{{table.text}}" {{#if table.error}}aria-invalid="true" aria-describedby="{{table.errorId}}"{{/if}}></label>
     {{#if table.error}}<p class="field-error" id="{{table.errorId}}">{{table.error}}</p>{{/if}}
   {{/each}}
+  {{#each progression.swaps as |swap|}}
+    <label><span>{{localize swap.label}}</span>
+      <select name="system.spellcasting.swaps.{{swap.kind}}">{{selectOptions swap.choices selected=swap.value localize=true}}</select></label>
+  {{/each}}
 </div>
 {{/if}}
 {{#if progression.levels.length}}

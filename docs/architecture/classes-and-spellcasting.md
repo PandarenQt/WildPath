@@ -167,6 +167,9 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
+- **An empty sheet (2026-12-28).** While a character lacks a class, species or background, its sheet lists what is missing, with its
+  ability scores while they are untouched (`creationSteps`). Each button lists the compendiums' Items of that type, within the
+  world's source settings (`pickFromCompendiums`), and the one chosen goes through `_onDropItem` as a dropped one does.
 - **A second species or background (2026-12-27, 2026-12-28).** Dropped on a creature that has one of its type, it asks whether to replace it; no adds nothing. The
   old one is deleted after the new one's choices are confirmed (`levelUp`'s `replacing`), and a closed window leaves it. What
   only the old one and the Items it gave hold (skills, feats, spells) is offered again. The new one's increases are worked
@@ -179,6 +182,13 @@ only what one level asks, and adds what it grants:
   raised this creature's scores. The Ability Scores dialog adds the recorded increases to the scores it sets. An Item from
   before the record takes nothing off; replaced, the question says that its increases stay. shortcut: a score typed on the
   sheet counts as holding the increases, as nothing says whether it does.
+- **What an option does (2026-12-28).** Each spell, feat, feature and mastery, and each feature a level gives, has a button beside it
+  (`infoButton`) that shows under it the compendium Item's facts (`optionFacts`: school, cost, range, save, damage; a
+  weapon's mastery property) and its description, read when it is pressed. A feat's or a subclass's list has one for its choice. The
+  window after a Long Rest has the same.
+- **New uses arrive to spend.** What a class level adds to the maximum of a pool the creature had (a Hit Die, spell slots,
+  Second Wind) is added to its value too, once everything the level gave is stored (`raisedPools`); what was spent stays spent.
+  Not a pool nothing refills, nor one that starts below its maximum. Kept in the level's record (`pools`), so Undo takes it back.
 - **A level undone (2026-12-28).** A class level records on its class what it changed: `flags.wildpath.levelUps`, a list of
   `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration), written once all its windows are answered. It
   holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
@@ -187,7 +197,7 @@ only what one level asks, and adds what it grants:
   creature's last one (`undoableLevel`: no other class has a later record, by `order`), so levels are undone newest first,
   whatever class was deleted since.
   - It asks first, then deletes what the level made, gives back what it replaced or took over, restores training and
-    scores, and takes off the Hit Points and one Hit Die. A Weapon Mastery changed at a rest since goes back too. A spell
+    scores, and takes off the Hit Points and what the level added to its pools (one Hit Die for a record without `pools`). A Weapon Mastery changed at a rest since goes back too. A spell
     list chosen by class level (Circle of the Land) loses the rows above the new level.
   - The level a class was dropped with takes the class along. Starting equipment and coins stay.
   - Full Hit Points stay full; others lose what the level added, down to 1. A base that counts another Fortitude modifier by
@@ -266,7 +276,17 @@ only what one level asks, and adds what it grants:
     its own when no other package has that id under its name (without trailing parentheses). shortcut: a renamed copy in a
     module's compendium still counts as the spell it was copied from, as a book may rename the SRD's (the PHB's names).
   - A feature's own choice takes the same pool, with `minSpellLevel` (0: cantrips too, up to `maxSpellLevel`) and
-    `tagsAll` (only spells with every one of these tags: `school:evocation`, `ritual`). Changing the pick later is by hand.
+    `tagsAll` (only spells with every one of these tags: `school:evocation`, `ritual`). Changing a feature's own pick later (Blessed Warrior,
+    Magic Initiate, a High Elf's cantrip) is by hand.
+  - **Replacing one (2026-12-28).** `spellcasting.swaps` `{cantrips, spells}` (additive, "" by default) says when a class lets one
+    be replaced (`SPELL_SWAPS`: `level`, `longRest`, `longRestAll`). At a `level` the steps get the Replace list of a choice
+    step (`replacement`), of the class's own picks (`ownSpells`: not one something gave), also where the class learns
+    none. The replaced one goes inactive before the new ones come, so its place among the prepared spells is free, and Undo
+    brings it back. After a Long Rest the window of `changeRestPicks` has a section for each class (`spellSwapsOf`): its
+    prepared spells ticked, with those its table still leaves open to fill; a class with a spellbook prepares only what it
+    has. A spell put away stays on the sheet, unprepared, and is prepared again, not added again. A spell on the
+    lists of two of its classes counts for one that can cast its level, up to that class's table. shortcut: which one is a
+    guess; upgrade when a spell keeps its class.
   - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per
@@ -274,8 +294,8 @@ only what one level asks, and adds what it grants:
   - A picked spell that a class, subclass, species or feature gives later (Paladin's Smite at 2, Life Domain at 3) is not
     added again (`addItems`): that Item becomes the given one (`grantedBy`, prepared), so it no longer counts against the
     prepared spells, and it goes when its giver goes. The pick it frees is not offered again.
-  - Shortcuts: swapping a known spell at level-up is not offered. A Bard's Magical Secrets lists and a third caster's
-    spells (its subclass is no spell list) are not either. A class dropped at a higher level asks that level only. Not
+  - Shortcuts: a Bard's Magical Secrets lists and a third caster's
+    spells (its subclass is no spell list) are not offered. A class dropped at a higher level asks that level only. Not
     yet seen live.
 
 Live (two browsers, SRD 5.2): the Fighter dropped on a new character gave 12 hit points (d10 + 2), Might and
@@ -298,7 +318,8 @@ infusions (any artificer level from 3rd). The converter keeps those levels (`cou
 used to drop every level without a new pick.
 - **The dialog.** A choice step lists only options its creature doesn't have (`choiceOptions`). It also offers to
   replace one it has, an active Item from that pool by compendium source. Replacing one allows one more pick, and an
-  option checked in one step is greyed in the others.
+  option checked in one step is greyed in the others. A creature with none to replace (left open earlier, or from before
+  the choice was offered) may pick one there instead, or leave it.
 - **Applying it.** The replaced Item stays, set inactive, with `flags.wildpath.replaced {atLevel, by}`. Its rules,
   training and granted Actions stop; the authority refuses an inactive Action, and an inactive Metamagic option is no
   longer known. Switching it back on restores it.
@@ -325,7 +346,9 @@ Feats, Invocations, Maneuvers, Metamagic options and infusions carry `flags.wild
 
 The level-up dialog offers a feat, or a choice's option, only when its creature meets them (`unmetPrerequisites`), and
 not one it already has unless repeatable. It knows what the creature has by identifier, or by name as a slug for Items
-converted before identifiers were kept.
+converted before identifiers were kept. What the level itself grants counts as held, since the choice and the feature it
+needs often come together (a Fighter's Fighting Style). A choice with a count that nothing fits is shown with a reason
+(`noOptions`), never dropped.
 
 Live (14.369): with its own Grappler switched off, QA Fighter's level 8 offered Grappler at Strength 16 and Dexterity
 13; at 10 and 10 it didn't. With Grappler on, it isn't offered again.
@@ -366,8 +389,8 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **Magical Discoveries, Pact of the Tome and the Savants (2026-12-27):** two Cleric, Druid or Wizard spells, cantrips to
   level 3; three cantrips and two level 1 rituals of any class; both always prepared and cast with Presence. A Savant's
   two Wizard spells of its school, to level 2, are a `spells` step: they join the spellbook, prepared like any other, and
-  stay when the feature goes. shortcut: each is asked once, as it is taken; a later swap, the Savant's spell at each new
-  slot level and another Book of Shadows after a rest are by hand.
+  stay when the feature goes. shortcut: each is asked once, as it is taken; a later swap and another Book of
+  Shadows after a rest are by hand. The Savant's spell at each new slot level is a `spells` step of its subclass (2026-12-28).
 - **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
   their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
   marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a

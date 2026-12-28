@@ -6,6 +6,11 @@
 // A third caster (Eldritch Knight, Arcane Trickster) casts through its subclass: `effectiveSpellcasting`.
 // HALF_DOWN is the 2014 half caster: no slots at level 1, and rounded down beside another casting class.
 export const SPELLCASTING_PROGRESSIONS = Object.freeze({ NONE: "none", FULL: "full", HALF: "half", HALF_DOWN: "half-down", THIRD: "third", PACT: "pact" });
+/**
+ * When a class lets one of its cantrips or prepared spells be replaced (2024): at each of its later levels (`level`), after
+ * a Long Rest (`longRest`), or any number of them after a Long Rest (`longRestAll`).
+ */
+export const SPELL_SWAPS = Object.freeze({ cantrips: Object.freeze(["level", "longRest"]), spells: Object.freeze(["level", "longRest", "longRestAll"]) });
 /** The pool that holds slots of one spell level; slot payments name it as their capability. */
 export const spellSlotPoolId = (spellLevel) => `spell-slot.${spellLevel}`;
 /** The pool of Pact Magic slots: it pays for any slot up to its level (action-economy), recovered on a Short Rest. */
@@ -289,9 +294,9 @@ export const isUnprepared = (item) => preparesSpell(item) && (item?.system?.prep
  */
 export const isFollowUp = (definition) => !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
     && definition.configuration.some(choice => !!choice?.fromCast));
-/** How many spells these Items have prepared: one per spell, however many Items cast it (Alter Self's three). */
+/** How many spells these Items have prepared (not one switched off, as a replaced one is): one per spell, however many Items cast it (Alter Self's three). */
 export function preparedSpellCount(items) {
-    return new Set([...items].filter(item => preparesSpell(item) && !isUnprepared(item))
+    return new Set([...items].filter(item => preparesSpell(item) && (item.system?.active !== false) && !isUnprepared(item))
         .map(item => item.flags?.wildpath?.source?.id ?? item.id ?? item)).size;
 }
 /**

@@ -88,6 +88,42 @@ test("a class, species, background or feat whose choices are closed is not added
   assert.equal(notices.length, 4);
 });
 
+test("an empty character lists what it lacks, and one picked from the compendiums comes as a dropped one does", async () => {
+  const {creationSteps} = await import("../module/applications/actor-sheet.mjs");
+  const {packs} = game;
+  const {fromUuid} = globalThis;
+  const {actor, sheet, names} = character({others: 10});
+  assert.deepEqual(creationSteps(actor), ["class", "abilities", "species", "background"]);
+  assert.deepEqual([creationSteps({...actor, type: "npc"}), creationSteps({...actor, system: {...actor.system, companion: {kind: "summon"}}})], [[], []]);
+  const entry = (uuid, data, book) => ({...data, uuid, flags: {wildpath: {source: {book}}}});
+  const entries = [entry("old", fighter, "Old Book"), entry("new", fighter, "SRD 5.2"), entry("dwarf", dwarf, "SRD 5.2")];
+  game.packs = [{documentName: "Item", getIndex: async () => entries}];
+  const {get} = game.settings;
+  game.settings.get = (_scope, key) => key.startsWith("source");
+  globalThis.fromUuid = async uuid => ({...fighter, data: fighter, uuid, parent: null});
+  const pick = type => actions.pickOrigin.call(sheet, {}, {dataset: {type}});
+  try {
+    let content;
+    answers.push(config => { content = config.content; return form({uuid: "new"}); }, form({}));
+    await pick("class");
+    assert.deepEqual([...content.matchAll(/<option value="(\w+)">([^<]+)</gu)].map(([, uuid, label]) => [uuid, label]), [["old", "Fighter (Old Book)"], ["new", "Fighter (SRD 5.2)"]]);
+    assert.deepEqual(names(), ["Fighter"]);
+    assert.deepEqual(creationSteps(actor), ["abilities", "species", "background"]);
+    answers.push(null);
+    await pick("species");
+    assert.deepEqual(names(), ["Fighter"], "closed, nothing is added");
+    actor.system.abilities.might.value = 15;
+    assert.deepEqual(creationSteps(actor), ["species", "background"]);
+    actor.add(dwarf);
+    actor.add(soldier);
+    assert.deepEqual(creationSteps(actor), []);
+  } finally {
+    game.packs = packs;
+    game.settings.get = get;
+    globalThis.fromUuid = fromUuid;
+  }
+});
+
 test("a second species asks to replace the first, which goes once the new one's choices are made", async () => {
   const {DialogV2} = foundry.applications.api;
   const {packs} = game;

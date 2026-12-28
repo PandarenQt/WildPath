@@ -3,10 +3,10 @@
 ## Making a character
 
 1. The GM creates an Actor of type **Character**: by default players can't create Actors. Then the GM right-clicks it in the Actors sidebar, picks **Configure Ownership**, and makes its player **Owner**.
-2. Open its sheet and the Items compendiums.
-3. Drop a class on the sheet and answer its dialog.
+2. Open its sheet. The top lists what is still missing: **Class**, **Ability Scores**, **Species** and **Background**. Press each to choose it from the compendiums, or drop it on the sheet.
+3. Choose a class and answer its dialog.
 4. Press **Ability Scores**: the standard array, point buy, or rolls. You can also type the scores.
-5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
+5. Choose a species and a background, which raises your scores. If you choose the background first and your scores are all still 10, it asks for them before it is added.
 6. Equip the armor your starting equipment gave you, and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
 Your subclass comes in the dialog of the level that gives it. One you drop on the sheet yourself needs its class there first, and brings no features of levels you already have.
@@ -19,7 +19,7 @@ The order is up to you: your Hit Points end up full either way. The next section
 
 ## Leveling up
 
-The level-up dialog opens when you drop a class, species or background on your sheet, or click **Level up**. It asks for:
+The level-up dialog opens when you add a class, species or background to your sheet, or click **Level up**. It asks for:
 
 - that level's features;
 - your choices: skills, training, Weapon Mastery;
@@ -30,11 +30,15 @@ The level-up dialog opens when you drop a class, species or background on your s
 
 Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature or your new subclass opens a window of its own afterwards, answer it: closed, you keep what needs no choice, but not the choices. A message names anything the compendiums no longer have, such as features from a book that is turned off.
 
-**Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are.
+**What does it do?** Press the round **i** beside a spell, feat, feature or weapon to read what it does without leaving the dialog. Press it again to close it. For a feat or a subclass, pick it in the list first.
 
-**Undoing a level.** Took the wrong choice? Open the class from your sheet and press **Undo**, which names the class and its level. After you confirm, that level's Hit Points, Hit Die, features, spells, training and ability score increases go, and anything it replaced comes back. Then level up again. Only your character's last level can be undone; press it again for the one before. Undoing the level you added a class with removes the class. Starting equipment and coins stay. A level taken before WildPath kept this record, or typed into the class, has no button.
+**Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are. New spell slots, Hit Dice and uses of a feature are ready to spend; what you had spent stays spent.
+
+**Undoing a level.** Took the wrong choice? Open the class from your sheet and press **Undo**, which names the class and its level. After you confirm, that level's Hit Points, Hit Die, spell slots, features, spells, training and ability score increases go, and anything it replaced comes back. Then level up again. Only your character's last level can be undone; press it again for the one before. Undoing the level you added a class with removes the class. Starting equipment and coins stay. A level taken before WildPath kept this record, or typed into the class, has no button.
 
 **Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
+
+**Changing spells.** Classes that swap a spell or cantrip when they gain a level, such as a Bard, find **Replace one you have** in the dialog: pick the old one there, then choose another. Clerics, Druids, Paladins, Rangers and Wizards are asked after a Long Rest instead; press **Keep them** to change nothing. A Wizard prepares from the spells on the sheet, its spellbook. Spells and cantrips that something else gave you, such as a feat or your subclass, are not offered. A character made before this needs **Refresh items** once.
 
 **Starting equipment.** Take one of the sets, the gold alone, or **None of this**. The items and coins go on your sheet. Armor arrives not worn: equip it. A weapon is on your sheet once, however many the set names, because throws are not counted. A second class gives no equipment. A Wizard's spellbook is not in the compendium, so it is not listed.
 

@@ -342,7 +342,11 @@
         5,
         5,
         5
-      ]
+      ],
+      "swaps": {
+        "cantrips": "level",
+        "spells": "longRestAll"
+      }
     }
   },
   "flags": {

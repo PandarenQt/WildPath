@@ -637,6 +637,8 @@
 
 /* Sheet completion: header commands, editable bases, stacking levels, death saves. */
 .wildpath.actor .actor-commands { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
+.wildpath.actor .creation-steps { margin-top: 0.5rem; padding: 0.25rem 0.5rem 0.5rem; border: 1px solid var(--wp-border-strong); border-radius: 6px; background: var(--wp-surface-strong); }
+.wildpath.actor .creation-steps p { margin: 0.25rem 0; }
 .wildpath.level-up { max-height: 70vh; overflow-y: auto; }
 .wildpath .unsaved-text { max-height: 50vh; overflow-y: auto; padding: 6px; border: 1px solid var(--wp-muted); user-select: text; }
 .wildpath.actor-sheet .ability input[type="checkbox"] { width: auto; min-width: 0; }
@@ -659,12 +661,17 @@
 .wildpath.ability-scores .ability-score-row select, .wildpath.ability-scores .ability-score-row input { width: 4.5rem; }
 .wildpath.level-up fieldset { display: flex; flex-flow: row wrap; gap: 0.25rem 0.75rem; }
 .wildpath.level-up fieldset > legend, .wildpath.level-up fieldset > .hint, .wildpath.level-up fieldset > div[data-count], .wildpath.level-up fieldset[data-one] > div { flex-basis: 100%; }
-.wildpath.level-up .level-up-option { display: inline-flex; align-items: center; gap: 0.25rem; }
-.wildpath.level-up [data-count] { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.25rem 0.75rem; }
+.wildpath.level-up .level-up-option, .wildpath.level-up .level-up-option > label, .wildpath.level-up .level-up-pick { display: inline-flex; align-items: center; gap: 0.25rem; }
+.wildpath.level-up .level-up-option > label { flex: 1; }
+.wildpath.level-up .level-up-info { flex: none; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; line-height: 1; }
+.wildpath.level-up .level-up-description { flex-basis: 100%; padding: 0.25rem 0.5rem; border: 1px solid var(--wp-border); border-radius: 6px; background: var(--wp-surface-strong); }
+.wildpath.level-up .level-up-description > :first-child { margin-top: 0; }
+.wildpath.level-up .level-up-description > :last-child { margin-bottom: 0; }
+.wildpath.level-up [data-count] { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.25rem 0.75rem; }
 .wildpath.level-up [data-count] > :not(.level-up-option) { grid-column: 1 / -1; }
 .wildpath.level-up .level-up-option input { margin: 0; flex: none; }
 .wildpath.level-up [data-one] select { width: auto; max-width: 100%; margin: 0.25rem 0 0 1.25rem; }
-.wildpath.level-up .level-up-option:has(input:disabled), .wildpath.level-up input:disabled { opacity: 0.55; }
+.wildpath.level-up .level-up-option label:has(input:disabled), .wildpath.level-up input:disabled { opacity: 0.55; }
 .wildpath .level-up-missing { margin: 0; min-height: 1.25rem; }
 /* A long name wraps: cut, two pools of the same kind read alike. */
 .wildpath.actor-sheet .resource .label { white-space: normal; line-height: 1.2; }

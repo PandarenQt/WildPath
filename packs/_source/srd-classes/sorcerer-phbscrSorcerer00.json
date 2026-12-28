@@ -343,7 +343,11 @@
         6,
         6,
         6
-      ]
+      ],
+      "swaps": {
+        "cantrips": "level",
+        "spells": "level"
+      }
     }
   },
   "flags": {

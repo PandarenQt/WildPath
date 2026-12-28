@@ -955,9 +955,14 @@
       "Feat": "Feat",
       "Replace": "Replace one you have",
       "ReplaceNone": "Keep them all",
+      "ReplaceOnly": "You may replace one you have: pick it in the list, then choose another.",
       "Replaced": "{name} was replaced.",
       "NoSubclass": "The compendiums have no subclass for this class. Confirm takes the level without one. To choose one now, close this and ask the GM to add it.",
+      "NoOptions": "Nothing here can be chosen: you have it already, do not meet its prerequisites, or the compendiums do not have it.",
       "NoFeat": "No feat: increase abilities",
+      "About": "What it does: {name}",
+      "NoDescription": "It has no description.",
+      "NoneToPick": "The compendiums this world uses have nothing of this kind: {type}.",
       "PickItem": "Pick one",
       "NoEquipment": "None of this",
       "EquipmentMissing": "{name} was not found in the compendiums, so it was not added.",
@@ -1224,6 +1229,14 @@
         "third": "Third caster",
         "pact": "Pact Magic"
       },
+      "SpellSwaps": {
+        "cantrips": "Replace a cantrip",
+        "spells": "Replace prepared spells",
+        "never": "Never",
+        "level": "One at each new level",
+        "longRest": "One after a Long Rest",
+        "longRestAll": "Any number after a Long Rest"
+      },
       "SpellTables": {
         "Hint": "One number for each class level, starting at level 1, with commas between them.",
         "prepared": "Prepared spells",
@@ -1333,6 +1346,7 @@
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}.",
       "Swap": "Choose {count}. You may change {swaps}.",
+      "SwapSpells": "Tick up to {count}. New ones among them: at most {swaps}.",
       "SwapStale": "{name}'s choices were already changed in another window. This answer was not used.",
       "Keep": "Keep them",
       "Change": "Change"
@@ -2325,6 +2339,10 @@
       "Defenses": "Defenses: {list}",
       "FilterActions": "Find an Action by name",
       "TimeLeft": "{time} left",
+      "Creation": {
+        "Label": "Making this character",
+        "Hint": "To make this character, choose each of these here, or drop it from the compendiums onto this sheet."
+      },
       "Empty": {
         "Actions": "No actions",
         "Features": "No features",
