@@ -84,7 +84,14 @@ export function poolMaxima(actor) {
 const infoButton = (label, { uuids = "", select = "" }) => `<button type="button" class="level-up-info" ${select ? `data-select="${select}"` : `data-uuids="${escape(uuids)}"`} aria-expanded="false" aria-label="${escape(format("WILDPATH.LEVELUP.About", { name: label }))}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>`;
 const checkbox = (name, value, label, { checked = false, needs = "", uuids = "" } = {}) => `<div class="level-up-option"><label><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>${uuids ? infoButton(label, { uuids }) : ""}</div>`;
 /** The compendium weapon a mastery is for ("masteries:longsword"), whose facts name its mastery property; "" for another trait. */
-const weaponOf = (key, entries) => (!key.startsWith("masteries:") ? "" : [...entries.values()].find(({ flags }) => (flags?.wildpath?.source?.type === "weapon") && (flags.wildpath.source.identifier === key.slice("masteries:".length)))?.uuid ?? "");
+function weaponOf(key, entries) {
+    if (!key.startsWith("masteries:"))
+        return "";
+    const forms = [...entries.values()].filter(({ flags }) => (flags?.wildpath?.source?.type === "weapon")
+        && (flags.wildpath.source.identifier === key.slice("masteries:".length)));
+    // The weapon itself keeps its source's id; its other forms (two-handed, thrown) have ids of their own.
+    return (forms.find(({ uuid, flags }) => uuid.endsWith(`.${flags.wildpath.source.id}`)) ?? forms[0])?.uuid ?? "";
+}
 /** What Items (`uuids`, comma-joined) do: their facts and description, each text once (a spell's Items share theirs). */
 async function infoHtml(uuids) {
     const { foundry: { applications: { ux: { TextEditor } } }, fromUuid } = globals();

@@ -137,8 +137,13 @@ const checkbox = (name: string, value: string, label: string, {checked=false, ne
   `<div class="level-up-option"><label><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${
     needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>${uuids ? infoButton(label, {uuids}) : ""}</div>`;
 /** The compendium weapon a mastery is for ("masteries:longsword"), whose facts name its mastery property; "" for another trait. */
-const weaponOf = (key: string, entries: ReadonlyMap<string, IndexEntry>) => (!key.startsWith("masteries:") ? "" : [...entries.values()].find(({flags}) =>
-  (flags?.wildpath?.source?.type === "weapon") && (flags.wildpath.source.identifier === key.slice("masteries:".length)))?.uuid ?? "");
+function weaponOf(key: string, entries: ReadonlyMap<string, IndexEntry>): string {
+  if ( !key.startsWith("masteries:") ) return "";
+  const forms = [...entries.values()].filter(({flags}) => (flags?.wildpath?.source?.type === "weapon")
+    && (flags.wildpath.source.identifier === key.slice("masteries:".length)));
+  // The weapon itself keeps its source's id; its other forms (two-handed, thrown) have ids of their own.
+  return (forms.find(({uuid, flags}) => uuid.endsWith(`.${flags!.wildpath!.source!.id}`)) ?? forms[0])?.uuid ?? "";
+}
 
 /** What Items (`uuids`, comma-joined) do: their facts and description, each text once (a spell's Items share theirs). */
 async function infoHtml(uuids: string): Promise<string> {

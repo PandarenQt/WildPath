@@ -253,7 +253,7 @@ An actor sheet scrolls to the edge of its window, so that padding is its only ma
 - **Spacing rhythm:** 0.25rem, 0.35rem, 0.5rem and 0.75rem. Tight groups (pills, rows, cells) use 0.35–0.4rem, and
   sections use 0.75rem.
 - **Actor sheet:** a 72px portrait beside the name and summary pills. Below it is a sticky five-tab nav, then
-  bordered sections. The overview fits its abilities and resources side by side where each gets 240px (one column on a
+  bordered sections. The overview fits its abilities and resources side by side where each gets 250px (room for the word Inspiration) (one column on a
   narrow sheet); the skills below them fill as many 240px columns as fit. An ability cell has the name and score on its first line; the save checkbox and the two
   roll buttons, each with its total, on its second. Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 230px
   minimums); a resource's name wraps rather than being cut.

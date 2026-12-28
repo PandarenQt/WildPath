@@ -368,7 +368,8 @@ async function srdCreature(name, {level, held=[], training={}}) {
   const documents = srdDocuments ??= new Map(["srd-items", "srd-classes"].flatMap(pack => readdirSync(`packs/_source/${pack}`).map(file => {
     const data = JSON.parse(readFileSync(`packs/_source/${pack}/${file}`, "utf8"));
     return [`Compendium.wildpath.${pack}.Item.${data._id}`, data];
-  })));
+    // By id, as a compendium's index is: a weapon's two-handed form can stand before it.
+  }).sort(([a], [b]) => (a < b ? -1 : 1))));
   const uuidOf = wanted => [...documents].find(([, data]) => data.name === wanted)[0];
   const items = [];
   const own = (data, id) => {
