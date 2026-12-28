@@ -89,10 +89,11 @@ export async function restParty(kind, {actors=partyMembers(globalThis.game?.acto
   return rested;
 }
 
-/** Say in the chat who rested; of creatures no player owns, only the GMs read it. */
+/** Say in the chat who rested, one alone as its speaker; of creatures no player owns, only the GMs read it. */
 export async function announceRest(kind, actors) {
   const ChatMessage = globalThis.ChatMessage;
-  await ChatMessage?.create?.({content: globalThis.foundry.utils.escapeHTML(globalThis.game.i18n.format("WILDPATH.REST.PartyRested",
+  await ChatMessage?.create?.({...((actors.length === 1) ? {speaker: ChatMessage.getSpeaker({actor: actors[0]})} : {}),
+    content: globalThis.foundry.utils.escapeHTML(globalThis.game.i18n.format("WILDPATH.REST.PartyRested",
     {rest: localize(kind === "longRest" ? "WILDPATH.REST.Long" : "WILDPATH.REST.Short"), names: actors.map(actor => actor.name).join(", ")})),
   whisper: actors.some(actor => actor.hasPlayerOwner) ? [] : ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
 }

@@ -64,7 +64,7 @@ function builder(t, gp) {
   const actor = {uuid: "Actor.builder", name: "Ana", system: {currency: {gp}},
     async update(data) { await new Promise(resolve => setTimeout(resolve, 5)); this.system.currency = data["system.currency"]; }};
   setGlobals(t, {ChatMessage: {create: async ({content, whisper}) => (whisper ? whispered.push([content, whisper]) : posted.push(content)),
-    getWhisperRecipients: () => [{id: "gm"}]}, ui: {notifications: {warn: text => warned.push(text)}},
+    getSpeaker: () => ({}), getWhisperRecipients: () => [{id: "gm"}]}, ui: {notifications: {warn: text => warned.push(text)}},
     game: {i18n: {format: (key, {facility, cost}) => [key.split(".").pop(), facility, cost].filter(Boolean).join(" ")}}});
   const gold = () => Object.entries({pp: 10, gp: 1, sp: 0.1, cp: 0.01}).reduce((sum, [coin, worth]) => sum + ((actor.system.currency[coin] ?? 0) * worth), 0);
   return {actor, posted, warned, whispered, gold};
@@ -595,7 +595,7 @@ test("founding, joining and leaving a shared Bastion writes only the character's
   const ann = character("Ann");
   const bob = character("Bob");
   const messages = [];
-  const options = {game: {actors: [ann, bob]}, ChatMessage: {create: async data => { messages.push(data.content); }}};
+  const options = {game: {actors: [ann, bob]}, ChatMessage: {getSpeaker: () => ({}), create: async data => { messages.push(data.content); }}};
   await shareBastion(ann, "g", options);
   await shareBastion(bob, "g", options);
   await shareBastion(bob, "g", options);
@@ -610,7 +610,7 @@ test("enlarging a basic facility takes its gold, once, and what can't be paid or
   const saved = globalThis.ChatMessage;
   t.after(() => { globalThis.ChatMessage = saved; });
   const said = [];
-  globalThis.ChatMessage = {create: async data => { said.push(data.content); }};
+  globalThis.ChatMessage = {getSpeaker: ({actor}) => actor.name, create: async data => { said.push(data.speaker); }};
   const enlarge = async (gp, size, kind="basic") => {
     const actor = {name: "Ana", system: {currency: {gp}}};
     actor.update = writer(actor);
@@ -622,7 +622,7 @@ test("enlarging a basic facility takes its gold, once, and what can't be paid or
   };
   assert.deepEqual(await enlarge(600, "cramped"), [true, 100, "roomy"]);
   assert.deepEqual(await enlarge(2000, "roomy"), [true, 0, "vast"]);
-  assert.equal(said.length, 2);
+  assert.deepEqual(said, ["Ana", "Ana"], "said by the character whose Bastion it is");
   assert.deepEqual(await enlarge(499, "cramped"), [false, 499, "cramped"]);
   assert.deepEqual(await enlarge(9000, "vast"), [false, 9000, "vast"]);
   assert.deepEqual(await enlarge(9000, "cramped", "special"), [false, 9000, "cramped"]);

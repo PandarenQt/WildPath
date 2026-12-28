@@ -75,7 +75,7 @@ test("the GM's party rest posts no chat line when a Forbid barred every party me
   const member = barred => ({name: "Ana", type: "character", hasPlayerOwner: true, rest: async () => !barred});
   globalThis.Hooks = {on: (hook, fn) => fn(controls)};
   globalThis.foundry = {utils: {escapeHTML: String}, applications: {api: {DialogV2: {wait: async () => "longRest"}}}};
-  globalThis.ChatMessage = {create: async message => posted.push(message.content)};
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async message => posted.push(message.content)};
   for ( const barred of [true, false] ) {
     globalThis.game = {user: {isGM: true}, actors: [member(barred)], time: {advance: async () => {}},
       i18n: {localize: key => key, format: (key, data) => `${data.rest}: ${data.names}.`}};
@@ -91,7 +91,7 @@ test("the card of a rest keeps a name with a <", async t => {
   const posted = [];
   globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}};
   globalThis.game = {i18n: {localize: key => key, format: (_key, {names}) => names}};
-  globalThis.ChatMessage = {create: async ({content}) => posted.push(content)};
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async ({content}) => posted.push(content)};
   await announceRest("shortRest", [{name: "Bob <the Bold>", hasPlayerOwner: true}]);
   assert.deepEqual(posted, ["Bob &lt;the Bold&gt;"]);
 });
