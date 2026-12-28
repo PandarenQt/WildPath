@@ -1,18 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertActor, convertItem, dashesForTemporary, describe, multiattackExtras, multiattackPlans, replacesAnAttack} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, paddedActivity as activity} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 import {ECONOMY_AVAILABILITY, commitPaymentPlan, createEconomyResource, resolvePaymentOptions, selectDefaultPaymentOption}
   from "../module/helpers/action-economy.mjs";
 
 // Gap-analysis F2: reads the converter already had, each widened to wording it missed (an identifier spelt otherwise, a
 // regex too narrow, a 2014 shape). Synthetic documents in dnd5e's shape; all wording is our own.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const LEGACY = {license: "", rules: "2014", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0").slice(0, 16), type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const passive = (type, data={}) => activity(type, {activation: {type: "", condition: "", override: false}, ...data});
 const doc = (type, name, identifier, text, activities={}, system={}, effects=[]) => ({_id: `t${identifier.replace(/-/g, "")}`.padEnd(16, "0").slice(0, 16),
   name, type, img: "icons/svg/item-bag.svg", effects, system: {source: SRD, identifier, description: {value: `<p>${text}</p>`}, properties: [],
@@ -445,7 +442,7 @@ test("a shield bash on a melee weapon hit within 5 feet as part of the Attack ac
   ], misses: [{name: "no Attack action", text: "If you attack a creature with a Melee weapon, you can force a Strength saving throw."}]});
 });
 
-const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system.definition;
+const committed = name => srdItem(name).system.definition;
 const orNull = read => text => read(text) || null;
 
 test("a Dash that also gives Temporary Hit Points does both (Adrenaline Rush), and Monk's Focus gives nothing more", () => {

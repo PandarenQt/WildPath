@@ -1,21 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {srdItem} from "./fixtures/packed.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class; no Foundry schema emulation.
-globalThis.Actor = class {};
-globalThis.foundry = {
-  data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0}
-};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {commonAction} = await import("../module/helpers/common-actions.mjs");
 const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
 const {convertItem, effectRules, exceptsMagicAction} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
 const {assertReads} = await import("./fixtures/converter-reads.mjs");
 
-const pack = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8"));
 const held = ({name, ruleElements}) => ({name, disabled: false, isSuppressed: false, system: {ruleElements}});
 const creature = ({effects=[], statuses=[], flags={}}={}) => {
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", name: "Ana", items: [],
@@ -40,8 +33,8 @@ test("Dodge gives nothing while its creature is held or helpless, nor against an
 });
 
 test("Rage's damage is on every Strength weapon attack, thrown too; the 2014 text keeps it to melee", () => {
-  const rage = pack("rage-phbbrbRage000000").system.definition.effects.find(effect => JSON.stringify(effect.ruleElements ?? []).includes("damage.weapon"));
-  const damage = (file, effects) => actionCombatStatistics(creature({effects}), pack(file).system.definition).damage.modifierTotal;
+  const rage = srdItem("rage-phbbrbRage000000").system.definition.effects.find(effect => JSON.stringify(effect.ruleElements ?? []).includes("damage.weapon"));
+  const damage = (file, effects) => actionCombatStatistics(creature({effects}), srdItem(file).system.definition).damage.modifierTotal;
   for ( const file of ["handaxe-phbwepHandaxe000", "handaxe-thrown-lr187a1dsqbqi000", "javelin-thrown-19opwmmvdqexy000"] ) {
     assert.deepEqual([damage(file, []), damage(file, [rage])], [4, 6], file);
   }
@@ -53,7 +46,7 @@ test("Rage's damage is on every Strength weapon attack, thrown too; the 2014 tex
 test("Action Surge: one spell cast with an Action a turn, whatever else its extra Action does", t => {
   globalThis.game = {combat: {id: "c", started: true, round: 1, turn: 0}};
   t.after(() => { delete globalThis.game; });
-  const [surge] = pack("action-surge-7i7o0v1dci9zx000").system.definition.effects;
+  const [surge] = srdItem("action-surge-7i7o0v1dci9zx000").system.definition.effects;
   const pay = capability => ({allOf: [{capability, amount: 1}]});
   const spell = capability => ({id: "action:spell", tags: ["spell"], costs: pay(capability)});
   const strike = {id: "action:strike", tags: [], attack: {type: "melee"}, costs: pay("action")};

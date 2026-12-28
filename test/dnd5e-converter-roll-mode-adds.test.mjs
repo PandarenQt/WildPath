@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, rollModeAdds} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, id} from "./fixtures/converter-reads.mjs";
 
 // Gap cluster pre-d20: a roll given Advantage or Disadvantage before its d20 (`rollModeOffer.add`: 2024 Lucky, Tasha's
 // Storm Rune). Synthetic documents in dnd5e's shape; the wording is this project's own, shaped as the book rows.
@@ -9,7 +9,6 @@ const BOOK = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (_id, type, data={}) => ({_id, type, name: "", sort: 0, activation: {type: "", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
   consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const document = (name, text, activities={}, effects=[]) => ({_id: id(name), name, type: "feat", img: "icons/svg/item-bag.svg", effects,
   system: {source: BOOK, identifier: name.toLowerCase().replace(/\W+/g, "-"), type: {value: "feat"}, description: {value: text},
     uses: {max: "@prof", recovery: [{period: "lr", type: "recoverAll"}]}, activities}});

@@ -9,6 +9,7 @@ import {
   rebaseActorDurabilityMutationPlan,
   revertActorDurabilityMutationPlan
 } from "../module/resolvers/durability-resolver.mjs";
+import {createActorUpdateTransactionOperation} from "../module/resolvers/resolution-transaction-resolver.mjs";
 
 function actorSystem(overrides={}) {
   return {
@@ -187,7 +188,7 @@ test("commit adapter treats no-op plans as successful without calling update", a
   assert.equal(actor.called, false);
 });
 
-test("Temporary Hit Points are lost first, never stack, and are rolled back with the damage", async () => {
+test("Temporary Hit Points are lost first, never stack, and are rolled back with the damage", () => {
   const shielded = actorSystem({resources: {health: {value: 10, max: 20, temp: 5}}});
   const hit = createActorDamageMutationPlan(shielded, {amount: 8});
   assert.deepEqual([hit.amount, hit.to, hit.temporary, hit.updates],
@@ -203,7 +204,6 @@ test("Temporary Hit Points are lost first, never stack, and are rolled back with
   assert.deepEqual(gain({total: 10, byHealingType: {healing: 4, temporary: 6}}).updates,
     {"system.resources.health.value": 14, "system.resources.health.temp": 6}, "healing and Temporary Hit Points apart");
 
-  const {createActorUpdateTransactionOperation} = await import("../module/resolvers/resolution-transaction-resolver.mjs");
   assert.deepEqual(createActorUpdateTransactionOperation({mutationPlan: hit}).rollbackUpdates,
     {"system.resources.health.value": 10, "system.resources.health.temp": 5});
 });

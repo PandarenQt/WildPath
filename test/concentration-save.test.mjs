@@ -1,9 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
-import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {concentrationOffer, foundryConcentrationContext} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
+import {rollReply, answerRoll} from "./fixtures/roll-reply.mjs";
 
 // A Concentration save is a save: its own Modifiers and bonus dice (Bladesong, Synaptic Static, Bless) and the test offers
 // any save gets (Mind Sharpener's succeed instead, a reroll, an added die).
@@ -23,16 +24,8 @@ function plan(id, {extra={}, offer=null, amount=22}={}) {
       dependents: [], ...(offer ? {offersBySource: {"token:token-caster": offer}} : {})}}).state;
 }
 
-const roll = (state, natural, total=natural) => {
-  const [request] = state.pendingRequests;
-  return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-    value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural, total}}}).state;
-};
-const choose = (state, value) => {
-  const [request] = state.pendingRequests;
-  return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-    value: {choices: {[request.payload.id]: value}}}}).state;
-};
+const roll = (state, natural, total) => rollReply(state, natural, total).state;
+const choose = (state, value) => answerRoll(state, {choices: {[state.pendingRequests[0].payload.id]: value}}).state;
 const outcome = state => state.results.concentrationResolution.checks.decisions.map(decision => decision.outcome);
 
 test("a Concentration save rolls its bonus dice with the d20: Synaptic Static's 1d4 off a +3", () => {

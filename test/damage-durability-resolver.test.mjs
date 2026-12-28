@@ -17,14 +17,15 @@ function actorSystem(value=12, max=20) {
   };
 }
 
+/** The mutations planned for this damage to these targets. */
+const planned = ({components, targets, ...options}) =>
+  planDamageDurabilityMutations({damageResolution: resolveDamageTargets({components, targets}), ...options});
+
 test("damage durability bridge creates target Actor mutation plans from damage results", () => {
-  const damageResolution = resolveDamageTargets({
-    components: [{id: "slash", amount: 5, damageType: "slashing"}],
-    targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc"}]
-  });
   const targetSystem = actorSystem(12, 20);
-  const result = planDamageDurabilityMutations({
-    damageResolution,
+  const result = planned({
+    components: [{id: "slash", amount: 5, damageType: "slashing"}],
+    targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc"}],
     targetSystems: {
       "actor:actor-orc": targetSystem
     },
@@ -40,15 +41,12 @@ test("damage durability bridge creates target Actor mutation plans from damage r
 });
 
 test("damage durability bridge applies target damage adjustments before HP planning", () => {
-  const damageResolution = resolveDamageTargets({
+  const result = planned({
     components: [
       {id: "flame", amount: 10, damageType: "fire"},
       {id: "slash", amount: 5, damageType: "slashing"}
     ],
-    targets: [{id: "tiefling", actorId: "actor-tiefling"}]
-  });
-  const result = planDamageDurabilityMutations({
-    damageResolution,
+    targets: [{id: "tiefling", actorId: "actor-tiefling"}],
     targetSystems: {"actor:actor-tiefling": actorSystem(20, 20)},
     adjustmentProfiles: {
       "actor:actor-tiefling": {
@@ -117,12 +115,9 @@ test("concentration checks after the damage durability bridge can have higher DC
 });
 
 test("damage durability bridge plans absorption as ordered resource gain after remaining damage", () => {
-  const damageResolution = resolveDamageTargets({
+  const result = planned({
     components: [{id: "flame", amount: 10, damageType: "fire"}],
-    targets: [{id: "salamander", actorId: "actor-salamander"}]
-  });
-  const result = planDamageDurabilityMutations({
-    damageResolution,
+    targets: [{id: "salamander", actorId: "actor-salamander"}],
     targetSystems: {"actor:actor-salamander": actorSystem(10, 20)},
     adjustmentProfiles: {
       "actor:actor-salamander": {
@@ -139,12 +134,9 @@ test("damage durability bridge plans absorption as ordered resource gain after r
 });
 
 test("damage durability bridge can absorb damage into a custom resource pool", () => {
-  const damageResolution = resolveDamageTargets({
+  const result = planned({
     components: [{id: "force", amount: 8, damageType: "force"}],
-    targets: [{id: "mage", actorId: "actor-mage"}]
-  });
-  const result = planDamageDurabilityMutations({
-    damageResolution,
+    targets: [{id: "mage", actorId: "actor-mage"}],
     targetSystems: {
       "actor:actor-mage": {
         resources: {health: {value: 20, max: 20}},
@@ -165,29 +157,29 @@ test("damage durability bridge can absorb damage into a custom resource pool", (
 });
 
 test("damage durability bridge can look up target systems by raw ids or Map refs", () => {
-  const damageResolution = resolveDamageTargets({
-    components: [{id: "bolt", amount: 3, damageType: "force"}],
-    targets: [
-      {id: "goblin", actorId: "actor-goblin"},
-      {id: "kobold", actorId: "actor-kobold"}
-    ]
-  });
   const targetSystems = new Map([
     ["actor-goblin", actorSystem(8, 10)],
     ["actor:actor-kobold", actorSystem(6, 8)]
   ]);
-  const result = planDamageDurabilityMutations({damageResolution, targetSystems});
+  const result = planned({
+    components: [{id: "bolt", amount: 3, damageType: "force"}],
+    targets: [
+      {id: "goblin", actorId: "actor-goblin"},
+      {id: "kobold", actorId: "actor-kobold"}
+    ],
+    targetSystems
+  });
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.mutationPlans.map(entry => entry.plan.to), [5, 3]);
 });
 
 test("damage durability bridge reports missing target systems explicitly", () => {
-  const damageResolution = resolveDamageTargets({
+  const result = planned({
     components: [{id: "burn", amount: 2, damageType: "fire"}],
-    targets: [{id: "wisp", actorId: "actor-wisp"}]
+    targets: [{id: "wisp", actorId: "actor-wisp"}],
+    targetSystems: {}
   });
-  const result = planDamageDurabilityMutations({damageResolution, targetSystems: {}});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, DAMAGE_DURABILITY_RESOLUTION_CODES.TARGET_ACTOR_SYSTEM_NOT_FOUND);
@@ -229,24 +221,21 @@ test("a reaction's reduction (Stone's Endurance) comes off its own creature's da
 });
 
 test("two damage results on one creature (damage redirected to it): the second builds on the first", () => {
-  const damageResolution = resolveDamageTargets({
+  const result = planned({
     components: [{id: "slash", amount: 8, damageType: "slashing"}],
-    targets: [{id: "knight", actorId: "actor-knight", tokenId: "token-knight"}, {id: "knight-again", actorId: "actor-knight", tokenId: "token-knight"}]
+    targets: [{id: "knight", actorId: "actor-knight", tokenId: "token-knight"}, {id: "knight-again", actorId: "actor-knight", tokenId: "token-knight"}],
+    targetSystems: {"actor:actor-knight": actorSystem(30, 30)}
   });
-  const result = planDamageDurabilityMutations({damageResolution, targetSystems: {"actor:actor-knight": actorSystem(30, 30)}});
   assert.deepEqual(result.mutationPlans.map(plan => plan.plan.updates["system.resources.health.value"]), [22, 14]);
 });
 
 test("a type its attacker picks is picked before the result its damage events read is kept", () => {
-  const damageResolution = resolveDamageTargets({
+  const result = planned({
     components: [
       {id: "slash", amount: 8, damageType: "slashing"},
       {id: "extra", amount: 10, damageType: "acid", metadata: {damageTypeOptions: ["acid", "cold", "fire", "lightning"]}}
     ],
-    targets: [{id: "dragon", actorId: "actor-dragon"}]
-  });
-  const result = planDamageDurabilityMutations({
-    damageResolution,
+    targets: [{id: "dragon", actorId: "actor-dragon"}],
     targetSystems: {"actor:actor-dragon": actorSystem(40, 40)},
     adjustmentProfiles: {"actor:actor-dragon": {immunities: ["acid"]}}
   });

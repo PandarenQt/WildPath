@@ -9,6 +9,7 @@ import {resolveActionEffects} from "../module/resolvers/action-resolver.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 import {modifiersFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {WildPathStatistic} from "../module/helpers/modifiers.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 // A Hit Point drain: an ordinary Modifier on the maximum, reading the amount stamped as the effect lands.
 const drain = (amount, extra={}) => ({id: "effect-1", type: "effect", name: "Drained", stack: "separate", restsLeft: 1, amount,
@@ -23,11 +24,8 @@ const plan = (definition, health={value: 30, max: 30}) => planStagedActionResolu
   action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-wraith"},
   targets: [target], durability: {targetSystems: {"token-foe": {resources: {health}, pools: []}}}}).state;
 const answer = (state, value) => {
-  const request = state.pendingRequests[0];
-  assert.ok(request, "a request is pending");
-  const roll = request.payload.rollRequest;
-  return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...value}}}).state;
+  assert.ok(state.pendingRequests[0], "a request is pending");
+  return answerRoll(state, value).state;
 };
 const stamped = state => state.mutationPlans.filter(entry => entry.type === "conditionEffect")
   .map(entry => entry.definition.ruleElements[0].data.valueExpression);
@@ -95,12 +93,7 @@ test("a row's predicate is judged on its creature before the Action (a Death Dog
       action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-dog"},
       targets: [target], durability: {targetSystems: {"token-foe": {resources: {health: {value: 30, max: 30}}, pools: []}}},
       services: services(statuses)}).state;
-    const resume = (current, value) => {
-      const request = current.pendingRequests[0];
-      const roll = request.payload.rollRequest;
-      return resumeStagedActionResolution({state: current, services: services(statuses), response: {resolutionId: current.id,
-        requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: current.id, type: roll.type, ...value}}}).state;
-    };
+    const resume = (current, value) => answerRoll(current, value, {services: services(statuses)}).state;
     return {failed: resume(state, fail), resume};
   };
   const given = state => state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.conditionId);

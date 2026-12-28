@@ -2,12 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 
 // Leftover move-then-attack-standalone: a move-then-attack read on a document read alone (an MM option document such as
 // Pounce), and 2014 "Before or after teleporting" on a stat block. Synthetic documents in dnd5e's shape; the wording is
 // this project's own, shaped as the rows.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0"), type, sort: 0, activation: {type: "legendary", value: 1, override: false},
   range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const option = (text, activities={a: activity("utility")}, name="Leap Strike") => convertItem({_id: "testLeapStrike01", name, type: "feat",

@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {
   ACTION_DEFINITION_CODES,
   actionDefinitionActivationCost,
@@ -9,6 +8,7 @@ import {
   validateActionDefinition
 } from "../module/helpers/action-definitions.mjs";
 import {TARGET_DEFAULT_SELECTION} from "../module/helpers/targeting.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const ACTOR_SYSTEM = {
   abilities: {
@@ -226,7 +226,7 @@ test("ActionDefinition adapts target count ValueExpressions and target Predicate
 });
 
 test("a target count worked out from its creature is that number: Abjure Foes reaches Presence modifier creatures, at least one", () => {
-  const {system: {definition}} = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/abjure-foes-phbpdnAbjureFoes.json", import.meta.url), "utf8"));
+  const {system: {definition}} = srdItem("abjure-foes-phbpdnAbjureFoes");
   for ( const [value, count] of [[18, 4], [8, 1]] ) {
     const {targeting} = actionDefinitionToResolverInput(definition, {actorSystem: {abilities: {presence: {value}}}});
     assert.deepEqual([targeting.refinementPolicy.minSelections, targeting.refinementPolicy.maxSelections], [1, count], `Presence ${value}`);

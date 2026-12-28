@@ -1,20 +1,31 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class; no Foundry schema emulation.
-globalThis.Actor = class {};
-globalThis.foundry = {
-  data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0}
-};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {resolveActorAttackStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
+const {default: WildPathActor, classRecordsFromItems, untrainedArmor} = await import("../module/documents/actor.mjs");
+const {resolveActorAttackStatistic, resolveActorDefense, actionCombatStatistics, resolveActorCheckStatistic, attackRollMode, ignoredResistances, withForcedDamageType} = await import("../module/helpers/combat-statistics.mjs");
+const {validateRuleElementDefinition, evaluateRuleElement, collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
+const {deriveClassData} = await import("../module/helpers/spellcasting.mjs");
+const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
+const {actionDefinitionFromItem, actionDefinitionToResolverInput, actionDefinitionFromAction, usedDefinition, validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+const {targetBloodied, targetDamaged, saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+const {createDamageRollRequest, rollFormulaForRequest} = await import("../module/helpers/rolls.mjs");
+const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+const {ROLL_OUTCOMES, ruleDomains} = await import("../module/helpers/rule-builder.mjs");
+const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+const {commonAction} = await import("../module/helpers/common-actions.mjs");
 
 const modifier = (id, domains, value, extra={}) => ({id, label: id, domains, type: "untyped", value, enabled: true, ...extra});
 const item = (id, type, modifiers) => ({id, uuid: `Actor.fighter.Item.${id}`, type, system: {active: true, modifiers}});
+
+/** A creature: `rules` are those of its one feature (`feature` its id), when it is not given its `items`. */
+const actorOf = ({id, feature="f", rules=null, effects=[], ...data}) => Object.assign(Object.create(WildPathActor.prototype), {
+  id, uuid: `Actor.${id}`, effects, statuses: new Set(), flags: {}, system: {}, allApplicableEffects: () => effects,
+  items: rules ? [{id: feature, uuid: `Actor.${id}.Item.${feature}`, type: "feature", system: {active: true, modifiers: [], ruleElements: rules}}] : [],
+  ...data});
 
 function fighter() {
   const proficiency = item("proficiency", "feature", [modifier("proficiency", ["attack"], 2)]);
@@ -73,8 +84,7 @@ test("a RuleElement's own predicate sees the attack's tags and the creature's co
   assert.equal(melee(), 2, "the raging condition reaches the rule");
 });
 
-test("damage adds the weapon's ability modifier and the creature's damage bonuses, each where it applies", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("damage adds the weapon's ability modifier and the creature's damage bonuses, each where it applies", () => {
   const rule = (id, domains, value, predicate=null) => ({schemaVersion: 1, id, type: "Modifier", data: {domains, value}, predicate});
   const feat = {id: "rage", uuid: "Actor.barbarian.Item.rage", type: "feature", system: {active: true, modifiers: [], ruleElements: [
     rule("rage-damage", ["damage.melee"], 2, {hasCondition: "raging"}),
@@ -96,9 +106,7 @@ test("damage adds the weapon's ability modifier and the creature's damage bonuse
   assert.equal(actionCombatStatistics(actor, {attack: {type: "melee", statistic: "weapon"}}).damage, null, "no damage, no modifier");
 });
 
-test("extra damage rules join a matching attack's damage, and a once-per-turn rule drops out once used this turn", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {validateRuleElementDefinition, evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+test("extra damage rules join a matching attack's damage, and a once-per-turn rule drops out once used this turn", () => {
   const sneak = {schemaVersion: 1, id: "sneak", type: "ExtraDamage",
     data: {domains: ["damage.melee"], expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", once: "turn"}};
   assert.equal(validateRuleElementDefinition(sneak).ok, true);
@@ -106,9 +114,7 @@ test("extra damage rules join a matching attack's damage, and a once-per-turn ru
   assert.equal(evaluateRuleElement({...sneak, data: {...sneak.data, once: "round"}}).ok, false, "once is per turn only");
   const feature = {id: "flame-strike", uuid: "Actor.rogue.Item.flame-strike", type: "feature",
     system: {active: true, modifiers: [], ruleElements: [sneak]}};
-  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "rogue", uuid: "Actor.rogue", effects: [],
-    items: [feature], statuses: new Set(), flags: {}, system: {}});
-  actor.allApplicableEffects = () => [];
+  const actor = actorOf({id: "rogue", items: [feature]});
   const melee = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 4},
     provenance: "weapon-base"}]};
   const extra = actionCombatStatistics(actor, melee, {turn: "c:1:0"}).damage.extraComponents;
@@ -120,8 +126,7 @@ test("extra damage rules join a matching attack's damage, and a once-per-turn ru
   assert.equal(actionCombatStatistics(actor, melee, {turn: "c:1:1"}).damage.extraComponents.length, 1, "the next turn it is back");
   assert.equal(actionCombatStatistics(actor, melee, {turn: null}).damage.extraComponents[0].once, undefined, "no limit outside combat");
   // Savage Attacker: a weapon's damage rolled twice, once a turn; not a spell's, not once used this turn.
-  const savage = Object.assign(Object.create(WildPathActor.prototype), {id: "savage", uuid: "Actor.savage", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "feat", type: "feature", flags: {wildpath: {damageTwice: true}},
+  const savage = actorOf({id: "savage", items: [{id: "feat", type: "feature", flags: {wildpath: {damageTwice: true}},
       system: {active: true, modifiers: [], ruleElements: []}}]});
   const axe = {...melee, tags: ["weapon"]};
   // Its use is the feature's own (`<item>-damageTwice`), so two such features never share one.
@@ -147,17 +152,13 @@ test("extra damage rules join a matching attack's damage, and a once-per-turn ru
     "a penalty (Reduce) is marked on its component");
 });
 
-test("Sneak Attack: a Finesse or ranged weapon, with Advantage or an ally beside the target, deals extra damage of its own type", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("Sneak Attack: a Finesse or ranged weapon, with Advantage or an ally beside the target, deals extra damage of its own type", () => {
   const sneak = {schemaVersion: 1, id: "sneak-attack", type: "ExtraDamage", predicate: {all: [
     {tagsAny: ["finesse", "ranged"]},
     {any: [{equals: {path: "attack.rollMode", value: "advantage"}}, {all: [{equals: {path: "attack.allyNearTarget", value: true}},
       {not: {equals: {path: "attack.rollMode", value: "disadvantage"}}}]}]}]},
     data: {domains: ["damage.weapon"], expression: {type: "dice", number: 2, faces: 6}, once: "turn"}};
-  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "rogue", uuid: "Actor.rogue", effects: [], statuses: new Set(),
-    flags: {}, system: {}, items: [{id: "sneak", uuid: "Actor.rogue.Item.sneak", type: "feature", system: {active: true, modifiers: [],
-      ruleElements: [sneak]}}]});
-  actor.allApplicableEffects = () => [];
+  const actor = actorOf({id: "rogue", feature: "sneak", rules: [sneak]});
   const rapier = {attack: {type: "melee", statistic: "weapon", properties: ["finesse"]},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
   const extra = (definition, attack) => actionCombatStatistics(actor, definition, {context: {attack}}).damage?.extraComponents ?? [];
@@ -176,16 +177,14 @@ test("Sneak Attack: a Finesse or ranged weapon, with Advantage or an ally beside
   assert.equal(extra(bow, {rollMode: "advantage"}).length, 1, "a ranged weapon");
 });
 
-test("an attack with a bound weapon carries its weapon and enchanted:<key> for each working binding on that weapon alone (wave E B6)", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("an attack with a bound weapon carries its weapon and enchanted:<key> for each working binding on that weapon alone (wave E B6)", () => {
   const slaying = {schemaVersion: 1, id: "slaying", type: "ExtraDamage", predicate: {tagsAll: ["enchanted:slayer"]},
     data: {domains: ["damage.weapon"], expression: {type: "dice", number: 1, faces: 6}, damageType: "necrotic"}};
   const binding = (key, extra={}) => ({flags: {wildpath: {enchantment: {key}}}, disabled: false, isSuppressed: false, ...extra});
   const gear = (id, effects) => ({id, uuid: `Actor.hero.Item.${id}`, type: "gear", system: {active: true, modifiers: []}, effects});
   const strike = (id, grantedBy=null, effects=[]) => ({id, uuid: `Actor.hero.Item.${id}`, type: "action", effects,
     flags: grantedBy ? {wildpath: {grantedBy}} : {}, system: {active: true, modifiers: []}});
-  const hero = items => Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", effects: [],
-    statuses: new Set(), flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "feat", uuid: "Actor.hero.Item.feat",
+  const hero = items => actorOf({id: "hero", items: [{id: "feat", uuid: "Actor.hero.Item.feat",
       type: "feature", system: {active: true, modifiers: [], ruleElements: [slaying]}}, ...items]});
   const sword = {attack: {type: "melee", statistic: "weapon", weapon: {category: "martial", melee: true}},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
@@ -255,8 +254,7 @@ test("a magic item that needs attunement gives its rules only while attuned (202
   assert.equal(resolveActorDefense(actor, "ac").value, 15);
 });
 
-test("skill checks (G8): the skill's own ability, and the proficiency bonus once for proficiency and twice for expertise", async () => {
-  const {resolveActorCheckStatistic} = await import("../module/helpers/combat-statistics.mjs");
+test("skill checks (G8): the skill's own ability, and the proficiency bonus once for proficiency and twice for expertise", () => {
   const rogue = proficiency => Object.assign(Object.create(WildPathActor.prototype), {id: "rogue", uuid: "Actor.rogue", type: "character",
     effects: [], items: [], allApplicableEffects: () => [], system: {details: {level: 5}, abilities: {agility: {value: 16}, wits: {value: 12}},
       skills: {stealth: {proficiency}}}});
@@ -266,14 +264,12 @@ test("skill checks (G8): the skill's own ability, and the proficiency bonus once
   assert.equal(resolveActorCheckStatistic(rogue(2), {ability: "wits", skill: "stealth"}).totalModifier, 7, "a check that names another ability");
 });
 
-test("Hit Dice (G8): one per class level, by each class's die size", async () => {
-  const {deriveClassData} = await import("../module/helpers/spellcasting.mjs");
+test("Hit Dice (G8): one per class level, by each class's die size", () => {
   assert.deepEqual(deriveClassData([{id: "fighter", level: 3, hitDie: 10}, {id: "wizard", level: 2, hitDie: 6},
     {id: "paladin", level: 1, hitDie: 10}, {id: "old", level: 4}]).hitDice, {"hit-die.d10": 4, "hit-die.d6": 2});
 });
 
-test("class records come from class and subclass Items (G8): levels, Hit Die, spellcasting, subclasses, the original class", async () => {
-  const {classRecordsFromItems} = await import("../module/documents/actor.mjs");
+test("class records come from class and subclass Items (G8): levels, Hit Die, spellcasting, subclasses, the original class", () => {
   const item = (type, name, system) => ({type, name, system});
   const records = classRecordsFromItems([
     item("class", "Wizard", {identifier: "wizard", levels: 3, hitDie: 6, original: false, spellcasting: {progression: "full", ability: "intellect"}}),
@@ -286,8 +282,7 @@ test("class records come from class and subclass Items (G8): levels, Hit Die, sp
   assert.equal(classRecordsFromItems([item("class", "Rogue", {levels: 1, hitDie: 8})])[0].original, true, "the first, when none is marked");
 });
 
-test("armor worn without training (2024): Disadvantage on Might and Agility tests, and a Shield gives no AC", async () => {
-  const {untrainedArmor} = await import("../module/documents/actor.mjs");
+test("armor worn without training (2024): Disadvantage on Might and Agility tests, and a Shield gives no AC", () => {
   const gear = (id, armor, ruleElements) => ({id, uuid: `Actor.wizard.Item.${id}`, name: id, type: "gear",
     system: {active: true, armor, modifiers: [], ruleElements}});
   const shield = gear("shield", "shield", [{schemaVersion: 1, id: "shield", type: "Modifier", data: {domains: ["defense.ac"], value: 2}}]);
@@ -311,14 +306,11 @@ test("armor worn without training (2024): Disadvantage on Might and Agility test
   assert.deepEqual(modes(wizard(["light"], [shield]), ["save.agility"]), [], "an untrained Shield alone only loses its AC");
 });
 
-test("Hunter's Mark: the target's mark adds its caster's extra damage on that caster's attacks only", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("Hunter's Mark: the target's mark adds its caster's extra damage on that caster's attacks only", () => {
   const mark = {schemaVersion: 1, id: "hunters-mark-damage", type: "ExtraDamage",
     data: {domains: ["attacked"], expression: {type: "dice", number: 1, faces: 6}, damageType: "force"},
     predicate: {equals: {path: "attack.fromAttacker.hunters-mark", value: true}}};
-  const creature = (id, rules=[]) => Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, effects: [],
-    statuses: new Set(), flags: {}, system: {}, items: [{id: "marked", uuid: `Actor.${id}.Item.marked`, type: "feature",
-      system: {active: true, modifiers: [], ruleElements: rules}}], allApplicableEffects: () => []});
+  const creature = (id, rules=[]) => actorOf({id, feature: "marked", rules});
   const ranger = creature("ranger");
   const wolf = creature("wolf", [mark]);
   const bow = {attack: {type: "ranged", statistic: "weapon"},
@@ -335,13 +327,11 @@ test("Hunter's Mark: the target's mark adds its caster's extra damage on that ca
     .damage?.extraComponents?.length ?? 0, 0, "only an attack roll");
 });
 
-test("two casters' marks on one creature: each adds only their own die (Hunter's Mark moved to it, Hex)", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
+test("two casters' marks on one creature: each adds only their own die (Hunter's Mark moved to it, Hex)", () => {
   const bow = {attack: {type: "ranged", statistic: "weapon"},
     damage: [{id: "arrow", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
   for ( const [file, slug] of [["hunter-s-mark-move-mark-19luilffux18v000", "hunters-mark"], ["hex-curse-new-creature-sv2c511z0x3eb000", "hex"]] ) {
-    const {ruleElements} = JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8"))
+    const {ruleElements} = srdItem(file)
       .system.definition.effects.find(effect => effect.slug === slug);
     const creature = (id, givers=[]) => Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, flags: {},
       system: {}, items: [], statuses: new Set(givers.length ? [slug] : []), effects: givers.map(giver => ({id: `by-${giver}`, type: "effect",
@@ -354,8 +344,7 @@ test("two casters' marks on one creature: each adds only their own die (Hunter's
   }
 });
 
-test("extra damage from unidentified gear, or an effect on it, is not named by its real name (its card row)", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("extra damage from unidentified gear, or an effect on it, is not named by its real name (its card row)", () => {
   const rule = id => ({schemaVersion: 1, id, type: "ExtraDamage",
     data: {domains: ["damage"], expression: {type: "constant", value: 7}, damageType: "bludgeoning"}});
   const ring = identified => ({id: "ring", uuid: "Actor.hero.Item.ring", name: "Ring of Smiting", type: "gear",
@@ -364,8 +353,7 @@ test("extra damage from unidentified gear, or an effect on it, is not named by i
     const gear = ring(identified);
     const glow = {id: "glow", uuid: "Actor.hero.Item.ring.ActiveEffect.glow", name: "Smiting Glow", parent: gear, disabled: false,
       system: {ruleElements: [rule("glow")]}};
-    return Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", effects: [], statuses: new Set(),
-      flags: {}, system: {}, items: [gear], allApplicableEffects: () => [glow]});
+    return actorOf({id: "hero", allApplicableEffects: () => [glow], items: [gear]});
   };
   const club = {attack: {type: "melee", statistic: "weapon"},
     damage: [{id: "club", expression: {type: "dice", number: 1, faces: 4}, damageType: "bludgeoning", provenance: "weapon-base"}]};
@@ -375,8 +363,7 @@ test("extra damage from unidentified gear, or an effect on it, is not named by i
   assert.deepEqual(names(false), [["ring", null], ["glow", null]], "the GM's client reads the real name; the card must not show it");
 });
 
-test("a weapon's attack names its weapon and ability among its tags, so a rule can reach that weapon alone", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("a weapon's attack names its weapon and ability among its tags, so a rule can reach that weapon alone", () => {
   const seen = [];
   const actor = {system: {abilities: {might: {value: 16}, agility: {value: 12}}, proficiencyBonus: 2},
     getStatistic: (domains, {tags=[]}={}) => { seen.push(tags); return {totalModifier: 0}; }};
@@ -387,16 +374,10 @@ test("a weapon's attack names its weapon and ability among its tags, so a rule c
   assert.ok(seen[0].includes("might"), "the attack roll's tags carry its ability");
 });
 
-test("Colossus Slayer and Frenzy (SRD): extra weapon damage when the target is missing Hit Points, or while raging and Reckless", async () => {
-  const fs = await import("node:fs");
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const rules = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.ruleElements;
+test("Colossus Slayer and Frenzy (SRD): extra weapon damage when the target is missing Hit Points, or while raging and Reckless", () => {
+  const rules = file => srdItem(file).system.ruleElements;
   const actorWith = (file, statuses=[]) => {
-    const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", effects: [], statuses: new Set(statuses),
-      flags: {}, system: {classes: [{id: "barbarian", level: 9}]}, items: [{id: "f", uuid: "Actor.hero.Item.f", type: "feature",
-        system: {active: true, modifiers: [], ruleElements: rules(file)}}]});
-    actor.allApplicableEffects = () => [];
-    return actor;
+    return actorOf({id: "hero", statuses: new Set(statuses), system: {classes: [{id: "barbarian", level: 9}]}, rules: rules(file)});
   };
   const axe = {attack: {type: "melee", statistic: "weapon", ability: "might"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 12}, damageType: "slashing", provenance: "weapon-base"}]};
@@ -408,14 +389,9 @@ test("Colossus Slayer and Frenzy (SRD): extra weapon damage when the target is m
   assert.equal(extra(actorWith("frenzy-phbbrbFrenzy0000", ["raging"]), {}).length, 0, "not Reckless");
 });
 
-test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation, Elemental Affinity's type, Disciple of Life's 2 + level", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation, Elemental Affinity's type, Disciple of Life's 2 + level", () => {
   const caster = rules => {
-    const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "caster", uuid: "Actor.caster", effects: [], statuses: new Set(),
-      flags: {}, system: {abilities: {wits: {value: 16}, intellect: {value: 18}, presence: {value: 14}}},
-      items: [{id: "f", uuid: "Actor.caster.Item.f", type: "feature", system: {active: true, modifiers: [], ruleElements: rules}}]});
-    actor.allApplicableEffects = () => [];
-    return actor;
+    return actorOf({id: "caster", system: {abilities: {wits: {value: 16}, intellect: {value: 18}, presence: {value: 14}}}, rules});
   };
   const fireBolt = srdItem("fire-bolt-").system.definition;
   const fireball = srdItem("fireball-").system.definition;
@@ -449,12 +425,8 @@ test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation,
   assert.equal(highest(life, cure), false, "another healer rolls");
 });
 
-test("cantrip invocations (SRD, house rule): Agonizing Blast adds Charisma to every cantrip; Repelling Blast answers a cantrip's hit", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "warlock", uuid: "Actor.warlock", effects: [], statuses: new Set(),
-    flags: {}, system: {abilities: {presence: {value: 16}}}, items: [{id: "f", uuid: "Actor.warlock.Item.f", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: srdItem("agonizing-blast-").system.ruleElements}}]});
-  actor.allApplicableEffects = () => [];
+test("cantrip invocations (SRD, house rule): Agonizing Blast adds Charisma to every cantrip; Repelling Blast answers a cantrip's hit", () => {
+  const actor = actorOf({id: "warlock", system: {abilities: {presence: {value: 16}}}, rules: srdItem("agonizing-blast-").system.ruleElements});
   assert.equal(actionCombatStatistics(actor, srdItem("eldritch-blast-").system.definition).damage?.modifierTotal, 3);
   assert.equal(actionCombatStatistics(actor, srdItem("fire-bolt-").system.definition).damage?.modifierTotal, 3, "every cantrip (house rule)");
   assert.equal(actionCombatStatistics(actor, srdItem("fireball-").system.definition).damage, null, "not a leveled spell");
@@ -463,12 +435,9 @@ test("cantrip invocations (SRD, house rule): Agonizing Blast adds Charisma to ev
   assert.deepEqual([match.tagsAll, match.notTagsAny, repelling.definition.rider], [["cantrip"], undefined, {push: {distance: 10, maxSize: "large"}}]);
 });
 
-test("Eldritch Spear: a damaging cantrip reaches 30 feet farther per warlock level; touch and harmless cantrips don't", async () => {
-  const fs = await import("node:fs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const spear = JSON.parse(fs.readFileSync("packs/_source/srd-items/eldritch-spear-phbinvEldritchSp.json", "utf8"));
-  const warlock = (copies=1) => Object.assign(Object.create(WildPathActor.prototype), {id: "lock", uuid: "Actor.lock", effects: [],
-    statuses: new Set(), flags: {}, system: {classes: {warlock: {levels: 5}}}, allApplicableEffects: () => [],
+test("Eldritch Spear: a damaging cantrip reaches 30 feet farther per warlock level; touch and harmless cantrips don't", () => {
+  const spear = srdItem("eldritch-spear-phbinvEldritchSp");
+  const warlock = (copies=1) => actorOf({id: "lock", system: {classes: {warlock: {levels: 5}}},
     items: Array.from({length: copies}, (_, index) => ({id: `spear${index}`, uuid: `Actor.lock.Item.spear${index}`, type: "feature",
       system: {active: true, modifiers: [], ruleElements: spear.system.ruleElements}}))});
   const cantrip = (tags, range) => ({id: "cantrip", type: "action", name: "Cantrip", system: {definition: {schemaVersion: 1, id: "action:cantrip",
@@ -481,30 +450,22 @@ test("Eldritch Spear: a damaging cantrip reaches 30 feet farther per warlock lev
   assert.equal(read(cantrip(["spell", "cantrip", "damage:lightning"], {type: "touch", distance: {value: 5, unit: "ft"}}), warlock()).type, "touch");
 });
 
-test("Improved Elemental Fury: a cantrip reaches 300 feet farther only while its druid chose Potent Spellcasting", async () => {
-  const fs = await import("node:fs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const read = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
-  const improved = read("improved-elemental-fury-phbdrdImprovedEl");
-  const druid = choices => Object.assign(Object.create(WildPathActor.prototype), {id: "druid", uuid: "Actor.druid", effects: [],
-    statuses: new Set(), flags: {}, system: {}, allApplicableEffects: () => [],
+test("Improved Elemental Fury: a cantrip reaches 300 feet farther only while its druid chose Potent Spellcasting", () => {
+  const improved = srdItem("improved-elemental-fury-phbdrdImprovedEl");
+  const druid = choices => actorOf({id: "druid",
     items: [improved, ...choices].map((item, index) => ({id: `f${index}`, uuid: `Actor.druid.Item.f${index}`, type: "feature", flags: item.flags,
       system: {active: true, modifiers: [], ruleElements: item.system.ruleElements}}))});
-  const flame = read("produce-flame-hurl-fire-1a4ddlagdzvp0000");
+  const flame = srdItem("produce-flame-hurl-fire-1a4ddlagdzvp0000");
   const range = actor => actionDefinitionFromItem({id: "flame", type: "action", name: "Hurl", system: flame.system, actor}).definition.range.normal.value;
-  assert.equal(range(druid([read("elemental-fury-potent-spellcasting-phbFuryPotentSpe")])), 360, "60 + 300");
-  assert.equal(range(druid([read("elemental-fury-primal-strike-phbFuryPrimalStr")])), 60, "Primal Strike chosen");
+  assert.equal(range(druid([srdItem("elemental-fury-potent-spellcasting-phbFuryPotentSpe")])), 360, "60 + 300");
+  assert.equal(range(druid([srdItem("elemental-fury-primal-strike-phbFuryPrimalStr")])), 60, "Primal Strike chosen");
 });
 
-test("Defensive Tactics: Escape the Horde gives Opportunity Attacks against it Disadvantage; Multiattack Defense marks its attacker", async () => {
-  const fs = await import("node:fs");
-  const {attackRollMode} = await import("../module/helpers/combat-statistics.mjs");
-  const choose = JSON.parse(fs.readFileSync("packs/_source/srd-items/defensive-tactics-choose-7z3faaj3zyrk0000.json", "utf8")).system.definition;
+test("Defensive Tactics: Escape the Horde gives Opportunity Attacks against it Disadvantage; Multiattack Defense marks its attacker", () => {
+  const choose = srdItem("defensive-tactics-choose-7z3faaj3zyrk0000").system.definition;
   assert.deepEqual([choose.costs.allOf, choose.configuration[0].options.map(option => option.value), choose.effects.map(effect => effect.slug)],
     [[{capability: "defensive-tactics", amount: 1}], ["escape-the-horde", "multiattack-defense"], ["defensive-tactics", "defensive-tactics"]]);
-  const creature = (id, rules=[]) => Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, effects: [],
-    statuses: new Set(), flags: {}, system: {}, allApplicableEffects: () => [],
-    items: [{id: "rules", uuid: `Actor.${id}.Item.rules`, type: "feature", system: {active: true, modifiers: [], ruleElements: rules}}]});
+  const creature = (id, rules=[]) => actorOf({id, feature: "rules", rules});
   const ranger = creature("ranger", choose.effects[0].ruleElements);
   const orc = creature("orc");
   assert.deepEqual([attackRollMode(orc, ranger, {type: "melee", context: {attack: {type: "melee", opportunity: true}}}),
@@ -517,13 +478,10 @@ test("Defensive Tactics: Escape the Horde gives Opportunity Attacks against it D
     attackRollMode(marked, orc, {type: "melee", context: {attack: {type: "melee", fromTarget: {}}}})], ["disadvantage", "normal"]);
 });
 
-test("a monk's Unarmored Defense counts without a Shield only; its Martial Arts die is for Monk weapons without armor", async () => {
-  const fs = await import("node:fs");
-  const read = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
-  const defense = read("unarmored-defense-phbmnkUnarmoredD").system.ruleElements;
-  const arts = read("martial-arts-phbmnkMartialArt").system.ruleElements;
-  const monk = gear => Object.assign(Object.create(WildPathActor.prototype), {id: "monk", uuid: "Actor.monk", effects: [], statuses: new Set(),
-    flags: {}, system: {abilities: {agility: {value: 16}, wits: {value: 14}}}, allApplicableEffects: () => [],
+test("a monk's Unarmored Defense counts without a Shield only; its Martial Arts die is for Monk weapons without armor", () => {
+  const defense = srdItem("unarmored-defense-phbmnkUnarmoredD").system.ruleElements;
+  const arts = srdItem("martial-arts-phbmnkMartialArt").system.ruleElements;
+  const monk = gear => actorOf({id: "monk", system: {abilities: {agility: {value: 16}, wits: {value: 14}}},
     items: [{id: "features", uuid: "Actor.monk.Item.features", type: "feature", system: {active: true, modifiers: [], ruleElements: [...defense, ...arts]}},
       ...gear.map((armor, index) => ({id: `gear${index}`, uuid: `Actor.monk.Item.gear${index}`, type: "gear",
         system: {active: true, armor, modifiers: [], ruleElements: []}}))]});
@@ -533,14 +491,12 @@ test("a monk's Unarmored Defense counts without a Shield only; its Martial Arts 
   assert.deepEqual([dieOn(monk([])), dieOn(monk(["light"]))], [true, false], "a quarterstaff in leather armor is no Monk weapon strike");
 });
 
-test("an own emanation's extra damage counts on a creature within its feet, offering its attacker's types", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("an own emanation's extra damage counts on a creature within its feet, offering its attacker's types", () => {
   const rule = {schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage", predicate: {atMost: {path: "attack.distance", value: 15}},
     data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8}, damageTypes: ["acid", "cold", "fire", "lightning"]}};
   const marker = {id: "marker", uuid: "Actor.caster.ActiveEffect.marker", name: "Conjure Minor Elementals", disabled: false, isSuppressed: false,
     system: {ruleElements: [rule]}};
-  const caster = Object.assign(Object.create(WildPathActor.prototype), {id: "caster", uuid: "Actor.caster", effects: [marker], items: [],
-    statuses: new Set(), flags: {}, system: {abilities: {might: {value: 10}}}, allApplicableEffects: () => [marker]});
+  const caster = actorOf({id: "caster", effects: [marker], system: {abilities: {might: {value: 10}}}});
   const sword = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "hit", expression: {type: "dice", number: 1, faces: 8},
     damageType: "slashing", provenance: "weapon-base"}]};
   const extra = distance => actionCombatStatistics(caster, sword, {context: {attack: {type: "melee", distance}}}).damage?.extraComponents ?? [];
@@ -549,12 +505,9 @@ test("an own emanation's extra damage counts on a creature within its feet, offe
   assert.deepEqual([extra(20), extra(undefined)], [[], []], "beyond it, or with no attack facts (a save's damage), nothing");
 });
 
-test("Spell Sniper: a spell attack reaches 60 feet farther; a spell with a save doesn't", async () => {
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const sniper = Object.assign(Object.create(WildPathActor.prototype), {id: "sniper", uuid: "Actor.sniper", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "feat", uuid: "Actor.sniper.Item.feat", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: [{schemaVersion: 1, id: "spell-sniper-range", type: "Modifier",
-        predicate: {tagsAll: ["spell", "attack"]}, data: {domains: ["range.spell"], modifierType: "untyped", value: 60}}]}}]});
+test("Spell Sniper: a spell attack reaches 60 feet farther; a spell with a save doesn't", () => {
+  const sniper = actorOf({id: "sniper", feature: "feat",
+    rules: [{schemaVersion: 1, id: "spell-sniper-range", type: "Modifier", predicate: {tagsAll: ["spell", "attack"]}, data: {domains: ["range.spell"], modifierType: "untyped", value: 60}}]});
   const spell = extra => ({id: "s", type: "action", name: "Spell", actor: sniper, system: {definition: {schemaVersion: 1, id: "action:spell",
     costs: {allOf: [{capability: "action", amount: 1}]}, tags: ["spell", "cantrip"], range: {type: "ranged", normal: {value: 120, unit: "ft"}},
     targeting: {type: "single", required: true, count: 1}, ...extra}}});
@@ -562,30 +515,23 @@ test("Spell Sniper: a spell attack reaches 60 feet farther; a spell with a save 
     actionDefinitionFromItem(spell({save: {ability: "agility"}})).definition.range.normal.value], [180, 120]);
 });
 
-test("a damage profile's rules see their creature's conditions: Full of Stars resists only in Starry Form", async () => {
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+test("a damage profile's rules see their creature's conditions: Full of Stars resists only in Starry Form", () => {
   const stars = {schemaVersion: 1, id: "full-of-stars", type: "GrantResistance", predicate: {hasCondition: "starry-form"},
     data: {damageTypes: ["bludgeoning", "piercing", "slashing"]}};
-  const druid = statuses => Object.assign(Object.create(WildPathActor.prototype), {id: "druid", uuid: "Actor.druid", effects: [],
-    statuses: new Set(statuses), flags: {}, system: {}, allApplicableEffects: () => [],
-    items: [{id: "f", uuid: "Actor.druid.Item.f", type: "feature", system: {active: true, modifiers: [], ruleElements: [stars]}}]});
+  const druid = statuses => actorOf({id: "druid", statuses: new Set(statuses), rules: [stars]});
   assert.deepEqual([druid(["starry-form"]).getDamageProfile()?.resistances?.length ?? 0, druid([]).getDamageProfile()?.resistances?.length ?? 0], [1, 0]);
   // Living Shadow: outside Bright Light (the profile reads its Token's light: `inBrightLight`).
   const shadow = {not: {equals: {path: "inBrightLight", value: true}}};
   assert.deepEqual([evaluatePredicate(shadow, {}).ok, evaluatePredicate(shadow, {inBrightLight: true}).ok], [true, false]);
 });
 
-test("Warrior's Wrath: Advantage on melee attacks against a Bloodied target (attack.targetBloodied)", async () => {
-  const {targetBloodied, targetDamaged} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+test("Warrior's Wrath: Advantage on melee attacks against a Bloodied target (attack.targetBloodied)", () => {
   const at = (value, max=20) => ({system: {resources: {health: {value, max}}}});
   assert.deepEqual([targetBloodied(at(10)), targetBloodied(at(11)), targetBloodied(at(0)), targetDamaged(at(19)), targetDamaged(at(20))],
     [true, false, true, true, false]);
-  const {attackRollMode} = await import("../module/helpers/combat-statistics.mjs");
   const wrath = {schemaVersion: 1, id: "warriors-wrath", type: "RollMode", predicate: {equals: {path: "attack.targetBloodied", value: true}},
     data: {domains: ["attack.melee"], mode: "advantage"}};
-  const creature = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "r", uuid: "Actor.c.Item.r", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: rules}}]});
+  const creature = rules => actorOf({id: "c", feature: "r", rules});
   const mode = (type, bloodied) => attackRollMode(creature([wrath]), creature([]), {type, context: {attack: {type, targetBloodied: bloodied}}});
   assert.deepEqual([mode("melee", true), mode("melee", false), mode("ranged", true)], ["advantage", "normal", "normal"]);
 });
@@ -593,30 +539,20 @@ test("Warrior's Wrath: Advantage on melee attacks against a Bloodied target (att
 test("granted movement sees its creature's conditions: Stride of the Elements' Fly Speed only while attuned", () => {
   const rule = {schemaVersion: 1, id: "stride-fly", type: "GrantMovement", predicate: {hasCondition: "elemental-attunement"},
     data: {mode: "fly", distance: 30}};
-  const monk = statuses => Object.assign(Object.create(WildPathActor.prototype), {id: "m", uuid: "Actor.m", effects: [], statuses: new Set(statuses),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.m.Item.f", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: [rule]}}]});
+  const monk = statuses => actorOf({id: "m", statuses: new Set(statuses), rules: [rule]});
   assert.deepEqual([monk(["elemental-attunement"]).getGrantedMovement().length, monk([]).getGrantedMovement().length], [1, 0]);
 });
 
 test("granted senses see their creature's conditions: Echolocation's Blindsight only while not Deafened", () => {
   const rule = {schemaVersion: 1, id: "sense-blindsight", type: "GrantSense", predicate: {not: {hasCondition: "deafened"}},
     data: {sense: "blindsight", range: 60}};
-  const bat = statuses => Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [], statuses: new Set(statuses),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.b.Item.f", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: [rule]}}]});
+  const bat = statuses => actorOf({id: "b", statuses: new Set(statuses), rules: [rule]});
   assert.deepEqual([bat([]).getGrantedSenses().length, bat(["deafened"]).getGrantedSenses().length], [1, 0]);
 });
 
-test("Great Weapon Fighting: a two-handed melee weapon's damage dice roll with min3; a one-handed one's don't", async () => {
-  const fs = await import("node:fs");
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
-  const {createDamageRollRequest, rollFormulaForRequest} = await import("../module/helpers/rolls.mjs");
-  const [gwf] = JSON.parse(fs.readFileSync("packs/_source/srd-items/great-weapon-fighting-phbfstGreatWeapo.json", "utf8")).system.ruleElements;
-  const fighter = Object.assign(Object.create(WildPathActor.prototype), {id: "f", uuid: "Actor.f", effects: [], statuses: new Set(), flags: {},
-    system: {abilities: {might: {value: 16}}}, allApplicableEffects: () => [],
-    items: [{id: "s", uuid: "Actor.f.Item.s", type: "feature", system: {active: true, modifiers: [], ruleElements: [gwf]}}]});
+test("Great Weapon Fighting: a two-handed melee weapon's damage dice roll with min3; a one-handed one's don't", () => {
+  const [gwf] = srdItem("great-weapon-fighting-phbfstGreatWeapo").system.ruleElements;
+  const fighter = actorOf({id: "f", system: {abilities: {might: {value: 16}}}, feature: "s", rules: [gwf]});
   const sword = properties => ({schemaVersion: 1, id: "action:sword", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", properties, weapon: {category: "martial", base: "greatsword"}},
     damage: [{id: "base", expression: {type: "dice", number: 2, faces: 6}, damageType: "slashing", provenance: "weapon-base"}]});
@@ -630,15 +566,12 @@ test("Great Weapon Fighting: a two-handed melee weapon's damage dice roll with m
   assert.doesNotMatch(formula([]), /min3/u);
 });
 
-test("half-on-success: a save against its creature's Action halves damage it would take none of (Potent Cantrip, homebrew)", async () => {
-  const fs = await import("node:fs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const flame = JSON.parse(fs.readFileSync("packs/_source/srd-items/sacred-flame-phbsplSacredFlam.json", "utf8"));
+test("half-on-success: a save against its creature's Action halves damage it would take none of (Potent Cantrip, homebrew)", () => {
+  const flame = srdItem("sacred-flame-phbsplSacredFlam");
   // Potent Cantrip, as converted: a `half-on-success` RollOutcome on the saves its cantrips impose.
-  const potent = JSON.parse(fs.readFileSync("packs/_source/srd-items/potent-cantrip-phbwzdPotentCant.json", "utf8"));
+  const potent = srdItem("potent-cantrip-phbwzdPotentCant");
   const feat = rules => ({id: "f", type: "feature", flags: {}, system: {active: true, modifiers: [], ruleElements: rules}});
-  const caster = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: rules ? [feat(rules)] : []});
+  const caster = rules => actorOf({id: "c", items: rules ? [feat(rules)] : []});
   const success = (actor, spell=flame) => actionDefinitionFromItem({...spell, actor}).definition.damage[0].saveOutcomePolicy.success;
   assert.deepEqual([success(caster(potent.system.ruleElements)), success(caster(null))], ["half", "none"]);
   // Homebrew "Searing Will": the same outcome on fire spells, any level; a radiant cantrip is left alone.
@@ -649,29 +582,23 @@ test("half-on-success: a save against its creature's Action halves damage it wou
   assert.deepEqual([success(searing, fiery), success(searing)], ["half", "none"]);
 });
 
-test("half-on-success on attack: a cantrip attack's damage parts deal half on a miss (Potent Cantrip), a leveled spell's none", async () => {
-  const fs = await import("node:fs");
-  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const read = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
-  const potent = read("potent-cantrip-phbwzdPotentCant");
+test("half-on-success on attack: a cantrip attack's damage parts deal half on a miss (Potent Cantrip), a leveled spell's none", () => {
+  const potent = srdItem("potent-cantrip-phbwzdPotentCant");
   const feat = rules => ({id: "f", type: "feature", flags: {}, system: {active: true, modifiers: [], ruleElements: rules}});
-  const caster = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: rules ? [feat(rules)] : []});
+  const caster = rules => actorOf({id: "c", items: rules ? [feat(rules)] : []});
   const onMiss = (actor, spell) => actionDefinitionFromItem({...spell, actor}).definition.damage.map(entry => entry.missOutcomePolicy ?? null);
   assert.deepEqual(potent.system.ruleElements[0].data.domains, ["imposed.save", "attack"]);
-  assert.deepEqual(onMiss(caster(potent.system.ruleElements), read("fire-bolt-phbsplFireBolt00")), ["half"]);
-  assert.deepEqual(onMiss(caster(null), read("fire-bolt-phbsplFireBolt00")), [null], "without the feature");
-  assert.deepEqual(onMiss(caster(potent.system.ruleElements), read("guiding-bolt-phbsplGuidingBol")), [null], "not a cantrip");
+  assert.deepEqual(onMiss(caster(potent.system.ruleElements), srdItem("fire-bolt-phbsplFireBolt00")), ["half"]);
+  assert.deepEqual(onMiss(caster(null), srdItem("fire-bolt-phbsplFireBolt00")), [null], "without the feature");
+  assert.deepEqual(onMiss(caster(potent.system.ruleElements), srdItem("guiding-bolt-phbsplGuidingBol")), [null], "not a cantrip");
   // The old save-only rule (an Item converted before) still halves only saves.
   const saveOnly = [{...potent.system.ruleElements[0], data: {outcome: "half-on-success", domains: ["imposed.save"]}}];
-  assert.deepEqual(onMiss(caster(saveOnly), read("fire-bolt-phbsplFireBolt00")), [null]);
+  assert.deepEqual(onMiss(caster(saveOnly), srdItem("fire-bolt-phbsplFireBolt00")), [null]);
 });
 
-test("ignored Resistances: a feature's flag, and an ignore-resistance rule naming its recorded choice (Elemental Adept, homebrew)", async () => {
-  const {ignoredResistances} = await import("../module/helpers/combat-statistics.mjs");
+test("ignored Resistances: a feature's flag, and an ignore-resistance rule naming its recorded choice (Elemental Adept, homebrew)", () => {
   const feat = (id, ruleElements, flags) => ({id, type: "feature", flags: {wildpath: flags}, system: {active: true, modifiers: [], ruleElements}});
-  const creature = items => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items});
+  const creature = items => actorOf({id: "c", items});
   // Elemental Adept, as converted: its chosen type (`adept:fire`) feeds its own rule; spells only.
   const adept = feat("adept", [{schemaVersion: 1, id: "elemental-adept-resistance", type: "RollOutcome", predicate: {tagsAll: ["spell"]},
     data: {outcome: "ignore-resistance", domains: ["damage.spell"], damageTypes: ["{training:adept}"]}}], {training: ["adept:fire", "skills:arcana"]});
@@ -687,16 +614,12 @@ test("ignored Resistances: a feature's flag, and an ignore-resistance rule namin
   assert.deepEqual(ignoredResistances(storm, {tags: ["weapon"]}), ["lightning", "thunder"], "a weapon attack too");
 });
 
-test("a companion's controller's proficiency bonus is its first controller's (Primal Bond); none without one", () => {
-  const ranger = Object.assign(Object.create(WildPathActor.prototype), {id: "ranger", uuid: "Actor.ranger", effects: [], items: [],
-    statuses: new Set(), flags: {}, system: {details: {level: 9}}, allApplicableEffects: () => []});
-  const previous = globalThis.fromUuidSync;
-  globalThis.fromUuidSync = uuid => ((uuid === "Actor.ranger") ? ranger : null);
-  try {
-    const beast = Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: ["Actor.ranger"]}}});
-    assert.equal(beast.controllerProficiencyBonus, 4, "a 9th-level ranger's +4");
-    assert.equal(Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: []}}}).controllerProficiencyBonus, null);
-  } finally { globalThis.fromUuidSync = previous; }
+test("a companion's controller's proficiency bonus is its first controller's (Primal Bond); none without one", t => {
+  const ranger = actorOf({id: "ranger", system: {details: {level: 9}}});
+  setGlobals(t, {fromUuidSync: uuid => ((uuid === "Actor.ranger") ? ranger : null)});
+  const beast = Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: ["Actor.ranger"]}}});
+  assert.equal(beast.controllerProficiencyBonus, 4, "a 9th-level ranger's +4");
+  assert.equal(Object.assign(Object.create(WildPathActor.prototype), {system: {companion: {controllers: []}}}).controllerProficiencyBonus, null);
 });
 
 test("a pool its base Actor's new Item grants reaches its unlinked Tokens too (their own stored pools), not linked or unowned ones", async () => {
@@ -718,18 +641,13 @@ test("a pool its base Actor's new Item grants reaches its unlinked Tokens too (t
   await base.syncItemRecords();
   assert.deepEqual(writes, [["unlinked", ["focus"]]]);
 });
-test("a pack weapon's Action (no \"weapon\" tag) is a weapon attack by its statistic: damage rolled twice, ignored Resistances", async () => {
-  const fs = await import("node:fs");
-  const {actionCombatStatistics, ignoredResistances} = await import("../module/helpers/combat-statistics.mjs");
-  const {actionDefinitionFromAction} = await import("../module/helpers/action-definitions.mjs");
-  const read = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
-  const longsword = actionDefinitionFromAction(read("longsword-phbwepLongsword0")).definition;
+test("a pack weapon's Action (no \"weapon\" tag) is a weapon attack by its statistic: damage rolled twice, ignored Resistances", () => {
+  const longsword = actionDefinitionFromAction(srdItem("longsword-phbwepLongsword0")).definition;
   assert.deepEqual(longsword.tags, [], "no tag added by hand");
   const feat = (id, flags, ruleElements=[]) => ({id, type: "feature", flags: {wildpath: flags}, system: {active: true, modifiers: [], ruleElements}});
-  const creature = items => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items});
+  const creature = items => actorOf({id: "c", items});
   // Savage Attacker as converted (`damageTwice: true`).
-  const fighter = creature([feat("savage", read("savage-attacker-phbftSavageAttac").flags.wildpath)]);
+  const fighter = creature([feat("savage", srdItem("savage-attacker-phbftSavageAttac").flags.wildpath)]);
   assert.deepEqual(actionCombatStatistics(fighter, longsword, {turn: "c:1:0"}).damage.bestOfTwo, {once: {key: "savage-damageTwice", turn: "c:1:0"}});
   // A homebrew unlimited melee one is taken before a once-a-turn use is spent, so that use is left for a later ranged hit.
   fighter.items.push(feat("brutal", {damageTwice: {tagsAll: ["melee"], once: null}}));
@@ -745,15 +663,11 @@ test("a pack weapon's Action (no \"weapon\" tag) is a weapon attack by its stati
   assert.deepEqual(ignoredResistances(piercer, {tags: ["spell"], attack: {statistic: "spell"}}), [], "a spell attack: neither");
 });
 
-test("Piercer and Genie's Wrath (converted, synthetic): a crit's extra die and a once-a-turn reroll on piercing hits, PB extra damage", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+test("Piercer and Genie's Wrath (converted, synthetic): a crit's extra die and a once-a-turn reroll on piercing hits, PB extra damage", () => {
   const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
   const converted = (identifier, name) => convertItem({_id: identifier.replace(/-/g, "").padEnd(16, "0").slice(0, 16), name, type: "feat",
     effects: [], system: {source: SRD, identifier, activities: {}, description: {value: ""}}}).items;
-  const creature = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {wildpath: {onceUsed: {}}}, system: {attributes: {prof: 3}}, allApplicableEffects: () => [],
-    items: [{id: "f", uuid: "Actor.c.Item.f", type: "feature", system: {active: true, modifiers: [], ruleElements: rules}}]});
+  const creature = rules => actorOf({id: "c", flags: {wildpath: {onceUsed: {}}}, system: {attributes: {prof: 3}}, rules});
   const weapon = damageType => ({attack: {type: "melee", statistic: "weapon", ability: "might"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType, provenance: "weapon-base"}]});
   const piercer = creature(converted("piercer", "Piercer")[0].system.ruleElements);
@@ -770,7 +684,6 @@ test("Piercer and Genie's Wrath (converted, synthetic): a crit's extra die and a
   const genie = creature(fire);
   const [extra] = actionCombatStatistics(genie, weapon("slashing"), {turn: "c:1:0"}).damage.extraComponents;
   assert.deepEqual([extra.damageType, extra.expression, extra.once.turn], ["fire", {type: "proficiency-bonus"}, "c:1:0"]);
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
   const resolved = actionDefinitionToResolverInput(weapon("slashing"), {actorSystem: genie.system,
     damage: actionCombatStatistics(genie, weapon("slashing"), {turn: "c:1:0"}).damage}).damage.components;
   assert.deepEqual(resolved.map(component => [component.damageType, component.amount ?? null]), [["slashing", null], ["fire", 3]],
@@ -781,13 +694,9 @@ test("Piercer and Genie's Wrath (converted, synthetic): a crit's extra die and a
   assert.equal(actionCombatStatistics(genie, weapon("slashing"), {turn: "c:1:0"}).damage?.extraComponents, undefined, "once a turn");
 });
 
-test("a RollOutcome maximum on damage gated on an object target (Sword of Sharpness): maximumDice, its own component marked maximized", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
-  const sharp = Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.c.Item.f", type: "feature", system: {active: true,
-      modifiers: [], ruleElements: [{schemaVersion: 1, id: "sharp", type: "RollOutcome", data: {outcome: "maximum", domains: ["damage.weapon"]},
-        predicate: {equals: {path: "attack.targetType", value: "object"}}}]}}]});
+test("a RollOutcome maximum on damage gated on an object target (Sword of Sharpness): maximumDice, its own component marked maximized", () => {
+  const sharp = actorOf({id: "c",
+    rules: [{schemaVersion: 1, id: "sharp", type: "RollOutcome", data: {outcome: "maximum", domains: ["damage.weapon"]}, predicate: {equals: {path: "attack.targetType", value: "object"}}}]});
   const sword = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8},
     damageType: "slashing", provenance: "weapon-base"}]};
   const against = targetType => actionCombatStatistics(sharp, sword, {context: {attack: {targetType}}}).damage;
@@ -803,23 +712,17 @@ test("a RollOutcome maximum on damage gated on an object target (Sword of Sharpn
   assert.equal(savage("object")?.bestOfTwo, undefined, "maximized: not rolled twice");
   assert.deepEqual(savage("humanoid")?.bestOfTwo, {once: {key: "feat-damageTwice", turn: "c:1:0"}});
   // The rule on the acting Action's own Item (a weapon's attack, not a template's binding) counts too.
-  const bare = Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [], statuses: new Set(), flags: {},
-    system: {}, allApplicableEffects: () => [], items: []});
+  const bare = actorOf({id: "b"});
   const item = {id: "a", type: "action", system: {ruleElements: [{schemaVersion: 1, id: "own", type: "RollOutcome",
     data: {outcome: "maximum", domains: ["damage"]}, predicate: {equals: {path: "attack.targetType", value: "object"}}}]}};
   const own = targetType => actionCombatStatistics(bare, sword, {item, context: {attack: {targetType}}}).damage;
   assert.deepEqual([own("object")?.maximumDice, own("humanoid")?.maximumDice], [true, undefined]);
 });
 
-test("a RollOutcome damage-types on an attack's damage (Exceptional Training's Force): its own parts may deal those types, its extras not", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
-  const {validateRuleElementDefinition, collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
+test("a RollOutcome damage-types on an attack's damage (Exceptional Training's Force): its own parts may deal those types, its extras not", () => {
   const rule = (data, predicate) => ({schemaVersion: 1, id: "trained", type: "RollOutcome", data: {outcome: "damage-types",
     domains: ["damage.melee", "damage.ranged"], ...data}, ...(predicate ? {predicate} : {})});
-  const beast = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [], statuses: new Set(),
-    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.b.Item.f", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: rules}}]});
+  const beast = rules => actorOf({id: "b", rules});
   const strike = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "bite", expression: {type: "dice", number: 1, faces: 8},
     damageType: "piercing", provenance: "weapon-base"}]};
   const damage = actionCombatStatistics(beast([rule({damageTypes: ["force"]})]), strike).damage;
@@ -838,9 +741,7 @@ test("a RollOutcome damage-types on an attack's damage (Exceptional Training's F
   assert.equal(validateRuleElementDefinition(rule({damageTypes: ["force"]})).ok, true);
 });
 
-test("a forced damage type replaces the weapon's own (a blade that burns), from a timed effect too; its other parts keep theirs", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
+test("a forced damage type replaces the weapon's own (a blade that burns), from a timed effect too; its other parts keep theirs", () => {
   const die = faces => ({type: "dice", number: 1, faces});
   const strike = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "blade", expression: die(8), damageType: "slashing", provenance: "weapon-base"},
     {id: "chill", expression: die(4), damageType: "cold", provenance: "additional"}]};
@@ -850,8 +751,7 @@ test("a forced damage type replaces the weapon's own (a blade that burns), from 
   const sneaky = {schemaVersion: 1, id: "ambush", type: "ExtraDamage", data: {domains: ["damage.weapon"], expression: die(6)}};
   const actor = rules => {
     const effect = {id: "oil", type: "base", disabled: false, isSuppressed: false, system: {ruleElements: rules}};
-    return Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [effect], statuses: new Set(), flags: {},
-      system: {}, items: [], allApplicableEffects: () => [effect]});
+    return actorOf({id: "b", effects: [effect]});
   };
   const parts = rules => {
     const damage = actionCombatStatistics(actor(rules), strike).damage;
@@ -864,15 +764,12 @@ test("a forced damage type replaces the weapon's own (a blade that burns), from 
   assert.deepEqual(parts([burning(["fire", "force"])]), [["fire", ["fire", "force"], 0], ["cold", null, 0]], "one of several, never slashing");
 });
 
-test("a save's roll modes: the caster's own on the saves it imposes (Magical Ambush), and marks the saver bears from it (Eldritch Strike)", async () => {
-  const {saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+test("a save's roll modes: the caster's own on the saves it imposes (Magical Ambush), and marks the saver bears from it (Eldritch Strike)", () => {
   const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
   const converted = (identifier, name, effects=[]) => convertItem({_id: identifier.replace(/-/g, "").padEnd(16, "0").slice(0, 16), name, type: "feat",
     effects, system: {source: SRD, identifier, activities: {}, description: {value: ""}}}).items;
-  const creature = (id, rules, {statuses=[], effects=[]}={}) => Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`,
-    effects, statuses: new Set(statuses), flags: {}, system: {}, allApplicableEffects: () => [],
-    items: [{id: "f", uuid: `Actor.${id}.Item.f`, type: "feature", system: {active: true, modifiers: [], ruleElements: rules}}]});
+  const creature = (id, rules, {statuses=[], effects=[]}={}) => actorOf({id, effects, allApplicableEffects: () => [], statuses: new Set(statuses),
+    rules});
   const game = {scenes: []};
   const spell = {tags: ["spell"], save: {ability: "agility"}};
   const mode = (target, actor, definition) => saveRollModesFor({targetActor: target, actor, definition, ability: "agility", game})
@@ -892,8 +789,7 @@ test("a save's roll modes: the caster's own on the saves it imposes (Magical Amb
   assert.deepEqual(mode(struckBy("Actor.other"), knight, spell), [], "another creature's mark");
 });
 
-test("an effect's extra damage worked out from its giver (Inspiring Help's dice by its sidekick's level) names its effect", async () => {
-  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+test("an effect's extra damage worked out from its giver (Inspiring Help's dice by its sidekick's level) names its effect", () => {
   const dice = {type: "dice", number: {type: "table", key: {type: "class-level", class: "expert"}, rows: {1: 1, 20: 2}, default: 1}, faces: 6};
   const rider = (fromSource=true) => ({schemaVersion: 1, id: "inspiring-help-damage", type: "ExtraDamage",
     data: {domains: ["damage.melee"], expression: dice, ...(fromSource ? {metadata: {fromSource: true}} : {})}});
@@ -903,8 +799,7 @@ test("an effect's extra damage worked out from its giver (Inspiring Help's dice 
   const helped = (sourceRef, rule=rider()) => {
     const effect = {id: "helped", uuid: "Actor.fighter.ActiveEffect.helped", name: "Inspiring Help", disabled: false,
       flags: {wildpath: {conditionEffect: {sourceRef}}}, system: {ruleElements: [rule]}};
-    return Object.assign(Object.create(WildPathActor.prototype), {id: "fighter", uuid: "Actor.fighter", effects: [effect], items: [],
-      statuses: new Set(), flags: {}, system: {classes: [{id: "fighter", level: 20}]}, allApplicableEffects: () => [effect]});
+    return actorOf({id: "fighter", effects: [effect], system: {classes: [{id: "fighter", level: 20}]}});
   };
   const melee = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8},
     provenance: "weapon-base"}]};
@@ -917,9 +812,7 @@ test("an effect's extra damage worked out from its giver (Inspiring Help's dice 
 });
 
 test("2024 Ranged Attacks in Close Combat: every creature's ranged attack roll has Disadvantage beside an enemy (attack.enemyNear)", () => {
-  const creature = (rules=[]) => Object.assign(Object.create(WildPathActor.prototype), {id: "archer", uuid: "Actor.archer", effects: [],
-    statuses: new Set(), flags: {}, system: {}, items: [{id: "feat", uuid: "Actor.archer.Item.feat", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: rules}}], allApplicableEffects: () => []});
+  const creature = (rules=[]) => actorOf({id: "archer", feature: "feat", rules});
   const modes = (actor, domains, enemyNear, enemyNearIgnored) => actor.getRollModes(domains, {context: {attack: {enemyNear, enemyNearIgnored}}})
     .map(entry => entry.mode);
   assert.deepEqual(modes(creature(), ["attack", "attack.ranged"], true), ["disadvantage"]);
@@ -933,9 +826,7 @@ test("2024 Ranged Attacks in Close Combat: every creature's ranged attack roll h
   assert.equal(sharpshooter.getStatistic("enemyNear.ignored", {tags: ["spell", "attack", "ranged"]}).totalModifier, 0, "not a spell attack");
 });
 
-test("each roll a roll outcome row offers for the critical range, the minimum d20 and ignored Resistance reaches the attack it names", async () => {
-  const {actionCombatStatistics, ignoredResistances} = await import("../module/helpers/combat-statistics.mjs");
-  const {ROLL_OUTCOMES, ruleDomains} = await import("../module/helpers/rule-builder.mjs");
+test("each roll a roll outcome row offers for the critical range, the minimum d20 and ignored Resistance reaches the attack it names", () => {
   const attacks = [{type: "melee", statistic: "weapon"}, {type: "ranged", statistic: "spell"}];
   const reads = {
     "critical-range": ({attack}) => attack.policy?.criticalHitThreshold === 19,
@@ -951,8 +842,8 @@ test("each roll a roll outcome row offers for the critical range, the minimum d2
       const effect = {id: "e", type: "base", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id: "r", type: "RollOutcome",
         data: {domains: [domain], outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(number ? {[number]: initial} : {}),
           ...(types ? {damageTypes: ["fire"]} : {})}}]}};
-      const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [effect], statuses: new Set(), flags: {},
-        system: {abilities: {might: {value: 10}, agility: {value: 10}}, spellcasting: {ability: "might"}}, items: [], allApplicableEffects: () => [effect]});
+      const actor = actorOf({id: "b", effects: [effect],
+        system: {abilities: {might: {value: 10}, agility: {value: 10}}, spellcasting: {ability: "might"}}});
       const kind = domain.split(".")[1];
       assert.equal(applies({attack: actionCombatStatistics(actor, {attack, damage: []}).attack, ignored: ignoredResistances(actor, {attack})}),
         !kind || Object.values(attack).includes(kind), `${outcome} on ${domain}, a ${attack.type} ${attack.statistic} attack`);
@@ -960,9 +851,7 @@ test("each roll a roll outcome row offers for the critical range, the minimum d2
   }
 });
 
-test("damage added to an attack with no type of its own goes with a forced type", async () => {
-  const {withForcedDamageType} = await import("../module/helpers/combat-statistics.mjs");
-  const {usedDefinition, actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
+test("damage added to an attack with no type of its own goes with a forced type", () => {
   const die = {type: "dice", number: 1, faces: 4};
   const own = {id: "action:cut", costs: {allOf: []}, damage: [{id: "blade", expression: die, damageType: "slashing", provenance: "weapon-base"}]};
   const used = usedDefinition(own, {with: {damage: [{id: "more", expression: die}, {id: "chill", expression: die, damageType: "slashing"}]}});
@@ -971,21 +860,17 @@ test("damage added to an attack with no type of its own goes with a forced type"
   assert.deepEqual(actionDefinitionToResolverInput(used, {actorSystem: {}, damage: {forcedDamageTypes: ["fire"]}}).damage.components
     .map(part => part.damageType), ["fire", "fire", "slashing"]);
   // The same from a choice's `add-damage`.
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const chosen = resolveActionConfiguration({definition: {schemaVersion: 1, label: "Cut", ...own, configuration: [{id: "more", type: "select", label: "More", required: true,
     options: [{id: "yes", label: "Yes", effects: [{type: "add-damage", damage: [{id: "held", expression: die}]}]}]}]}, choices: {more: "yes"}});
   assert.deepEqual(withForcedDamageType(chosen.configuration?.effectiveDefinition?.damage ?? [], ["fire"]).map(part => [part.id, part.damageType]),
     [["blade", "fire"], ["held", "fire"]], JSON.stringify(chosen.errors));
 });
 
-test("a reach Modifier lengthens a reach range once, by the Action's tags; a touch range stays", async () => {
-  const {actionDefinitionFromItem, validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
-  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+test("a reach Modifier lengthens a reach range once, by the Action's tags; a touch range stays", () => {
   const rule = (value, predicate) => ({schemaVersion: 1, id: "long-arms", type: "Modifier", ...(predicate ? {predicate} : {}),
     data: {domains: ["reach"], modifierType: "untyped", value}});
   const creature = (rules, extra=[]) => {
-    const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "ogre", uuid: "Actor.ogre", effects: [], statuses: new Set(),
-      flags: {}, system: {}, allApplicableEffects: () => []});
+    const actor = actorOf({id: "ogre"});
     actor.items = [{id: "f", uuid: "Actor.ogre.Item.f", type: "feature", system: {active: true, modifiers: [], ruleElements: rules}},
       ...extra.map(item => ({...item, actor}))];
     return actor;

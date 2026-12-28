@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertItem, masterySwapsOf, restSwapOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap-analysis mastery-sub: a feature letting a weapon attack use another mastery instead of its own.
 const TACTICAL = "<p>When you attack with a weapon whose mastery property you can use, you can replace that property with the Push, Sap, or Slow"
@@ -48,6 +48,6 @@ test("Tactical Master converts to a feature whose choiceFor offers Push, Sap or 
   const added = feature("<p>You can use the Push or Topple mastery property in addition to the weapon's own.</p>", BONUS).items[0];
   assert.equal(added.flags.wildpath.choiceFor, undefined, "a mastery in addition is no swap");
   assert.ok(added.flags.wildpath.conversion.notes.some(note => note.includes("weaponProf.mastery.bonus")), "its note stays");
-  const pack = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/tactical-master-phbftrTacticalMa.json", import.meta.url), "utf8"));
+  const pack = srdItem("tactical-master-phbftrTacticalMa");
   assert.deepEqual([pack.flags.wildpath.choiceFor, pack.flags.wildpath.conversion.notes], [choiceFor, []], "the SRD pack");
 });

@@ -13,9 +13,18 @@ import {
 import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {ACTION_RESOLVER_CODES} from "../module/resolvers/action-resolver.mjs";
 import {planConcentrationChecks} from "../module/resolvers/concentration-resolver.mjs";
-import {actorSystem as baseSystem, plan, targetActorSystem} from "./fixtures/action-pipeline.mjs";
+import {actorSystem as baseSystem, legacyAction as action, plan, targetActorSystem} from "./fixtures/action-pipeline.mjs";
 
 const actorSystem = (value=1) => baseSystem({resources: {action: {value, max: 1}}});
+
+const GM_AUTHORITY = {isGM: true, userId: "gm-a", activeGMId: "gm-a"};
+/** An Actor that keeps each update sent to it in `calls`, then refuses it with `fail` if given. */
+const recording = (id, system, calls, {fail=null, ...data}={}) => ({id, ...data, system, async update(updates) {
+  calls.push(updates);
+  if ( fail ) throw new Error(fail);
+}});
+/** The Actor that acts. */
+const aria = (calls, options={}) => recording("actor-a", actorSystem(1), calls, {name: "Aria", type: "character", ...options});
 
 /** The staged pipeline, planned and committed. */
 async function planAndCommit({actor, targetActors=null, durability=null, ...options}) {
@@ -23,18 +32,6 @@ async function planAndCommit({actor, targetActors=null, durability=null, ...opti
   const {state} = await executeStagedActionResolution({actor, targetActors, ...options, durability: durability && targetSystems
     ? {...(durability === true ? {} : durability), targetSystems} : durability});
   return state.results.actionResult;
-}
-
-function action(cost={allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}) {
-  return {
-    id: "strike",
-    type: "action",
-    name: "Strike",
-    system: {
-      tags: ["weapon-attack"],
-      getActivationCost: () => cost
-    }
-  };
 }
 
 function attackCandidate(id, defense=null) {
@@ -729,15 +726,7 @@ test("ActionResolver preserves TargetResolver refinement failures", () => {
 
 test("ActionResolver execution commits resource plans and emits payment committed", async () => {
   const calls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      calls.push(updates);
-    }
-  };
+  const actor = aria(calls);
   const result = await planAndCommit({actor, action: action()});
 
   assert.equal(result.ok, true);
@@ -943,15 +932,7 @@ test("an Action's effect writes carry wildpath.byAction, so the dying hook leave
 
 test("ActionResolver execution commits payment after an attack miss", async () => {
   const calls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      calls.push(updates);
-    }
-  };
+  const actor = aria(calls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -972,15 +953,7 @@ test("ActionResolver execution commits payment after an attack miss", async () =
 
 test("ActionResolver execution requires explicit authority for target durability commits", async () => {
   const calls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      calls.push(updates);
-    }
-  };
+  const actor = aria(calls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1002,15 +975,7 @@ test("ActionResolver execution requires explicit authority for target durability
 test("ActionResolver execution requires explicit authority for condition effect commits", async () => {
   const sourceCalls = [];
   const targetActor = conditionTargetActor("actor-ogre");
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-    }
-  };
+  const actor = aria(sourceCalls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1031,22 +996,8 @@ test("ActionResolver execution requires explicit authority for condition effect 
 test("ActionResolver execution commits target durability plans with active GM authority", async () => {
   const sourceCalls = [];
   const targetCalls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-    }
-  };
-  const targetActor = {
-    id: "actor-orc",
-    system: targetActorSystem(14, 20),
-    async update(updates) {
-      targetCalls.push(updates);
-    }
-  };
+  const actor = aria(sourceCalls);
+  const targetActor = recording("actor-orc", targetActorSystem(14, 20), targetCalls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1056,7 +1007,7 @@ test("ActionResolver execution commits target durability plans with active GM au
     },
     durability: true,
     targetActors: {"actor:actor-orc": targetActor},
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, true);
@@ -1068,15 +1019,7 @@ test("ActionResolver execution commits target durability plans with active GM au
 test("ActionResolver execution commits condition effect plans with active GM authority", async () => {
   const sourceCalls = [];
   const targetActor = conditionTargetActor("actor-ogre");
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-    }
-  };
+  const actor = aria(sourceCalls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1091,7 +1034,7 @@ test("ActionResolver execution commits condition effect plans with active GM aut
       }]
     },
     targetActors: {"actor:actor-ogre": targetActor},
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, true);
@@ -1107,22 +1050,8 @@ test("ActionResolver execution commits condition effect plans with active GM aut
 test("ActionResolver execution commits target absorption plans with active GM authority", async () => {
   const sourceCalls = [];
   const targetCalls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-    }
-  };
-  const targetActor = {
-    id: "actor-salamander",
-    system: targetActorSystem(10, 20),
-    async update(updates) {
-      targetCalls.push(updates);
-    }
-  };
+  const actor = aria(sourceCalls);
+  const targetActor = recording("actor-salamander", targetActorSystem(10, 20), targetCalls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1138,7 +1067,7 @@ test("ActionResolver execution commits target absorption plans with active GM au
       }
     },
     targetActors: {"actor:actor-salamander": targetActor},
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, true);
@@ -1152,23 +1081,8 @@ test("ActionResolver execution commits target absorption plans with active GM au
 test("ActionResolver execution rolls target mutations back when source payment commit fails", async () => {
   const sourceCalls = [];
   const targetCalls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-      throw new Error("payment failed");
-    }
-  };
-  const targetActor = {
-    id: "actor-orc",
-    system: targetActorSystem(14, 20),
-    async update(updates) {
-      targetCalls.push(updates);
-    }
-  };
+  const actor = aria(sourceCalls, {fail: "payment failed"});
+  const targetActor = recording("actor-orc", targetActorSystem(14, 20), targetCalls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1178,7 +1092,7 @@ test("ActionResolver execution rolls target mutations back when source payment c
     },
     durability: true,
     targetActors: {"actor:actor-orc": targetActor},
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, false);
@@ -1194,16 +1108,7 @@ test("ActionResolver execution rolls target mutations back when source payment c
 test("ActionResolver execution rolls condition effects back when source payment commit fails", async () => {
   const sourceCalls = [];
   const targetActor = conditionTargetActor("actor-ogre");
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-      throw new Error("payment failed");
-    }
-  };
+  const actor = aria(sourceCalls, {fail: "payment failed"});
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1213,7 +1118,7 @@ test("ActionResolver execution rolls condition effects back when source payment 
       conditions: [{conditionId: "prone"}]
     },
     targetActors: {"actor:actor-ogre": targetActor},
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, false);
@@ -1229,30 +1134,9 @@ test("ActionResolver execution rolls back earlier target mutations when a later 
   const sourceCalls = [];
   const orcCalls = [];
   const knightCalls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-    }
-  };
-  const orcActor = {
-    id: "actor-orc",
-    system: targetActorSystem(14, 20),
-    async update(updates) {
-      orcCalls.push(updates);
-    }
-  };
-  const knightActor = {
-    id: "actor-knight",
-    system: targetActorSystem(16, 20),
-    async update(updates) {
-      knightCalls.push(updates);
-      throw new Error("target failed");
-    }
-  };
+  const actor = aria(sourceCalls);
+  const orcActor = recording("actor-orc", targetActorSystem(14, 20), orcCalls);
+  const knightActor = recording("actor-knight", targetActorSystem(16, 20), knightCalls, {fail: "target failed"});
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1268,7 +1152,7 @@ test("ActionResolver execution rolls back earlier target mutations when a later 
       "actor:actor-orc": orcActor,
       "actor:actor-knight": knightActor
     },
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, false);
@@ -1285,22 +1169,8 @@ test("ActionResolver execution rolls back earlier target mutations when a later 
 test("ActionResolver execution commits target healing durability plans with active GM authority", async () => {
   const sourceCalls = [];
   const targetCalls = [];
-  const actor = {
-    id: "actor-a",
-    name: "Aria",
-    type: "character",
-    system: actorSystem(1),
-    async update(updates) {
-      sourceCalls.push(updates);
-    }
-  };
-  const targetActor = {
-    id: "actor-ally",
-    system: targetActorSystem(3, 12),
-    async update(updates) {
-      targetCalls.push(updates);
-    }
-  };
+  const actor = aria(sourceCalls);
+  const targetActor = recording("actor-ally", targetActorSystem(3, 12), targetCalls);
   const result = await planAndCommit({
     actor,
     action: action(),
@@ -1310,7 +1180,7 @@ test("ActionResolver execution commits target healing durability plans with acti
     },
     durability: true,
     targetActors: {"actor:actor-ally": targetActor},
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
+    authority: GM_AUTHORITY
   });
 
   assert.equal(result.ok, true);
@@ -1320,13 +1190,7 @@ test("ActionResolver execution commits target healing durability plans with acti
 
 test("ActionResolver execution supports zero-cost actions without Actor updates", async () => {
   const calls = [];
-  const actor = {
-    id: "actor-a",
-    system: actorSystem(1),
-    async update(updates) {
-      calls.push(updates);
-    }
-  };
+  const actor = recording("actor-a", actorSystem(1), calls);
   const result = await planAndCommit({
     actor,
     action: action({allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 0}]})

@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import {convertItem, scaleTables} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 
 // Wave E A20 (area-scale): an area whose size grows with its creature (a subclass scale on its class level), kept as a
 // ValueExpression and worked out for the Action's creature whenever its definition is read. Synthetic documents in
 // dnd5e's shape, written for these tests.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const scales = scaleTables([{type: "subclass", name: "Circle of Tides", system: {identifier: "tide", classIdentifier: "druid",
   advancement: {x: {type: "ScaleValue", title: "Surge Reach", configuration: {identifier: "surge-reach", type: "distance",
     scale: {3: {value: 5}, 6: {value: 10}}}}}}}]);

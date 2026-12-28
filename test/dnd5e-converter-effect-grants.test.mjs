@@ -1,20 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {existsSync, readFileSync} from "node:fs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
 import {actionFacts, forbiddingRule} from "../module/helpers/rule-elements.mjs";
+import {SRD, id, spellActivity as activity, valid} from "./fixtures/converter-reads.mjs";
+import {packed, srdItem, packFiles} from "./fixtures/packed.mjs";
 
 // Wave E C12 (effect-grants-action, the converter): an Action a spell's effect gives its holder, read from its wording.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
-const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
-  range: {override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
-  consumption: {targets: [], spellSlot: true}, duration: {units: "inst", override: false}, ...data});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 
 const BREATH = "<p>You touch one willing creature, and choose Acid, Cold, Fire, Lightning, or Poison. Until the spell ends, the target"
   + " can take a Magic action to exhale a 15-foot Cone. Each creature in that area makes a Dexterity saving throw, taking 3d6 damage"
@@ -160,23 +155,21 @@ test("conjured things are read only with all three sentences, and without more t
 });
 
 test("the reconverted SRD: Dragon's Breath's grant, no Exhale document, Draconic Sorcery's list, Goodberry", () => {
-  const read = path => JSON.parse(readFileSync(`packs/_source/${path}.json`, "utf8"));
-  const cast = read("srd-items/dragon-s-breath-cast-phbsplDragonsBre").system.definition;
+  const cast = srdItem("dragon-s-breath-cast-phbsplDragonsBre").system.definition;
   valid(cast);
   assert.equal(cast.effects[0].grantedActions[0].system.definition.id, "action:srd-dragon-s-breath-exhale", "its id kept");
-  assert.equal(existsSync("packs/_source/srd-items/dragon-s-breath-exhale-1umetkc14r8jgq00.json"), false);
-  const granted = read("srd-classes/draconic-sorcery-phbscrDraconicSo").system.advancement.flatMap(entry => entry.items ?? []);
+  assert.equal(packFiles("srd-items").includes("dragon-s-breath-exhale-1umetkc14r8jgq00.json"), false);
+  const granted = packed("srd-classes", "draconic-sorcery-phbscrDraconicSo").system.advancement.flatMap(entry => entry.items ?? []);
   assert.ok(granted.includes("Compendium.wildpath.srd-items.Item.phbsplDragonsBre"));
   assert.ok(!granted.some(uuid => uuid.endsWith("1umetkc14r8jgq00")), "the folded Exhale is no longer granted");
-  const berries = read("srd-items/goodberry-phbsplGoodberry0").system.definition;
+  const berries = srdItem("goodberry-phbsplGoodberry0").system.definition;
   valid(berries);
   assert.equal(berries.effects[0].grantedActions[0].name, "Goodberry (Eat)");
 });
 
 test("the reconverted SRD: what a summon activity's effects give its creatures", () => {
-  const read = path => JSON.parse(readFileSync(`packs/_source/${path}.json`, "utf8"));
   const summonOf = path => {
-    const {definition} = read(path).system;
+    const {definition} = packed(...path.split("/")).system;
     valid(definition);
     return definition.summon;
   };
@@ -195,11 +188,11 @@ test("the reconverted SRD: what a summon activity's effects give its creatures",
   // dnd5e gives the swimming familiar its flying one's effect; its text says "either a Fly Speed or a Swim Speed".
   assert.deepEqual(["flight-phbinvInvestment", "swimming-14w89b0y6gpd6000"].map(name => gives(`srd-items/investment-of-the-chain-master-find-familiar-with-${name}`)[0][1]),
     [{mode: "fly", distance: 40}, {mode: "swim", distance: 40}]);
-  const treant = read("srd-creatures/treant-mmTreant00000000").items.find(item => item.name === "Animate Trees").system.definition;
+  const treant = packed("srd-creatures", "treant-mmTreant00000000").items.find(item => item.name === "Animate Trees").system.definition;
   valid(treant);
   assert.deepEqual(treant.summon.rules.slice(0, 2).map(({data}) => data), [{ability: "presence", mode: "override", value: 1}, {ability: "intellect", mode: "override", value: 1}]);
   const tree = {ruleElements: treant.summon.rules};
   assert.deepEqual([treant.id, "action:slam"].map(id => Boolean(forbiddingRule([tree], {...treant, id}))), [true, false], "a tree animates no trees");
-  const troll = read("srd-creatures/troll-mmTroll000000000").items.find(item => item.name.startsWith("Loathsome")).system.definition;
+  const troll = packed("srd-creatures", "troll-mmTroll000000000").items.find(item => item.name.startsWith("Loathsome")).system.definition;
   assert.equal(troll.summon.rules, undefined, "its Exhaustion is the troll's, not the limb's");
 });

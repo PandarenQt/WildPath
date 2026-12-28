@@ -2,13 +2,12 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {abilityFloorRule, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, id} from "./fixtures/converter-reads.mjs";
 
 // Gap cluster p-starry: Starry Form's constellation is a status of its own (STATUS_OPTIONS), so what each constellation
 // gives works only in that constellation (Tasha's Chalice and Dragon, each its own document). Synthetic documents in
 // dnd5e's shape; the wording is this project's own, shaped as the book rows.
 const BOOK = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0"), type, sort: 0, activation: {type: "", override: false},
   range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const feat = (name, identifier, text, activities, {subtype="", effects=[]}={}) => ({_id: id(name), name, type: "feat", img: "icons/svg/sun.svg",

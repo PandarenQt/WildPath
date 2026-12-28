@@ -2,8 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {effectReactionItems} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {endEffectsAfterAction, spendDecoys} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
-test("an effect's reaction saves at the DC of the creature that gave it, and one set to Always needs no prompt (Sanctuary)", () => {
+test("an effect's reaction saves at the DC of the creature that gave it, and one set to Always needs no prompt (Sanctuary)", t => {
   const caster = {uuid: "Actor.caster", system: {spellcasting: {modifier: 3}, attributes: {proficiency: 2}, details: {level: 1}}};
   const action = {schemaVersion: 1, id: "action:sanctuary-ward", label: "Sanctuary", costs: {allOf: []}, counters: true,
     save: {ability: "wits", dc: {fromSource: true, valueExpression: {type: "add", terms: [{type: "constant", value: 8},
@@ -16,19 +19,12 @@ test("an effect's reaction saves at the DC of the creature that gave it, and one
   assert.equal(item.system.ruleElements[0].data.policy, undefined, "the policy is the item's, not the trigger's");
   assert.deepEqual(effectReactionItems(warded, {fromUuidSync: () => null}), [], "no caster to read: no ward");
   // A caster named by its Token's WildPath ref, as the runtime writes it.
-  const previous = globalThis.game;
-  globalThis.game = {scenes: [{id: "scene", tokens: [{id: "tok", actor: caster}]}]};
-  try {
-    warded.effects[0].flags.wildpath.conditionEffect.sourceRef = "token:tok";
-    assert.deepEqual(effectReactionItems(warded, {fromUuidSync: () => null})[0]?.system.definition.save.dc, {value: 11}, "by its Token");
-  } finally {
-    globalThis.game = previous;
-  }
+  setGlobals(t, {game: {scenes: [{id: "scene", tokens: [{id: "tok", actor: caster}]}]}});
+  warded.effects[0].flags.wildpath.conditionEffect.sourceRef = "token:tok";
+  assert.deepEqual(effectReactionItems(warded, {fromUuidSync: () => null})[0]?.system.definition.save.dc, {value: 11}, "by its Token");
 });
 
 test("Mirror Image: its reaction rolls a d6 per duplicate left, its effect's level; a decoyed hit takes a level off", async () => {
-  const {endEffectsAfterAction, spendDecoys} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
   const spell = srdItem("mirror-image-");
   const [effect] = spell.system.definition.effects;
   assert.deepEqual([effect.name, effect.levels, spell.flags.wildpath.conversion.notes], ["Mirror Image", 3, []], "one effect: three duplicates");

@@ -13,6 +13,7 @@ import {
 } from "../module/adapters/foundry-v14-chat-card-adapter.mjs";
 import {projectResolutionResultForDisclosure} from "../module/helpers/multiplayer-authority.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 const SECRET = "SECRET_CARD_931";
 const foundryRoll = {class: "Roll", formula: "1d20 + 4", evaluated: true, total: 22, terms: [], options: {}};
@@ -338,23 +339,19 @@ test("Immune floats over a target given a condition it is immune to, unless the 
   assert.deepEqual(immuneOutcomes(view, {system: {definition: {effects: []}}}, resolve), []);
 });
 
-test("damage floats with its types, in the colour of the first", async () => {
+test("damage floats with its types, in the colour of the first", async t => {
   const floats = [];
-  globalThis.canvas = {ready: true, interface: {createScrollingText: async (origin, text, options) => { floats.push({text, fill: options.fill}); }}};
-  globalThis.CONST = {TEXT_ANCHOR_POINTS: {CENTER: 0, TOP: 1, BOTTOM: 2}};
-  globalThis.game = {i18n: {has: key => key !== "WILDPATH.DAMAGE.Eldritch-fire", localize: key => key.split(".").pop()}, user: {isGM: true}};
-  try {
-    const {floatHealthChange} = await import("../module/applications/floating-text.mjs");
-    const actor = {getActiveTokens: () => [{center: {x: 0, y: 0}, h: 100, visible: true, document: {}}]};
-    floatHealthChange(actor, -8, ["fire"]);
-    floatHealthChange(actor, -12, ["slashing", "fire"]);
-    floatHealthChange(actor, 3);
-    floatHealthChange(actor, -2, ["eldritch-fire"]);
-    assert.deepEqual(floats, [{text: "−8 Fire", fill: 0xff7722}, {text: "−12 Slashing, Fire", fill: 0xdd3333}, {text: "+3", fill: 0x33cc66},
-      {text: "−2 Eldritch Fire", fill: 0xdd3333}], "a homebrew type with no lang key by its id");
-  } finally {
-    delete globalThis.canvas; delete globalThis.CONST; delete globalThis.game;
-  }
+  setGlobals(t, {canvas: {ready: true, interface: {createScrollingText: async (origin, text, options) => { floats.push({text, fill: options.fill}); }}},
+    CONST: {TEXT_ANCHOR_POINTS: {CENTER: 0, TOP: 1, BOTTOM: 2}},
+    game: {i18n: {has: key => key !== "WILDPATH.DAMAGE.Eldritch-fire", localize: key => key.split(".").pop()}, user: {isGM: true}}});
+  const {floatHealthChange} = await import("../module/applications/floating-text.mjs");
+  const actor = {getActiveTokens: () => [{center: {x: 0, y: 0}, h: 100, visible: true, document: {}}]};
+  floatHealthChange(actor, -8, ["fire"]);
+  floatHealthChange(actor, -12, ["slashing", "fire"]);
+  floatHealthChange(actor, 3);
+  floatHealthChange(actor, -2, ["eldritch-fire"]);
+  assert.deepEqual(floats, [{text: "−8 Fire", fill: 0xff7722}, {text: "−12 Slashing, Fire", fill: 0xdd3333}, {text: "+3", fill: 0x33cc66},
+    {text: "−2 Eldritch Fire", fill: 0xdd3333}], "a homebrew type with no lang key by its id");
 });
 
 test("combat sounds: what a player sees float is heard once, by damage type, and never for a creature they can't see", async () => {

@@ -2,8 +2,17 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {
   resolveActorAttackStatistic,
-  resolveActorDefense
+  resolveActorDefense,
+  resolveActorCheckStatistic,
+  resolveActorSaveStatistic,
+  actorProficiencyBonus,
+  proficiencyForLevel,
+  attackRollModeSources,
+  checkRollModeDomains,
+  skillProficiency,
+  damageMultiplier
 } from "../module/helpers/combat-statistics.mjs";
+import {rollModesFromRuleElements, rollOutcomesFromRuleElements, proficienciesFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 
 function statistic(domain, totalModifier) {
   return {
@@ -74,8 +83,7 @@ test("resolveActorAttackStatistic snapshots source attack modifiers into plain r
   assert.deepEqual(JSON.parse(JSON.stringify(attack)), attack);
 });
 
-test("a spell attack or check whose ability names none of the creature's abilities (a hand-edited 'int') is warned about once", async t => {
-  const {resolveActorCheckStatistic, resolveActorSaveStatistic} = await import("../module/helpers/combat-statistics.mjs");
+test("a spell attack or check whose ability names none of the creature's abilities (a hand-edited 'int') is warned about once", t => {
   const warn = t.mock.method(console, "warn", () => {});
   const caster = {system: {abilities: {intellect: {value: 16}}, spellcasting: {ability: "int"}}, getStatistic: () => null};
   assert.equal(resolveActorAttackStatistic(caster, {type: "ranged", statistic: "spell"}), null, "no bonus is made up");
@@ -92,8 +100,7 @@ test("a spell attack or check whose ability names none of the creature's abiliti
   assert.equal(warn.mock.callCount(), 2);
 });
 
-test("proficiency joins only an attack or save the creature is proficient in, by level or threat, and Modifiers change it", async () => {
-  const {actorProficiencyBonus, proficiencyForLevel, resolveActorSaveStatistic} = await import("../module/helpers/combat-statistics.mjs");
+test("proficiency joins only an attack or save the creature is proficient in, by level or threat, and Modifiers change it", () => {
   assert.deepEqual([0, 1, 4, 5, 9, 13, 17, 20].map(proficiencyForLevel), [2, 2, 2, 3, 4, 5, 6, 6]);
   const creature = (details, proficiencyModifier=0) => ({id: "c", system: {details, abilities: {might: {value: 16},
     agility: {value: 12, saveProficient: true}}}, getStatistic(domains) {
@@ -108,9 +115,7 @@ test("proficiency joins only an attack or save the creature is proficient in, by
   assert.equal(resolveActorSaveStatistic(fighter, "might").totalModifier, 3, "a save it is not proficient in does not");
 });
 
-test("Elusive: no attack roll against it has Advantage unless it is Incapacitated; its Disadvantages stay", async () => {
-  const {attackRollModeSources} = await import("../module/helpers/combat-statistics.mjs");
-  const {rollModesFromRuleElements, rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+test("Elusive: no attack roll against it has Advantage unless it is Incapacitated; its Disadvantages stay", () => {
   const creature = (ruleElements, conditions=[]) => ({
     getRollModes: (domains, {context={}}={}) => rollModesFromRuleElements([{ruleElements}], {domains, context: {conditions, ...context}}),
     getRollOutcomes: (domains, {context={}}={}) => rollOutcomesFromRuleElements([{ruleElements}], {domains, context: {conditions, ...context}})});
@@ -124,9 +129,7 @@ test("Elusive: no attack roll against it has Advantage unless it is Incapacitate
   assert.deepEqual(modes(creature([elusive, prone], ["stunned"])), ["advantage", "disadvantage"], "Stunned: Elusive does not apply");
 });
 
-test("no-disadvantage: its attacks have no Disadvantage, or none of the cause its predicate names; Advantage stays", async () => {
-  const {attackRollModeSources} = await import("../module/helpers/combat-statistics.mjs");
-  const {rollModesFromRuleElements, rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+test("no-disadvantage: its attacks have no Disadvantage, or none of the cause its predicate names; Advantage stays", () => {
   const creature = ruleElements => ({getRollModes: (domains, {context={}}={}) => rollModesFromRuleElements([{ruleElements}], {domains, context}),
     getRollOutcomes: (domains, {context={}}={}) => rollOutcomesFromRuleElements([{ruleElements}], {domains, context})});
   const mode = (id, domain, mode) => ({schemaVersion: 1, id, type: "RollMode", data: {domains: [domain], mode}});
@@ -143,17 +146,14 @@ test("no-disadvantage: its attacks have no Disadvantage, or none of the cause it
   assert.deepEqual(left([steady("attack", {equals: {path: "disadvantage.id", value: "prone.own-attacks"}})]), ["eager", "dodging"], "only that cause");
 });
 
-test("a check reads check.proficient for a skill its creature is proficient in (a Commoner's Training)", async () => {
-  const {checkRollModeDomains} = await import("../module/helpers/combat-statistics.mjs");
+test("a check reads check.proficient for a skill its creature is proficient in (a Commoner's Training)", () => {
   const commoner = {system: {skills: {perception: {proficiency: 1}, stealth: {proficiency: 0}}}};
   assert.deepEqual(checkRollModeDomains(commoner, {skill: "perception"}), ["check", "check.wits", "check.perception", "check.proficient"]);
   assert.deepEqual(checkRollModeDomains(commoner, {skill: "stealth"}), ["check", "check.agility", "check.stealth"]);
   assert.deepEqual(checkRollModeDomains(commoner, {ability: "might"}), ["check", "check.might"], "a plain ability check");
 });
 
-test("a Proficiency rule: the higher of the creature's own and its rules' counts, once; half is rounded down", async () => {
-  const {proficienciesFromRuleElements, evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
-  const {checkRollModeDomains, resolveActorCheckStatistic, resolveActorSaveStatistic, skillProficiency} = await import("../module/helpers/combat-statistics.mjs");
+test("a Proficiency rule: the higher of the creature's own and its rules' counts, once; half is rounded down", () => {
   const actor = (own, saveProficient, ...grants) => ({system: {skills: {stealth: {proficiency: own}}, details: {level: 5},
     abilities: {agility: {value: 10, saveProficient}, might: {value: 10}}},
     getProficiencies: domains => proficienciesFromRuleElements([{ruleElements: grants.map(([to, level], index) =>
@@ -171,24 +171,20 @@ test("a Proficiency rule: the higher of the creature's own and its rules' counts
     assert.equal(evaluateRuleElement({id: "x", type: "Proficiency", data}).ok, false, JSON.stringify(data));
 });
 
-test("the proficiencies asked for with no domains are all of them (the sheet's tools)", async () => {
-  const {proficienciesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+test("the proficiencies asked for with no domains are all of them (the sheet's tools)", () => {
   const owners = [{ruleElements: [{id: "lute", type: "Proficiency", data: {domains: ["tool.lute"]}}]}];
   assert.deepEqual(proficienciesFromRuleElements(owners, {domains: undefined}).map(entry => entry.domains), [["tool.lute"]]);
   assert.deepEqual(proficienciesFromRuleElements(owners, {domains: ["tool.drum"]}), []);
 });
 
-test("a \"double\" rule on an effect one of its Items carries doubles its damage too", async () => {
-  const {damageMultiplier} = await import("../module/helpers/combat-statistics.mjs");
+test("a \"double\" rule on an effect one of its Items carries doubles its damage too", () => {
   const carried = {system: {ruleElements: [{type: "RollOutcome", data: {domains: ["damage"], outcome: "double"}}]}};
   const actor = {items: [], effects: [], allApplicableEffects: () => [carried], getRollOutcomes: () => [{outcome: "double"}]};
   assert.equal(damageMultiplier(actor, {damage: [{}]}), 2);
   assert.equal(damageMultiplier({...actor, allApplicableEffects: () => []}, {damage: [{}]}), 1);
 });
 
-test("a check with a tool adds the proficiency bonus once: the higher of its skill's and its tool's, none untrained", async () => {
-  const {proficienciesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
-  const {checkRollModeDomains, resolveActorCheckStatistic} = await import("../module/helpers/combat-statistics.mjs");
+test("a check with a tool adds the proficiency bonus once: the higher of its skill's and its tool's, none untrained", () => {
   const rogue = ({tools=[], skill=0, grant=null}={}) => ({system: {details: {level: 1}, abilities: {agility: {value: 16}}, training: {tools},
     skills: {"sleight-of-hand": {proficiency: skill}}},
     getProficiencies: domains => proficienciesFromRuleElements([{ruleElements: grant ? [{id: "p", type: "Proficiency", data: grant}] : []}], {domains})});

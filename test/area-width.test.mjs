@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {foundryAreaFootprint} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
-import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {casterScene} from "./fixtures/caster-scene.mjs";
 
 /** The validation errors' paths of an area Action of this shape, size (feet), width (feet) and persistence. */
 const reasons = (shape, size, width, persistence=null) => validateActionDefinition({schemaVersion: 1, id: "action:ring", label: "Ring",
@@ -28,21 +28,10 @@ test("an area's width is validated: a ring below its size, a wall above 0, refus
   assert.deepEqual(reasons("line", 30, 60), []);
 });
 
-/** A 100-px, 5-ft square Scene with a 1x1 caster at its top-left square. */
-function world() {
-  const scene = {id: "scene", grid: v14SquareGrid(),
-  dimensions: v14Dimensions()};
-  const caster = {id: "caster", x: 0, y: 0, width: 1, height: 1, elevation: 0, parent: scene, actor: {uuid: "Actor.caster", statuses: new Set()},
-    getCenterPoint: (p=caster) => ({x: p.x + 50, y: p.y + 50}),
-    getOccupiedGridSpaceOffsets: (p=caster) => [{i: p.y / 100, j: p.x / 100}]};
-  scene.tokens = Object.assign([caster], {get: id => (id === "caster" ? caster : undefined)});
-  return {scene, caster};
-}
-
 const span = (fields, axis) => Math.max(...fields.map(field => field[axis])) - Math.min(...fields.map(field => field[axis])) + 1;
 
 test("placing a radial area with a width lays out a ring, and a wall with one a thick wall of its own length", () => {
-  const {caster} = world();
+  const {caster} = casterScene();
   const place = (area, points) => foundryAreaFootprint({definition: {area, targeting: {type: "area"}}, sourceToken: caster, points});
   const ring = place({shape: "radial", size: {value: 10}, width: {value: 5}}, [{x: 1050, y: 1050}]);
   assert.equal(ring.ok, true);
@@ -58,7 +47,7 @@ test("placing a radial area with a width lays out a ring, and a wall with one a 
 });
 
 test("a lasting area's Region flag keeps its width in feet, so a moved area keeps it; one without has none", () => {
-  const {caster} = world();
+  const {caster} = casterScene();
   const flag = area => persistentAreaRegionData({sourceToken: caster, combat: null, placement: {footprint: {topology: "square", fields: []},
     definition: {id: "action:ring", label: "Ring", area: {persistence: {}, ...area}}}}).flags.wildpath.area;
   assert.equal(flag({shape: "radial", size: {value: 30}, width: {value: 5, unit: "ft"}}).width, 5);

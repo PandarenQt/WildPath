@@ -5,11 +5,8 @@ import {assertReads} from "./fixtures/converter-reads.mjs";
 import {withCastOptions} from "../module/helpers/cast-options.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {actionCombatStatistics} from "../module/helpers/combat-statistics.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class (attack-statistics.test.mjs's).
-globalThis.Actor ??= class {};
-globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
-Math.clamp ??= (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 
 // Gap cluster p-focus-tag (Tasha's Alchemical Savant): a bonus to a spell cast through a chosen focus. The focus is a

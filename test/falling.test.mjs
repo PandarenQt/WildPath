@@ -1,6 +1,25 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryFalling, fallDamageDice} from "../module/adapters/foundry-v14-falling.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
+
+const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
+const resolveAction = async options => ({ok: true, action: options.action});
+/** A coordinator that completes each fall at once, after `onEach`. */
+const completing = (onEach=() => {}) => ({resolveAuthorityAction: async options => {
+  onEach(options);
+  options.onComplete({state: {status: "completed"}});
+  return {ok: true, state: {status: "completed"}};
+}});
+/** A bat 30 feet up, whose update resolves before its elevation changes (a forced move still under way). */
+function batInAir() {
+  const bat = {id: "bat", elevation: 30, level: null, updates: [], parent: {id: "scene", levels: {get: () => undefined}},
+    async update(data) { this.updates.push(data); }};
+  const actor = {uuid: "Actor.bat", isToken: true, token: bat, getGrantedMovement: () => []};
+  return {bat, actor, scene: {id: "scene", levels: {get: () => undefined},
+    tokens: {get: id => (id === "bat" ? {...bat, actor, update: bat.update.bind(bat)} : undefined)}}};
+}
 
 test("a fall hurts 1d6 per full 10 feet, 20d6 at most", () => {
   assert.deepEqual([0, 9, 10, 35, 500].map(fallDamageDice), [0, 0, 1, 3, 20]);
@@ -8,13 +27,8 @@ test("a fall hurts 1d6 per full 10 feet, 20d6 at most", () => {
 
 test("a creature in the air that gets Prone, or loses its Speed, falls unless it can hover", async () => {
   const resolved = [];
-  const coordinator = {resolveAuthorityAction: async ({resolved: options, onComplete}) => {
-    resolved.push(options.action.system.definition);
-    onComplete({state: {status: "completed"}});
-    return {ok: true, state: {status: "completed"}};
-  }};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
-  const falling = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action})});
+  const coordinator = completing(({resolved: options}) => resolved.push(options.action.system.definition));
+  const falling = createFoundryFalling({game, coordinator, resolveAction});
   const token = (elevation, level=null) => ({id: "bat", elevation, level, updates: [], parent: {id: "scene",
     levels: {get: id => (id === "upper" ? {elevation: {bottom: 20}} : undefined)}}, async update(data, operation) { this.updates.push({data, operation}); }});
   const actor = (bat, movement=[]) => ({uuid: "Actor.bat", isToken: true, token: bat, getGrantedMovement: () => movement});
@@ -48,7 +62,7 @@ test("a creature in the air that gets Prone, or loses its Speed, falls unless it
 test("a creature falls once: the Prone its fall gives it, created before its Token's elevation lands, does not drop it again", async () => {
   // Live round 11: a flyer 30 ft up fell 3d6 then 2d6, its fall's own Prone reading the Token mid-move.
   let falling;
-  let bat;
+  const {bat, actor, scene} = batInAir();
   let landing = false;
   const resolved = [];
   const coordinator = {resolveAuthorityAction: async ({resolved: options, onComplete}) => {
@@ -64,12 +78,7 @@ test("a creature falls once: the Prone its fall gives it, created before its Tok
     onComplete({state: {status: "completed"}});
     return {ok: true, state: {status: "completed"}};
   }};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
-  falling = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action})});
-  // Its update resolves before its elevation changes (a forced move still under way).
-  bat = {id: "bat", elevation: 30, level: null, updates: [], parent: {id: "scene", levels: {get: () => undefined}},
-    async update(data) { this.updates.push(data); }};
-  const actor = {uuid: "Actor.bat", isToken: true, token: bat, getGrantedMovement: () => []};
+  falling = createFoundryFalling({game, coordinator, resolveAction});
 
   await falling.onEffectCreated({parent: actor, statuses: new Set(["paralyzed"])});
   assert.deepEqual([bat.updates, resolved], [[{elevation: 0}], [3]], "one 30-foot fall, 3d6");
@@ -81,8 +90,7 @@ test("a creature falls once: the Prone its fall gives it, created before its Tok
   bat.elevation = 50;
   bat.updates = [];
   resolved.length = 0;
-  const scene = {id: "scene", levels: {get: () => undefined}, tokens: {get: id => (id === "bat" ? {...bat, actor, update: bat.update.bind(bat)} : undefined)}};
-  const pit = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action}),
+  const pit = createFoundryFalling({game, coordinator, resolveAction,
     fromUuid: () => ({parent: scene})});
   falling = pit;
   await pit.afterResolution({state: {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: {fall: {feet: 40}},
@@ -114,11 +122,8 @@ test("a creature falls once: a fall that paused keeps it from falling again unti
       })();
       return {ok: true, state: {status: "running"}};
     }};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
-  falling = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action})});
-  const bat = {id: "bat", elevation: 30, level: null, updates: [], parent: {id: "scene", levels: {get: () => undefined}},
-    async update(data) { this.updates.push(data); }};
-  const actor = {uuid: "Actor.bat", isToken: true, token: bat, getGrantedMovement: () => []};
+  falling = createFoundryFalling({game, coordinator, resolveAction});
+  const {bat, actor} = batInAir();
 
   await falling.onEffectCreated({parent: actor, statuses: new Set(["prone"])});
   await followedUp;
@@ -138,12 +143,8 @@ test("a creature falls once: one of its drops ending keeps the guard of another 
     onComplete({state: {status: "completed"}});
     return {ok: true, state: {status: "completed"}};
   }};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
-  const bat = {id: "bat", elevation: 30, level: null, updates: [], parent: {id: "scene", levels: {get: () => undefined}},
-    async update(data) { this.updates.push(data); }};
-  const actor = {uuid: "Actor.bat", isToken: true, token: bat, getGrantedMovement: () => []};
-  const scene = {id: "scene", levels: {get: () => undefined}, tokens: {get: id => (id === "bat" ? {...bat, actor, update: bat.update.bind(bat)} : undefined)}};
-  falling = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action}),
+  const {bat, actor, scene} = batInAir();
+  falling = createFoundryFalling({game, coordinator, resolveAction,
     fromUuid: () => ({parent: scene})});
 
   const first = falling.onEffectCreated({parent: actor, statuses: new Set(["prone"])});
@@ -205,12 +206,7 @@ test("falls at once are hurt one after another, and a reaction to one spares its
 
 test("an Action's fall drops each creature that failed its save (every target without one) its feet and resolves that fall once", async t => {
   const resolved = [];
-  const coordinator = {resolveAuthorityAction: async ({resolved: options, onComplete}) => {
-    resolved.push({definition: options.action.system.definition, intent: options.intent});
-    onComplete({state: {status: "completed"}});
-    return {ok: true, state: {status: "completed"}};
-  }};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
+  const coordinator = completing(({resolved: options}) => resolved.push({definition: options.action.system.definition, intent: options.intent}));
   const scene = {id: "scene", levels: {get: () => undefined}, tokens: null};
   const token = (id, elevation=0) => ({id, elevation, level: null, parent: scene, updates: [],
     actor: {uuid: `Actor.${id}`, getGrantedMovement: () => [{hover: true}]},
@@ -261,8 +257,7 @@ test("an Action's fall drops each creature that failed its save (every target wi
   assert.match(String(warned.mock.calls[0]?.arguments[0]), /WILDPATH\.NOTICE\.FallNoToken/, "no source Token: the GM is told");
 });
 
-test("a fall's feet are a positive number, kept on the Action, or none: as deep as the opening that ran it", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+test("a fall's feet are a positive number, kept on the Action, or none: as deep as the opening that ran it", () => {
   const definition = {schemaVersion: 1, id: "action:pit", label: "Pit", costs: {allOf: []}, targeting: {type: "self"}};
   assert.equal(validateActionDefinition({...definition, fall: {feet: 10}}).ok, true);
   assert.equal(validateActionDefinition({...definition, fall: {}}).ok, true, "its depth is the area's (parentArea)");
@@ -271,8 +266,7 @@ test("a fall's feet are a positive number, kept on the Action, or none: as deep 
   }
 });
 
-test("a push out of an area has no distance, direction or landing, and out is true or false", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+test("a push out of an area has no distance, direction or landing, and out is true or false", () => {
   const definition = {schemaVersion: 1, id: "action:edge", label: "Edge", costs: {allOf: []}, targeting: {type: "self"},
     save: {ability: "agility", dc: {value: 15}}};
   assert.equal(validateActionDefinition({...definition, push: {out: true, on: "success", maxSize: "large"}}).ok, true);
@@ -283,8 +277,7 @@ test("a push out of an area has no distance, direction or landing, and out is tr
   assert.ok(validateActionDefinition({...definition, push: {out: "yes"}}).errors.some(error => error.path === "push.out"));
 });
 
-test("a fly Speed that can hover says so (GrantMovement hover)", async () => {
-  const {grantedMovementFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+test("a fly Speed that can hover says so (GrantMovement hover)", () => {
   const owners = [{ruleElements: [{schemaVersion: 1, id: "fly", type: "GrantMovement", data: {mode: "fly", distance: 90, hover: true}},
     {schemaVersion: 1, id: "swim", type: "GrantMovement", data: {mode: "swim", distance: 30}}]}];
   assert.deepEqual(grantedMovementFromRuleElements(owners).map(movement => [movement.mode, movement.hover ?? false]),
@@ -292,12 +285,8 @@ test("a fly Speed that can hover says so (GrantMovement hover)", async () => {
 });
 
 test("a flyer falls when its last Fly Speed ends, or it is Incapacitated or dies; one raised some other way does not", async () => {
-  const coordinator = {resolveAuthorityAction: async ({onComplete}) => {
-    onComplete({state: {status: "completed"}});
-    return {ok: true, state: {status: "completed"}};
-  }};
-  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
-  const {onFlightEnded, onEffectCreated} = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action})});
+  const coordinator = completing();
+  const {onFlightEnded, onEffectCreated} = createFoundryFalling({game, coordinator, resolveAction});
   const flyer = movement => {
     const token = {id: "bat", elevation: 30, level: null, parent: {id: "scene", levels: {get: () => undefined}}, async update(data) { Object.assign(this, data); }};
     return {uuid: "Actor.bat", isToken: true, token, getGrantedMovement: () => movement};
@@ -321,10 +310,7 @@ test("a flyer falls when its last Fly Speed ends, or it is Incapacitated or dies
   assert.deepEqual([await dropped([]), await dropped([fly])], [0, 30], "let go by the grappler that lifted it: it falls, unless it flies");
   // A safe descent (Wind Walk, Winged Boots): down, with no fall to resolve.
   const falls = [];
-  const gentle = createFoundryFalling({game, resolveAction: async options => ({ok: true, action: options.action}), coordinator: {resolveAuthorityAction: async options => {
-    falls.push(options);
-    return coordinator.resolveAuthorityAction(options);
-  }}});
+  const gentle = createFoundryFalling({game, resolveAction, coordinator: completing(options => falls.push(options))});
   const down = async safeDescent => {
     const parent = flyer([]);
     await gentle.onFlightEnded({parent, system: {ruleElements: [{type: "GrantMovement", data: {mode: "fly", distance: 30, safeDescent}}]}});

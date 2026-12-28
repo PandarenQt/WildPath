@@ -13,6 +13,8 @@ import {commitPaymentPlan, economyResourcesFromActorResources} from "../module/h
 import {concentrationFreeCast, convertItem, metamagicWhileActive, paidCastOption, unpreparedRituals} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 // Gap-analysis framework 4 (wave G1): cast options as data. Metamagic, a homebrew option, Dragon Companion's cast without
 // Concentration and every creature's Ritual cast, all through flags.wildpath.castOption (cast-options.mts).
@@ -466,8 +468,7 @@ test("Cast options: Heightened and Careful on one spell are both asked for at it
     action: {id: definition.id, type: "action", name: "Burst", system: {definition}}}).state;
   const answer = value => {
     const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {choices: {[request.payload.id]: value}}}}).state;
+    state = answerRoll(state, {choices: {[request.payload.id]: value}}).state;
     return request.payload.id;
   };
   const offered = state.pendingRequests[0].payload;
@@ -479,37 +480,35 @@ test("Cast options: Heightened and Careful on one spell are both asked for at it
   assert.deepEqual(rolls.map(roll => roll.rollMode), ["disadvantage", "normal"], "only the foe has Disadvantage");
 });
 
-test("Cast options: one option at no cost, once on each of its own turns, then paid", async () => {
+test("Cast options: one option at no cost, once on each of its own turns, then paid", async t => {
+  restoreGlobals(t, "game");
   const actor = {...sorcererOf({points: 0, extra: [apotheosis], known: ["heightened-spell", "careful-spell", "empowered-spell"]}), uuid: "Actor.caster"};
   actor.setFlag = async (scope, key, value) => { actor.flags[scope][key] = {...actor.flags[scope][key], ...value}; };
   const ids = (id="metamagic") => choice(withCastOptions(spell("fireball"), actor), id)?.options.map(option => option.id);
   const fight = (round, uuid) => ({combat: {started: true, id: "c", round, turn: 0, combatant: {actor: {uuid}}, combatants: [{actor: {uuid}}]}});
-  const previous = globalThis.game;
-  try {
-    globalThis.game = fight(1, "Actor.caster");
-    assert.deepEqual([ids(), ids("empowered")], [["none", "heightened:free", "careful:free"], ["none", "empowered:free"]], "with no points left");
-    const labels = choice(withCastOptions(spell("fireball"), actor), "metamagic").options.map(option => option.label);
-    assert.equal(labels[1], "WILDPATH.METAMAGIC.CostFree");
-    const cast = castAs(actor, {metamagic: "heightened:free", "metamagic:again": "none", empowered: "none"});
-    assert.equal(cast.ok, true, JSON.stringify(cast.errors));
-    assert.deepEqual([points(cast), cast.configuration.effectiveDefinition.save.heightened], [0, true]);
-    assert.equal(castAs(actor, {metamagic: "heightened:free", "metamagic:again": "careful:free", empowered: "none"}).code, "CONFLICTING_SELECTIONS", "one, not two");
-    assert.equal(castAs(actor, {metamagic: "none", "metamagic:again": "careful:free", empowered: "empowered:free"}).code, "CONFLICTING_SELECTIONS");
-    actor.system.pools[0].value = 5;
-    assert.deepEqual(ids(), ["none", "heightened", "heightened:free", "careful", "careful:free"], "it may keep the free one for later");
-    assert.equal(points(castAs(actor, {metamagic: "heightened:free", "metamagic:again": "careful", empowered: "none"})), 1, "one free, the other paid");
-    await recordFreeOption({options: {actor}, state: {configuration: {effectiveDefinition: {tags: ["metamagic"]}}}});
-    assert.equal(ids().includes("careful:free"), true, "a paid option uses nothing up");
-    await recordFreeOption({options: {actor}, state: cast});
-    assert.deepEqual(ids(), ["none", "heightened", "careful"], "used this turn");
-    globalThis.game = fight(2, "Actor.caster");
-    assert.equal(ids().includes("heightened:free"), true, "its next turn");
-    globalThis.game = fight(2, "Actor.other");
-    assert.deepEqual(ids(), ["none", "heightened", "careful"], "another creature's turn");
-    globalThis.game = fight(2, "Actor.caster");
-    actor.statuses = new Set();
-    assert.deepEqual([ids(), ids("metamagic:again")], [["none", "heightened", "careful"], undefined], "without the effect");
-  } finally { globalThis.game = previous; }
+  globalThis.game = fight(1, "Actor.caster");
+  assert.deepEqual([ids(), ids("empowered")], [["none", "heightened:free", "careful:free"], ["none", "empowered:free"]], "with no points left");
+  const labels = choice(withCastOptions(spell("fireball"), actor), "metamagic").options.map(option => option.label);
+  assert.equal(labels[1], "WILDPATH.METAMAGIC.CostFree");
+  const cast = castAs(actor, {metamagic: "heightened:free", "metamagic:again": "none", empowered: "none"});
+  assert.equal(cast.ok, true, JSON.stringify(cast.errors));
+  assert.deepEqual([points(cast), cast.configuration.effectiveDefinition.save.heightened], [0, true]);
+  assert.equal(castAs(actor, {metamagic: "heightened:free", "metamagic:again": "careful:free", empowered: "none"}).code, "CONFLICTING_SELECTIONS", "one, not two");
+  assert.equal(castAs(actor, {metamagic: "none", "metamagic:again": "careful:free", empowered: "empowered:free"}).code, "CONFLICTING_SELECTIONS");
+  actor.system.pools[0].value = 5;
+  assert.deepEqual(ids(), ["none", "heightened", "heightened:free", "careful", "careful:free"], "it may keep the free one for later");
+  assert.equal(points(castAs(actor, {metamagic: "heightened:free", "metamagic:again": "careful", empowered: "none"})), 1, "one free, the other paid");
+  await recordFreeOption({options: {actor}, state: {configuration: {effectiveDefinition: {tags: ["metamagic"]}}}});
+  assert.equal(ids().includes("careful:free"), true, "a paid option uses nothing up");
+  await recordFreeOption({options: {actor}, state: cast});
+  assert.deepEqual(ids(), ["none", "heightened", "careful"], "used this turn");
+  globalThis.game = fight(2, "Actor.caster");
+  assert.equal(ids().includes("heightened:free"), true, "its next turn");
+  globalThis.game = fight(2, "Actor.other");
+  assert.deepEqual(ids(), ["none", "heightened", "careful"], "another creature's turn");
+  globalThis.game = fight(2, "Actor.caster");
+  actor.statuses = new Set();
+  assert.deepEqual([ids(), ids("metamagic:again")], [["none", "heightened", "careful"], undefined], "without the effect");
 });
 
 // Gap batch B12: the two SRD features that carry A6's data.

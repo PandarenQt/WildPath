@@ -1,15 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {areaCreaturesOf, convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
+import {srdItem, packed} from "./fixtures/packed.mjs";
+import {saveRollModesFor} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
 // Wave E C1 (srd-area-reads): a creature's own areas and occupancy, behaviour rows, a set trap, a held zone and panel walls.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only).
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "", override: false},
   range: {units: "self", override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const feat = (name, text, activities={}, effects=[]) => convertItem({_id: `test${name.replaceAll(" ", "")}`.padEnd(16, "0").slice(0, 16), name,
@@ -320,7 +320,7 @@ test("whom a stat block's area takes: its enemies, not a creature type, only tho
     {name: "one creature", text: "Wisdom Saving Throw: DC 14, one creature the eel can see within 60 feet."},
     {name: "no save", text: "The eel pushes each enemy in a 20-foot Emanation."}
   ]});
-  const targetingOf = (file, item) => committed(`srd-creatures/${file}`).items.filter(entry => entry.name.startsWith(item)).map(entry => {
+  const targetingOf = (file, item) => packed("srd-creatures", file).items.filter(entry => entry.name.startsWith(item)).map(entry => {
     assert.equal(validateActionDefinition(entry.system.definition).ok, true, file);
     return entry.system.definition.targeting;
   });
@@ -337,7 +337,6 @@ test("whom a stat block's area takes: its enemies, not a creature type, only tho
     eligible: {all: [{hasCondition: "frightened"}, {equals: {path: "seenBySource", value: true}}]}}]);
 });
 
-const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/${name}.json`, import.meta.url), "utf8"));
 
 test("turning reaches each creature of its type its user chooses around it, and ends on damage or its user's Incapacitated or death", () => {
   assertReads(turnedCreatures, {reads: [
@@ -348,7 +347,7 @@ test("turning reaches each creature of its type its user chooses around it, and 
     {name: "no choice", text: "Each Undead within 30 feet of you takes damage."}
   ]});
   for ( const name of ["channel-divinity-turn-undead-1trkuj1s3c7bl000", "sear-undead-phbclcSearUndead"] ) {
-    const {definition} = committed(`srd-items/${name}`).system;
+    const {definition} = srdItem(name).system;
     assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "self"}, {type: "area", refinementPolicy: {requiresSelection: true},
       eligible: {equals: {path: "actor.system.details.type", value: "undead"}}}, {shape: "emanation", size: {value: 30, unit: "ft"}}], name);
     const endings = ["damaged", {when: "incapacitated", of: "source"}];
@@ -356,11 +355,11 @@ test("turning reaches each creature of its type its user chooses around it, and 
       [["frightened", endings], ["incapacitated", endings]], name);
     assert.equal(validateActionDefinition(definition).ok, true, name);
   }
-  assert.equal(committed("srd-items/channel-divinity-divine-spark-save-1sxm1g41rx00ra00").system.definition.targeting.type, "single", "its other uses as before");
+  assert.equal(srdItem("channel-divinity-divine-spark-save-1sxm1g41rx00ra00").system.definition.targeting.type, "single", "its other uses as before");
 });
 
 test("the committed Aboleth, Chuul and Bugbear Stalker each aim at the one creature they name", () => {
-  const targetingOf = (file, item) => committed(`srd-creatures/${file}`).items.find(entry => entry.name.startsWith(item)).system.definition.targeting;
+  const targetingOf = (file, item) => packed("srd-creatures", file).items.find(entry => entry.name.startsWith(item)).system.definition.targeting;
   const one = {type: "single", required: true, count: 1};
   const seen = {eligible: {equals: {path: "seenBySource", value: true}}};
   assert.deepEqual(targetingOf("aboleth-mmAboleth0000000", "Dominate Mind"), {...one, ...seen});
@@ -398,7 +397,7 @@ test("a save dnd5e aims at one creature takes the size and hold its text asks of
 
 test("a save only a Prone, held or Charmed creature makes refuses any other (Trample, Swallow, Tentacle Slam, Consume Memories)", () => {
   const targetingOf = (file, item) => {
-    const {definition} = committed(`srd-creatures/${file}`).items.find(entry => entry.name.startsWith(item) && entry.system.definition?.save).system;
+    const {definition} = packed("srd-creatures", file).items.find(entry => entry.name.startsWith(item) && entry.system.definition?.save).system;
     assert.equal(validateActionDefinition(definition).ok, true, file);
     return definition.targeting;
   };
@@ -417,7 +416,7 @@ test("a save only a Prone, held or Charmed creature makes refuses any other (Tra
     .map(target => ineligibleTarget(eligible, target, aboleth)), [false, false, true, true], "by it, not by another");
 });
 
-test("a saver's type or size gives its save Advantage or Disadvantage (Shatter, the Talismans, Ensnaring Strike)", async () => {
+test("a saver's type or size gives its save Advantage or Disadvantage (Shatter, the Talismans, Ensnaring Strike)", () => {
   const mode = (predicate, way="disadvantage") => [{schemaVersion: 1, id: `saver-${way}`, type: "RollMode", data: {domains: ["save"], mode: way}, predicate}];
   assertReads(typedSaveModes, {none: [], reads: [
     {name: "one type", text: "It makes a save. A Construct has Disadvantage on the save.", expected: mode({equals: {path: "save.saverType", value: "construct"}})},
@@ -430,9 +429,8 @@ test("a saver's type or size gives its save Advantage or Disadvantage (Shatter, 
     {name: "no type", text: "The target has Advantage on the save if you or your allies are fighting it."},
     {name: "a held creature", text: "A creature that does so has Disadvantage on the saving throw."}
   ]});
-  const {saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const modes = (file, type, width=1) => {
-    const {definition} = committed(`srd-items/${file}`).system;
+    const {definition} = srdItem(file).system;
     assert.equal(validateActionDefinition(definition).ok, true, file);
     return saveRollModesFor({targetActor: {statuses: new Set(), items: [], effects: [], system: {details: {type}}}, definition,
       ability: definition.save.ability, token: {id: "t", width, height: width}, game: {}}).map(entry => entry.mode);
@@ -442,7 +440,7 @@ test("a saver's type or size gives its save Advantage or Disadvantage (Shatter, 
   assert.deepEqual([modes(good, "undead"), modes(good, "celestial"), modes(evil, "celestial"), modes(evil, "fiend")], [["disadvantage"], [], ["disadvantage"], []]);
   const vines = "ensnaring-strike-save-phbsplEnsnaringS";
   assert.deepEqual([modes(vines, "beast", 1), modes(vines, "beast", 2)], [[], ["advantage"]], "Medium, then Large");
-  for ( const file of ["adult-blue-dragon-mmAdultBlueDrago", "ancient-blue-dragon-mmAncientBlueDra"] ) for ( const item of committed(`srd-creatures/${file}`).items ) {
+  for ( const file of ["adult-blue-dragon-mmAdultBlueDrago", "ancient-blue-dragon-mmAncientBlueDra"] ) for ( const item of packed("srd-creatures", file).items ) {
     if ( item.name === "Shatter" ) assert.equal(item.system.definition.save.rollModes[0].predicate.equals.value, "construct", file);
   }
 });
@@ -464,7 +462,7 @@ test("an area dnd5e places several of comes that many times, a number chosen whe
     misses: [{name: "another number", text: "The area consists of up to six 10-foot Cubes."}, {name: "no choice", text: "Orbs of fire plummet to the ground at ten different points."}]});
   assert.deepEqual([severalAreas("", 4, "radial"), severalAreas("", null, "radial"), severalAreas("", 1, "cube"), severalAreas("", 10, "wall")],
     [{count: 4}, null, null, null], "a wall's panels are its length");
-  const read = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system.definition;
+  const read = name => srdItem(name).system.definition;
   const swarm = read("meteor-swarm-phbsplMeteorSwar");
   assert.deepEqual([swarm.area.count, swarm.range.normal, validateActionDefinition(swarm).ok], [4, {value: 5280, unit: "ft"}, true]);
   for ( const [name, choices] of [["fire-storm-phbsplFireStorm0", {"spell-slot": {resourceId: "spell-slot.7"}}],

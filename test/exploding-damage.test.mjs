@@ -5,11 +5,10 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 
 // A damage part's exploding dice (`explode: {on, max}`): dnd5e's "x<max>=<face>" formula suffix read into it, and its
 // most worked out for the creature. Synthetic documents in dnd5e's shape, in our own words.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const MOD = {type: "spellcasting-modifier"};
 
 test("explodeOf reads a formula's x<max>=<face> suffix; any other formula, or one with no most, is not read", () => {

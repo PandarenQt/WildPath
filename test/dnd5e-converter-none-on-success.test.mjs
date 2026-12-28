@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertItem, magicalSaveRules, textOnSave} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap cluster p-success-none (Circle of Power): an aura's ward whose creatures save against magic with Advantage and take
 // no damage on a success where a success halves it, a failure still taking it all. Synthetic documents in dnd5e's shape;
@@ -82,20 +82,19 @@ test("textOnSave: dnd5e's half on a success is none where only a failure takes t
   assert.equal(textOnSave("A creature makes a saving throw. Success: Half damage.", "none"), "half", "and the other way round, as before");
 });
 
-const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/${name}.json`, import.meta.url), "utf8"));
 const successOf = definition => (definition.damage ?? []).map(part => part.saveOutcomePolicy?.success);
 
 test("the committed SRD: Black Tentacles, Contagion and Holy Water deal nothing on a success, and Prismatic Spray still half", () => {
-  const tentacles = committed("srd-items/black-tentacles-phbsplEvardsBlac").system.definition;
+  const tentacles = srdItem("black-tentacles-phbsplEvardsBlac").system.definition;
   assert.deepEqual([successOf(tentacles), successOf(tentacles.area.persistence.triggers[0].action)], [["none"], ["none"]]);
-  assert.deepEqual(successOf(committed("srd-items/contagion-phbsplContagion0").system.definition), ["none"]);
-  assert.deepEqual(successOf(committed("srd-items/holy-water-nshr9PBVyB03T7wB").system.definition), ["none"]);
-  const spray = JSON.stringify(committed("srd-items/prismatic-spray-cast-phbsplPrismaticS").system.definition);
+  assert.deepEqual(successOf(srdItem("contagion-phbsplContagion0").system.definition), ["none"]);
+  assert.deepEqual(successOf(srdItem("holy-water-nshr9PBVyB03T7wB").system.definition), ["none"]);
+  const spray = JSON.stringify(srdItem("prismatic-spray-cast-phbsplPrismaticS").system.definition);
   assert.ok(spray.includes('"success":"half"') && !spray.includes('"success":"none"'));
 });
 
 test("the committed SRD: Ensnaring Strike deals its damage at its creature's turns alone, not at the hit too", () => {
-  const {definition} = committed("srd-items/ensnaring-strike-save-phbsplEnsnaringS").system;
+  const {definition} = srdItem("ensnaring-strike-save-phbsplEnsnaringS").system;
   assert.equal(definition.damage, undefined);
   assert.equal(definition.effects.find(effect => effect.slug === "ensnaring-strike-turn-damage").ruleElements[0].data.event, "turn.started");
 });

@@ -1,11 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {areaEndings, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap-analysis framework 7 (F5c), first slice: a lasting area ended, or burnt in the fields reached, by another Action's
 // area (`persistence.endsWhenReached`): a strong wind dispersing a cloud, fire burning webs.
@@ -206,13 +206,12 @@ test("a spell that disperses gas is a wind; its cloud's own wording leaves it un
 });
 
 test("the SRD's clouds end in a strong wind, Gust of Wind is one, and Web burns where fire reaches it", () => {
-  const pack = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8"));
   for ( const file of ["fog-cloud-phbsplFogCloud00", "cloudkill-phbsplCloudkill0", "stinking-cloud-create-cloud-phbsplStinkingCl",
     "incendiary-cloud-create-cloud-phbsplIncendiary"] ) {
-    assert.deepEqual(pack(file).system.definition.area.persistence.endsWhenReached, [{actions: {tagsAny: ["wind"]}}], file);
+    assert.deepEqual(srdItem(file).system.definition.area.persistence.endsWhenReached, [{actions: {tagsAny: ["wind"]}}], file);
   }
-  assert.ok(pack("gust-of-wind-phbsplGustofWind").system.definition.tags.includes("wind"));
-  const web = pack("web-phbsplWeb0000000");
+  assert.ok(srdItem("gust-of-wind-phbsplGustofWind").system.definition.tags.includes("wind"));
+  const web = srdItem("web-phbsplWeb0000000");
   const [ending] = web.system.definition.area.persistence.endsWhenReached;
   assert.deepEqual([ending.actions, ending.fields, ending.leaves.duration, ending.leaves.triggers[0].on, ending.leaves.triggers[0].action.damage[0].expression],
     [{tagsAny: ["damage:fire"]}, "reached", {unit: "round", value: 1}, ["turn.started"], {type: "dice", number: 2, faces: 4}]);

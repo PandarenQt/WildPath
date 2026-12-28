@@ -1,18 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync} from "node:fs";
 import {convertItem, studiedScore} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {automationTriggers} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {abilityScoreAfter, abilityScoreChangesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {poolChanges} from "../module/resolvers/resource-resolver.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, id, valid} from "./fixtures/converter-reads.mjs";
+import {srdItem, packFiles} from "./fixtures/packed.mjs";
 
 // Wave E C9 (item-lifecycle reads): what ends an item, read from wording into item rows, pool.changed and action.completed
 // Triggers and a hold's escapeItem. Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {type: "self"}},
   effects: [], consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
@@ -20,7 +17,6 @@ const spends = (value="1") => ({targets: [{type: "itemUses", value, target: ""}]
 const equipment = (name, text, activities, uses={max: "7", spent: 0, recovery: []}) => convertItem({_id: id(name), name, type: "equipment",
   img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, identifier: name.toLowerCase().replace(/\W+/g, "-"),
     description: {value: `<p>${text}</p>`}, activities, uses, type: {value: "wondrous"}}});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 const DESTROYED = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source", withPool: true};
 const ruleOf = (item, ruleId) => item.system.ruleElements.find(rule => rule.id === ruleId);
 
@@ -226,10 +222,7 @@ test("a heated object's save is its damage Actions' own: the Disadvantage on a h
   assert.equal(plain.items.find(item => item.name === "Test Heat (Cast and Heat)").system.definition.save, undefined);
 });
 
-// The reconverted SRD packs (convert-dnd5e-srd.mjs), read from packs/_source.
-const PACKS = "packs/_source/srd-items";
-const files = readdirSync(PACKS);
-const read = prefix => JSON.parse(readFileSync(`${PACKS}/${files.find(file => file.startsWith(prefix))}`, "utf8"));
+// The reconverted SRD packs (convert-dnd5e-srd.mjs).
 const lastCharges = item => (item.system.ruleElements ?? []).filter(rule => rule.id?.endsWith("-last-charge"));
 
 test("a Manual or Tome read by the hour raises its score with its last hour, once, never above 30", () => {
@@ -242,7 +235,7 @@ test("a Manual or Tome read by the hour raises its score with its last hour, onc
 
   for ( const [prefix, ability] of [["manual-of-bodily-health-read", "fortitude"], ["manual-of-gainful-exercise-read", "might"], ["manual-of-quickness-of-action-read", "agility"],
     ["tome-of-clear-thought-read", "intellect"], ["tome-of-leadership-and-influence-read", "presence"], ["tome-of-understanding-read", "wits"]] ) {
-    const book = read(prefix);
+    const book = srdItem(prefix);
     const {definition, ruleElements: [{data: pool}]} = book.system;
     valid(definition);
     // Reading `hours` with `left` to go: the pool's change once it is paid, or null when it is refused.
@@ -274,32 +267,32 @@ test("the SRD's last charges, Retributive Strikes, overfill, Horn, Iron Bands, F
   for ( const prefix of ["wand-of-fireballs-fireball", "wand-of-fear-command", "wand-of-fear-fear", "staff-of-healing-attack-dm",
     "staff-of-swarming-insects-attack-dm", "rod-of-resurrection-heal", "staff-of-the-magi-arcane-lock", "staff-of-power-fireball",
     "staff-of-striking-charge-damage", "staff-of-the-woodlands-awaken"] ) {
-    assert.equal(lastCharges(read(prefix))[0]?.data.action.draw.formula, "1d20", prefix);
+    assert.equal(lastCharges(srdItem(prefix))[0]?.data.action.draw.formula, "1d20", prefix);
   }
   for ( const prefix of ["scarab-of-protection-dmg", "talisman-of-ultimate-evil-ultimate-end"] ) {
-    assert.deepEqual(lastCharges(read(prefix))[0]?.data.action.effects, [DESTROYED], prefix);
+    assert.deepEqual(lastCharges(srdItem(prefix))[0]?.data.action.effects, [DESTROYED], prefix);
   }
-  const rows = prefix => lastCharges(read(prefix))[0]?.data.action.effects;
+  const rows = prefix => lastCharges(srdItem(prefix))[0]?.data.action.effects;
   assert.deepEqual(rows("staff-of-power-attack-dm"), [{...NONMAGICAL, keepAttack: true}, RECHARGED("1d8+2")]);
   assert.deepEqual(rows("staff-of-the-magi-attack-dm"), [RECHARGED("1d12+1")]);
   for ( const prefix of ["staff-of-striking-attack-dm", "staff-of-the-woodlands-attack-dm", "ring-of-three-wishes-wish"] ) {
     assert.deepEqual(rows(prefix), [NONMAGICAL], prefix);
   }
-  assert.equal(lastCharges(read("ring-of-three-wishes-wish"))[0].data.action.draw, undefined, "the Ring's with no roll");
+  assert.equal(lastCharges(srdItem("ring-of-three-wishes-wish"))[0].data.action.draw, undefined, "the Ring's with no roll");
   for ( const prefix of ["staff-of-power-retributive-strike", "staff-of-the-magi-retributive-strike", "helm-of-brilliance-explosive-emanation"] ) {
-    assert.deepEqual(read(prefix).system.definition.effects.at(-1), DESTROYED, prefix);
+    assert.deepEqual(srdItem(prefix).system.definition.effects.at(-1), DESTROYED, prefix);
   }
-  assert.equal(ruleOf(read("staff-of-the-magi-spell-absorption"), "staff-of-the-magi-overfill").data.around.radius, 30);
-  assert.deepEqual(read("staff-of-the-magi-spell-absorption").flags.wildpath.conversion.notes,
+  assert.equal(ruleOf(srdItem("staff-of-the-magi-spell-absorption"), "staff-of-the-magi-overfill").data.around.radius, 30);
+  assert.deepEqual(srdItem("staff-of-the-magi-spell-absorption").flags.wildpath.conversion.notes,
     ["reaction: what its explosion does to its user is by hand"]);
-  assert.ok(!files.some(file => file.startsWith("horn-of-blasting-explosion-damage")), "folded into Blow Horn's Trigger");
-  assert.equal(ruleOf(read("horn-of-blasting-blow-horn"), "horn-of-blasting-blow-horn-explodes").data.action.draw.formula, "1d100");
-  assert.equal(read("iron-bands-throw-bands").system.definition.effects[0].metadata.escapeItem, "destroy");
+  assert.ok(!packFiles("srd-items").some(file => file.startsWith("horn-of-blasting-explosion-damage")), "folded into Blow Horn's Trigger");
+  assert.equal(ruleOf(srdItem("horn-of-blasting-blow-horn"), "horn-of-blasting-blow-horn-explodes").data.action.draw.formula, "1d100");
+  assert.equal(srdItem("iron-bands-throw-bands").system.definition.effects[0].metadata.escapeItem, "destroy");
   for ( const prefix of ["fear-phbspl", "wand-of-fear-fear", "ring-of-animal-influence-fear"] ) {
-    assert.equal(read(prefix).system.definition.effects.at(-1).type, "item", prefix);
+    assert.equal(srdItem(prefix).system.definition.effects.at(-1).type, "item", prefix);
   }
   for ( const prefix of ["heat-metal-cast-and-heat", "heat-metal-reheat"] ) {
-    const definition = read(prefix).system.definition;
+    const definition = srdItem(prefix).system.definition;
     assert.deepEqual([definition.save.ability, definition.effects.filter(effect => effect.appliesTo !== "source").map(effect => effect.id)],
       ["fortitude", ["heated-held", "heated-worn"]], prefix);
     valid(definition);

@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readdirSync, readFileSync} from "node:fs";
 import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage, turnsWearerInvisible, withEffectInText,
   withLimitsInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -9,6 +8,7 @@ import {attackTags, resolveActorAttackStatistic} from "../module/helpers/combat-
 import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {bestSenses} from "../module/helpers/senses.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {packed, packFiles} from "./fixtures/packed.mjs";
 
 // Items and spells whose text says something other than dnd5e's own data. Synthetic documents in dnd5e 6.x's shape
 // (mechanics only); the wording is the SRD's.
@@ -164,8 +164,8 @@ test("a limit only an item's text gives: a single use returns on a Long Rest or 
 });
 
 test("the Helm of Telepathy casts each of its spells once a day; probing deeper is free, as the spell goes on", () => {
-  const helm = Object.fromEntries(readdirSync("packs/_source/srd-items").filter(file => file.startsWith("helm-of-telepathy-") && !file.includes("dmgHelm")).map(file => {
-    const {name, system} = JSON.parse(readFileSync(`packs/_source/srd-items/${file}`, "utf8"));
+  const helm = Object.fromEntries(packFiles("srd-items").filter(file => file.startsWith("helm-of-telepathy-") && !file.includes("dmgHelm")).map(file => {
+    const {name, system} = packed("srd-items", file);
     return [name.replace("Helm of Telepathy: ", ""), [system.definition.costs.allOf.slice(1), system.ruleElements.map(({data}) => [data.resourceId, data.maximum.value, data.recovery])]];
   }));
   const once = id => [[{capability: id, amount: 1}], [[id, 1, "longRest"]]];
@@ -173,7 +173,7 @@ test("the Helm of Telepathy casts each of its spells once a day; probing deeper 
     Suggestion: once("helm-of-telepathy-phbsplsuggestion")});
 });
 
-const srdItem = file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system;
+const srdItem = file => packed("srd-items", file).system;
 
 test("a ring turns its wearer Invisible until it is removed or they end it, and ending it leaves another Invisible alone", async () => {
   const TEXT = "While wearing this ring, you can take a Magic action to give yourself the &amp;Reference[Invisible] condition. You remain Invisible until the ring is removed or until you take a Bonus Action to become visible again.";

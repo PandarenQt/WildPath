@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {WILDPATH} from "../module/config.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 
-const definition = JSON.parse(readFileSync(new URL("../packs/_source/actions/scaling-bolt.json", import.meta.url), "utf8")).system.definition;
+const definition = packed("actions", "scaling-bolt").system.definition;
 const actorSystem = {resources: {action: {value: 1, max: 1}},
   pools: [{id: "spell-slot.1", label: "1st-level slot", value: 1, max: 1}, {id: "spell-slot.2", label: "2nd-level slot", value: 1, max: 1}]};
 
@@ -87,7 +88,7 @@ test("healing read from the damage dealt reads as its share of that damage, neve
   globalThis.game = {i18n: {has: key => typeof find(key) === "string", localize: key => find(key) ?? key, format}};
   globalThis.CONFIG = {WILDPATH};
   t.after(() => { delete globalThis.game; delete globalThis.CONFIG; });
-  const touch = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/vampiric-touch-phbsplVampiricTo.json", import.meta.url), "utf8"))
+  const touch = srdItem("vampiric-touch-phbsplVampiricTo")
     .system.definition;
   const slots = {...actorSystem, pools: [{id: "spell-slot.3", label: "3rd-level slot", value: 1, max: 1}]};
   const html = renderConfigurationPreview({definition: touch, actorSystem: slots, choices: {"spell-slot": {resourceId: "spell-slot.3"}}});

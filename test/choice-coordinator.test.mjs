@@ -1,11 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {
-  ACTION_CONFIGURATION_CODES,
-  ACTION_CHOICE_TYPES,
-  createResolvedActionPreview,
-  discoverActionConfigurationChoices
-} from "../module/helpers/action-configuration.mjs";
+import {ACTION_CONFIGURATION_CODES, ACTION_CHOICE_TYPES, createResolvedActionPreview} from "../module/helpers/action-configuration.mjs";
 import {
   RESOLUTION_REQUEST_TYPES,
   RESOLUTION_STATE_STATUS,
@@ -14,7 +9,6 @@ import {
   createResolutionPipelineStage,
   createResolutionRequest,
   createResolutionState,
-  failResolutionStage,
   getResolutionResponse,
   runResolutionPipeline,
   updateResolutionState,
@@ -31,7 +25,7 @@ import {
   coordinateResolutionPrompt,
   createChoiceCoordinator
 } from "../module/resolvers/choice-coordinator.mjs";
-import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {createActionResolutionPipeline, planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {casterSystem, actionItem, configurableDefinition, target} from "./fixtures/action-pipeline.mjs";
 
 function scalableSpellDefinition() {
@@ -152,76 +146,14 @@ function configurationState({id="resolution:configuration", definition, system=c
   });
 }
 
+/** The first damage formula of the Action as the state holds it configured. */
+const configuredFormula = state => createResolvedActionPreview({definition: {...state.actionDefinition, configuration: []},
+  actorSystem: state.input.actorSystem}).preview.damageExpressions[0].formula;
+
+/** The Action pipeline's own configuration stage, then done. */
 function configurationStages() {
   return [
-    createResolutionPipelineStage({
-      id: "configuration",
-      run(state) {
-        const accepted = getResolutionResponse(state, {
-          requestId: "request:configuration",
-          type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION
-        });
-        const input = state.input ?? {};
-        if ( accepted ) {
-          const preview = createResolvedActionPreview({
-            definition: state.actionDefinition,
-            actorSystem: input.actorSystem,
-            choices: accepted.response.value?.choices ?? accepted.response.value,
-            context: input.context ?? {},
-            policies: input.policies ?? {}
-          });
-          if ( !preview.ok ) return failResolutionStage({
-            state,
-            code: preview.code,
-            reason: preview.errors?.[0]?.reason ?? preview.code,
-            errors: preview.errors,
-            data: {preview}
-          });
-          return continueResolutionStage({
-            state: updateResolutionState(state, {
-              actionDefinition: preview.configuration.effectiveDefinition,
-              configuration: preview.configuration,
-              results: {
-                ...state.results,
-                preview: preview.preview
-              }
-            })
-          });
-        }
-
-        const discovery = discoverActionConfigurationChoices({
-          definition: state.actionDefinition,
-          actorSystem: input.actorSystem,
-          context: input.context ?? {},
-          policies: input.policies ?? {}
-        });
-        if ( !discovery.ok ) return failResolutionStage({
-          state,
-          code: discovery.code,
-          errors: discovery.errors,
-          data: {discovery}
-        });
-        return waitResolutionStage({
-          state,
-          request: createResolutionRequest({
-            id: "request:configuration",
-            resolutionId: state.id,
-            stageId: "configuration",
-            type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
-            expectedResponseType: "action-configuration",
-            validation: {
-              required: true,
-              missingRequiredChoiceIds: discovery.requests.filter(request => request.required).map(request => request.id)
-            },
-            payload: {
-              actionDefinitionId: state.actionDefinition.id,
-              requests: discovery.requests,
-              traces: discovery.traces
-            }
-          })
-        });
-      }
-    }),
+    createActionResolutionPipeline()[0],
     createResolutionPipelineStage({
       id: "done",
       run(state) {
@@ -272,6 +204,13 @@ function choiceStages({requestId="request:choice", required=false, resultKey="ch
   ];
 }
 
+/** What comes of answering choiceStages' one request with `response`. */
+async function answered({id, required=true, response}) {
+  const stages = choiceStages({required});
+  const waiting = runResolutionPipeline({state: createResolutionState({id}), stages});
+  return coordinateResolutionPrompt({state: waiting.state, stages, promptPorts: [createTestPromptAdapter({responses: {"request:choice": response}})]});
+}
+
 test("ChoiceCoordinator routes existing ActionChoiceRequest payloads through PromptPort and staged resume", async () => {
   const waiting = planStagedActionResolution({
     id: "resolution:choice-config",
@@ -309,7 +248,7 @@ test("resource/upcast selection updates configuration through existing preview m
   const coordinator = createChoiceCoordinator({
     promptPorts: [createTestPromptAdapter({
       responses: {
-        "request:configuration": {choices: {"casting-resource": {resourceId: "spell-slot.5"}}}
+        [waiting.state.pendingRequests[0].id]: {choices: {"casting-resource": {resourceId: "spell-slot.5"}}}
       }
     })],
     stages
@@ -319,8 +258,8 @@ test("resource/upcast selection updates configuration through existing preview m
   assert.equal(viewModel.controls[0].type, PROMPT_CONTROL_TYPES.RESOURCE);
   assert.equal(result.ok, true);
   assert.equal(result.state.configuration.castingLevel, 5);
-  assert.equal(result.state.results.preview.damageExpressions[0].formula, "10d6");
-  assert.equal(result.state.results.preview.costs.payment.selectedPaymentPlan.resources[0].resourceId, "spell-slot.5");
+  assert.equal(configuredFormula(result.state), "10d6");
+  assert.equal(result.state.configuration.choices.find(choice => choice.id === "casting-resource").paymentPlan.resources[0].resourceId, "spell-slot.5");
 });
 
 test("damage-type prompts expose only supplied legal values and update authoritative preview", async () => {
@@ -336,7 +275,7 @@ test("damage-type prompts expose only supplied legal values and update authorita
   const coordinator = createChoiceCoordinator({
     promptPorts: [createTestPromptAdapter({
       responses: {
-        "request:configuration": {choices: {"conversion-type": "lightning"}}
+        [waiting.state.pendingRequests[0].id]: {choices: {"conversion-type": "lightning"}}
       }
     })],
     stages
@@ -346,9 +285,9 @@ test("damage-type prompts expose only supplied legal values and update authorita
   assert.deepEqual(viewModel.controls[0].options.map(option => option.id), ["cold", "lightning"]);
   assert.equal(viewModel.controls[0].options.some(option => option.id === "fire"), false);
   assert.equal(result.ok, true);
-  assert.equal(result.state.results.preview.damageTypes[0].damageType, "lightning");
+  assert.equal(result.state.actionDefinition.damage[0].damageType, "lightning");
   assert.equal(result.state.configuration.baseDefinition.damage[0].damageType, "fire");
-  assert.equal(result.state.results.preview.damageExpressions[0].formula, "8d6");
+  assert.equal(configuredFormula(result.state), "8d6");
 });
 
 test("select-many and number prompts preserve constraints and let ActionConfiguration validate them", async () => {
@@ -364,7 +303,7 @@ test("select-many and number prompts preserve constraints and let ActionConfigur
   const coordinator = createChoiceCoordinator({
     promptPorts: [createTestPromptAdapter({
       responses: {
-        "request:configuration": {choices: {modes: {values: ["careful", "quick"]}, intensity: 3}}
+        [waiting.state.pendingRequests[0].id]: {choices: {modes: {values: ["careful", "quick"]}, intensity: 3}}
       }
     })],
     stages
@@ -383,17 +322,7 @@ test("select-many and number prompts preserve constraints and let ActionConfigur
 });
 
 test("optional choice decline resumes distinctly from required cancellation", async () => {
-  const stages = choiceStages({required: false});
-  const waiting = runResolutionPipeline({state: createResolutionState({id: "resolution:optional"}), stages});
-  const result = await coordinateResolutionPrompt({
-    state: waiting.state,
-    stages,
-    promptPorts: [createTestPromptAdapter({
-      responses: {
-        "request:choice": {status: PROMPT_PORT_OUTCOMES.DECLINED, reason: "No enhancement."}
-      }
-    })]
-  });
+  const result = await answered({id: "resolution:optional", required: false, response: {status: PROMPT_PORT_OUTCOMES.DECLINED, reason: "No enhancement."}});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, CHOICE_COORDINATOR_CODES.OPTIONAL_CHOICE_DECLINED);
@@ -504,21 +433,7 @@ test("invalid manual roll prompt values are rejected by Roll validation before r
 });
 
 test("wrong request id is rejected before staged resume", async () => {
-  const stages = choiceStages({required: true});
-  const waiting = runResolutionPipeline({state: createResolutionState({id: "resolution:wrong-request"}), stages});
-  const result = await coordinateResolutionPrompt({
-    state: waiting.state,
-    stages,
-    promptPorts: [createTestPromptAdapter({
-      responses: {
-        "request:choice": {
-          status: PROMPT_PORT_OUTCOMES.RESPONSE,
-          requestId: "request:other",
-          value: true
-        }
-      }
-    })]
-  });
+  const result = await answered({id: "resolution:wrong-request", response: {status: PROMPT_PORT_OUTCOMES.RESPONSE, requestId: "request:other", value: true}});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, CHOICE_COORDINATOR_CODES.REQUEST_MISMATCH);
@@ -526,21 +441,7 @@ test("wrong request id is rejected before staged resume", async () => {
 });
 
 test("wrong resolution id is rejected before staged resume", async () => {
-  const stages = choiceStages({required: true});
-  const waiting = runResolutionPipeline({state: createResolutionState({id: "resolution:wrong-resolution"}), stages});
-  const result = await coordinateResolutionPrompt({
-    state: waiting.state,
-    stages,
-    promptPorts: [createTestPromptAdapter({
-      responses: {
-        "request:choice": {
-          status: PROMPT_PORT_OUTCOMES.RESPONSE,
-          resolutionId: "resolution:other",
-          value: true
-        }
-      }
-    })]
-  });
+  const result = await answered({id: "resolution:wrong-resolution", response: {status: PROMPT_PORT_OUTCOMES.RESPONSE, resolutionId: "resolution:other", value: true}});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, CHOICE_COORDINATOR_CODES.REQUEST_MISMATCH);
@@ -548,21 +449,7 @@ test("wrong resolution id is rejected before staged resume", async () => {
 });
 
 test("wrong expected response type is rejected explicitly", async () => {
-  const stages = choiceStages({required: true});
-  const waiting = runResolutionPipeline({state: createResolutionState({id: "resolution:wrong-type"}), stages});
-  const result = await coordinateResolutionPrompt({
-    state: waiting.state,
-    stages,
-    promptPorts: [createTestPromptAdapter({
-      responses: {
-        "request:choice": {
-          status: PROMPT_PORT_OUTCOMES.RESPONSE,
-          responseType: "not-choice-response",
-          value: true
-        }
-      }
-    })]
-  });
+  const result = await answered({id: "resolution:wrong-type", response: {status: PROMPT_PORT_OUTCOMES.RESPONSE, responseType: "not-choice-response", value: true}});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, CHOICE_COORDINATOR_CODES.WRONG_RESPONSE_TYPE);
@@ -630,7 +517,7 @@ test("stale configuration payment responses are revalidated by existing configur
     stages,
     promptPorts: [createTestPromptAdapter({
       responses: {
-        "request:configuration": {choices: {"casting-resource": {resourceId: "spell-slot.5"}}}
+        [waiting.state.pendingRequests[0].id]: {choices: {"casting-resource": {resourceId: "spell-slot.5"}}}
       }
     })]
   });
@@ -699,22 +586,7 @@ test("concurrent resolution request identities do not collide", async () => {
 });
 
 test("PromptPort failures produce structured outcomes without clearing pending requests", async () => {
-  const stages = choiceStages({required: true});
-  const waiting = runResolutionPipeline({state: createResolutionState({id: "resolution:failure"}), stages});
-  const result = await coordinateResolutionPrompt({
-    state: waiting.state,
-    stages,
-    promptPorts: [createTestPromptAdapter({
-      responses: {
-        "request:choice": {
-          ok: false,
-          status: PROMPT_PORT_OUTCOMES.FAILURE,
-          code: "TEST_PROMPT_FAILURE",
-          reason: "Prompt failed."
-        }
-      }
-    })]
-  });
+  const result = await answered({id: "resolution:failure", response: {ok: false, status: PROMPT_PORT_OUTCOMES.FAILURE, code: "TEST_PROMPT_FAILURE", reason: "Prompt failed."}});
 
   assert.equal(result.ok, false);
   assert.equal(result.code, "TEST_PROMPT_FAILURE");
@@ -739,7 +611,7 @@ test("prompt interaction does not mutate actor resources or produce mutation pla
     stages,
     promptPorts: [createTestPromptAdapter({
       responses: {
-        "request:configuration": {choices: {"casting-resource": {resourceId: "spell-slot.4"}}}
+        [waiting.state.pendingRequests[0].id]: {choices: {"casting-resource": {resourceId: "spell-slot.4"}}}
       }
     })]
   });

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {attackFactRules, convertItem, unactedTargetDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, id} from "./fixtures/converter-reads.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 // Gap cluster pred-facts: a passive feature's wording read as rules on its creature's attacks from facts about the target
@@ -12,7 +12,6 @@ const BOOK ={license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
   consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const document = (name, type, text, activities={}, effects=[]) => ({_id: id(name), name, type, img: "icons/svg/item-bag.svg", effects,
   system: {source: BOOK, identifier: name.toLowerCase().replace(/\W+/g, "-"), type: {value: type === "feat" ? "feat" : "wondrous"},
     description: {value: text}, activities}});

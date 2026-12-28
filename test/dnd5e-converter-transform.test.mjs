@@ -1,15 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertItem, creatureFormsOf, speedForm, teleportBurst, unwillingSaveOutcomes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, activity} from "./fixtures/converter-reads.mjs";
+import {packed} from "./fixtures/packed.mjs";
 
 // Gap-analysis fw-transform: True Polymorph's creature into creature and Animal Shapes' willing targets.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const form = (id, name, cr, type, size) => ({uuid: `Compendium.wildpath.srd-creatures.Actor.${id}`, name, cr, type, size});
 const FORMS = [form("wolf", "Wolf", 0.25, "beast", "medium"), form("guard", "Guard", 0.125, "humanoid", "medium"),
   form("elephant", "Elephant", 4, "beast", "huge"), form("tiger", "Tiger", 1, "beast", "large"),
@@ -114,7 +111,7 @@ test("speedForm reads a form that changes only size and Speed, and no other shap
 });
 
 test("the Vampire's Shape-Shift is its own transformation: the bat's Speeds, its statistics kept, its vampire-form attacks barred", () => {
-  const vampire = JSON.parse(readFileSync("packs/_source/srd-creatures/vampire-mmVampire0000000.json", "utf8"));
+  const vampire = packed("srd-creatures", "vampire-mmVampire0000000");
   const named = name => vampire.items.find(item => item.name.startsWith(name));
   const {definition} = named("Shape-Shift").system;
   assert.deepEqual(validateActionDefinition(definition).errors, []);

@@ -1,9 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {executeStagedActionResolution, planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {packed} from "./fixtures/packed.mjs";
+import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
 
 // Leftover effect-row-gates: an effect row committed only while its Action's damage drops its creature to 0
 // (`whenDropped`, a Phase Spider's Bite), and an effect row's predicate judged on its creature before the Action
@@ -57,8 +58,6 @@ test("an effect row's predicate on its creature before the Action: a first failu
   assert.deepEqual(validateActionDefinition(DOG).errors, []);
   // A failed save, then (for the drain) its 1d10, answered by the test roll provider's default total.
   const resolveFailing = async actor => {
-    const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-    const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
     const targetActors = {"actor:actor-orc": actor};
     const action = {id: DOG.id, type: "action", name: DOG.label, system: {definition: DOG}};
     let {state} = planStagedActionResolution({id: `resolution:dog-${actor.statuses.size}`, actor: structuredClone(source), action,
@@ -79,11 +78,10 @@ test("an effect row's predicate on its creature before the Action: a first failu
 });
 
 test("a Death Dog's Bite as converted: a failure while Poisoned gives Poisoned and its 24-hour save anew, beside the drain", async () => {
-  const dog = JSON.parse(readFileSync("packs/_source/srd-creatures/death-dog-mmDeathDog000000.json", "utf8"));
+  const dog = packed("srd-creatures", "death-dog-mmDeathDog000000");
   const {range: _range, damage: _damage, ...definition} = dog.items.map(item => item.system.definition).find(entry => entry?.save && entry.effects?.length);
   const bitten = creature();
   bitten.system.abilities = {fortitude: {value: 10}};
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const bite = async id => {
     const targetActors = {"actor:actor-orc": bitten};
     const action = {id: definition.id, type: "action", name: definition.label, system: {definition}};

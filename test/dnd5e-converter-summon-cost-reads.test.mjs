@@ -1,14 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, paddedActivity as activity} from "./fixtures/converter-reads.mjs";
 import {commandedActions} from "../module/adapters/foundry-v14-summons.mjs";
 
 // Gap-analysis G2 read-summon-cost: what a summoned creature's feature costs its summoner. Synthetic documents in dnd5e's
 // shape (the newer activities and the older, pre-activity data); all wording is our own.
 const LEGACY = {license: "", rules: "2014", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0").slice(0, 16), type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const BOLT = "<p>A bolt of force leaps from the device at one creature it can see.</p>";
 // An older dnd5e feature: its activation, range, target and damage on the Item, its kind its action type.
 const older = (name, system) => ({_id: `i${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16), name, type: "weapon", effects: [],

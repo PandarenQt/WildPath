@@ -1,16 +1,16 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // A magic item's Action paid with more of its uses for a stronger effect (gap batch M4a).
 const SRD = {license: "CC-BY-4.0", rules: "2024"};
 const dice = (number, faces) => ({type: "dice", number, faces});
-const read = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system.definition;
+const read = name => srdItem(name).system.definition;
 const holding = (id, value) => ({resources: {action: {value: 1, max: 1}}, pools: [{id, label: "Charges", value, max: 7}]});
 const paid = (chosen, id) => chosen.configuration.selectedPaymentPlan.resources.filter(entry => entry.resourceId === id).reduce((sum, entry) => sum + entry.amount, 0);
 const levels = (definition, actorSystem) => discoverActionConfigurationChoices({definition, actorSystem}).requests[0].options.map(option => option.value);

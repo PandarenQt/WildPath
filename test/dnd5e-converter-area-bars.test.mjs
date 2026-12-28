@@ -1,13 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {PICKS_EACH, areaWardTrigger, convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Wave E C2 (area-eligibility-bars): the chosen creature types, edge bars, sides, the widened lasting-area gate, an area
 // from text and moving it from a sibling. Synthetic documents in dnd5e 6.x's shape (mechanics only).
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (type, data={}) => ({_id: `act${type}${data.name ?? ""}`.replaceAll(" ", "").padEnd(16, "0").slice(0, 16), type, sort: 0,
   activation: {type: "action", override: false}, range: {override: false}, target: {override: false, template: {}, affects: {}},
   duration: {units: "inst", override: false}, effects: [], consumption: {targets: []}, ...data});
@@ -341,8 +341,7 @@ test("a spell ward lasts as its emanation, its spell-slot choice binding the lev
 });
 
 test("the SRD Globe binds its slot's level, and the Staff of Power's cast, with no slot choice, is at its own level 6", async () => {
-  const {readFileSync} = await import("node:fs");
-  const read = file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.definition;
+  const read = file => srdItem(file).system.definition;
   assert.deepEqual(read("globe-of-invulnerability-phbsplGlobeofInv").area.persistence.bars.unaffected, BELOW_SLOT);
   const staff = read("staff-of-power-globe-of-invulnerability-12gzx471hhpyvx00");
   assert.equal(staff.configuration, undefined);
@@ -412,8 +411,7 @@ test("a lasting area whose caster picks each creature's light is one picked Acti
 });
 
 test("the SRD Conjure Celestial's cast and its Cylinder pick each creature's light", async () => {
-  const {readFileSync} = await import("node:fs");
-  const {definition} = JSON.parse(readFileSync("packs/_source/srd-items/conjure-celestial-conjure-pillar-phbsplConjureCel.json", "utf8")).system;
+  const {definition} = srdItem("conjure-celestial-conjure-pillar-phbsplConjureCel").system;
   valid(definition);
   assert.deepEqual([definition.draw.pick, definition.area.persistence.triggers[0].action.draw.pick, definition.costs.allOf[0].capability],
     [true, true, "action"]);
@@ -448,8 +446,7 @@ test("a ward's charm and fear protection is a ConditionImmunity from its chosen 
 });
 
 test("Hallow's and Magic Circle's wards hold on those inside, leaving with them, bound to the types chosen (SRD)", async () => {
-  const {readFileSync} = await import("node:fs");
-  const read = file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.definition;
+  const read = file => srdItem(file).system.definition;
   for ( const [file, types] of [["hallow-phbsplHallow0000", ["ConditionImmunity", "Unaffected"]],
     ["magic-circle-phbsplMagicCircl", ["ConditionImmunity", "Unaffected", "RollMode"]]] ) {
     const definition = read(file);

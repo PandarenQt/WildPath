@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {aroundTargetFeet, convertItem, firstTargetWithin} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, id} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {castLevelChoices} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -10,8 +10,6 @@ import {packed} from "./fixtures/packed.mjs";
 // Gap-analysis framework 5 (F5d), first slice: anchors. A burst centred on its Action's target (Ice Knife), targets measured
 // from the first target (Chain Lightning), a reaction measuring to a placed area (Robe of Eyes' Daylight, wave E B14).
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the SRD's wording, else wording of our own.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
   range: {units: "ft", value: "60", override: false}, target: {override: false, prompt: true, template: {}, affects: {type: "creature", count: "1"}},
   effects: [], consumption: {targets: [], spellSlot: true}, duration: {units: "inst", override: false}, ...data});

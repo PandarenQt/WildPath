@@ -1,16 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertActor, growingParts} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, activity} from "./fixtures/converter-reads.mjs";
+import {packed} from "./fixtures/packed.mjs";
 
 // Leftover hydra-heads: parts a creature loses to heavy damage in one turn and grows back at its turn end (the SRD Hydra's
 // Multiple Heads), and a Multiattack making as many attacks as it has of them. Synthetic documents in dnd5e's shape; the
 // wording is this project's own, shaped as the row.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const doc = text => ({name: "Many Necks", system: {description: {value: `<p>${text}</p>`}}});
 
 const NECKS = "The beast has three necks. Whenever the beast takes 30 damage or more on a single turn, one of its necks dies. "
@@ -104,7 +101,7 @@ test("an extra Reaction for each part beyond one is a pool counted from the part
 });
 
 test("SRD Hydra: its heads, their loss, death and regrowth, and a Multiattack of as many Bites as it has heads", () => {
-  const hydra = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/hydra-mmHydra000000000.json", import.meta.url), "utf8"));
+  const hydra = packed("srd-creatures", "hydra-mmHydra000000000");
   const heads = hydra.items.find(item => item.name === "Multiple Heads").system.ruleElements;
   assert.deepEqual(heads.map(rule => rule.id), ["heads-pool", "heads-lost-pool", "heads-lose", "heads-none", "heads-grow", "heads-stopped"]);
   assert.deepEqual(heads[0].data, {resourceId: "heads", label: "Heads", maximum: 20, current: 5, recovery: "none"});
@@ -116,7 +113,7 @@ test("SRD Hydra: its heads, their loss, death and regrowth, and a Multiattack of
 });
 
 test("SRD Marilith: one Reaction on every turn is a pool set as each turn starts", () => {
-  const marilith = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/marilith-mmMarilith000000.json", import.meta.url), "utf8"));
+  const marilith = packed("srd-creatures", "marilith-mmMarilith000000");
   assert.deepEqual(marilith.items.find(item => item.name === "Reactive").system.ruleElements.map(rule => rule.data), [{
     resourceId: "every-turn-reaction", label: "Reactive", recovery: "none", pays: ["reaction"], maximum: 1, current: 0,
     atEveryTurn: {type: "subtract", terms: [{type: "constant", value: 1}, {type: "resource-current", resource: "reaction"}]}}]);

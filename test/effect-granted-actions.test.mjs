@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import {srdItem} from "./fixtures/packed.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 // Only the globals needed to import the real ActiveEffect class; no Foundry schema emulation.
 globalThis.ActiveEffect = class {
@@ -50,7 +51,7 @@ test("a custom effect's grantedActions: only its shape is checked before binding
 });
 
 test("bindChoice fills a cast's slot (a number) and damage type into its granted Action", () => {
-  const slot = JSON.parse(fs.readFileSync("packs/_source/srd-items/magic-weapon-phbsplMagicWeapo.json", "utf8"))
+  const slot = srdItem("magic-weapon-phbsplMagicWeapo")
     .system.definition.configuration.find(choice => choice.id === "spell-slot");
   const definition = {...cast(), configuration: [slot, {id: "damage-type-1", type: "damage-type", label: "Damage type", required: true,
     allowedDamageTypes: ["fire", "cold"], effects: [{type: "bindChoice"}]}]};
@@ -128,45 +129,39 @@ function holder() {
 }
 const effectDoc = (parent, data) => Object.assign(Object.create(WildPathActiveEffect.prototype), {parent}, data);
 
-test("the creating client gives an effect's Actions to its Actor; another client and an effect on an Item give none", async () => {
+test("the creating client gives an effect's Actions to its Actor; another client and an effect on an Item give none", async t => {
   const warnings = [];
-  const previous = {game: globalThis.game, ui: globalThis.ui, fromUuidSync: globalThis.fromUuidSync, foundry: globalThis.foundry};
-  globalThis.game = {user: {id: "gm"}, i18n: {format: (key, data) => `${key} ${JSON.stringify(data)}`, localize: key => `<${key}>`}};
-  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  setGlobals(t, {game: {user: {id: "gm"}, i18n: {format: (key, data) => `${key} ${JSON.stringify(data)}`, localize: key => `<${key}>`}},
+    ui: {notifications: {warn: message => warnings.push(message)}}, fromUuidSync,
+    foundry: {...globalThis.foundry, utils: {...globalThis.foundry?.utils, randomID: () => "made"}}});
+  const actor = holder();
+  const broken = bound();
+  broken.system.definition.damage[0].damageType = "{{damage-type-1}}";
+  effectDoc(actor, breathEffect([bound(), broken]))._onCreate({}, {}, "gm");
+  assert.equal(actor.created.length, 1);
+  const [type, data, options] = actor.created[0];
+  assert.deepEqual([type, data.map(entry => entry._id), options], ["Item", ["made"], {keepId: true}]);
+  assert.equal(warnings.length, 1, "the refused one named to its user");
+  assert.match(warnings[0], /GrantedActionRefused.*Breath \(Exhale\)/);
+  warnings.length = 0;
+  globalThis.fromUuidSync = () => null;
+  effectDoc(holder(), breathEffect())._onCreate({}, {}, "gm");
   globalThis.fromUuidSync = fromUuidSync;
-  globalThis.foundry = {...previous.foundry, utils: {...previous.foundry?.utils, randomID: () => "made"}};
-  try {
-    const actor = holder();
-    const broken = bound();
-    broken.system.definition.damage[0].damageType = "{{damage-type-1}}";
-    effectDoc(actor, breathEffect([bound(), broken]))._onCreate({}, {}, "gm");
-    assert.equal(actor.created.length, 1);
-    const [type, data, options] = actor.created[0];
-    assert.deepEqual([type, data.map(entry => entry._id), options], ["Item", ["made"], {keepId: true}]);
-    assert.equal(warnings.length, 1, "the refused one named to its user");
-    assert.match(warnings[0], /GrantedActionRefused.*Breath \(Exhale\)/);
-    warnings.length = 0;
-    globalThis.fromUuidSync = () => null;
-    effectDoc(holder(), breathEffect())._onCreate({}, {}, "gm");
-    globalThis.fromUuidSync = fromUuidSync;
-    assert.match(warnings[0] ?? "", /"reason":"<WILDPATH\.NOTICE\.GrantedActionNoGiver>"/, "a giver gone, localized");
+  assert.match(warnings[0] ?? "", /"reason":"<WILDPATH\.NOTICE\.GrantedActionNoGiver>"/, "a giver gone, localized");
 
-    effectDoc(actor, breathEffect())._onCreate({}, {}, "player");
-    const onItem = {documentName: "Item", createEmbeddedDocuments: () => assert.fail("an Item holds no Action Items")};
-    effectDoc(onItem, breathEffect())._onCreate({}, {}, "gm");
-    effectDoc(actor, breathEffect([]))._onCreate({}, {}, "gm");
-    assert.equal(actor.created.length, 1, "another client, an Item parent and no grants create nothing");
+  effectDoc(actor, breathEffect())._onCreate({}, {}, "player");
+  const onItem = {documentName: "Item", createEmbeddedDocuments: () => assert.fail("an Item holds no Action Items")};
+  effectDoc(onItem, breathEffect())._onCreate({}, {}, "gm");
+  effectDoc(actor, breathEffect([]))._onCreate({}, {}, "gm");
+  assert.equal(actor.created.length, 1, "another client, an Item parent and no grants create nothing");
 
-    // Its deletion takes only its own: not another effect's, not a gear Item's (`grantedBy`).
-    effectDoc(actor, breathEffect())._onDelete({}, "player");
-    assert.deepEqual(actor.deleted, [], "another client deletes nothing");
-    effectDoc(actor, breathEffect())._onDelete({}, "gm");
-    assert.deepEqual(actor.deleted, [["Item", ["made"]]]);
-    effectDoc({documentName: "Item", items: [{id: "x", flags: {wildpath: {grantedByEffect: "effect-breath"}}}],
-      deleteEmbeddedDocuments: () => assert.fail("not on an Item")}, breathEffect())._onDelete({}, "gm");
-  } finally {
-    Object.assign(globalThis, previous);
-  }
+  // Its deletion takes only its own: not another effect's, not a gear Item's (`grantedBy`).
+  effectDoc(actor, breathEffect())._onDelete({}, "player");
+  assert.deepEqual(actor.deleted, [], "another client deletes nothing");
+  effectDoc(actor, breathEffect())._onDelete({}, "gm");
+  assert.deepEqual(actor.deleted, [["Item", ["made"]]]);
+  effectDoc({documentName: "Item", items: [{id: "x", flags: {wildpath: {grantedByEffect: "effect-breath"}}}],
+    deleteEmbeddedDocuments: () => assert.fail("not on an Item")}, breathEffect())._onDelete({}, "gm");
 });
 
 test("a granted Action's effect id is a reserved flag: a spell choice may not mark spells with it", () => {

@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
-import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 // An effect duration whose value is a ValueExpression, worked out as the effect lands (Quivering Palm's days by Monk level,
 // Magic Circle's hours by cast level, a Potion of Diminution's rolled 1d4 hours).
@@ -42,9 +43,7 @@ test("a rolled duration (1d4 hours) is its user's RollRequest, rolled once for t
   assert.ok(request, "a roll is asked for");
   assert.equal(request.id, `request:${waiting.id}:duration:effect-1`);
   assert.equal(request.payload.rollRequest.formula, "1d4");
-  const roll = request.payload.rollRequest;
-  const rolled = resumeStagedActionResolution({state: waiting, response: {resolutionId: waiting.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: waiting.id, type: roll.type, total: 3}}}).state;
+  const rolled = answerRoll(waiting, {total: 3}).state;
   assert.equal(rolled.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(rolled.errors));
   assert.deepEqual(durations(rolled), [{value: 3, units: "hours", expiry: "turnStart"}]);
   assert.equal(rolled.pendingRequests.length, 0);
@@ -80,12 +79,7 @@ test("a lasting area's duration may be a ValueExpression of rounds; anything els
 });
 
 /** The answer to `state`'s first pending roll request. */
-const answer = (state, total, natural=null) => {
-  const request = state.pendingRequests[0];
-  const roll = request.payload.rollRequest;
-  return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-    value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...(natural ? {natural} : {}), total}}}).state;
-};
+const answer = (state, total, natural=null) => answerRoll(state, {...(natural ? {natural} : {}), total}).state;
 
 test("a rolled duration totalling 0 or less (1d4 - 1 rolling a 1) fails the Action instead of lasting forever", () => {
   const waiting = plan(action([marker({value: {type: "dice", number: 1, faces: 4, bonus: -1}, units: "hours"})]));

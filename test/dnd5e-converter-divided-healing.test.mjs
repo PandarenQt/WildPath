@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {convertItem, dividedHealingLimits, dividedPool, dividesHealing, listedRemoval} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap cluster "divide": healing one total its user divides among the creatures it heals. The SRD rows read its own
@@ -26,7 +26,6 @@ test("dividesHealing reads Hit Points its user divides among creatures, and noth
   });
 });
 
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const ward = text => convertItem({_id: "testWardOfMany00", name: "Ward of Many", type: "spell", img: "icons/svg/item-bag.svg", effects: [],
   system: {source: SRD, identifier: "ward-of-many", description: {value: `<p>${text}</p>`}, level: 3, school: "abj",
     properties: ["vocal"], preparation: {mode: "prepared"}, activation: {type: "action"}, duration: {units: "inst"},

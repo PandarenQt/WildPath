@@ -5,23 +5,7 @@ import {foundryAreaFootprint} from "../module/adapters/foundry-v14-area-placemen
 import {GRID_TOPOLOGIES} from "../module/helpers/grid-footprints.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
-
-/** A 100-px, 5-ft square Scene with a 1x1 caster at its top-left square. */
-function world() {
-  const scene = {id: "scene", grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
-    type: FOUNDRY_GRID_TYPES.SQUARE, isHexagonal: false, isGridless: false,
-    getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)}),
-    getTopLeftPoint: offset => ({x: offset.j * 100, y: offset.i * 100}),
-    getCenterPoint: offset => ({x: (offset.j * 100) + 50, y: (offset.i * 100) + 50}),
-    getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
-    getAdjacentOffsets: ({i, j}) => [{i: i - 1, j}, {i, j: j + 1}, {i: i + 1, j}, {i, j: j - 1}]},
-  dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30}};
-  const caster = {id: "caster", x: 0, y: 0, width: 1, height: 1, elevation: 0, parent: scene, actor: {uuid: "Actor.caster", statuses: new Set()},
-    getCenterPoint: (p=caster) => ({x: p.x + 50, y: p.y + 50}),
-    getOccupiedGridSpaceOffsets: (p=caster) => [{i: p.y / 100, j: p.x / 100}]};
-  scene.tokens = Object.assign([caster], {get: id => (id === "caster" ? caster : undefined)});
-  return {scene, caster};
-}
+import {casterScene} from "./fixtures/caster-scene.mjs";
 
 // WildPath field x is the Foundry row (canvas y) and y the column (canvas x); ranges below are [rows, columns].
 const range = fields => ["x", "y"].map(axis => {
@@ -30,7 +14,7 @@ const range = fields => ["x", "y"].map(axis => {
 });
 
 test("an even Cube is centered on the grid corner clicked, an odd one on the field clicked", () => {
-  const {caster} = world();
+  const {caster} = casterScene();
   const place = (size, point) => foundryAreaFootprint({definition: {area: {shape: "cube", size: {value: size}},
     range: {type: "ft", normal: {value: 100}}, targeting: {type: "area"}}, sourceToken: caster, points: [point]});
   // A 20-ft cube clicked on the corner at (1200, 1100) covers the two fields on each side of it, not one field further.
@@ -46,7 +30,7 @@ test("an even Cube is centered on the grid corner clicked, an odd one on the fie
 });
 
 test("a cone aimed a little off an axis keeps that axis; one aimed nearer a diagonal takes the diagonal", () => {
-  const {caster} = world();
+  const {caster} = casterScene();
   const cone = second => foundryAreaFootprint({definition: {area: {shape: "cone", size: {value: 15}}, targeting: {type: "area"}},
     sourceToken: caster, points: [{x: 100, y: 0}, second]});
   // From the caster's top-right corner, aimed at a corner nine fields east and one south.
@@ -71,7 +55,7 @@ test("a direction from two vertices is the grid direction nearest its angle, on 
 });
 
 test("a gridless Scene refuses every area for its missing grid, an Emanation too", () => {
-  const {scene, caster} = world();
+  const {scene, caster} = casterScene();
   Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true});
   for ( const [shape, points] of [["radial", [{x: 500, y: 500}]], ["emanation", []]] ) {
     const placed = foundryAreaFootprint({definition: {area: {shape, size: {value: 10}}, targeting: {type: "area"}}, sourceToken: caster, points});
@@ -81,7 +65,7 @@ test("a gridless Scene refuses every area for its missing grid, an Emanation too
 });
 
 test("on a hex grid a Cube and a wall say they need a square grid, at the first click", () => {
-  const {scene, caster} = world();
+  const {scene, caster} = casterScene();
   Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.HEXODDR, isSquare: false, isHexagonal: true, columns: false, even: false,
     getCube: ({i, j}) => ({q: j - ((i - (i & 1)) / 2), r: i, s: -(j - ((i - (i & 1)) / 2)) - i})});
   for ( const [shape, range] of [["cube", {type: "self"}], ["cube", {type: "ft", normal: {value: 100}}], ["wall", {type: "ft", normal: {value: 100}}]] ) {

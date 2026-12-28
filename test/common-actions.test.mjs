@@ -1,9 +1,20 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {COMMON_ACTION_IDS, commonAction, commonActionId} from "../module/helpers/common-actions.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {validateActionDefinition, actionDefinitionActivationCost, actionDefinitionFromItem, usedDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {endEffectsWhenEscaped, endEffectsWhenAttacked, bestSaveAbility, endEffectsWhenChecked, endEffectsOnActing} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {planConditionEffect} from "../module/resolvers/effect-resolver.mjs";
+import {conditionsFrom} from "../module/helpers/effect-sources.mjs";
+import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
+import {WILDPATH} from "../module/config.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {helpedByAlly} from "../module/adapters/foundry-v14-auras.mjs";
+import {requiresContext} from "../module/helpers/combat.mjs";
+import {rollReply} from "./fixtures/roll-reply.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
@@ -140,8 +151,7 @@ test("Escape: only while grappled or restrained with an escape DC, its better of
   assert.equal(commonAction(longArmed, "grapple").system.definition.effects[0].metadata.endsWhen[1].feet, 10, "a longer reach holds farther");
 });
 
-test("Escape from two holds: the player picks one, the highest DC preselected, and a success ends that hold alone (Q19 (a), Q93 (a))", async () => {
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+test("Escape from two holds: the player picks one, the highest DC preselected, and a success ends that hold alone (Q19 (a), Q93 (a))", () => {
   const held = (id, type, escapeDC, sourceRef) => ({id, system: {type}, flags: {wildpath: {conditionEffect: {sourceRef, metadata: {escapeDC}}}}});
   const creature = effects => ({uuid: "Actor.hero", items: [], effects, system: {abilities: {might: {value: 10}, agility: {value: 16}},
     skills: {}, details: {level: 1}}});
@@ -187,7 +197,6 @@ test("Escape from a hold that names its skills (Web: Athletics only) rolls only 
   assert.deepEqual(ensnared.check.endsEffects, ["thorns"], "only what the same Action from the same caster gave it");
   assert.equal(validateActionDefinition(ensnared).ok, true);
 
-  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const removed = [];
   const actor = {effects, deleteEmbeddedDocuments: async (type, ids) => removed.push(type, ...ids)};
   const state = success => ({actionDefinition: ensnared, results: {checkResolution: {success}}});
@@ -203,7 +212,7 @@ test("Escape from a hold that names its skills (Web: Athletics only) rolls only 
   assert.deepEqual(removed, ["ActiveEffect", "thorns"]);
 });
 
-test("Free: a creature within reach frees another from a hold that allows it, with that hold's check and DC", async () => {
+test("Free: a creature within reach frees another from a hold that allows it, with that hold's check and DC", () => {
   const held = (id, type, metadata) => ({id, system: {type}, flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Actor.ranger", metadata}}}});
   const creature = (uuid, effects=[]) => ({uuid, items: [], effects, system: {abilities: {might: {value: 10}, agility: {value: 18}},
     skills: {}, details: {level: 1}}});
@@ -219,17 +228,13 @@ test("Free: a creature within reach frees another from a hold that allows it, wi
     {type: "single", required: true, count: 1}]);
   assert.equal(commonAction(helper, "escape"), null, "the helper itself is not held");
   // The helper rolls; a success takes the Restrained off its target, the held creature (reach needs a grid: left out here).
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
   const {range: _range, ...unranged} = definition;
   const plan = planStagedActionResolution({id: "resolution:free", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {...free, system: {definition: unranged}}, source: {actorId: "helper"},
     targets: [{id: "held", actorId: "held", actorRef: "Actor.held", tokenId: "token-held"}]});
   const request = plan.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.type, "skill-check");
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-      type: request.payload.rollRequest.type, natural: 12, total: 12}}});
+  const done = rollReply(plan.state, 12);
   const removal = done.state.mutationPlans.find(entry => entry.type === "conditionEffect");
   assert.deepEqual([removal?.target?.id, removal?.conditionId, removal?.delta ?? removal?.levels], ["held", "restrained", -1]);
 
@@ -273,16 +278,11 @@ test("Escape from a custom hold names it in check.endsEffects with no removal ro
     ["blinded", [["blinded", -1, "cloak"]]]);
 
   // The pipeline resolves a check with no effect rows; a success ends the hold through endEffectsWhenEscaped.
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
-  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const plan = planStagedActionResolution({id: "resolution:escape", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: "common-escape", type: "action", name: "Escape", system: {definition: escape}}, source: {actorId: "hero"}, targets: []});
   const request = plan.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.type, "skill-check");
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-      type: request.payload.rollRequest.type, natural: 15, total: 15}}});
+  const done = rollReply(plan.state, 15);
   assert.equal(done.state.results.checkResolution.success, true);
   const removed = [];
   const actor = {effects: [net], deleteEmbeddedDocuments: async (type, ids) => removed.push(type, ...ids)};
@@ -290,8 +290,7 @@ test("Escape from a custom hold names it in check.endsEffects with no removal ro
   assert.deepEqual(removed, ["ActiveEffect", "net"]);
 });
 
-test("two custom holds are two kinds, both offered; with a Restrained, choosing the custom one drops the Restrained's row", async () => {
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+test("two custom holds are two kinds, both offered; with a Restrained, choosing the custom one drops the Restrained's row", () => {
   const chosen = (definition, value) => resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     choices: {hold: value}}).configuration.effectiveDefinition;
   const net = customHold("net", "Net", {escapeDC: 12, actionDefinitionId: "action:net"});
@@ -319,7 +318,6 @@ test("Free frees another from a custom hold, ending it on the held creature", as
   const free = commonAction(holder("Actor.helper"), "free", {target: netted}).system.definition;
   assert.equal(validateActionDefinition(free).ok, true);
   assert.deepEqual([free.check.escapes, free.check.endsEffects, free.effects], [null, ["net"], []]);
-  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const removed = [];
   netted.deleteEmbeddedDocuments = async (type, ids) => removed.push(type, ...ids);
   assert.deepEqual(await endEffectsWhenEscaped({options: {actor: holder("Actor.helper"), targets: [{actorRef: "Actor.held"}],
@@ -368,8 +366,7 @@ test("escapeAdds: one hold's Free carries its sourceDamage and rows, Escape only
     "the whole built Escape is validated, so a bad row refuses it");
 });
 
-test("escapeAdds with several holds: the chosen hold's rows are kept and its damage added (keep-effect, add-source-damage)", async () => {
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+test("escapeAdds with several holds: the chosen hold's rows are kept and its damage added (keep-effect, add-source-damage)", () => {
   const chosen = (definition, value) => resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     choices: {hold: value}}).configuration.effectiveDefinition;
   const cube = conditionHold("engulf", "restrained", {escapeDC: 12, escapeByOthers: true, actionDefinitionId: "action:engulf",
@@ -390,28 +387,21 @@ test("escapeAdds with several holds: the chosen hold's rows are kept and its dam
   assert.deepEqual([netted.effects.map(effect => effect.id), netted.sourceDamage ?? []], [["escaped-2:lockout"], []], "the Net: no acid");
 });
 
-test("an escapeAdds lockout (appliesTo source, checkOutcomePolicy failure) lands on the attempter only when its check fails", async () => {
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
+test("an escapeAdds lockout (appliesTo source, checkOutcomePolicy failure) lands on the attempter only when its check fails", () => {
   const bands = customHold("bands", "Iron Bands", {escapeDC: 20, actionDefinitionId: "action:iron-bands",
     escapeAdds: {escape: {effects: [lockoutRow("action:iron-bands")]}}});
   const escape = commonAction(holder("Actor.hero", [bands]), "escape");
   const attempt = total => {
     const plan = planStagedActionResolution({id: "resolution:escape", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: escape, source: {actorId: "hero", tokenId: "token-hero"}, targets: []});
-    const request = plan.state.pendingRequests[0];
-    return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-        type: request.payload.rollRequest.type, natural: total, total}}}).state.mutationPlans.filter(entry => entry.type === "conditionEffect");
+    return rollReply(plan.state, total).state.mutationPlans.filter(entry => entry.type === "conditionEffect");
   };
   assert.deepEqual(attempt(5).map(entry => [entry.target, entry.definition?.name]), [["token:token-hero", "Locked Out"]],
     "a failure locks out the one who tried");
   assert.deepEqual(attempt(25), [], "a success adds no lockout");
 });
 
-test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that save resolved to", async () => {
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
+test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that save resolved to", () => {
   const entangle = {schemaVersion: 1, id: "action:entangle", label: "Entangle", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 15}},
     effects: [{id: "effect-1", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure",
@@ -420,18 +410,13 @@ test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that
   const plan = planStagedActionResolution({id: "resolution:entangle", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: entangle.id, type: "action", name: entangle.label, system: {definition: entangle}}, source: {actorId: "actor-source"},
     targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
-  const request = plan.state.pendingRequests[0];
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-      type: request.payload.rollRequest.type, natural: 3, total: 3}}});
+  const done = rollReply(plan.state, 3);
   const condition = done.state.mutationPlans.find(entry => entry.type === "conditionEffect");
   assert.equal(condition?.metadata?.escapeDC, 15);
   assert.deepEqual(condition?.metadata?.escapeSkills, ["athletics"]);
 });
 
-test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundDC \"check\"); a failed Hide gives nothing", async () => {
-  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
-  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
+test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundDC \"check\"); a failed Hide gives nothing", () => {
   const {requires: _place, ...hide} = commonAction({uuid: "Actor.rogue"}, "hide").system.definition;
   // It ends once its creature attacks or casts a spell with a Verbal component (endEffectsWhenAttacked, endEffectsOnActing).
   assert.deepEqual(hide.effects[0].metadata, {foundDC: "check",
@@ -445,10 +430,7 @@ test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundD
     const plan = planStagedActionResolution({id: `resolution:hide-${natural}`, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: {id: hide.id, type: "action", name: hide.label, system: {definition: hide}}, source: {actorId: "actor-rogue"},
       targets: [{id: "rogue", actorId: "actor-rogue", tokenId: "token-rogue", disposition: "ally"}]});
-    const request = plan.state.pendingRequests[0];
-    const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-        type: request.payload.rollRequest.type, natural, total: natural}}});
+    const done = rollReply(plan.state, natural);
     return done.state.mutationPlans.find(entry => entry.type === "conditionEffect") ?? null;
   };
   assert.deepEqual([hidden(18)?.conditionId ?? hidden(18)?.plan?.conditionId, hidden(18)?.metadata?.foundDC], ["invisible", 18]);
@@ -456,9 +438,7 @@ test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundD
   assert.equal(hidden(4), null, "below DC 15");
 });
 
-test("what a common action applies names its creature as the source, so a Grapple's Grappled knows its grappler", async () => {
-  const {planConditionEffect} = await import("../module/resolvers/effect-resolver.mjs");
-  const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
+test("what a common action applies names its creature as the source, so a Grapple's Grappled knows its grappler", () => {
   const captain = {uuid: "Scene.s.Token.cap.Actor.bandit", id: "bandit", items: [], system: {abilities: {might: {value: 14}}, details: {level: 1}}};
   const grapple = commonAction(captain, "grapple").system.definition;
   const plan = planConditionEffect({conditionId: "grappled", actor: {effects: []}, source: grapple.source});
@@ -469,10 +449,6 @@ test("what a common action applies names its creature as the source, so a Grappl
 });
 
 test("grappled by two creatures, it holds a Grappled from each, so attacking either grappler has no Disadvantage (Q19, Q93 (c))", async () => {
-  const {planConditionEffect} = await import("../module/resolvers/effect-resolver.mjs");
-  const {commitConditionEffectMutationPlan} = await import("../module/resolvers/condition-effect-commit-resolver.mjs");
-  const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
-  const {WILDPATH} = await import("../module/config.mjs");
   const grappler = id => ({uuid: `Actor.${id}`, id, items: [], system: {abilities: {might: {value: 14}}, details: {level: 1}}});
   const [captain, ogre, archer] = ["captain", "ogre", "archer"].map(grappler);
   const held = {effects: [], async createEmbeddedDocuments(_name, documents) {
@@ -490,7 +466,6 @@ test("grappled by two creatures, it holds a Grappled from each, so attacking eit
   assert.deepEqual([conditionsFrom(held, captain, {scenes: []}), conditionsFrom(held, ogre, {scenes: []}), conditionsFrom(held, archer, {scenes: []})],
     [{grappled: true}, {grappled: true}, {}]);
   const attacks = WILDPATH.CONDITIONS.grappled.ruleElements.find(rule => rule.type === "RollMode").predicate;
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   assert.deepEqual([captain, ogre, archer].map(target => evaluatePredicate(attacks, {attack: {fromTarget: conditionsFrom(held, target, {scenes: []})}}).ok),
     [false, false, true], "Disadvantage only against a creature that is not one of its grapplers");
 });
@@ -503,7 +478,6 @@ test("Help: an ally's next attack on an enemy beside you has Advantage, and that
     {equals: {path: "attack.helpedByAlly", value: true}}]);
   assert.equal(validateActionDefinition({...help, effects: [{...help.effects[0], endsWhen: "moved"}]}).ok, false);
 
-  const {endEffectsWhenAttacked} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const deleted = [];
   const effect = (id, endsWhen) => ({id, flags: {wildpath: {conditionEffect: {definition: endsWhen ? {endsWhen} : {}}}}});
   const enemy = {effects: [effect("distracted", "attacked"), effect("blessed")], deleteEmbeddedDocuments: async (type, ids) => deleted.push(...ids)};
@@ -522,7 +496,6 @@ test("Help: an ally's next attack on an enemy beside you has Advantage, and that
   await endEffectsWhenAttacked({state: hit}, {fromUuid: async () => at});
   assert.deepEqual(coated, ["coat"], "a hit delivers it");
   // Help's Distracted: its helper's ally's attack ends it; the helper's own does not.
-  const {helpedByAlly} = await import("../module/adapters/foundry-v14-auras.mjs");
   const helpScene = {tokens: []};
   const token = (id, disposition, actor={}) => ({id, disposition, parent: helpScene, actor: {uuid: `Actor.${id}`, effects: [], ...actor}});
   const distracted = {id: "help", statuses: new Set(["distracted"]),
@@ -542,9 +515,7 @@ test("Help: an ally's next attack on an enemy beside you has Advantage, and that
   assert.deepEqual(removed, ["help"], "its ally's attack uses it up");
 });
 
-test("Grapple and Shove: the target saves with Might or Agility, whichever it is likelier to pass", async () => {
-  const {bestSaveAbility} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+test("Grapple and Shove: the target saves with Might or Agility, whichever it is likelier to pass", () => {
   const grapple = commonAction({items: [], system: {}}, "grapple").system.definition;
   assert.deepEqual(grapple.save.abilities, ["might", "agility"]);
   const creature = ({modes={}, failing=[], bonus={}}) => ({
@@ -558,7 +529,6 @@ test("Grapple and Shove: the target saves with Might or Agility, whichever it is
 });
 
 test("Assist's Advantage is used up by the ally's next check with that skill, not another", async () => {
-  const {endEffectsWhenChecked} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const removed = [];
   const assisted = {id: "assisted", flags: {wildpath: {conditionEffect: {definition: {endsWhen: "checks"}}}},
     system: {ruleElements: [{type: "RollMode", data: {domains: ["check.stealth"], mode: "advantage"}}]}};
@@ -569,7 +539,6 @@ test("Assist's Advantage is used up by the ally's next check with that skill, no
 });
 
 test("an effect the attacker's reaction applied during an attack is not spent by it; the target's own answer is (Parry)", async () => {
-  const {endEffectsWhenAttacked} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const deleted = [];
   const effect = (id, sourceRef, resolutionIds=[]) => ({id, flags: {wildpath: {conditionEffect: {sourceRef,
     definition: {endsWhen: "attacked"}, metadata: {resolutionIds}}}}});
@@ -627,7 +596,6 @@ test("Slip: a hold with escapeMove is left by spending its feet of movement, no 
   assert.equal(commonAction(holder("Actor.hero", [conditionHold("grip", "grappled", {escapeDC: 12})]), "slip"), null, "an Escape hold is no Slip");
 
   // The runtime ends what the authority-built Slip names once it completes; anything else without a successful check ends nothing.
-  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const removed = [];
   const actor = {effects: [glue, tar], deleteEmbeddedDocuments: async (type, ids) => removed.push(type, ...ids)};
   const state = {actionDefinition: cheap, results: {}};
@@ -651,23 +619,19 @@ test("Stand: a Prone creature pays half its Speed and every source's Prone ends;
   assert.equal(commonAction(fallen(30, shoved, conditionHold("laughing", "prone", {locked: true})), "stand"), null, "it can't end that Prone itself");
 
   // Paid as movement: 15 of 30 feet left, refused with 10.
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const planned = value => planStagedActionResolution({id: "resolution:stand", action: stand, source: {actorId: "hero"},
     actorSystem: {resources: {movement: {value, max: 30, spent: 30 - value}}, pools: []}});
   assert.equal(planned(30).state.status, "ready-to-commit", JSON.stringify(planned(30).state.errors));
   assert.deepEqual(planned(30).state.mutationPlans.find(entry => entry.type === "resourcePayment").plan.updates, {"system.resources.movement.spent": 15});
   assert.deepEqual([planned(10).state.status, planned(10).state.errors[0].code], ["failed", "PAYMENT_UNAVAILABLE"], "not enough movement");
 
-  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const actor = {effects: [shoved, tripped, conditionHold("grip", "grappled")], deleteEmbeddedDocuments: async () => {}};
   assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:stand"}}, state: {actionDefinition: definition, results: {}}}),
     ["shoved", "tripped"]);
 });
 
-test("Stand only on the turn whose movement it spends: the creature's own, or its controller's when it has no turn", async () => {
+test("Stand only on the turn whose movement it spends: the creature's own, or its controller's when it has no turn", () => {
   const {requires} = commonAction({...holder("Actor.hero", [conditionHold("shoved", "prone")]), system: {walkingSpeed: 30}}, "stand").system.definition;
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const {requiresContext} = await import("../module/helpers/combat.mjs");
   const [hero, wolf, eye] = [{uuid: "Actor.hero"}, {uuid: "Actor.wolf"}, {uuid: "Actor.eye", system: {companion: {controllers: ["Actor.hero"]}}}];
   const may = (actor, running, {started=true, listed=[hero, wolf]}={}) => evaluatePredicate(requires, requiresContext(actor, {game: {combats: [
     {started: true, combatants: [{actor: {uuid: "Actor.elsewhere"}}], combatant: {actor: {uuid: "Actor.elsewhere"}}},
@@ -721,7 +685,6 @@ async function readied(t, {running="Actor.ogre", statuses=["readied"], reaction=
   t.after(() => { globalThis.game = saved; });
   const combatants = [ARCHER, "Actor.ogre"].map(uuid => ({actor: {uuid}}));
   globalThis.game = {combats: [{started: true, combatants, combatant: combatants.find(entry => entry.actor.uuid === running)}]};
-  const {actionDefinitionActivationCost, actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const actor = {uuid: ARCHER, name: "Archer", type: "character", flags: {}, effects: [], statuses: new Set(statuses), getExtraAttacks: () => ["extra-attack"],
     system: {resources: {action: {value: 0, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: reaction, max: 1}, movement: {value: 30, max: 30}},
       pools: [{id: "extra-attack", label: "Extra Attack", value: extra, max: 1}]}};
@@ -745,15 +708,12 @@ test("Ready: an Action on its own turn, Readied until its next turn starts", asy
   assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
   assert.deepEqual([ready.name, definition.costs, definition.effects[0].name, definition.effects[0].duration],
     ["Ready", {allOf: [{capability: "action", amount: 1}]}, "Readied", {value: 1, units: "rounds", expiry: "sourceTurnStart"}]);
-  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const {requiresContext} = await import("../module/helpers/combat.mjs");
   assert.equal(evaluatePredicate(definition.requires, requiresContext(actor)).ok, false, "not on the ogre's turn");
   game.combats[0].combatant = {actor};
   assert.equal(evaluatePredicate(definition.requires, requiresContext(actor)).ok, true);
 });
 
 test("a readied attack on another's turn costs the Reaction and is one attack; its own turn's costs are unchanged", async t => {
-  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const planned = ({actor, bow}) => planStagedActionResolution({id: "resolution:bow", action: {...bow, system: {...bow.system,
     definition: {...bow.system.definition, attack: undefined, replacesAttack: true}}}, actor, source: {actorId: "archer"}, actorSystem: actor.system}).state;
   const off = await readied(t, {extra: 1});
@@ -798,8 +758,6 @@ test("the bar keeps a readied Action in its group, marks the Reaction it spends,
 });
 
 test("the readied Action ends Readied; Ready itself, another reaction or the Action used free does not", async t => {
-  const {endEffectsOnActing} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {usedDefinition} = await import("../module/helpers/action-definitions.mjs");
   const {actor, read} = await readied(t, {definitions: {shield: {costs: {allOf: [{capability: "reaction", amount: 1}]}}}});
   const {endsWhen} = commonAction(actor, "ready").system.definition.effects[0];
   const ended = async (actionDefinition, resolutionIds=[]) => {

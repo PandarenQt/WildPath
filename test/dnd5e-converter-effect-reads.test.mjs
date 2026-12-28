@@ -1,14 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import {castOnHit, compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, sentToDemiplane, sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {castOnHit, compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, sentToDemiplane,
+  sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses, readConditionGainedRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads, SRD, id, valid} from "./fixtures/converter-reads.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 
 // Wave E C6a (srd-effect-reads R1-R4, R6-R9): what an effect does after it lands, read from wording.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
   consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
@@ -23,7 +21,6 @@ const feat = (name, text, activities, effects=[], options={}) => convertItem({_i
     activities}}, {creature: CREATURE, ...options});
 // What a stat block's Items read of their creature (convertActor's creature).
 const CREATURE = {name: "Monster", itemNames: {}, modifier: () => 3, proficiency: 3, challenge: 5, passive: () => 10};
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 const d6 = (types, number=1) => ({parts: [{number, denomination: 6, bonus: "", types, custom: {enabled: false, formula: ""},
   scaling: {mode: "whole", number: 1, formula: ""}}]});
 
@@ -551,8 +548,7 @@ const topple = (text, saveDC="10") => feat("Topple Weakness", text, {
   r: activity("acttoppleroll000", "utility", {name: "Roll a Die", sort: 1, roll: {formula: "1d6"}}),
   s: activity("acttopplesave000", "save", {sort: 2, save: {ability: ["dex"], dc: {calculation: "", formula: saveDC}}})});
 
-test("B21: a die rolled as its creature gains a condition is an effect.applied Trigger drawing its parity's condition, saved out of each turn", async () => {
-  const {readConditionGainedRoll} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+test("B21: a die rolled as its creature gains a condition is an effect.applied Trigger drawing its parity's condition, saved out of each turn", () => {
   assertReads(readConditionGainedRoll, {reads: [
     {name: "2024 wording, DC from its save activity", text: untagged(TOPPLE),
       expected: {gained: "prone", faces: 6, parity: "odd", given: "incapacitated", timing: "turnEnd", ability: "agility"}},
@@ -737,15 +733,14 @@ test("a failed save that sends its creature to a demiplane gives Banished beside
     {name: "its later sentence alone", text: "The target is instead transported to a random location on a plane (DM's choice)."},
     {name: "Demiplane's door", text: "You create a shadowy Medium door on a flat solid surface. This door opens to a demiplane that appears to be an empty room."}
   ]});
-  const pack = path => JSON.parse(fs.readFileSync(`packs/_source/${path}`, "utf8"));
-  const banishment = pack("srd-items/banishment-phbsplBanishment.json");
+  const banishment = srdItem("banishment-phbsplBanishment");
   const [incapacitated, banished, ...rest] = banishment.system.definition.effects;
   assert.deepEqual([incapacitated.conditionId, rest], ["incapacitated", []]);
   assert.deepEqual(banished, {...incapacitated, id: "effect-2", conditionId: "banished"}, "the same save, duration and concentration");
   assert.equal(banished.concentration, true);
   assert.deepEqual(banishment.flags.wildpath.conversion.notes, ["banished: a creature its text says doesn't return comes back (by hand)"]);
   valid(banishment.system.definition);
-  const banish = pack("srd-creatures/adult-gold-dragon-mmAdultGoldDrago.json").items.find(item => item.name === "Banish");
+  const banish = packed("srd-creatures", "adult-gold-dragon-mmAdultGoldDrago").items.find(item => item.name === "Banish");
   assert.deepEqual(banish.system.definition.effects.map(row => [row.conditionId, row.duration.expiry]),
     [["incapacitated", "sourceTurnStart"], ["banished", "sourceTurnStart"]]);
 });

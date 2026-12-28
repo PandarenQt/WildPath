@@ -9,7 +9,12 @@ import {coreIcons} from "../scripts/content/packs.mjs";
 import {normalizeRuleElementType, RULE_ELEMENT_TYPES} from "../module/helpers/rule-elements.mjs";
 
 const SOURCE = "packs/_source";
-const sources = name => readdirSync(join(SOURCE, name)).map(file => JSON.parse(readFileSync(join(SOURCE, name, file), "utf8")));
+const folders = new Map();
+/** A pack's documents, read once: the tests only look at them. */
+const sources = name => {
+  if ( !folders.has(name) ) folders.set(name, readdirSync(join(SOURCE, name)).map(file => JSON.parse(readFileSync(join(SOURCE, name, file), "utf8"))));
+  return folders.get(name);
+};
 
 test("every built-in pack source folder is declared in system.json at the path the build writes", () => {
   const declared = JSON.parse(readFileSync("system.json", "utf8")).packs ?? [];

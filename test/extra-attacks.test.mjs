@@ -1,20 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readdirSync, readFileSync} from "node:fs";
+import {packDocuments} from "./fixtures/packed.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
 
-// Only the globals needed to import the real Actor class; no Foundry schema emulation.
-globalThis.Actor = class {};
-globalThis.foundry = {
-  data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0}
-};
-Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 
-const read = pack => readdirSync(new URL(`../packs/_source/${pack}/`, import.meta.url)).filter(file => file.endsWith(".json"))
-  .map(file => JSON.parse(readFileSync(new URL(`../packs/_source/${pack}/${file}`, import.meta.url), "utf8")));
-const ITEMS = read("srd-items");
-const CLASSES = read("srd-classes");
+const ITEMS = packDocuments("srd-items");
+const CLASSES = packDocuments("srd-classes");
 
 /** A creature with these class levels, everything its classes grant by then (their real pack Items) and `more` by name. */
 function character(levels, more=[]) {

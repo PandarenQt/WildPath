@@ -1,13 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, slotDurations, textBoundExpiry} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, id} from "./fixtures/converter-reads.mjs";
 import {resourceCapsFromRuleElements} from "../module/helpers/rule-elements.mjs";
 
 // Gap-analysis G2 read-turnrel: short effects worded to the start or end of its own, or its source's, next turn.
 // Synthetic documents in dnd5e's shape; all wording is our own.
 const LEGACY = {license: "", rules: "2014", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0").slice(0, 16), type, sort: 0,
   activation: {type: "action", override: false, condition: ""}, range: {value: "30", units: "ft", override: false},
   target: {override: false, prompt: true, template: {}, affects: {type: "creature", count: "1"}}, effects: [], consumption: {targets: []},

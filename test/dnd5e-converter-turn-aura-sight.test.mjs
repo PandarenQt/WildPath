@@ -1,11 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor, convertItem, turnAuraSight} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis F3 (read-sees-source): a turn aura reaching only a creature that sees its creature, or one its creature
 // sees, or of a kind it names. Synthetic documents in dnd5e 6.x's shape; the wording is our own.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const SEES = {equals: {path: "seesSource", value: true}};
 const SEEN = {equals: {path: "seenBySource", value: true}};
 const aura = (text, special) => ({_id: "testTurnSight001", name: "Gaze Aura", type: "feat", effects: [{_id: "afraid", name: "Frightened",
