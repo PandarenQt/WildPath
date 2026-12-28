@@ -796,10 +796,12 @@ test("each option has a button that shows under it what the Item does, its Items
   const button = {dataset: {uuids: [uuidOf("Fighting Style"), uuidOf("Fighting Style"), uuidOf("Longsword")].join()}, parentElement: option,
     getAttribute: name => attributes[name], setAttribute: (name, value) => { attributes[name] = value; }};
   const press = async () => { listeners.click[0]({target: {closest: () => button}}); await new Promise(resolve => setTimeout(resolve)); };
+  globalThis.game.i18n.has ??= () => true;
+  globalThis.CONFIG.WILDPATH.ECONOMY_RESOURCES = {"economy.action": {label: "Action"}};
   await press();
   assert.equal(attributes["aria-expanded"], "true");
   assert.deepEqual(moved, [{top: 400}], "the grown dialog is placed again, inside the screen");
-  assert.match(panels[0].innerHTML, /^<p>.+<p class="hint">.*WILDPATH\.MASTERY\.sap.*<\/p>$/su);
+  assert.match(panels[0].innerHTML, /^<p>.+<p class="hint">.*WILDPATH\.MASTERY\.sap · WILDPATH\.PROMPT\.Configure\.Spends Action · WILDPATH\.PROMPT\.Configure\.Range\..*<\/p>$/su, "its mastery, then what its own sheet says it does");
   assert.equal(panels[0].innerHTML.split(srdDocuments.get(uuidOf("Fighting Style")).system.description).length, 2, "its text once");
   await press();
   assert.deepEqual([panels, attributes["aria-expanded"]], [[], "false"]);

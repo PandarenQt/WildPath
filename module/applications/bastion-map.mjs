@@ -152,7 +152,7 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
     // A shared map shrinks when a member leaves.
     const stop = {x: Math.min(this.#stop.x, size - 1), y: Math.min(this.#stop.y, size - 1)};
     return {
-      mapId: this.id, title: this.title, size, editable: this.editable, isGM: game.user.isGM,
+      mapId: this.id, title: this.title, size, editable: this.editable, picked: Boolean(this.selected), isGM: game.user.isGM,
       problems: this.#problems(cells).map(problem => game.i18n.format(problem.key, {...problem.data, name: label(problem.data.id)})),
       groups: this.members.map(member => ({name: this.groupId ? member.name : "", facilities: facilities.filter(facility => facility.member === member)
         .map(({key, item}) => ({id: key, name: item.name, color: colorOf(index.get(key)), selected: key === this.selected,

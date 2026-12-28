@@ -38,7 +38,7 @@ export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, g
   const select = (key, entries, chosen, text) => group(key, id => `<select ${id} name="${key}">${entries.map(([value, entry]) =>
     `<option value="${value}"${value === chosen ? " selected" : ""}>${format(`WILDPATH.OBJECT.${text}`, {name: localize(`WILDPATH.OBJECT.${value}`), ...entry})}</option>`).join("")}</select>`);
   const number = key => group(key, id => `<input ${id} type="number" name="${key}" min="1" step="1">`);
-  const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.OBJECT.Title")},
+  const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], position: {width: 500}, window: {title: localize("WILDPATH.OBJECT.Title")},
     content: `<p>${localize("WILDPATH.OBJECT.Hint")}</p>`
       + group("name", id => `<input ${id} type="text" name="name" value="${localize("WILDPATH.OBJECT.Door")}" required autofocus>`)
       + select("material", Object.entries(OBJECT_AC).map(([key, ac]) => [key, {ac}]), "wood", "MaterialRow")

@@ -261,12 +261,12 @@ export async function payFacility(actor, name, {cost=0, days=0}={}) {
     // The facility stays all the same, so the GM is told, also when the coins could not be saved.
     if ( !paid ) {
       globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
-      await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Unpaid", {name: actor.name, facility: name, cost})),
+      await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Unpaid", {name: actor.name, facility: name, cost})),
         whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
     }
   }
   if ( !paid ) return;
-  await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days}))});
+  await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days}))});
 }
 
 /** Enlarge a basic facility one space, paid from its character's coins (Cramped to Roomy, Roomy to Vast). */
@@ -281,7 +281,7 @@ export async function enlargeFacility(facility) {
     return false;
   }
   await writeInOrder([[actor, {"system.currency": coins}], [facility, {"system.size": size}]]);
-  await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Enlarged",
+  await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Enlarged",
     {name: actor.name, facility: facility.name, size: localize(`WILDPATH.BASTION.Sizes.${size}`), cost, days}))});
   return true;
 }
@@ -297,7 +297,7 @@ export async function shareBastion(actor, id, {game=globalThis.game, ChatMessage
     && (other.system?.bastion?.shared?.id === id)) : [];
   await actor.update({"system.bastion.shared.id": id});
   const key = !id ? "Left" : group.length ? "Joined" : "Founded";
-  await ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(format(`WILDPATH.BASTION.${key}`,
+  await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format(`WILDPATH.BASTION.${key}`,
     {name: actor.name, names: group.map(other => other.name).join(", ")}))});
 }
 

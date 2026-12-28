@@ -10,7 +10,13 @@
     aria-label="{{localize "WILDPATH.ITEMSHEET.ByHandHint"}}"><i class="fa-solid fa-hand" inert></i> {{localize "WILDPATH.ITEMSHEET.ByHand"}}</span>{{/if}}
 </header>
 {{#if progression}}
-<div class="progression-fields">
+{{#if progression.facts.length}}
+<dl class="definition-summary">
+  {{#each progression.facts as |line|}}<dt>{{line.label}}</dt><dd>{{line.text}}</dd>{{/each}}
+</dl>
+{{/if}}
+{{#if isGM}}
+<div class="gear-fields">
   <label>{{localize "WILDPATH.ITEMSHEET.Identifier"}} <input type="text" name="system.identifier" value="{{system.identifier}}"></label>
   {{#if progression.isClass}}
     <label>{{localize "WILDPATH.ITEMSHEET.Levels"}} <input type="number" name="system.levels" value="{{system.levels}}" min="1" max="20" step="1"></label>
@@ -31,7 +37,6 @@
     <label>{{localize "WILDPATH.ITEMSHEET.Size"}} <select name="system.size">{{selectOptions progression.sizes selected=system.size localize=true}}</select></label>
   {{/if}}
 </div>
-{{#if undoLevel}}<button type="button" data-action="undoLevel">{{undoLevel}}</button>{{/if}}
 {{#if progression.tables.length}}
 <div class="progression-tables">
   <p class="hint">{{localize "WILDPATH.ITEMSHEET.SpellTables.Hint"}}</p>
@@ -46,6 +51,8 @@
   {{/each}}
 </div>
 {{/if}}
+{{/if}}
+{{#if undoLevel}}<button type="button" data-action="undoLevel">{{undoLevel}}</button>{{/if}}
 {{#if progression.levels.length}}
 <ol class="progression-levels">
   {{#each progression.levels as |row|}}
@@ -62,12 +69,14 @@
   <label>{{localize "WILDPATH.BASTION.TakesOrder"}} <select name="system.order">{{selectOptions facilityOrders selected=system.order localize=true}}</select></label>
 </div>
 {{/if}}
-{{#if canCraft}}
-<button type="button" data-action="craft">{{localize "WILDPATH.CRAFT.Button"}}</button>
-<button type="button" data-action="buy">{{localize "WILDPATH.BUY.Button"}}</button>
-{{/if}}
-{{#if canMakeScroll}}
-<button type="button" data-action="makeScroll">{{localize "WILDPATH.SCROLL.Make"}}</button>
+{{#if (or canCraft canMakeScroll)}}
+<div class="gear-fields">
+  {{#if canCraft}}
+  <button type="button" data-action="craft">{{localize "WILDPATH.CRAFT.Button"}}</button>
+  <button type="button" data-action="buy">{{localize "WILDPATH.BUY.Button"}}</button>
+  {{/if}}
+  {{#if canMakeScroll}}<button type="button" data-action="makeScroll">{{localize "WILDPATH.SCROLL.Make"}}</button>{{/if}}
+</div>
 {{/if}}
 {{#if isGear}}
 <div class="gear-fields">

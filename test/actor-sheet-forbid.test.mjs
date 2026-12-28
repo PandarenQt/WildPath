@@ -66,7 +66,7 @@ test("a Long Rest asks first and is told in the chat; a player can't rest during
   const kept = {game: globalThis.game, confirm: foundry.applications.api.DialogV2.confirm};
   const posted = [];
   let yes = true;
-  globalThis.ChatMessage = {create: async data => void posted.push(data), getWhisperRecipients: () => [{id: "gm"}]};
+  globalThis.ChatMessage = {create: async data => void posted.push(data), getSpeaker: ({actor}) => ({alias: actor.name}), getWhisperRecipients: () => [{id: "gm"}]};
   foundry.applications.api.DialogV2.confirm = async () => yes;
   try {
     const rest = async (recovery, {isGM=false, fight=false, owned=true, result=true}={}) => {
@@ -82,6 +82,7 @@ test("a Long Rest asks first and is told in the chat; a player can't rest during
     };
     const told = ["WILDPATH.REST.PartyRested:Ana"];
     assert.deepEqual(await rest("longRest"), [["rest:longRest"], [told], []]);
+    assert.deepEqual(posted[0].speaker, {alias: "Ana"}, "the one who rested says it, not its player's own character");
     const walked = sheetOf(null);
     Object.assign(walked.sheet.actor, {flags: {wildpath: {travelled: {hours: 8, at: 0}}}, unsetFlag: async (_scope, key) => void walked.asked.push(`unset:${key}`)});
     for ( const recovery of ["shortRest", "longRest"] ) await actions.rest.call(walked.sheet, {}, {dataset: {recovery}});
@@ -104,7 +105,7 @@ test("a Long Rest asks first and is told in the chat; a player can't rest during
 test("a fight that begins while a rest's window is open refuses the player, not the GM", async () => {
   const {DialogV2} = foundry.applications.api;
   const kept = {game: globalThis.game, confirm: DialogV2.confirm, input: DialogV2.input};
-  globalThis.ChatMessage = {create: async () => {}, getWhisperRecipients: () => []};
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}, getWhisperRecipients: () => []};
   const answers = {};
   DialogV2.confirm = async () => answers.confirm();
   DialogV2.input = async () => answers.input();

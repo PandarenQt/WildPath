@@ -13,6 +13,20 @@ const {ApplicationV2, HandlebarsApplicationMixin} = globals.foundry.applications
 
 const partKey = ({actor, source, grantedBy}: MissingPart) => [actor.uuid, source.uuid, grantedBy].join(" ");
 
+/** The fields and `flags.wildpath` keys that are none of an Item's rules, by the word that names them (lang: REFRESH, Part). */
+const PARTS: Record<string, string> = {definition: "definition", description: "description", cost: "cost", price: "price", weight: "weight",
+  rarity: "rarity", advancement: "levels", "spellcasting.cantrips": "spells", "spellcasting.spellbook": "spells",
+  "spellcasting.swaps.cantrips": "spells", "spellcasting.swaps.spells": "spells", prerequisites: "prerequisites", source: "source", conversion: "conversion"};
+
+/** What a refresh would change of an Item, in words: each part once, any other field or key as its rules. */
+export function refreshParts({system, flags}: {system: Data; flags: Data}): string {
+  const words = new Set([...Object.keys(system), ...Object.keys(flags)].map(key => globals.game.i18n.localize(`WILDPATH.REFRESH.Part.${PARTS[key] ?? "rules"}`)));
+  return globals.game.i18n.format("WILDPATH.REFRESH.Changes", {parts: [...words].join(", ")});
+}
+
+/** A counted text: `key` for several, `keyOne` for one. */
+const counted = (key: string, count: number): string => globals.game.i18n.format(`WILDPATH.REFRESH.${key}${count === 1 ? "One" : ""}`, {count});
+
 /**
  * Plan 4.2: the GM's "Refresh items from compendiums" (a settings menu). It lists the world's Items whose compendium
  * copy changed (a converter fix) and what each would take, and refreshes the checked ones; and those whose
@@ -46,7 +60,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     ({stale: this.#stale, removed: this.#removed, missing: this.#missing} = found);
     const {i18n} = globals.game;
     return {entries: this.#stale.map(({item, changes}) => ({name: item.name, checked: !cleared.has(item.uuid),
-      owner: item.parent?.name ?? null, parts: changes.type ? i18n.format("WILDPATH.REFRESH.Retyped", {type: i18n.localize(`TYPES.Item.${changes.type}`)}) : [...Object.keys(changes.system), ...Object.keys(changes.flags).map(key => `flags.${key}`)].join(", ")})),
+      owner: item.parent?.name ?? null, parts: changes.type ? i18n.format("WILDPATH.REFRESH.Retyped", {type: i18n.localize(`TYPES.Item.${changes.type}`)}) : refreshParts(changes)})),
     removed: this.#removed.map(item => ({name: item.name, checked: !cleared.has(item.uuid), owner: item.parent?.name ?? null})),
     missing: this.#missing.map(part => ({name: part.source.name, checked: !cleared.has(partKey(part)), owner: part.actor.name})),
     upToDate: !this.#stale.length && !this.#removed.length && !this.#missing.length};
@@ -63,7 +77,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     if ( !game.user?.isGM || !checked.length ) return;
     const {count, held} = await refreshItems(checked, {ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
       Item: globals.Item.implementation});
-    ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", {count}));
+    ui.notifications?.info(counted("Done", count));
     for ( const {actor, label, by} of held ) ui.notifications?.warn(noticeText(game.i18n.format("WILDPATH.REFRESH.Held",
       {name: actor.name, pool: label, items: by.map(item => item.name).join(", ")})), {permanent: true});
     await this.render();
@@ -77,7 +91,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     button.disabled = true;
     try {
       const count = await addParts(checked);
-      ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.AddDone", {count}));
+      ui.notifications?.info(counted("AddDone", count));
     } finally {
       await this.render();
     }
@@ -89,10 +103,10 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     if ( !game.user?.isGM || !checked.length ) return;
     const sure = await globals.foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
       window: {title: "WILDPATH.REFRESH.Title"}, rejectClose: false,
-      content: `<p>${game.i18n.format("WILDPATH.REFRESH.RemoveConfirm", {count: checked.length})}</p>`});
+      content: `<p>${counted("RemoveConfirm", checked.length)}</p>`});
     if ( !sure ) return;
     const count = await removeItems(checked, {Item: globals.Item.implementation});
-    ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.RemoveDone", {count}));
+    ui.notifications?.info(counted("RemoveDone", count));
     await this.render();
   }
 }

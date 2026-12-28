@@ -4,7 +4,7 @@ import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} f
 import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
-import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
+import {longUseText, summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
@@ -93,6 +93,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** Whether this user may change what the Item does: only a GM (owner's decision, 2026-10-30; the Item refuses it too). */
   get #mechanicsEditable() {
     return this.isEditable && (game.user?.isGM === true);
+  }
+
+  /** Its title follows the name shown: identifying it changes that without a new `name`, the one change Foundry looks for. */
+  _configureRenderOptions(options) {
+    super._configureRenderOptions(options);
+    if ( this.hasFrame ) options.window = {...options.window, title: this.title};
   }
 
   /** @override */
@@ -401,7 +407,9 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
    * item; the chat says how many days of work it took.
    */
   static async #onCraft() {
-    await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data), craftingPlanOf(this.item));
+    const {days, cost} = craftingPlanOf(this.item);
+    await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data),
+      {days: longUseText({value: days, units: "days"}), cost});
   }
 
   /** Foundry disables every control of a sheet it can't edit; these change a character, not the compendium's item. */
@@ -425,8 +433,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     const characters = partyMembers(game.actors);
     if ( !characters.length ) return;
     const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: text("Title", {name: item.name})},
-      content: `<p>${text("Plan", plan)}</p><select name="actor" aria-label="${game.i18n.localize("WILDPATH.COMMON.Payer")}">${characters.map(actor =>
-        `<option value="${actor.id}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}</select>`, rejectClose: false});
+      content: `<p>${text("Plan", plan)}</p><div class="form-group"><label for="wildpath-payer">${game.i18n.localize("WILDPATH.COMMON.Payer")}</label><select id="wildpath-payer" name="actor">${characters.map(actor =>
+        `<option value="${actor.id}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}</select></div>`, rejectClose: false});
     const actor = game.actors.get(answer?.actor ?? "");
     if ( !actor ) return;
     const coins = spendGold(actor.system.currency ?? {}, plan.cost);
@@ -437,7 +445,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       console.error(`Wild Path | paying for ${item.name} for ${actor.name} failed`, error);
       return ui.notifications.error(noticeText(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name})));
     }
-    await ChatMessage.create({content: foundry.utils.escapeHTML(text("Done", {name: actor.name, item: item.name, ...plan}))});
+    await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: foundry.utils.escapeHTML(text("Done", {name: actor.name, item: item.name, ...plan}))});
   }
 
   /** Take back this class's last level (applications/level-up.mts). */
@@ -583,6 +591,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         .map(([level, entries]) => ({level, entries: [...new Set(entries.map(entry => entry.title
           ?? (game.i18n.has(`WILDPATH.LEVELUP.Step.${entry.type}`) ? game.i18n.localize(`WILDPATH.LEVELUP.Step.${entry.type}`) : entry.type ?? "?")))].join(", ")}))
     } : null;
+    // Its fields are the GM's; a player reads what they say.
+    if ( context.progression && !context.isGM ) context.progression.facts = this.#progressionFacts(context.progression);
     context.actionCostResources = CONFIG.WILDPATH.ACTION_COST_RESOURCES.map(key => ({key,
       label: CONFIG.WILDPATH.RESOURCES[key]?.label ?? key}));
     context.modifiers = this.item.system.modifiers.map((modifier, index) => ({
@@ -616,6 +626,19 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.rulesWarnings = context.isAction ? standingRules(source.ruleElements).map(index => game.i18n.format("WILDPATH.RULES.Issue",
       {n: index + 1, text: game.i18n.localize("WILDPATH.RULES.NotOnAction")})) : [];
     return context;
+  }
+
+  /** What a class, subclass or species is, as a player's sheet says it: `{label, text}` lines. */
+  #progressionFacts({isClass, isSpecies, hitDice, progressions, abilities, sizes}) {
+    const {levels, hitDie, size, spellcasting} = this.item.system;
+    const localize = key => game.i18n.localize(key);
+    const casts = (spellcasting?.progression ?? "none") !== "none";
+    return [
+      ...(isClass ? [["ITEMSHEET.Levels", levels], ["ITEMSHEET.HitDie", hitDice[hitDie]]] : []),
+      ...(casts ? [["ITEMSHEET.Spellcasting", localize(progressions[spellcasting.progression])]] : []),
+      ...((casts && spellcasting.ability) ? [["SHEET.SpellcastingAbility", localize(abilities[spellcasting.ability])]] : []),
+      ...(isSpecies ? [["ITEMSHEET.Size", localize(sizes[size])]] : [])
+    ].map(([key, text]) => ({label: localize(`WILDPATH.${key}`), text}));
   }
 
   /** The Builder tab: the definition's builder values (or the draft being fixed), its choices and its issues. */

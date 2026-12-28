@@ -9,6 +9,7 @@ import {hitDiePoolId, preparedSpellCount, preparedSpellLimit} from "../helpers/s
 import {actorAbilityModifier, attackProficient} from "../helpers/combat-statistics.mjs";
 import {classRecordsFromItems} from "../documents/actor.mjs";
 import {optionFacts} from "../helpers/action-definition-summary.mjs";
+import {itemActionLines} from "./action-facts.mjs";
 import {giveItem} from "../helpers/crafting.mjs";
 import {grantItemsFor} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {askForm} from "./ability-scores.mjs";
@@ -142,7 +143,9 @@ async function infoHtml(uuids: string): Promise<string> {
   const documents = (await Promise.all(uuids.split(",").map(uuid => fromUuid(uuid)))) as Array<{system?: {description?: string; definition?: unknown}} | null>;
   const parts = new Set<string>();
   for ( const document of documents ) {
-    if ( document?.system?.definition ) parts.add(`<p class="hint">${escape(optionFacts(document.system.definition, localize).join(" · "))}</p>`);
+    // What it does, as its own sheet says it.
+    const facts = document?.system?.definition ? [...optionFacts(document.system.definition, localize), ...itemActionLines(document).map(line => line.join(" "))] : [];
+    if ( facts.length ) parts.add(`<p class="hint">${escape(facts.join(" · "))}</p>`);
     if ( document?.system?.description ) parts.add(await TextEditor.implementation.enrichHTML(document.system.description, {relativeTo: document}));
   }
   return [...parts].join("") || `<p>${localize("WILDPATH.LEVELUP.NoDescription")}</p>`;

@@ -1,4 +1,5 @@
 import {countedRollTotal} from "../helpers/rolls.mjs";
+import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {gmTool} from "./gm-tool.mjs";
 
@@ -107,6 +108,9 @@ export async function travel({pace, hours, actors, already=null, time=globalThis
   return {miles, exhausted};
 }
 
+/** How far in how long, counted in words ("3 miles", "1 hour"). */
+const covered = (miles, hours) => ({miles: longUseText({value: miles, units: "miles"}), hours: longUseText({value: hours, units: "hours"})});
+
 async function askAndTravel() {
   const game = globalThis.game;
   const {applications: {api: {DialogV2}}, utils: {escapeHTML}} = globalThis.foundry;
@@ -135,14 +139,14 @@ async function askAndTravel() {
     const {miles, travelers, left} = await sail({vehicle, hours: Number(answer.hours), actors});
     const names = list => list.map(actor => actor.name).join(", ");
     await globalThis.ChatMessage?.create?.({content: escapeHTML(game.i18n.format("WILDPATH.JOURNEY.DoneAboard",
-      {names: names(travelers), vehicle: vehicle.name, miles, hours: answer.hours})
+      {names: names(travelers), vehicle: vehicle.name, ...covered(miles, answer.hours)})
       + (left.length ? ` ${game.i18n.format("WILDPATH.JOURNEY.LeftBehind", {names: names(left)})}` : ""))});
     return;
   }
   // Left as shown, each character keeps its own count, which may be lower.
   const already = [null, undefined, travelled].includes(answer.already) ? null : wholeHours(answer.already);
   const result = await travel({pace: answer.pace, hours: Number(answer.hours), actors, already});
-  await globalThis.ChatMessage?.create?.({content: escapeHTML(game.i18n.format("WILDPATH.JOURNEY.Done", {miles: result.miles, hours: answer.hours,
+  await globalThis.ChatMessage?.create?.({content: escapeHTML(game.i18n.format("WILDPATH.JOURNEY.Done", {...covered(result.miles, answer.hours),
     pace: game.i18n.localize(`WILDPATH.JOURNEY.${answer.pace}`)}) + (result.exhausted.length
     ? ` ${game.i18n.format("WILDPATH.JOURNEY.Exhausted", {names: [...new Set(result.exhausted)].join(", ")})}` : ""))});
 }
