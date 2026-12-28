@@ -533,7 +533,9 @@ test("a spell the subclass chosen in the same window always gives can't be picke
   const aid = await fromUuid(uuidOf("Aid"));
   const book = {uuid: "Compendium.wildpath-book.items.Item.life", name: "Book Domain", type: "subclass", flags: {wildpath: {source: {id: "life"}}},
     system: {classIdentifier: "cleric", advancement: [{type: "grant", level: 3, items: [bookSpell]}, {type: "grant", level: 5, items: [uuidOf("Bless")]}]}};
-  globalThis.game.packs = [srdPack, {documentName: "Item", metadata: {packageName: "wildpath-book"}, getIndex: async () => [{...aid, uuid: bookSpell}, book]}];
+  globalThis.game.packs = [srdPack, {documentName: "Item", metadata: {packageName: "wildpath-book"}, getIndex: async () => [{...aid, uuid: bookSpell},
+    {...await fromUuid(uuidOf("Silence")), uuid: "Compendium.wildpath-book.items.Item.silence"}, book]}];
+  classItem.system.advancement.push({type: "grant", level: 3, items: ["Compendium.wildpath-book.items.Item.silence"]});
   globalThis.fromUuid = async uuid => (uuid === book.uuid) ? book : fromUuid(uuid);
   let config = null;
   globalThis.game.settings.get = () => true;
@@ -543,6 +545,7 @@ test("a spell the subclass chosen in the same window always gives can't be picke
   assert.ok(["Aid", "Bless", "Cure Wounds", "Lesser Restoration"].every(name => gives["Life Domain"].split(",").includes(uuidOf(name))));
   assert.deepEqual(gives["Book Domain"].split(",").sort(), [bookSpell, uuidOf("Aid")].sort(), "the SRD's copy too, not what a later level gives");
   assert.match(config.content, /<select name="s\d+" data-subclass required>/u);
+  assert.ok(config.content.includes(`value="${uuidOf("Augury")}"`) && !config.content.includes(`value="${uuidOf("Silence")}"`), "what the class gives in the book's copy is not offered in the SRD's");
   const box = name => ({value: uuidOf(name), name: "s1", dataset: {}, checked: false, defaultChecked: false, disabled: false, closest: () => ({textContent: ` ${name}`})});
   const boxes = ["Aid", "Bless", "Augury"].map(box);
   const [aidBox, bless, augury] = boxes;
