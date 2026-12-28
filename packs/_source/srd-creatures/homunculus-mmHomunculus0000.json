@@ -3,7 +3,7 @@
   "_key": "!actors!mmHomunculus0000",
   "name": "Homunculus",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/magical/construct-gargoyle-stone-gray.webp",
   "system": {
     "abilities": {
       "might": {
@@ -61,7 +61,10 @@
     "width": 0.5,
     "height": 0.5,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

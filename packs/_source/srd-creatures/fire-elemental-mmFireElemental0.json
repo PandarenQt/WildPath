@@ -3,7 +3,7 @@
   "_key": "!actors!mmFireElemental0",
   "name": "Fire Elemental",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/magical/spirit-fire-orange.webp",
   "system": {
     "abilities": {
       "might": {
@@ -59,6 +59,9 @@
     "height": 2,
     "disposition": -1,
     "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true,
     "light": {
       "bright": 30,
       "dim": 60,

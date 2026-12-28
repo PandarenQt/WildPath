@@ -15,7 +15,7 @@
   "_key": "!actors!mmInvisibleStalk",
   "name": "Invisible Stalker",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/magic/air/wind-tornado-funnel-blue.webp",
   "system": {
     "abilities": {
       "might": {
@@ -78,7 +78,10 @@
     "width": 2,
     "height": 2,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

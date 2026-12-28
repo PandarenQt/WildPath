@@ -3,7 +3,7 @@
   "_key": "!actors!mmEarthElemental",
   "name": "Earth Elemental",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/magical/spirit-earth-stone-magma-yellow.webp",
   "system": {
     "abilities": {
       "might": {
@@ -58,7 +58,10 @@
     "width": 2,
     "height": 2,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

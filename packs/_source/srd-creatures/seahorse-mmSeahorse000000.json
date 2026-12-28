@@ -3,7 +3,7 @@
   "_key": "!actors!mmSeahorse000000",
   "name": "Seahorse",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/fish/fish-bluefin-yellow-blue.webp",
   "system": {
     "abilities": {
       "might": {
@@ -60,7 +60,10 @@
     "width": 0.5,
     "height": 0.5,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

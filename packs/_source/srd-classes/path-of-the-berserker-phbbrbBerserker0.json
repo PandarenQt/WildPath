@@ -3,7 +3,7 @@
   "_key": "!items!phbbrbBerserker0",
   "name": "Path of the Berserker",
   "type": "subclass",
-  "img": "icons/svg/book.svg",
+  "img": "icons/svg/upgrade.svg",
   "system": {
     "active": true,
     "description": "<blockquote><p>Channel Rage into Violent Fury</p></blockquote><p>Barbarians who walk the Path of the Berserker direct their Rage primarily toward violence. Their path is one of untrammeled fury, and they thrill in the chaos of battle as they allow their Rage to seize and empower them.</p>",

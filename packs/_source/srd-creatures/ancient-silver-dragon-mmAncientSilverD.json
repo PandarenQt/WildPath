@@ -3,7 +3,7 @@
   "_key": "!actors!mmAncientSilverD",
   "name": "Ancient Silver Dragon",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/abilities/dragon-ice-breath-blue.webp",
   "system": {
     "abilities": {
       "might": {
@@ -72,7 +72,10 @@
     "width": 4,
     "height": 4,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

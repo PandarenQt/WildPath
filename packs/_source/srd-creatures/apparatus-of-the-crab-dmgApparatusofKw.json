@@ -3,7 +3,7 @@
   "_key": "!actors!dmgApparatusofKw",
   "name": "Apparatus of the Crab",
   "type": "vehicle",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/fish/crab-blue-purple.webp",
   "system": {
     "defenses": {
       "ac": {
@@ -42,6 +42,9 @@
     "height": 2,
     "disposition": 0,
     "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true,
     "texture": {
       "src": "icons/svg/mystery-man.svg"
     }

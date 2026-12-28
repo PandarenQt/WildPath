@@ -3,7 +3,7 @@
   "_key": "!actors!mmHawk0000000000",
   "name": "Hawk",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/birds/raptor-hawk-flying.webp",
   "system": {
     "abilities": {
       "might": {
@@ -57,7 +57,10 @@
     "width": 0.5,
     "height": 0.5,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {
