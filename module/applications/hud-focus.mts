@@ -9,7 +9,10 @@
 export function followKeyboardFocus(strip: HTMLElement) {
   strip.addEventListener("focusin", event => {
     const button = event.target as HTMLElement;
-    if ( button.matches(":focus-visible") ) button.dataset.keyboardFocus = "true";
+    if ( !button.matches(":focus-visible") ) return;
+    button.dataset.keyboardFocus = "true";
+    // A browser leaves one that shows in part where it is.
+    button.scrollIntoView({block: "nearest", inline: "nearest"});
   });
   strip.addEventListener("focusout", event => { delete (event.target as HTMLElement).dataset.keyboardFocus; });
   // A click made with Enter or Space has no detail.

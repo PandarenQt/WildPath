@@ -117,10 +117,11 @@ test("a HUD button the keyboard focused keeps the canvas's keys away until it lo
   const {followKeyboardFocus} = await import("../module/applications/hud-focus.mjs");
   const on = {};
   followKeyboardFocus({addEventListener: (type, listener) => { on[type] = listener; }});
-  const button = visible => ({dataset: {}, blurred: 0, matches: selector => visible && (selector === ":focus-visible"), blur() { this.blurred += 1; }});
+  const button = visible => ({dataset: {}, blurred: 0, shown: 0, scrollIntoView() { this.shown += 1; }, matches: selector => visible && (selector === ":focus-visible"), blur() { this.blurred += 1; }});
   const [tabbed, clicked] = [button(true), button(false)];
   for ( const target of [tabbed, clicked] ) on.focusin({target});
   assert.deepEqual([tabbed.dataset, clicked.dataset], [{keyboardFocus: "true"}, {}]);
+  assert.deepEqual([tabbed.shown, clicked.shown], [1, 0], "a tile cut by the strip's edge scrolls whole into view");
   let stopped = 0;
   const press = (target, key) => on.keydown({target, key, preventDefault() {}, stopPropagation() { stopped += 1; }});
   press(tabbed, "Tab");
