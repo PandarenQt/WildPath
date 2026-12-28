@@ -3,11 +3,20 @@ import assert from "node:assert/strict";
 import {repeatDamageDefinition, repeatSaveDefinition, repeatSaveGroups, createFoundryAutomationDispatcher, tallyRepeatSave,
   repeatFailedDefinition} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {validateActionDefinition, actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
-import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const effect = (id, actionDefinitionId, sourceRef, repeatSave, extra={}) => ({id, name: "Hold Person", ...extra,
   flags: {wildpath: {conditionEffect: {sourceRef, metadata: {actionDefinitionId, ...(repeatSave ? {repeatSave} : {})}}}}});
+
+const charm = {schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+  save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure"}]};
+
+/** The automation dispatcher of the active GM's client, its Actions resolved as they are. */
+const dispatcherFor = coordinator => createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
+  resolveAction: async ({action}) => ({ok: true, action})});
 
 test("the saves a creature repeats at a turn boundary: one per Action and source, ending all it let in", () => {
   const held = {timing: "turnEnd", ability: "wits", dc: 15};
@@ -44,10 +53,7 @@ test("a save repeated as its creature takes damage (Dominate Person) answers dam
   const plan = planStagedActionResolution({id: "resolution:dominate", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: dominate.id, type: "action", name: dominate.label, system: {definition: dominate}}, source: {actorId: "actor-source"},
     targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
-  const request = plan.state.pendingRequests[0];
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-      type: request.payload.rollRequest.type, natural: 3, total: 3}}});
+  const done = answerRoll(plan.state, {natural: 3, total: 3});
   assert.deepEqual(done.state.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata?.repeatSave,
     {onDamage: true, ability: "wits", dc: 15});
 });
@@ -61,10 +67,7 @@ test("an effect whose save repeats keeps the save it was let in by: its ability 
   const plan = planStagedActionResolution({id: "resolution:hold", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: hold.id, type: "action", name: hold.label, system: {definition: hold}}, source: {actorId: "actor-source"},
     targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
-  const request = plan.state.pendingRequests[0];
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-      type: request.payload.rollRequest.type, natural: 3, total: 3}}});
+  const done = answerRoll(plan.state, {natural: 3, total: 3});
   const condition = done.state.mutationPlans.find(entry => entry.type === "conditionEffect");
   assert.deepEqual(condition?.metadata?.repeatSave, {timing: "turnEnd", ability: "wits", dc: 14, tags: ["spell", "school:enchantment"]},
     "its spell's tags too: the repeated save is still against a spell (Magic Resistance)");
@@ -82,9 +85,7 @@ test("a row's own repeated save (B12): an expression DC frozen on its user as it
       pools: [], proficiencyBonus: 3, spellcasting: {modifier: 4}, ...extra}, action: {id: definition.id, type: "action",
       name: definition.label, system: {definition}}, source: {actorId: "actor-source"}, targets: [target], ...options}).state;
     while ( state.pendingRequests?.length ) {
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 3, total: 3}}}).state;
+      state = answerRoll(state, {natural: 3, total: 3}).state;
     }
     return state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.metadata.repeatSave);
   };
@@ -152,11 +153,7 @@ test("a repeated save whose failure deals damage (repeatDamage): kept as it is a
     "repeatDamage needs a repeated save");
   assert.deepEqual(validateActionDefinition({...killer, effects: [{...unrepeated, repeatOnDamage: true}]}).errors.map(entry => entry.path),
     ["effects.0.repeatDamage"], "at a turn boundary: one its damage brought would bring itself again");
-  const roll = (state, value) => {
-    const request = state.pendingRequests[0];
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, ...value}}}).state;
-  };
+  const roll = (state, value) => answerRoll(state, value).state;
   const target = {id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"};
   const cast = planStagedActionResolution({id: "resolution:killer", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: killer.id, type: "action", name: killer.label, system: {definition: killer}}, source: {actorId: "actor-source"}, targets: [target]});
@@ -202,14 +199,13 @@ test("Bardic Inspiration: a failed save may add the die, which can turn it into 
     save: {inspirationByTarget: {"token-orc": offer}}}).state;
   const answer = value => {
     const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    state = answerRoll(state, value).state;
     return request;
   };
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 8, total: 8}));
+  answer({natural: 8, total: 8});
   const choice = answer("add:inspired");
   assert.equal(choice.type, "choice");
-  const die = answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, total: 5}));
+  const die = answer({total: 5});
   assert.equal(die.payload.rollRequest.formula, "1d8");
   assert.equal(state.results.saveResolution.results[0].success, true, "8 + 5 = 13 against DC 12");
   assert.ok(state.mutationPlans.some(plan => (plan.type === "conditionEffect") && (plan.conditionId === "custom:inspired")), "the effect ends");
@@ -225,10 +221,8 @@ function areaSave(ids, save, answers) {
     targets: ids.map(id => ({id, actorId: `actor-${id}`, tokenId: `token-${id}`, disposition: "enemy"}))}).state;
   for ( const value of answers ) {
     const request = state.pendingRequests[0];
-    const roll = request.payload.rollRequest;
     assert.equal(request.type, (typeof value === "string") ? "choice" : "roll", `${value} answers ${request.id}`);
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: roll ? {requestId: roll.id, resolutionId: state.id, type: roll.type, natural: value, total: value} : value}}).state;
+    state = answerRoll(state, request.payload.rollRequest ? {natural: value, total: value} : value).state;
   }
   assert.deepEqual([state.errors, state.pendingRequests], [[], []]);
   const outcomes = Object.fromEntries(state.results.saveResolution.results.map(result => [result.target.id, [result.success, result.roll.total]]));
@@ -270,10 +264,7 @@ test("an added die kept on a save that still fails (addDie.refundOnFail: Unfaili
       save: {inspirationByTarget: {"token-orc": offer}, ...(legendary ? {legendaryByTarget: {"token-orc": {policy: "always",
         plan: {legendary: true}, payerRef: {id: "orc"}}}} : {})}}).state;
     for ( const value of [8, "add:inspired", dieTotal] ) {
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: (typeof value === "string") ? value
-          : {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: value, total: value}}}).state;
+      state = answerRoll(state, (typeof value === "string") ? value : {natural: value, total: value}).state;
     }
     return {success: state.results.saveResolution.results[0].success,
       ended: state.mutationPlans.some(plan => (plan.type === "conditionEffect") && (plan.conditionId === "custom:inspired"))};
@@ -302,14 +293,10 @@ test("Tactical Mind (a test offer): a failed check may add 1d10 from Second Wind
     let state = planStagedActionResolution({id: `resolution:tactical-${die}`, actorSystem: fighter(2),
       action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-fighter"},
       check: {modifier: 2, inspiration: offer}}).state;
-    const answer = value => {
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: typeof value === "function" ? value(request) : value}}).state;
-    };
-    answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die: 8}));
+    const answer = value => { state = answerRoll(state, value).state; };
+    answer({die: 8});
     answer(offer.options[0].value);
-    answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, total: die}));
+    answer({total: die});
     return state;
   };
   const succeeded = run(6);
@@ -332,9 +319,7 @@ test("an any-result test offer (Ambush, Q101 (e)) is asked on a check that succe
     let state = planStagedActionResolution({id: `resolution:ambush-${anyResult}`, actorSystem: system,
       action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-fighter"},
       check: {modifier: 2, inspiration: offer}}).state;
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die: 15}}}).state;
+    state = answerRoll(state, {die: 15}).state;
     return state.pendingRequests[0] ?? null;
   };
   assert.deepEqual(pending(true)?.payload.options.map(option => option.value), ["test-offer:ambush", "keep"], "17 against DC 10, still asked");
@@ -422,23 +407,18 @@ test("a test offer its bearer gives (`givenStatus`: Pact of the Talisman, Q34): 
   let state = planStagedActionResolution({id: "resolution:talisman", actorSystem: ally.system,
     action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "ally"},
     check: {modifier: 2, inspiration: offer}}).state;
-  const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
-  };
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die: 10}));
+  const answer = value => { state = answerRoll(state, value).state; };
+  answer({die: 10});
   answer(offer.options[0].value);
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, total: 3}));
+  answer({total: 3});
   assert.equal(state.results.checkResolution.success, true, "12 + 3 = 15 against DC 15");
   assert.deepEqual(state.mutationPlans.filter(plan => (plan.type === "resourcePayment") && plan.payerRef).map(plan => plan.payerRef), ["Actor.warlock"]);
 });
 
 test("test offers (SRD): Peerless Skill's Bardic Inspiration die on a check or attack, Dark One's Own Luck's d10 on a check or save", async () => {
-  const fs = await import("node:fs");
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const feature = file => {
-    const item = JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
+    const item = srdItem(file);
     return {id: item._id, name: item.name, flags: item.flags, system: item.system};
   };
   const system = {classes: [{id: "bard", level: 10}], resources: {},
@@ -452,9 +432,8 @@ test("test offers (SRD): Peerless Skill's Bardic Inspiration die on a check or a
 });
 
 test("zeroHpFor (SRD Relentless Rage): while raging, DC 10 + 5 a use spent, 2x its barbarian level, a use paid", async () => {
-  const fs = await import("node:fs");
   const {zeroHpFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const item = JSON.parse(fs.readFileSync("packs/_source/srd-items/relentless-rage-phbbrbRelentless.json", "utf8"));
+  const item = srdItem("relentless-rage-phbbrbRelentless");
   const barbarian = (statuses, value) => ({uuid: "Actor.barb", statuses: new Set(statuses),
     items: [{id: item._id, name: item.name, system: item.system}]});
   const system = value => ({classes: [{id: "barbarian", level: 11}], resources: {}, pools: [{id: "relentless-rage", value, max: 20}]});
@@ -470,9 +449,8 @@ test("zeroHpFor (SRD Relentless Rage): while raging, DC 10 + 5 a use spent, 2x i
 });
 
 test("Stroke of Luck (SRD): a missed attack becomes a natural 20, a critical hit, for its use", async () => {
-  const fs = await import("node:fs");
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const item = JSON.parse(fs.readFileSync("packs/_source/srd-items/stroke-of-luck-phbrgeStrokeOfLu.json", "utf8"));
+  const item = srdItem("stroke-of-luck-phbrgeStrokeOfLu");
   const system = {resources: {}, pools: [{id: "stroke-of-luck", value: 1, max: 1}]};
   const offer = withTestOffers(null, {uuid: "Actor.rogue", name: "Rogue", items: [{id: item._id, name: item.name, flags: item.flags,
     system: item.system}]}, system, null, "attack");
@@ -484,20 +462,14 @@ test("Stroke of Luck (SRD): a missed attack becomes a natural 20, a critical hit
     targeting: {required: true, candidates: [{id: "orc", target: {id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy",
       defenses: {ac: {value: 15}}}, actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]},
     attack: {modifierTotal: 2, inspiration: offer}}).state;
-  const answer = value => {
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
-  };
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die: 3}));
+  const answer = value => { state = answerRoll(state, value).state; };
+  answer({die: 3});
   answer(offer.options[0].value);
   assert.equal(state.results.attackResolution.hits[0]?.outcome, "criticalHit", JSON.stringify(state.errors ?? []).slice(0, 300));
   assert.ok(state.mutationPlans.some(plan => (plan.type === "resourcePayment") && (plan.payerRef === "Actor.rogue")), "its use is spent");
 });
 
 test("Countercharm: an ally's reroll of a failed save rolls with Advantage, and that ally pays", () => {
-  const charm = {schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
-    save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure"}]};
   const plan = {ok: true, updates: {"system.resources.reaction.value": 0}, payments: []};
   const offer = {own: true, chooser: "target-controller", label: "x",
     options: [{value: "ally-offer:Actor.bard:cc", payerRef: "Actor.bard", plan, rollMode: "advantage", label: "Bard's Countercharm"}]};
@@ -507,14 +479,12 @@ test("Countercharm: an ally's reroll of a failed save rolls with Advantage, and 
     save: {inspirationByTarget: {"token-fighter": offer}}}).state;
   const answer = value => {
     const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    state = answerRoll(state, value).state;
     return request;
   };
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 4, total: 4}));
+  answer({natural: 4, total: 4});
   answer("ally-offer:Actor.bard:cc");
-  const reroll = answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
-    natural: 15, total: 15}));
+  const reroll = answer({natural: 15, total: 15});
   assert.equal(reroll.payload.rollRequest.rollMode, "advantage");
   assert.equal(state.results.saveResolution.results[0].success, true, "15 against DC 13");
   assert.ok(state.mutationPlans.some(entry => (entry.type === "resourcePayment") && (entry.payerRef === "Actor.bard")), "the bard pays");
@@ -522,8 +492,6 @@ test("Countercharm: an ally's reroll of a failed save rolls with Advantage, and 
 });
 
 test("beside a monster offer, an ally's Countercharm is asked only when the save failed", () => {
-  const charm = {schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
-    save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure"}]};
   const plan = {ok: true, updates: {}, payments: []};
   const bard = {kind: "specific", userIds: ["player-b"]};
   const offer = {own: false, chooser: "gm", label: "x", options: [
@@ -539,10 +507,9 @@ test("beside a monster offer, an ally's Countercharm is asked only when the save
     const answer = value => {
       const request = state.pendingRequests[0];
       asked.push(request);
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: typeof value === "function" ? value(request) : value}}).state;
+      state = answerRoll(state, value).state;
     };
-    answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural, total: natural}));
+    answer({natural, total: natural});
     answer("keep");
     return {state, asked};
   };
@@ -575,9 +542,7 @@ test("a foe's offer on saves: asked on a rolled success only, never an automatic
       const request = state.pendingRequests[0];
       if ( request.type === RESOLUTION_REQUEST_TYPES.CHOICE ) asked.push(request);
       const total = (request.payload.rollKind === "save-added-die") ? 2 : 18;
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: (request.type === RESOLUTION_REQUEST_TYPES.CHOICE) ? fate.value
-          : {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: total, total}}}).state;
+      state = answerRoll(state, (request.type === RESOLUTION_REQUEST_TYPES.CHOICE) ? fate.value : {natural: total, total}).state;
     }
     return {state, asked};
   };
@@ -600,8 +565,6 @@ test("a foe's offer on saves: asked on a rolled success only, never an automatic
 });
 
 test("an ally's offer is its own controller's to decide, asked after the saver's own options are kept", () => {
-  const charm = {schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
-    save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure"}]};
   const plan = {ok: true, updates: {}, payments: []};
   const bard = {kind: "specific", userIds: ["player-b"]};
   const offer = {own: true, chooser: "target-controller", label: "x", options: [
@@ -613,18 +576,17 @@ test("an ally's offer is its own controller's to decide, asked after the saver's
     save: {inspirationByTarget: {"token-fighter": offer}}}).state;
   const answer = value => {
     const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: typeof value === "function" ? value(request) : value}}).state;
+    state = answerRoll(state, value).state;
     return request;
   };
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 4, total: 4}));
+  answer({natural: 4, total: 4});
   const own = answer("keep");
   assert.deepEqual([own.chooser, own.payload.options.map(option => option.value)], ["target-controller", ["heroic", "keep"]],
     "the fighter's player is asked about its own Heroic Inspiration only");
   const ally = answer("ally-offer:Actor.bard:cc");
   assert.deepEqual([ally.authority, ally.payload.options.map(option => option.value)], [bard, ["ally-offer:Actor.bard:cc", "keep"]],
     "then the bard's player, about its Countercharm");
-  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 15, total: 15}));
+  answer({natural: 15, total: 15});
   assert.equal(state.results.saveResolution.results[0].success, true);
   assert.ok(state.mutationPlans.some(entry => (entry.type === "resourcePayment") && (entry.payerRef === "Actor.bard")), "the bard pays");
 });
@@ -651,9 +613,7 @@ test("rerolls a feature offers: Disciplined Survivor paid from its pool, Halflin
       action: {id: save.id, type: "action", name: save.label, system: {definition: save}}, source: {actorId: "actor-source"},
       targets: [{id: "hero", actorId: "actor-hero", tokenId: "token-hero", disposition: "enemy"}],
       save: {inspirationByTarget: {"token-hero": offer}}}).state;
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural, total: natural}}}).state;
+    state = answerRoll(state, {natural, total: natural}).state;
     return state;
   };
   assert.equal(run(1).pendingRequests[0]?.type, "choice", "a natural 1 offers Luck");
@@ -662,24 +622,20 @@ test("rerolls a feature offers: Disciplined Survivor paid from its pool, Halflin
 });
 
 test("its creature's spell save DC bonus (Innate Sorcery's `dc.spell`) adds to the DC its Action resolves", () => {
-  const charm = {schemaVersion: 1, id: "action:charm", label: "Charm", tags: ["spell"], costs: {allOf: []},
-    targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 13}},
-    effects: [{id: "effect-1", type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure"}]};
   const state = planStagedActionResolution({id: "resolution:dc", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
-    action: {id: charm.id, type: "action", name: charm.label, system: {definition: charm}}, source: {actorId: "actor-source"},
+    action: {id: charm.id, type: "action", name: charm.label, system: {definition: {...charm, tags: ["spell"]}}}, source: {actorId: "actor-source"},
     targets: [{id: "hero", actorId: "actor-hero", tokenId: "token-hero", disposition: "enemy"}], save: {dcBonus: 1}}).state;
   assert.equal(state.pendingRequests[0].payload.rollRequest.dc?.value ?? state.pendingRequests[0].payload.rollRequest.dc, 14);
 });
 
 test("an effect with a maxSize skips a bigger creature (Eldritch Smite's Prone: Huge or smaller); Prone is the warlock's choice", async () => {
-  const fs = await import("node:fs");
   const {resolveActionEffects} = await import("../module/resolvers/action-resolver.mjs");
   const prone = [{id: "effect-1", type: "condition", conditionId: "prone", maxSize: "huge"}];
   const targetsOf = size => ({targetContexts: [{target: {id: "t", tokenId: "t"}, size, selected: true}]});
   const planned = size => resolveActionEffects({effects: prone, targetResolution: targetsOf(size), actionContext: {source: {}}}).mutationPlans.length;
   assert.deepEqual([planned("huge"), planned("gargantuan"), planned(null)], [1, 0, 1]);
   const {createResolvedActionPreview} = await import("../module/helpers/action-configuration.mjs");
-  const smite = JSON.parse(fs.readFileSync("packs/_source/srd-items/eldritch-smite-phbinvEldritchSm.json", "utf8")).system.definition;
+  const smite = srdItem("eldritch-smite-phbinvEldritchSm").system.definition;
   const actorSystem = {resources: {action: {value: 1, max: 1}, reaction: {value: 1, max: 1}},
     classes: [{id: "warlock", level: 5, spellcasting: {progression: "pact"}}], pools: [{id: "spell-slot.pact", value: 2, max: 2}]};
   const effects = choices => createResolvedActionPreview({definition: smite, actorSystem, choices: {"spell-slot": {resourceId: "spell-slot.pact"},
@@ -688,8 +644,6 @@ test("an effect with a maxSize skips a bigger creature (Eldritch Smite's Prone: 
 });
 
 test("a reroll's own mode is one more source: Advantage cancels one Disadvantage, not two", () => {
-  const charm = {schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
-    save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure"}]};
   const offer = {own: true, chooser: "target-controller", label: "x", options: [{value: "ally", payerRef: "Actor.bard",
     plan: {ok: true, updates: {}, payments: []}, rollMode: "advantage", label: "Countercharm"}]};
   const rerollMode = sources => {
@@ -700,11 +654,10 @@ test("a reroll's own mode is one more source: Advantage cancels one Disadvantage
         rollModeSourcesByTarget: {"token-fighter": sources}}}).state;
     const answer = value => {
       const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: typeof value === "function" ? value(request) : value}}).state;
+      state = answerRoll(state, value).state;
       return request;
     };
-    answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 4, total: 4}));
+    answer({natural: 4, total: 4});
     answer("ally");
     return state.pendingRequests[0].payload.rollRequest.rollMode;
   };
@@ -719,12 +672,8 @@ test("an attack's or check's reroll keeps its own bonus and adds its mode as one
     let state = planStagedActionResolution({id: `resolution:reroll-${definition.id}`, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-source"},
       targets: [{id: "foe", actorId: "actor-foe", tokenId: "token-foe", disposition: "enemy"}], ...input}).state;
-    const answer = value => {
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: typeof value === "function" ? value(request) : value}}).state;
-    };
-    answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 2, total: 4}));
+    const answer = value => { state = answerRoll(state, value).state; };
+    answer({natural: 2, total: 4});
     answer("ally");
     const {rollMode, expected} = state.pendingRequests[0].payload.rollRequest;
     return [rollMode, expected.modifierTotal];
@@ -783,9 +732,7 @@ test("through the pipeline: a fall's Prone only on a creature it damaged, Eldrit
 });
 
 test("Heightened Focus' Step of the Wind: the monk Disengages and Dashes, the creature it picks is Carried unless it is Huge or bigger", async () => {
-  const fs = await import("node:fs");
-  const file = fs.readdirSync("packs/_source/srd-items").find(name => name.startsWith("heightened-focus-step-of-the-wind"));
-  const definition = JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8")).system.definition;
+  const {definition} = srdItem("heightened-focus-step-of-the-wind").system;
   const square = x => ({type: "TokenGridFootprint", topology: "square", size: "medium", effectiveSize: "medium", anchor: {x, y: 0}, fields: [{x, y: 0}]});
   const effects = size => {
     const target = {id: "ally", actorId: "actor-ally", tokenId: "ally-token", disposition: "ally", size};
@@ -802,9 +749,8 @@ test("Heightened Focus' Step of the Wind: the monk Disengages and Dashes, the cr
 });
 
 test("Daze: once its creature moves, acts or takes a Bonus Action, the other two are capped at 0", async () => {
-  const fs = await import("node:fs");
   const {resourceCapsFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
-  const daze = JSON.parse(fs.readFileSync("packs/_source/srd-items/devious-strikes-daze-phbrgeDeviousStr.json", "utf8"));
+  const daze = srdItem("devious-strikes-daze-phbrgeDeviousStr");
   const [effect] = daze.system.definition.effects;
   const caps = spent => resourceCapsFromRuleElements([{ruleElements: effect.ruleElements}], {actorSystem: {resources: {
     movement: {spent: spent.movement ?? 0}, action: {spent: spent.action ?? 0}, bonus: {spent: spent.bonus ?? 0}}}});
@@ -839,8 +785,7 @@ test("Heightened Spell: its caster picks one target, which saves with Disadvanta
   const plan = save => planStagedActionResolution({id: `resolution:${Object.keys(save).join("-")}`, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: base.id, type: "action", name: "Burst", system: {definition: {...base, save: {ability: "agility", dc: {value: 15}, ...save}}}},
     source: {actorId: "caster", disposition: "friendly"}, targets, durability: true, targetActors: actors}).state;
-  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: state.pendingRequests[0].id,
-    type: state.pendingRequests[0].type, value}, services: {targetActors: actors}}).state;
+  const answer = (state, value) => answerRoll(state, value, {services: {targetActors: actors}}).state;
   // Heightened: asked which; the foe's save then rolls with Disadvantage.
   let state = plan({heightened: true});
   assert.equal(state.pendingRequests[0].payload.id, "heightened");
@@ -855,7 +800,7 @@ test("Heightened Spell: its caster picks one target, which saves with Disadvanta
   state = answer(state, ["tok-ally"]);
   assert.equal(state.pendingRequests.length, 1, "only the foe rolls");
   const roll = state.pendingRequests[0].payload.rollRequest;
-  state = answer(state, {requestId: roll.id, resolutionId: state.id, type: roll.type, natural: 2, total: 2});
+  state = answer(state, {natural: 2, total: 2});
   const damage = Object.fromEntries(state.mutationPlans.filter(entry => entry.type === "durabilityDamage")
     .map(entry => [entry.target.tokenId, entry.plan.amount]));
   assert.deepEqual(damage, {"tok-ally": 0, "tok-foe": 8}, "the ally succeeds and takes nothing; the foe fails");
@@ -891,9 +836,7 @@ test("Failure by 5 or More (a Homunculus's Bite): its condition lands only on a 
     let state = planStagedActionResolution({id: `resolution:bite-${total}`, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: {id: bite.id, type: "action", name: bite.label, system: {definition: bite}}, source: {actorId: "actor-source"},
       targets: [{id: "fighter", actorId: "actor-fighter", tokenId: "token-fighter", disposition: "enemy"}]}).state;
-    const request = state.pendingRequests[0];
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: total, total}}}).state;
+    state = answerRoll(state, {natural: total, total}).state;
     return state.mutationPlans.map(entry => entry.conditionId).filter(Boolean).sort();
   };
   assert.deepEqual(conditionsAfter(7), ["poisoned", "unconscious"], "7 against DC 12 fails by 5");
@@ -909,9 +852,7 @@ test("an effect that ends when its creature is attacked remembers the resolution
   let state = planStagedActionResolution({id: "resolution:child", ancestry: [{id: "resolution:attack"}], actorSystem: {resources: {}, pools: []},
     action: {id: strike.id, type: "action", name: strike.label, system: {definition: strike}}, source: {actorId: "actor-source"},
     targets: [{id: "fighter", actorId: "actor-fighter", tokenId: "token-fighter", disposition: "enemy"}]}).state;
-  const request = state.pendingRequests[0];
-  state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-    value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 15, total: 15}}}).state;
+  state = answerRoll(state, {natural: 15, total: 15}).state;
   const plan = state.mutationPlans.find(entry => JSON.stringify(entry).includes("attacked"));
   assert.ok(plan, JSON.stringify(state.mutationPlans).slice(0, 400));
   assert.match(JSON.stringify(plan), /"resolutionIds":\["resolution:child"/u);
@@ -925,18 +866,15 @@ test("an effect whose save repeats on damage remembers the resolution that appli
   let state = planStagedActionResolution({id: "resolution:child", ancestry: [{id: "resolution:attack"}], actorSystem: {resources: {}, pools: []},
     action: {id: strike.id, type: "action", name: strike.label, system: {definition: strike}}, source: {actorId: "actor-source"},
     targets: [{id: "fighter", actorId: "actor-fighter", tokenId: "token-fighter", disposition: "enemy"}]}).state;
-  const request = state.pendingRequests[0];
-  state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-    value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 2, total: 2}}}).state;
+  state = answerRoll(state, {natural: 2, total: 2}).state;
   const plan = state.mutationPlans.find(entry => JSON.stringify(entry).includes("off-balance"));
   assert.ok(plan, JSON.stringify(state.mutationPlans).slice(0, 400));
   assert.match(JSON.stringify(plan), /"resolutionIds":\["resolution:child","resolution:attack"\]/u);
 });
 
 test("Boon of Combat Prowess (SRD): a missed attack, even a natural 1, hits instead, not as a critical hit, for its use", async () => {
-  const fs = await import("node:fs");
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const item = JSON.parse(fs.readFileSync("packs/_source/srd-items/boon-of-combat-prowess-phbBoonofCombatP.json", "utf8"));
+  const item = srdItem("boon-of-combat-prowess-phbBoonofCombatP");
   const system = {resources: {}, pools: [{id: "boon-of-combat-prowess", value: 1, max: 1}]};
   const offer = withTestOffers(null, {uuid: "Actor.fighter", name: "Fighter", items: [{id: item._id, name: item.name, flags: item.flags,
     system: item.system}]}, system, null, "attack");
@@ -951,12 +889,8 @@ test("Boon of Combat Prowess (SRD): a missed attack, even a natural 1, hits inst
       targeting: {required: true, candidates: [{id: "orc", target: {id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy",
         defenses: {ac: {value: 15}}}, actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]},
       attack: {modifierTotal: 2, inspiration: offer}}).state;
-    const answer = value => {
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: typeof value === "function" ? value(request) : value}}).state;
-    };
-    answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die}));
+    const answer = value => { state = answerRoll(state, value).state; };
+    answer({die});
     answer(offer.options[0].value);
     return state;
   };
@@ -994,8 +928,7 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
     onComplete({state});
     return {ok: true, state};
   }};
-  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
-    resolveAction: async ({action}) => ({ok: true, action})});
+  const automation = dispatcherFor(coordinator);
   const effects = [restrained];
   effects.get = id => effects.find(entry => entry.id === id);
   const deleted = [];
@@ -1019,10 +952,8 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
   held.flags.wildpath.repeatTally = {successes: 0, failures: 2};
   effects.push(held);
   outcomes.push(false);
-  const refusing = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}},
-    coordinator: {resolveAuthorityAction: async args => (args.resolved.action.system.definition.id.startsWith("action:repeat-failed")
-      ? (args.onComplete({state: {status: "failed"}}), {ok: false, state: {status: "failed"}}) : coordinator.resolveAuthorityAction(args))},
-    resolveAction: async ({action}) => ({ok: true, action})});
+  const refusing = dispatcherFor({resolveAuthorityAction: async args => (args.resolved.action.system.definition.id.startsWith("action:repeat-failed")
+      ? (args.onComplete({state: {status: "failed"}}), {ok: false, state: {status: "failed"}}) : coordinator.resolveAuthorityAction(args))});
   deleted.length = 0;
   await refusing.dispatch("turn.ended", {actor});
   assert.deepEqual([deleted, held.flags.wildpath.repeatTally], [[], {successes: 0, failures: 2}], "the Restrained is kept");
@@ -1036,13 +967,12 @@ test("a counted save's last failure giving one of its own effects again, in plac
   const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(), effects,
     async updateEmbeddedDocuments(_type, updates) { updated.push(...updates); },
     async deleteEmbeddedDocuments(_type, ids) { deleted.push(...ids); }};
-  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}},
-    coordinator: {resolveAuthorityAction: async ({resolved, onComplete}) => {
+  const automation = dispatcherFor({resolveAuthorityAction: async ({resolved, onComplete}) => {
       const gives = resolved.action.system.definition.id.startsWith("action:repeat-failed");
       if ( gives ) Object.assign(effects.get("numb").flags.wildpath.conditionEffect.metadata, {actionDefinitionId: resolved.action.id});
       onComplete({state: {status: "completed", results: gives ? {} : {saveResolution: {successes: [], failures: [{}]}}}});
       return {ok: true};
-    }}, resolveAction: async ({action}) => ({ok: true, action})});
+    }});
   await automation.dispatch("turn.ended", {actor});
   assert.deepEqual(deleted, ["slow"], "the one the failure gave stays");
   assert.deepEqual(updated, [{_id: "numb", "flags.wildpath.repeatTally": null, "flags.wildpath.conditionEffect.metadata.repeatSave": null}],
@@ -1068,10 +998,7 @@ test("a counted repeat's counts and its failed effects are validated, and kept o
   const plan = planStagedActionResolution({id: "resolution:fumes", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
     action: {id: fumes.id, type: "action", name: fumes.label, system: {definition: fumes}}, source: {actorId: "actor-source"},
     targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
-  const request = plan.state.pendingRequests[0];
-  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
-      type: request.payload.rollRequest.type, natural: 3, total: 3}}});
+  const done = answerRoll(plan.state, {natural: 3, total: 3});
   const repeat = done.state.mutationPlans.find(entry => entry.metadata?.repeatSave)?.metadata.repeatSave;
   assert.deepEqual([repeat.timing, repeat.ability, repeat.dc, repeat.successes, repeat.damage.length], ["turnStart", "fortitude", 13, 3, 1]);
 });
@@ -1087,8 +1014,7 @@ test("a repeated save whose last failure gives nothing leaves its effects with n
       onComplete({state});
       return {ok: true, state};
     }};
-    const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
-      resolveAction: async ({action}) => ({ok: true, action})});
+    const automation = dispatcherFor(coordinator);
     const held = {...effect("held", "action:hex", "s", repeatSave), statuses: new Set(["poisoned"]), disabled: false};
     const effects = [held];
     effects.get = id => effects.find(entry => entry.id === id);
@@ -1130,8 +1056,7 @@ test("dispatches that overlap each roll their own repeated save: damage inside a
     onComplete({state});
     return {ok: true, state};
   }};
-  automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
-    resolveAction: async ({action}) => ({ok: true, action})});
+  automation = dispatcherFor(coordinator);
   const creature = (id, uuid, event) => {
     const effects = [{id: "trigger", name: "Burning", type: "effect", statuses: new Set(), disabled: false, system: {ruleElements: [{id: "t", type: "Trigger",
       data: {event, action: {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []}}}}]}},

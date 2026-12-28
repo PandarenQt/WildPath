@@ -1,14 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
-import {createActionResolutionState, planStagedActionResolution, resumeStagedActionResolution}
-  from "../module/resolvers/action-pipeline-resolver.mjs";
+import {createActionResolutionState, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {projectPendingRequestPayloadForChooser, projectResolutionResultForDisclosure, sanitizeResolutionResultForTransport}
   from "../module/helpers/multiplayer-authority.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {createFoundryV14PromptAdapter} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
+import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
 
 // Magic Missile's shape: three darts, each a separate hit, sent at one creature or several (`targeting.repeatable`).
 const darts = {schemaVersion: 1, id: "action:darts", label: "Darts", tags: ["spell"], costs: {allOf: []},
@@ -29,21 +30,13 @@ const rays = {...darts, id: "action:rays", label: "Rays", attack: {type: "ranged
   damage: [{id: "ray", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire"}]};
 const rayAction = {id: rays.id, type: "action", name: rays.label, system: {definition: rays}};
 const armored = id => ({...candidate(id), target: {...target(id), defenses: {ac: {value: 15}}}});
-const planRays = (id, names, {attack={}, damage=null, definition=rays, durability={}}={}) => planStagedActionResolution({id,
+const planRays = (id, names, {attack={}, damage=null, definition=rays, durability={}, services}={}) => planStagedActionResolution({id, services,
   actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
   action: (definition === rays) ? rayAction : {...rayAction, system: {definition}}, source: {actorId: "actor-caster", tokenId: "token-caster"},
   targeting: {required: true, candidates: names.map(armored)}, attack: {modifierTotal: 0, ...attack}, ...(damage ? {damage} : {}),
   durability: {targetSystems: Object.fromEntries(names.map(name => [`token-${name}`, health(30)])), ...durability}});
-const answer = (state, suffix, value) => {
-  const request = state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`);
-  assert.ok(request, `${suffix} is asked for (pending: ${state.pendingRequests.map(entry => entry.id)})`);
-  const roll = request.payload.rollRequest;
-  const resumed = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...value}}});
-  assert.equal(resumed.ok, true, JSON.stringify(resumed.state.errors));
-  return resumed.state;
-};
-const pendingIds = state => state.pendingRequests.map(entry => entry.id.replace(`request:${state.id}:`, ""));
+/** A creature-refinement answer giving each creature this many of the darts or rays. */
+const shares = counts => ({decisions: Object.entries(counts).map(([targetId, count]) => ({operation: "select", targetId, count}))});
 const diceOf = (state, suffix) => state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`)
   ?.payload.rollRequest.definition.dice.map(die => die.number);
 
@@ -56,11 +49,8 @@ test("every dart at the one creature targeted: three hits, each its own damage a
     "each hit builds on the last");
   let state = waiting.state;
   for ( let check = 0; check < 3; check++ ) {
-    const request = state.pendingRequests[0];
-    assert.equal(request?.payload.rollKind, "concentration", `concentration check ${check + 1}`);
-    const roll = request.payload.rollRequest;
-    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL,
-      value: {requestId: roll.id, resolutionId: state.id, type: roll.type, natural: 15, total: 15}}}).state;
+    assert.equal(state.pendingRequests[0]?.payload.rollKind, "concentration", `concentration check ${check + 1}`);
+    state = answerRoll(state, {natural: 15, total: 15}).state;
   }
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
 });
@@ -88,14 +78,13 @@ test("two creatures and three darts: its user shares them in the prompt, and onl
   assert.equal((rendered.match(/type="number"/g) ?? []).length, 2, "a number for each creature, not a tick");
   assert.deepEqual(answer.value.decisions, [{operation: "select", targetId: "orc", count: 1},
     {operation: "select", targetId: "goblin", count: 2}]);
-  const respond = value => resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id,
-    requestId: request.id, type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value}});
+  const respond = value => answerRoll(waiting.state, value);
   const resumed = respond(answer.value);
   assert.equal(resumed.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(resumed.state.errors));
   assert.deepEqual(damagePlans(resumed.state), [["token-orc", 30, 27], ["token-goblin", 30, 27], ["token-goblin", 27, 24]]);
-  assert.equal(respond({decisions: [{operation: "select", targetId: "orc", count: 1}, {operation: "select", targetId: "goblin", count: 1}]}).ok,
+  assert.equal(respond(shares({orc: 1, goblin: 1})).ok,
     false, "two darts of three");
-  assert.equal(respond({decisions: [{operation: "select", targetId: "orc", count: 3}, {operation: "select", targetId: "goblin", count: 0}]}).ok,
+  assert.equal(respond(shares({orc: 3, goblin: 0})).ok,
     false, "a creature kept with no dart");
   const all = respond({decisions: [{operation: "select", targetId: "orc", count: 3}, {operation: "deselect", targetId: "goblin"}]});
   assert.deepEqual(damagePlans(all.state).map(([token]) => token), ["token-orc", "token-orc", "token-orc"], "all three at one of the two");
@@ -121,9 +110,7 @@ test("darts reflected by a creature turn on their caster: it is not offered a sh
   assert.equal(request.type, RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, "the orc and the goblin share the darts");
   assert.deepEqual(projectPendingRequestPayloadForChooser(request.type, request.payload).candidates.map(entry => entry.id),
     ["orc", "goblin"], "the caster is not offered");
-  const resumed = resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 2},
-      {operation: "select", targetId: "goblin", count: 1}]}}});
+  const resumed = answerRoll(waiting.state, shares({orc: 2, goblin: 1}));
   assert.equal(resumed.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(resumed.state.errors));
   assert.deepEqual(damagePlans(resumed.state), [["token-goblin", 30, 27], ["token-caster", 30, 27], ["token-caster", 27, 24]],
     "the orc's two darts hit the caster");
@@ -173,9 +160,7 @@ test("rays at two creatures: each attack rolls with its own creature's roll mode
     "token-orc": [{mode: "advantage", once: "attacked"}], "token-goblin": [{mode: "disadvantage"}]}}});
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.type, RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, "how two creatures share three rays is asked");
-  const shared = resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 2},
-      {operation: "select", targetId: "goblin", count: 1}]}}});
+  const shared = answerRoll(waiting.state, shares({orc: 2, goblin: 1}));
   assert.equal(shared.ok, true, JSON.stringify(shared.state.errors));
   assert.deepEqual(shared.state.pendingRequests.map(entry => [entry.payload.targets[0].id, entry.payload.rollRequest.rollMode]),
     [["orc", "advantage"], ["orc", "normal"], ["goblin", "disadvantage"]]);
@@ -208,25 +193,14 @@ test("a ray's damage after the first: its creature's damage modifier on each hit
 test("a once-a-turn extra gated on the d20 (natural) is judged on the first ray it rides: a later ray's 20 spends and tags nothing", () => {
   const events = [];
   const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
-  const reply = (state, suffix, value) => {
-    const request = state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`);
-    assert.ok(request, `${suffix} is asked for (pending: ${pendingIds(state)})`);
-    const roll = request.payload.rollRequest;
-    return resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...value}}}).state;
-  };
-  let state = planStagedActionResolution({id: "resolution:rays-natural-once", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
-    action: rayAction, source: {actorId: "actor-caster", tokenId: "token-caster"}, services,
-    targeting: {required: true, candidates: [armored("orc")]}, attack: {modifierTotal: 0},
-    damage: {extraComponents: [{id: "extra:smiting", expression: {type: "constant", value: 7}, damageType: "force", provenance: "additional",
-      metadata: {ruleId: "smiting", natural: 20}, once: {key: "smiting", turn: "1.1"}}]},
-    durability: {targetSystems: {"token-orc": health(30)}}}).state;
-  state = reply(state, "attack-roll", {natural: 15, total: 15});
-  state = reply(state, "attack-roll:2", {natural: 16, total: 16});
-  state = reply(state, "attack-roll:3", {natural: 20, total: 20});
-  state = reply(state, "damage-roll", {total: 10});
-  state = reply(state, "damage-roll:hit-2", {total: 8});
-  state = reply(state, "damage-roll:hit-3", {total: 14});
+  let state = planRays("resolution:rays-natural-once", ["orc"], {services, damage: {extraComponents: [{id: "extra:smiting", expression: {type: "constant", value: 7}, damageType: "force", provenance: "additional",
+      metadata: {ruleId: "smiting", natural: 20}, once: {key: "smiting", turn: "1.1"}}]}}).state;
+  state = answer(state, "attack-roll", {natural: 15, total: 15}, {services});
+  state = answer(state, "attack-roll:2", {natural: 16, total: 16}, {services});
+  state = answer(state, "attack-roll:3", {natural: 20, total: 20}, {services});
+  state = answer(state, "damage-roll", {total: 10}, {services});
+  state = answer(state, "damage-roll:hit-2", {total: 8}, {services});
+  state = answer(state, "damage-roll:hit-3", {total: 14}, {services});
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.deepEqual(damagePlans(state), [["token-orc", 30, 20], ["token-orc", 20, 12], ["token-orc", 12, 0]],
     "the first ray's 15 drops it; the 20 never had it");
@@ -255,8 +229,7 @@ test("an attack's hit or miss and both its damage events carry the same attack f
     while ( state.pendingRequests.length ) {
       const request = state.pendingRequests[0];
       const roll = request.payload.rollRequest;
-      state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...(rolls.shift() ?? {total: 5})}}}).state;
+      state = answerRoll(state, {requestId: roll.id, resolutionId: state.id, type: roll.type, ...(rolls.shift() ?? {total: 5})}, {services}).state;
     }
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
     const of = (type, phase) => events.find(event => (event?.type === type) && (event.phase === phase));
@@ -363,10 +336,7 @@ test("the card shows how many darts each creature took when more than one: all t
     "broadcast-safe")).targets.map(entry => entry.share ?? null);
   assert.deepEqual(shown(plan("resolution:card-share-one", ["orc"]).state), [{label: "WILDPATH.CHAT.Outcome.Share", hint: "WILDPATH.CHAT.Outcome.ShareHint", count: 3}]);
   const waiting = plan("resolution:card-share-two", ["orc", "goblin"]);
-  const request = waiting.state.pendingRequests[0];
-  const shared = resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 1},
-      {operation: "select", targetId: "goblin", count: 2}]}}});
+  const shared = answerRoll(waiting.state, shares({orc: 1, goblin: 2}));
   assert.deepEqual(shown(shared.state), [null, {label: "WILDPATH.CHAT.Outcome.Share", hint: "WILDPATH.CHAT.Outcome.ShareHint", count: 2}]);
   assert.deepEqual(shown(plan("resolution:card-share-three", ["orc", "goblin", "kobold"]).state), [null, null, null]);
 });
@@ -498,10 +468,7 @@ test("rays hitting one creature and missing another: the missed creature takes i
       durability: {targetSystems: {"token-orc": health(30), "token-goblin": health(30), "token-kobold": health(30)}}}).state;
     const rolls = naturals.map(natural => ({natural, die: natural, total: natural}));
     while ( state.pendingRequests.length ) {
-      const request = state.pendingRequests[0];
-      const roll = request.payload.rollRequest;
-      state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
-        type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...(rolls.shift() ?? {total: 8})}}}).state;
+      state = answerRoll(state, rolls.shift() ?? {total: 8}, {services}).state;
     }
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
     const of = phase => events.find(event => (event?.type === "damage.applied") && (event.phase === phase));
@@ -559,18 +526,14 @@ test("a part one creature gets rides one ray only: with its creature's first hit
 
   // Two rays at the orc, one at the goblin, the goblin picked: the die rides the goblin's ray, a further one.
   const waiting = planRays("resolution:rays-held-two", ["orc", "goblin"], {definition}).state;
-  const refine = waiting.pendingRequests[0];
-  state = resumeStagedActionResolution({state: waiting, response: {resolutionId: waiting.id, requestId: refine.id,
-    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 2},
-      {operation: "select", targetId: "goblin", count: 1}]}}}).state;
+  state = answerRoll(waiting, shares({orc: 2, goblin: 1})).state;
   for ( const suffix of ["attack-roll", "attack-roll:2", "attack-roll:3"] ) state = answer(state, suffix, {natural: 15, total: 15});
   state = answer(state, "damage-roll", {total: 7});
   state = answer(state, "damage-roll:hit-2", {total: 5});
   state = answer(state, "damage-roll:hit-3", {total: 4});
   const ask = state.pendingRequests[0];
   assert.equal(ask?.payload.id, "one-target:held-die:inspired");
-  state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: ask.id, type: RESOLUTION_REQUEST_TYPES.CHOICE,
-    value: {choices: {"one-target:held-die:inspired": ask.payload.options.find(option => option.value.includes("goblin")).value}}}}).state;
+  state = answerRoll(state, {choices: {"one-target:held-die:inspired": ask.payload.options.find(option => option.value.includes("goblin")).value}}).state;
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.deepEqual(damagePlans(state), [["token-orc", 30, 23], ["token-orc", 23, 18], ["token-goblin", 30, 23]], "7, 5, and 4+3");
 });

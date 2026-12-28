@@ -36,6 +36,7 @@ import {
   withConditions, plannedWithConditions, fortitudeBlast, settled, counterattackFixture, packCreatureItem, areaFixture, declaredRecord, BURNING,
   lastingAreaFixture, walled, triggerFeature, afterCastFixture
 } from "./fixtures/action-runtime.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 /** Two world Actors on neighbouring fields, each with its one Token; `source` and `target` are their fakeActor options. */
 function linkedPair({source={}, target={}}={}) {
@@ -608,10 +609,7 @@ test("Heroic Inspiration (BG3): a player character rerolls its own failure with 
   };
   const answer = (state, value) => {
     const request = state.pendingRequests[0];
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: request.type === "roll" ? {requestId: request.payload.rollRequest.id, resolutionId: state.id,
-        type: request.payload.rollRequest.type, natural: value, total: value + (request.payload.rollRequest.expected?.modifierTotal ?? 0)}
-        : {choices: {"heroic-inspiration": value}}}});
+    return answerRoll(state, request.type === "roll" ? {natural: value, total: value + (request.payload.rollRequest.expected?.modifierTotal ?? 0)} : {choices: {"heroic-inspiration": value}});
   };
   const miss = {total: 5, natural: 1, die: 1};
 
@@ -1525,9 +1523,7 @@ test("two unlinked Tokens of one base Actor each make their own save, and take i
   const plan = planStagedActionResolution(resolved.options);
   const answer = (state, natural) => {
     const request = state.pendingRequests[0];
-    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural,
-        total: natural + (request.payload.rollRequest.expected?.modifierTotal ?? 0)}}});
+    return answerRoll(state, {natural, total: natural + (request.payload.rollRequest.expected?.modifierTotal ?? 0)});
   };
   const done = answer(answer(plan.state, 19).state, 2).state;
   const outcomes = done.results.saveResolution.results.map(entry => [entry.target.tokenId, entry.success]);
@@ -4838,8 +4834,7 @@ test("situational rules: a check's and each saver's are listed for its roller, a
   const change = resolved.services.situationChange("target-token", ["against cold"]);
   assert.deepEqual([change.modifier, change.rollModeSources, change.dice], [3, ["advantage"], []]);
   let state = planStagedActionResolution({...resolved.options, services: resolved.services}).state;
-  state = resumeStagedActionResolution({state, services: resolved.services, response: {resolutionId: state.id, requestId: state.pendingRequests[0].id,
-    type: "choice", value: {choices: {situations: ["against cold"]}}}}).state;
+  state = answerRoll(state, {choices: {situations: ["against cold"]}}, {services: resolved.services}).state;
   const {rollMode, expected} = state.pendingRequests[0].payload.rollRequest;
   assert.deepEqual([rollMode, expected.modifierTotal], ["advantage", 4]);
 

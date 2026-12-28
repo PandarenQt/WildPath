@@ -8,6 +8,7 @@ import {planStagedActionResolution, resumeStagedActionResolution} from "../modul
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 import {creatureRefs} from "../module/helpers/effect-sources.mjs";
 import {controllersOfToken} from "../module/helpers/related-creatures.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endFailedConcentration, endLostConcentration, endReplacedEffects, foundryConcentrationContext, markCasterConcentration,
   sustainedEffects}
   from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -287,9 +288,7 @@ test("a concentration spell recast on the creature holding its effect keeps what
       let state = planStagedActionResolution({id, actorSystem: {resources: {}, pools: []},
         action: {id: hold.id, uuid: "Actor.caster.Item.hold", type: "action", name: hold.label, system: {definition: hold}},
         source: {actorId: "caster"}, targets: [{id: targetId, actorId: targetId, tokenId: `token-${targetId}`, disposition: "enemy"}]}).state;
-      const request = state.pendingRequests[0];
-      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-        value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 3, total: 3}}}).state;
+      state = answerRoll(state, {natural: 3, total: 3}).state;
       for ( const plan of state.mutationPlans.filter(entry => entry.type === "conditionEffect") ) {
         const result = await commitConditionEffectMutationPlan((plan.conditionId === "restrained") ? actors[targetId] : caster, plan, {persistencePort});
         assert.equal(result.ok, true, result.reason);
@@ -362,9 +361,7 @@ test("an effect that replaces its giver's earlier copies (Q64): a new use ends t
   const state = planStagedActionResolution({id: "resolution:saved", actorSystem: {resources: {}, pools: []},
     action: {id: saved.id, type: "action", name: saved.label, system: {definition: saved}}, source: {actorId: "a"},
     targets: [{id: "x", actorId: "x", tokenId: "token-x", disposition: "enemy"}]}).state;
-  const request = state.pendingRequests[0];
-  const done = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
-    value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 20, total: 20}}}).state;
+  const done = answerRoll(state, {natural: 20, total: 20}).state;
   assert.equal(done.mutationPlans.some(plan => plan.type === "conditionEffect"), false, "X saved");
   assert.deepEqual(await endReplacedEffects({options: {actor: actors.a}, state: done}, {game}), []);
   assert.equal(actors.x.effects.length, 1, "X keeps A's blessing");

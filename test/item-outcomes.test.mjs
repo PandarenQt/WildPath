@@ -1,11 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
+import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {resolveActionEffects, shouldResolveEffects} from "../module/resolvers/action-resolver.mjs";
 import {applyItemOutcomes, armorBaseAC, destroyOne, makeNonmagical, owningItem, wearDown, wornDownItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {runAuthorityAction} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
 
 const destroyRow = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"};
 const dropRow = {id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"};
@@ -50,16 +51,6 @@ test("an item row passes the gates a condition does (effectEntrySkip): a failed 
   assert.equal(shouldResolveEffects({conditions: []}), false);
 });
 
-const pendingIds = state => state.pendingRequests.map(entry => entry.id.replace(`request:${state.id}:`, ""));
-const answer = (state, suffix, value) => {
-  const request = state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`);
-  assert.ok(request, `${suffix} is asked for (pending: ${pendingIds(state)})`);
-  const roll = request.payload.rollRequest;
-  const resumed = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
-    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...value}}});
-  assert.equal(resumed.ok, true, JSON.stringify(resumed.state.errors));
-  return resumed.state;
-};
 
 // A wand's last charge (item-lifecycle §2.3): its d20 keeps the destroy row on a 1 only, the row alone among its effects.
 const lastCharge = base({id: "action:last-charge", label: "Last charge", range: {type: "self"}, targeting: {type: "self"},
