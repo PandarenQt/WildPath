@@ -1,5 +1,133 @@
 # Changelog
 
+## Unreleased
+
+Easier to start with, more rules that run by themselves, and a long list of faults found by playing. It needs Foundry Virtual Tabletop 14.
+
+### Highlights
+
+- Mounted combat, giving and taking gear, hidden traps, improvised weapons, readied moves and readied spells.
+- Level Up asks for Fighting Styles, shows what each choice does, and lets casters replace spells.
+- Players read what a spell, weapon or feature does as soon as they open it.
+- Turns are guarded: players act on their creature's own turn, and a turn is never lost because no GM was connected.
+- Large fights are much faster: long moves and turn changes take about a third of the time.
+- A tidier interface that fits narrow windows, with pictures and names on every creature.
+
+### If you already have a WildPath world
+
+1. Back up the world, update, then start it as the GM.
+2. Run **Refresh items from compendiums**. The list is long this time, because many texts changed. The lines below that say "refresh" work on existing characters and creatures only after this.
+3. Do these by hand, if they apply:
+   - Creatures already in the world keep their old picture, name setting and bar. Import them again to get the new ones.
+   - Refreshing keeps the names of items. Rename what still says its name twice, such as "Breath Weapon (Breath Weapon (Cone))", if you like.
+   - Traps already on a map: refresh the trap item, then set the trap again.
+   - A Paladin or Ranger who never chose a Fighting Style: undo levels back to level 2 and take them again. A Fighter can pick one at the next level.
+   - A Hunter keeps Colossus Slayer until the player chooses.
+   - If light from two Daylight or Darkness spells is on one Token during the update, its light may need setting by hand once.
+4. Weapons, consumables and coins now count in what a character carries (50 coins weigh 1 lb.), so someone may be over the limit.
+5. Cones cover other squares than before; see "Areas" below.
+
+### All changes
+
+**Characters and Level Up**
+
+- Fighters, Paladins and Rangers choose their Fighting Style. Before, Level Up left the choice out without saying so. It now also says when a step has nothing left to choose.
+- An info button beside each spell, feat, feature and weapon mastery shows what it does while you choose.
+- Bards, Sorcerers and Warlocks can replace a spell and a cantrip when they gain a level, and Clerics and Druids a cantrip. After a Long Rest, Clerics, Druids, Paladins, Rangers and Wizards are offered a change of prepared spells, and Wizards of a cantrip. An Evoker is asked for one more Evocation spell at each new spell slot level. Homebrew classes can offer all of this. Refresh.
+- New spell slots, Hit Dice and uses from a level are ready at once, and Undo takes them back. A level cut off by a reload can be undone. Its Hit Points and ability scores can, rarely, stay behind.
+- Ability points are no longer lost on a score near its maximum.
+- A spell the subclass chosen in the same window always gives can't be picked as well.
+- Starting armor and a Shield are worn at once when the character is trained with them.
+- An empty character sheet lists what is missing, with a button for each.
+- A subclass dropped on a character without its class, or that already has it, is refused with a message.
+- Uses counted by an ability are right when the scores are chosen after the class.
+- Hunters choose between Colossus Slayer and Horde Breaker. Refresh.
+- These now do what their text says: Heroic Warrior, Remarkable Athlete, Primal Knowledge, Empowered Strikes, Large Form, Roving, Pact of the Blade, Shillelagh, Sacred Weapon and Invest with Resistance. Refresh.
+- A Dragonborn's Breath Weapon deals the damage of the chosen ancestry instead of asking each time. Refresh.
+
+**Fights**
+
+- In combat, players use Actions and Bonus Actions, and move, only on their creature's own turn. Reactions, Legendary Actions, readied Actions and movement someone gives you still work on other turns, and the GM can do anything.
+- Mounted combat, with the basic 2024 rules: Mount and Dismount. Your Token goes where the mount goes, a controlled mount acts with you, and you can fall off. If the creature isn't yours, whoever controls it is asked first.
+- Improvised Weapon, swung or thrown, for every creature, with the 2024 rules.
+- Readied Move, and Ready a Spell, which pays its slot at once and holds the spell with Concentration.
+- Start Combat asks what to do about creatures without initiative.
+- Ending a turn needs a connected GM. A turn start that was missed is made up when the GM returns, and a GM who takes over is told which turn was cut off.
+- Two-Handed weapons need both hands: not with a Shield. Heavy and Loading weapons follow their rules, and so does Heavy for Small creatures in a 2014 world. Refresh.
+- Cleave gives its extra attack at a second creature. A creature under Slow makes only one attack with the Attack action. Refresh for Slow.
+- Jumps can't be longer than the creature can jump, and the Jump spell, its ring, boots and class features change the length. Refresh.
+- A Burning creature can use Extinguish, or end its move under water.
+- Putting on or taking off a Shield in a fight takes an Action, and body armor waits until the fight is over. Giving either away costs the same.
+- Healing gives no Hit Points to the dead; only what raises the dead does. Chat says when a failed death save kills.
+- A save forced by a hit or a reaction offers Heroic Inspiration, Portent and the like, and says which roll it is about.
+- A Reaction you spent to change a roll is not offered again in the same Action. Before, saying yes to both undid the whole Action.
+- A new Concentration spell ends the old one on every creature it held.
+- A deleted Token's creature leaves the turn order, and a creature that dies is no longer kept as your target.
+- If a player leaves while asked about a reaction, the GM is asked. If a target is deleted while an Action waits, the Action goes on for the others.
+- Two levels of Exhaustion given at the same moment both count.
+- The movement ruler is right on your second move in a turn, and says when a move must wait for the creature's own turn.
+- Players can't move a Token off the map.
+- Take back also takes back conditions and other effects again.
+- A growing creature takes no occupied squares: it moves over, or stays its size.
+- A refused target is told what the Action needs, such as a creature type.
+
+**Areas**
+
+- Cones cover their real shape. Aimed diagonally on squares, a 15-foot cone is a full 3 by 3 block; before, it skipped every second square and reached 25 feet. On hexes a 15-foot cone reached 25 feet and a 60-foot cone 115 feet; now they are as long as they say. A straight cone on squares keeps its shape.
+- A cone or line no longer hits the creature it comes from. On hexes a line starts beside its caster from every corner. A cone or line aimed up or down tilts the same wherever in the field you click.
+- The preview does less work while you aim.
+- Choosing which creatures in an area to keep says how many. A wrong number no longer loses the Action.
+- When a lasting area ends or fails during a creature's turn, its other areas, regeneration and repeated saves still run.
+- Several light or darkness areas on one Token no longer mix up its light.
+- Hidden creatures stay hidden: they no longer show in Careful, Heightened and Sculpt Spells, in chat cards, or by making a right answer refused.
+
+**Spells, items and monsters** (all need a refresh)
+
+- Spells that work on some kinds of creature check it: Charm Person, Hold Person, Dominate Person and Dominate Beast, Animal Friendship, Calm Emotions, Animal Messenger and Planar Binding. Holy Water hurts only Fiends and Undead.
+- Heroism, Aid, Resistance, Fear, Dissonant Whispers, Warding Bond, Resilient Sphere, Faerie Fire, Acid Arrow and Ice Storm follow their text more closely. Fear puts no "Fleeing" label on a creature that can't be Frightened.
+- Shield is offered against Magic Missile and stops every dart.
+- The rings of Wall of Fire and Wall of Thorns are hollow.
+- Rug of Smothering, Chain Devil, Gray Ooze, Black Pudding, Pirate Captain and Ghoul use their special attacks and reactions. Escape works against a Giant Toad and others that grapple on a hit.
+- Dragons' Legendary Actions that cast a spell say so, and don't count as part of Multiattack.
+- The Nightmare's fire resistance is for its rider, and ends with the ride.
+- Creatures under Pipes of Haunting repeat their save.
+- About 40 more SRD items say on their sheet what is still by hand.
+
+**Exploring, gear and Bastions**
+
+- Players give gear and coins to each other's characters, and take gear from dead creatures and opened chests.
+- Hidden traps are found with Search, Study or Passive Perception, and disarmed with Disarm Trap. Players don't see a trap's level range. Refresh, and set traps again.
+- The GM can place a door, a chest or another breakable object.
+- Weapons, consumables and coins count in what you carry.
+- The Long Rest window names characters who rested less than 16 hours ago. If you rest with no GM connected, a message names what did not run.
+- Bastion facilities added together each cost their price, one that can't be paid for does not stay, and one can be deleted from the sheet.
+- Players read, and no longer change, the weight, price, slot and armor of gear, the kind and level of a Bastion facility, and the numbers of their class. Levels come from Level Up.
+
+**The interface**
+
+- Players who open a spell, weapon or feature see its description first, with cost, range, attack and damage. The GM keeps the Builder, whose summary now uses plain words.
+- Every SRD creature and class has a picture. Creature Tokens show a name, and Hit Points to the GM and owners; copies are numbered. To show names only to owners, set Display Name to Hovered by Owner in Foundry's Prototype Token Overrides.
+- The compendiums are sorted into folders.
+- A new world greets the GM with a short start card. The guide opens from Configure Settings, and the GM is told when a Scene has no light.
+- Attacks on the sheet show range, bonus and damage. Sheets fit narrow windows, can be resized, and show long descriptions whole.
+- The action bar covers less of the map, folds away while you aim, and redraws once after an Action. Attacks from Extra Attack and Multiattack are listed under Actions.
+- The turn order shows the part of a name that differs, such as Warrior and Archer.
+- Prompts name the creature, the Action, the ability and the target. Dialogs work from the keyboard and stay on the screen.
+- Cards name the creature beside each save, say "No damage" when a reaction stopped it all, and no longer call Temporary Hit Points healing.
+- Drag an Action to Foundry's hotbar to use it from there.
+- Hover an ability to see its name in the rules text: Might is Strength, Agility is Dexterity, and so on.
+- Award Experience gives any amount of XP, and an award after a fight stays in chat until it is given.
+- Refresh items says in plain words what would change.
+- Editing a sheet no longer unticks a box by itself.
+- Names with a < in them show whole.
+
+**For GMs and module makers**
+
+- When control of a creature ends, a player gets back the ownership they had before.
+- Passing time and resting no longer load every unlinked creature on every map.
+- The guide has a page for macros and modules, and lists every setting.
+- A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
+
 ## 0.11.1 (2026-12-28)
 
 Fixes for worlds that update from an older version. It needs Foundry Virtual Tabletop 14.

@@ -1,7 +1,16 @@
 # WildPath — Current Project State
 
-## Current state (verified 2026-12-25)
+## Current state (verified 2026-12-28)
 
+- **On the way to 1.0 (2026-12-28, after release 0.11.1).** The 62 findings of the release review, two audits and three
+  playtests are closed in the code, and `CHANGELOG.md` has them under "Unreleased". 1.0 is published only when the owner says so.
+  - Tests: 4,858 passed, 0 failed; typecheck clean; the SRD conversion matches the committed packs.
+  - Checked live (Foundry 14.369, a GM and two players): the interface, fights, mounts, areas on squares and hexes, characters,
+    and worlds last run on 0.10.0 and 0.11.1.
+  - Not checked: Quench on this build, Firefox, a real tablet, converted premium books.
+  - Known and left: a level cut off at one moment keeps its Hit Points and scores after Undo; the save against falling off comes
+    after the mount moved; Phantom Steed doesn't end on damage; a Find Steed steed leaves a body (Q137 d); a facility sheet has
+    no field for its space; paying gold turns the rest into the largest coins. Open questions: Q170 and Q171.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

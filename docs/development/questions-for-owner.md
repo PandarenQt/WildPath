@@ -1981,3 +1981,29 @@ A: (a) yes; (b) count from an intersection, just like a even square grid (if it 
 - Default until answered: (a) nothing is built; (b) height only; (c) as it is; (d) an Action; (e) once.
 - Recommendation: (a) with Disadvantage; (b) yes; (c) we will only support 5 or 1ft squares/fields/spaces, leave areas; (d) free outside combat; (e) once.
 A: (a) with Disadvantage; (b) yes; (c) round a push up to one square, leave areas; (d) free outside combat; (e) once.
+
+### Q169. Decisions on the way to 1.0 (2026-12-28)
+- Decided by the owner: the ability names stay as they are; 1.0 is published on GitHub only, not in Foundry's package list; the
+  shown name is "Wild Path" (ids and links keep `wildpath`); players may not edit a class's numbers, what gear is worth, or a
+  Bastion facility's kind and level, but still level up and change their spells.
+
+### Q170. Defaults chosen while closing the 1.0 findings (2026-12-28)
+Each is built as described, and easy to change.
+- (a) Starting armor and a Shield are worn at once (b15ac48bd). (b) The Long Rest spell window opens every time. (c) A replaced
+  spell stays on the sheet, switched off. (d) Plain Ready still allows a spell, paid on release.
+- (e) Giving is free in combat, at any distance unless both stand on the viewed Scene, and the GM answers for a receiver who is
+  not connected. (f) A dead player character can't be looted. (g) Stacks whose Actions share uses are only given whole.
+- (h) The GM is asked when a player mounts a creature that isn't theirs. (i) Heroic Inspiration may be offered after every
+  monster d20, and an idle player can hold up play. (j) Horde Breaker's and Cleave's free attack comes after Extra Attack.
+- (k) Typing Hit Points only changes the number; the dying rules run from Deal Damage.
+A:
+
+### Q171. Open questions from the last playtests (2026-12-28)
+- (a) A lasting area cast outside a fight doesn't end as world time passes. Should it? (b) Should a summoning spell be refused
+  before its slot is spent, when that slot summons nothing (Summon Flying Steed at level 2)? (c) Should Enlarge ask before it
+  spends 500 or 2,000 gp? (d) Should a reaction prompt name the spell being cast? (e) Should Refresh items offer to rename an
+  Action whose compendium name changed? (f) Should a migration remove a stored -1 ownership older worlds may hold? (g) Should
+  the sheet's tab bar mark the section in view? (h) Which macro calls are promised to stay the same?
+- Default until answered: nothing is built.
+- Recommendation: (a) yes; (b) yes; (c) yes; (d) yes; (e) yes, as a line to tick; (f) yes; (g) no; (h) those in the guide.
+A:
