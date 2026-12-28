@@ -11,6 +11,7 @@ import {classRecordsFromItems} from "../documents/actor.mjs";
 import {optionFacts} from "../helpers/action-definition-summary.mjs";
 import {itemActionLines} from "./action-facts.mjs";
 import {giveItem} from "../helpers/crafting.mjs";
+import {donningOf} from "../helpers/combat.mjs";
 import {grantItemsFor} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {askForm} from "./ability-scores.mjs";
 import {requestShownDice} from "../adapters/foundry-digital-roll-provider.mjs";
@@ -826,12 +827,25 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     // A weapon is an Action with no quantity: two Light ones come as two, one for each hand (withAttackOpenings).
     const {attack} = (document as {system?: {definition?: {attack?: {weapon?: unknown; properties?: string[]}}}}).system?.definition ?? {};
     const pair = (count >= 2) && attack?.weapon && (attack.properties ?? []).includes("light");
-    for ( let given = 0; given < (pair ? 2 : 1); given++ ) await giveItem(actor, document, count);
+    for ( let given = 0; given < (pair ? 2 : 1); given++ ) {
+      for ( const made of await giveItem(actor, document, count) as LevelItem[] ) if ( wearsAtOnce(actor, made) ) await made.update({"system.active": true});
+    }
   }
   // Last, as Undo leaves them: a level cut off before this and taken again adds them once.
   if ( Object.keys(coins).length ) await actor.update(Object.fromEntries(Object.entries(coins)
     .map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count])));
   return true;
+}
+
+/**
+ * Whether starting equipment is put on as it is given: armor or a Shield its creature is trained with, while it wears none
+ * of that kind (body armor, a Shield) and is in no fight, where putting it on takes time (donningOf).
+ */
+function wearsAtOnce(actor: LevelActor, item: LevelItem): boolean {
+  const armorOf = (entry: LevelItem) => ((entry.type === "gear") ? (entry.system as {armor?: string}).armor : "") || "";
+  const armor = armorOf(item);
+  const worn = actor.items.filter(entry => isActive(entry) && !!armorOf(entry) && ((armorOf(entry) === "shield") === (armor === "shield")));
+  return !!armor && !worn.length && !!actor.system.training?.armor?.includes(armor) && !donningOf(item, actor);
 }
 
 /**

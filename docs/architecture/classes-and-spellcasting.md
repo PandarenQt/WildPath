@@ -373,7 +373,8 @@ An `equipment` entry of a class (level 1, `classRestriction: "primary"`: a multi
 - `count` is a gear's quantity. A weapon is an Action with no quantity, so 8 Javelins are one Javelin and its throw.
   Two or more of a Light weapon (2 Daggers, 4 Handaxes) are given twice, each with its own throw: the extra Light attack
   needs a second weapon.
-- shortcut: gear arrives unequipped, as bought gear does; upgrade by equipping it when it is given outside combat.
+- Armor and a Shield are worn as they are given (2026-12-28, `wearsAtOnce`) when the creature is trained with them, wears none
+  of that kind yet and is in no encounter. Other gear arrives unequipped, as bought gear does.
 - The converter's reads are in content-packs.md, "Classes and origins".
 
 ## Feats that give another class's options (2026-10-20)

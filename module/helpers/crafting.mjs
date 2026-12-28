@@ -191,12 +191,12 @@ export async function writeInOrder(writes) {
   }
 }
 
-/** Gives `actor` a new copy of `item` and its other forms (wholeObject), as writeInOrder's last step. */
+/** Gives `actor` a new copy of `item` and its other forms (wholeObject), as writeInOrder's last step. Returns the Items made. */
 export async function giveItem(actor, item, quantity=1) {
   const data = (await wholeObject(item)).map(form => newItemData(form, quantity));
   // Foundry leaves a refused creation (a _preCreate or hook returning false, invalid data) out of what it made.
   const created = await actor.createEmbeddedDocuments("Item", data);
-  if ( created?.length === data.length ) return;
+  if ( created?.length === data.length ) return created;
   if ( created?.length ) await actor.deleteEmbeddedDocuments("Item", created.map(made => made.id));
   throw new Error(`${item.name} could not be created on ${actor.name}.`);
 }

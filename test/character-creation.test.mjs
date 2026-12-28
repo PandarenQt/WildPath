@@ -533,6 +533,25 @@ test("starting equipment: one option's Items and coins or none, a pick of its ow
     assert.deepEqual(armed.names, ["Chain Mail", "Greatsword", "Flail", "Javelin", "Javelin (Thrown)", "Dungeoneer's Pack"], "a weapon with all its attacks");
     assert.deepEqual([armed.gp, armed.actor.system.currency.sp], [9, 2], "added to the coins it has");
     assert.ok(armed.actor.items.slice(1).every(item => !item.flags.wildpath.grantedBy), "its own, not its class's");
+    // Armor and a Shield are worn as they come: trained with, none of that kind worn yet, and in no fight.
+    const cleric = {...packed("srd-classes", "cleric-")};
+    const worn = async (training, before=[], fight=false) => {
+      const {actor, drop} = character({others: 12});
+      actor.system.training = {armor: training};
+      actor.system.currency = {gp: 0};
+      for ( const data of before ) actor.add(data);
+      if ( fight ) globalThis.game.combats = [{started: true, active: true, combatants: [{actor, actorId: "hero"}], combatant: null}];
+      answers.push(form({s0: "0"}));
+      await drop(only(cleric, "equipment"));
+      delete globalThis.game.combats;
+      return actor.items.filter(item => item.system.armor && item.system.active).map(item => item.name);
+    };
+    assert.deepEqual(await worn(["light", "medium", "shield"]), ["Chain Shirt", "Shield"]);
+    assert.deepEqual(await worn(["shield"]), ["Shield"], "not the armor it is not trained with");
+    assert.deepEqual(await worn([]), []);
+    const leather = {name: "Leather Armor", type: "gear", system: {armor: "light", active: true}};
+    assert.deepEqual(await worn(["light", "medium", "shield"], [leather]), ["Leather Armor", "Shield"], "it wears armor already");
+    assert.deepEqual(await worn(["light", "medium", "shield"], [], true), [], "in a fight, neither is put on at once");
     const archer = await take(fighters, {s0: "1"});
     assert.equal(archer.actor.items.find(item => item.name === "Arrows").system.quantity, 20);
     assert.deepEqual([archer.names.includes("Longbow"), archer.gp], [true, 16]);
