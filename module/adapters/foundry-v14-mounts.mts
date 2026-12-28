@@ -121,6 +121,13 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     return run;
   }
 
+  /** Every rider on `scenes` to its seat: a Player may move a mount while no GM is connected, and nobody took its rider along. */
+  async function catchUp(scenes: Iterable<{tokens?: Iterable<unknown>}>) {
+    if ( !isActiveGM() ) return;
+    const riders = [...scenes].flatMap(scene => [...(scene.tokens ?? [])] as MountToken[]).filter(mountOf);
+    await Promise.all(riders.map(follow));
+  }
+
   async function getOn(rider: MountToken, mount: MountToken) {
     const given = rides(mount, rider);
     if ( !given.length ) return; // refused (immune to it)
@@ -326,5 +333,5 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     }
   }
 
-  return {afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative};
+  return {afterResolution, catchUp, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative};
 }

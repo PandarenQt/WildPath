@@ -270,7 +270,9 @@ export function registerFoundryV14MultiplayerResolution({
     setPassBackAvailable(user.id, false);
     void coordinator.releaseRequestsOf(user.id);
     // Only as it takes over: a turn's work of the GM who stays the active one still runs.
-    if ( tookOver ) tellCutTurns();
+    if ( !tookOver ) return;
+    tellCutTurns();
+    seatRiders();
   });
   // A turn start or end that the last active GM's page was in the middle of went with it.
   const tellCutTurns = () => {
@@ -490,6 +492,10 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("updateCombatant", (combatant, changed) => {
     if ( "initiative" in (changed ?? {}) ) void mounts.onInitiative(combatant).catch(stepFailed("Mount"));
   });
+  // A mount moved while no GM was there to take its rider along.
+  const seatRiders = () => void mounts.catchUp(liveScenes()).catch(stepFailed("Mount"));
+  globalThis.Hooks?.on?.("canvasReady", seatRiders);
+  globalThis.Hooks?.on?.("combatStart", seatRiders);
   // The last Action's teleport, until everyone it moves has landed (endEffectsBeyondGiver).
   let teleporting = null;
   // A creature carried along (Step of the Wind): after its carrier's move, the active GM walks it the same route.
@@ -602,6 +608,7 @@ export function registerFoundryV14MultiplayerResolution({
     executeActionIntent: runtime.executeActionIntent,
     executeMovementIntent: runtime.executeMovementIntent
   };
+  seatRiders(); // its moves need game.wildpath.movement
   tellCutTurns(); // last: a missed turn start runs with everything above in place
   return {
     ok: registration.ok !== false && movementRegistration.ok !== false,

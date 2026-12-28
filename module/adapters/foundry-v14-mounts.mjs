@@ -83,6 +83,13 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         queue = run.catch(() => undefined);
         return run;
     }
+    /** Every rider on `scenes` to its seat: a Player may move a mount while no GM is connected, and nobody took its rider along. */
+    async function catchUp(scenes) {
+        if (!isActiveGM())
+            return;
+        const riders = [...scenes].flatMap(scene => [...(scene.tokens ?? [])]).filter(mountOf);
+        await Promise.all(riders.map(follow));
+    }
     async function getOn(rider, mount) {
         const given = rides(mount, rider);
         if (!given.length)
@@ -321,5 +328,5 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 await keepOrder(mount, rider);
         }
     }
-    return { afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative };
+    return { afterResolution, catchUp, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative };
 }

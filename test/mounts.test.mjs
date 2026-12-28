@@ -10,6 +10,7 @@ import {resolveActionConfiguration} from "../module/helpers/action-configuration
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {movementTurn} from "../module/helpers/combat.mjs";
 import {createFoundryFalling} from "../module/adapters/foundry-v14-falling.mjs";
+import {hookGame, runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const RIDE = {ridden: true, control: true, controllerTurn: true};
@@ -380,6 +381,55 @@ test("a ride left on the last map ends as play moves to the next, hurting and mo
   riding.next.tokens[0].flags = {wildpath: {mount: "horse2"}};
   await riding.mounts.onSceneActivated(riding.next);
   assert.deepEqual(riding.horse.actor.effects, [riding.ride]);
+});
+
+test("a mount moved while no GM was connected has its rider back as the GM is ready, sees the map, starts a fight or takes over", async () => {
+  const ridden = async () => {
+    const run = world();
+    await run.mount();
+    await turns();
+    return run;
+  };
+  const left = ({game, horse}) => { game.user.id = "ana"; return horse.update({x: horse.x + 1000}); };
+  const run = await ridden();
+  await left(run);
+  await turns();
+  assert.deepEqual([at(run.hero), at(run.horse)], [[6, 6], [5, 15]]);
+  await run.mounts.catchUp([run.scene]);
+  assert.deepEqual(at(run.hero), [6, 6], "a player's client moves nobody");
+  run.game.user.id = "gm";
+  await run.mounts.catchUp([run.scene]);
+  assert.deepEqual([at(run.hero), mountOf(run.hero)], [[6, 16], run.horse]);
+  assert.equal(run.hero.updates.at(-1).operation.wildpath.ofRide, true, "off the undo list");
+  const writes = run.hero.updates.length;
+  await run.mounts.catchUp([run.scene]);
+  assert.equal(run.hero.updates.length, writes, "one that sits right stays");
+  // The runtime calls it, on the active GM's client.
+  const wired = await ridden();
+  const seated = async step => {
+    await left(wired);
+    await step();
+    await turns();
+    return at(wired.hero)[1] === at(wired.horse)[1] + 1;
+  };
+  const game = {...hookGame(), scenes: {viewed: wired.scene}, combats: {contents: []}};
+  let hooks;
+  assert.equal(await seated(async () => { hooks = await runtimeHooks(game); }), true, "ready");
+  for ( const name of ["canvasReady", "combatStart"] ) assert.equal(await seated(() => hooks[name].forEach(run => run())), true, name);
+  const second = {...hookGame(), user: {id: "gm2", isGM: true}, scenes: game.scenes, combats: game.combats};
+  assert.equal(await seated(async () => { hooks = await runtimeHooks(second); }), false, "not the active GM");
+  second.users.activeGM = {id: "gm2"};
+  assert.equal(await seated(() => hooks.userConnected.forEach(run => run({id: "gm", isGM: true}, false))), true, "taken over");
+  // So do a Token made and a Scene activated reach it.
+  const call = async (name, ...args) => { hooks[name].forEach(run => run(...args)); await turns(); };
+  await wired.hero.update({"flags.wildpath.mount": "gone"});
+  await call("createToken", wired.hero, {});
+  assert.equal(wired.hero.flags.wildpath.mount, null);
+  wired.horse.actorLink = true;
+  await call("updateScene", wired.scene, {name: "Map"});
+  assert.equal(wired.horse.actor.effects.length, 1);
+  await call("updateScene", wired.scene, {active: true});
+  assert.deepEqual(wired.horse.actor.effects, []);
 });
 
 test("the GM's Ctrl+Z takes back the mount's move, its rider with it, and never the ride's own changes alone", async t => {
