@@ -172,3 +172,13 @@ test("a Reaction to a hit \"or targeted by\" a named spell answers that spell's 
   valid(definition);
   assert.ok(!JSON.stringify(ward("when you are hit by an attack roll")).includes("force-darts"));
 });
+
+test("an attack's half damage on a miss, and a spell dnd5e leaves unmarked as Concentration", () => {
+  const arrow = definitionOf(spell("Test Arrow", "On a hit, the target takes 4d4 Acid damage. On a miss, the arrow splashes the target with acid for half as much of the initial damage only.",
+    {a: spellActivity("act1", "attack", {attack: {ability: "", type: {value: "ranged", classification: "spell"}}, damage: {parts: [{number: 4, denomination: 4, types: ["acid"]}]}})}));
+  assert.equal(arrow.damage[0].missOutcomePolicy, "half");
+  valid(arrow);
+  const sealed = identifier => definitionOf(spell("Test Sphere", "An unwilling creature must succeed on a Dexterity saving throw or be enclosed for the duration.",
+    {a: spellActivity("act1", "save", {save, effects: [{_id: "eff1"}]})}, [effect("eff1", "Enclosed")], {identifier}));
+  assert.deepEqual([sealed("resilient-sphere").effects[0].concentration, sealed("other-sphere").effects[0].concentration], [true, undefined]);
+});

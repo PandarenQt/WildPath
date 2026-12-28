@@ -4698,6 +4698,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   images=["icons/"], spells={}, creatures={}, forms=[], beasts=forms.filter(form => form.type === "beast"), usesOf={}, tables={}, spellLists={},
   weapons={}, rollTables={}}={}) {
   if ( !licensed(document) ) return {ok: false, reason: "not SRD 5.2 (CC-BY-4.0)"};
+  if ( UNMARKED_CONCENTRATION.has(document.system?.identifier) && !(document.system.properties ?? []).includes("concentration") ) {
+    document = {...document, system: {...document.system, properties: [...(document.system.properties ?? []), "concentration"]}};
+  }
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
@@ -11473,7 +11476,10 @@ const markDamage = (slug, damageType, faces=6, expression=null) => ({schemaVersi
  */
 const EFFECTS_BY_HAND = Object.freeze({
   // "Any attack roll against an affected creature or object has Advantage if the attacker can see it."
-  "faerie-fire": {ruleElements: [{schemaVersion: 1, id: "faerie-fire", type: "RollMode", data: {domains: ["attacked"], mode: "advantage"}}]},
+  "faerie-fire": {ruleElements: [{schemaVersion: 1, id: "faerie-fire", type: "RollMode", data: {domains: ["attacked"], mode: "advantage"}},
+    // "shed Dim Light in a 10-foot radius and can't benefit from the Invisible condition", as Starry Wisp's.
+    {schemaVersion: 1, id: "faerie-fire-light", type: "GrantLight", data: {bright: 0, dim: 10}},
+    {schemaVersion: 1, id: "faerie-fire-visible", type: "ConditionImmunity", data: {conditions: ["invisible"]}}]},
   // 2024 Innate Sorcery: Advantage on the attack rolls of its creature's spells while it lasts (dnd5e's effect has only the
   // +1 save DC), and its own status, which more Metamagic reads (metamagicWhileActive). shortcut: any spell, not only
   // Sorcerer spells.
@@ -11520,6 +11526,9 @@ const EFFECTS_BY_HAND = Object.freeze({
  * effect, which would give its target Disadvantage on attacks against its caster.
  */
 const EFFECT_ERRATA = Object.freeze({"bestow-curse/Curse Actions": "Cursed Actions"});
+
+/** And in a spell's properties: spells whose duration is "Concentration, up to ...", which dnd5e leaves unmarked. */
+const UNMARKED_CONCENTRATION = new Set(["resilient-sphere"]);
 
 /** And in an effect's changes, by its name: Bestow Curse's Cursed Wisdom gives saves twice, where its text gives checks too. */
 const CHANGE_ERRATA = Object.freeze({"Cursed Wisdom": changes => changes.map((change, index) => ((index === 0)
@@ -17418,6 +17427,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   }
   const damagedKind = (damage.length && definition.save) ? damageTypeLimit(system.description?.value) : null;
   if ( spell && level && (activity.consumption?.spellSlot !== false) ) mergeSlotSteps(document, effects, groups);
+  // "On a miss, the arrow splashes the target with acid for half as much of the initial damage only" (Acid Arrow).
+  if ( damage.length && definition.attack && /\bOn a miss, [^.]*\bhalf as much of the initial damage\b/u.test(plainText(document)) ) damage[0].missOutcomePolicy = "half";
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => ({...component,
     ...(damagedKind ? {predicate: structuredClone(damagedKind)} : {})}));
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
