@@ -78,7 +78,7 @@ export function leftInPlace(state: Data, options: Data = {}): LeftPart[] {
     area: at(definition, "area.persistence") || ends.ownAreas || options.dispelArea,
     summon: definition.summon || ends.summons || ends.control,
     concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
-    moved: definition.push || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
+    moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
     form: definition.transform,
     items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
       || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))

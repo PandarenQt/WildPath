@@ -1905,8 +1905,9 @@ Asked by the wave E srd-area-reads design.
 - **(c) answered 2026-12-28: build the basic 2024 rules.** Built: Mount and Dismount as common actions; the rider goes with its
   mount; a controlled mount goes just before its rider in the turn order, acts on both turns and only Dashes, Disengages or
   Dodges; an independent one keeps its own turn; the DC 10 save against falling off. Defaults chosen here, each easy to change:
-  the rider counts as filling its mount's whole space (its reach, distances to it, and areas); the save comes once the mount
-  has moved, not before; another player's character can only be an independent mount, and its player is asked; whether a
+  the rider counts as filling its mount's whole space (its reach, distances to it, and bursts; a lasting area counts its own Token's space); the save comes once the mount
+  has moved, not before; a character can only be an independent mount; whoever controls a creature that
+  isn't the rider's player's own (its player, or the GM) is asked whether it is willing; whether a
   creature is trained to be controlled is left to the table.
 - (b) and (e) are open.
 

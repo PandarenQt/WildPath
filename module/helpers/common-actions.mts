@@ -17,7 +17,7 @@ interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: st
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
 interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: string | null; system?: {type?: string};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: string; originRef?: string | null;
-  metadata?: {locked?: unknown; escapeDC?: unknown; escapeSkills?: unknown[]; escapeSkillDCs?: Record<string, number>; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
+  metadata?: {ridden?: boolean; control?: boolean; locked?: unknown; escapeDC?: unknown; escapeSkills?: unknown[]; escapeSkillDCs?: Record<string, number>; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
     escapeContest?: boolean;
     escapeItem?: unknown; escapeMove?: {feet?: unknown; sourceDead?: boolean}; slipHolds?: {feet?: unknown; conditions?: unknown[]};
     escapeAdds?: Record<string, {effects?: unknown; sourceDamage?: unknown} | undefined>}}}}}
@@ -388,11 +388,11 @@ export function commonActionId(ref: unknown): string | null {
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
  * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`),
- * Mount a creature it may ride (`mountable`) and Dismount that it rides one (`riding`). The
+ * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, mountable=false, riding=false, meets}: {
-  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; mountable?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
+export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, mountable=false, ownsTarget=false, riding=false, meets}: {
+  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {
@@ -437,11 +437,18 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     for ( const effect of (definition.effects ?? []) as Data[] ) delete effect.saveOutcomePolicy;
   }
   if ( crossing ) definition.costs = {allOf: [{capability: "movement", amount: crossing}]};
-  // Another player's character carries its rider as it likes, and is asked.
-  if ( (id === "mount") && (other?.type === "character") ) {
-    delete definition.configuration;
-    definition.effects = (definition.effects as Data[]).filter(effect => effect.id === "independent");
-    definition.targeting = {...(definition.targeting as Data), willingUnless: {any: []}};
+  if ( id === "mount" ) {
+    // A character carries its rider as it likes, and one that another rider controls takes only a passenger.
+    const led = [...(other?.effects ?? [])].some(effect => {
+      const {ridden, control} = effect.flags?.wildpath?.conditionEffect?.metadata ?? {};
+      return ridden && control && !effect.disabled;
+    });
+    if ( led || (other?.type === "character") ) {
+      delete definition.configuration;
+      definition.effects = (definition.effects as Data[]).filter(effect => effect.id === "independent");
+    }
+    // "A willing creature": its controller says so, as a controlled mount is lent to its rider's player.
+    if ( !ownsTarget || (other?.type === "character") ) definition.targeting = {...(definition.targeting as Data), willingUnless: {any: []}};
   }
   for ( const effect of (definition.effects ?? []) as Data[] ) if ( effect.name ) effect.name = localize(String(effect.name));
   // What it applies came from its creature, as an Item's Action names its Actor: a Grapple's Grappled names its grappler.

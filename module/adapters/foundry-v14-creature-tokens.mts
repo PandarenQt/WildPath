@@ -44,7 +44,7 @@ export function deadCreature(actor: {statuses?: Iterable<string> | null} | null 
 
 /**
  * The Token of the creature `token`'s rides (`flags.wildpath.mount`, foundry-v14-mounts), or null. Its rider fills the
- * mount's space, for distances and areas (foundryTokenToSpace), and moves only with it.
+ * mount's space, for distances and an Action's area (foundryTokenToSpace), and moves only with it.
  */
 export function mountOf<T extends object>(token: T | null | undefined): T | null {
   const rider = token as {flags?: {wildpath?: {mount?: string | null}}; parent?: {tokens?: {get?(id: string): T | undefined}} | null} | null | undefined;

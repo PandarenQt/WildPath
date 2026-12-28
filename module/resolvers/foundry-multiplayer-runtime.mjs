@@ -479,7 +479,7 @@ export function registerFoundryV14MultiplayerResolution({
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
     settled: () => carry.settled()});
   globalThis.Hooks?.on?.("updateToken", (token, changed, options) => void mounts.onTokenUpdated(token, changed, options).catch(stepFailed("Mount")));
-  globalThis.Hooks?.on?.("deleteToken", token => void mounts.onTokenDeleted(token).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => void mounts.onTokenDeleted(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => mounts.onEffectCreated(effect), "moved").catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void mounts.onEffectDeleted(effect).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createCombatant", combatant => void mounts.onInitiative(combatant).catch(stepFailed("Mount")));
@@ -986,7 +986,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const firstTarget = normalizeArray(intent.targetRefs ?? intent.targets)[0];
   const action = authorityAction
     ?? await resolveFoundryAction(intent.actionRef ?? intent.actionUuid ?? intent.itemRef ?? intent.itemId, actor,
-      {game, targetRef: firstTarget ? targetActorRefFromIntent(firstTarget) : null});
+      {game, targetRef: firstTarget ? targetActorRefFromIntent(firstTarget) : null, source: intent.source, user: sender});
   if ( !action ) return {
     ok: false,
     code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED,
@@ -5125,7 +5125,7 @@ export async function foundryCanCommitLocallyForIntent({intent={}, userId=null, 
     if ( targetActor && !documentOwnedByUser(targetActor, user) ) return false;
   }
   if ( game?.users?.activeGM ) return true;
-  const action = await resolveFoundryAction(intent.actionRef ?? intent.actionUuid ?? intent.itemRef ?? intent.itemId, actor, {game});
+  const action = await resolveFoundryAction(intent.actionRef ?? intent.actionUuid ?? intent.itemRef ?? intent.itemId, actor, {game, source: intent.source});
   return !action || !needsActiveGM(action, actor, intent.configuration?.choices);
 }
 
@@ -5138,7 +5138,7 @@ export async function foundryCanCommitLocallyForMovement({intent=null, completio
   return documentOwnedByUser(resolved.token, user) || documentOwnedByUser(resolved.actor, user);
 }
 
-async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef=null}={}) {
+async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef=null, source={}, user=null}={}) {
   // A common action (Dash, Shove...) is built here from its id, never taken from the client.
   const common = commonActionId(ref);
   let bonusShove = false;
@@ -5146,7 +5146,7 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
     return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
-      mountable: true, riding: creatureTokens(actor).some(token => mountOf(token) !== null),
+      mountable: true, ownsTarget: documentOwnedByUser(target, user), riding: mountOf(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) !== null,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});
   }
   const value = ref && await resolveFoundryDocumentRef(ref, {game, kind: "item"});

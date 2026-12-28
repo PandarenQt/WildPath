@@ -246,11 +246,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // Escape and Free are offered only while there is something to escape or free (Free: the user's first target).
     const target = [...(globals.game.user?.targets ?? [])][0]?.actor ?? null;
     // Disarm: beside a trap it has found.
-    const disarms = disarmableArea(this.#sourceToken(actor) as never) !== null;
     const token = this.#sourceToken(actor);
+    const disarms = disarmableArea(token as never) !== null;
     // Mount: only while its first target is a creature it may ride.
     const mountable = mayMount(token as never, [...(globals.game.user?.targets ?? [])][0]?.document as never);
-    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, bonusShove, legacyRules, target, disarms, mountable,
+    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, bonusShove, legacyRules, target, disarms, mountable, ownsTarget: target?.isOwner === true,
       riding: mountOf(token) !== null})).filter(action => action !== null);
   }
 

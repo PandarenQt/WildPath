@@ -368,10 +368,10 @@ export function commonActionId(ref) {
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
  * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`),
- * Mount a creature it may ride (`mountable`) and Dismount that it rides one (`riding`). The
+ * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, disarms = false, mountable = false, riding = false, meets } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, disarms = false, mountable = false, ownsTarget = false, riding = false, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
@@ -428,11 +428,19 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     }
     if (crossing)
         definition.costs = { allOf: [{ capability: "movement", amount: crossing }] };
-    // Another player's character carries its rider as it likes, and is asked.
-    if ((id === "mount") && (other?.type === "character")) {
-        delete definition.configuration;
-        definition.effects = definition.effects.filter(effect => effect.id === "independent");
-        definition.targeting = { ...definition.targeting, willingUnless: { any: [] } };
+    if (id === "mount") {
+        // A character carries its rider as it likes, and one that another rider controls takes only a passenger.
+        const led = [...(other?.effects ?? [])].some(effect => {
+            const { ridden, control } = effect.flags?.wildpath?.conditionEffect?.metadata ?? {};
+            return ridden && control && !effect.disabled;
+        });
+        if (led || (other?.type === "character")) {
+            delete definition.configuration;
+            definition.effects = definition.effects.filter(effect => effect.id === "independent");
+        }
+        // "A willing creature": its controller says so, as a controlled mount is lent to its rider's player.
+        if (!ownsTarget || (other?.type === "character"))
+            definition.targeting = { ...definition.targeting, willingUnless: { any: [] } };
     }
     for (const effect of (definition.effects ?? []))
         if (effect.name)
