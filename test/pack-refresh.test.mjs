@@ -158,6 +158,10 @@ test("without its document id, a form is matched by its place, then its name and
   assert.equal(of(entry("x", "My Revert", "revert")), "c", "renamed: by definition id");
   assert.equal(of(entry("a", "Revert", "revert")), "c", "a document id a rebuild gave another form does not count");
   assert.equal(packItemFor({...entry("x", "Fear"), flags: {}}, [], pack), null);
+  // Two alike until the copy told them apart by name (a Planetar's Lesser Restoration), sharing one definition id.
+  const told = [entry("bonus", "Mend (Bonus Action)", "mend"), entry("main", "Mend", "mend")];
+  const alike = [entry("bonus", "Mend", "mend"), entry("main", "Mend", "mend")];
+  assert.deepEqual(alike.map(item => packItemFor(item, alike, told).id), ["bonus", "main"]);
 });
 
 test("a summoned creature keeps the numbers its summoner wrote into its Items; the import it came from still refreshes", async () => {

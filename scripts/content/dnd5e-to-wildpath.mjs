@@ -18683,12 +18683,14 @@ export function convertActor(document, options={}) {
     effects.push({_id, _key: `!actors.effects!${actorId}.${_id}`, name: source.name, img: `icons/svg/${status}.svg`, type: "effect", statuses: [status]});
   }
 
-  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it is.
+  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it
+  // is; so does an Action also there at another cost, as a Bonus Action or Reaction (a Planetar's Lesser Restoration).
   for ( const item of items ) {
     const {castBy} = item.flags?.wildpath?.source ?? {};
-    if ( !castBy || !costsLegendary(item)
-      || !items.some(other => (other !== item) && (other.type === item.type) && (other.name === item.name)) ) continue;
-    item.name = item.system.definition.label = `${item.name} (${castBy})`;
+    const twins = items.filter(other => (other !== item) && (other.type === item.type) && (other.name === item.name));
+    const cost = Object.keys(COST_NAMES).find(capability => costsOne(item, capability) && twins.some(other => !costsOne(other, capability)));
+    const which = (castBy && twins.length && costsLegendary(item)) ? castBy : COST_NAMES[cost];
+    if ( which ) item.name = item.system.definition.label = `${item.name} (${which})`;
   }
   multiattack(items, notes);
   const formRules = formOnly(items);
@@ -19254,7 +19256,10 @@ export function multiattackExtras(description, actionNames=[]) {
 /** "Spellcasting" with no spell named: any spell its creature casts. */
 const SPELLS = "*spells*";
 
-const costsLegendary = action => (action.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === "legendary-action");
+const costsOne = (action, capability) => (action.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === capability);
+const costsLegendary = action => costsOne(action, "legendary-action");
+/** What tells an Action from its creature's other one of the same name, by the cost only it has. */
+const COST_NAMES = Object.freeze({"bonus-action": "Bonus Action", reaction: "Reaction"});
 
 /**
  * A creature's Multiattack (G4): using it spends the Action and fills its pools for this turn, which start empty and
