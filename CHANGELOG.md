@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With Rules set to 2014, Grapple, both Shoves and Escape are contests with two rolls. You roll Athletics; the other creature rolls Athletics or Acrobatics, whichever its player or the GM picks. The higher total wins, and a tie changes nothing. To escape a Grapple you pick Athletics or Acrobatics and the grappler rolls Athletics. Before, they used the 2024 saving throw and escape DC. A grapple already on a creature keeps its DC.
 - A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
 - On a hex map, a lasting area whose Region the GM drags covers the hexes it is drawn on, and the drag ruler counts the extra cost of a grappled creature from the right hex. Before, both read the hex's row as its column.
 - A converted book's feature that recharges when you roll Initiative now lists what it leaves by hand, such as healing the converter could not read. Before, the list left it out.

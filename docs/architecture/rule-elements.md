@@ -143,7 +143,8 @@ halved Hit Point maximum is one too ("Resource maximum factors").
   action, Bonus Action and Reaction capped at 0), ending at the end of its first turn (`WildPathCombat#_onEndTurn`)
   rather than when its initiative is rolled;
 - a Long Rest give back spent Hit Dice up to half of all the creature's Hit Dice (at least one); for a multiclass
-  character the largest dice come back first (2026-10-22, `longRestHitDice`), the choice that heals most later.
+  character the largest dice come back first (2026-10-22, `longRestHitDice`), the choice that heals most later;
+- Grapple, Shove and escaping a Grapple contests of two rolls (2026-12-28, action-definitions.md "Contests").
 Live (14.369, the world set to 2014 and back): Exhaustion 2 took walking Speed 30 → 15; a level 4 Fighter's Long Rest
 gave back 2 of 4 spent Hit Dice (all 4 under 2024); a Surprised creature had no movement or actions until its first
 turn ended, and Surprised then ended.

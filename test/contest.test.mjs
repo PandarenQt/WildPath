@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {rolledTargets} from "../module/helpers/forced-movement.mjs";
+import {pushedTargets, rolledTargets} from "../module/helpers/forced-movement.mjs";
 import {projectPendingRequestPayloadForChooser, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
-import {resolvedTests} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
-import {foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {foundryActionIntentToStagedOptions, foundryCanCommitLocallyForIntent, resolvedTests} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {actionItem, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeStatistic, setGlobal, withConditions} from "./fixtures/action-runtime.mjs";
+import {actionItem, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDocument, completed, runtimeClients, runtimeStatistic, setGlobal, withConditions} from "./fixtures/action-runtime.mjs";
+import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
+import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
 
@@ -20,7 +21,7 @@ const definition = {schemaVersion: 1, id: "action:tug", label: "Tug", costs: {al
 const statistics = values => domain => ((domain in values) ? runtimeStatistic(domain, values[domain]) : null);
 
 /** The Action declared by `source` (Athletics +5) on `target` (Athletics +1, Acrobatics +3), its answers given by suffix. */
-async function contest(t, {action=definition, source=[], target=[], prepare=() => {}, players=["player-b"]}={}) {
+async function contest(t, {action=definition, common=null, rules="2014", user="player-a", source=[], target=[], prepare=() => {}, players=["player-b"]}={}) {
   setGlobal(t, "CONFIG", {WILDPATH});
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-contest"});
   const make = (id, values, conditions, owners) => withConditions(fakeActor(id, {system: actorSystem(), statistics: statistics(values), owners}), ...conditions);
@@ -33,15 +34,17 @@ async function contest(t, {action=definition, source=[], target=[], prepare=() =
   const game = fakeGame({actors: [mover, holder], scenes: [scene]});
   for ( const user of game.users.values() ) user.active = true;
   game.users.activeGM = game.users.get("gm-a");
-  const item = actionItem(action, mover);
+  game.settings = {get: (_scope, key) => ((key === "rulesVersion") ? rules : null)};
+  const [actor, aimed] = (user === "player-a") ? [mover, holder] : [holder, holder];
   prepare({mover, holder, game, scene});
-  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: mover.uuid, actionRef: item.uuid,
-    targetRefs: [{actorRef: holder.uuid, tokenId: "holder-token", sceneId: scene.id}]}});
+  const intent = {actorRef: actor.uuid, actionRef: common ?? actionItem(action, mover).uuid,
+    targetRefs: [{actorRef: aimed.uuid, tokenId: "holder-token", sceneId: scene.id}]};
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: user, game, intent});
   assert.equal(resolved.ok, true, resolved.reason);
   const planned = planStagedActionResolution({...resolved.options, services: resolved.services});
   assert.equal(planned.ok, true, JSON.stringify(planned.state.errors));
   const reply = (state, suffix, value) => answer(state, suffix, (typeof value === "number") ? {natural: value} : value, {services: resolved.services});
-  return {state: planned.state, reply, options: resolved.options, holder, mover,
+  return {state: planned.state, reply, options: resolved.options, holder, mover, game, intent,
     play: (...answers) => answers.reduce((state, [suffix, value]) => reply(state, suffix, value), planned.state)};
 }
 const prone = state => (state.results.effectResolution?.applications ?? state.results.effectResolution?.applied ?? state.input.effects?.conditions ?? []).length;
@@ -155,4 +158,61 @@ test("a contest needs its opponent's skills, not a DC; a lost one moves nobody",
   const target = {actorRef: "Actor.a", tokenId: "a"};
   const moved = success => rolledTargets({targets: [target], results: {checkResolution: {success}, targetResolution: {targetContexts: [{target, selected: true}]}}}, {}).length;
   assert.deepEqual([moved(true), moved(false)], [1, 0]);
+});
+
+const conditions = state => (state.results.actionResult?.mutationPlans ?? []).filter(plan => plan.type === "conditionEffect")
+  .map(plan => [plan.conditionId, plan.action, plan.target.tokenId ?? plan.target.id]);
+
+test("in a 2014 world Grapple and both Shoves are contests won on the higher total; in a 2024 world they keep their save", async t => {
+  for ( const [common, applied] of [["common:grapple", "grappled"], ["common:shove", "prone"], ["common:push", null]] ) {
+    const {play} = await contest(t, {common});
+    const played = mine => play(["contest-skill", "acrobatics"], ["check-roll", mine], ["contest-roll", 10]);
+    const won = played(9);
+    assert.deepEqual(conditions(won), applied ? [[applied, "create", "token:scene-contest.holder-token"]] : [], `${common}: 14 beats 13`);
+    const tied = played(8);
+    assert.deepEqual([tied.results.checkResolution.success, conditions(tied)], [false, []], `${common}: 13 ties 13`);
+    if ( !applied ) assert.deepEqual([won, tied].map(state => pushedTargets(state, state.actionDefinition).length), [1, 0]);
+    const modern = await contest(t, {common, rules: "2024"});
+    assert.deepEqual(pendingIds(modern.state), ["save-roll"]);
+  }
+});
+
+test("in a 2014 world Escape contests the grappler: the captive picks its skill, a tie keeps it held", async t => {
+  setGlobal(t, "fromUuidSync", ref => (ref === "Actor.mover" ? grappler : null));
+  let grappler = null;
+  const grip = metadata => ({id: "grip", name: "Grappled", system: {type: "grappled"}, flags: {wildpath: {conditionEffect: {conditionId: "grappled",
+    sourceRef: "uuid:Actor.mover", metadata: {escapeDC: 14, ...metadata}}}}});
+  const held = (metadata, options={}) => contest(t, {common: "common:escape", user: "player-b", ...options,
+    prepare: ({mover, holder}) => { grappler = options.gone ? null : mover; holder.effects = [grip(metadata)]; }});
+  const {state, play, game, intent} = await held({escapeContest: true});
+  assert.deepEqual([pendingIds(state), state.pendingRequests[0].authority.kind], [["check-skill"], "source-controller"]);
+  const asked = play(["check-skill", "acrobatics"]);
+  assert.deepEqual(asked.pendingRequests.map(entry => [entry.payload.rollRequest.metadata.skill, entry.payload.rollRequest.modifiers[0].value, entry.authority.kind]),
+    [["acrobatics", 3, "source-controller"], ["athletics", 5, "specific"]]);
+  assert.deepEqual(asked.pendingRequests[1].authority.userIds, ["player-a", "gm-a"], "the grappler's own controller, not its captive's");
+  const ended = (mine, theirs) => conditions(play(["check-skill", "acrobatics"], ["check-roll", mine], ["contest-roll", theirs])).map(([id]) => id);
+  assert.deepEqual([ended(13, 10), ended(12, 10)], [["grappled"], []], "16 beats 15; 15 ties 15");
+
+  game.users.activeGM = null;
+  assert.equal(await foundryCanCommitLocallyForIntent({intent, userId: "player-b", game}), false, "with no GM the grappler's roll reaches nobody");
+
+  for ( const [why, plain] of [["a stat block's hold keeps its DC", await held({})], ["its grappler is gone", await held({escapeContest: true}, {gone: true})],
+    ["2024 rules", await held({escapeContest: true}, {rules: "2024"})]] ) assert.deepEqual(pendingIds(plain.state), ["check-roll"], why);
+});
+
+test("played across clients, the grappler's player rolls its check and the GM answers for the monster", async t => {
+  const {game, intent} = await contest(t, {common: "common:grapple", players: []});
+  const seen = {gm: [], player: []};
+  // Each rolls its d20, its request's own bonus added.
+  const rolls = (who, natural) => [{...createTestRollProvider(), execute: request => {
+    seen[who].push(request.type);
+    return createTestRollProvider({result: {natural, total: natural + request.modifiers[0].value}}).execute(request);
+  }}];
+  const {gm, player} = runtimeClients({game, gm: {rollProviders: rolls("gm", 9), promptPorts: [createTestPromptAdapter({id: "skill", queue: [request => {
+    seen.gm.push(request.payload.id);
+    return {choices: {skill: "athletics"}};
+  }]})]}, player: {rollProviders: rolls("player", 10)}});
+  const {state} = await completed({player, gm}, intent);
+  assert.deepEqual(seen, {gm: ["skill", "skill-check"], player: ["skill-check"]});
+  assert.deepEqual([state.results.checkResolution.total, state.results.checkResolution.contest.total], [15, 10]);
 });

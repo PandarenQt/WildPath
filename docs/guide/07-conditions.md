@@ -54,8 +54,9 @@ With **Rules** set to 2014, these use the 2014 versions:
 - a Short Rest works at 0 Hit Points;
 - the save to keep Concentration has no highest DC (2024 stops at 30);
 - a creature you knock out is stable at 0 Hit Points instead of keeping 1;
-- suffocating: out of breath, you last as many turns more as your Constitution modifier (at least 1), then drop to 0 Hit Points instead of gaining Exhaustion. Until you can breathe again, you can't regain Hit Points or be stabilized.
+- suffocating: out of breath, you last as many turns more as your Constitution modifier (at least 1), then drop to 0 Hit Points instead of gaining Exhaustion. Until you can breathe again, you can't regain Hit Points or be stabilized;
+- Grapple, both Shoves and Escape are contests. You roll Strength (Athletics). The other creature rolls Strength (Athletics) or Dexterity (Acrobatics), its player's choice, or the GM's. The higher total wins, and a tie changes nothing. An Incapacitated creature is grappled or shoved without a roll. To escape a Grapple you choose Athletics or Acrobatics, and the grappler rolls Athletics. A monster's hold whose text gives an escape DC keeps that DC.
 
-Grapple, Shove, Escape and Hide still work as in 2024.
+Hide still works as in 2024.
 
 Exhaustion's "Speed halved" halves each of your Speeds. Its half Hit Point maximum halves your whole maximum, with Tough, Aid or a drain counted in.

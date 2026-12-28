@@ -999,6 +999,12 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     another Action whose test `finds` with another skill.
 
 **2024 details (2026-10-20).**
+- **Under the 2014 rules (2026-12-28, Q165)** Grapple and both Shoves have a contest instead of that save (`legacyRules`, the
+  `rulesVersion` setting; "Contests" below): Athletics against the target's Athletics or Acrobatics. Their Grappled also carries
+  `metadata.escapeContest: true`. Escaping such a hold is a contest too, against its giver's Athletics (`check.contest.by`,
+  from the effect's `sourceRef`). A hold without the mark (a stat block's, one from before) or whose giver is gone keeps its
+  escape DC. shortcut: a Grapple a reaction runs (the 2024 Grappler feat) keeps the 2024 save; upgrade when a reaction's
+  child prepares its check.
 - **Grapple, Shove, Push:** `save.abilities: ["might", "agility"]`. The runtime gives each target the save it is
   likelier to pass against the DC (`bestSaveAbility`: its bonus, cover, roll modes, automatic failures) as
   `save.abilityByTarget`. `targeting.maxSizeAboveSource: 1` refuses a target more than one size larger.
@@ -1565,7 +1571,7 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
   `test.resolved` tells both checks. Effects that end on a check (Assisted) end on both creatures.
 - **In code:** `check.opponent` is the other side's prepared check input (`contestOpponentInput` in the runtime), the
   pipeline's `checkSide` rolls either side, and `results.checkResolution.contest` is what the opponent came to.
-- shortcut: one opponent for each Action, and an Action a reaction runs prepares no check, so no contest either.
+- shortcut: one opponent for each Action (the first creature prepared, not one picked as it runs), and an Action a reaction runs prepares no check, so no contest either.
 
 Not yet: a check by each target.
 

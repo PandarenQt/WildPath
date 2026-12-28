@@ -147,6 +147,9 @@ test("Escape: only while grappled or restrained with an escape DC, its better of
   assert.deepEqual(commonAction(grappler, "grapple").system.definition.effects[0].metadata, {escapeDC: 8 + 4 + 3,
     endsWhen: [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet: 5}]},
     "the grappler's escape DC: 8 + Might modifier + Proficiency Bonus; it ends with its grappler Incapacitated, or beyond its reach");
+  const legacy = commonAction(grappler, "grapple", {legacyRules: true}).system.definition;
+  assert.deepEqual([legacy.save, legacy.check.contest.skills, legacy.effects[0].metadata.escapeContest, validateActionDefinition(legacy).ok],
+    [undefined, ["athletics", "acrobatics"], true, true], "2014: a contest, and so is the escape from it");
   const longArmed = {...grappler, getStatistic: ([domain]) => ({totalModifier: (domain === "reach") ? 5 : 0})};
   assert.equal(commonAction(longArmed, "grapple").system.definition.effects[0].metadata.endsWhen[1].feet, 10, "a longer reach holds farther");
 });

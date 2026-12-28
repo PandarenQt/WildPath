@@ -1536,7 +1536,7 @@ function withDrawnParts(input, drawResolution, choice) {
 /**
  * The other side of a contest (`check.contest`), as a check input of its own with its `roller`: the runtime's prepared one
  * (`check.opponent`), else the Action's first target with nothing known of its roll. Null for a check against a DC.
- * shortcut: one opponent; upgrade when an Action contests several creatures at once.
+ * shortcut: one opponent, the first creature prepared; upgrade when an Action contests several, or picks its target as it runs.
  */
 function contestOpponent(input) {
   const {contest=null, opponent=null} = input.check ?? {};

@@ -1929,7 +1929,7 @@ A: yes, a migration fills the field from the compendium, only where it is blank.
 - Default until answered: the 2024 saves stay.
 - Recommendation: passive, as 2014 Hide already works (Q91); a rolled contest is a much larger change.
 A: it is a contested roll, both roll, as the 2014 rules. The grappler rolls against the target's passive Athletics or Acrobatics (the better).
-**Settled 2026-12-28: both sides roll the dice.** No passive score.
+**Settled 2026-12-28: both sides roll the dice.** No passive score. Built the same day (action-definitions.md "Contests").
 
 ### Q166. Three small rules from the eighth gap round (2026-12-27)
 - (a) A Cleric/Paladin has one shared pool of Channel Divinity uses, the larger class's number. Should each class have its own?
