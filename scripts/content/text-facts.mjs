@@ -30,12 +30,15 @@ const FACTS = Object.freeze([
 
 /** Finds read and found to be no gap: the document ("<creature>: <part>" for a stat block's), the fact, and why. */
 export const REVIEWED = Object.freeze({
+  "Conjure Fey": {"the condition it gives": "the spirit it summons gives it"},
   "Draconic Spirit: Breath Weapon": {"its Resistance or Immunity": "names its damage type, which is a choice"},
   "Draconic Spirit: Shared Resistances": {"its Resistance or Immunity": "Summon Dragon's own choice gives it"},
   "Dwarven Resilience": {"its Resistance or Immunity": "its species' trait step gives it"},
   "Heightened Focus": {"its Temporary Hit Points": "Patient Defense's own rule from Monk level 10"},
   "Heightened Spell": {"its Disadvantage": "its cast option marks the save (set-save heightened)"},
   "Mithral Armor": {"its Disadvantage": "takes the armor's away (dropsRules)"},
+  "Potion of Diminution: Enlarge/Reduce": {"its Advantage": "Enlarge's, which this potion never gives"},
+  "Potion of Growth: Enlarge/Reduce": {"its Disadvantage": "Reduce's, which this potion never gives"},
   Wish: {"its Disadvantage": "an example of a wish", "its Advantage": "an example of a wish", "its reroll": "an example of a wish"}
 });
 

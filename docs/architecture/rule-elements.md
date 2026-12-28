@@ -1936,9 +1936,12 @@ mastery its creature uses with that weapon:
   is never one, nor is one another Action uses (`useActions`: True Strike's weapon), so it keeps its ability modifier.
 - Four optional fields change that (Horde Breaker is all four). `weapon: "same"`: with the opener's own weapon instead of
   another. `near: 5`: only against a creature within that many feet of one an opener attacked this turn, and not attacked
-  by one itself (the opened attack's `targeting.eligible`, by `tokenId` and `feetTo.<Token id>`). `anyAttack: true`: any
-  attack on its turn opens it, not only the Attack action's. `abilityDamage: true`: its damage keeps the ability modifier.
+  by one itself (the opened attack's `targeting.eligible`, by `tokenId` and `feetTo.<Token id>`). `anyAttack: true`: one
+  outside the Attack action opens it too (the Light property's extra attack), but not a weapon Action that only ever costs
+  something other than the Action. `abilityDamage: true`: its damage keeps the ability modifier.
   An opener of a `near` rule records its targets after the turn: `"<turn> <Token id> <Token id>"`.
+- Where several rules open one weapon's attack, the first is one it can pay for without `near`, then a free one: Horde
+  Breaker with nobody near never holds back the Light property's.
 - The payment records both in `flags.wildpath.onceUsed`, as `opens:<rule id>:<weapon Item id>` and `opened:<rule id>`, so
   each rule opens one attack a turn. Outside combat no Action is counted and nothing opens.
 - Every creature has the rule `light` (`WildPathActor#getAttackOpenings`): any Light weapon in 2024, Light melee weapons

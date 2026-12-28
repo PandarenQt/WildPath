@@ -981,7 +981,8 @@ function withAttackLimit(raw, actor) {
  * a Bonus Action, or nothing (`free`), without a positive ability modifier in its damage (`attack.abilityDamage: false`)
  * unless the rule keeps it, its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority
  * agree. A rule with `near` records whom its openers attacked too, and limits the opened attack to creatures that near one
- * of them, none attacked already.
+ * of them, none attacked already. Of several that open it, one it can pay for that binds it to no creature comes first, so
+ * Horde Breaker with nobody near never holds back the Light property's; then a free one.
  */
 function withAttackOpenings(raw, item) {
   const actor = item?.actor ?? null;
@@ -1003,26 +1004,33 @@ function withAttackOpenings(raw, item) {
   const answering = opening => openers(opening).filter(({weapon, targets}) =>
     ([weaponId, ...weaponFormIds].includes(weapon) === (opening.weapon === "same")) && (!opening.near || targets.length));
   const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && answering(opening).length);
-  if ( opened.length && !resolvePaymentOptions({cost: raw.costs, resources: economyResourcesFromActorResources(actor.system),
-    action: {tags: actionTags(raw)}}).options.length ) {
-    const free = opened.find(opening => opening.free && fits(opening.free));
-    const opening = free ?? opened[0];
-    const {key, label, near} = opening;
-    const eligible = near ? {all: [...(raw.targeting?.eligible ? [raw.targeting.eligible] : []),
-      {not: {oneOf: {path: "tokenId", values: openers(opening).flatMap(({targets}) => targets)}}},
-      {any: answering(opening).flatMap(({targets}) => targets).map(id => ({atMost: {path: `feetTo.${id}`, value: near}}))}]} : null;
-    const costs = ways.map(way => way.flatMap(cost => (!isAction(cost) ? [cost] : free ? [] : [{...cost, capability: ECONOMY_CAPABILITIES.BONUS_ACTION}])));
-    // It is no Attack action of its own, so it fills none of the pools that one's other attacks are paid from.
-    const pools = new Set(normalizeArray(raw.costs.anyOf).flat().map(cost => cost?.capability));
-    return {...raw, costs: (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]},
-      ...(opening.abilityDamage ? {} : {attack: {...raw.attack, abilityDamage: false}}), ...(eligible ? {targeting: {...raw.targeting, eligible}} : {}),
-      restores: normalizeArray(raw.restores).filter(entry => !pools.has(entry?.resourceId)),
-      metadata: {...raw.metadata, openedAttack: {key: `opened:${key}`, turn, label}}};
-  }
+  const payable = cost => resolvePaymentOptions({cost, resources: economyResourcesFromActorResources(actor.system),
+    action: {tags: actionTags(raw)}}).options.length > 0;
   const opens = openings.filter(opening => fits(opening.opener)).map(opening => ({key: `opens:${opening.key}:${weaponId}`, turn,
     ...(opening.anyAttack ? {anyAttack: true} : {}),
     ...(opening.near ? {targets: openers(opening).find(({weapon}) => weapon === weaponId)?.targets ?? []} : {})}))
     .filter(({key, targets}) => targets || (used[key] !== turn));
+  if ( opened.length && !payable(raw.costs) ) {
+    const costOf = opening => {
+      const free = opening.free && fits(opening.free);
+      const costs = ways.map(way => way.flatMap(cost => (!isAction(cost) ? [cost] : free ? [] : [{...cost, capability: ECONOMY_CAPABILITIES.BONUS_ACTION}])));
+      return (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]};
+    };
+    const rank = opening => (payable(costOf(opening)) ? 0 : 4) + (opening.near ? 2 : 0) + ((opening.free && fits(opening.free)) ? 0 : 1);
+    const [opening] = opened.sort((a, b) => rank(a) - rank(b));
+    const {key, label, near} = opening;
+    const eligible = near ? {all: [...(raw.targeting?.eligible ? [raw.targeting.eligible] : []),
+      {not: {oneOf: {path: "tokenId", values: openers(opening).flatMap(({targets}) => targets)}}},
+      {any: answering(opening).flatMap(({targets}) => targets).map(id => ({atMost: {path: `feetTo.${id}`, value: near}}))}]} : null;
+    // An attack all the same: it opens what any attack does (`anyAttack`), but never its own rule's again.
+    const opensToo = opens.filter(entry => entry.anyAttack && (entry.key !== `opens:${key}:${weaponId}`));
+    // It is no Attack action of its own, so it fills none of the pools that one's other attacks are paid from.
+    const pools = new Set(normalizeArray(raw.costs.anyOf).flat().map(cost => cost?.capability));
+    return {...raw, costs: costOf(opening),
+      ...(opening.abilityDamage ? {} : {attack: {...raw.attack, abilityDamage: false}}), ...(eligible ? {targeting: {...raw.targeting, eligible}} : {}),
+      restores: normalizeArray(raw.restores).filter(entry => !pools.has(entry?.resourceId)),
+      metadata: {...raw.metadata, openedAttack: {key: `opened:${key}`, turn, label}, ...(opensToo.length ? {opensAttack: opensToo} : {})}};
+  }
   return opens.length ? {...raw, metadata: {...raw.metadata, opensAttack: opens}} : raw;
 }
 

@@ -4,7 +4,7 @@ import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs
 import {actionCombatStatistics} from "../module/helpers/combat-statistics.mjs";
 import {isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {attackOpeningsFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
-import {buildFoundryActionUseIntent} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {buildFoundryActionUseIntent, foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {WildPathActor, afterCastFixture, completed, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
@@ -162,6 +162,18 @@ test("Horde Breaker: the same weapon again, free, at another creature within 5 f
   assert.deepEqual(costs(read(armed({"opens:horde-breaker:longsword": `${TURN} orc`, "opened:horde-breaker": TURN}), "longsword")), ["action"], "once a turn");
 });
 
+test("Horde Breaker beside the Light property: the extra attack bound to no creature comes first, and it opens Horde Breaker too", t => {
+  // Both weapons attacked (Extra Attack): each may be the Light extra attack or Horde Breaker's.
+  const used = {...after("shortsword"), ...after("scimitar"), "opens:horde-breaker:shortsword": `${TURN} orc`, "opens:horde-breaker:scimitar": `${TURN} wolf`};
+  const armed = (more={}, bonus=1) => read(hero(t, [weapon("shortsword"), weapon("scimitar"), horde()], {used: {...used, ...more}, bonus}), "scimitar");
+  const light = armed();
+  assert.deepEqual([costs(light), light.targeting.eligible, light.metadata.openedAttack.key], [["bonus-action"], undefined, "opened:light"]);
+  assert.deepEqual(light.metadata.opensAttack, [{key: "opens:horde-breaker:scimitar", turn: TURN, anyAttack: true, targets: ["wolf"]}], "whom it attacks is recorded");
+  for ( const breaker of [armed({"opened:light": TURN}), armed({}, 0)] ) {
+    assert.deepEqual([costs(breaker), breaker.metadata.openedAttack.key, breaker.metadata.opensAttack], [[""], "opened:horde-breaker", undefined]);
+  }
+});
+
 test("the facts of a creature near one attacked: its Token, and its distance to the others of its Scene", () => {
   const scene = {id: "s", grid: {type: 1, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
     measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})}};
@@ -179,6 +191,23 @@ test("in play: Horde Breaker's opening records whom the attack was at", async t 
   await completed(clients, buildFoundryActionUseIntent({actor: sourceActor, action,
     game: {user: {targets: new Set([{document: targetToken}])}}}).intent);
   assert.deepEqual(sourceActor.flags.wildpath.onceUsed, {"opens:horde-breaker:longsword": `${TURN} ${targetToken.id}`});
+});
+
+test("in play: Horde Breaker's second attack, at a creature near the first and not at the first, costs nothing and is spent", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const {scene, sourceActor, targetToken, action, game} = syntheticRuntimeFixture(t, {...weapon("longsword").system.definition, id: "longsword"}, {targetHealth: 30});
+  Object.assign(sourceActor, {getAttackOpenings: () => attackOpeningsFromRuleElements([horde().system])});
+  sourceActor.system.resources.action.value = 0;
+  // The first attack's creature stands at the target's side.
+  scene.tokens.push({...targetToken, id: "orc", uuid: `${scene.uuid}.Token.orc`, parent: scene, x: targetToken.x + scene.grid.size, y: targetToken.y});
+  const attacked = first => {
+    sourceActor.flags = {wildpath: {onceUsed: {"opens:horde-breaker:longsword": `${TURN} ${first}`}}};
+    return buildFoundryActionUseIntent({actor: sourceActor, action, game: {user: {targets: new Set([{document: targetToken}])}}}).intent;
+  };
+  const refused = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: attacked(targetToken.id), game});
+  assert.equal(refused.reason, "WILDPATH.COMMON.NotEligible", "the creature the first attack was at");
+  await completed(runtimeClients({game, player: {rollProviders: [createTestRollProvider({result: {natural: 2, total: 8}})]}}), attacked("orc"));
+  assert.equal(sourceActor.flags.wildpath.onceUsed["opened:horde-breaker"], TURN);
 });
 
 test("Slow's one attack: no Extra Attack, nothing opened, and what Multiattack has left pays for nothing after the first attack", t => {

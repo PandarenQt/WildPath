@@ -3295,11 +3295,7 @@ const CHOOSE_ACTIONS = Object.freeze({
   "fiendish-resilience": (document, img) => ({pool: "Fiendish Resilience", ...chosenDamageType(document.name, DAMAGE_TYPES.filter(type => type !== "force"),
     type => ({slug: "fiendish-resilience", img,
       ruleElements: [{schemaVersion: 1, id: `resilience-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]}))}),
-  // 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
-  // Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
-  // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
-  // other attack rolls against you this turn": a free reaction marking the attacker (`attack.fromTarget`, Bestow Curse's
-  // pattern).
+  // 2024 Hunter's Prey (Hunter 3): Colossus Slayer or Horde Breaker, which a Short or Long Rest lets it change (its pool).
   "hunters-prey": (document, img) => optionChoice(document, img, [
     {id: "colossus-slayer", label: "Colossus Slayer", ruleElements: [{schemaVersion: 1, id: "colossus-slayer-chosen", type: "ExtraDamage",
       predicate: structuredClone(COLOSSUS_TARGET), data: {domains: ["damage.weapon"], expression: {type: "dice", number: 1, faces: 8}, once: "turn"}}]},
@@ -3308,6 +3304,11 @@ const CHOOSE_ACTIONS = Object.freeze({
     {id: "horde-breaker", label: "Horde Breaker", ruleElements: [{schemaVersion: 1, id: "horde-breaker", type: "AttackOpening", label: "Horde Breaker",
       data: {opener: {tagsAny: ["melee", "ranged"]}, attack: {tagsAny: ["melee", "ranged"]}, free: {tagsAny: ["melee", "ranged"]}, weapon: "same", near: 5,
         anyAttack: true, abilityDamage: true}}]}], "option", "Option"),
+  // 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
+  // Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
+  // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
+  // other attack rolls against you this turn": a free reaction marking the attacker (`attack.fromTarget`, Bestow Curse's
+  // pattern).
   "defensive-tactics": (document, img) => {
     const rule = (id, predicate, domains) => ({schemaVersion: 1, id, type: "RollMode", predicate, data: {domains, mode: "disadvantage"}});
     const defended = {id: "effect-1", type: "effect", name: "Multiattack Defense", slug: "multiattack-defended",
