@@ -597,7 +597,7 @@ test("damage.taken carries the damage its creature took this combat turn, and a 
  * and a creature holding effects it and another gave. `calls` records what is removed, in order.
  */
 function settling({gm="gm", type="npc", health=0, conditions=[], coordinator={}, resolveAction=async () => ({ok: false}),
-  trappedEnds="sourceDies"}={}) {
+  trappedEnds="sourceDies", i18n}={}) {
   const calls = [];
   const dead = creature({type, health, conditions});
   const scene = {id: "scene", tokens: []};
@@ -609,7 +609,7 @@ function settling({gm="gm", type="npc", health=0, conditions=[], coordinator={},
   const prisoner = {uuid: "Actor.prisoner", id: "prisoner", async deleteEmbeddedDocuments(type, ids) { calls.push([type, ...ids]); },
     effects: [effect("trapped", "Actor.hero", {endsWhen: trappedEnds, returns: "source"}), effect("lasting", "Actor.hero"),
       effect("cursed", "Actor.hag", {endsWhen: "sourceDies"})]};
-  const dying = createFoundryDying({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, combats: [],
+  const dying = createFoundryDying({game: {i18n, user: {id: gm}, users: {activeGM: {id: "gm"}}, combats: [],
     actors: [dead, prisoner], scenes: [scene]}, coordinator, resolveAction,
     fromUuid: uuid => (uuid === dead.uuid ? dead : null), removeTokens: async (from, ids) => { calls.push(["remove", from.id, ...ids]); },
     endWithSource: async actor => { calls.push(["areas", actor.uuid]); }});
@@ -751,6 +751,26 @@ test("an Action's deaths settle when settleDeaths runs; a turn start's last, onc
   await hurt.dying.afterPlans(hurt.dead, [damage(9, 4)]);
   await hurt.dying.onTurnStart({combatant: {actor: hurt.dead}});
   assert.deepEqual(hurt.calls, [], "no death, nothing settled");
+});
+
+test("a third failed death save says in chat that its creature died, never naming a hidden one; a second one does not", async t => {
+  restoreGlobals(t, "ChatMessage", "foundry");
+  const told = [];
+  globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("<", "&lt;")}};
+  globalThis.ChatMessage = {getSpeaker: () => ({alias: "speaker"}), create: async data => { told.push([data.speaker.alias, data.content]); }};
+  const i18n = {localize: key => key.split(".").at(-1), format: (key, {name}) => `${name} ${key.split(".").at(-1)}`};
+  const fail = async (failures, token) => {
+    const saving = settling({type: "character", i18n, resolveAction: async () => ({ok: true}), coordinator: {resolveAuthorityAction: async ({onComplete}) => {
+      onComplete({state: {status: "completed", results: {saveResolution: {results: [{roll: {die: 4, total: 4}}]}}}});
+      return {ok: true};
+    }}});
+    saving.dead.system.deathSaves = {successes: 0, failures};
+    await saving.dying.onTurnStart({combatant: {actor: saving.dead, token: {id: "t", parent: {id: "scene"}, ...token}}});
+    return told.splice(0);
+  };
+  assert.deepEqual(await fail(2, {name: "Orin <1>"}), [["speaker", "<p>Orin &lt;1> Died</p>"]]);
+  assert.deepEqual(await fail(2, {name: "Lurker", hidden: true}), [["Someone", "<p>Someone Died</p>"]]);
+  assert.deepEqual(await fail(1, {name: "Orin"}), []);
 });
 
 test("a death save's floored natural 1 (Trance of Order: counted as 10) is a success, not two failures", async () => {

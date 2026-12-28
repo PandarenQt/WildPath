@@ -498,6 +498,7 @@
     },
     "DYING": {
       "DeathSave": "Death Saving Throw",
+      "Died": "{name} has died.",
       "KnockedOut": "Knocked out"
     },
     "SOUNDS": {

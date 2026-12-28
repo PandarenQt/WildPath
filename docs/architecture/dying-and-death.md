@@ -29,7 +29,8 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
     Becoming stable resets its failures (2024).
   - **A natural 1** is two failures.
   - **A natural 20** brings it back with 1 health, conscious.
-  - **Three failures** are death.
+  - **Three failures** are death. A chat line after the save's card says so ("Orin has died."); a creature whose Token is
+    hidden is "A creature" in it.
 - **Hurt at 0.**
   - Damage at 0 health is one failed death save.
   - A **critical hit** is two. A hit on an Unconscious creature from within 5 ft is a critical hit, so a
