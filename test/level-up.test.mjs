@@ -323,9 +323,9 @@ test("spells picked at level-up are the creature's own; those past what it prepa
   assert.deepEqual(offered, ["s1:spark", "s2:a", "s2:b", "s2:c"], "not the spell this level grants, nor one above its slots");
 });
 
-/** A creature with an SRD class a level below `level` and the SRD Items `held` it picked itself, and the globals to level it up. */
 /** The SRD Items and classes by uuid, read once; srdCreature copies what it uses. */
 let srdDocuments = null;
+/** A creature with an SRD class a level below `level` and the SRD Items `held` it picked itself, and the globals to level it up. */
 async function srdCreature(name, {level, held=[], training={}}) {
   await casterLevelUp(new FormData());
   const {readdirSync, readFileSync} = await import("node:fs");
