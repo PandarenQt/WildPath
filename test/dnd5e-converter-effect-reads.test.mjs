@@ -753,3 +753,16 @@ test("a bonus its caster shares in an Emanation is one Aura for its allies (Pass
     {name: "its caster alone", text: "For the duration, you have a +10 bonus to Dexterity (Stealth) checks."}
   ]});
 });
+
+// The reconverted SRD packs (convert-dnd5e-srd.mjs), read from packs/_source.
+test("the SRD's own long casts take their time (longUse); an item's cast, a rune's burst and a later use of the spell stay usable in combat", () => {
+  const read = prefix => { const {system, flags} = srdItem(prefix); return [system.definition.longUse ?? null,
+    flags.wildpath.conversion.notes.some(note => /not an action-economy cost/.test(note))]; };
+  assert.deepEqual(read("prayer-of-healing"), [{value: 10, units: "minutes"}, false]);
+  assert.deepEqual(read("animate-dead"), [{value: 1, units: "minutes"}, false]);
+  assert.deepEqual(read("glyph-of-warding-spell-glyph"), [{value: 1, units: "hours"}, false]);
+  assert.deepEqual(read("heroes-feast-consume-feast"), [{value: 1, units: "hours"}, false], "a time of its own");
+  assert.deepEqual(read("glyph-of-warding-explosive-rune"), [null, true]);
+  assert.deepEqual(read("instant-summons-recall-object"), [null, true], "only its cast's time");
+  assert.deepEqual(read("crystal-ball-scrying-11x9")[0], null, "paid with an Action");
+});

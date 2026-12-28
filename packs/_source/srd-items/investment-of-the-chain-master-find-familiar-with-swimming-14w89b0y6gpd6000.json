@@ -148,7 +148,11 @@
           "saves": true
         }
       },
-      "label": "Investment of the Chain Master (Find Familiar with Swimming)"
+      "label": "Investment of the Chain Master (Find Familiar with Swimming)",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -166,9 +170,7 @@
         "subtype": "eldritchInvocation"
       },
       "conversion": {
-        "notes": [
-          "activation: 1 hour is not an action-economy cost"
-        ]
+        "notes": []
       },
       "prerequisites": {
         "level": 5,

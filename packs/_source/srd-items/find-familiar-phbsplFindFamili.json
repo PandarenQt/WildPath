@@ -228,7 +228,11 @@
           "wizard"
         ]
       },
-      "label": "Find Familiar"
+      "label": "Find Familiar",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -246,9 +250,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 hour is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

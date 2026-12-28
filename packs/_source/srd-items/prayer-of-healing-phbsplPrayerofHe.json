@@ -146,7 +146,11 @@
           "paladin"
         ]
       },
-      "label": "Prayer of Healing"
+      "label": "Prayer of Healing",
+      "longUse": {
+        "value": 10,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -164,9 +168,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 10 minute is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

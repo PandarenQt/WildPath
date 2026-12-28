@@ -235,7 +235,11 @@
           "wizard"
         ]
       },
-      "label": "Foresight"
+      "label": "Foresight",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -253,9 +257,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 minute is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

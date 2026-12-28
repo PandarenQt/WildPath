@@ -1373,7 +1373,11 @@
             "followUp": true,
             "spellLevel": 6
           },
-          "label": "Heroes' Feast (Consume Feast)"
+          "label": "Heroes' Feast (Consume Feast)",
+          "longUse": {
+            "value": 1,
+            "units": "hours"
+          }
         },
         "ruleElements": [
           {
@@ -1408,9 +1412,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "activation: 1 hour is not an action-economy cost"
-            ]
+            "notes": []
           }
         }
       }

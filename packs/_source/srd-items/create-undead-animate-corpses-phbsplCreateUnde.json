@@ -204,7 +204,11 @@
           "wizard"
         ]
       },
-      "label": "Create Undead (Animate Corpses)"
+      "label": "Create Undead (Animate Corpses)",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -222,9 +226,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 minute is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

@@ -18,8 +18,7 @@
     "Banish: banished: it reappears where it was; the space its text lets its user choose is by hand"
   ],
   "Alarm [phbsplAlarm00000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Alter Self [phbsplAlterSelf0]": [
     "effect: \"Altered Appearance\" marks its creature (narrative)",
@@ -40,9 +39,6 @@
   "Animal Shapes [phbsplAnimalShap]": [
     "transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand"
   ],
-  "Animate Dead [phbsplAnimateDea]": [
-    "activation: 1 minute is not an action-economy cost"
-  ],
   "Animated Shield [dmgAnimatedShiel]": [
     "effect: \"Animated Shield\" marks its creature (narrative)"
   ],
@@ -53,7 +49,6 @@
     "Antimagic Field: a class or species feature's Magic action used in it or on a creature in it, teleporting into it, planar travel and portals, a creature that appears in it until it enters it again, a magic weapon used from outside against a creature in it, an aura's rules crossing its edge (in from outside, or out from a creature in it), transformations, worn magic armor's and a magic Shield's own rules, and a lasting area's light, obscurement and terrain in it are by hand"
   ],
   "Antipathy/Sympathy [phbsplAntipathyS]": [
-    "activation: 1 hour is not an action-economy cost",
     "effect: \"Antipathy\" marks its creature only; its rules are by hand",
     "effect: \"Sympathy\" marks its creature only; its rules are by hand",
     "\"Antipathy Save\" is passive or triggered: not automated",
@@ -75,12 +70,8 @@
   "Ascendant Step [phbinvAscendantS]": [
     "effect: \"Levitating\" marks its creature (narrative)"
   ],
-  "Astral Projection [phbsplAstralProj]": [
-    "activation: 1 hour is not an action-economy cost"
-  ],
   "Augury [phbsplAugury0000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Aura of Life [phbsplAuraofLife]": [
     "area: what else its description says is by hand"
@@ -89,8 +80,7 @@
     "Incorporeal Movement: \"Self Damage\" is passive or triggered (narrative): not automated"
   ],
   "Awaken [phbsplAwaken0000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 8 hour is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Bag of Beans [dmgBagOfBeans000]": [
     "\"Plant Bean\" is passive or triggered (narrative): not automated"
@@ -102,8 +92,7 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Ball Bearings [KbVt56CK4ud3FUk3]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Banishment [phbsplBanishment]": [
     "banished: a creature its text says doesn't return comes back (by hand)"
@@ -148,9 +137,6 @@
   "Channel Divinity [phbpdnChannelDiv]": [
     "effect: \"Divine Sense\" marks its creature (narrative)"
   ],
-  "Clairvoyance [phbsplClairvoyan]": [
-    "activation: 10 minute is not an action-economy cost"
-  ],
   "Clay Golem [mmClayGolem00000]": [
     "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
   ],
@@ -161,8 +147,7 @@
     "\"Grip Edges\" is passive or triggered: not automated"
   ],
   "Clone [phbsplClone00000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 hour is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Cloudkill [phbsplCloudkill0]": [
     "area: what else its description says is by hand"
@@ -172,12 +157,10 @@
     "\"Card Effect: Resolve\" is passive or triggered: not automated"
   ],
   "Commune [phbsplCommune000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Commune with Nature [phbsplCommunewit]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Compulsion [phbsplCompulsion]": [
     "save: the directed move, and the save repeated after it, are by hand"
@@ -207,11 +190,7 @@
     "Water Element: \"Initial Save\" is passive or triggered (narrative): not automated",
     "Water Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
   ],
-  "Contact Other Plane [phbsplContactOth]": [
-    "activation: 1 minute is not an action-economy cost"
-  ],
   "Contingency [phbsplContingenc]": [
-    "activation: 10 minute is not an action-economy cost",
     "stored spell: deciding that its trigger occurred is the GM's (Release on its effect, on its caster's sheet), the stored spell's own choices are asked then; ending it when its material component leaves its caster is by hand"
   ],
   "Control Water [phbsplControlWat]": [
@@ -236,12 +215,10 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Create Undead [phbsplCreateUnde]": [
-    "activation: 1 minute is not an action-economy cost",
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Creation [phbsplCreation00]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Crowbar [phbagCrowbar0000]": [
     "\"Crowbar\" is passive or triggered (narrative): not automated"
@@ -306,9 +283,6 @@
   "Dragon Orb [dmgOrbOfDragonki]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Dream [phbsplDream00000]": [
-    "activation: 1 minute is not an action-economy cost"
-  ],
   "Druidcraft [phbsplDruidcraft]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -342,14 +316,10 @@
     "not automated (utility): its area obscures; the rest of its description is by hand"
   ],
   "Fabricate [phbsplFabricate0]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Faithful Hound [phbFaithfulHound]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Falling Net [dmgFallingNet000]": [
-    "activation: 10 minute is not an action-economy cost"
   ],
   "Fates [dmgDmtFates00000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -366,15 +336,11 @@
   "Figurine of Wondrous Power [dmgFigurineOfWon]": [
     "\"Figurine of Wondrous Power\" is passive or triggered (narrative): not automated"
   ],
-  "Find Familiar [phbsplFindFamili]": [
-    "activation: 1 hour is not an action-economy cost"
-  ],
   "Find Steed [phbsplFindSteed0]": [
     "summon: its Hit Dice by the spell's level are not added (spent only on a rest)"
   ],
   "Find the Path [phbsplFindthePat]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost",
     "concentration: its caster concentrates; what it sustains is by hand"
   ],
   "Find Traps [phbsplFindTraps0]": [
@@ -397,14 +363,10 @@
     "save: Petrified for good, once its whole duration is concentrated on, is by hand"
   ],
   "Forbiddance [phbsplForbiddanc]": [
-    "area: what else its description says is by hand",
-    "activation: 10 minute is not an action-economy cost"
+    "area: what else its description says is by hand"
   ],
   "Forcecage [phbsplForcecage0]": [
     "area: what else its description says is by hand"
-  ],
-  "Foresight [phbsplForesight0]": [
-    "activation: 1 minute is not an action-economy cost"
   ],
   "Freezing Sphere [phbsplOtilukesFr]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
@@ -419,9 +381,6 @@
   ],
   "Gaze of Two Minds [phbinvGazeofTwoM]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Geas [phbsplGeas000000]": [
-    "activation: 1 minute is not an action-economy cost"
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
     "Transparent: \"check\" is passive or triggered (narrative): not automated",
@@ -471,8 +430,7 @@
     "Celestial Restoration: silent: its text names a rule that is not converted (by hand)"
   ],
   "Guards and Wards [phbsplGuardsandW]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 hour is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Gust of Wind [phbsplGustofWind]": [
     "area: what else its description says is by hand"
@@ -481,12 +439,10 @@
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Hallow [phbsplHallow0000]": [
-    "area: what else its description says is by hand",
-    "activation: 24 hour is not an action-economy cost"
+    "area: what else its description says is by hand"
   ],
   "Hallucinatory Terrain [phbsplHallucinat]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Hammer of Thunderbolts [dmgHammerOfThund]": [
     "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand"
@@ -508,9 +464,7 @@
     "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"
   ],
   "Heroes' Feast [phbsplHeroesFeas]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost",
-    "activation: 1 hour is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Hezrou [mmHezrou00000000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -522,19 +476,14 @@
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
   ],
   "Identify [phbsplIdentify00]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Illusory Script [phbsplIllusorySc]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Immovable Rod [dmgImmovableRod0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "\"Attempt to Move\" is passive or triggered (narrative): not automated"
-  ],
-  "Imprisonment [phbsplImprisonme]": [
-    "activation: 1 minute is not an action-economy cost"
   ],
   "Incendiary Cloud [phbsplIncendiary]": [
     "area: what else its description says is by hand"
@@ -548,9 +497,6 @@
   "Instant Summons [phbsplDrawmijsIn]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 minute is not an action-economy cost"
-  ],
-  "Investment of the Chain Master [phbinvInvestment]": [
-    "activation: 1 hour is not an action-economy cost"
   ],
   "Ioun Stone [dmgIounStone0000]": [
     "\"Ioun Stone\" is passive or triggered (narrative): not automated"
@@ -582,8 +528,7 @@
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Legend Lore [phbsplLegendLore]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Lemure [mmLemure00000000]": [
     "Hellish Restoration: \"Revive: Days\" is passive or triggered (narrative): not automated"
@@ -609,20 +554,16 @@
     "effect: moving away on its turns, with only Dash or an escape as its action, is by hand"
   ],
   "Magic Circle [phbsplMagicCircl]": [
-    "activation: 1 minute is not an action-economy cost",
     "area: what else its description says is by hand"
   ],
   "Magic Jar [phbsplMagicJar00]": [
-    "activation: 1 minute is not an action-economy cost",
     "Magic Jar: your empty body (attacks on it, its death), your senses and Hit Point Dice in a host (yours are kept), a host's soul dying when the container is destroyed with its body dead or more than 100 feet away, Magic Circle's ward, returning from the container to your body (end its Magic Jar effect), and destroying the container when the spell ends are by hand"
   ],
   "Magic Mouth [phbsplMagicMouth]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Magnificent Mansion [phbMagnificentMa]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Magnifying Glass [phbagMagnifyingG]": [
     "\"Magnifying Glass\" is passive or triggered (narrative): not automated"
@@ -646,8 +587,7 @@
     "\"Map\" is passive or triggered (narrative): not automated"
   ],
   "Marvelous Pigments [dmgNolzursMarvel]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Mask of Many Faces [phbinvMaskofMany]": [
     "effect: \"Disguised\" marks its creature (narrative)"
@@ -657,8 +597,7 @@
     "effect: \"Natural Weapon\" marks its creature (narrative)"
   ],
   "Mending [phbsplMending000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Message [phbsplMessage000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -670,8 +609,7 @@
     "effect: \"Spiked\" marks its creature (narrative)"
   ],
   "Mirage Arcane [phbsplMirageArca]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Mirror of Life Trapping [dmgMirrorOfLifeT]": [
     "capture: its Actions are its GM's, used from its own object Token (where its user must be to activate it, and the action that costs, are by hand); deactivating it (delete its area), Advantage for a creature that knows its nature, sparing its user, a thirteenth prisoner freeing one at random, and talking to a prisoner are by hand"
@@ -748,15 +686,10 @@
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
     "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
   ],
-  "Phantom Steed [phbsplPhantomSte]": [
-    "activation: 1 minute is not an action-economy cost"
-  ],
   "Planar Ally [phbsplPlanarAlly]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Planar Binding [phbsplPlanarBind]": [
-    "activation: 1 hour is not an action-economy cost",
     "effect: \"Bound to Service\" marks its creature only; its rules are by hand"
   ],
   "Plane Shift [phbsplPlaneShift]": [
@@ -764,8 +697,7 @@
   ],
   "Plant Growth [phbsplPlantGrowt]": [
     "\"Overgrowth\" is passive or triggered (narrative): not automated",
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 8 hour is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Pole [phbagPole0000000]": [
     "\"Pole\" is passive or triggered (narrative): not automated"
@@ -782,9 +714,6 @@
   "Potion of Water Breathing [dmgPotionOfWater]": [
     "effect: \"Water Breather\" marks its creature (narrative)"
   ],
-  "Prayer of Healing [phbsplPrayerofHe]": [
-    "activation: 10 minute is not an action-economy cost"
-  ],
   "Prestidigitation [phbsplPrestidigi]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -796,8 +725,7 @@
     "\"Blinding Save\" is passive or triggered: not automated"
   ],
   "Private Sanctum [phbPrivateSanctu]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Purify Food and Drink [phbsplPurifyFood]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -811,9 +739,6 @@
   "Quivering Palm [phbmnkQuiveringP]": [
     "mark: other ways its text ends it are by hand"
   ],
-  "Raise Dead [phbsplRaiseDead0]": [
-    "activation: 1 hour is not an action-economy cost"
-  ],
   "Rakshasa [mmRakshasa000000]": [
     "Greater Magic Resistance: text: spells that observe it remotely or read its thoughts, creature type or alignment are by hand"
   ],
@@ -823,15 +748,8 @@
   "Rations [phbagRations0000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Regenerate [phbsplRegenerate]": [
-    "activation: 1 minute is not an action-economy cost"
-  ],
   "Reincarnate [phbsplReincarnat]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 hour is not an action-economy cost"
-  ],
-  "Resurrection [phbsplResurrecti]": [
-    "activation: 1 hour is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Reverse Gravity [phbsplReverseGra]": [
     "save: a failure marks its creature (narrative)"
@@ -909,7 +827,6 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Scrying [phbsplScrying000]": [
-    "activation: 10 minute is not an action-economy cost",
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
   ],
@@ -939,7 +856,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Simulacrum [phbsplSimulacrum]": [
-    "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
   ],
   "Slippers of Spider Climbing [dmgSlippersOfSpi]": [
@@ -1012,8 +928,7 @@
     "area: what else its description says is by hand"
   ],
   "Symbol [phbsplSymbol0000]": [
-    "area: what else its description says is by hand",
-    "activation: 1 minute is not an action-economy cost"
+    "area: what else its description says is by hand"
   ],
   "Talisman of the Sphere [dmgTalismanOfThe]": [
     "silent: its text names a rule that is not converted (by hand)"
@@ -1028,8 +943,7 @@
     "not automated (teleport, narrative): using it spends its cost; its description says the rest"
   ],
   "Teleportation Circle [phbsplTeleportat]": [
-    "not automated (teleport, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (teleport, narrative): using it spends its cost; its description says the rest"
   ],
   "Throne [dmgDmtThrone0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -1046,8 +960,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Tiny Hut [phbsplLeomundsTi]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Tome of Clear Thought [dmgTomeOfClearTh]": [
     "text: the days its hours may take, and its magic's return, are by hand",
@@ -1079,11 +992,7 @@
   "True Polymorph [phbsplTruePolymo]": [
     "transform: a creature the caster chooses; an object form, lasting until dispelled after a full hour's Concentration, and what the creature may do in its form are by hand"
   ],
-  "True Resurrection [phbsplTrueResurr]": [
-    "activation: 1 hour is not an action-economy cost"
-  ],
   "Tsunami [phbsplTsunami000]": [
-    "activation: 1 minute is not an action-economy cost",
     "area: what else its description says is by hand"
   ],
   "Universal Solvent [dmgUniversalSolv]": [
@@ -1156,9 +1065,6 @@
   ],
   "Will-o'-Wisp [mmWillowisp00000]": [
     "Ephemeral: \"Ephemeral\" is passive or triggered (narrative): not automated"
-  ],
-  "Wind Walk [phbsplWindWalk00]": [
-    "activation: 1 minute is not an action-economy cost"
   ],
   "Wind Wall [phbsplWindWall00]": [
     "area: what else its description says is by hand"

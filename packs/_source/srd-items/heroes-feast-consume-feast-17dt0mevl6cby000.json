@@ -88,7 +88,11 @@
           "druid"
         ]
       },
-      "label": "Heroes' Feast (Consume Feast)"
+      "label": "Heroes' Feast (Consume Feast)",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": [
       {
@@ -122,9 +126,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "activation: 1 hour is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

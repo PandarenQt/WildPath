@@ -3709,10 +3709,10 @@ const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-ec
 
 /**
  * A converted result (convertItem's, convertActor's) whose Actions activated in minutes, hours or days say so (`longUse`,
- * refused in a started combat) instead of noting it. For a module's documents: the SRD run does not call it, so the SRD's
- * conversion stays as it is. An Action with several such times, or one paid from the action economy, keeps its notes, and
+ * refused in a started combat) instead of noting it, in the SRD's run and a module's. An Action with several such times, or one paid from the action economy, keeps its notes, and
  * so does a spell's damage or attack beside another of its Actions that has neither: that one is the cast, this what the
- * spell does later (a rune that goes off), which takes no such time.
+ * spell does later (a rune that goes off), which takes no such time. A follow-up with only its cast's own time (dnd5e's
+ * default: Instant Summons' Recall Object) keeps its note too.
  */
 export function withLongUses(result) {
   const economy = new Set(Object.values(ACTIVATION_COST));
@@ -3724,6 +3724,9 @@ export function withLongUses(result) {
   const strikes = definition => Boolean(definition.attack || definition.damage?.length);
   const castApart = new Set(items.filter(item => item.system?.definition && !strikes(item.system.definition)
     && long(item.flags?.wildpath?.conversion?.notes).length).map(item => spellOf(item.system.definition)).filter(Boolean));
+  const castTimes = new Set(items.filter(item => item.system?.definition && !item.system.definition.metadata?.followUp)
+    .map(item => [spellOf(item.system.definition), long(item.flags?.wildpath?.conversion?.notes)])
+    .filter(([, notes]) => notes.length === 1).map(([spell, [note]]) => `${spell} ${note}`));
   for ( const item of items ) {
     const definition = item.system?.definition;
     const conversion = item.flags?.wildpath?.conversion;
@@ -3731,6 +3734,7 @@ export function withLongUses(result) {
     const {allOf=[], anyOf=[]} = definition?.costs ?? {};
     if ( (times.length !== 1) || [...allOf, ...anyOf.flat()].some(cost => economy.has(cost?.capability)) ) continue;
     if ( strikes(definition) && castApart.has(spellOf(definition)) ) continue;
+    if ( definition.metadata?.followUp && castTimes.has(`${spellOf(definition)} ${times[0]}`) ) continue;
     const [, value, unit] = LONG_ACTIVATION.exec(times[0]);
     definition.longUse = {value: Number(value), units: `${unit}s`};
     conversion.notes = conversion.notes.filter(note => note !== times[0]);

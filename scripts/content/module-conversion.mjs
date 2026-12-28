@@ -117,7 +117,7 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
       if ( (pack.type === "Item") && ["spell", "weapon", "feat", "equipment", "consumable", "tool", "loot", "container"].includes(document.type) ) {
         const converted = convertItem(document, {...options, pack: pack.name});
         // What its own text says beyond its data, for an item the SRD run does not convert (item-text.mjs).
-        const read = isSrd2024(document) ? converted : withLongUses(readItemText(document, converted));
+        const read = withLongUses(isSrd2024(document) ? converted : readItemText(document, converted));
       const result = authored ? applyAuthored(document, read, authored) : read;
       sources.push([document, result]);
         items.push(...result.items);
@@ -130,7 +130,7 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
       } else if ( (pack.type === "Actor") && (document.type === "npc") ) {
         const converted = convertActor(document, {...options, pack: pack.name});
         if ( !converted.ok ) continue;
-        const result = isSrd2024(document) ? converted : withLongUses(converted);
+        const result = withLongUses(converted);
         actors.push(result.actor);
         notes.push([`${document.name} [${document._id}]`, censusNotes(result)]);
         for ( const id of result.holds ?? [] ) held.set(id, [...(held.get(id) ?? []), ...censusNotes(result)]);

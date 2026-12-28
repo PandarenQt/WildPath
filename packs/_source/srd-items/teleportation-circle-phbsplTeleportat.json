@@ -81,7 +81,11 @@
           "wizard"
         ]
       },
-      "label": "Teleportation Circle"
+      "label": "Teleportation Circle",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -100,8 +104,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (teleport, narrative): using it spends its cost; its description says the rest",
-          "activation: 1 minute is not an action-economy cost"
+          "not automated (teleport, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

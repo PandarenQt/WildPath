@@ -279,7 +279,11 @@
           "wizard"
         ]
       },
-      "label": "Magic Circle"
+      "label": "Magic Circle",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -298,7 +302,6 @@
       },
       "conversion": {
         "notes": [
-          "activation: 1 minute is not an action-economy cost",
           "area: what else its description says is by hand"
         ]
       }

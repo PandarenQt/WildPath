@@ -131,7 +131,11 @@
           "wizard"
         ]
       },
-      "label": "Antipathy/Sympathy (Cast)"
+      "label": "Antipathy/Sympathy (Cast)",
+      "longUse": {
+        "value": 1,
+        "units": "hours"
+      }
     },
     "ruleElements": []
   },
@@ -150,7 +154,6 @@
       },
       "conversion": {
         "notes": [
-          "activation: 1 hour is not an action-economy cost",
           "effect: \"Antipathy\" marks its creature only; its rules are by hand",
           "effect: \"Sympathy\" marks its creature only; its rules are by hand"
         ]

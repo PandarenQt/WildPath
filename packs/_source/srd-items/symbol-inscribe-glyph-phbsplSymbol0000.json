@@ -568,7 +568,11 @@
           "wizard"
         ]
       },
-      "label": "Symbol (Inscribe Glyph)"
+      "label": "Symbol (Inscribe Glyph)",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -587,9 +591,7 @@
       },
       "conversion": {
         "notes": [
-          "area: what else its description says is by hand",
-          "activation: 1 minute is not an action-economy cost",
-          "activation: 1 minute is not an action-economy cost"
+          "area: what else its description says is by hand"
         ]
       }
     }

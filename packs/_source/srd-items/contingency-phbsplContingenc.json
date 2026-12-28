@@ -244,7 +244,11 @@
           "wizard"
         ]
       },
-      "label": "Contingency"
+      "label": "Contingency",
+      "longUse": {
+        "value": 10,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -263,7 +267,6 @@
       },
       "conversion": {
         "notes": [
-          "activation: 10 minute is not an action-economy cost",
           "stored spell: deciding that its trigger occurred is the GM's (Release on its effect, on its caster's sheet), the stored spell's own choices are asked then; ending it when its material component leaves its caster is by hand"
         ]
       }

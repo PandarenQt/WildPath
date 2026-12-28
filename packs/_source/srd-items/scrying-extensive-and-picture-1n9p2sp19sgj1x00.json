@@ -134,7 +134,11 @@
           "wizard"
         ]
       },
-      "label": "Scrying (Extensive and Picture)"
+      "label": "Scrying (Extensive and Picture)",
+      "longUse": {
+        "value": 10,
+        "units": "minutes"
+      }
     },
     "ruleElements": []
   },
@@ -153,7 +157,6 @@
       },
       "conversion": {
         "notes": [
-          "activation: 10 minute is not an action-economy cost",
           "save: a failure marks its creature (narrative)"
         ]
       }
