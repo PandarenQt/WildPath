@@ -88,7 +88,7 @@ export function assistedEffect(domain: string) {
 export const HELP_CHECK = Object.freeze({range: {type: "special"}, targeting: {type: "single", required: true, count: 1, notHostile: true, notSelf: true},
   effects: [assistedEffect("check")]});
 
-/** Each common action: its lang key, icon and definition (without id and label, which `commonAction` adds). */
+/** Each common action: its lang key, icon (its own: the bar shows no name) and definition (without id and label, which `commonAction` adds). */
 const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // 2024 Dash: "extra movement for the current turn ... equal to your Speed after applying any modifiers": its Speed
   // once more for each Dash this turn (`speed.dash`; a second, with Action Surge, three times in all), after its
@@ -120,7 +120,7 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // Offered only to a creature with a spell to hold (commonAction).
   // shortcut: paid with a spell slot (or a cantrip), not with a feature's free cast; such a spell is readied with Ready, and
   // paid as it is cast. Upgrade when a choice can offer the chosen spell's own ways to pay.
-  readyspell: {name: "WILDPATH.COMMON.ReadySpell", img: "icons/svg/clockwork.svg", definition: {costs: ACTION, ...SELF, requires: OWN_TURN,
+  readyspell: {name: "WILDPATH.COMMON.ReadySpell", img: "icons/svg/aura.svg", definition: {costs: ACTION, ...SELF, requires: OWN_TURN,
     metadata: {requiresReason: OWN_TURN_REASON},
     configuration: [
       {id: "readied-spell", type: "select-one", label: "WILDPATH.COMMON.ReadySpellChoice", required: true, options: [], effects: [{type: "bindChoice"}],
@@ -128,13 +128,13 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
       {id: "readied-slot", type: "resource", label: "WILDPATH.COMMON.ReadySpellSlot", required: true, effects: [{type: "bindChoice"}],
         cost: {anyOf: [[], ...SLOT_LEVELS.map(level => [{capability: `spell-slot.${level}`, amount: 1}])]},
         levelByResourceId: Object.fromEntries(SLOT_LEVELS.map(level => [`spell-slot.${level}`, level])), metadata: {freeCastLevel: 0}}],
-    effects: [{id: "readied", type: "effect", name: "WILDPATH.COMMON.ReadiedSpell", slug: "readied", img: "icons/svg/clockwork.svg",
+    effects: [{id: "readied", type: "effect", name: "WILDPATH.COMMON.ReadiedSpell", slug: "readied", img: "icons/svg/aura.svg",
       concentration: true, storedCast: {action: "{{readied-spell}}", level: "{{readied-slot}}"},
       duration: UNTIL_NEXT_TURN, endsWhen: {when: "acts", actions: {tagsAll: ["readied", "cost:reaction"]}}, ruleElements: []}]}},
   // 2024 Ready: "you choose to move up to your Speed in response". Its Speed once, spent by dragging the Token (`movement.free`),
   // for the Reaction (withReadiedCost). Offered only while Readied on another creature's turn (commonAction).
-  readymove: {name: "WILDPATH.COMMON.ReadyMove", img: "icons/svg/wingfoot.svg", definition: {costs: ACTION, ...SELF,
-    effects: [{id: "readied-move", type: "effect", name: "WILDPATH.COMMON.ReadyMove", slug: "readied-move", img: "icons/svg/wingfoot.svg",
+  readymove: {name: "WILDPATH.COMMON.ReadyMove", img: "icons/svg/jump.svg", definition: {costs: ACTION, ...SELF,
+    effects: [{id: "readied-move", type: "effect", name: "WILDPATH.COMMON.ReadyMove", slug: "readied-move", img: "icons/svg/jump.svg",
       duration: {value: 1, units: "rounds", expiry: "turnStart"}, endsWhen: "moves",
       ruleElements: [{schemaVersion: 1, id: "free-move", type: "Modifier", data: {domains: ["movement.free"], modifierType: "untyped",
         valueExpression: {type: "context", path: "actorSystem.resources.movement.max"}}}]}]}},
@@ -149,7 +149,7 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // 2024 Help, assisting an ability check: an ally near enough (30 feet) has Advantage on its next check with one of the
   // helper's skills, until the start of the helper's next turn (`endsWhen: "checks"`). Its skill is chosen when used. A
   // 2014 world's is HELP_CHECK (`legacyRules`).
-  assist: {name: "WILDPATH.COMMON.Assist", img: "icons/svg/upgrade.svg", definition: {costs: ACTION,
+  assist: {name: "WILDPATH.COMMON.Assist", img: "icons/svg/light.svg", definition: {costs: ACTION,
     range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
     effects: [assistedEffect("check.{{skill}}")]}},
   // 2024 Help, first aid: a DC 10 Wits (Medicine) check makes a dying creature stable. Offered only while its user targets
@@ -195,9 +195,9 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   escape: {name: "WILDPATH.COMMON.Escape", img: "icons/svg/net.svg", definition: {...ESCAPE, ...SELF}},
   // A hold whose text lets another creature free its creature (`escapeByOthers`): the same check, by one within reach.
   // shortcut: 5 ft, not a longer reach; upgrade when range reads the creature's reach.
-  free: {name: "WILDPATH.COMMON.Free", img: "icons/svg/net.svg", definition: {...ESCAPE, ...TOUCH}},
+  free: {name: "WILDPATH.COMMON.Free", img: "icons/svg/padlock.svg", definition: {...ESCAPE, ...TOUCH}},
   // A hold left by spending movement instead (`metadata.escapeMove`: a dead swallower's corpse); its cost is the hold's feet.
-  slip: {name: "WILDPATH.COMMON.Slip", img: "icons/svg/wingfoot.svg", definition: {costs: {allOf: []}, ...SELF}},
+  slip: {name: "WILDPATH.COMMON.Slip", img: "icons/svg/door-exit.svg", definition: {costs: {allOf: []}, ...SELF}},
   // Standing up from Prone: half its Speed, spent as movement (commonAction). Offered only while Prone, and not on
   // another's turn: the movement left then is last turn's, so standing up would cost nothing.
   stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF,
