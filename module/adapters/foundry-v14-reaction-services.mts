@@ -238,7 +238,7 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
       if (!previous) {
         // One to the reaction itself (Shield on an Opportunity Attack) is an ordinary Action's.
         const nested = token.parent ? foundryActionReactionServices({game, scene: token.parent as unknown as Scene, token, supplied, prepareSave}) : null;
-        return createActionReactionChildState({...args, services: {...supplied, reactions: nested?.services.reactions ?? supplied.reactions ?? {}}});
+        return createActionReactionChildState({...args, services: {...supplied, ...args.services, reactions: nested?.services.reactions ?? supplied.reactions ?? {}}});
       }
       const reactor = reactorFor(args.candidate, observers);
       // A step names only its mover (`trigger-source`, the default) and no other creature, nor anyone to pick from.
