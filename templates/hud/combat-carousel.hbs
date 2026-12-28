@@ -7,7 +7,7 @@
             data-combatant-id="{{turn.id}}">
           <button type="button" name="pan:{{turn.id}}" data-action="pan" data-tooltip-text="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
           {{#if turn.img}}<img src="{{turn.img}}" alt="" width="48" height="48">{{/if}}
-          <span class="turn-name"><span class="turn-stem">{{turn.stem}}</span>{{#if turn.mark}} <span>{{turn.mark}}</span>{{/if}}</span>
+          <span class="turn-name">{{#if turn.lead}}<span>{{turn.lead}}</span> {{/if}}<span class="turn-tail"><span class="turn-stem">{{turn.stem}}</span>{{#if turn.mark}} <span>{{turn.mark}}</span>{{/if}}</span></span>
           {{#if turn.health}}
             <span class="turn-health" role="meter" aria-valuemin="0" aria-valuemax="{{turn.health.max}}" aria-valuenow="{{turn.health.value}}"
                   aria-label="{{localize "WILDPATH.SHEET.Health" value=turn.health.value max=turn.health.max}}"

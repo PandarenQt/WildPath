@@ -33,32 +33,54 @@ export function nameParts(name: string) {
   return {stem, mark};
 }
 
+/**
+ * The first words each stem shares with another ("Goblin" of "Goblin Warrior" beside "Goblin Archer"), which a narrow tile drops
+ * before the words that tell them apart. "" where nothing is shared, or where another's name would then read the same.
+ */
+export function sharedLeads(stems: readonly string[]): string[] {
+  const names = [...new Set(stems)].map(stem => ({stem, words: stem.split(" ")}));
+  const parts = new Map(names.map(({stem, words}) => {
+    const shared = names.filter(other => other.stem !== stem).map(other => words.findIndex((word, index) => word !== other.words[index]))
+      .map(differs => ((differs < 0) ? words.length : differs));
+    const count = Math.min(Math.max(0, ...shared), words.length - 1);
+    return [stem, {lead: words.slice(0, count).join(" "), rest: words.slice(count).join(" ")}];
+  }));
+  const rests = [...parts.values()].map(({rest}) => rest);
+  return stems.map(stem => {
+    const {lead, rest} = parts.get(stem)!;
+    return (rests.filter(other => other === rest).length > 1) ? "" : lead;
+  });
+}
+
 export function combatCarouselContext({combat, isGM=false, conditions=[]}: {combat: CarouselCombat; isGM?: boolean;
   conditions?: readonly ConditionDefinition[]}) {
   // A combat not begun (round 0, no turn) shows its first round and creature.
   const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
+  const turns = combat.turns.flatMap((combatant, index) => {
+    if ( combatant.hidden && !isGM ) return [];
+    const actor = combatant.actor ?? null;
+    const health = actor?.system?.resources?.health;
+    const owned = isGM || (actor?.isOwner === true);
+    return [{
+      id: combatant.id,
+      name: combatant.name ?? combatant.id,
+      ...nameParts(combatant.name ?? combatant.id),
+      img: combatant.img ?? null,
+      active: index === current,
+      defeated: !!combatant.defeated,
+      hidden: !!combatant.hidden,
+      health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
+        percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
+      conditions: activeEffectViews(actor?.effects ?? [], conditions)
+    }];
+  });
+  // Of the names this user sees: a name cut short for a hidden creature would tell a player it is there.
+  const leads = sharedLeads(turns.map(turn => turn.stem));
   return {
     round: Math.max(Number(combat.round) || 1, 1),
     // The GM, or whoever owns the creature whose turn it is, may end the turn (Foundry's own rule for nextTurn).
     canAdvance: isGM || (combat.combatant?.isOwner === true),
     unspent: unspentOnTurn(combat.combatant?.actor),
-    turns: combat.turns.flatMap((combatant, index) => {
-      if ( combatant.hidden && !isGM ) return [];
-      const actor = combatant.actor ?? null;
-      const health = actor?.system?.resources?.health;
-      const owned = isGM || (actor?.isOwner === true);
-      return [{
-        id: combatant.id,
-        name: combatant.name ?? combatant.id,
-        ...nameParts(combatant.name ?? combatant.id),
-        img: combatant.img ?? null,
-        active: index === current,
-        defeated: !!combatant.defeated,
-        hidden: !!combatant.hidden,
-        health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
-          percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
-        conditions: activeEffectViews(actor?.effects ?? [], conditions)
-      }];
-    })
+    turns: turns.map((turn, index) => ({...turn, lead: leads[index]!, stem: turn.stem.slice(leads[index]!.length).trimStart()}))
   };
 }

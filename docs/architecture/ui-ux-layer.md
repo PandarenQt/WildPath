@@ -216,7 +216,8 @@ should not expose a manual Actor start turn command. Advancing real Combat is th
 `combatCarouselContext` (`helpers/combat-carousel-context.mts`).
 - **Placement:** a frameless strip at the top centre, shown while the viewed combat has started.
 - **Contents:** the round, then each turn in Foundry's order: portrait, name, active turn, and defeated
-  combatants dimmed. Each portrait also shows the creature's active conditions, as its Token already does.
+  combatants dimmed. In a narrow tile the first words a name shares with another give way to the rest (`sharedLeads`, over the
+  names that user sees); the tooltip has the whole name. Each portrait also shows the creature's active conditions, as its Token already does.
 - **Disclosure:**
   - A health bar shows only to the GM and to owners of the creature.
   - A hidden combatant shows to the GM alone. During its turn, players see no active portrait.

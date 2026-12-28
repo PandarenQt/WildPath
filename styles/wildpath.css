@@ -927,8 +927,11 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }
-/* A long name is cut before the mark that tells it from its like: "Gob… (2)". */
-#wildpath-combat-carousel .turn-name { display: flex; gap: 2px; max-width: 52px; white-space: nowrap; }
+/* A long name is cut before the mark that tells it from its like: "Gob… (2)". The words it shares with another's name
+   ("Goblin" Warrior, "Goblin" Archer) wrap away above its one line when both don't fit, still there for a screen reader. */
+#wildpath-combat-carousel .turn-name { display: flex; flex-wrap: wrap; align-content: flex-end; justify-content: center; column-gap: 2px;
+  max-width: 52px; height: 1lh; overflow: hidden; white-space: nowrap; }
+#wildpath-combat-carousel .turn-tail { display: flex; gap: 2px; max-width: 100%; }
 #wildpath-combat-carousel .turn-stem { overflow: hidden; text-overflow: ellipsis; }
 #wildpath-combat-carousel .turn-health { width: 48px; height: 4px; background: var(--wp-hud-health-track); border-radius: 2px; }
 #wildpath-combat-carousel .turn-health span { display: block; height: 100%; background: var(--wp-hud-health); border-radius: 2px; }

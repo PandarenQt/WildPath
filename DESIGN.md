@@ -407,6 +407,7 @@ Tactile and confident: a control you press.
 - **Active turn:** a 2px Lantern Gold border with a 15% gold fill. A defeated creature is at 40% opacity. A
   concealed creature is at 60% and italic.
 - **Names:** a long name is cut before the mark at its end that tells it from others of its kind: "Gobl… (2)".
+  First words shared with another creature's name give way to the rest: Goblin Warrior and Goblin Archer read "Warrior" and "Archer".
 - The focus outline sits inside the tile, apart from the active turn's border, as it does in a landing page portrait.
 
 ## Do's and Don'ts
