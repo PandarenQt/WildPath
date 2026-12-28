@@ -71,6 +71,8 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
     /** `rider` to its seat, wherever its mount stands once the moves before are done. */
     function follow(rider) {
         const run = queue.then(async () => {
+            // A fall writes its riders' height itself.
+            await falling.landed();
             const mount = mountOf(rider);
             if (!mount)
                 return;

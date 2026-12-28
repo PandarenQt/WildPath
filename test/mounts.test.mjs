@@ -251,6 +251,36 @@ test("a flying mount dies in the air: its rider falls once, whichever write land
   }
 });
 
+test("a mount dismissed as it dies in the air still lets its rider fall, once; one Prone up there takes its rider down in one write", async () => {
+  const airborne = async () => {
+    const run = world({movement: [{mode: "fly"}], realFalls: true});
+    await run.horse.update({elevation: 60});
+    await run.mount();
+    await turns();
+    run.hero.updates.length = 0;
+    return run;
+  };
+  // A Flying Steed: its Token goes while its fall is being written.
+  const {scene, hero, horse, saves, falling, mounts} = await airborne();
+  horse.update = async () => {
+    await turns();
+    scene.tokens.splice(scene.tokens.indexOf(horse), 1);
+    void mounts.onTokenDeleted(horse);
+    throw new Error("Its Token does not exist");
+  };
+  await assert.rejects(falling.onEffectCreated({parent: horse.actor, statuses: new Set(["dead"])}), /does not exist/);
+  await turns();
+  assert.deepEqual([saves.map(fall => fall.damage[0].expression.number), hero.elevation, hero.flags.wildpath.mount], [[6], 0, null]);
+  // The rider's own write lands after its mount's: no second one beside it.
+  const prone = await airborne();
+  const land = prone.hero.update;
+  prone.hero.update = async (data, operation) => { await turns(); await land(data, operation); };
+  await prone.falling.onEffectCreated({parent: prone.horse.actor, statuses: new Set(["prone"])});
+  await turns();
+  await turns();
+  assert.deepEqual([prone.hero.updates.map(({data}) => data), prone.hero.elevation, mountOf(prone.hero)], [[{elevation: 0}], 0, prone.horse]);
+});
+
 test("two riders who both control it don't fight over its place; a creature that rides is no mount", async () => {
   const {hero, horse, other, combat, mount, mounts} = world();
   await mount();

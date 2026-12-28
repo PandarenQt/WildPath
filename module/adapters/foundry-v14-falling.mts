@@ -87,11 +87,18 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     const falling = [token, ...riders];
     for ( const {id} of falling ) dropping.set(id, (dropping.get(id) ?? 0) + 1);
     try {
-      const down = Promise.all(falling.map(each => each.update({elevation},
-        {wildpath: {movementKind: "forced", ...((each === token) ? {} : {ofRide: true})}})));
-      landing = Promise.allSettled([landing, down]);
+      const writes = falling.map(each => each.update({elevation},
+        {wildpath: {movementKind: "forced", ...((each === token) ? {} : {ofRide: true})}}));
+      const down = Promise.allSettled(writes);
+      landing = Promise.all([landing, down]);
       await down;
-      await Promise.all([resolveFall(actor, token, height), ...riders.map(rider => rider.actor && resolveFall(rider.actor, rider, height))]);
+      // Each hurt once its own write is done: a mount dismissed as it dies (its Token gone) spares its rider nothing.
+      const hurts = [actor, ...riders.map(rider => rider.actor)].map(async (each, index) => {
+        await writes[index];
+        if ( each ) await resolveFall(each, falling[index]!, height);
+      });
+      await Promise.allSettled(hurts);
+      await Promise.all(hurts);
     } finally {
       for ( const {id} of falling ) {
         const left = (dropping.get(id) ?? 1) - 1;
