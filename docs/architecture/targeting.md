@@ -97,6 +97,11 @@ above:
   `WILDPATH.COMMON.NotWilling`. The converter writes it on a buff whose text says "willing creature" (Haste, Fly, Water
   Breathing; not one that may take "an unwilling creature", nor one with an attack, save or damage), on drunk potions,
   Heightened Focus and Dimension Door. Its owner is not asked.
+- `willingUnless: <predicate>` (2026-12-28, Q163 (d)): "one creature that is willing or that has the Grappled, Incapacitated, or
+  Restrained condition" (a Vampire's Bite). A target that fails this predicate (the facts `eligible` reads) is not refused: the
+  pipeline's `action.willing` stage, after the range check, asks its controller whether it is willing. "Not willing" refuses the
+  Action with `WILDPATH.REFUSAL.NotWilling` before anything is rolled or paid. The converter writes it from a stat block's
+  save, naming the conditions that include Incapacitated too. The Action Builder keeps it on edit but does not show it.
 - `notSelf: true`: another creature only (Help); the source itself is refused with `WILDPATH.COMMON.NotSelf`. A lasting
   area's trigger with it never acts on its caster (areas.md: "a creature other than you", a Ring of Shooting Stars'
   sphere neither discharges at nor is spent on its own user).

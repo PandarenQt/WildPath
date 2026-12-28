@@ -1,5 +1,5 @@
 import {buildFoundryActionUseIntent, foundryCanCommitLocallyForIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
-import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut} from "../helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
@@ -63,6 +63,21 @@ async function chooseDispelTarget(sourceToken, feet, name) {
 }
 
 /**
+ * Whether an Action with no creature targeted is used anyway (Q167 (c)): true, "unseen" for an attack on a creature its
+ * user can't see (2024: with Disadvantage), or null when not.
+ */
+async function askUntargeted(definition, name) {
+  return foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light"], rejectClose: false,
+    window: {title: game.i18n.localize("WILDPATH.UNTARGETED.Title")},
+    content: `<p>${foundry.utils.escapeHTML(game.i18n.format("WILDPATH.UNTARGETED.Text", {name}))}</p>`,
+    buttons: [
+      {action: "roll", label: "WILDPATH.UNTARGETED.Roll", callback: () => true},
+      ...(definition.attack ? [{action: "unseen", label: "WILDPATH.UNTARGETED.Unseen", callback: () => "unseen"}] : []),
+      {action: "cancel", label: "WILDPATH.UNTARGETED.Cancel", default: true, callback: () => null}
+    ]});
+}
+
+/**
  * Aim an Action used on creatures while its user targets none (the action bar): the next Tokens clicked are its targets, as
  * many as its configured definition takes (a higher slot's more). An Action with other targeting, or one that can end an
  * area instead, is used as it is.
@@ -82,7 +97,7 @@ async function aimTargets({definition, choices, actor, sourceToken}) {
   const limit = value => ((value == null) ? null : Math.max(1, Math.floor(evaluateValueExpressionNumber(value, {actorSystem}, 1))));
   const count = (type === "single") ? (limit(policy.maxSelections) ?? 1) : limit(policy.maxSelections);
   const picked = await pickFoundryTargets({definition: aimed, sourceToken, tokens: () => canvas.tokens?.placeables ?? [], count,
-    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true});
+    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: rollsWithoutTarget(definition)});
   if ( !picked ) return null;
   // Only those: a creature targeted another way meanwhile is not one of them.
   for ( const token of [...(game.user?.targets ?? [])] ) if ( !picked.has(token) ) token.setTarget(false, {releaseOthers: false});
@@ -321,6 +336,12 @@ export default class WildPathItem extends Item {
         sourceToken});
       if ( targetRefs === null ) return false;
       if ( targetRefs ) built.intent.targetRefs = targetRefs;
+    }
+    // Nobody targeted: the creature may be invisible, or there is no map, so its user is asked before anything is spent.
+    if ( definition.ok && !built.intent.targetRefs?.length && rollsWithoutTarget(definition.definition) ) {
+      const untargeted = await askUntargeted(definition.definition, this.name);
+      if ( ![true, "unseen"].includes(untargeted) ) return false;
+      built.intent.untargeted = untargeted;
     }
     // With no GM connected, what needs one is refused before a scroll is read or a spot is clicked (the authority refuses it too).
     if ( (globalThis.game?.users?.activeGM === null)

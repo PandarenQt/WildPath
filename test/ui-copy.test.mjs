@@ -49,7 +49,7 @@ test("every WILDPATH.* key the system shows has English copy in lang/en.json", (
 test("every reason an area can't be placed there has English copy", () => {
   const text = readFileSync(new URL("module/adapters/foundry-v14-area-placement.mjs", root), "utf8");
   const codes = [...new Set([...text.matchAll(/code: "(\w+)"/gu)].map(([, code]) => code))];
-  assert.equal(codes.length, 10);
+  assert.equal(codes.length, 9);
   assert.deepEqual(codes.filter(code => typeof lookup(`WILDPATH.AREA.${code}`) !== "string"), []);
 });
 

@@ -2,10 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {foundryAreaFootprint} from "../module/adapters/foundry-v14-area-placement.mjs";
-import {GRID_TOPOLOGIES} from "../module/helpers/grid-footprints.mjs";
+import {GRID_TOPOLOGIES, fieldKey, footprintDistance} from "../module/helpers/grid-footprints.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
 import {casterScene} from "./fixtures/caster-scene.mjs";
+import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
 
 // WildPath field x is the Foundry row (canvas y) and y the column (canvas x); ranges below are [rows, columns].
 const range = fields => ["x", "y"].map(axis => {
@@ -64,13 +65,58 @@ test("a gridless Scene refuses every area for its missing grid, an Emanation too
   }
 });
 
-test("on a hex grid a Cube and a wall say they need a square grid, at the first click", () => {
+/** The hex Scene of `type` with its hexes where they really lie: 100 px across, so a click near a corner finds that corner. */
+function hexScene(type) {
   const {scene, caster} = casterScene();
-  Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.HEXODDR, isSquare: false, isHexagonal: true, columns: false, even: false,
-    getCube: ({i, j}) => ({q: j - ((i - (i & 1)) / 2), r: i, s: -(j - ((i - (i & 1)) / 2)) - i})});
-  for ( const [shape, range] of [["cube", {type: "self"}], ["cube", {type: "ft", normal: {value: 100}}], ["wall", {type: "ft", normal: {value: 100}}]] ) {
-    const placed = foundryAreaFootprint({definition: {area: {shape, size: {value: 15}}, range, targeting: {type: "area"}}, sourceToken: caster,
-      points: [{x: 500, y: 500}]});
-    assert.deepEqual([placed.code, placed.needs], ["NeedsSquareGrid", undefined], `${shape} ${range.type}`);
+  const grid = v14HexGrid(type);
+  const step = 50 * Math.sqrt(3);
+  const layout = ({q, r}) => (grid.columns ? {x: q * step, y: (r + (q / 2)) * 100} : {x: (q + (r / 2)) * 100, y: r * step});
+  const getCenterPoint = offset => layout(grid.offsetToCube(offset));
+  const near = Array.from({length: 26 * 26}, (_, n) => ({i: Math.floor(n / 26) - 3, j: (n % 26) - 3}));
+  scene.grid = {...grid, getCenterPoint,
+    getOffset: point => near.reduce((best, offset) => {
+      const away = at => Math.hypot(getCenterPoint(at).x - point.x, getCenterPoint(at).y - point.y);
+      return (away(offset) < away(best)) ? offset : best;
+    }),
+    getVertices: offset => Array.from({length: 6}, (_, n) => {
+      const angle = ((n + (grid.columns ? 0 : 0.5)) * Math.PI) / 3;
+      return {x: getCenterPoint(offset).x + (Math.cos(angle) * 100 / Math.sqrt(3)), y: getCenterPoint(offset).y + (Math.sin(angle) * 100 / Math.sqrt(3))};
+    })};
+  caster.getOccupiedGridSpaceOffsets = () => [{i: 8, j: 8}];
+  return {caster, grid: scene.grid};
+}
+
+for ( const type of ["HEXODDR", "HEXEVENR", "HEXODDQ", "HEXEVENQ"] ) test(`on a ${type} grid a Cube and a wall are placed as on squares`, () => {
+  const {caster, grid} = hexScene(FOUNDRY_GRID_TYPES[type]);
+  const place = (shape, size, range, ...points) => foundryAreaFootprint({definition: {area: {shape, size: {value: size}},
+    range, targeting: {type: "area"}}, sourceToken: caster, points});
+  const ranged = {type: "ft", normal: {value: 20}};
+  const keys = fields => fields.map(field => fieldKey(field, GRID_TOPOLOGIES.HEX)).sort();
+  const field = offset => { const {q, r} = grid.offsetToCube(offset); return {q, r}; };
+  // A click 15 px from a corner, toward its hex's center: the three hexes at that corner, whatever hex was clicked.
+  const center = grid.getCenterPoint({i: 8, j: 11});
+  const corner = grid.getVertices({i: 8, j: 11})[1];
+  const click = {x: corner.x + ((center.x - corner.x) / 4), y: corner.y + ((center.y - corner.y) / 4)};
+  const even = place("cube", 10, ranged, click);
+  assert.equal(even.footprint.fields.length, 3);
+  for ( const covered of even.footprint.fields ) {
+    const at = grid.getCenterPoint(grid.cubeToOffset(covered));
+    assert.ok(Math.abs(Math.hypot(at.x - corner.x, at.y - corner.y) - (100 / Math.sqrt(3))) < 1, "each covered hex has that corner");
   }
+  assert.equal(place("cube", 20, ranged, click).footprint.fields.length, 12);
+  assert.deepEqual(keys(place("cube", 5, ranged, click).footprint.fields), keys([field({i: 8, j: 11})]));
+  assert.equal(place("cube", 15, ranged, center).footprint.fields.length, 7);
+  assert.equal(place("cube", 5, ranged, grid.getCenterPoint({i: 8, j: 14})).code, "OutOfRange");
+  // Thunderwave: beside its caster, on the side clicked.
+  const source = {topology: GRID_TOPOLOGIES.HEX, fields: [field({i: 8, j: 8})]};
+  for ( const size of [10, 15] ) {
+    const own = place("cube", size, {type: "self"}, center);
+    assert.equal(footprintDistance(source, own.footprint), 1, "touching its caster, not on it");
+    const toward = own.footprint.fields.reduce((sum, covered) => sum + grid.getCenterPoint(grid.cubeToOffset(covered)).x, 0) / own.footprint.fields.length;
+    assert.ok(toward > grid.getCenterPoint({i: 8, j: 8}).x + 80, "on the side clicked");
+  }
+  assert.equal(place("wall", 60, ranged, center).code, "NeedDirection");
+  const wall = place("wall", 60, ranged, center, grid.getCenterPoint({i: 2, j: 12}));
+  assert.equal(wall.footprint.fields.length, 12, "60 feet");
+  assert.ok(keys(wall.footprint.fields).includes(keys([field({i: 2, j: 12})])[0]), "through the hex clicked");
 });

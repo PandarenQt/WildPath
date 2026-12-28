@@ -10,7 +10,7 @@ import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {
   MULTIPLAYER_AUTHORITY_CODES, MULTIPLAYER_MESSAGE_TYPES, createResolutionSocketEnvelope, isPlainSerializableData,
-  projectPendingRequestPayloadForChooser, sanitizeActionIntentPayload
+  projectPendingRequestPayloadForChooser, projectResolutionResultForCard, sanitizeActionIntentPayload, sanitizeResolutionResultForTransport
 } from "../module/helpers/multiplayer-authority.mjs";
 import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
@@ -25,9 +25,10 @@ import {actionDefinitionFromAction, validateActionDefinition} from "../module/he
 import {damageProfileFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
+import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {
   actionCover, buildFoundryActionUseIntent, conditionsFrom, foundryActionIntentToStagedOptions, foundryCanCommitLocallyForIntent,
-  foundryActionOdds, monsterRerollPayers, prepareTargetSave
+  endEffectsAfterAction, foundryActionOdds, monsterRerollPayers, prepareTargetSave, recordAttackTurn
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {
@@ -4140,6 +4141,26 @@ test("a held creature only (targeting.sourceCondition): a target without that co
   assert.deepEqual([unmarked.ok, unmarked.reason.split(":")[0], unmarked.reason.includes("seeing-illusions")], [false, "WILDPATH.COMMON.NotMarked", false]);
 });
 
+test("a willing creature, or one held (targeting.willingUnless): its controller is asked, and one not willing refuses it unpaid (a Vampire's Bite)", async () => {
+  const bite = packCreatureItem("vampire-spawn-mmVampireSpawn00", "Bite").system.definition;
+  const definition = {...fortitudeBlast("fortitude"), costs: {allOf: [{capability: "action", amount: 1}]}, targeting: bite.targeting};
+  const asked = await plannedWithConditions(definition);
+  const [request] = asked.state.pendingRequests;
+  assert.deepEqual([asked.state.pendingRequests.length, request.type, request.authority.kind, request.payload.options.map(option => option.value), request.payload.defaultValue],
+    [1, "choice", "target-controller", ["no", "yes"], "no"]);
+  assert.deepEqual([request.metadata.title, request.payload.labelData.action, request.payload.targets.length], ["WILDPATH.WILLING.Title", "Blast", 1]);
+  const answer = value => resumeStagedActionResolution({state: asked.state, response: {resolutionId: asked.state.id, requestId: request.id,
+    type: request.type, value: {choices: {willing: value}}}});
+  assert.equal(answer("yes").state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL, "willing: its save is asked for as usual");
+  const refused = answer("no");
+  assert.deepEqual([refused.state.status, refused.state.mutationPlans, refused.state.pendingRequests], [RESOLUTION_STATE_STATUS.FAILED, [], []]);
+  assert.equal(refusalMessage({code: refused.code, reason: refused.state.errors.at(-1).reason}, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NotWilling");
+  for ( const status of ["grappled", "restrained", "incapacitated", "unconscious"] ) {
+    const held = await plannedWithConditions(definition, {prepareTarget: actor => { actor.statuses = new Set([status]); }});
+    assert.ok(held.state.pendingRequests.every(entry => entry.type === RESOLUTION_REQUEST_TYPES.ROLL), `${status}: not asked`);
+  }
+});
+
 test("an aimed push (push.choose): the authority checks its landing again and passes options.pushTo; none or a far one is refused", async t => {
   const definition = {schemaVersion: 1, id: "action:telekinesis", label: "Telekinesis", costs: {allOf: []},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
@@ -4869,6 +4890,107 @@ test("Knock out reaches the attack an Action uses (True Strike's): a melee one k
   assert.deepEqual(await cast("melee"), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", true]]);
   assert.deepEqual(await cast("ranged"), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", false]], "ignored, not refused");
   assert.deepEqual(await cast("melee", false), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", false]]);
+});
+
+test("An Action used with no confirmed target is paid for and rolled, and applies to nobody (Q167 (c))", async t => {
+  const dice = {type: "dice", number: 1, faces: 20};
+  const strike = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "strike", expression: dice, damageType: "slashing", provenance: "weapon-base"}]};
+  const run = (untargeted, definition=strike, playerTotal=20) => afterCastFixture(t, {definition, slot: false, trigger: {event: "turn.started"}, playerTotal,
+    prepare: ({intent, sourceActor}) => {
+      sourceActor.hasPlayerOwner = true;
+      sourceActor.getStatistic = slug => ((slug === "attack.weapon") ? runtimeStatistic(slug, 0) : null);
+      intent.targetRefs = [];
+      if ( untargeted ) intent.untargeted = untargeted;
+    }});
+  const refusedUse = await run(null);
+  assert.equal(refusedUse.record.state.errors.at(-1).code, "NO_TARGETS", "not before its user agreed");
+  assert.equal(refusedUse.sourceActor.system.resources.action.value, 1);
+
+  const {record, sourceActor, targetActor, completed} = await run(true);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(sourceActor.system.resources.action.value, 0, "its Action is spent");
+  assert.equal(targetActor.system.resources.health.value, 30);
+  assert.equal(completed.length, 1, "its ammunition and what an attack ends follow, as for any use");
+  assert.deepEqual(record.state.rollRequests.map(request => request.type), ["attack", "damage"]);
+  assert.equal(rollFormulaForRequest(record.state.rollRequests[1]).formula, "2d20", "a natural 20 rolls its dice twice");
+  assert.equal(rollFormulaForRequest((await run(true, strike, 12)).record.state.rollRequests[1]).formula, "1d20");
+  assert.deepEqual((await run("unseen")).record.state.rollRequests.map(request => request.rollMode ?? null)[0], "disadvantage");
+
+  const {attack: _attack, ...blast} = {...strike, save: {ability: "agility", dc: {value: 15}, onSuccess: "half"}};
+  const saved = await run(true, blast);
+  assert.equal(saved.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(saved.record.state.errors).slice(0, 1500));
+  assert.deepEqual(saved.record.state.rollRequests.map(request => request.type), ["damage"], "nobody saves");
+  const shown = ({state}) => createResolutionCardViewModel(projectResolutionResultForCard(sanitizeResolutionResultForTransport({state}))).untargeted;
+  assert.deepEqual(shown(saved.record), {dc: 15, label: "WILDPATH.CHAT.Outcome.UntargetedSave"}, "its table reads the DC to roll against");
+  assert.deepEqual(shown(record), {dc: null, label: "WILDPATH.CHAT.Outcome.Untargeted"});
+
+  const {damage: _damage, ...hex} = blast;
+  assert.equal((await run(true, hex)).record.state.errors.at(-1).code, "NO_TARGETS", "nothing to roll: a target is still needed");
+  assert.deepEqual([sanitizeActionIntentPayload({untargeted: "unseen"}).untargeted, sanitizeActionIntentPayload({untargeted: {dc: 30}}).untargeted],
+    ["unseen", undefined]);
+});
+
+/** One used with nobody targeted; without a map (`mapless`) its creature has no Token either. */
+const usedOnNobody = (t, file, {mapless=false, prepare=null, playerTotal=12}={}) => afterCastFixture(t, {trigger: {event: "turn.started"}, playerTotal,
+  // Its slot and options chosen, as Item#use sends it.
+  definition: {...srdItem(file).system.definition, configuration: [], costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1},
+    {capability: "spell-slot.1", amount: 1}]}},
+  prepare: fixture => {
+    const {intent, sourceActor, scene, sourceToken} = fixture;
+    // Its Proficiency Bonus brings it to 0: the fixture's rolls total their natural die.
+    sourceActor.getStatistic = slug => (String(slug).startsWith("attack.") ? runtimeStatistic(slug, -2) : null);
+    Object.assign(intent, {targetRefs: [], untargeted: true});
+    if ( mapless ) {
+      intent.source = {tokenId: null, tokenRef: null, sceneId: null};
+      Object.assign(sourceActor, {isToken: false, token: null, tokens: []});
+      scene.tokens.splice(scene.tokens.indexOf(sourceToken), 1);
+    }
+    prepare?.(fixture);
+  }});
+
+test("An attack with no confirmed target is still an attack: what ends on one ends, and the turn has its attack", async t => {
+  for ( const mapless of [false, true] ) {
+    const deleted = [];
+    const effect = (id, when) => ({id, endsWhen: [when], statuses: new Set()});
+    const {completed: [event], sourceActor, tokenOf} = await usedOnNobody(t, "scorching-ray-phbsplScorchingR.json", {mapless});
+    sourceActor.effects = [effect("invisible", "attacks"), effect("coat", "hits")];
+    sourceActor.deleteEmbeddedDocuments = async (_type, ids) => deleted.push(...ids);
+    await endEffectsAfterAction(event, {fromUuid: tokenOf});
+    assert.deepEqual(deleted, ["invisible"], `mapless: ${mapless}`);
+    const flags = {};
+    Object.assign(sourceActor, {setFlag: async (_scope, key, value) => { flags[key] = value; }});
+    const combatant = {actor: sourceActor, tokenId: "source-token"};
+    const combat = {id: "fight", started: true, round: 1, turn: 0, combatant, combatants: [combatant]};
+    await recordAttackTurn(event, {game: {combat, combats: [combat]}});
+    assert.deepEqual(flags, {attackTurn: "fight:1:0"});
+  }
+});
+
+test("With no confirmed target each ray rolls its attack and its own damage, an effect the first uses up on it alone", async t => {
+  const rays = async options => (await usedOnNobody(t, "scorching-ray-phbsplScorchingR.json", options)).record.state;
+  const state = await rays();
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+  assert.deepEqual(state.rollRequests.map(request => rollFormulaForRequest(request).formula),
+    ["1d20", "1d20", "1d20", "2d6", "2d6", "2d6"]);
+  const criticals = await rays({playerTotal: 20});
+  assert.deepEqual(criticals.rollRequests.slice(3).map(request => rollFormulaForRequest(request).formula), ["4d6", "4d6", "4d6"]);
+  const hidden = await rays({prepare: ({sourceActor}) => {
+    sourceActor.effects = [{id: "hidden", endsWhen: ["attacks"], statuses: new Set()}];
+    sourceActor.getRollModes = () => [{mode: "advantage", source: {parent: {type: "effect", id: "hidden"}}}];
+  }});
+  assert.deepEqual(hidden.rollRequests.slice(0, 3).map(request => request.rollMode ?? "normal"), ["advantage", "normal", "normal"]);
+});
+
+test("Without a map, a spell that leaves its caster concentrating is cast on nobody (Vampiric Touch, Heat Metal)", async t => {
+  for ( const file of ["vampiric-touch-phbsplVampiricTo.json", "heat-metal-cast-and-heat-phbsplHeatMetal0.json"] ) {
+    const {record, sourceActor} = await usedOnNobody(t, file, {mapless: true});
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, `${file}: ${JSON.stringify(record.state.errors).slice(0, 1500)}`);
+    assert.ok([...sourceActor.effects].some(effect => effect.flags?.wildpath?.conditionEffect), `${file} leaves its effect on its caster`);
+    assert.ok(sourceActor.system.pools.some(pool => pool.value === 0), `${file} spends its slot`);
+  }
 });
 
 test("Knock out: the authority takes it for a melee attack alone; the 2024 creature keeps 1 Hit Point and is Unconscious until healed or an hour is over", async t => {

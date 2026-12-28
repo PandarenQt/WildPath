@@ -87,11 +87,13 @@ export function attackProficient(actor, attack) {
  */
 export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[], context={}}={}) {
   if ( !actor || !attack ) return null;
-  // A bonus of its own (a Spell Scroll's: +5 to +11 by the spell's level) replaces its creature's ability, proficiency and
-  // bonus to such attacks (`attack.spell`). What changes any attack roll (`attack`: Bless, Exhaustion) still counts.
+  // A bonus of its own (a Spell Scroll's: +5 to +11 by the spell's level) replaces its creature's ability and proficiency.
+  // What changes the attack roll (`attack`: Bless, Exhaustion; `attack.spell`: a Wand of the War Mage) still counts, but
+  // `attack.spell` not on a held spell, whose bonus has its storer's in it (withCasterNumbers).
   const fixed = Number(attack.fixedBonus);
   if ( (attack.fixedBonus != null) && Number.isFinite(fixed) ) {
-    const any = resolveActorStatisticModifier(actor, [attack.type ? `attack.${attack.type}` : null, "attack"],
+    const spell = (attack.statistic === "spell") && !item?.system?.definition?.held;
+    const any = resolveActorStatisticModifier(actor, [spell ? "attack.spell" : null, attack.type ? `attack.${attack.type}` : null, "attack"],
       {item, context, tags: uniqueStrings([attack.type, ...tags])});
     const total = fixed + (any.value ?? 0);
     return {key: "fixed", domain: "attack", modifier: total, totalModifier: total, dice: any.dice ?? [], ability: null, abilityModifier: 0, proficiency: 0,

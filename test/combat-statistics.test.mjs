@@ -61,7 +61,8 @@ test("an attack's own bonus replaces its creature's, and what changes any attack
   const actor = {id: "a", system: {abilities: {wits: {value: 20}}, spellcasting: {ability: "wits"}}, getStatistic: domains => ({
     totalModifier: domains.reduce((sum, domain) => sum + (values[domain] ?? 0), 0), dice: [{number: 1, faces: 4, sign: 1}], trace: {applied: [{id: "exhaustion", value: -2}]}})};
   const attack = resolveActorAttackStatistic(actor, {type: "ranged", statistic: "spell", proficient: true, fixedBonus: 7});
-  assert.deepEqual([attack.totalModifier, attack.modifier, attack.dice], [5, 5, [{number: 1, faces: 4, sign: 1}]]);
+  assert.deepEqual([attack.totalModifier, attack.modifier, attack.dice], [6, 6, [{number: 1, faces: 4, sign: 1}]], "7, -4, +2 and its wand's +1");
+  assert.equal(resolveActorAttackStatistic(actor, {type: "ranged", statistic: "weapon", fixedBonus: 7}).totalModifier, 5, "a weapon's own bonus takes no spell bonus");
   assert.deepEqual(attack.source.statistic, {applied: [{id: "exhaustion", value: -2}]}, "its card names them");
 });
 

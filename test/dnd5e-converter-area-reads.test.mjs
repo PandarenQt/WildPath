@@ -381,9 +381,12 @@ test("a save dnd5e aims at one creature takes the size and hold its text asks of
       expected: {type: "multiple", count: 20, refinementPolicy: {minSelections: 1}, sourceCondition: "grappled"}},
     {name: "under a condition", text: "Dexterity Saving Throw: DC 16, within 5 feet that has the Prone condition.", expected: {eligible: {hasCondition: "prone"}}},
     {name: "one of two conditions from its user", text: "Intelligence Saving Throw: DC 16, within 30 feet. that is Charmed or Grappled by the eel.",
-      expected: {eligible: {any: [{equals: {path: "fromSource.charmed", value: true}}, {equals: {path: "fromSource.grappled", value: true}}]}}}
+      expected: {eligible: {any: [{equals: {path: "fromSource.charmed", value: true}}, {equals: {path: "fromSource.grappled", value: true}}]}}},
+    {name: "willing, or under one of several", text: "Constitution Saving Throw: DC 17, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition.",
+      expected: {willingUnless: {any: ["grappled", "incapacitated", "stunned", "paralyzed", "petrified", "unconscious", "dead", "restrained"]
+        .map(hasCondition => ({hasCondition}))}}}
   ], misses: [
-    {name: "willing, or under one of several", text: "Constitution Saving Throw: DC 17, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition."},
+    {name: "willing, or under one it can't name", text: "Constitution Saving Throw: DC 17, one creature within 5 feet that is willing or that has the Grappled or Sleepy condition."},
     {name: "a condition it gives", text: "Dexterity Saving Throw: DC 16, one creature within 5 feet. Failure: It falls. A creature that has the Prone condition stays down."},
     {name: "any creature", text: "Dexterity Saving Throw: DC 13, one creature the crab can see within 30 feet."},
     {name: "each creature", text: "Dexterity Saving Throw: DC 13, each creature in a 10-foot Emanation originating from the crab."},

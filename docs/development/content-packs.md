@@ -1581,8 +1581,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Incapacitated or dies.
   - What its text asks of that creature is checked too (`targetLimitsOf`): "that has the Prone condition" (Trample), "Grappled
     by the kraken" (Swallow), "each creature Grappled by the otyugh" (Tentacle Slam: up to all it holds), "Charmed or Grappled
-    by the aboleth" (Consume Memories: `fromSource.<condition>`). The Vampires' Bite is not: a willing creature carries no
-    condition to check. "Charmed by the succubus" (Draining Kiss) and "one Frightened creature" (Death Glare) are checked
+    by the aboleth" (Consume Memories: `fromSource.<condition>`). The Vampires' Bite, "that is willing or that has the ..." conditions, asks
+    the controller of a creature with none of them (`targeting.willingUnless`, 2026-12-28). "Charmed by the succubus" (Draining Kiss) and "one Frightened creature" (Death Glare) are checked
     likewise.
   - Whom an area takes (`areaCreaturesOf`): "each enemy in", "each creature that isn't an Undead in", "each Humanoid and Giant
     in", as `targeting.eligible` (targeting.md). shortcut: a text whose saves name different creatures is not read.

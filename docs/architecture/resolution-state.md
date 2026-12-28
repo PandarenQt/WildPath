@@ -240,6 +240,7 @@ The current stage sequence is:
 action.configuration
 -> action.targeting
 -> action.range
+-> action.willing
 -> action.draw
 -> action.attack-roll
 -> action.attack-outcome

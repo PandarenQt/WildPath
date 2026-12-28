@@ -1918,6 +1918,7 @@ A: (a) continues to run by itself, with no question to the GM. (b) With no room 
 - Recommendation: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) yes.
 A: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) no, controller should be prompted with a choice.
 - Built 2026-12-28: (a), the `sharedInitiative` setting (rolls.md, "Identical monsters share one initiative roll").
+- **(d) built 2026-12-28**: the target's controller is asked; "Not willing" stops the Bite with nothing spent.
 
 ### Q164. A migration for casters already in a world (2026-12-27)
 - A monster imported before the fifth gap round has no spellcasting ability, so a spell added to it has no save DC. May a
@@ -1951,3 +1952,6 @@ A: (a) one each: the SRD text says "each time you use this class's Channel Divin
 - Default until answered: (a) no; (b) down, when built; (c) nothing, when built.
 - Recommendation: the defaults.
 A: (a) yes; (b) count from an intersection, just like a even square grid (if it still matters down), when built; (c) Yes (but confirm if they want to attack with no confirmed target as some can be invisible), when built.
+- **(a) built 2026-12-28**: `attack.spell` counts on a set attack bonus (`attack.fixedBonus`), a Spell Scroll's too, not on a held spell.
+- **(b) built 2026-12-28**: an even Cube is the hexes around the corner nearest the click (10 feet: 3, 20 feet: 12). Its width is then exact, so nothing is rounded.
+- **(c) built 2026-12-28**: it asks first, then spends and rolls; nothing is applied (`intent.untargeted`). Added: "Attack an unseen creature" rolls with Disadvantage.

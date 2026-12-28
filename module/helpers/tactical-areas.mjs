@@ -3,6 +3,7 @@ import {
   expandFootprint,
   fieldDistance,
   fieldKey,
+  footprintDistance,
   getGridDirections,
   normalizeGridField,
   offsetGridField,
@@ -79,26 +80,36 @@ export function createRadialFootprint({
 /* -------------------------------------------- */
 
 /**
- * A Cube on a square grid: `side` fields across, from its top-left field `corner`. Null on other grids.
- * @param {{topology?: string, corner: {x: number, y: number}, side: number}} options
+ * A Cube, `side` fields across: on a square grid from its top-left field `corner`, on hexes around its `core`, one field
+ * for an odd side, the three fields that share an intersection for an even one (hexCubeCoresAgainst gives such cores).
+ * @param {{topology?: string, corner?: {x: number, y: number}, core?: {q: number, r: number}[], side: number}} options
  */
-export function createCubeFootprint({topology=GRID_TOPOLOGIES.SQUARE, corner, side}={}) {
-  if ( normalizeTopology(topology) !== GRID_TOPOLOGIES.SQUARE ) return null;
+export function createCubeFootprint({topology=GRID_TOPOLOGIES.SQUARE, corner, core, side}={}) {
+  if ( normalizeTopology(topology) === GRID_TOPOLOGIES.HEX ) {
+    return createGridFootprint({topology, fields: expandFootprint({topology, fields: core}, hexCubeLayers(side), {includeOrigin: true}),
+      shape: AREA_SHAPES.CUBE, origin: core[0]});
+  }
   const fields = [];
   for ( let dx = 0; dx < side; dx++ ) for ( let dy = 0; dy < side; dy++ ) fields.push({x: Number(corner.x) + dx, y: Number(corner.y) + dy});
   return createGridFootprint({topology, fields, shape: AREA_SHAPES.CUBE, origin: corner});
 }
 
+/** The rows of hexes around a hex Cube's core. */
+const hexCubeLayers = side => Math.floor((side - 1) / 2);
+
 /**
- * A wall on a square grid: the fields of a straight grid path from `start` toward `end`, at most `length` fields long
- * (Wall of Fire's 60 feet; a panel wall's panels, end to end), `thickness` fields thick (Tsunami's 50 feet: 10). Null on
- * other grids. A thick wall grows across its main axis (the one it steps a field a time on) only, `floor((thickness - 1) / 2)`
- * fields to one side and the rest to the other, so its length stays its own.
- * shortcut: a diagonal wall grows along y, so it is about 0.7 of its thickness thick across; upgrade with a true normal.
- * @param {{topology?: string, start: {x: number, y: number}, end: {x: number, y: number}, length: number, thickness?: number}} options
+ * A wall: the fields of a straight grid path from `start` toward `end`, at most `length` fields long
+ * (Wall of Fire's 60 feet; a panel wall's panels, end to end), `thickness` fields thick (Tsunami's 50 feet: 10). A thick
+ * wall grows across its main axis (the one it steps a field a time on) only, `floor((thickness - 1) / 2)` fields to one side
+ * and the rest to the other, so its length stays its own.
+ * shortcut: a diagonal wall grows along y, so it is about 0.7 of its thickness thick across, and a thick hex wall has slanted
+ * ends; upgrade with a true normal.
+ * @param {{topology?: string, start: object, end: object, length: number, thickness?: number}} options
  */
 export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end, length, thickness=1}={}) {
-  if ( normalizeTopology(topology) !== GRID_TOPOLOGIES.SQUARE ) return null;
+  if ( normalizeTopology(topology) === GRID_TOPOLOGIES.HEX ) {
+    return createGridFootprint({topology, fields: hexWallFields({start, end, length, thickness}), shape: AREA_SHAPES.WALL, origin: start});
+  }
   const [x0, y0, x1, y1] = [start.x, start.y, end.x, end.y].map(Number);
   const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
   // The direction from start to end, walked a field at a time, as far as the wall reaches.
@@ -115,21 +126,47 @@ export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end
   return createGridFootprint({topology, fields, shape: AREA_SHAPES.WALL, origin: start});
 }
 
+/** createWallFootprint's fields on hexes: on the axis of q, r and s it runs along most, each step is one field on. */
+function hexWallFields({start, end, length, thickness}) {
+  const from = hexAxes(start);
+  const run = hexAxes(end).map((value, axis) => value - from[axis]);
+  const steps = Math.max(...run.map(Math.abs));
+  const main = run.findIndex(value => Math.abs(value) === steps);
+  const other = (main + 1) % 3;
+  const across = Math.max(1, Math.trunc(thickness) || 1);
+  const fields = [];
+  for ( let i = 0; i < (steps ? Math.max(1, length) : 1); i++ ) {
+    for ( let j = -Math.floor((across - 1) / 2); j <= Math.ceil((across - 1) / 2); j++ ) {
+      const at = [];
+      at[main] = from[main] + (Math.sign(run[main]) * i);
+      at[other] = Math.round(from[other] + ((run[other] / (steps || 1)) * i)) + j;
+      at[3 - main - other] = -at[main] - at[other];
+      // Never -0, which a compare of fields tells from 0.
+      fields.push({q: at[0] || 0, r: at[1] || 0});
+    }
+  }
+  return fields;
+}
+
+/** A hex field's three cube coordinates: q, r and s. */
+const hexAxes = ({q, r}) => [Number(q), Number(r), -Number(q) - Number(r)];
+
 /**
  * A wall's fields (createWallFootprint's), in order along it, split into sections of `perSection` fields (Wall of Ice's
  * 10-foot sections on a 5-foot grid: 2); the last may be shorter. A footprint's fields are sorted by their string keys
- * ("square:10,7" before "square:9,7"), so they are put in order again along the wall's longer axis, where each field
- * has its own coordinate (the wall steps one field a time on it). A section is `perSection` steps along it, every field
- * of each step, so a thick wall's sections cut across its whole thickness.
+ * ("square:10,7" before "square:9,7"), so they are put in order again along the axis the wall steps one field a time on:
+ * the one with equally many fields at each step, the longest of several. A section is `perSection` steps along it, every
+ * field of each step, so a thick wall's sections cut across its whole thickness.
  * shortcut: the wall's start is not kept, so the short last section is at its high-coordinate end; keep the footprint's
  * origin if which end matters. A wall thicker than it is long is cut along its thickness; keep the wall's axis if one is.
  */
 export function wallSections(fields, perSection) {
   const size = Math.max(1, Math.trunc(perSection) || 1);
-  const span = axis => Math.max(...fields.map(field => field[axis])) - Math.min(...fields.map(field => field[axis]));
-  const axis = (span("x") >= span("y")) ? "x" : "y";
-  const steps = [...new Set(fields.map(field => field[axis]))].sort((a, b) => a - b)
-    .map(step => fields.filter(field => field[axis] === step));
+  const axes = fields.map(field => (("q" in field) ? hexAxes(field) : [field.x, field.y]));
+  const along = (axes[0] ?? []).map((_, axis) => [...new Set(axes.map(at => at[axis]))].sort((a, b) => a - b)
+    .map(step => fields.filter((field, index) => axes[index][axis] === step)));
+  const uneven = lanes => Number(lanes.some(lane => lane.length !== lanes[0].length));
+  const [steps=[]] = along.sort((a, b) => (uneven(a) - uneven(b)) || (b.length - a.length));
   return Array.from({length: Math.ceil(steps.length / size)}, (_, index) => steps.slice(index * size, (index + 1) * size).flat());
 }
 
@@ -196,6 +233,22 @@ export function cubeCornersAgainst(footprintFields, side) {
     }
   }
   return corners;
+}
+
+/**
+ * Where a Cube originating from its caster may go on hexes: the core (createCubeFootprint) of each `side`-wide one touching
+ * the caster's footprint without overlapping it.
+ */
+export function hexCubeCoresAgainst(footprintFields, side) {
+  const topology = GRID_TOPOLOGIES.HEX;
+  const source = {topology, fields: footprintFields};
+  const away = hexCubeLayers(side) + 1;
+  const [east, northeast, northwest] = getGridDirections(topology);
+  const fields = expandFootprint(source, away + 1, {includeOrigin: true});
+  // Each intersection is the corner above a field, or the one above and to its right.
+  const cores = (side % 2) ? fields.map(field => [field]) : fields.flatMap(field => [[east, northeast], [northeast, northwest]]
+    .map(pair => [field, ...pair.map(step => offsetGridField(field, step, topology))]));
+  return cores.filter(core => footprintDistance(source, {topology, fields: core}) === away);
 }
 
 /* -------------------------------------------- */

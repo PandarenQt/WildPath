@@ -378,6 +378,15 @@ So a chooser is only ever asked to refine candidates it is offered: an Action wh
 has no creature targeted and no candidate fails the targeting stage with `NO_TARGETS` (its user is told to
 target first, `WILDPATH.REFUSAL.TargetFirst`) instead of opening an empty "Choose targets" prompt.
 
+**No confirmed target (2026-12-28, B13, Q167 (c)).** An Action that rolls an attack, damage or healing for creatures picked
+one by one (`rollsWithoutTarget`) may be used on nobody: the creature may be invisible, or there is no map. `Item#use` asks
+first and sends `intent.untargeted` (`true`, or `"unseen"`: an attack with Disadvantage). The authority judges the Action again
+and keeps `context.untargeted: {dc}` (its save DC, only for a creature a player owns). The targeting stage then resolves to
+nobody, only the attack, damage and healing roll stages run, and the payment and what follows any use (ammunition, an effect an
+attack ends) stay as ever. A natural critical hit doubles the dice. Damage on some targets, rolls or turns only (`onEveryHit`) is
+left out, and the card says nothing was applied. Several attacks (Scorching Ray) each roll, with their own damage. It counts as
+an attack afterwards (`attackedNobody`), also for an Actor with no Token.
+
 Remote request handling uses existing ports:
 
 - Action configuration and target prompts route through `PromptPort`

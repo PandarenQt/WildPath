@@ -126,6 +126,7 @@ export const ACTION_PIPELINE_STAGE_IDS = Object.freeze({
   CONFIGURATION: "action.configuration",
   TARGETING: "action.targeting",
   RANGE: "action.range",
+  WILLING: "action.willing",
   DRAW: "action.draw",
   CHECK_ROLL: "action.check-roll",
   CHECK_OUTCOME: "action.check-outcome",
@@ -256,6 +257,7 @@ export function createActionResolutionPipeline({reactions=false}={}) {
   stages.push(
     createTargetingStage(),
     createRangeStage(),
+    createWillingStage(),
     createDrawStage(),
     createCheckRollStage(),
     createCheckOutcomeStage()
@@ -352,6 +354,9 @@ const TARGETED_STAGE_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.DRAW, ACTION_PIPEL
   ACTION_PIPELINE_STAGE_IDS.HEALING_ROLL,
   ACTION_PIPELINE_STAGE_IDS.DAMAGE, ACTION_PIPELINE_STAGE_IDS.HEALING, ACTION_PIPELINE_STAGE_IDS.EFFECTS]);
 
+const UNTARGETED_ROLL_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, ACTION_PIPELINE_STAGE_IDS.DAMAGE_ROLL,
+  ACTION_PIPELINE_STAGE_IDS.HEALING_ROLL]);
+
 /**
  * An Action whose targets were optional and resolved to nobody (an area that caught no one) still happens:
  * its payment and lasting effects stand, but nothing is rolled against, saved, damaged or affected.
@@ -366,6 +371,8 @@ function skippedWithoutTargets(stage) {
     // Its user's own rows (Retributive Strike's staff destroyed, Sunbeam's marker, with nobody in the area) still happen: the
     // effects stage then runs them alone (ownUserRows).
     const nobody = targetedNobody(state);
+    // Used with no confirmed target (`context.untargeted`), its dice are still rolled, for its table to apply.
+    if ( nobody && state.input?.context?.untargeted && UNTARGETED_ROLL_IDS.has(stage.id) ) return stage.run(state, ...rest);
     const owns = nobody && (stage.id === ACTION_PIPELINE_STAGE_IDS.EFFECTS) && (ownUserRows(preparedResolverInput(state).effects, state) !== null);
     return (nobody && !covered && !owns) ? continueResolutionStage({state, data: {skipped: "no-targets"}}) : stage.run(state, ...rest);
   }};
@@ -1104,7 +1111,8 @@ function createTargetingStage() {
       }
 
       const reflectedTargeting = withReflectedUser(input.targeting, input.context?.reflected);
-      const targeting = accepted ? reflectedTargeting : withAimedShares(reflectedTargeting);
+      const targeting = input.context?.untargeted ? {required: false}
+        : accepted ? reflectedTargeting : withAimedShares(reflectedTargeting);
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
         // A required target with no creature targeted and no candidates offered: a chooser would open empty and could
         // only confirm nothing (its answer is decisions about offered candidates), so it is refused here instead.
@@ -1321,6 +1329,35 @@ function createRangeStage() {
           range
         }
       });
+    }
+  });
+}
+
+/**
+ * The targets the runtime found to need willingness (`context.askWilling`, from `targeting.willingUnless`): each one's
+ * controller is asked, and one that is not willing refuses the Action before anything is rolled or paid.
+ */
+function createWillingStage() {
+  return createResolutionPipelineStage({
+    id: ACTION_PIPELINE_STAGE_IDS.WILLING,
+    run(state) {
+      const kept = new Set(normalizeArray(state.results?.targetResolution?.targetContexts)
+        .filter(context => (context?.selected !== false) && !context?.excluded).map(context => rollModeTargetKey(context.target ?? context)));
+      for ( const target of normalizeArray(state.input?.context?.askWilling).filter(entry => kept.has(rollModeTargetKey(entry))) ) {
+        const requestId = requestIdFor(state, `willing:${rollModeTargetKey(target)}`);
+        const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+        if ( !accepted ) return waitResolutionStage({state, request: choiceRequest(state, {id: requestId,
+          stageId: ACTION_PIPELINE_STAGE_IDS.WILLING, chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, title: "WILDPATH.WILLING.Title",
+          payload: {id: "willing", label: target.name ? "WILDPATH.WILLING.Prompt" : "WILDPATH.WILLING.PromptUnnamed",
+            labelData: {name: target.name ?? "", action: state.actionDefinition?.label ?? ""},
+            options: [{value: "no", label: "WILDPATH.WILLING.No"}, {value: "yes", label: "WILDPATH.WILLING.Yes"}],
+            defaultValue: "no", targets: [target]}}),
+          reason: "A target's controller says whether it is willing."});
+        const value = accepted.response?.value;
+        if ( (value?.choices?.willing ?? value) !== "yes" ) return failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING,
+          code: ACTION_RESOLVER_CODES.TARGETING_FAILED, reason: "target is not willing"});
+      }
+      return continueResolutionStage({state});
     }
   });
 }
@@ -1759,7 +1796,7 @@ function createAttackRollStage() {
       // Several hits that each roll their own attack (Scorching Ray's rays at one creature or several).
       // shortcut: their rolls get no roll-mode offer before the d20 (rollModeCancel); upgrade to one per ray when a
       // document needs it.
-      const instances = input.attack ? attackInstances(state) : [];
+      const instances = input.attack ? attackInstances(state, input) : [];
       if ( instances.length ) return requestInstanceAttacks(state, input, instances);
       const requestId = requestIdFor(state, "attack-roll");
       const accepted = getResolutionResponse(state, {
@@ -1809,9 +1846,13 @@ function attackRollResolutionRequest(state, input, rollRequest, targets) {
 /**
  * A repeatable Action's hits (`targeting.repeatable`) that each roll their own attack, in order: each selected target
  * repeated its share (`instances`) times, as `{context, target, instance}`. Empty unless there are more than one, so a
- * single attack (Eldritch Blast's one beam) keeps its one roll.
+ * single attack (Eldritch Blast's one beam) keeps its one roll. With no confirmed target all of them have none.
  */
-function attackInstances(state) {
+function attackInstances(state, input) {
+  if ( input.context?.untargeted ) {
+    const count = Number(input.targeting?.refinementPolicy?.instances) || 0;
+    return (count > 1) ? Array.from({length: count}, (_, instance) => ({context: null, target: null, instance})) : [];
+  }
   const contexts = normalizeArray(state.results?.targetResolution?.targetContexts).filter(attackInstanceContext);
   if ( !contexts.some(context => Number.isInteger(context.instances)) ) return [];
   const each = contexts.flatMap(context => Array.from({length: context.instances ?? 1}, () => context));
@@ -1866,7 +1907,7 @@ function requestInstanceAttacks(state, input, instances) {
     const rollRequest = accepted ? rollRequestFromAcceptedResponse(accepted, build) : build();
     if ( !accepted ) {
       current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest)});
-      waiting.push(attackRollResolutionRequest(current, input, rollRequest, [target]));
+      waiting.push(attackRollResolutionRequest(current, input, rollRequest, target ? [target] : []));
       continue;
     }
     const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
@@ -2925,7 +2966,8 @@ function withoutUnshownModeExtras(state) {
  * hit, maximized or rolled again. Rolled even when every attack missed. `{patch, state}`, `{stop}`, or null without any.
  */
 function sourceDamageRolls(state, input, id) {
-  if ( !input.sourceDamage?.components?.length ) return null;
+  // Without a target nothing is applied, so nothing is dealt to its user either.
+  if ( !input.sourceDamage?.components?.length || input.context?.untargeted ) return null;
   const rolled = rollEachComponent(state, input, {id, kind: "sourceDamage", rollType: ROLL_TYPES.DAMAGE, request: "source-damage-roll",
     values: input.sourceDamage});
   return rolled.stop ? rolled : {state: rolled.state, patch: {sourceDamage: rolled.values}};
@@ -3029,8 +3071,17 @@ function instanceHitRolls(state, input, values, {id, rollType}) {
   return {values: {...values, byInstance}, state: current};
 }
 
-/** Its hits that each rolled their own attack (`targetContext.instance`), in order; empty for a single attack roll. */
+/**
+ * Its hits that each rolled their own attack (`targetContext.instance`), in order; empty for a single attack roll. With no
+ * confirmed target nothing judged its attacks, so each one's damage is rolled, critical by its own d20.
+ */
 function instanceHits(state) {
+  const {context, attack, policies} = state.input ?? {};
+  if ( context?.untargeted ) {
+    const policy = {...ATTACK_DEFAULT_POLICY, ...(policies?.attack ?? {}), ...(attack?.policy ?? {})};
+    return (attack?.rolls ?? [attack?.roll]).filter(Boolean).map((roll, instance) => ({targetContext: {instance},
+      outcome: isNaturalCriticalHit(roll.die, policy) ? "criticalHit" : "hit"}));
+  }
   return normalizeArray(state.results?.attackResolution?.hits).filter(hit => Number.isInteger(hit?.targetContext?.instance));
 }
 

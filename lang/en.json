@@ -173,7 +173,9 @@
         "Share": "×{count}",
         "ShareHint": "Targeted {count} times",
         "CheckSuccess": "Check succeeded",
-        "CheckFailure": "Check failed"
+        "CheckFailure": "Check failed",
+        "Untargeted": "No confirmed target: nothing applied",
+        "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}"
       }
     },
     "LANGUAGES": {
@@ -463,7 +465,6 @@
       "OffGrid": "That point is not on the grid.",
       "OutOfRange": "That point is out of range.",
       "UnsupportedShape": "This area shape is not supported yet.",
-      "NeedsSquareGrid": "Cubes and walls need a square grid.",
       "NotOnEdge": "Start the area at a corner on your Token's edge.",
       "NeedDirection": "Choose the area's direction.",
       "BadDirection": "That direction is not allowed."
@@ -659,6 +660,13 @@
       "RunningWaterHint": "Creatures standing here are in running water, such as a river. Running water is also water.",
       "LightlyObscured": "Lightly obscured",
       "LightlyObscuredHint": "Creatures standing here are lightly obscured, such as by fog or foliage, even in bright light."
+    },
+    "WILLING": {
+      "Title": "Willing target",
+      "Prompt": "Is {name} willing to be the target of {action}?",
+      "PromptUnnamed": "Is that creature willing to be the target of {action}?",
+      "No": "Not willing",
+      "Yes": "Willing"
     },
     "LEGENDARY": {
       "Title": "Legendary Resistance",
@@ -1110,7 +1118,15 @@
       "Several": "Click the targets: {chosen} of {count} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
       "Any": "Click the targets: {chosen} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
       "Shares": "Click the targets: {chosen} of {count} aimed. Click one again to send it another. Press Enter to finish, Esc to cancel.",
-      "NoCreature": "Click a creature."
+      "NoCreature": "Click a creature.",
+      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel."
+    },
+    "UNTARGETED": {
+      "Title": "No confirmed target",
+      "Text": "No creature is targeted. {name} is still spent and its dice are rolled, but nothing is applied to anyone. To use it on a creature you can see, cancel and target it first.",
+      "Roll": "Roll without a target",
+      "Unseen": "Attack an unseen creature (Disadvantage)",
+      "Cancel": "Cancel"
     },
     "KNOWN": {
       "Line": "{name}: {list}",

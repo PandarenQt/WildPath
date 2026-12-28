@@ -1915,6 +1915,17 @@ export function usedDefinition(own, use={}) {
   return definition;
 }
 
+/**
+ * Whether its user may use it with no target confirmed, once asked (Q167 (c): the creature may be invisible, or there is no
+ * map): it rolls an attack, damage or healing for creatures picked one by one, and needs none of them for anything else.
+ */
+export function rollsWithoutTarget(definition) {
+  const {type, required, selfIfNone, sourceCondition} = definition?.targeting ?? {};
+  return ["single", "multiple"].includes(type) && (required === true) && !selfIfNone && !sourceCondition && (definition.range?.type !== "self")
+    && !definition.draw && !definition.retarget && !definition.swap && !definition.push?.choose && !definition.moveArea && !definition.ends?.areas
+    && Boolean(definition.attack || definition.damage?.length || definition.healing?.length);
+}
+
 /** Whether "Knock out" can count for it: its own melee attack, or Actions it uses (`uses`, a draw's), each judged by its own attack. */
 export function canKnockOut(definition) {
   return (definition?.attack?.type === "melee") || Boolean(definition?.uses?.length || definition?.draw);
@@ -2053,6 +2064,7 @@ function validatePredicateCandidates(definition, errors) {
   const candidates = [
     {value: definition.targeting?.predicate, path: "targeting.predicate"},
     {value: definition.targeting?.eligible, path: "targeting.eligible"},
+    {value: definition.targeting?.willingUnless, path: "targeting.willingUnless"},
     {value: definition.rider?.redirectDamage?.eligible, path: "rider.redirectDamage.eligible"},
     {value: definition.retarget?.eligible, path: "retarget.eligible"},
     {value: definition.targetChoice?.eligible, path: "targetChoice.eligible"},
@@ -3308,6 +3320,8 @@ function normalizeTargetingDefinition(targeting) {
     // `conditions`, `actor.system.details`): Dreadful Glare's "If the target can see the mummy". The Foundry runtime reads
     // it (ineligibleTarget): a target failing it is refused, an area or an automatic trigger leaves it out.
     ...(targeting.eligible != null ? {eligible: clonePlain(targeting.eligible)} : {}),
+    // ... and passes this one, or is willing: its controller is asked (a Vampire's Bite, on one not held).
+    ...(targeting.willingUnless != null ? {willingUnless: clonePlain(targeting.willingUnless)} : {}),
     // ... and is its source when none is chosen (a potion drunk unless given to another).
     ...(targeting.selfIfNone === true ? {selfIfNone: true} : {}),
     // Its count may go to one creature more than once, each a separate hit ("direct them to hit one creature or several"),

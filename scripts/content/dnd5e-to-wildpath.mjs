@@ -3937,6 +3937,7 @@ export function oneCreatureSave(text) {
  * or from the spaces its user moves into ("can move through the spaces of Large or smaller creatures"). Null without either.
  * dnd5e's own "one creature" label is no text here (labels.statblock), so its condition may stand alone: "DC 25, Grappled by the
  * kraken", "within 5 feet that has the Prone condition" and "that is Charmed or Grappled by the aboleth" (`eligible`).
+ * "that is willing or that has the Grappled, Incapacitated, or Restrained condition" is `willingUnless`.
  */
 export function targetLimitsOf(text) {
   const {feet: _feet, ...one} = oneCreatureSave(text) ?? {};
@@ -3947,9 +3948,13 @@ export function targetLimitsOf(text) {
   const [has, ...from] = (bears?.slice(1) ?? []).map(name => CONDITION_MAP[name?.toLowerCase()]);
   const borne = [...(has ? [{hasCondition: has}] : []),
     ...from.filter(Boolean).map(condition => ({equals: {path: `fromSource.${condition}`, value: true}}))];
+  const unheld = /\bSaving Throw\s*:\s*DC\b[^,.]*, [^.]*?(?:\. )?that is willing or that has the ([\w, ]+) condition\./u.exec(String(text ?? ""))?.[1]
+    .split(/,? or |, /u).map(name => CONDITION_MAP[name.toLowerCase()]) ?? [];
+  const bound = unheld.every(Boolean) ? unheld.flatMap(condition => ((condition === "incapacitated") ? INCAPACITATING : [condition])) : [];
   const limits = {...(entered ? {maxSize: entered.toLowerCase()} : {}), ...one,
     ...(held?.[1] ? {type: "multiple", count: 20, ...UP_TO} : {}), ...(held ? {sourceCondition: held[2].toLowerCase()} : {}),
-    ...(borne.length ? {eligible: (borne.length > 1) ? {any: borne} : borne[0]} : {})};
+    ...(borne.length ? {eligible: (borne.length > 1) ? {any: borne} : borne[0]} : {}),
+    ...(bound.length ? {willingUnless: {any: bound.map(condition => ({hasCondition: condition}))}} : {})};
   return Object.keys(limits).length ? limits : null;
 }
 
@@ -8378,8 +8383,10 @@ function armorRules(document, notes) {
 const ABSORBED = /\bregains a number of Hit Points equal to the (\w+) damage dealt\b/u;
 /** A trait that is only a condition its creature has: "The invisible stalker has the Invisible condition." */
 const HAS_CONDITION = /^The [^.]+? has the (?:&amp;Reference\[)?(\w+)(?: [^\]]*)?\]? condition\.$/u;
+/** Incapacitated and the conditions that include it. */
+const INCAPACITATING = Object.freeze(["incapacitated", "stunned", "paralyzed", "petrified", "unconscious", "dead"]);
 /** Not Incapacitated: none of the conditions that include it. */
-const NOT_INCAPACITATED = Object.freeze({not: {any: ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious", "dead"]
+const NOT_INCAPACITATED = Object.freeze({not: {any: INCAPACITATING
   .map(condition => ({hasCondition: condition}))}});
 const NOT_IN_BRIGHT_LIGHT = Object.freeze({not: {equals: {path: "inBrightLight", value: true}}});
 /** The 2024 damage types, as a text names them. */
