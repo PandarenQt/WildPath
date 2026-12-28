@@ -96,6 +96,15 @@ test("without a grid an aimed push lands in range of its user, and a push along 
   const thrown = land(960, 60, {distance: 60, choose: "space", thrown: true});
   assert.deepEqual([thrown.ok, thrown.occupants.map(other => other.id), Math.max(Math.abs(thrown.position.x - 910), Math.abs(thrown.position.y - 10))],
     [true, ["goblin"], 100]);
+  // A larger creature covers every place around the landing: it lands touching that creature instead.
+  for ( const [size, other] of [[1, 2], [0.5, 1]] ) {
+    const over = scene([["kraken", 0, 0, 2], ["held", 300, 0, size], ["victim", 1000, 0, other]]);
+    Object.assign(over.grid, world.grid);
+    for ( const each of over.tokens ) Object.assign(each, {getSnappedPosition: p => p, getOccupiedGridSpaceOffsets: () => [],
+      actor: {id: each.id, statuses: new Set(), system: {details: {size: "medium"}}}});
+    const {ok: landed, position: beside} = throwOn(over)({x: 1000 + (other * 50), y: other * 50});
+    assert.deepEqual([landed, beside], [true, {x: 1000 - (size * 100), y: (other - size) * 50}], `a ${size} onto a ${other}`);
+  }
 });
 
 test("a push starts where its creature arrived, not at the frame its move is drawn at", () => {

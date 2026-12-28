@@ -50,6 +50,10 @@ export function teleportDestination({token, point, distance, occupied=false}: {t
   return occupied ? {ok: true, position: {x: position.x, y: position.y}} : freeLanding(token, position);
 }
 
+/** The other Tokens whose space `token` can't share: none on another plane, nor a hold's body. */
+const holdingSpace = (token: TeleportToken) => [...token.parent!.tokens].filter(other => (other !== token) && !liesOnCreature(other)
+  && (planeOf(other.actor) === planeOf(token.actor)));
+
 /**
  * `token` at the top-left `position` as it is (no snapping), refused off the Scene or onto another Token's space (one on
  * another plane than `token`'s, or a hold's body, holds none). Without a grid its box stands for its space.
@@ -59,8 +63,7 @@ export function freeLanding(token: TeleportToken, position: Point, ignoring?: Te
   const scene = token.parent!;
   const center = token.getCenterPoint(position);
   if ( !(scene.dimensions?.sceneRect?.contains(center.x, center.y) ?? true) ) return {ok: false, code: "OffScene"};
-  const inTheWay = [...scene.tokens].filter(other => (other !== token) && (other !== ignoring) && !liesOnCreature(other)
-    && (planeOf(other.actor) === planeOf(token.actor)));
+  const inTheWay = holdingSpace(token).filter(other => other !== ignoring);
   const others = new Set(inTheWay.flatMap(other => spacesOf(other).map(key)));
   const box = tokenBox(token, position);
   if ( inTheWay.some(other => boxesOverlap(box, tokenBox(other)))
@@ -71,8 +74,9 @@ export function freeLanding(token: TeleportToken, position: Point, ignoring?: Te
 /**
  * The free space within 5 feet of `nextTo` nearest `token` (Protective Bond: "teleport to an unoccupied space within 5
  * feet of the first creature"): the fields around the spaces `nextTo` occupies (`at`: with its top-left there, not where
- * it stands), or without a grid the eight places touching its box; null when none is free. `accept` (its top-left there)
- * may refuse more (a throw's reach).
+ * it stands), or without a grid the eight places touching its box (beside its own place, when a larger creature there
+ * covers them all, those touching that creature); null when none is free. `accept` (its top-left there) may refuse more
+ * (a throw's reach).
  */
 export function spaceBeside(token: TeleportToken, nextTo: TeleportToken, accept: (position: Point) => boolean = () => true,
   at?: Point): Point | null {
@@ -86,9 +90,15 @@ export function spaceBeside(token: TeleportToken, nextTo: TeleportToken, accept:
     if ( !taken.has(key(offset)) ) around.set(key(offset), offset);
   }
   const from = centreOf(token);
-  const landings = (scene.grid.isGridless ? placesTouching(token, nextTo, at ?? standingAt(nextTo)).map(position => freeLanding(token, position))
-    : [...around.values()].map(offset => teleportDestination({token, point: scene.grid.getTopLeftPoint(offset), distance: Infinity})))
-    .flatMap(result => ((result.ok && accept(result.position)) ? [result.position] : []));
+  const free = (results: ReturnType<typeof freeLanding>[]) => results.flatMap(result => ((result.ok && accept(result.position)) ? [result.position] : []));
+  const touching = (other: TeleportToken, there: Point) => free(placesTouching(token, other, there).map(position => freeLanding(token, position)));
+  const place = at ?? standingAt(nextTo);
+  let landings = scene.grid.isGridless ? touching(nextTo, place)
+    : free([...around.values()].map(offset => teleportDestination({token, point: scene.grid.getTopLeftPoint(offset), distance: Infinity})));
+  if ( !landings.length && scene.grid.isGridless && (nextTo === token) ) {
+    const box = tokenBox(token, place);
+    landings = holdingSpace(token).filter(other => boxesOverlap(box, tokenBox(other))).flatMap(other => touching(other, standingAt(other)));
+  }
   const far = (point: Point) => scene.grid.measurePath([from, token.getCenterPoint(point)]).distance;
   return landings.sort((a, b) => far(a) - far(b))[0] ?? null;
 }

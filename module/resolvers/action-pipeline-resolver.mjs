@@ -97,7 +97,7 @@ import {
   shouldResolveTargets
 } from "./action-resolver.mjs";
 import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
-import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
+import {ACTOR_RESOURCE_TO_ECONOMY_ID, SLOT_SPENT} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
@@ -5138,7 +5138,8 @@ function actionReactionDiscoveryOptions({state, services, event, timing}) {
 const payerKey = source => source?.actorRef ?? source?.actorId ?? null;
 
 /**
- * What this Action and those it answers, none of them committed yet, will pay: `[{actorId, resources}]`. A reaction's state
+ * What this Action and those it answers, none of them committed yet, will pay: `[{actorId, resources, slot}]` (`slot`: it
+ * casts with a spell slot, the one of that turn with `oneSpellSlotPerTurn` on). A reaction's state
  * keeps its parents' (`metadata.unpaid`), so one Reaction, or a last spell slot, is not spent twice in a chain of reactions.
  */
 function unpaidCosts(state) {
@@ -5149,7 +5150,7 @@ function unpaidCosts(state) {
   const {paymentPlan} = actionPayment(state, input, actionRef(input.action, state.actionDefinition),
     {...(input.context?.policies ?? {}), ...(input.policies ?? {})});
   const resources = (paymentPlan?.resources ?? []).map(({resourceId, amount}) => ({resourceId, amount}));
-  return resources.length ? [...unpaid, {actorId, resources}] : unpaid;
+  return resources.length ? [...unpaid, {actorId, resources, slot: castsWithSlot(paymentPlan, state.actionDefinition.tags)}] : unpaid;
 }
 
 const owedBy = (unpaid, actorId) => unpaid.filter(entry => entry.actorId === actorId).flatMap(entry => entry.resources);
@@ -5165,10 +5166,17 @@ function afterUnpaidCosts(discovery, state) {
   }
   const {systemOf} = discovery.context ?? {};
   if ( !systemOf ) return {...discovery, resourcesByActor};
+  const casting = new Set(unpaid.filter(entry => entry.slot).map(entry => entry.actorId));
+  for ( const {reaction} of discovery.triggers ) if ( casting.has(reaction?.actorId) && systemOf(reaction.tokenId)?.slotTurn ) {
+    resourcesByActor[reaction.actorId] = resourcesByActor[reaction.actorId]?.map(resource => (resource.id.startsWith("spell-slot.")
+      ? {...resource, predicate: SLOT_SPENT} : resource));
+  }
   const actorOf = tokenId => discovery.triggers.find(trigger => trigger.reaction?.tokenId === tokenId)?.reaction.actorId;
   return {...discovery, resourcesByActor, context: {...discovery.context, systemOf: tokenId => {
     const system = systemOf(tokenId);
-    return system && actorSystemAfterPayments(system, owedBy(unpaid, actorOf(tokenId)));
+    if ( !system ) return system;
+    const after = actorSystemAfterPayments(system, owedBy(unpaid, actorOf(tokenId)));
+    return (after.slotTurn && casting.has(actorOf(tokenId))) ? {...after, slotTurn: {...after.slotTurn, spent: true}} : after;
   }}};
 }
 

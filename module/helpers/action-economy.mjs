@@ -93,6 +93,9 @@ export const BUILTIN_ECONOMY_RESOURCE_DEFINITIONS = Object.freeze({
 /** What counts as casting with the slot it spends: a spell, and the 2014 Divine Smite, which is none. */
 export const SLOT_CAST_TAGS = Object.freeze(["spell", "smite"]);
 
+/** What a spell slot still pays for once its creature has cast with one this turn (`oneSpellSlotPerTurn`): no other cast. */
+export const SLOT_SPENT = Object.freeze({not: {tagsAny: SLOT_CAST_TAGS}});
+
 export const ACTOR_RESOURCE_TO_ECONOMY_ID = Object.freeze({
   action: "economy.action",
   bonus: "economy.bonus-action",
@@ -176,7 +179,7 @@ export function economyResourcesFromActorResources(actorSystem, slotTurn=actorSy
       paymentCapabilities: isPact ? [pool.id, ...Array.from({length: pact.level}, (_, index) => spellSlotPoolId(index + 1))]
         : [pool.id, ...(pool.pays ?? [])],
       // A limited extra Action (GrantResource `pays`, `actions`: Haste's) pays only for the Actions its predicate allows.
-      predicate: (slotTurn?.spent && String(pool.id).startsWith("spell-slot.")) ? {not: {tagsAny: SLOT_CAST_TAGS}}
+      predicate: (slotTurn?.spent && String(pool.id).startsWith("spell-slot.")) ? SLOT_SPENT
         : (pool.actions ?? null),
       // Narrowest first: a pool paying only itself (Extra Attack's, a Multiattack's attacks) before a limited extra Action
       // (5), and that before the creature's own Action (10), which pays anything; so neither is spent where a narrower one pays.

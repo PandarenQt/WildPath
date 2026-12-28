@@ -20,7 +20,7 @@ const system = pools => ({...actorSystem(), defenses: {ac: {value: 10}}, pools, 
   ...Object.fromEntries(["action", "bonus", "reaction"].map(id => [id, {value: 1, max: 1, spent: 0}]))}});
 
 /** A wizard's bolt (a level 3 slot) at a mage; `ally` adds a second caster beside the wizard. Every save fails unless `saves`. */
-async function chain(t, {wizard=slots(2), mage=slots(2), ally=null, saves=[], oneSlot=false}={}) {
+async function chain(t, {wizard=slots(2), mage=slots(2), ally=null, saves=[], oneSlot=false, tweak=null}={}) {
   const counterspell = {...srdItem("counterspell"), id: "counterspell"};
   const {configuration} = counterspell.system.definition;
   counterspell.system.definition.save.dc = {value: 15};
@@ -56,6 +56,7 @@ async function chain(t, {wizard=slots(2), mage=slots(2), ally=null, saves=[], on
   game.wildpath = {reactionServices: createFoundryReactionProvider()};
   if ( oneSlot ) setGlobal(t, "game", Object.assign(game, {combat: {id: "c", round: 1, turn: 0, started: true},
     settings: {get: (scope, key) => key === "oneSpellSlotPerTurn"}}));
+  tweak?.({creatures, action, counterspell});
   const lines = [];
   setGlobal(t, "ChatMessage", {create: async data => { lines.push(data.speaker.alias); }});
   const nameOf = request => Object.keys(creatures).find(name => creatures[name].uuid === request.payload.candidates[0].reactor.actorId);
@@ -153,6 +154,25 @@ test("with one spell slot per turn on, a caster can't counter on the turn they c
   const {asked, state} = await chain(t, {oneSlot: true});
   assert.equal(state.status, RESOLUTION_STATE_STATUS.CANCELLED);
   assert.deepEqual(asked, ["mage"]);
+});
+
+for ( const [oneSlot, asked, what] of [[true, ["wizard", "mage"], "can't be answered with another slot with one a turn on"],
+  [false, ["wizard", "mage", "wizard"], "can with it off"]] ) test(`a reaction spell's slot counts before it is paid: a smite countered ${what}`, async t => {
+  // The wizard's blow, and a smite on it cast with a slot: a Bonus Action, so the Reaction is still there to counter with.
+  const smiting = ({creatures, action, counterspell}) => {
+    const blow = action.system.definition;
+    delete blow.configuration;
+    blow.tags = ["melee"];
+    const smite = Object.assign(structuredClone(counterspell), {id: "smite"});
+    const {save, counters, ...definition} = smite.system.definition;
+    smite.system.definition = {...definition, id: "action:smite", label: "Smite", targeting: {type: "self"},
+      costs: {allOf: [{capability: "bonus-action", amount: 1}]}};
+    const {data} = smite.system.ruleElements[0];
+    delete data.triggerPredicate;
+    data.match = {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["melee"]};
+    creatures.wizard.items.set("smite", smite);
+  };
+  assert.deepEqual((await chain(t, {oneSlot, tweak: smiting})).asked, asked);
 });
 
 test("actorSystemAfterPayments takes payments off a counted resource and a pool, never below 0", () => {

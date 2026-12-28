@@ -44,16 +44,19 @@ function fixture({positions=[["prisoner", 500, 500], ["mirror", 900, 500]], wall
   return {where, token: tokenOf("prisoner"), prisoner, entry, removed, effect};
 }
 
-test("without a grid a creature coming back finds the space beside whoever stands in its own", async () => {
-  const {where, token, prisoner, removed, effect} = fixture({positions: [["prisoner", 500, 500], ["mirror", 900, 500], ["orc", 530, 500]]});
+for ( const [who, x, y, size] of [["orc", 530, 500, 1], ["ogre", 450, 450, 2]] ) test(`without a grid a creature coming back finds the space beside the ${who} in its own`, async () => {
+  const {where, token, prisoner, removed, effect} = fixture({positions: [["prisoner", 500, 500], ["mirror", 900, 500], [who, x, y]]});
   Object.assign(where.grid, {type: 0, isGridless: true, size: 100, distance: 5});
   for ( const each of where.tokens ) Object.assign(each, {width: 1, height: 1, elevation: 0, getOccupiedGridSpaceOffsets: () => []});
+  Object.assign(where.tokens.find(each => each.id === who), {width: size, height: size,
+    getCenterPoint(data={}) { return {x: (data.x ?? this.x) + (size * 50), y: (data.y ?? this.y) + (size * 50)}; }});
   prisoner.statuses = new Set(["trapped"]);
   await removed.onEffectChanged(effect());
   prisoner.statuses = new Set();
   await removed.onEffectChanged(effect());
   assert.equal(token.hidden, false);
-  assert.ok((Math.abs(token.x - 530) >= 98) || (Math.abs(token.y - 500) >= 98), `off the orc: ${token.x}, ${token.y}`);
+  const off = (own, its) => (own <= its - 98) || (own >= its + (size * 100) - 2);
+  assert.ok(off(token.x, x) || off(token.y, y), `off the ${who}: ${token.x}, ${token.y}`);
 });
 
 test("Trapped is on the plane \"removed\", removes its creature from the scene and takes its action, bonus action and reaction", () => {
