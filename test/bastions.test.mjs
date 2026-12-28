@@ -61,38 +61,61 @@ test("facilities added together count against the slots and the gold, as one at 
 /** A character with `gp`, whose coins are saved a moment after each write, and what its payments say. */
 function builder(t, gp) {
   const [posted, warned, whispered] = [[], [], []];
-  const actor = {uuid: "Actor.builder", name: "Ana", system: {currency: {gp}},
-    async update(data) { await new Promise(resolve => setTimeout(resolve, 5)); this.system.currency = data["system.currency"]; }};
+  const actor = {uuid: "Actor.builder", name: "Ana", system: {currency: {gp}}, items: new Map(),
+    async update(data) { await new Promise(resolve => setTimeout(resolve, 5)); this.system.currency = data["system.currency"]; return this; }};
   setGlobals(t, {ChatMessage: {create: async ({content, whisper}) => (whisper ? whispered.push([content, whisper]) : posted.push(content)),
     getSpeaker: () => ({}), getWhisperRecipients: () => [{id: "gm"}]}, ui: {notifications: {warn: text => warned.push(text)}},
     game: {i18n: {format: (key, {facility, cost}) => [key.split(".").pop(), facility, cost].filter(Boolean).join(" ")}}});
   const gold = () => Object.entries({pp: 10, gp: 1, sp: 0.1, cp: 0.01}).reduce((sum, [coin, worth]) => sum + ((actor.system.currency[coin] ?? 0) * worth), 0);
-  return {actor, posted, warned, whispered, gold};
+  const built = name => {
+    const facility = {id: name, name, actor, delete: async () => actor.items.delete(name)};
+    actor.items.set(name, facility);
+    return facility;
+  };
+  return {actor, posted, warned, whispered, gold, built, names: () => [...actor.items.keys()]};
 }
 
 test("a built facility's cost comes off its character's coins, and the chat says so", async t => {
-  const {actor, posted, warned, gold} = builder(t, 2000);
-  await payFacility(actor, "Bedroom", {cost: 500, days: 20});
-  assert.deepEqual([gold(), posted, warned], [1500, ["Built Bedroom 500"], []]);
+  const {posted, warned, gold, built, names} = builder(t, 2000);
+  await payFacility(built("Bedroom"), {cost: 500, days: 20});
+  assert.deepEqual([gold(), posted, warned, names()], [1500, ["Built Bedroom 500"], [], ["Bedroom"]]);
 });
 
-test("two facilities built together both cost their price", async t => {
-  const {actor, posted, gold} = builder(t, 2000);
-  await Promise.all([payFacility(actor, "Bedroom", {cost: 500, days: 20}), payFacility(actor, "Parlor", {cost: 1000, days: 45})]);
-  assert.deepEqual([gold(), posted], [500, ["Built Bedroom 500", "Built Parlor 1000"]]);
+test("two facilities built together both cost their price; one deleted before its turn costs nothing", async t => {
+  const {posted, warned, gold, built} = builder(t, 2000);
+  const both = [payFacility(built("Bedroom"), {cost: 500, days: 20}), payFacility(built("Parlor"), {cost: 1000, days: 45})];
+  const gone = built("Kitchen");
+  both.push(payFacility(gone, {cost: 500, days: 20}));
+  await gone.delete();
+  await Promise.all(both);
+  assert.deepEqual([gold(), posted, warned], [500, ["Built Bedroom 500", "Built Parlor 1000"], []]);
 });
 
-test("coins spent before a facility was paid: a warning, a whisper to the GM, nothing taken and no Built message", async t => {
-  const {actor, posted, warned, whispered, gold} = builder(t, 100);
-  await payFacility(actor, "Bedroom", {cost: 500, days: 20});
-  assert.deepEqual([gold(), posted, warned, whispered], [100, [], ["CantBuild 500"], [["Unpaid Bedroom 500", ["gm"]]]]);
+test("coins spent before a facility was paid: a warning, the facility gone, nothing taken and no message", async t => {
+  const {posted, warned, whispered, gold, built, names} = builder(t, 100);
+  await payFacility(built("Bedroom"), {cost: 500, days: 20});
+  assert.deepEqual([gold(), names(), posted, warned, whispered], [100, [], [], ["CantBuild 500"], []]);
 });
 
-test("coins that could not be saved: the GM is told too, and the error is kept", async t => {
-  const {actor, posted, whispered} = builder(t, 2000);
+test("coins that could not be saved, or whose change was refused: the facility goes, and an error is kept", async t => {
+  const {actor, posted, whispered, gold, built, names} = builder(t, 2000);
+  actor.update = async () => undefined;
+  await payFacility(built("Bedroom"), {cost: 500, days: 20});
   actor.update = async () => { throw new Error("no connection"); };
-  await assert.rejects(payFacility(actor, "Bedroom", {cost: 500, days: 20}), /no connection/);
-  assert.deepEqual([posted, whispered], [[], [["Unpaid Bedroom 500", ["gm"]]]]);
+  await assert.rejects(payFacility(built("Parlor"), {cost: 500, days: 20}), /no connection/);
+  assert.deepEqual([gold(), names(), posted, whispered], [2000, [], [], []]);
+});
+
+test("an unpaid facility that can't be removed is whispered to the GM; one whose coins were saved before an error stays", async t => {
+  const {actor, whispered, gold, built, names} = builder(t, 100);
+  t.mock.method(console, "error", () => {});
+  await payFacility(Object.assign(built("Bedroom"), {delete: async () => { throw new Error("refused"); }}), {cost: 500, days: 20});
+  await payFacility(Object.assign(built("Parlor"), {delete: async () => undefined}), {cost: 500, days: 20});
+  assert.deepEqual([gold(), whispered], [100, [["Unpaid Bedroom 500", ["gm"]], ["Unpaid Parlor 500", ["gm"]]]]);
+  actor.system.currency = {gp: 2000};
+  actor.update = async data => { actor.system.currency = data["system.currency"]; throw new Error("a hook"); };
+  await assert.rejects(payFacility(built("Kitchen"), {cost: 500, days: 20}), /a hook/);
+  assert.deepEqual([gold(), names(), whispered.length], [1500, ["Bedroom", "Parlor", "Kitchen"], 2]);
 });
 
 test("a Bastion turn runs only on the active GM, and an order its player gave while it ran stays for the next turn", async t => {

@@ -1,12 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {foundryAreaFootprint, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
+import {foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
+import {cancelPicking, placeFoundryArea} from "../module/applications/area-placement.mjs";
 import {GRID_TOPOLOGIES, fieldKey, footprintDistance} from "../module/helpers/grid-footprints.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
 import {casterScene} from "./fixtures/caster-scene.mjs";
 import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 // WildPath field x is the Foundry row (canvas y) and y the column (canvas x); ranges below are [rows, columns].
 const range = fields => ["x", "y"].map(axis => {
@@ -132,4 +134,63 @@ for ( const type of ["HEXODDR", "HEXEVENR", "HEXODDQ", "HEXEVENQ"] ) test(`on a 
   const wall = place("wall", 60, ranged, center, grid.getCenterPoint({i: 2, j: 12}));
   assert.equal(wall.footprint.fields.length, 12, "60 feet");
   assert.ok(keys(wall.footprint.fields).includes(keys([field({i: 2, j: 12})])[0]), "through the hex clicked");
+});
+
+test("the preview is worked out again only on another field or corner, and always shows what a click there would hit", async t => {
+  const scenes = {square: casterScene().caster, hex: hexScene(FOUNDRY_GRID_TYPES.HEXODDR).caster};
+  const areas = [["radial", 20, "ft"], ["cube", 20, "ft"], ["cube", 15, "ft"], ["cube", 15, "self"], ["cone", 30, "self"], ["line", 60, "self"], ["wall", 30, "ft"]];
+  let shown = [];
+  let board;
+  const heard = {};
+  const view = {addEventListener: (name, handler) => { heard[name] = handler; }, removeEventListener() {}};
+  setGlobals(t, {addEventListener: view.addEventListener, removeEventListener() {},
+    canvas: {app: {view}, canvasCoordinatesFromClient: point => point,
+      grid: {sizeX: 100, sizeY: 100, getTopLeftPoint: offset => board.getCenterPoint(offset)},
+      interface: {grid: {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer: () => { shown = []; },
+        highlightPosition: (_layer, cell) => shown.push(cell)}}},
+    game: {user: {color: 1, isGM: true}, i18n: {localize: key => key}}, ui: {notifications: {info() {}, warn: text => assert.fail(text)}}});
+  for ( const [kind, caster] of Object.entries(scenes) ) for ( const [shape, size, type] of areas ) {
+    const {grid} = caster.parent;
+    board = grid;
+    // Off the canvas's corner, beside creatures at several heights, which a cone or line tilts toward.
+    const home = (kind === "hex") ? {i: 8, j: 8} : {i: 5, j: 5};
+    const place = (token, offset) => Object.assign(token, {x: grid.getCenterPoint(offset).x - 50, y: grid.getCenterPoint(offset).y - 50,
+      getOccupiedGridSpaceOffsets: () => [offset]});
+    place(caster, home);
+    let looked = 0;
+    const others = [[0, 2, 15], [0, 3, 0], [1, 3, 30], [0, 5, 40], [2, 2, 0]].map(([i, j, elevation], index) => {
+      const offset = {i: home.i + i, j: home.j + j};
+      const other = place({...caster, id: `other${index}`, elevation, actor: {statuses: new Set()}}, offset);
+      other.getOccupiedGridSpaceOffsets = () => { looked++; return [offset]; };
+      return other;
+    });
+    const all = [caster, ...others];
+    caster.parent.tokens = Object.assign(all, {get: id => all.find(token => token.id === id)});
+    const definition = {area: {shape, size: {value: size}}, range: {type, normal: {value: 100}}, targeting: {type: "area"}};
+    const placing = placeFoundryArea({definition, sourceToken: caster});
+    const event = ({x, y}) => ({clientX: x, clientY: y, button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}});
+    const middle = grid.getCenterPoint(home);
+    const points = [];
+    if ( (shape === "cone") || (shape === "line") || (shape === "wall") ) {
+      points.push(shape === "wall" ? {x: middle.x + 100, y: middle.y} : grid.getVertices(home).find(({x, y}) => (x > middle.x) && (y < middle.y)));
+      heard.pointerdown(event(points[0]));
+    }
+    const where = [kind, shape, size, type].join(" ");
+    let fresh = 0;
+    for ( let step = 0; step < 45; step++ ) {
+      const cursor = {x: middle.x + 130 + (step * 8), y: middle.y - 40 + (step * 2)};
+      looked = 0;
+      heard.pointermove(event(cursor));
+      if ( looked ) fresh++;
+      const {footprint} = foundryAreaFootprint({definition, sourceToken: caster, points: [...points, cursor]});
+      const hit = foundryAreaTargetTokens({sourceToken: caster, footprint, definition});
+      assert.equal(shown.length, footprint.fields.length + hit.length, `${where}, step ${step}`);
+      const at = hit.map(token => grid.getCenterPoint(token.getOccupiedGridSpaceOffsets()[0])).map(({x, y}) => `${x},${y}`).sort();
+      assert.deepEqual(shown.slice(footprint.fields.length).map(({x, y}) => `${x},${y}`).sort(), at, `${where}, step ${step}`);
+    }
+    if ( (kind === "hex") && (shape === "cube") && (type === "self") ) assert.equal(fresh, 45, "it follows the exact cursor");
+    else assert.ok((fresh > 1) && (fresh < 30), `${where}: worked out ${fresh} times for 45 moves`);
+    cancelPicking();
+    assert.equal(await placing, null);
+  }
 });

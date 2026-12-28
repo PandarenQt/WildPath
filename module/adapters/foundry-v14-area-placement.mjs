@@ -267,14 +267,16 @@ function aimedTilt({ footprint, sourceToken, scene, gridDistance, heightOn }) {
     if (!aim)
         return null;
     const size = Number(scene.grid?.size) || 100;
-    const field = createFoundryV14TacticalGridAdapter({ scene }).pointToField(aim).field ?? null;
+    const adapter = createFoundryV14TacticalGridAdapter({ scene });
+    const field = adapter.pointToField(aim).field ?? null;
     if (!field)
         return null;
     const centerOf = (token) => ({ x: standingAt(token).x + (((Number(token.width) || 1) * size) / 2),
         y: standingAt(token).y + (((Number(token.height) || 1) * size) / 2) });
     const from = centerOf(sourceToken);
     const across = (point) => (Math.hypot(point.x - from.x, point.y - from.y) / size) * gridDistance;
-    const reach = across(aim);
+    // To the field's center, not the exact click: anywhere on it tilts alike, as the preview keeps one result per field.
+    const reach = across(adapter.fieldToCenterPoint(field).point ?? aim);
     const caster = standingAt(sourceToken).elevation;
     const aimed = heightOn(field);
     const slope = (reach && (aimed !== null)) ? (aimed - caster) / reach : 0;

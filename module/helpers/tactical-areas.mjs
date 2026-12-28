@@ -254,9 +254,10 @@ export function hexCubeCoresAgainst(footprintFields, side) {
 /* -------------------------------------------- */
 
 /**
- * A line of fields from its origin vertex. `widthDistance` (a 10-foot-wide Line: Gust of Wind, an ancient dragon's breath)
- * lays that many lanes side by side, the second on the vertex's other side, so an even one is centred on it; a diagonal on
- * a square grid takes about 1.4 times as many, each being narrower. Never on its source's own fields.
+ * A line of fields from its origin vertex, its first field the one a cone there starts on. `widthDistance` (a 10-foot-wide
+ * Line: Gust of Wind, an ancient dragon's breath) lays that many lanes side by side, the second on the vertex's other side,
+ * so an even one is centred on it; a diagonal on a square grid takes about 1.4 times as many, each being narrower. Never on
+ * its source's own fields: aimed back through a Large one it has a gap there, and ends where it would have.
  */
 export function createLineFootprint({
   topology=GRID_TOPOLOGIES.SQUARE,
@@ -286,9 +287,9 @@ export function createLineFootprint({
   });
   const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, normalizedTopology)));
   const fields = lineLanes({topology: normalizedTopology, direction: resolvedDirection.direction, firstField, originVertex,
-    count: Math.max(1, Math.round((Number(widthDistance) || 0) / (Number(gridDistance) || 5)))}).flatMap((start, lane) =>
+    count: Math.max(1, Math.round((Number(widthDistance) || 0) / (Number(gridDistance) || 5)))}).flatMap(start =>
     Array.from({length: steps}, (_, i) => offsetGridField(start, multiplyDirection(resolvedDirection.direction, i), normalizedTopology))
-      .filter(field => !lane || !occupied.has(fieldKey(field, normalizedTopology))));
+      .filter(field => !occupied.has(fieldKey(field, normalizedTopology))));
 
   return {
     ok: true,
@@ -331,8 +332,7 @@ export function createConeFootprint({
     topology: normalizedTopology,
     originVertex,
     sourceFootprint,
-    direction: resolvedDirection.direction,
-    project: alongDirection
+    direction: resolvedDirection.direction
   });
   const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, normalizedTopology)));
   const fields = [];
@@ -377,13 +377,13 @@ export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, origi
 
 /* -------------------------------------------- */
 
-function selectFirstAreaField({topology, originVertex, sourceFootprint, direction, project=dotDirection}) {
+function selectFirstAreaField({topology, originVertex, sourceFootprint, direction}) {
   const incident = (originVertex.incidentFields ?? []).map(field => normalizeGridField(field, topology));
   const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, topology)));
   const outside = incident.filter(field => !occupied.has(fieldKey(field, topology)));
   const candidates = outside.length ? outside : incident;
   return candidates.sort((a, b) => {
-    const projection = project(b, direction, topology) - project(a, direction, topology);
+    const projection = alongDirection(b, direction, topology) - alongDirection(a, direction, topology);
     if ( projection ) return projection;
     return fieldKey(a, topology).localeCompare(fieldKey(b, topology));
   })[0];
@@ -477,15 +477,10 @@ function hexVertexCentroid(vertex) {
   return {q: mean("q"), r: mean("r")};
 }
 
-function dotDirection(a, b, topology) {
-  if ( topology === GRID_TOPOLOGIES.HEX ) return Number(a.q ?? 0) * Number(b.q ?? 0) + Number(a.r ?? 0) * Number(b.r ?? 0);
-  return Number(a.x ?? 0) * Number(b.x ?? 0) + Number(a.y ?? 0) * Number(b.y ?? 0);
-}
-
-/** How far a field lies along a direction on the canvas; on hexes dotDirection leaves out that the axes lean together. */
+/** How far a field lies along a direction on the canvas; the hex axes lean together, so each adds half of the other. */
 function alongDirection(a, b, topology) {
-  const lean = (topology === GRID_TOPOLOGIES.HEX) ? ((a.q * b.r) + (a.r * b.q)) / 2 : 0;
-  return dotDirection(a, b, topology) + lean;
+  if ( topology === GRID_TOPOLOGIES.HEX ) return (a.q * b.q) + (a.r * b.r) + (((a.q * b.r) + (a.r * b.q)) / 2);
+  return (a.x * b.x) + (a.y * b.y);
 }
 
 function directionKey(direction, topology) {

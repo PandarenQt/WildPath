@@ -35,5 +35,16 @@ test("the tool puts the object in the middle of the view, and nothing when close
   assert.deepEqual(made, [["Token", {name: "Oak chest", x: 200, y: 100, level: "upper", elevation: 10}]]);
   await askAndPlace({canvas, Actor, Folder, game});
   assert.deepEqual([actors.map(({folder}) => folder), folders.slice(1)], [["folder1", "folder1"],
-    [{id: "folder1", name: "WILDPATH.OBJECT.Folder", type: "Actor"}]], "one Actors folder, made by the first object, holds them all");
+    [{id: "folder1", name: "WILDPATH.OBJECT.Folder", type: "Actor", flags: {wildpath: {objects: true}}}]],
+  "one Actors folder, made by the first object, holds them all");
+  folders[1].name = "Doors";
+  await askAndPlace({canvas, Actor, Folder, game});
+  assert.deepEqual([actors.at(-1).folder, folders.length], ["folder1", 2], "renamed, or in another language, it is still found");
+  // One made before folders were flagged is found by its name, and from then on by its flag.
+  const old = {id: "old", type: "Actor", name: "WILDPATH.OBJECT.Folder", update: async data => Object.assign(old, data)};
+  folders.splice(0, 2, old);
+  await askAndPlace({canvas, Actor, Folder, game});
+  old.name = "Doors";
+  await askAndPlace({canvas, Actor, Folder, game});
+  assert.deepEqual([actors.slice(-2).map(({folder}) => folder), folders], [["old", "old"], [old]]);
 });

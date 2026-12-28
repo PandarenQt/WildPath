@@ -69,6 +69,7 @@ On hexes it is the straight line of hexes through both clicks, each beside the l
 - **Line (2026-12-27).** `round(width / grid distance)` lanes of fields side by side (`createLineFootprint`'s
   `widthDistance`), the second on the other side of the corner it starts from, so a 10-foot-wide Line is centred on that
   corner; on a square grid's diagonal about 1.4 times as many, each being narrower. Never on its source's own fields.
+  A line starts on the field a cone from the same corner would, on hexes too (2026-12-28).
 - **Radial: hollow.** Only the fields farther than `size - width` from its center (`createRadialFootprint`'s
   `widthDistance`): a radial `size: 30, width: 5` is Blade Barrier's ring, a radial 15 with width 5 Prismatic Wall's globe, a radial 10 with width 5 Wall of Fire's ring,
   and a homebrew ring of thorns or a moat of fire is the same data with its own triggers. It works on hex grids too.
@@ -154,6 +155,9 @@ from `Item.use()`):
 While the cursor moves, Foundry's grid highlight shows the fields the area would cover. A click that does
 not advance the placement (off the Token's edge, out of range) only warns. Escape or right-click cancels,
 and the Action is not used. Clicks go to the placement only, never to Foundry's Token selection.
+The preview works its result out again only when the cursor's field, its nearest corner or the number of placed points
+changes, as nothing else decides what an area covers. A Cube originating from its caster on hexes follows the exact
+cursor, so it is worked out on every move. A new use of the exact click in an area's rules must keep to this.
 
 The intent carries only the click points (`area.points`, at most two finite canvas points). The authority
 recomputes the footprint from those points and the caster's own Token. It uses the same function as the
@@ -1734,7 +1738,7 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
   - Creatures at other elevations are no longer left out of every area (`strictElevation: false`).
 - **Aimed up or down (2026-10-21).** A cone or line aimed at a creature above or below its caster tilts toward it:
   its band rises (or falls) by the slope from the caster's height to that creature's, times each creature's distance
-  across (`aimedTilt`). Aimed where no creature stands, it stays level. Quench: a line aimed at a goblin 30 feet up
+  across (`aimedTilt`), measured to the center of the field clicked, wherever on it the click is. Aimed where no creature stands, it stays level. Quench: a line aimed at a goblin 30 feet up
   reaches it; aimed level along the same row it passes beneath.
 - Shortcuts: Opportunity Attacks measure flat; lasting areas keep their own elevation band (else their height, else open).
 - **High ground (Baldur's Gate 3, 2026-10-15).** With the `highGround` world setting on (off by default), an attack

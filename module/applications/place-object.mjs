@@ -22,10 +22,20 @@ export function placedObjectData({name, material="wood", size="medium", resilien
   return {...data, prototypeToken: {...data.prototypeToken, name, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
 }
 
-/** The Actors folder placed objects are made in, so the GM can delete them together: the one of that name, else a new one. */
+/**
+ * The Actors folder placed objects are made in, so the GM can delete them together: the one flagged `objects`, whatever it
+ * is called now, else one of that name (made before the flag, which it gets), else a new one.
+ */
 async function objectsFolder(game, Folder) {
   const name = localize("WILDPATH.OBJECT.Folder");
-  return game?.folders?.find(folder => (folder.type === "Actor") && (folder.name === name)) ?? await Folder?.create({name, type: "Actor"});
+  const flags = {wildpath: {objects: true}};
+  const find = test => game?.folders?.find(folder => (folder.type === "Actor") && test(folder));
+  const flagged = find(folder => folder.flags?.wildpath?.objects);
+  if ( flagged ) return flagged;
+  const named = find(folder => folder.name === name);
+  if ( !named ) return Folder?.create({name, type: "Actor", flags});
+  await named.update({flags});
+  return named;
 }
 
 /** Ask the GM what object, and put it in the middle of the view. */

@@ -25,10 +25,23 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
         return center.ok && center.point ? [{ x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2) }] : [];
     };
     const moving = marked.flatMap(topLeft).map(point => ({ ...point, color: ALLY }));
+    // Only the cursor's field and nearest corner decide what an area covers, but a hex Cube's from its caster (the exact point).
+    // shortcut: a Token that moves while the cursor rests shows at the next field; the authority looks again anyway.
+    const placeOf = (cursor) => {
+        const at = adapter.pointToField(cursor);
+        if (at.field && ("q" in at.field) && (definition.area?.shape === "cube") && (definition.range?.type === "self"))
+            return null;
+        return JSON.stringify([at.field, adapter.pointToVertex(cursor).vertex?.id]);
+    };
+    let last = null;
     return pickPoints({
         needed,
         hint: areaPlacementHint(definition),
         highlight: (points, cursor) => {
+            const place = placeOf(cursor);
+            const key = place && `${points.length} ${place}`;
+            if (key && (last?.key === key))
+                return last.cells;
             const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, cursor] });
             if (!result.ok)
                 return moving;
@@ -39,7 +52,9 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
                 .filter(token => game.user.isGM || !token.hidden)
                 .flatMap(token => token.getOccupiedGridSpaceOffsets().map(offset => ({ ...canvas.grid.getTopLeftPoint(offset),
                 color: (token.disposition ?? 0) === source ? ALLY : OTHER })));
-            return [...fields, ...creatures];
+            const cells = [...fields, ...creatures];
+            last = key ? { key, cells } : null;
+            return cells;
         },
         // A click counts only when it advances placement: a valid origin first, then a valid whole area.
         accept: (points, point) => {
@@ -204,9 +219,14 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
     page?.body.classList.add(PICKING);
     return new Promise(resolve => {
         const toCanvas = (event) => canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+        let drawn = null;
         const draw = (cursor) => {
+            const cells = highlight(points, cursor);
+            if (cells === drawn)
+                return;
+            drawn = cells;
             grid.clearHighlightLayer(LAYER);
-            for (const { x, y, color } of highlight(points, cursor)) {
+            for (const { x, y, color } of cells) {
                 const tint = color ?? Number(game.user.color);
                 grid.highlightPosition(LAYER, { x, y, color: tint, border: tint, alpha: color ? 0.55 : 0.35 });
             }
