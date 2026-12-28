@@ -96,8 +96,9 @@ test("an effect ends once its creature, or its giver, is Incapacitated or dies (
 test("the incapacitated ending is its creature's or its giver's, nothing else", () => {
   const errors = endsWhen => validateActionDefinition({schemaVersion: 1, id: "action:x", label: "X", costs: {allOf: []}, range: {type: "self"},
     targeting: {type: "self"}, effects: [{id: "e", type: "effect", name: "E", ruleElements: [], endsWhen}]}).errors.map(entry => entry.path);
-  assert.deepEqual(errors(["incapacitated", {when: "incapacitated"}, {when: "incapacitated", of: "self"}, {when: "incapacitated", of: "source"}]), []);
-  assert.deepEqual(errors([{when: "incapacitated", of: "ally"}, {when: "incapacitated", status: "raging"}, {when: "sourceDies", of: "source"}]),
+  assert.deepEqual(errors(["incapacitated", {when: "incapacitated"}, {when: "incapacitated", of: "self"}, {when: "incapacitated", of: "source"},
+    {when: "incapacitated", status: "dead"}]), []);
+  assert.deepEqual(errors([{when: "incapacitated", of: "ally"}, {when: "incapacitated", status: []}, {when: "sourceDies", of: "source"}]),
     ["effects.0.endsWhen.0", "effects.0.endsWhen.1", "effects.0.endsWhen.2"]);
 });
 
@@ -468,4 +469,13 @@ test("an effect that ends on a save against its source (Eldritch Strike) ends on
   globalThis.game = {scenes: []};
   assert.deepEqual(await endEffectsWhenSaved({state}, {fromUuid: async () => ({parent: scene, actor: knight})}), ["mine"]);
   assert.deepEqual(deleted, ["mine"]);
+});
+
+test("an incapacitated ending that names conditions counts only those (Warding Bond: its caster at 0 Hit Points)", async () => {
+  const caster = holder("caster");
+  const ally = holder("ally", [{id: "bond", uuid: "Effect.bond", flags: {wildpath: {conditionEffect: {sourceRef: "Actor.caster",
+    metadata: {endsWhen: [{when: "incapacitated", of: "source", status: ["unconscious", "dead"]}]}}}}}]);
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [caster, ally], scenes: []};
+  assert.deepEqual(await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: caster}, game), []);
+  assert.deepEqual(await endConcentrationOnIncapacitation({system: {type: "unconscious"}, parent: caster}, game), ["Effect.bond"]);
 });

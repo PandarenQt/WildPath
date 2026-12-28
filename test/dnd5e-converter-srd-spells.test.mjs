@@ -128,3 +128,14 @@ test("a failed save that makes its creature use its Reaction to flee takes that 
     ["failure", "ResourceCap", {resources: ["reaction"], maximum: 0}, "targetTurnStart"]);
   valid(definition);
 });
+
+test("a bond that shares its creature's damage deals it to its caster and ends with distance or at the caster's 0 Hit Points", () => {
+  const definition = definitionOf(spell("Test Bond", "You touch another creature. It gains a +1 bonus to AC. Also, each time it takes damage, you take the same "
+    + "amount of damage. The spell ends if you drop to 0 Hit Points or if you and the target become separated by more than 60 feet.",
+  {a: spellActivity("act1", "utility", {effects: [{_id: "eff1"}]})}, [effect("eff1", "Bonded", {changes: [{key: "system.attributes.ac.bonus", mode: 2, value: "1"}]})]));
+  const [bond] = definition.effects;
+  const share = bond.ruleElements.at(-1).data;
+  assert.deepEqual([share.event, share.actsFor, share.match, share.action.tags], ["damage.taken", "giver", {notTagsAny: ["shared-damage"]}, ["shared-damage"]]);
+  assert.deepEqual(bond.metadata.endsWhen, [{when: "incapacitated", of: "source", status: ["unconscious", "dead"]}, {when: "sourceFar", feet: 60}]);
+  valid(definition);
+});

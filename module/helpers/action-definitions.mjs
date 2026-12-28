@@ -35,7 +35,8 @@ import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNul
  * moves 5 feet or more"); the gear it came from is unequipped, unattuned or no longer carried (`itemGone`), or only
  * unattuned or no longer carried (`itemLost`); its creature's move ended where `where` holds (`place`: `inSunlight`,
  * `inBrightLight`, `environment.<tag>`); or its creature, or its giver (`of: "source"`), gets a condition that includes
- * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's).
+ * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's), or only one of `status` (Warding Bond's Unconscious
+ * or Dead: "if you drop to 0 Hit Points").
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "damagedByAllyOfSource", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
@@ -3066,10 +3067,10 @@ function validateEndsWhen(endsWhen, path, errors) {
     const place = when === "place";
     const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
-      || (["status", "of"].includes(key) && watched) || ((key === "of") && incapacitated) || (["feet", "willing"].includes(key) && moves)
+      || (["status", "of"].includes(key) && (watched || incapacitated)) || (["feet", "willing"].includes(key) && moves)
       || ((key === "feet") && far) || ((key === "where") && place))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status only on statusEnds; of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -3077,8 +3078,9 @@ function validateEndsWhen(endsWhen, path, errors) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "moves is {when: \"moves\", feet?: a number of 0 or more, willing?: a boolean}."));
       return;
     }
-    if ( incapacitated && ![undefined, "self", "source"].includes(ending?.of) ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "incapacitated is {when: \"incapacitated\", of?: \"self\" | \"source\"}."));
+    if ( incapacitated && (![undefined, "self", "source"].includes(ending?.of)
+      || ((ending?.status !== undefined) && !([ending.status].flat().length && [ending.status].flat().every(status => status && (typeof status === "string"))))) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "incapacitated is {when: \"incapacitated\", of?: \"self\" | \"source\", status?: a condition id or a list of them}."));
       return;
     }
     if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {

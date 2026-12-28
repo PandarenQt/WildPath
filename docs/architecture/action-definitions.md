@@ -1198,7 +1198,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   the default) or its giver (`of: "source"`) gets a condition that ends concentration (`endsConcentration`: Incapacitated and
   those that include it, Dead too, so no `sourceDies` is needed beside it). Read on the active GM as that condition is
   created (`endConcentrationOnIncapacitation`), after what the creature sustains ends. Not judged as the effect lands. The
-  Builder offers both. A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
+  Builder offers both. `status: <a condition id or a list>` narrows it to those (Warding Bond's `["unconscious", "dead"]`, its
+  caster at 0 Hit Points). A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
   puppeteer's strings would be too.
 - **Ending with a deleted Token (2026-12-27).** On the active GM's `deleteToken`, unless the Token went to another Scene
   (`replacements`), the runtime's `endWithDeletedToken` lets its creature go. An unlinked Token's creature is gone, so what it

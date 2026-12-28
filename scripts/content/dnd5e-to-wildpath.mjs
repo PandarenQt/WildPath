@@ -10911,6 +10911,27 @@ function turnStartTemporary(document, effects, healing) {
       healing: [{id: "healing-1", expression: {type: "context", path: "amount"}, healingType: "temporary"}]}}}];
 }
 
+/**
+ * A bond between its user and its creature (Warding Bond): "each time it takes damage, you take the same amount of damage", a
+ * `damage.taken` Trigger acting for the effect's giver, its damage tagged so no bond passes it on again; and "The spell ends if
+ * you drop to 0 Hit Points or if you and the target become separated by more than 60 feet".
+ * shortcut: Unconscious or Dead stands for 0 Hit Points, so a caster asleep ends it too; upgrade with a Hit Points ending.
+ */
+function bondedToGiver(document, effects) {
+  const text = plainText(document);
+  const carrier = effects.find(effect => effect.type === "effect");
+  if ( !carrier ) return;
+  if ( /\beach time it takes damage, you take the same amount of damage\b/u.test(text) ) {
+    const slug = `${slugify(document.name)}-shared-damage`;
+    carrier.ruleElements = [...(carrier.ruleElements ?? []), {schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "automation", event: "damage.taken",
+      actsFor: "giver", match: {notTagsAny: ["shared-damage"]}, action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, tags: ["shared-damage"],
+        costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+        damage: [{id: "damage-1", expression: {type: "context", path: "event.data.damage"}, damageType: "untyped"}]}}}];
+  }
+  const feet = Number(/\bends if you drop to 0 Hit Points or if you and the target become separated by more than (\d+) feet\b/u.exec(text)?.[1]);
+  if ( feet ) withEndings(carrier, [{when: "incapacitated", of: "source", status: ["unconscious", "dead"]}, {when: "sourceFar", feet}]);
+}
+
 /** A Hit Point drain's rule: a Modifier lowering the maximum by the amount its effect stamps as it lands (action-definitions.md). */
 const drainRule = label => ({schemaVersion: 1, id: "hit-point-drain", type: "Modifier", label,
   data: {domains: ["resources.health.max"], valueExpression: {type: "multiply", terms: [{type: "context", path: "amount"}, -1]}}});
@@ -17357,6 +17378,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( !removal ) for ( const ended of consumedRemovals(document) ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", ...ended});
 
   turnStartTemporary(document, effects, healing);
+  bondedToGiver(document, effects);
   if ( raisedHealth(plainText(document), effects, healing) ) for ( const choice of definition.configuration ?? [] ) {
     if ( choice.effects ) choice.effects = choice.effects.filter(effect => effect.type !== "scaleHealing");
   }

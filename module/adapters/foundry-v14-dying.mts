@@ -249,10 +249,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /** `actor`'s automatic triggers on `type`; a failing trigger is logged, not thrown, so the dying rules still finish. */
-  async function raise(type: string, actor: DyingActor, data: Data | undefined, failure: string) {
+  async function raise(type: string, actor: DyingActor, data: Data | undefined, failure: string, tags: readonly string[] = []) {
     try {
       await (globalThis as {game?: {wildpath?: {automation?: {dispatch?(type: string, data: Data): Promise<unknown>}}}}).game?.wildpath
-        ?.automation?.dispatch?.(type, {actor, token: creatureToken(actor, game), ...(data ? {data} : {})});
+        ?.automation?.dispatch?.(type, {actor, token: creatureToken(actor, game), ...(data ? {data} : {}), ...(tags.length ? {tags} : {})});
     } catch (error) {
       logger.warn(failure, error);
     }
@@ -401,10 +401,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
    * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
    * its own turn. `event.data.resolutionId` is the Action that dealt it, none outside one: an effect it gave does not
-   * repeat its save at once (repeatSaveGroups).
+   * repeat its save at once (repeatSaveGroups). Its tags are that Action's own (`definition.tags`), which a Trigger's `match`
+   * reads: damage passed on (`shared-damage`) is not passed on again.
    */
-  async function dispatchDamageTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null) {
-    await dispatchTaken(actor, entry, resolutionId);
+  async function dispatchDamageTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null, tags: readonly string[] = []) {
+    await dispatchTaken(actor, entry, resolutionId, tags);
     // `damage.subjected`: what it was dealt before its defenses, so one Immune to it answers too (an ooze that splits), and
     // whether this brought it to half its Hit Points (`becameBloodied`).
     if ( ![...summonedOwners(actor), ...((actor as unknown as {items?: Iterable<Listener>}).items ?? []),
@@ -419,7 +420,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /** `damage.taken` alone, after its defenses. */
-  async function dispatchTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null) {
+  async function dispatchTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null, tags: readonly string[] = []) {
     const listens = (summonedOwners(actor) as Array<{system: {ruleElements?: Data[]}}>).some(owner => carriesTrigger(owner)) || [...((actor as unknown as {items?: Iterable<{system?: {active?: boolean; ruleElements?: Data[]}}>}).items ?? [])]
       .some(item => (item.system?.active !== false) && carriesTrigger(item))
       // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
@@ -437,7 +438,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
     if ( turn ) turnDamage.set(actor.uuid, {turn, amount: before + amount});
     await raise("damage.taken", actor, {damageTaken: Object.fromEntries(types.map(type => [type, true])),
-      ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before, ...(resolutionId ? {resolutionId} : {})}, "Wild Path | A damage trigger failed");
+      ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before, ...(resolutionId ? {resolutionId} : {})}, "Wild Path | A damage trigger failed", tags);
   }
 
   /**
@@ -466,7 +467,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
       if ( DAMAGE.has(type) ) await recordStoppingDamage(actor, entry);
       if ( DAMAGE.has(type) ) {
-        const told = dispatchDamageTaken(actor, entry, resolutionId);
+        const told = dispatchDamageTaken(actor, entry, resolutionId, (definition?.tags as string[] | undefined) ?? []);
         if ( apart ) told.catch(error => logger.warn("Wild Path | A damage trigger failed", error));
         else await told;
       }

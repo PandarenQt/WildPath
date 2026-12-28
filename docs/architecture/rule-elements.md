@@ -1009,7 +1009,10 @@ amounts of the Action it runs:
   stands for the reactor's Token), and the Action a creature hit runs reads its own (its dealer's still reads the total).
   A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
   deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
-- `damage.taken`: what the creature took, after defenses.
+- `damage.taken`: what the creature took, after defenses. The event's tags are the Action's own (`definition.tags`). Damage
+  passed on to another creature (2026-12-28, Warding Bond: "you take the same amount of damage") is such a Trigger on the
+  bond's effect with `actsFor: "giver"`, dealing `event.data.damage` untyped; its Action is tagged `shared-damage` and its
+  `match` refuses that tag, so two creatures bonded to each other do not pass one hit back and forth.
 - `damage.subjected` (2026-12-27): what it was dealt before its defenses, so a creature Immune to it answers too, sent only
   to one with a Trigger on it. `event.data.becameBloodied` is true on the hit that brought it to half its Hit Points. An
   ooze's Split answers it, by its `size` (an automatic Trigger's predicate reads its Token's: `{oneOf: {path: "size", ...}}`).

@@ -2904,14 +2904,18 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
   }
   const ended = await endSustained(actor, game);
   ended.push(...await endWhere(new Set([actor, ...creaturesWithEffects(game)]), (entry, holder) =>
-    (((holder === actor) && endsIncapacitated(entry, "self"))
-      || (endsIncapacitated(entry, "source") && effectsFrom(holder, actor, game, {disabled: true}).includes(entry))) ? "incapacitated" : null));
+    (((holder === actor) && endsIncapacitated(entry, "self", effect.system.type))
+      || (endsIncapacitated(entry, "source", effect.system.type) && effectsFrom(holder, actor, game, {disabled: true}).includes(entry))) ? "incapacitated" : null));
   if ( failure ) throw failure;
   return ended;
 }
 
-/** Whether `effect` ends once its creature (`of: "self"`) or its giver (`"source"`) is Incapacitated. */
-const endsIncapacitated = (effect, of) => effectEndings(effect).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of));
+/**
+ * Whether `effect` ends once its creature (`of: "self"`) or its giver (`"source"`) is Incapacitated, by `conditionId`: one that
+ * names some (`status`: Warding Bond's Unconscious or Dead) only by those.
+ */
+const endsIncapacitated = (effect, of, conditionId=null) => effectEndings(effect).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of)
+  && (!conditionId || !ending.status || [ending.status].flat().includes(conditionId)));
 
 /** Ends each effect on `holders` for which `endingOf(effect, holder)` names the ending that ends it; their uuids. */
 async function endWhere(holders, endingOf) {
