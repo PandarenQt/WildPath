@@ -18675,6 +18675,14 @@ export function convertActor(document, options={}) {
     effects.push({_id, _key: `!actors.effects!${actorId}.${_id}`, name: source.name, img: `icons/svg/${status}.svg`, type: "effect", statuses: [status]});
   }
 
+  // A Legendary Action casting a spell the creature also casts with its Action (an Adult Red Dragon's Command) says which it is,
+  // and no Multiattack takes it for that one.
+  for ( const item of items ) {
+    const {castBy} = item.flags?.wildpath?.source ?? {};
+    if ( !castBy || !item.system.definition?.costs?.allOf?.some(cost => cost.capability === "legendary-action")
+      || !items.some(other => (other !== item) && (other.type === item.type) && (other.name === item.name)) ) continue;
+    item.name = item.system.definition.label = `${item.name} (${castBy})`;
+  }
   multiattack(items, notes);
   const formRules = formOnly(items);
   partReactions(items, notes);

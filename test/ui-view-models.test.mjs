@@ -45,6 +45,14 @@ test("action bar view model exposes resolver-driven action button state", () => 
   assert.equal(model.summary.readyCount, 2);
 });
 
+test("an attack a pool may pay instead (Extra Attack's, a Multiattack's) is listed with the Actions", () => {
+  const either = [{capability: "move-attack-rend", amount: 1}, {capability: "action", amount: 1}].map(cost => [cost]);
+  const model = createActionBarViewModel({actor: {id: "actor-a"}, actorSystem: actorSystem(), actions: [
+    {id: "rend", name: "Rend", activationCost: {anyOf: either}},
+    {id: "pounce", name: "Pounce", activationCost: {allOf: [{capability: "legendary-action", amount: 1}]}}]});
+  assert.deepEqual(model.actions.map(action => action.group), ["action", "legendary-action"]);
+});
+
 test("action bar keeps bonus-action fallback visible as payment metadata", () => {
   const model = createActionBarViewModel({
     actorRef: "actor:actor-a",

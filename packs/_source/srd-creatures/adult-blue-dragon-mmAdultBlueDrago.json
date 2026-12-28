@@ -1930,7 +1930,7 @@
     {
       "_id": "17amj5z5mtvcn000",
       "_key": "!actors.items!mmAdultBlueDrago.17amj5z5mtvcn000",
-      "name": "Shatter",
+      "name": "Shatter (Sonic Boom)",
       "type": "action",
       "img": "icons/magic/sonic/projectile-shock-wave-blue.webp",
       "system": {
@@ -2041,7 +2041,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Shatter"
+          "label": "Shatter (Sonic Boom)"
         },
         "ruleElements": [
           {

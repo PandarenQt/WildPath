@@ -1790,7 +1790,7 @@
     {
       "_id": "115qf269i0xak000",
       "_key": "!actors.items!mmAncientBrassDr.115qf269i0xak000",
-      "name": "Scorching Ray",
+      "name": "Scorching Ray (Blazing Light)",
       "type": "action",
       "img": "icons/magic/fire/projectiles-salvo-trio-orange.webp",
       "system": {
@@ -1896,7 +1896,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Scorching Ray"
+          "label": "Scorching Ray (Blazing Light)"
         },
         "ruleElements": []
       },

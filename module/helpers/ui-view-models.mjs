@@ -256,8 +256,10 @@ function groupActionEntries(actions) {
   return [...groups.values()].sort((a, b) => place(a) - place(b));
 }
 
+/** What an Action is listed under: its Action, Bonus Action or Reaction, before a pool that may pay instead (Extra Attack's). */
 function primaryCostCapability(cost) {
-  return cost.branches.find(branch => branch.length)?.[0]?.capability ?? "free";
+  const paid = cost.branches.flat().map(requirement => requirement.capability);
+  return paid.find(id => GROUP_ORDER.includes(id)) ?? paid[0] ?? "free";
 }
 
 function isActivationCost(cost) {

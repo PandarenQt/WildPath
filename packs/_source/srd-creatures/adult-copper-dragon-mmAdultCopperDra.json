@@ -1697,7 +1697,7 @@
     {
       "_id": "smnpvfym6ned0000",
       "_key": "!actors.items!mmAdultCopperDra.smnpvfym6ned0000",
-      "name": "Mind Spike",
+      "name": "Mind Spike (Mind Jolt)",
       "type": "action",
       "img": "icons/magic/unholy/beam-ringed-impact-purple.webp",
       "system": {
@@ -1837,7 +1837,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Mind Spike"
+          "label": "Mind Spike (Mind Jolt)"
         },
         "ruleElements": [
           {

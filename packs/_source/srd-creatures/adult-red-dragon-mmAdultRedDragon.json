@@ -398,7 +398,7 @@
     {
       "_id": "1dj34lk1crx5rc00",
       "_key": "!actors.items!mmAdultRedDragon.1dj34lk1crx5rc00",
-      "name": "Command",
+      "name": "Command (Commanding Presence)",
       "type": "action",
       "img": "icons/magic/sonic/scream-wail-shout-teal.webp",
       "system": {
@@ -686,7 +686,7 @@
           "metadata": {
             "spellLevel": 1
           },
-          "label": "Command"
+          "label": "Command (Commanding Presence)"
         },
         "ruleElements": [
           {
@@ -1330,7 +1330,7 @@
     {
       "_id": "136inz9u1veb3000",
       "_key": "!actors.items!mmAdultRedDragon.136inz9u1veb3000",
-      "name": "Scorching Ray",
+      "name": "Scorching Ray (Fiery Rays)",
       "type": "action",
       "img": "icons/magic/fire/projectiles-salvo-trio-orange.webp",
       "system": {
@@ -1417,7 +1417,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Scorching Ray"
+          "label": "Scorching Ray (Fiery Rays)"
         },
         "ruleElements": [
           {

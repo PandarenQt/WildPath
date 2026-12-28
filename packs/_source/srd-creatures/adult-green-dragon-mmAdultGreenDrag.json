@@ -878,7 +878,7 @@
     {
       "_id": "1htog4y16si1va00",
       "_key": "!actors.items!mmAdultGreenDrag.1htog4y16si1va00",
-      "name": "Mind Spike",
+      "name": "Mind Spike (Mind Invasion)",
       "type": "action",
       "img": "icons/magic/unholy/beam-ringed-impact-purple.webp",
       "system": {
@@ -1010,7 +1010,7 @@
           "metadata": {
             "spellLevel": 2
           },
-          "label": "Mind Spike"
+          "label": "Mind Spike (Mind Invasion)"
         },
         "ruleElements": []
       },

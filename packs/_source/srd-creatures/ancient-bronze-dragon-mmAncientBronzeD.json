@@ -3095,7 +3095,7 @@
     {
       "_id": "1cjez031wlhxzd00",
       "_key": "!actors.items!mmAncientBronzeD.1cjez031wlhxzd00",
-      "name": "Guiding Bolt",
+      "name": "Guiding Bolt (Guiding Light)",
       "type": "action",
       "img": "icons/magic/light/projectile-flare-blue.webp",
       "system": {
@@ -3230,7 +3230,7 @@
           "metadata": {
             "spellLevel": 1
           },
-          "label": "Guiding Bolt"
+          "label": "Guiding Bolt (Guiding Light)"
         },
         "ruleElements": []
       },

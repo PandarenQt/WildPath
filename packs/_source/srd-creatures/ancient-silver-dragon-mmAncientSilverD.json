@@ -2005,7 +2005,7 @@
     {
       "_id": "jxoxc91sr5pxh000",
       "_key": "!actors.items!mmAncientSilverD.jxoxc91sr5pxh000",
-      "name": "Hold Monster",
+      "name": "Hold Monster (Chill)",
       "type": "action",
       "img": "icons/magic/control/encase-creature-monster-hold.webp",
       "system": {
@@ -2076,7 +2076,7 @@
           "metadata": {
             "spellLevel": 5
           },
-          "label": "Hold Monster"
+          "label": "Hold Monster (Chill)"
         },
         "ruleElements": [
           {
