@@ -41,7 +41,7 @@ export function companionOwnershipChanges({ ownership = {}, record = {}, previou
     }
     return { changes, noted };
 }
-export function createFoundryCompanions({ game, fromUuid }) {
+export function createFoundryCompanions({ game, fromUuid, replace = value => foundry.data.operators.ForcedReplacement.create(value) }) {
     const resolve = async (ref) => await fromUuid(ref);
     async function apply(companion, { controllers, kind }) {
         const refs = [...new Set(controllers.filter(ref => typeof ref === "string" && ref))].slice(0, MAX_CONTROLLERS);
@@ -54,9 +54,12 @@ export function createFoundryCompanions({ game, fromUuid }) {
         const users = [...(game.users ?? [])];
         const { changes, noted } = companionOwnershipChanges({ ownership: companion.ownership, record: companion.flags?.wildpath?.ownershipBefore, previous, controllers: kept, users,
             owns: (userId, ref) => documents.get(ref)?.testUserPermission?.(users.find(user => user.id === userId), "OWNER") === true });
+        // Whole, without who is back to the default: V14 deletes no single key of it, and on an Actor a stored -1 is no access
+        // or, on an unlinked Token's, a question Token and Actor pass to each other without end.
+        const ownership = Object.fromEntries(Object.entries({ ...companion.ownership, ...changes }).filter(([, level]) => level !== INHERIT));
         await companion.update({
             "system.companion": { kind: COMPANION_KINDS.includes(String(kind)) ? kind : (current.kind ?? "companion"), controllers: kept },
-            ...Object.fromEntries(Object.entries(changes).map(([id, level]) => [`ownership.${id}`, level])),
+            ...(Object.keys(changes).length ? { ownership: replace(ownership) } : {}),
             ...Object.fromEntries(Object.entries(noted).map(([id, level]) => [`flags.wildpath.ownershipBefore.${id}`, level]))
         });
         return { ok: true, controllers: kept };

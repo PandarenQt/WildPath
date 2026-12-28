@@ -26,7 +26,7 @@ test("a Player whose control ends has the ownership they had before it, whicheve
   const {createFoundryCompanions} = await import("../module/adapters/foundry-v14-companions.mjs");
   const heroes = Object.fromEntries(["one", "two"].map(name => [`Actor.${name}`, {uuid: `Actor.${name}`, testUserPermission: user => user?.id === "ana"}]));
   const game = {user: {id: "gm", isGM: true}, users: Object.assign([...users], {activeGM: {id: "gm"}})};
-  const companions = createFoundryCompanions({game, fromUuid: ref => heroes[ref] ?? null});
+  const companions = createFoundryCompanions({game, fromUuid: ref => heroes[ref] ?? null, replace: value => value});
   const creature = (ownership, controllers=[]) => ({uuid: "Actor.horse", ownership, flags: {}, system: {companion: {kind: "companion", controllers}},
     async update(data) {
       for ( const [path, value] of Object.entries(data) ) {
@@ -45,13 +45,13 @@ test("a Player whose control ends has the ownership they had before it, whicheve
   };
   assert.deepEqual(await levels(creature({default: 0, ana: 3}), ["one"], [], ["one"], []), [3, 3, 3, 3], "the GM made her its Owner by hand");
   assert.deepEqual(await levels(creature({default: 0, ana: 2}), ["one"], [], ["one"], []), [3, 2, 3, 2], "an Observer");
-  assert.deepEqual(await levels(creature({default: 0}), ["one"], []), [3, -1], "a summon: nothing before");
+  assert.deepEqual(await levels(creature({default: 0}), ["one"], []), [3, undefined], "a summon: nothing before, and no -1 kept");
   // Two heroes of one player, one after the other and overlapping.
   assert.deepEqual(await levels(creature({default: 0, ana: 2}), ["one"], ["one", "two"], ["two"], []), [3, 3, 3, 2]);
   assert.deepEqual(await levels(creature({default: 0, ana: 3}), ["one"], ["one", "two"], ["two"], []), [3, 3, 3, 3]);
   assert.deepEqual(await levels(creature({default: 0, ana: 2}), ["one"], ["two"], []), [3, 3, 2]);
   // A world from before the record: controlled already, with nothing noted.
-  assert.deepEqual(await levels(creature({default: 0, ana: 3}, ["Actor.one"]), ["one", "two"], [], ["one"], []), [3, -1, 3, -1]);
+  assert.deepEqual(await levels(creature({default: 0, ana: 3}, ["Actor.one"]), ["one", "two"], [], ["one"], []), [3, undefined, 3, undefined]);
   // The GM lowered it meanwhile: that stays.
   const lowered = creature({default: 0, ana: 3});
   await levels(lowered, ["one"]);
@@ -83,13 +83,13 @@ test("an effect giving control makes its creature its giver's companion while it
     async update(data) {
       writes.push(data);
       this.system.companion = data["system.companion"];
-      for ( const [key, level] of Object.entries(data) ) if ( key.startsWith("ownership.") ) this.ownership[key.slice(10)] = level;
+      this.ownership = data.ownership ?? this.ownership;
     }};
   const effect = (id, metadata={control: true}, sourceRef=piper.uuid) => ({id, parent: swarm, disabled: false,
     flags: {wildpath: {conditionEffect: {sourceRef, metadata}}},
     async update(data) { if ( "flags.wildpath.controlRef" in data ) this.flags.wildpath.controlRef = data["flags.wildpath.controlRef"]; }});
   const game = {user: {id: "gm", isGM: true}, users: Object.assign([...users], {activeGM: {id: "gm"}})};
-  const companions = createFoundryCompanions({game, fromUuid: ref => ((ref === piper.uuid) ? piper : null)});
+  const companions = createFoundryCompanions({game, fromUuid: ref => ((ref === piper.uuid) ? piper : null), replace: value => value});
 
   await companions.onEffectCreated(effect("plain", {}));
   assert.equal(writes.length, 0, "an effect giving no control");
@@ -108,7 +108,7 @@ test("an effect giving control makes its creature its giver's companion while it
   swarm.effects.splice(swarm.effects.indexOf(again), 1);
   await companions.onEffectDeleted(again);
   assert.deepEqual(swarm.system.companion.controllers, [], "the last one gone, it is no one's");
-  assert.equal(swarm.ownership.ana, -1, "and its Player's ownership returns to the default");
+  assert.equal(swarm.ownership.ana, undefined, "and its Player's ownership returns to the default");
 
   // Only the active GM writes.
   const player = createFoundryCompanions({game: {...game, user: {id: "ana"}}, fromUuid: () => piper});
