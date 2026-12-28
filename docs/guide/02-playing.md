@@ -72,7 +72,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 Your Token goes wherever the mount goes and can't be moved by itself. You reach from any part of the mount's space, and a burst such as a Fireball that touches the mount reaches you too. A lasting area, such as a cloud, counts the space under your own Token. An enemy the mount leaves can make an Opportunity Attack against the mount, not you.
 
-When something moves the mount against its will, or knocks it or you Prone, you make a DC 10 Agility save. On a failure you fall off beside it, Prone. Dismount, also half your Speed, puts you in the free space beside the mount nearest you. The ride also ends when either of you dies, your mount disappears, or you are moved away from it. It goes on after a fight, but not on the next map: once the GM activates that map, mount again there.
+When something moves the mount against its will, or knocks it or you Prone, you make a DC 10 Agility save. On a failure you fall off beside it, Prone. Dismount, also half your Speed, puts you in the free space beside the mount nearest you. The ride also ends when either of you dies, your mount disappears, or you are moved away from it. It goes on after a fight, and through a portal, which takes you along with your mount. When the party's Tokens are placed anew on the next map it doesn't: once the GM activates that map, mount again there.
 
 **Traps.** Search (Perception) finds a hidden trap within 30 feet when your total meets its DC. A pit's lid is found with Study (Investigation) instead.
 

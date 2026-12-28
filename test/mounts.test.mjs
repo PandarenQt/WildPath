@@ -67,7 +67,7 @@ function world({metadata=RIDE, movement=[], inCombat=true, realFalls=false}={}) 
   }};
   const resolveAction = async options => ({ok: true, action: options.action});
   const falling = realFalls ? createFoundryFalling({game, coordinator, resolveAction}) : {fall: async (_actor, token) => falls.push(token.id), landed: async () => {}};
-  mounts = createFoundryMounts({game, coordinator, resolveAction, falling, fromUuid: uuid => list.find(token => token.uuid === uuid) ?? null});
+  mounts = createFoundryMounts({game, coordinator, resolveAction, falling, fromUuid: uuid => [...list, ...(game.arrivals ?? [])].find(token => token.uuid === uuid) ?? null});
   const target = token => ({tokenId: token.id, actorRef: token.actor.uuid});
   const state = (definition, token, results={}) => ({source: {tokenRef: hero.uuid}, actionDefinition: definition, targets: [target(token)], results});
   const mount = () => mounts.afterResolution({state: state({mount: "on"}, horse)});
@@ -307,7 +307,8 @@ test("a mount that can't be ridden any more keeps no trace of the ride", async (
   assert.deepEqual([mountOf(run.hero), run.horse.actor.effects], [null, []]);
 });
 
-test("a mount's Token gone: an unlinked one's effects went with it, a world Actor's and one on its new Scene end", async () => {
+test("a mount's Token gone: an unlinked one's effects went with it, a world Actor's and one on its new Scene end", async t => {
+  restoreGlobals(t, "foundry");
   // Unlinked: its effects can't be deleted, and its rider still falls.
   const unlinked = world({movement: [{mode: "fly"}]});
   await unlinked.mount();
@@ -324,12 +325,15 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
   await both.mounts.onTokenDeleted(both.hero);
   await both.mounts.onTokenDeleted(both.horse);
   assert.deepEqual(both.horse.actor.effects, []);
-  // Taken to another Scene: its new Token carries its effects.
+  // Taken to another Scene, its rider unable to follow (below): its new Token carries its effects.
+  t.mock.method(console, "warn", () => {});
+  globalThis.foundry = {utils: {}, documents: {modifyBatch: async () => { throw new Error("refused"); }}};
   const taken = world();
   await taken.mount();
   taken.scene.tokens.splice(1, 1);
   const deleted = [];
-  const landed = {id: "horse2", uuid: "Scene.next.Token.horse2", parent: {tokens: []}};
+  const landed = {...taken.horse, id: "horse2", uuid: "Scene.next.Token.horse2", parent: {...taken.scene, id: "next", tokens: Object.assign([], {get: () => undefined})}};
+  taken.hero.clone = () => ({...taken.hero, toObject: () => ({flags: structuredClone(taken.hero.flags)})});
   landed.actor = {uuid: "Scene.next.Token.horse2.Actor.horse", isToken: true, token: landed, effects: [{flags: taken.ride.flags, async delete() { deleted.push("ride"); }}]};
   taken.scene.tokens.push(landed);
   await taken.mounts.onTokenDeleted(taken.horse, {replacements: {horse: landed.uuid}});
@@ -344,6 +348,69 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
     scene.tokens.splice(0, together ? 2 : 1, arrived);
     await mounts.onTokenDeleted(hero, {replacements: {hero: arrived.uuid}});
     assert.equal(arrived.flags.wildpath.mount, together ? "horse" : null);
+  }
+});
+
+test("a mount taken to another Scene has its riders after it, on it, and the ride goes on", async t => {
+  restoreGlobals(t, "foundry");
+  for ( const [label, unlinked, idTaken] of [["linked", false, false], ["both unlinked", true, false], ["its id taken there", false, true]] ) {
+    const {scene, hero, horse, other, ride, mounts, mount, falls, saves, game} = world({movement: [{mode: "fly"}]});
+    if ( unlinked ) {
+      hero.actor.uuid = `${hero.uuid}.Actor.hero`;
+      hero.actor.isToken = horse.actor.isToken = true;
+      Object.assign(ride.flags.wildpath, {controlRef: hero.actor.uuid});
+      Object.assign(ride.flags.wildpath.conditionEffect, {sourceRef: `uuid:${hero.actor.uuid}`, originRef: null});
+      horse.actor.system.companion.controllers = ["Actor.other", hero.actor.uuid];
+    }
+    await mount();
+    await turns();
+    assert.equal(mountOf(hero), horse, label);
+    const next = {...scene, id: "next", uuid: "Scene.next", grid: {...scene.grid, name: "next"}};
+    next.tokens = Object.assign([], {get: id => next.tokens.find(token => token.id === id)});
+    if ( idTaken ) next.tokens.push({id: "hero", flags: {}});
+    const land = (token, data) => {
+      const made = {...token, ...data, id: data._id, uuid: `Scene.next.Token.${data._id}`, parent: next,
+        getCenterPoint: (point=made) => token.getCenterPoint(point)};
+      if ( token.actor.isToken ) {
+        const actor = {...token.actor, uuid: `${made.uuid}.Actor.${token.id}`, token: made, effects: []};
+        actor.system = structuredClone(token.actor.system);
+        actor.update = async changes => { actor.system.companion.controllers = changes["system.companion.controllers"]; };
+        for ( const effect of token.actor.effects ) {
+          const copy = {...effect, parent: actor, flags: structuredClone(effect.flags), async update(changes) {
+            copy.flags.wildpath.conditionEffect.sourceRef = changes["flags.wildpath.conditionEffect.sourceRef"];
+            copy.flags.wildpath.controlRef = changes["flags.wildpath.controlRef"];
+          }};
+          actor.effects.push(copy);
+        }
+        made.actor = actor;
+      } else token.actor.getDependentTokens = () => [made];
+      next.tokens.push(made);
+      return made;
+    };
+    const batches = [], hooks = [];
+    globalThis.foundry = {utils: {randomID: () => "fresh"}, documents: {modifyBatch: async ([create, remove]) => {
+      batches.push(remove);
+      assert.deepEqual([create.parent, create.keepId, remove.parent], [next, true, scene], label);
+      create.data.forEach(data => land(hero, data));
+      scene.tokens.splice(scene.tokens.indexOf(hero), 1);
+      hooks.push(mounts.onTokenDeleted(hero, remove));
+    }}};
+    hero.clone = (_data, context) => ({...hero, ...context, toObject: () => ({x: hero.x, y: hero.y, name: "hero", flags: structuredClone(hero.flags)})});
+    game.arrivals = next.tokens;
+    const steed = land(horse, {_id: "horse", x: 2000, y: 1000, elevation: 30, level: "cellar"});
+    scene.tokens.splice(scene.tokens.indexOf(horse), 1);
+    await mounts.onTokenDeleted(horse, {replacements: {horse: steed.uuid}});
+    await Promise.all(hooks);
+    const rider = next.tokens.at(-1);
+    assert.deepEqual([rider.id, mountOf(rider), at(rider), rider.elevation, rider.level], [idTaken ? "fresh" : "hero", steed, [11, 21], 30, "cellar"], label);
+    assert.deepEqual([batches.map(({ids, replacements, isUndo}) => [ids, replacements, isUndo])],
+      [[[["hero"], {hero: rider.uuid}, true]]], `${label}: gone from the first, off the undo list`);
+    assert.deepEqual([steed.actor.effects.length, falls, saves, [...scene.tokens]], [1, [], [], [other]], label);
+    if ( unlinked ) {
+      const {controlRef, conditionEffect} = steed.actor.effects[0].flags.wildpath;
+      assert.deepEqual([conditionEffect.sourceRef, controlRef, steed.actor.system.companion.controllers],
+        [`uuid:${rider.actor.uuid}`, rider.actor.uuid, ["Actor.other", rider.actor.uuid]], "its ride and its control are its new Actor's");
+    } else assert.deepEqual(steed.actor.effects, [ride]);
   }
 });
 
