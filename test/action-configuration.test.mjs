@@ -1155,7 +1155,7 @@ test("a choice of its creature's own spells (optionsFrom spells): its castings t
     value: (level === 6) ? sixth : 1, max: 2}))});
   const freeOption = discoverActionConfigurationChoices({definition, actorSystem: system()}).requests
     .find(choice => choice.id === "contingent-slot").options.find(option => !option.resources.length);
-  assert.deepEqual([freeOption.label, freeOption.labelData], ["WILDPATH.PROMPT.NoResource", undefined],
+  assert.deepEqual([freeOption.label, freeOption.labelData], ["WILDPATH.PROMPT.NoSlot", undefined],
     "a cantrip's free option (level 0) is not \"Free, at level 0\"");
   const free = freeOption.id;
   const configure = (picked, contingentSlot, sixth) => resolveActionConfiguration({definition, actorSystem: system(sixth),

@@ -170,7 +170,7 @@ export function knownDefensesLines(entries: readonly KnownDefenses[], {damage, c
 export function defenseParts(entry: Omit<KnownDefenses, "name">, {damage, condition, format}: {damage: (type: string) => string;
   condition: (id: string) => string; format: (key: string, data: Record<string, unknown>) => string}): string[] {
   const typed = (types: readonly string[]) => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {}));
-  const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => [...entry[kind].map(typed),
+  const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => [...entry[kind].flatMap(types => (types.length ? types.map(damage) : typed(types))),
     ...(entry.some?.[kind] ?? []).map(types => format("WILDPATH.KNOWN.Some", {types: typed(types)}))];
   return ([["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
     ["Vulnerable", listed("vulnerabilities")]] as const).filter(([, list]) => list.length)

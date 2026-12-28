@@ -27,6 +27,11 @@ test("the action bar shows the economy counters first, then pools, and Actions g
   assert.deepEqual(bar.groups.map(group => [group.id, group.label, group.actions.map(entry => [entry.label, entry.enabled])]), [
     ["action", "WILDPATH.ACTIONBAR.Group.action", [["Strike", true]]],
     ["bonus-action", "WILDPATH.ACTIONBAR.Group.bonus", [["Jab", true]]]], "gear is not an Action");
+  // An Action a pool of its own pays for is listed under that pool's name, not its id ("Hunters Prey").
+  const hunter = creature();
+  hunter.system.pools.push({id: "hunters-prey", label: "Hunter's Prey", value: 1, max: 1});
+  hunter.items = [...hunter.items, action("Choose", "hunters-prey")];
+  assert.equal(actionBarContext({actor: hunter, conditions}).groups.find(group => group.id === "hunters-prey").label, "Hunter's Prey");
 });
 
 test("the action bar shows Hit Points, Temporary Hit Points, and at 0 the death saves of a creature that makes them", () => {

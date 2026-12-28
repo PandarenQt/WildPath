@@ -36,6 +36,8 @@ test("a defense against some sources only is told as that, not as all damage", (
   assert.deepEqual([defenses.immunities, defenses.resistances, defenses.some], [[], [["fire"]], {immunities: [[]], resistances: [["cold"]]}]);
   const format = (key, data) => `${key.split(".").at(-1)}(${data.types ?? data.list ?? ""})`;
   assert.deepEqual(defenseParts(defenses, {damage: type => type, condition: id => id, format}), ["Immune(Some(All()))", "Resistant(fire, Some(cold))"]);
+  assert.deepEqual(defenseParts({conditions: [], resistances: [], vulnerabilities: [], immunities: [["fire", "poison"], ["poison"], []]},
+    {damage: type => type, condition: id => id, format}), ["Immune(fire, poison, All())"], "a type two rules give is named once");
 });
 
 /** A creature with `features` (rules on one active feature) and `effects`. */

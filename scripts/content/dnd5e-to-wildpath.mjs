@@ -3409,7 +3409,7 @@ const CHOOSE_ACTIONS = Object.freeze({
     // against a different creature that is within 5 feet of the original target ... that you haven't attacked this turn."
     {id: "horde-breaker", label: "Horde Breaker", ruleElements: [{schemaVersion: 1, id: "horde-breaker", type: "AttackOpening", label: "Horde Breaker",
       data: {opener: {tagsAny: ["melee", "ranged"]}, attack: {tagsAny: ["melee", "ranged"]}, free: {tagsAny: ["melee", "ranged"]}, weapon: "same", near: 5,
-        unattacked: true, anyAttack: true, abilityDamage: true}}]}], "option", "Option"),
+        unattacked: true, anyAttack: true, abilityDamage: true}}]}], "option", document.name),
   // 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
   // Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
   // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all

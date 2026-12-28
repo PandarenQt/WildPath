@@ -267,11 +267,20 @@ export async function promptActionConfiguration({definition, actorSystem, name=n
     const requests = discovery.requests.filter(request => !asked.has(request.id));
     if ( !requests.length || !Dialog?.input ) return answered;
     for ( const {id} of requests ) asked.add(id);
+    // Nothing to decide and nothing spent (a readied Fireball's slot, paid as it was readied): no dialog.
+    if ( requests.every(freeOnly) && !(concentration && startsConcentration(definition)) ) {
+      answered = {...answered, ...Object.fromEntries(requests.map(({id, options}) => [id, {paymentOptionId: options[0].id}]))};
+      continue;
+    }
     const choices = await askChoices({definition, actorSystem, name, concentration, requests, answered: answered ?? {}, Dialog});
     if ( !choices ) return null;
     answered = {...answered, ...choices};
   }
 }
+
+/** Whether a payment choice has one option, which spends nothing; a Ritual is still asked, as it takes longer (`freeCastAs`). */
+const freeOnly = ({type, options=[]}) => (type === ACTION_CHOICE_TYPES.RESOURCE) && (options.length === 1) && !options[0].resources?.length
+  && !options[0].metadata?.freeCastAs;
 
 /** One dialog of an Action's choices (`requests`), its preview made with those already `answered`; null when cancelled. */
 async function askChoices({definition, actorSystem, name, concentration, requests, answered, Dialog}) {
@@ -471,6 +480,11 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
     .filter(Boolean);
   const temporary = definition.healing?.every(entry => entry.healingType === "temporary");
   if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  // What its effects add to a Hit Point maximum (Aid's 5, more with a higher slot).
+  const maximum = (preview.effects ?? definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
+    .filter(rule => (rule.type === "Modifier") && rule.data?.domains?.includes("resources.health.max") && !rule.predicate)
+    .map(rule => shown({expression: rule.data.valueExpression ?? {type: "constant", value: rule.data.value}})).filter(Boolean);
+  if ( maximum.length ) lines.push([localize("WILDPATH.PROMPT.Configure.MaxHitPoints"), `+${maximum.join(" + ")}`]);
   // Its user's bonus to its spells' DC counts on a written one too (a scroll's), as when it is used.
   const dc = numbers.dc ?? definition.save?.dc?.value;
   if ( definition.save ) {

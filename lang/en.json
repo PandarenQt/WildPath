@@ -392,6 +392,7 @@
           "wall": "{feet} ft. wall"
         },
         "Duration": "Duration",
+        "MaxHitPoints": "Hit Point maximum",
         "Round": "1 round",
         "Rounds": "{count} rounds",
         "ToHit": "To hit",
@@ -410,6 +411,7 @@
       "Yes": "Yes",
       "No": "No",
       "NoResource": "No resource",
+      "NoSlot": "No spell slot",
       "FreeAtLevel": "Free, at level {level}",
       "Ritual": "Ritual",
       "RitualAtLevel": "Ritual: no spell slot, at level {level}",

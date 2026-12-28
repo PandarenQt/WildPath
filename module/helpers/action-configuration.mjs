@@ -478,14 +478,14 @@ function createPaymentChoiceOption(option, choiceDefinition, resourceById) {
   });
 
   // A spell cast free (a stored spell released, Spell Mastery) says so with its level; a cantrip's free option (level 0)
-  // keeps "No resource". A Ritual's says it is one (`metadata.freeCastAs`).
+  // reads "No spell slot". A Ritual's says it is one (`metadata.freeCastAs`).
   const free = !resources.length && (inferred.castingLevel > 0);
   const effects = valueByResourceId(choiceDefinition.effectsByResourceId, firstResource?.resourceId);
   return {
     id: option.id,
     label: resources.length
       ? resources.map(resource => resource.label).join(" + ")
-      : free ? (inferred.freeCastAs?.label ?? "WILDPATH.PROMPT.FreeAtLevel") : "WILDPATH.PROMPT.NoResource",
+      : free ? (inferred.freeCastAs?.label ?? "WILDPATH.PROMPT.FreeAtLevel") : `WILDPATH.PROMPT.${inferred.castingLevel === 0 ? "NoSlot" : "NoResource"}`,
     ...(free ? {labelData: {level: inferred.castingLevel}} : {}),
     value: option.id,
     paymentOptionId: option.id,

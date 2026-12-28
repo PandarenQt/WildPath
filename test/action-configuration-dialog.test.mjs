@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {fittingSlots, promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {WILDPATH} from "../module/config.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {atCastLevel} from "../module/helpers/spellcasting.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
 const definition = packed("actions", "scaling-bolt").system.definition;
@@ -21,6 +23,25 @@ test("an Action's choices are asked before use, and the answer is the authority'
   assert.equal(cancelled, null, "a cancelled dialog cancels the use");
   const plain = {...definition, configuration: []};
   assert.equal(await promptActionConfiguration({definition: plain, actorSystem, DialogV2}), undefined, "no choices, no dialog");
+});
+
+test("a readied spell's slot, one option that spends nothing, is not asked; a Ritual's is", async () => {
+  const unasked = {input: async () => assert.fail("no dialog")};
+  const held = atCastLevel(srdItem("fireball").system.definition, 3);
+  const choices = await promptActionConfiguration({definition: held, actorSystem, DialogV2: unasked});
+  assert.equal(resolveActionConfiguration({definition: held, actorSystem, choices}).configuration.castingLevel, 3);
+  const ritual = structuredClone(held);
+  ritual.configuration[0].metadata.freeCastAs = {label: "Ritual"};
+  assert.equal(await promptActionConfiguration({definition: ritual, actorSystem, DialogV2: {input: async () => null}}), null, "asked");
+});
+
+test("Aid's dialog says its number is Hit Points", () => {
+  const line = slot => renderConfigurationPreview({definition: srdItem("aid").system.definition, actorSystem: {...actorSystem,
+    pools: [2, 3].map(level => ({id: `spell-slot.${level}`, label: `Level ${level}`, value: 1, max: 1}))},
+    choices: {"spell-slot": {resourceId: `spell-slot.${slot}`}}});
+  for ( const [slot, amount] of [[2, 5], [3, 10]] ) {
+    assert.ok(line(slot).includes(`<dt>WILDPATH.PROMPT.Configure.MaxHitPoints</dt><dd>+${amount}</dd>`), line(slot));
+  }
 });
 
 test("the preview shows what a choice makes: the slot it spends and the scaled dice", () => {

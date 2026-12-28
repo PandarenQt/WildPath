@@ -125,7 +125,7 @@ export function knownDefensesLines(entries, { damage, condition, format }) {
 /** A creature's defenses, a phrase for each kind it has: "immune to Poison, Poisoned", "resistant to Fire". */
 export function defenseParts(entry, { damage, condition, format }) {
     const typed = (types) => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {}));
-    const listed = (kind) => [...entry[kind].map(typed),
+    const listed = (kind) => [...entry[kind].flatMap(types => (types.length ? types.map(damage) : typed(types))),
         ...(entry.some?.[kind] ?? []).map(types => format("WILDPATH.KNOWN.Some", { types: typed(types) }))];
     return [["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
         ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)

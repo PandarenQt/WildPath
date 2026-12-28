@@ -199,12 +199,13 @@ Action Economy so the previewed configuration is the same configuration later co
 - The dialog (`promptActionConfiguration`, foundry-v14-prompt-adapter.mjs) shows the authority's own configuration
   controls. Only payable options are offered.
 - Under them is a live preview from `createResolvedActionPreview`, refreshed on every change: what the choice
-  spends, the damage dice it makes, its healing, and the save. Healing read from the damage dealt (`amount.damage`)
+  spends, the damage dice it makes, its healing, what it adds to a Hit Point maximum (Aid), and the save. Healing read from the damage dealt (`amount.damage`)
   reads as its share in words ("Half the Necrotic damage dealt"; the whole amount, half of it rounded down, or "Based
   on" for any other expression). A formula neither `formatFormula` nor the preview's own `formula` can write is left
   out, never shown as its expression type.
 - Confirming sends `{choices}` with the intent, and the authority checks them again. Cancelling cancels the use.
-- An Action with no active choices opens no dialog.
+- An Action with no active choices opens no dialog, nor does one whose only choice is a payment with one option that spends
+  nothing (a readied spell's slot), unless it would end Concentration or is a Ritual.
 - Live (Player1, action bar): a slot spell offered the 1st- and 2nd-level slots. The preview went from 2d6 fire to
   3d6 fire, and confirming spent the 2nd-level slot and rolled 3d6.
 

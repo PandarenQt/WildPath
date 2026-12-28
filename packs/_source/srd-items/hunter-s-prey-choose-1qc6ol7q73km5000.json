@@ -102,7 +102,7 @@
         {
           "id": "option",
           "type": "select-one",
-          "label": "Option",
+          "label": "Hunter's Prey",
           "required": true,
           "options": [
             {
