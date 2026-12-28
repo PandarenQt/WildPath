@@ -123,6 +123,9 @@ const labelOf = (uuid: string, view: View) => {
   return `${view.entries.get(uuid)?.name ?? nameOf(uuid)}${text ? ` (${text})` : ""}`;
 };
 
+/** A choice nothing is left for, said rather than skipped; the level can still be taken. */
+const noOptions = (legend: string) => `<fieldset data-empty>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoOptions")}</p></fieldset>`;
+
 /**
  * A choice of spells (Magic Initiate, a class's cantrips or spells): one option per spell, not one its creature already
  * has or gets at this level (spellChoiceOptions). A class's may be left open (`optional`), and are listed by level.
@@ -130,7 +133,8 @@ const labelOf = (uuid: string, view: View) => {
 function spellChoiceHtml(entry: LevelStep["entry"], name: string, legend: string, view: View, {optional=false}={}): string {
   const owned = new Set([...view.granted, ...view.items.map(item => String((item as {_stats?: {compendiumSource?: string}})._stats?.compendiumSource ?? ""))]);
   const options = spellChoiceOptions(view.entries.values(), entry.pool, owned);
-  if ( !options.length || !entry.count ) return "";
+  if ( !entry.count ) return "";
+  if ( !options.length ) return noOptions(legend);
   return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${
     format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, {count: entry.count})}</p>
     ${options.map((option, at) => `${(entry.pool?.maxSpellLevel && (option.level !== options[at - 1]?.level))
@@ -166,13 +170,18 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
       const ownedSource = new Map(view.items.map(item => [item.id,
         (item as {flags?: {wildpath?: {source?: {id?: string}}}}).flags?.wildpath?.source?.id ?? null]));
       const names = new Map(owned.map(item => [item.id, item.name]));
+      // A level that only lets one be replaced lets a creature with none pick its first (it was left open at an earlier one).
+      const missed = !entry.count && !!entry.replacement && !owned.length;
+      const count = missed ? 1 : (entry.count ?? 0);
       const replaceable = groupedOptions(owned.map(item => item.id), id => ownedSource.get(id) ?? null);
       const replace = (entry.replacement && owned.length) ? `<label>${localize("WILDPATH.LEVELUP.Replace")} <select name="${name}.replace" data-replace>
         <option value="">${localize("WILDPATH.LEVELUP.ReplaceNone")}</option>${replaceable.map(value => `<option value="${escape(value)}">${
           escape(value.includes(",") ? (names.get(value.split(",")[0]!) ?? "").replace(/ \([^)]*\)$/u, "") : (names.get(value) ?? value))
         }</option>`).join("")}</select></label>` : "";
-      if ( !options.length || (!entry.count && !replace) ) return "";
-      return `<fieldset data-count="${entry.count ?? 0}">${legend}<p class="hint">${format("WILDPATH.LEVELUP.Choose", {count: entry.count ?? 0})}</p>
+      if ( !options.length ) return entry.count ? noOptions(legend) : "";
+      if ( !count && !replace ) return "";
+      return `<fieldset data-count="${count}"${missed ? " data-optional" : ""}>${legend}<p class="hint">${
+        format(`WILDPATH.LEVELUP.${missed ? "ChooseUpTo" : "Choose"}`, {count})}</p>
         ${replace}${options.map(value => checkbox(name, value, value.includes(",")
           ? labelOf(value.split(",")[0]!, view).replace(/ \([^)]*\)$/u, "") : labelOf(value, view))).join("")}</fieldset>`;
     }
@@ -301,13 +310,17 @@ function prerequisiteFacts(actor: LevelActor, held: LevelItem[]): Omit<Prerequis
       .filter((key): key is string => !!key))};
 }
 
-/** The feats and subclasses the compendiums offer, those its creature meets the prerequisites of. */
-async function compendiumOptions(item: LevelItem, totalLevel: number, actor: LevelActor, held: LevelItem[]):
+/**
+ * The feats and subclasses the compendiums offer, those its creature meets the prerequisites of: with what this level
+ * itself `granted` (a Fighting Style feat needs the feature its own level gives).
+ */
+async function compendiumOptions(item: LevelItem, totalLevel: number, actor: LevelActor, held: LevelItem[], granted: ReadonlySet<string>):
   Promise<Pick<View, "feats" | "subclasses" | "entries" | "allows">> {
   const feats = new Map<string, IndexEntry>();
   const subclasses = new Map<string, IndexEntry>();
   const entries = new Map<string, IndexEntry>();
-  const facts = prerequisiteFacts(actor, held);
+  const given: IndexEntry[] = [];
+  let facts: Omit<PrerequisiteFacts, "level">;
   // A feat by its creature's level; a class option by the level its class reaches. Something it has, unless repeatable.
   const allows = (uuid: string, level: number) => {
     const entry = entries.get(uuid);
@@ -323,6 +336,8 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
     if ( pack.documentName !== "Item" ) continue;
     for ( const entry of await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier",
       "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"]}) ) {
+      // What a level grants comes even from a source this world does not offer.
+      if ( granted.has(entry.uuid) ) given.push(entry);
       if ( !allowed(entry, pack.metadata?.packageName ?? "") ) continue;
       entries.set(entry.uuid, entry);
       // A feat converted into several Items (Chef's Actions) is one option, its Items taken together; by name, the
@@ -338,6 +353,7 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
         && !subclasses.has(entry.name) ) subclasses.set(entry.name, entry);
     }
   }
+  facts = prerequisiteFacts(actor, [...held, ...given as unknown as LevelItem[]]);
   const byName = (a: IndexEntry, b: IndexEntry) => a.name.localeCompare(b.name);
   return {feats: [...feats.values()].filter(feat => allows(feat.uuid, totalLevel)).sort(byName), subclasses: [...subclasses.values()].sort(byName),
     entries, allows};
@@ -420,13 +436,13 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
   const fortitude = actorAbilityModifier(actor, "fortitude") ?? 0;
   const rolled = isClass && !first && (game.settings.get("wildpath", "rollHitPoints") === true);
   const held = without(actor, replacing);
-  const view: View = {...held, ...await compendiumOptions(item, otherLevels + level, actor, held.items),
-    granted: new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : [])),
+  const granted = new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : []));
+  const view: View = {...held, ...await compendiumOptions(item, otherLevels + level, actor, held.items, granted), granted,
     weapons: steps.flatMap(step => step.entry.grants ?? []).filter(key => key.startsWith("weapons:")).map(key => key.slice("weapons:".length)),
     hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", {die: `d${hitDie}`, fortitude})
       : format("WILDPATH.LEVELUP.HitPoints", {value: hitPointsForLevel({hitDie, first, fortitude})})) : null};
   const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
-  if ( !confirm && !/<(?:input|select)\b/u.test(sections) && !view.hitPoints ) return apply(actor, item, {level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record});
+  if ( !confirm && !/<(?:input|select)\b| data-empty>/u.test(sections) && !view.hitPoints ) return apply(actor, item, {level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record});
   const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${
     sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
   const form = await askForm({title: isClass ? format("WILDPATH.LEVELUP.Title", {name: item.name, level}) : format("WILDPATH.LEVELUP.Origin", {name: item.name}),

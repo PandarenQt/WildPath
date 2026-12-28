@@ -554,6 +554,43 @@ test("a level's features that the compendiums no longer have are named in warnin
   assert.ok(globalThis.ui.notifications.warned.length);
 });
 
+test("every choice an SRD class or subclass asks has options at its level, counting what that level gives", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const all = readdirSync("packs/_source/srd-classes").map(file => JSON.parse(readFileSync(`packs/_source/srd-classes/${file}`, "utf8")));
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  let walked = 0;
+  for ( const {name, system: {advancement}} of all.filter(entry => entry.type === "class") ) {
+    for ( const level of new Set(advancement.filter(entry => (entry.type === "choice") && entry.count).map(entry => entry.level)) ) {
+      // As a level-up leaves it: what the earlier levels give is held.
+      const earlier = advancement.filter(entry => (entry.type === "grant") && (entry.level < level)).flatMap(entry => entry.items);
+      const {actor, classItem, items} = await srdCreature(name, {level});
+      globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+      await actor.createEmbeddedDocuments("Item", await Promise.all(earlier.map(async uuid => globalThis.game.items.fromCompendium(await globalThis.fromUuid(uuid)))));
+      assert.ok(items.length > earlier.length);
+      let content = "";
+      globalThis.foundry.applications.api.DialogV2.wait = async config => { content ||= config.content; return null; };
+      actor.system.classes = [{id: classItem.system.identifier, level, spellcasting: classItem.system.spellcasting}];
+      await levelUp(actor, classItem, {level});
+      for ( const [index, step] of stepsForLevel(classItem, level).entries() ) {
+        if ( (step.kind !== "choice") || !step.entry.count ) continue;
+        walked++;
+        assert.ok(content.split(`type="checkbox" name="s${index}"`).length > step.entry.count, `${name} ${level}: ${step.title}`);
+      }
+      assert.ok(!content.includes("data-empty"), `${name} ${level}`);
+    }
+  }
+  assert.ok(walked > 15, String(walked));
+});
+
+test("a Fighter who left its Fighting Style open is offered one at its next level; a choice nothing fits is said, not skipped", async () => {
+  const style = async options => (await srdLevelUp("Fighter", {level: 2, ...options})).content.split("<fieldset").find(step => step.includes("Fighting Style</legend>"));
+  assert.match(await style({held: ["Fighting Style"]}), /^ data-count="1" data-optional>.*ChooseUpTo.*phbfstArchery000"/su);
+  assert.match(await style({held: ["Fighting Style", "Defense"]}), /^ data-count="0">.*data-replace.*phbfstArchery000"/su);
+  const {content} = await casterLevelUp(new FormData(), [{type: "choice", level: 1, count: 1, items: ["Compendium.x.Item.gone"]}, {type: "choice", level: 1, count: 1,
+    title: "Lore", pool: {subtype: "none"}}]);
+  assert.match(content, /<fieldset data-empty><legend>Lore<\/legend><p class="hint">WILDPATH\.LEVELUP\.NoOptions/u);
+});
+
 test("a level that asks for a subclass can be taken when the compendiums have none for the class", async () => {
   const {content} = await casterLevelUp(new FormData(), [{type: "subclass", level: 1}]);
   assert.ok(content.includes("WILDPATH.LEVELUP.NoSubclass"));

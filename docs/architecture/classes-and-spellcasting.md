@@ -298,7 +298,8 @@ infusions (any artificer level from 3rd). The converter keeps those levels (`cou
 used to drop every level without a new pick.
 - **The dialog.** A choice step lists only options its creature doesn't have (`choiceOptions`). It also offers to
   replace one it has, an active Item from that pool by compendium source. Replacing one allows one more pick, and an
-  option checked in one step is greyed in the others.
+  option checked in one step is greyed in the others. A creature with none to replace (left open earlier, or from before
+  the choice was offered) may pick one there instead, or leave it.
 - **Applying it.** The replaced Item stays, set inactive, with `flags.wildpath.replaced {atLevel, by}`. Its rules,
   training and granted Actions stop; the authority refuses an inactive Action, and an inactive Metamagic option is no
   longer known. Switching it back on restores it.
@@ -325,7 +326,9 @@ Feats, Invocations, Maneuvers, Metamagic options and infusions carry `flags.wild
 
 The level-up dialog offers a feat, or a choice's option, only when its creature meets them (`unmetPrerequisites`), and
 not one it already has unless repeatable. It knows what the creature has by identifier, or by name as a slug for Items
-converted before identifiers were kept.
+converted before identifiers were kept. What the level itself grants counts as held, since the choice and the feature it
+needs often come together (a Fighter's Fighting Style). A choice with a count that nothing fits is shown with a reason
+(`noOptions`), never dropped.
 
 Live (14.369): with its own Grappler switched off, QA Fighter's level 8 offered Grappler at Strength 16 and Dexterity
 13; at 10 and 10 it didn't. With Grappler on, it isn't offered again.

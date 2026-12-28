@@ -955,6 +955,7 @@
       "ReplaceNone": "Keep them all",
       "Replaced": "{name} was replaced.",
       "NoSubclass": "The compendiums have no subclass for this class. Confirm takes the level without one. To choose one now, close this and ask the GM to add it.",
+      "NoOptions": "Nothing here can be chosen: you have it already, do not meet its prerequisites, or the compendiums do not have it.",
       "NoFeat": "No feat: increase abilities",
       "PickItem": "Pick one",
       "NoEquipment": "None of this",
