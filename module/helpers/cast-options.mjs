@@ -298,6 +298,9 @@ export function castsUnprepared(item) {
 }
 /** A spell its creature can't cast as it has not prepared it: what the bar leaves out, and Item#use and the authority refuse. */
 export const barredUnprepared = (item) => isUnprepared(item) && !castsUnprepared(item);
+/** Why an Action switched off can't be used (a lang key), null when it is on: another replaced it, or it was put down. */
+export const switchedOffReason = (item) => ((item?.system?.active !== false) ? null
+    : item.flags?.wildpath?.replaced ? "WILDPATH.LEVELUP.Replaced" : "WILDPATH.REFUSAL.Equip");
 /** An unprepared spell cast through an `unprepared` option: its slot choice keeps only the branch that spends nothing. */
 export function withUnpreparedCast(raw, item) {
     if (!castsUnprepared(item))

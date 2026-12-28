@@ -2397,6 +2397,7 @@
         "dies": "Dies"
       },
       "Suppressed": "Suppressed",
+      "Replaced": "Replaced",
       "EffectSource": "From {name}",
       "Release": "Release",
       "Unarmored": "Unarmored",

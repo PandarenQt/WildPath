@@ -5,7 +5,7 @@ import {discoverActionConfigurationChoices, withoutComponents, withReplacedCosts
 import {actionDefinitionFromAction, actionDefinitionActivationCost} from "./action-definitions.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "./action-economy.mjs";
 import {deathSavesView, savesForDeath} from "./death-saves.mjs";
-import {barredUnprepared} from "./cast-options.mjs";
+import {barredUnprepared, switchedOffReason} from "./cast-options.mjs";
 import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "./combat.mjs";
@@ -322,8 +322,10 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     },
     groups: [...[...bar.groups.map(group => group.id), ...EXTRA_GROUPS].flatMap(groupId => {
       // An unprepared spell is not on the bar (Baldur's Gate 3) unless it can be cast so (Ritual Adept); the sheet prepares it.
+      // Nor is an Action switched off, as a replaced cantrip is.
       const actions = bar.groups.flatMap(group => group.actions.flatMap(ref => byRef.get(ref) ?? [])
-        .filter(action => (placeOf(group.id, action) === groupId) && !barredUnprepared(items.get(action.id ?? ""))));
+        .filter(action => (placeOf(group.id, action) === groupId) && !barredUnprepared(items.get(action.id ?? ""))
+          && !switchedOffReason(items.get(action.id ?? ""))));
       const label = actionGroupLabel(groupId, bar.groups.find(group => group.id === groupId)?.label);
       return actions.length ? [{id: groupId, label, actions: actions.map(view(groupId))}] : [];
     }),

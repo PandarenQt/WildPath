@@ -51,7 +51,9 @@ export function createActorSheetViewModel({
   const barViews = new Map(actionBarContext({actor, localize}).groups.flatMap(group => group.actions).map(view => [view.id, view]));
   const actionItems = groupedItems.action.map(item => ({
     ...item,
-    availability: summarizeActionAvailability(actionById.get(item.id), barViews.get(item.id))
+    // Switched off: not on the bar, and refused.
+    availability: item.active ? summarizeActionAvailability(actionById.get(item.id), barViews.get(item.id))
+      : {enabled: false, state: ACTION_BAR_ENTRY_STATES.UNAVAILABLE, code: null, defaultPaymentOptionId: null, reason: item.off}
   }));
 
   // The bar's own groups in its order, unprepared spells (which it leaves out) under their level too.
@@ -204,6 +206,8 @@ function normalizeItemEntry(item) {
     activationCost: clonePlain(item?.system?.getActivationCost?.() ?? item?.activationCost ?? item?.system?.activationCost ?? null),
     cost: clonePlain(item?.cost ?? item?.system?.cost ?? null),
     active: item?.system?.active !== false,
+    // Said on the row of one switched off: another replaced it, or it was put down.
+    off: (item?.system?.active !== false) ? null : item.flags?.wildpath?.replaced ? "WILDPATH.SHEET.Replaced" : "WILDPATH.SHEET.Unequipped",
     // Brought by another Item, it goes where that goes, so its row can't be dragged off the sheet.
     granted: !!item?.flags?.wildpath?.grantedBy,
     quantity: Number.isFinite(Number(item?.system?.quantity)) ? Number(item.system.quantity) : null,

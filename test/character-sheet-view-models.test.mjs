@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createActorSheetViewModel} from "../module/helpers/character-sheet-view-models.mjs";
+import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
 function system({action=1, focus=2}={}) {
@@ -132,6 +133,20 @@ test("gear rows show equipped, quantity and weight; the header shows the effecti
   assert.deepEqual([model.header.ac, model.header.baseAc], [14, 12]);
   assert.deepEqual([createActorSheetViewModel({actor: {system: {defenses: {ac: {value: 11}}}}}).header.ac], [11],
     "without an effective AC the stored one shows");
+});
+
+test("a cantrip another replaced, switched off, is shown so on the sheet and left off the action bar", () => {
+  const cantrip = {...srdItem("ray-of-frost-"), id: "ray"};
+  const actor = {id: "mage", name: "Mage", items: [cantrip], effects: [], system: system()};
+  const shown = () => {
+    const view = createActorSheetViewModel({actor}).actionItems[0].availability;
+    return [view.enabled, view.reason, actionBarContext({actor}).groups.flatMap(group => group.actions).length];
+  };
+  assert.deepEqual(shown(), [true, "WILDPATH.SHEET.Availability.Ready", 1]);
+  cantrip.system = {...cantrip.system, active: false};
+  assert.deepEqual(shown(), [false, "WILDPATH.SHEET.Unequipped", 0], "a weapon put down");
+  cantrip.flags = {wildpath: {replaced: {atLevel: 5}}};
+  assert.deepEqual(shown(), [false, "WILDPATH.SHEET.Replaced", 0]);
 });
 
 test("an Action row is ready only when the action bar's button is: a spent slot, an unequipped item and a Forbid say why", async () => {
