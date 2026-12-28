@@ -980,6 +980,30 @@ test("in an encounter a Prone creature can't fly or burrow, and its swim or clim
   assert.notEqual(await approve("fly", {started: false}), "MOVEMENT_PRONE");
 });
 
+test("the authority refuses a jump beyond the creature's reach in an encounter, the GM's drag never, and a leap costs 10 feet", async t => {
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  const approve = async (steps, {user=PLAYER, started=true, leap=0}={}) => {
+    const fixture = createMovementRuntimeFixture();
+    fixture.actor.system.abilities = {might: {value: 10}};
+    if ( leap ) fixture.actor.getStatistic = domains => ({applied: [].concat(domains).includes("jump.leap") ? [{domains: ["jump.leap"], value: leap}] : []});
+    fixture.scene.grid.measurePath = ([a, b]) => { const spaces = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / fixture.scene.grid.size;
+      return {spaces, distance: spaces * 5}; };
+    globalThis.game = {combats: [{started, combatants: [{actor: fixture.actor}]}]};
+    for ( const each of [fixture.gmGame, fixture.playerGame] ) each.combats = globalThis.game.combats;
+    const game = (user === GM) ? fixture.gmGame : fixture.playerGame;
+    const movement = movementOperation(fixture.token, {offsets: Array.from({length: steps}, (_, index) => ({i: index + 1, j: 0}))});
+    for ( const waypoint of movement.pending.waypoints ) waypoint.action = "jump";
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, user, game, movement});
+    const {approved, code, payment} = await ((user === GM) ? fixture.gmAuthority : fixture.playerAuthority).requestMovementApproval(intent);
+    return approved ? payment.actorResourceAmount : code;
+  };
+  assert.deepEqual([await approve(1), await approve(2)], [5, "MOVEMENT_JUMP_TOO_FAR"], "5 feet standing, of Might 10");
+  assert.equal(await approve(2, {user: GM}), 10);
+  assert.notEqual(await approve(2, {started: false}), "MOVEMENT_JUMP_TOO_FAR", "free outside an encounter");
+  assert.equal(await approve(6, {leap: 30}), 10);
+});
+
 test("the runtime supplies area bars: a ward refuses a creature's walk into it, the GM's drag too", async () => {
   const approve = async ({user=PLAYER, bars={}, to=2}={}) => {
     const fixture = createMovementRuntimeFixture();

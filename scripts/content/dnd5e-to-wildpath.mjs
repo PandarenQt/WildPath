@@ -6328,6 +6328,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.attributes\.(?:ac\.)?bonus \(/u.test(note)));
   }
   addPassive(...factRules);
+  if ( ["feat", "equipment"].includes(document.type) ) addPassive(...jumpRules(plainText(document), identifierOf(document)));
   // What its spent Hit Point Dice heal (Periapt of Wound Closure's double), unless an Action's effect already gives it for
   // a while (Potion of Vitality's 24 hours): the Item itself would then give it just by being carried.
   const effectRuleIds = new Set(items.flatMap(item => item.system?.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
@@ -10472,9 +10473,9 @@ export function reflectChanceOf(text) {
 const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Detect Poison and Disease", "Disguised", "Cannot Lie",
   "Water Breathing", "Water Walking", "Speaking with Plants", "Speaking with Animals", "Carrying Message", "Altered Appearance",
   "Hidden from Divination", "Comprehending Languages", "Tongues", "Telepathic Bond", "Scrying",
-  // Mind Spike: "you always know the target's location"; Calm Emotions' indifference; Jump's 30-foot jumps;
-  // Bestial Soul's longer jumps (jumps are not tracked).
-  "Spiked", "Indifference", "Jump", "Saltatorial Soul",
+  // Mind Spike: "you always know the target's location"; Calm Emotions' indifference;
+  // Bestial Soul's longer jumps (by a check's total).
+  "Spiked", "Indifference", "Saltatorial Soul",
   // Arcanist's Magic Aura's "Masked"; telepathy and speech only.
   "Masked", "Psychic Whispers", "Telepathically Linked", "Universal Speech",
   // Levitate's hovering (heights are not tracked), Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
@@ -13801,8 +13802,12 @@ function commonActivity({document, activity, system, spell, level, pool, notes=[
   // Its reason says why its own requirement alone does not hold, not one its feature adds or changes.
   const reason = (own && !taken?.requires) ? rules[0].metadata?.requiresReason : null;
   const manual = manualDefinition({document, activity, system, spell, level, notes: [], pool});
+  // "take both the Disengage and Dash actions ..., and your jump distance is doubled for the turn" (Step of the Wind): the Dash's.
+  const leaps = (rules.length > 1) && /\bDisengage and Dash actions\b[^.]*\bjump distance is doubled for the turn\b/iu.test(plainText(document));
   return {...manual, ...Object.assign({}, ...rules.map(({requires: _requires, metadata: _metadata, ...rule}) => rule)),
-    effects: rules.flatMap(rule => rule.effects ?? []),
+    effects: rules.flatMap(rule => rule.effects ?? []).map(effect => ((leaps && (effect.slug === "dashing"))
+      ? {...effect, ruleElements: [...effect.ruleElements, {schemaVersion: 1, id: "dash-jump", type: "Modifier",
+        data: {domains: ["jump.multiplier"], modifierType: "untyped", value: 2}}]} : effect)),
     ...(reason ? {metadata: {...(manual.metadata ?? {}), requiresReason: reason}} : {}),
     ...withCommonRequires(own, taken?.requires ?? null, taken?.relaxes)};
 }
@@ -14323,6 +14328,20 @@ function variantRows(items, notes) {
       notes.push(itemNote(item.name, "variant: its kind is not read, only that kind has it, by hand"));
     }
   }
+}
+
+/**
+ * What its text makes of its creature's jumps (foundry-v14-jump.mts): "can jump up to 30 feet by spending 10 feet of
+ * movement" (Jump, Boots of Striding and Springing), "jump distance is tripled" (2014 Jump; not one "for the turn", its
+ * Action's), "determine your jump distance using your Dexterity" (Second-Story Work).
+ */
+function jumpRules(text, id) {
+  const leap = /\bcan jump up to (\d+) feet by spending (?:only )?10 feet of movement\b/iu.exec(text)?.[1];
+  const factor = /\bjump distance is (doubled|tripled)\b(?! for the turn)/iu.exec(text)?.[1];
+  const agile = /\bjump(?:\]\{jump\})? distance using your Dexterity\b/iu.test(text);
+  return [["jump.leap", Number(leap)], ["jump.multiplier", {doubled: 2, tripled: 3}[factor?.toLowerCase()]], ["jump.agility", agile ? 1 : null]]
+    .filter(([, value]) => value).map(([domain, value]) => ({schemaVersion: 1, id: `${id}-${domain.split(".")[1]}`, type: "Modifier",
+      data: {domains: [domain], modifierType: "untyped", value}}));
 }
 
 /** Effects named as a common action's own (Step of the Wind's "Disengaged"): that action's effect. */
@@ -17226,9 +17245,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // Nothing of it maps (Alter Self, Acid Arrow's lingering acid): it still marks its creature, for its duration and
       // its caster's concentration, and what it does is by hand.
       const duration = effectDuration(effect.duration);
+      const jumping = jumpRules(plainText(document), "jump");
+      // A feature that casts Jump (Otherworldly Leap) says nothing of what it does: the spell's own words, by its rules.
+      if ( !jumping.length && (effect.name === "Jump") ) jumping.push(...jumpRules((system.source?.rules === "2014")
+        ? "jump distance is tripled" : "can jump up to 30 feet by spending 10 feet of movement", "jump"));
       effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: effect.name, ...(effect.img ? {img: effect.img} : {}),
-        ruleElements: [], ...(duration ? {duration} : {}), ...onFailure, ...(concentration ? {concentration: true} : {})});
-      notes.push(narrativeMarker(effect.name) ? `effect: "${effect.name}" marks its creature (narrative)`
+        ruleElements: jumping, ...(duration ? {duration} : {}), ...onFailure, ...(concentration ? {concentration: true} : {})});
+      if ( !jumping.length ) notes.push(narrativeMarker(effect.name) ? `effect: "${effect.name}" marks its creature (narrative)`
         : `effect: "${effect.name}" marks its creature only; its rules are by hand`);
     }
     // dnd5e's "cursed" status (Bestow Curse, Hex) tags what it became, so Remove Curse ends it.

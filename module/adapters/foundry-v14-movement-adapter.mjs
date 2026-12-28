@@ -15,6 +15,7 @@ import {
 } from "../helpers/movement.mjs";
 import {MOVEMENT_MODE_CODES, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
 import {movementTracked} from "../helpers/combat.mjs";
+import {jumpCheck} from "./foundry-v14-jump.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
 import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy} from "./foundry-v14-occupancy.mjs";
@@ -44,6 +45,7 @@ export const FOUNDRY_MOVEMENT_CODES = Object.freeze({
   MOVEMENT_NOT_APPROVED: "MOVEMENT_NOT_APPROVED",
   MOVEMENT_ALREADY_COMMITTED: "MOVEMENT_ALREADY_COMMITTED",
   MOVEMENT_REJECTED: "MOVEMENT_REJECTED",
+  JUMP_TOO_FAR: "MOVEMENT_JUMP_TOO_FAR",
   MOVEMENT_UNAFFORDABLE: "MOVEMENT_UNAFFORDABLE",
   MOVEMENT_COMMIT_FAILED: "MOVEMENT_COMMIT_FAILED",
   SCENE_NOT_FOUND: "SCENE_NOT_FOUND",
@@ -509,6 +511,17 @@ export function movementLeft({actor, movementMode="walk", grid=null, game=global
   return Number(budget?.metadata.actorResourceCurrent) || 0;
 }
 
+/**
+ * A move's jumps (foundry-v14-jump.mts), `refused` when one goes too far. A GM's drag jumps as far as they like, so a stat
+ * block's own leap is theirs to judge.
+ */
+function movementJumps({intent, token, origin, waypoints=intent.waypoints ?? [], game}) {
+  const jumps = jumpCheck(token, {origin, waypoints, chain: intent.foundry?.chain});
+  const far = game?.users?.get?.(intent.sourceUserId)?.isGM ? null : jumps?.tooFar;
+  return jumps && {...jumps, refused: far ? {code: FOUNDRY_MOVEMENT_CODES.JUMP_TOO_FAR,
+    reason: `The jump goes ${far.feet} feet of ${far.limit}.`} : null};
+}
+
 export async function authorizeFoundryMovementIntent({
   intent={},
   game=globalThis.game,
@@ -569,6 +582,13 @@ export async function authorizeFoundryMovementIntent({
       path: {anchors: [anchor, anchor]}}) : null;
     if ( inPlace?.ok === false ) return movementApproval(false, {code: inPlace.code, reason: inPlace.reason, intent: documents.intent,
       path: translated.path});
+    const jumps = movementTracked(documents.actor, {game}) ? movementJumps({intent: documents.intent, token: documents.token,
+      origin: translated.originState, game}) : null;
+    if ( jumps?.refused ) return movementApproval(false, {...jumps.refused, intent: documents.intent, path: translated.path});
+    if ( jumps?.saved ) {
+      const priced = stepCostPolicy;
+      stepCostPolicy = step => (jumps.free(step.transitionIndex) ? {source: "leap", amount: 0} : priced?.(step) ?? null);
+    }
   }
   const resolvedMode = resolveMovementMeasurementMode({game, measurementMode});
   const budgetResult = movementBudgetForActor({
@@ -651,7 +671,11 @@ function authorizeGridlessMovement({documents, game}) {
   const {ok, code, reason, budget} = movementBudgetForActor({actor, movementMode: intent.movementMode,
     measurementMode: MOVEMENT_MEASUREMENT_MODES.DISTANCE, grid});
   if ( !ok ) return refused(code, reason);
-  const feet = waypoints => gridlessMoveFeet({token, scene, origin, waypoints, movementMode: intent.movementMode});
+  const jumps = waypoints => movementJumps({intent, token, origin, waypoints, game});
+  const feet = waypoints => Math.max(gridlessMoveFeet({token, scene, origin, waypoints, movementMode: intent.movementMode})
+    - Math.floor(jumps(waypoints)?.saved ?? 0), 0);
+  const tooFar = jumps(intent.waypoints ?? [])?.refused;
+  if ( tooFar ) return refused(tooFar.code, tooFar.reason);
   const whole = feet(intent.waypoints?.length ? intent.waypoints : [intent.destination]);
   if ( whole > budget.current ) return refused(FOUNDRY_MOVEMENT_CODES.MOVEMENT_UNAFFORDABLE, "Movement exceeds the available movement budget.");
   const passed = intent.foundry?.passedWaypoints;

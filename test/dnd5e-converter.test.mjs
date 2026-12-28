@@ -6102,6 +6102,20 @@ test("the books' silent features, first batch: movement equal to Speed, Advantag
   assert.match(narrative.join(" "), /narrative/u);
 });
 
+test("what a text makes of its creature's jumps: the 2024 Jump's leap, the 2014 one's tripled distance, a feature's Agility", () => {
+  const rulesOf = document => convertItem({_id: "jump000000000001", name: "Jump", ...document}, {licensed: () => true}).items
+    .flatMap(item => [...item.system.ruleElements ?? [], ...(item.system.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])])
+    .map(rule => [rule.data.domains[0], rule.data.value]);
+  const spell = (value, rules="2024") => rulesOf({type: "spell", system: {source: {...SRD, rules}, level: 1, properties: [], description: {value: `<p>${value}</p>`},
+    activities: {a: {_id: "a", type: "utility", activation: {type: "bonus"}, target: {affects: {type: "self"}}, effects: [{_id: "j"}]}}},
+    effects: [{_id: "j", name: "Jump", transfer: false, statuses: [], system: {changes: []}}]});
+  assert.deepEqual(spell("That creature can jump up to 30 feet by spending 10 feet of movement."), [["jump.leap", 30]]);
+  assert.deepEqual(spell("The creature's jump distance is tripled until the spell ends.", "2014"), [["jump.multiplier", 3]]);
+  assert.deepEqual(spell("You can cast Jump on yourself."), [["jump.leap", 30]]);
+  assert.deepEqual(rulesOf({type: "feat", name: "Jumper", system: {source: SRD, properties: [], activities: {},
+    description: {value: "<p>You can determine your jump distance using your Dexterity rather than your Strength.</p>"}}}), [["jump.agility", 1]]);
+});
+
 test("a weapon's Actions keep its weight beside its price; a natural weapon weighs nothing", () => {
   const weights = system => convertItem({...weapon, system: {...weapon.system, ...system}}).items.map(item => item.flags.wildpath.weight);
   assert.deepEqual([...new Set(weights({weight: {value: 3}}))], [3]);

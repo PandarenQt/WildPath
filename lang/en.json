@@ -1086,6 +1086,7 @@
       "Left": "{distance} {units} left",
       "Area": "Enters {name}",
       "Over": "Not enough movement",
+      "Jump": "Too far to jump: {limit} {units} at most",
       "Threat": "Opportunity Attack: {name}"
     },
     "ODDS": {
@@ -2492,6 +2493,7 @@
       "MoveUndo": "That move can't be undone: only your last move can, if it took no other creature along and no Action, reaction, area or new turn has followed it. Ask the GM.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",
+      "JumpTooFar": "That jump is too far. A creature jumps up to its Might score in feet after 10 feet on foot, half that without.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",
       "ReactionStopped": "A reaction stopped the move.",
       "Displaced": "A reaction moved the creature; its move ends there.",

@@ -6,6 +6,7 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
 import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {jumpCheck} from "../adapters/foundry-v14-jump.mjs";
 import {willingCostMultiplier} from "../helpers/movement-modes.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
@@ -23,7 +24,7 @@ type Data = Record<string, unknown>;
 interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data; statuses?: Set<string>} | null; toObject(source: boolean): Data}
 interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
-interface Waypoint {x: number; y: number; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
+interface Waypoint {x: number; y: number; action?: string; stage?: string; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
 interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
@@ -124,6 +125,14 @@ export function movementWarnings(token: TokenLike, positions: Data[]): string[] 
     ...areasEntered(token, positions).map(name => i18n.format("WILDPATH.RULER.Area", {name}))];
 }
 
+/** The planned part of a path to `last`, whose waypoints before it are the turn's moves already made and paid. */
+function plannedPart(last: Waypoint) {
+  const waypoints: Waypoint[] = [];
+  let origin: Waypoint | null | undefined = last;
+  for ( ; origin?.previous && (origin.stage !== "passed"); origin = origin.previous ) waypoints.unshift(origin);
+  return {origin: origin ?? last, waypoints};
+}
+
 /** Use the WildPath Token ruler (at init). */
 export function registerTokenRuler() {
   const {TokenRuler} = globals.foundry.canvas.placeables.tokens;
@@ -136,12 +145,17 @@ export function registerTokenRuler() {
       const {i18n} = globals.game;
       const value = this.token.actor?.system?.resources?.movement?.value;
       // Without a grid the authority charges whole feet (authorizeGridlessMovement).
-      const cost = globals.canvas.grid.isGridless ? Math.floor(waypoint.measurement.cost) : waypoint.measurement.cost;
+      const {origin, waypoints} = plannedPart(waypoint);
+      const jumps = jumpCheck(this.token.document as never, {origin, waypoints});
+      const planned = waypoint.measurement.cost - (waypoints.length ? origin.measurement?.cost ?? 0 : 0) - (jumps?.saved ?? 0);
+      const cost = globals.canvas.grid.isGridless ? Math.floor(planned) : planned;
+      const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
       const left = Number.isFinite(value) && Number.isFinite(cost) ? value! - cost : null;
       return {...context, wildpath: {
         ...(left === null ? {} : {left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
           : i18n.format("WILDPATH.RULER.Left", {distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units}), over: left < 0}),
-        threats: movementWarnings(this.token, pathPositions(this.token, waypoint))}};
+        threats: [...(tooFar ? [i18n.format("WILDPATH.RULER.Jump", {limit: Math.floor(tooFar.limit), units: globals.canvas.grid.units})] : []),
+          ...movementWarnings(this.token, pathPositions(this.token, waypoint))]}};
     }
   }
   globals.CONFIG.Token.rulerClass = WildPathTokenRuler;
