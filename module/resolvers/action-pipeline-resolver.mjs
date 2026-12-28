@@ -2435,7 +2435,7 @@ function spentPaths(entry={}) {
  * each effect they delete, its own cost included, and what was used up around it (`metadata.spent`). A reaction starts
  * with its parent's and hands its own back once committed, as each plans its payments apart: the same Heroic Inspiration
  * offered in both would fail the later commit.
- * shortcut: a pool left above 0 is not compared with what the other needs; upgrade to a running balance when a cost above 1 needs it.
+ * shortcut: a pool left above 0 is not compared with what the other needs; so a cost above 1, or a third spend around one hit, can still fail the later commit; upgrade to a running balance when play needs it.
  */
 export function usedUp(state) {
   if ( !state ) return [];
