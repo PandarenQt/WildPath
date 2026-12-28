@@ -5903,9 +5903,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1)) ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
     // So did equipment's hazard tier (Rolling Stone's passive save, gap F3): its gear keeps the document's id.
-    const idIndex = index + restatedBefore(listed);
+    // An added cast (missingMeld) takes an id of its own: the damage after it keeps the ids world copies link to.
+    const idIndex = index + restatedBefore(listed) - (usable[0].melds ? 1 : 0);
     const gearTier = trapTier && hazard?.own.includes(listed) && GEAR_TYPES.has(document.type) && (document.type !== "consumable");
-    const id = (idIndex || forEnergy || gearTier) ? stableId(`${document._id}:${idIndex}`) : document._id;
+    const id = activity.melds ? stableId(`${document._id}:cast`)
+      : (idIndex || forEnergy || gearTier) ? stableId(`${document._id}:${idIndex}`) : document._id;
     // A choice it adds to its creature's other Actions: its feature's, kept beside its own Actions (CHOICES_FOR
     // `keepsActions`), or the magic item Actions its text lets it pay for (magicItemChoice).
     const choiceFor = (actionDefinition) => {

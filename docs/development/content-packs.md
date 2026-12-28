@@ -620,7 +620,8 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   Door's hits its caster when nobody is targeted, else up to two creatures within 5 feet, never an enemy; also a Lich's, a
   Spirit Naga's and a Cape of the Mountebank's. Meld into Stone, which dnd5e gives only its damage, gains its Cast
   (`missingMeld`): it spends the slot and leaves a marker for 8 hours. Its two damage Actions, partial and complete
-  destruction, need that marker, end it and give Prone. By hand: using the damage when it happens, a passenger taking it
+  destruction, need that marker, end it and give Prone; they keep the document ids they had before the Cast, which has a new
+  one, so Refresh items updates them in place (their names stay). By hand: using the damage when it happens, a passenger taking it
   (target both), and what the melded caster can sense and do.
 - **Areas that take sides (2026-12-28).** "Choose up to six creatures in a 30-foot-radius Sphere" (Mass Cure Wounds, a Staff of
   Healing's too) asks for at most that many (`chosenUpTo`). "ends its turn there, you can force that creature to make" (Conjure
