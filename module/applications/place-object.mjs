@@ -1,0 +1,52 @@
+import {objectActorData} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {format, gmTool, localize} from "./gm-tool.mjs";
+
+/**
+ * Placing a breakable object (a door, a chest; 2026-12-28): a GM tool among the Token controls. Its material sets its AC and
+ * its size its Hit Points (2024, "Breaking Objects"), unless the GM types them. It is an object Actor like a wall's section
+ * (`objectActorData`), so attacks and Deal Damage work on it.
+ */
+
+/** AC by material. */
+export const OBJECT_AC = Object.freeze({cloth: 11, crystal: 13, wood: 15, stone: 17, iron: 19, mithral: 21, adamantine: 23});
+/** Hit Points by size, fragile then resilient, and the Token's width in squares. */
+export const OBJECT_SIZES = Object.freeze({tiny: {hp: [2, 5], width: 0.5}, small: {hp: [3, 10], width: 1},
+  medium: {hp: [4, 18], width: 1}, large: {hp: [5, 27], width: 2}});
+
+/** The Actor of the object the GM's `answer` describes. Every Token of it leaves the Scene when it breaks. */
+export function placedObjectData({name, material="wood", size="medium", resilient=true, ac, hp}={}) {
+  const typed = value => (Number(value) >= 1) ? Math.floor(Number(value)) : null;
+  const {hp: points, width} = OBJECT_SIZES[size];
+  const data = objectActorData({ac: typed(ac) ?? OBJECT_AC[material], hp: typed(hp) ?? points[resilient ? 1 : 0],
+    ruleElements: [{schemaVersion: 1, id: "object-immunity", type: "GrantImmunity", data: {damageTypes: ["poison", "psychic"]}}]}, name);
+  return {...data, prototypeToken: {...data.prototypeToken, name, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
+}
+
+/** Ask the GM what object, and put it in the middle of the view. */
+export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, Actor=globalThis.CONFIG?.Actor?.documentClass}={}) {
+  const {DialogV2} = globalThis.foundry.applications.api;
+  if ( !canvas?.scene ) return void ui.notifications.warn(localize("WILDPATH.OBJECT.NoScene"));
+  const group = (key, field) => `<div class="form-group"><label for="wildpath-object-${key}">${localize(`WILDPATH.OBJECT.${key}`)}</label>
+    <div class="form-fields">${field(`id="wildpath-object-${key}"`)}</div></div>`;
+  const select = (key, entries, chosen, text) => group(key, id => `<select ${id} name="${key}">${entries.map(([value, entry]) =>
+    `<option value="${value}"${value === chosen ? " selected" : ""}>${format(`WILDPATH.OBJECT.${text}`, {name: localize(`WILDPATH.OBJECT.${value}`), ...entry})}</option>`).join("")}</select>`);
+  const number = key => group(key, id => `<input ${id} type="number" name="${key}" min="1" step="1">`);
+  const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.OBJECT.Title")},
+    content: `<p>${localize("WILDPATH.OBJECT.Hint")}</p>`
+      + group("name", id => `<input ${id} type="text" name="name" value="${localize("WILDPATH.OBJECT.Door")}" required autofocus>`)
+      + select("material", Object.entries(OBJECT_AC).map(([key, ac]) => [key, {ac}]), "wood", "MaterialRow")
+      + select("size", Object.entries(OBJECT_SIZES).map(([key, {hp}]) => [key, {fragile: hp[0], resilient: hp[1]}]), "medium", "SizeRow")
+      + group("resilient", id => `<input ${id} type="checkbox" name="resilient" checked>`) + number("ac") + number("hp"),
+    ok: {label: localize("WILDPATH.OBJECT.Place")}, rejectClose: false});
+  if ( !answer ) return;
+  const actor = await Actor.create(placedObjectData({...answer, name: String(answer.name ?? "").trim() || localize("WILDPATH.OBJECT.Door")}));
+  if ( !actor ) return;
+  // The view's middle is the stage's pivot; the Scene as it is now, as the dialog doesn't stop the GM changing it.
+  const {x, y} = canvas.grid.getTopLeftPoint({x: canvas.stage.pivot.x, y: canvas.stage.pivot.y});
+  const token = await actor.getTokenDocument({x, y, ...(canvas.level ? {level: canvas.level.id} : {})}, {parent: canvas.scene});
+  await canvas.scene.createEmbeddedDocuments("Token", [token.toObject()]);
+}
+
+export function registerPlaceObject() {
+  gmTool({name: "placeObject", title: "WILDPATH.OBJECT.Title", icon: "fa-solid fa-door-closed", run: () => askAndPlace()});
+}

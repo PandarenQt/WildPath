@@ -1127,7 +1127,8 @@ went with it, and the Dagger was back to 75%.
       `helpers/tactical-areas.mjs`). One world Actor stands for them (`objectActorData`: an `npc` of threat 0 and type
       `object` (an attack's `attack.targetType`: Sword of Sharpness's maximum dice), its
       AC typed, its Hit Points as `health.base` and `value`, a neutral unlinked prototype Token, and one feature whose
-      rules are the object rule, `OBJECT_RULE`, then `ruleElements`); its id is the flag's `sectionActorId`. Each
+      rules are the object rule, `OBJECT_RULE`, then `ruleElements`; the GM's Place an Object tool,
+      `applications/place-object.mjs`, makes doors and chests the same way); its id is the flag's `sectionActorId`. Each
       section is an unlinked Token of it, so it keeps its own Hit Points: over its fields when they fill a rectangle
       (a straight 10-foot section on a 5-foot grid is 2x1 or 1x2), else 1x1 on its first field
       (`sectionTokenPlacement`); on the caster's Level, named `WILDPATH.AREA.Section`, flagged
