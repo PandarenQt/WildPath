@@ -130,7 +130,7 @@ export function createFoundryV14PromptAdapter({
       const reaction = reactionButtons(shown);
       const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light", ...(reaction ? ["reaction-prompt"] : [])],
         // Its button from the live state: a Player ready between building it and this render still counts.
-        render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); },
+        render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); limitTicks(dialog.element); },
         buttons: [...(reaction?.slice(1) ?? []), ...(passBack ? [passBack] : [])],
         window: {
           title: reaction ? reactionTitle(shown) : shown.title
@@ -587,6 +587,18 @@ function renderSelectManyControl(control) {
   `;
 }
 
+/** Confirm waits while more boxes are ticked than a list's limit (Slow's "up to six"), rather than losing the Action to a refusal. */
+export function limitTicks(root) {
+  for ( const list of root?.querySelectorAll?.("fieldset[data-max]") ?? [] ) {
+    const apply = () => {
+      const over = list.querySelectorAll("input:checked").length > Number(list.dataset.max);
+      root.querySelector('button[data-action="ok"]')?.toggleAttribute("disabled", over);
+    };
+    list.addEventListener("change", apply);
+    apply();
+  }
+}
+
 function renderBooleanControl(control) {
   return `
     <div class="form-group">
@@ -660,7 +672,7 @@ function renderTargetListControl(control) {
     </label>
   `).join("");
   return `
-    <fieldset class="form-group">
+    <fieldset class="form-group"${Number.isFinite(control.max) ? ` data-max="${control.max}"` : ""}>
       <legend>${escapeHtml(control.label)}</legend>
       ${options}
     </fieldset>
