@@ -20,6 +20,7 @@ import {
 } from "../helpers/action-definitions.mjs";
 import {
   ACTION_CONFIGURATION_CODES,
+  castsWithSlot,
   discoverActionConfigurationChoices,
   resolveActionConfiguration,
   validateResolvedActionConfiguration
@@ -4316,7 +4317,9 @@ function createPaymentStage() {
           resolver: "ResourceResolver",
           plan: controllerPayment.mutationPlan,
           payerRef: input.controller.actorRef
-        }] : []), ...oncePerTurnPlans(state.metadata?.once),
+        }] : []), ...oncePerTurnPlans(state.metadata?.once), ...attackOpeningPlans(state.actionDefinition, payment.paymentPlan),
+        // One spell slot per turn: a slot Boon of Spell Recall kept was not expended.
+        ...((castsWithSlot(payment.paymentPlan, state.actionDefinition?.tags) && !recall?.kept) ? oncePerTurnPlans(input.actorSystem?.slotTurn) : []),
         // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
         ...rollModeCancelPayments(input)],
         data: {
@@ -4701,6 +4704,17 @@ function oncePerTurnPlans(once) {
   if ( !once?.key || !once?.turn ) return [];
   const path = `flags.wildpath.onceUsed.${once.key}`;
   return [{type: "sourceUpdate", resolver: "ActionPipeline", updates: {[path]: once.turn}, rollbackUpdates: {[path]: null}}];
+}
+
+/**
+ * What a weapon attack records of the attacks others open (withAttackOpenings), with its payment: that it was the opened
+ * one, or that it opens one, being part of the Attack action (paid with the Action or a pool that Action fills).
+ */
+function attackOpeningPlans(definition, paymentPlan) {
+  const {opensAttack, openedAttack} = definition?.metadata ?? {};
+  const attackAction = new Set(["action", ...normalizeArray(definition?.restores).map(entry => entry?.resourceId)]);
+  const paid = (paymentPlan?.resources ?? []).some(entry => attackAction.has(entry.capability) && !entry.alternativeFor);
+  return [openedAttack, ...(paid ? normalizeArray(opensAttack) : [])].flatMap(oncePerTurnPlans);
 }
 
 /**

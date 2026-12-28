@@ -1,4 +1,4 @@
-import {ECONOMY_CAPABILITIES, normalizeActivationCost} from "./action-economy.mjs";
+import {ECONOMY_CAPABILITIES, economyResourcesFromActorResources, normalizeActivationCost, resolvePaymentOptions} from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
 import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
@@ -11,10 +11,10 @@ import {
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
-import {attackProficient, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
+import {attackProficient, attackTags, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
-import {movementTurn} from "./combat.mjs";
+import {combatTurnKey, movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -476,7 +476,10 @@ export function actionDefinitionFromItem(item, options={}) {
   const written = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   // Before Extra Attack's pool: a readied attack is one attack.
   const stored = (options.readied === false) ? written : withReadiedCost(written, actor);
-  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
+  const mastered = withWeaponMastery(withExtraAttacks(stored, item), actor);
+  // A reaction's attack is never one another attack opened.
+  const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(attacking, actor), item), item), actor), actor);
   const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withUnpreparedCast(withFreeCasts(withSpellChoices(withCastOptions(
     withGrantedCastingAbility(ranged, item), actor, item), item), item), item), actor), item), item), item), actor ?? options.actor ?? null);
   const migrated = !hasAuthoredDefinition(raw);
@@ -934,6 +937,44 @@ function withExtraAttacks(stored, item) {
   const others = allOf.filter(cost => cost?.capability !== "action");
   return {...raw, costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]},
     restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}]};
+}
+
+/**
+ * A weapon attack by what others open (`AttackOpening`), this combat turn. One that opens another says so
+ * (`metadata.opensAttack`: what its payment records in `flags.wildpath.onceUsed` when it is part of the Attack action).
+ * One an attack with another weapon opened, once its creature can't pay it as an attack of its own, is that extra attack:
+ * a Bonus Action, or nothing (`free`), without a positive ability modifier in its damage (`attack.abilityDamage: false`),
+ * its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority agree.
+ */
+function withAttackOpenings(raw, item) {
+  const actor = item?.actor ?? null;
+  const isAction = cost => cost?.capability === ECONOMY_CAPABILITIES.ACTION;
+  const ways = (raw?.costs?.anyOf ?? [raw?.costs?.allOf]).map(normalizeArray).filter(way => way.some(isAction));
+  if ( (raw?.attack?.statistic !== "weapon") || !raw.attack.weapon || !ways.length || (typeof actor?.getAttackOpenings !== "function") ) return raw;
+  const turn = combatTurnKey(actor);
+  if ( !turn ) return raw;
+  const used = actor.flags?.wildpath?.onceUsed ?? {};
+  const {weaponId, weaponFormIds, tags} = attackTags(actor, raw, {item});
+  const facts = {tags: raw.attack.mastery ? [...tags, `mastery:${raw.attack.mastery}`] : tags};
+  const fits = predicate => evaluatePredicate(predicate, facts).ok;
+  const openings = actor.getAttackOpenings();
+  const byAnother = ({key}) => Object.entries(used).some(([record, when]) => (when === turn) && record.startsWith(`opens:${key}:`)
+    && ![weaponId, ...weaponFormIds].includes(record.slice(`opens:${key}:`.length)));
+  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && byAnother(opening));
+  if ( opened.length && !resolvePaymentOptions({cost: raw.costs, resources: economyResourcesFromActorResources(actor.system),
+    action: {tags: actionTags(raw)}}).options.length ) {
+    const free = opened.find(opening => opening.free && fits(opening.free));
+    const {key, label} = free ?? opened[0];
+    const costs = ways.map(way => way.flatMap(cost => (!isAction(cost) ? [cost] : free ? [] : [{...cost, capability: ECONOMY_CAPABILITIES.BONUS_ACTION}])));
+    // It is no Attack action of its own, so it fills none of the pools that one's other attacks are paid from.
+    const pools = new Set(normalizeArray(raw.costs.anyOf).flat().map(cost => cost?.capability));
+    return {...raw, costs: (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]}, attack: {...raw.attack, abilityDamage: false},
+      restores: normalizeArray(raw.restores).filter(entry => !pools.has(entry?.resourceId)),
+      metadata: {...raw.metadata, openedAttack: {key: `opened:${key}`, turn, label}}};
+  }
+  const opens = openings.filter(opening => fits(opening.opener)).map(({key}) => ({key: `opens:${key}:${weaponId}`, turn}))
+    .filter(({key}) => used[key] !== turn);
+  return opens.length ? {...raw, metadata: {...raw.metadata, opensAttack: opens}} : raw;
 }
 
 export function actionDefinitionFromAction(action, options={}) {
@@ -2534,6 +2575,10 @@ function validateAttack(attack, errors) {
   // Weapon properties, such as "finesse" (the better of Might and Agility).
   if ( (attack.properties !== undefined) && (!Array.isArray(attack.properties) || attack.properties.some(entry => typeof entry !== "string")) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.properties", "AttackDefinition properties must be a list of names."));
+  }
+  // `false`: its damage adds its ability modifier only when that is negative (an attack another one opened).
+  if ( (attack.abilityDamage !== undefined) && (typeof attack.abilityDamage !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.abilityDamage", "AttackDefinition abilityDamage must be a boolean."));
   }
 }
 

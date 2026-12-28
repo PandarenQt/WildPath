@@ -39,6 +39,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "critical-widen": { on: ATTACK_DOMAINS, number: "widen", min: 1, max: 18, initial: 1 },
     "critical-dice": { on: DAMAGE_DOMAINS, number: "dice", min: 1, max: 10, initial: 1, types: true },
     "critical-undoubled": { on: DAMAGE_DOMAINS },
+    "ability-damage": { on: DAMAGE_DOMAINS.filter(domain => domain !== "damage.spell") },
     "critical-on-doubles": { on: ATTACK_DOMAINS },
     "no-critical": { on: ["attacked", ...ATTACK_DOMAINS] },
     "automatic-miss": { on: ["attacked"] },

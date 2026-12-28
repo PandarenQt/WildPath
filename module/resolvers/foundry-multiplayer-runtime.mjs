@@ -25,7 +25,7 @@ import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foun
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
+import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -135,7 +135,7 @@ import {
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
-import {configurationDeclined, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
+import {castsWithSlot, configurationDeclined, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {zeroHpFor, zeroHpAgainst, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -1511,6 +1511,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Reactors on the Scene (Trigger RuleElements on Action events) and the acting creature they may answer.
   const scene = sourceToken?.parent ?? null;
   const reactions = scene ? foundryActionReactionServices({game, scene, token: sourceToken, prepareSave: preparedSaveInput,
+    casting: castsWithSlot(configured?.selectedPaymentPlan, configured?.effectiveDefinition?.tags),
     supplied: game?.wildpath?.reactionServices?.({intent, scene, token: sourceToken, resolutionKind: "action", turned: turns}) ?? {}}) : null;
   for ( const [key, document] of Object.entries(reactions?.actorDocuments ?? {}) ) {
     if ( targetActors[key] && (targetActors[key] !== document) ) delete targetActors[key];
@@ -1982,6 +1983,8 @@ export async function afterCountered({resolutionId, options, state}={}, {game=gl
     if ( !resource || !Number.isFinite(Number(resource.spent)) ) continue;
     updates[`system.resources.${key}.spent`] = Math.min(Number(resource.max) || 0, Number(resource.spent) + (Number(cost.amount) || 1));
   }
+  const slotTurn = (wasted?.ok && castsWithSlot(wasted.paymentPlan, state.actionDefinition?.tags)) ? slotTurnOf(actor, game) : null;
+  if ( slotTurn ) updates[`flags.wildpath.onceUsed.${slotTurn.key}`] = slotTurn.turn;
   if ( Object.keys(updates).length ) await createFoundryV14DocumentPersistenceAdapter().updateActor({actor, updates});
   if ( wasted?.ok ) void automation?.raisePoolChanges?.({actor, plans: [wasted.mutationPlan],
     key: String(resolutionId ?? state?.id ?? "")})?.catch(error => globalThis.console?.warn?.("Wild Path | A pool trigger failed", error));

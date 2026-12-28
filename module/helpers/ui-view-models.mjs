@@ -6,6 +6,7 @@ import {
 } from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {clamp} from "./resources.mjs";
+import {slotTurnOf} from "./combat.mjs";
 import {ENTITY_REF_KINDS, itemRef, normalizeEntityRef} from "./entity-refs.mjs";
 import {unpaidRequiredChoice} from "./automation-events.mjs";
 import {actionDefinitionActivationCost, actionDefinitionFromItem} from "./action-definitions.mjs";
@@ -38,7 +39,7 @@ export function createActionBarViewModel({
   const sourceRef = normalizeEntityRef(actorRef)
     ?? normalizeEntityRef(actor, {kind: ENTITY_REF_KINDS.ACTOR});
   const system = actorSystem ?? actor?.system ?? {};
-  const resources = economyResourcesFromActorResources(system);
+  const resources = economyResourcesFromActorResources(system, slotTurnOf(actor));
   const resourceViews = resources.map(resource => createEconomyResourceView(resource,
     {cap: system.resourceCaps?.[resource.source?.slug]}));
   const selectedRef = selectedActionRef ? normalizeActionRef({ref: selectedActionRef}) : null;

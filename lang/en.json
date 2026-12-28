@@ -36,6 +36,10 @@
         "Name": "Identical monsters share one Initiative roll",
         "Hint": "On: monsters of the same kind roll Initiative once and act on the same number; one that joins later takes it too. One with another bonus, Advantage or Disadvantage rolls apart, and a number you change by hand stays. Off: each monster rolls its own."
       },
+      "OneSpellSlotPerTurn": {
+        "Name": "One spell slot per turn",
+        "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
+      },
       "BatchSaves": {
         "Name": "Several saves at once",
         "Hint": "When you roll saves for several creatures at once (a Fireball on your monsters): one window to type some and roll the rest, or every save rolled for you. One save is asked for on its own.",
@@ -345,6 +349,9 @@
       "Configure": {
         "Title": "Use {name}",
         "Spends": "Spends",
+        "ExtraAttack": "Extra attack",
+        "ExtraAttackLight": "with another Light weapon",
+        "ExtraAttackOther": "with another weapon",
         "Range": {
           "Label": "Range",
           "touch": "Touch",
@@ -1122,6 +1129,7 @@
       "Reason": {
         "Spent": "No {name} left",
         "NoResource": "No {name} to spend",
+        "SlotThisTurn": "Already used a spell slot this turn",
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
         "Requires": "Can't be used now",
@@ -1365,6 +1373,7 @@
         "critical-widen": "Critical Hit range grows by",
         "critical-dice": "Extra damage dice on a Critical Hit",
         "critical-undoubled": "A Critical Hit does not double the weapon's own dice",
+        "ability-damage": "The extra attack with a Light weapon adds the ability modifier",
         "critical-on-doubles": "Critical Hit when both d20s show the same number",
         "no-critical": "Never a Critical Hit",
         "automatic-miss": "Always misses",

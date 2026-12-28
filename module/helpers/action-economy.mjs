@@ -90,6 +90,9 @@ export const BUILTIN_ECONOMY_RESOURCE_DEFINITIONS = Object.freeze({
   })
 });
 
+/** What counts as casting with the slot it spends: a spell, and the 2014 Divine Smite, which is none. */
+export const SLOT_CAST_TAGS = Object.freeze(["spell", "smite"]);
+
 export const ACTOR_RESOURCE_TO_ECONOMY_ID = Object.freeze({
   action: "economy.action",
   bonus: "economy.bonus-action",
@@ -144,9 +147,11 @@ export function createBuiltinEconomyResource(id, state={}) {
  * compatibility bridge: it lets existing persisted Actor data feed the new payment resolver
  * without requiring a schema migration before the resolver layer exists.
  * @param {object} actorSystem
+ * @param {{spent?: boolean}|null} [slotTurn]  Whether a spell was cast with a slot this turn (slotTurnOf): then no slot pays
+ *   for another, but still for what is no spell (Font of Magic).
  * @returns {object[]}
  */
-export function economyResourcesFromActorResources(actorSystem) {
+export function economyResourcesFromActorResources(actorSystem, slotTurn=actorSystem?.slotTurn) {
   const resources = [];
   for ( const [actorResourceId, economyId] of Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID) ) {
     const pool = actorSystem?.resources?.[actorResourceId];
@@ -171,7 +176,8 @@ export function economyResourcesFromActorResources(actorSystem) {
       paymentCapabilities: isPact ? [pool.id, ...Array.from({length: pact.level}, (_, index) => spellSlotPoolId(index + 1))]
         : [pool.id, ...(pool.pays ?? [])],
       // A limited extra Action (GrantResource `pays`, `actions`: Haste's) pays only for the Actions its predicate allows.
-      predicate: pool.actions ?? null,
+      predicate: (slotTurn?.spent && String(pool.id).startsWith("spell-slot.")) ? {not: {tagsAny: SLOT_CAST_TAGS}}
+        : (pool.actions ?? null),
       // Narrowest first: a pool paying only itself (Extra Attack's, a Multiattack's attacks) before a limited extra Action
       // (5), and that before the creature's own Action (10), which pays anything; so neither is spent where a narrower one pays.
       priority: pool.pays?.length ? 5 : 1,

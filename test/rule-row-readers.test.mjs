@@ -29,7 +29,7 @@ const SKILLS = Object.keys(WILDPATH.SKILLS);
 const creature = (ruleElements=[], {id="wanderer", statuses=[], auras=[]}={}) => {
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, name: id, effects: [], flags: {},
     items: [{id: "charm", uuid: `Actor.${id}.Item.charm`, name: "Charm", type: "feature", system: {active: true, modifiers: [], ruleElements}}],
-    statuses: new Set(statuses), system: {details: {level: 1}, abilities: Object.fromEntries(ABILITIES.map(key => [key, {value: 10}])),
+    statuses: new Set(statuses), system: {details: {level: 1}, abilities: Object.fromEntries(ABILITIES.map(key => [key, {value: 12}])),
       skills: Object.fromEntries(SKILLS.map(key => [key, {proficiency: 1}])), defenses: {ac: {value: 12}}, pools: [], resources: {},
       classes: [{id: "wizard", level: 1, spellcasting: {progression: "full", ability: "wits"}}]}});
   actor.allApplicableEffects = () => [];
@@ -38,7 +38,9 @@ const creature = (ruleElements=[], {id="wanderer", statuses=[], auras=[]}={}) =>
 };
 const attackWith = (type, statistic, tags=[]) => ({tags, attack: {type, statistic},
   damage: [{id: "hit", expression: {type: "dice", number: 1, faces: 8}, damageType: "fire", provenance: "weapon-base"}]});
-const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), attackWith("ranged", "spell", ["spell"]), attackWith("melee", "spell", ["spell"])];
+const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), attackWith("ranged", "spell", ["spell"]), attackWith("melee", "spell", ["spell"]),
+  // Attacks another one opened (AttackOpening), which leave out the ability modifier.
+  ...["melee", "ranged"].map(type => { const definition = attackWith(type, "weapon"); definition.attack.abilityDamage = false; return definition; })];
 const MEND = {tags: ["spell"], healing: [{id: "mend", healingType: "healing", expression: {type: "dice", number: 1, faces: 8}}]};
 
 /** Everything the engine works out of `actor`'s rolls: as attacker, target, saver, checker, and by what it receives. */

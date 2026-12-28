@@ -19,7 +19,7 @@ import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
-  conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
+  conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
   situationsFromRuleElements
 } from "../helpers/rule-elements.mjs";
@@ -70,6 +70,12 @@ export function classRecordsFromItems(items) {
 /** 2024: a creature's AC without armor is 10 + its Agility modifier. */
 const UNARMORED = Object.freeze({schemaVersion: 1, id: "unarmored", type: "ArmorClass", data: {label: "WILDPATH.SHEET.Unarmored",
   value: {type: "add", terms: [{type: "constant", value: 10}, {type: "ability-modifier", ability: "agility"}]}}});
+
+/** The Light property's extra attack, opened by an attack with these tags: a melee weapon's only in 2014. */
+const lightAttack = (...tagsAll) => Object.freeze({schemaVersion: 1, id: "light", type: "AttackOpening", label: "WILDPATH.PROMPT.Configure.ExtraAttackLight",
+  data: {opener: {tagsAll}, attack: {tagsAll}, free: {tagsAll: ["mastery:nick"]}}});
+const LIGHT_ATTACK = lightAttack("light");
+const LIGHT_ATTACK_2014 = lightAttack("light", "melee-weapon");
 
 /**
  * Condition immunities and auras are read for every condition's suppression, and each reads every aura on the Scene: they
@@ -536,6 +542,12 @@ export default class WildPathActor extends Actor {
   /** The pools this creature's further attacks of an Attack action are paid from (`ExtraAttack`). */
   getExtraAttacks() {
     return extraAttacksFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** The attacks its weapon attacks open (`AttackOpening`), the Light property's among them. */
+  getAttackOpenings() {
+    const light = (globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014") ? LIGHT_ATTACK_2014 : LIGHT_ATTACK;
+    return attackOpeningsFromRuleElements([{ruleElements: [light], source: null}, ...grantOwners(this)], ruleContext(this));
   }
 
   /**

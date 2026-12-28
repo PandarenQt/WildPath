@@ -116,7 +116,7 @@ const REPORTED_EVENTS: Record<string, (data: Data) => Data> = {
   "rest.completed": data => ({restType: ["shortRest", "longRest"].includes(String(data.restType)) ? data.restType : null})
 };
 
-const definitionFor = actionDefinitionFromAction as (item: Owner) => {ok: boolean; definition?: Data | null};
+const definitionFor = actionDefinitionFromAction as (item: Owner, options?: {readied?: boolean}) => {ok: boolean; definition?: Data | null};
 const triggerDefinition = createTriggerDefinition as (options: Data) => Data;
 const triggerMatches = evaluateTrigger as (trigger: Data, event: Data, context?: Data) => {ok: boolean};
 
@@ -955,7 +955,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const common = (listed && (actionId === "common:opportunity")) ? {name: weaponName, system: {definition: {...listed.system.definition,
         label: weaponName, tags: ((listed.system.definition.tags ?? []) as string[]).filter(tag => tag !== "opportunity")}}} : listed;
       const item = common ? null : actionItemOf(items, actionId);
-      const written = common?.system.definition ?? (item ? definitionFor(item).definition : null);
+      // At its own costs, as a reaction's answer: never the turn's Readied or extra Light attack (withAttackOpenings).
+      const written = common?.system.definition ?? (item ? definitionFor(item, {readied: false}).definition : null);
       const own = (written && use) ? usedDefinition(written, use) as Data : written;
       const used = String((item && shownName(item)) ?? common?.name ?? label ?? actionId);
       const resolutionId = use ? `${key}:use:${index}:${actionId}` : `${key}:use:${actionId}`;

@@ -137,7 +137,8 @@ Each is small, and each changes every turn at the table.
 2. **Elevation in combat:** Token elevation for reach, range and areas, plus flying and falling. Lasting areas
    already have elevation bounds.
 3. **Weapon Mastery** (2024) is the tabletop form of BG3's weapon actions. Done in G8 (2026-10-15): masteries are
-   chosen at level up, and Push, Slow, Sap, Vex, Topple and Graze apply automatically; Cleave and Nick are manual.
+   chosen at level up, and Push, Slow, Sap, Vex, Topple and Graze apply automatically;
+   Nick since 2026-12-28; Cleave is manual.
 4. **Areas that react to damage.** A lasting area changes when it takes a damage type:
    - oil explodes into fire;
    - cold freezes water into ice;

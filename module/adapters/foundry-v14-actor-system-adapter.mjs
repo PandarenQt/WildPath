@@ -1,5 +1,6 @@
 import { clonePlainData } from "../helpers/multiplayer-authority.mjs";
 import { actorProficiencyBonus } from "../helpers/combat-statistics.mjs";
+import { slotTurnOf } from "../helpers/combat.mjs";
 /** Snapshot the supplied Actor, including synthetic deltas, without retaining runtime handles. */
 export function foundryActorSystemSnapshot(actor) {
     try {
@@ -21,6 +22,10 @@ export function foundryActorSystemSnapshot(actor) {
         const formHealth = Number(actor.transformation?.policy?.formHealth);
         if (formHealth > 0)
             snapshot.formHealth = formHealth;
+        // One spell slot per turn (a world setting): what this turn has spent, which every payment reads.
+        const slotTurn = slotTurnOf(actor);
+        if (slotTurn)
+            snapshot.slotTurn = slotTurn;
         return snapshot;
     }
     catch (error) {

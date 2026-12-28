@@ -524,7 +524,7 @@ export const triggerFeature = (id, data, {active=true}={}) => ({id, type: "featu
  * afterCompleted steps (the dying adapter's afterResolution) run before its follow-ups.
  */
 export async function afterCastFixture(t, {tags=["spell", "school:enchantment"], slot=true, slots=1, trigger, choose=null,
-  policy="always", pools=[], prepare=null, definition=null, actions=[], playerTotal=10, logger=undefined, follow=false,
+  policy="always", pools=[], prepare=null, definition=null, actions=[], playerTotal=10, playerNatural=playerTotal, logger=undefined, follow=false,
   waitRoll=null, configure=null, refine=null, onCompleted=null}={}) {
   const spell = definition ?? {schemaVersion: 1, id: "action:charm", label: "Charm", tags,
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}, ...(slot ? [{capability: "spell-slot.1", amount: 1}] : [])]},
@@ -564,7 +564,7 @@ export async function afterCastFixture(t, {tags=["spell", "school:enchantment"],
   const tokenOf = async uuid => scene.tokens.find(token => token.uuid === uuid) ?? null;
   const gmProvider = createTestRollProvider({result: {natural: 10, total: 15}});
   let automation = null;
-  const playerProvider = createTestRollProvider({result: {natural: playerTotal, total: playerTotal}});
+  const playerProvider = createTestRollProvider({result: {natural: playerNatural, total: playerTotal}});
   const playerRolls = waitRoll ? {...playerProvider, execute: request => waitRoll(request).then(() => playerProvider.execute(request))}
     : playerProvider;
   const {gm, player} = runtimeClients({game, persistencePort, gm: {

@@ -1,5 +1,6 @@
 import {clonePlainData} from "../helpers/multiplayer-authority.mjs";
 import {actorProficiencyBonus} from "../helpers/combat-statistics.mjs";
+import {slotTurnOf} from "../helpers/combat.mjs";
 
 interface ActorSourceDocument {
   readonly uuid?: string;
@@ -26,6 +27,9 @@ export function foundryActorSystemSnapshot(actor: ActorSourceDocument): Record<s
     // In a form whose Hit Points are Temporary Hit Points (2014 Wild Shape): those Hit Points, which healing restores.
     const formHealth = Number((actor as {transformation?: {policy?: {formHealth?: number}} | null}).transformation?.policy?.formHealth);
     if ( formHealth > 0 ) (snapshot as Record<string, unknown>).formHealth = formHealth;
+    // One spell slot per turn (a world setting): what this turn has spent, which every payment reads.
+    const slotTurn = slotTurnOf(actor);
+    if ( slotTurn ) (snapshot as Record<string, unknown>).slotTurn = slotTurn;
     return snapshot;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

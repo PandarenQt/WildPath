@@ -8614,6 +8614,9 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   "perfect-focus": () => ({rules: [refillOnInitiative("perfect-focus", "monk-s-focus", "Perfect Focus", 4)], notes: []}),
   "superior-inspiration": () => ({rules: [refillOnInitiative("superior-inspiration", "bardic-inspiration", "Superior Inspiration", 2)],
     notes: []}),
+  // Two-Weapon Fighting: "when you make an extra attack as a result of using a weapon that has the Light property, you can
+  // add your ability modifier to the damage of that attack".
+  "two-weapon-fighting": {type: "RollOutcome", data: {domains: ["damage.weapon"], outcome: "ability-damage"}},
   // 2024 Great Weapon Fighting: a 1 or 2 on a damage die of a melee attack with a weapon held in two hands counts as a 3
   // (a Two-Handed weapon, or a Versatile one's two-handed Action).
   "great-weapon-fighting": {type: "DamageDieMinimum", predicate: {tagsAll: ["melee", "two-handed"]}, data: {domains: ["damage.weapon"], minimum: 3}},

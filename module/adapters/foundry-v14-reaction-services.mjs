@@ -19,9 +19,10 @@ const DISPOSITIONS = { "-1": "hostile", "0": "neutral", "1": "friendly", "-2": "
 /**
  * Actor documents and controllers for every creature a reaction may involve, and live resource snapshots.
  * Each Actor is keyed by uuid and by its Tokens' refs; a base Actor id shared by several unlinked Tokens is
- * ambiguous and omitted, so reaction definitions name synthetic Actors by uuid.
+ * ambiguous and omitted, so reaction definitions name synthetic Actors by uuid. `casting` is spending a spell slot on a
+ * spell not yet paid for, which counts as its slot this turn (slotTurnOf).
  */
-function reactionParticipants(game, tokens) {
+function reactionParticipants(game, tokens, casting = null) {
     const actors = [...new Set(tokens.map(t => t.actor))];
     const actorDocuments = Object.fromEntries(actors.flatMap(a => {
         const aliases = [[a.uuid, a]];
@@ -41,7 +42,10 @@ function reactionParticipants(game, tokens) {
         if (!ids.length)
             ids.push(game.user.id);
     const resourcesByActor = () => {
-        const snapshots = new Map(actors.map(value => [value, economyResourcesFromActorResources(foundryActorSystemSnapshot(value))]));
+        const snapshots = new Map(actors.map(value => {
+            const system = foundryActorSystemSnapshot(value);
+            return [value, economyResourcesFromActorResources(system, (value === casting) && system.slotTurn ? { spent: true } : undefined)];
+        }));
         return Object.fromEntries(Object.entries(actorDocuments).map(([key, value]) => [key, snapshots.get(value)]));
     };
     return { actorDocuments, controllers, resourcesByActor };
@@ -229,9 +233,9 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
  * `targetChoice` names.
  * `prepareSave` (the runtime's preparedSaveInput) prepares a reaction's save for the creatures it may target;
  * `configuredSave` does so again once its own options have changed that save (`set-save`), for the same creatures.
- * Returns null when no such trigger is on the Scene, so Actions without reactors keep their plain path.
+ * `casting`: the Action is a spell cast with a slot. Returns null when no such trigger is on the Scene, so Actions without reactors keep their plain path.
  */
-export function foundryActionReactionServices({ game, scene, token, supplied, prepareSave }) {
+export function foundryActionReactionServices({ game, scene, token, supplied, prepareSave, casting = false }) {
     const triggers = (supplied.reactions?.triggers ?? [])
         .filter(trigger => !String(trigger.event?.type ?? "").startsWith("movement."));
     const reactors = [...new Set(triggers.map(trigger => trigger.owner?.tokenId ? scene.tokens.get(trigger.owner.tokenId) : null))]
@@ -244,7 +248,7 @@ export function foundryActionReactionServices({ game, scene, token, supplied, pr
         return null;
     const grid = sceneContext.context;
     const participants = [token, ...reactors.filter(reactor => reactor.id !== token.id)];
-    const { actorDocuments, controllers, resourcesByActor } = reactionParticipants(game, participants);
+    const { actorDocuments, controllers, resourcesByActor } = reactionParticipants(game, participants, casting ? token.actor : null);
     const services = { ...supplied, targetActors: { ...actorDocuments }, reactions: { ...supplied.reactions, triggers,
             resourcesByActor, actorDocumentsByActor: actorDocuments, controllerUserIdsByActor: controllers,
             createChildState: (args) => {
