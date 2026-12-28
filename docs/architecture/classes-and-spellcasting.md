@@ -191,7 +191,10 @@ only what one level asks, and adds what it grants:
   Second Wind) is added to its value too, once everything the level gave is stored (`raisedPools`); what was spent stays spent.
   Not a pool nothing refills, nor one that starts below its maximum. Kept in the level's record (`pools`), so Undo takes it back.
 - **A level undone (2026-12-28).** A class level records on its class what it changed: `flags.wildpath.levelUps`, a list of
-  `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration), written once all its windows are answered. It
+  `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration). It is written with the level itself, again once
+  the Hit Points are stored and before each window of what the level gave, and last when all is done (`keepRecord`), so a
+  level cut off by a reload can be undone. While its windows are open, Undo is refused on that client; undone on
+  another, the level gives nothing more (`classWith`), with a notice. It
   holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
   Items it replaced, the training and increases each Item had before it, the Hit Points it added and the Fortitude modifier
   they count. The class's own sheet has an "Undo" button (`undoLevel`) while its present level has a record and is its

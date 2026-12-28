@@ -68,6 +68,20 @@ test("part of a stack goes with a copy of its other forms, and the giver keeps t
     {id: "call", name: "Raven (Call)", type: "action", system: {definition: {}}, flags: made}]}), creature("Bo", "bo")];
   assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "raven", quantity: 1}), {ok: true});
   assert.deepEqual([names(ana), names(bo)], [["Raven 2", "Raven (Call)"], ["Raven (Call)", "Raven 1"]]);
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "raven", quantity: 1}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [["Raven 1", "Raven (Call)"], ["Raven (Call)", "Raven 2"]], "a second gift joins the first");
+});
+
+test("part of a stack joins no attuned, enchanted or other stack of its name, and an attuned stack is not split", async t => {
+  const {creature, send} = table(t);
+  const stone = (id, more={}) => ({...arrows(2), id, name: "Stone", ...more});
+  const [ana, bo] = [creature("Ana", "ana", {items: [stone("mine"), stone("bound", {system: {quantity: 2, attunement: "attuned"}})]}), creature("Bo", "bo", {items: [
+    stone("a", {system: {quantity: 1, attunement: "attuned"}}), stone("b", {effects: [{flags: {wildpath: {enchantment: {}}}}]}), stone("c", {flags: {wildpath: {source: {id: "other"}}}}),
+    stone("d", {system: {quantity: 2, identified: false}}), stone("e", {flags: {wildpath: {restsLeft: 1}}})]})];
+  const give = itemId => send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId, quantity: 1});
+  assert.equal((await give("bound")).reason, "WholeStack");
+  assert.deepEqual(await give("mine"), {ok: true});
+  assert.deepEqual(names(bo), ["Stone 1", "Stone 2", "Stone 2", "Stone 2", "Stone 2", "Stone 1"], "nor one not identified, nor one that will vanish");
 });
 
 test("a whole Item moves; declined, unanswered, too far, another's or not enough changes nothing", async t => {
@@ -137,6 +151,22 @@ test("a dead or opened creature near by is searched and its gear taken once; a l
   assert.deepEqual([names(ana), names(goblin)], [["Potion"], ["Arrows 3", "Bite"]]);
   assert.deepEqual(objectsOf(goblin).map(item => item.name), ["Arrows"]);
   assert.deepEqual(await hand.handleConsent({}, {user: {id: "bo"}}), {ok: false}, "only the GM's client may ask");
+});
+
+test("a dead creature's special weapon, an Action without a price, is not looted unless the GM opened it", async t => {
+  const {creature, send} = table(t);
+  const weapon = {type: "action", system: {definition: {attack: {weapon: {category: "martial"}}}}};
+  const ana = creature("Ana", "ana");
+  const giant = creature("Giant", null, {type: "npc", statuses: ["dead"], items: [{...weapon, id: "axe", name: "Frost Axe"},
+    {...weapon, id: "sword", name: "Longsword", flags: {wildpath: {price: 15}}}, arrows(3)]});
+  const take = {op: "take", from: giant.uuid, to: ana.uuid, itemIds: ["axe"]};
+  const listed = async () => (await send("ana", {...take, op: "search"})).items.map(item => item.name);
+  assert.deepEqual(await listed(), ["Longsword", "Arrows"]);
+  assert.equal((await send("ana", take)).reason, "Gone");
+  giant.flags.wildpath = {openToTake: true};
+  assert.deepEqual(await listed(), ["Frost Axe", "Longsword", "Arrows"]);
+  assert.deepEqual(await send("ana", take), {ok: true});
+  assert.deepEqual(names(ana), ["Frost Axe"]);
 });
 
 test("a double click searches a dead creature whose sheet its player may not open", t => {

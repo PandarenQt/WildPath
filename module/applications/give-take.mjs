@@ -34,10 +34,17 @@ function feetBetween(actor, other, scene) {
 /** Whether players may take what `actor` has: it is no player's, and dead or opened by the GM (`flags.wildpath.openToTake`). */
 export const canBeSearched = (actor) => !!actor && !actor.hasPlayerOwner
     && (deadCreature(actor) || (actor.flags?.wildpath?.openToTake === true));
-/** The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). */
+/**
+ * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
+ * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless
+ * the GM opened it, so a weapon made by hand can still be handed out.
+ */
 export function objectsOf(actor) {
+    const pricedOnly = (actor.type === "npc") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
     const forms = new Set();
     return [...actor.items].filter(item => {
+        if (pricedOnly && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price)))
+            return false;
         if (forms.has(item) || !isObject(item))
             return false;
         for (const form of otherForms(item))
@@ -102,7 +109,7 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
             return { reason: "TooFew" };
         // A stack with uses of its own or an attunement is one thing: which part would keep them?
         const split = quantity < held;
-        if (item && split && (item.system.attuned || ownPools(item).length))
+        if (item && split && ((item.system.attunement === "attuned") || ownPools(item).length))
             return { reason: "WholeStack" };
         return { coins, paying, item, quantity, split, held };
     }
@@ -122,8 +129,20 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
         if (!created)
             throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
     };
-    /** Part of a stack: a new one, with a copy of its other forms (a Silver Raven's summon), first: a write that fails leaves no stack behind. */
+    /**
+     * Part of a stack: onto the receiver's own stack of the very same thing (as identified, as lasting), or a new one, with a copy of its other forms (a Silver
+     * Raven's summon), first: a write that fails leaves no stack behind.
+     */
     const copyPart = async (item, quantity, to) => {
+        const plain = (each) => (each.system.attunement !== "attuned") && !ownPools(each).length
+            && ![...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
+        const kind = (each) => {
+            const { name, system: { quantity: _quantity, active: _active, ...system }, flags } = each.toObject();
+            return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+        };
+        const own = plain(item) && [...to.items].find(each => (each.type === "gear") && plain(each) && (kind(each) === kind(item)));
+        if (own)
+            return void await own.update({ "system.quantity": (Number(own.system.quantity) || 0) + quantity });
         for (const form of otherForms(item))
             await giveItem(to, form);
         await giveItem(to, item, quantity);

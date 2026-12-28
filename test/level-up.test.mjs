@@ -304,7 +304,7 @@ async function casterLevelUp(answer, more=[]) {
   globalThis.fromUuidSync = () => null;
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}}};
   const {levelUp} = await import("../module/applications/level-up.mjs");
-  const mage = {id: "mage", name: "Mage", type: "class", update: async () => {}, system: {identifier: "mage", levels: 1, hitDie: 6,
+  const mage = {id: "mage", name: "Mage", type: "class", flags: {}, update: async changes => { mage.flags.wildpath = {levelUps: changes["flags.wildpath.levelUps"]}; }, system: {identifier: "mage", levels: 1, hitDie: 6,
     spellcasting: {progression: "full", ability: "wits", prepared: [2], cantrips: [1], spellbook: [3]},
     advancement: [{type: "grant", level: 1, items: [uuid("given")]}, ...more]}};
   const created = [];
@@ -1057,4 +1057,147 @@ test("a second class level waits while the last still asks something, so its rec
   assert.deepEqual([classItem.system.levels, classItem.flags.wildpath.levelUps.map(({level}) => level)], [3, [3]]);
   assert.match(globalThis.ui.notifications.warned.join(), /StillOpen/u);
   assert.equal(await levelUp(actor, classItem, {level: 4}), true, "and is free once it is answered");
+});
+
+/** A Bard about to gain level 3, hurt and with a spent Hit Die, whose base counts another Fortitude modifier than it has now. */
+async function cutOffBard() {
+  const made = await srdCreature("Bard", {level: 3});
+  const {actor, classItem, items, uuidOf} = made;
+  actor.items.get = id => items.find(item => item.id === id);
+  actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); };
+  const pools = [{id: "hit-die.d8", value: 1, recovery: "longRest"}];
+  const health = {base: 15, value: 12, perLevelFortitude: 0};
+  Object.defineProperty(health, "max", {enumerable: false, get: () => health.base + ((2 - (health.perLevelFortitude ?? 2)) * classItem.system.levels)});
+  actor.system = {abilities: {fortitude: {value: 14}}, training: {}, resources: {health}, get pools() { return pools.map(pool => ({...pool, max: classItem.system.levels})); }};
+  actor.toObject = () => structuredClone({system: {pools}});
+  actor.update = async changes => {
+    for ( const [path, value] of Object.entries(changes) ) {
+      const field = path.split("system.resources.health.")[1];
+      if ( field ) health[field] = value;
+    }
+    for ( const pool of changes["system.pools"] ?? [] ) Object.assign(pools.find(({id}) => id === pool.id), pool);
+  };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  globalThis.foundry.utils.randomID = () => "id";
+  globalThis.CONFIG.WILDPATH.SKILLS = {arcana: {label: "Arcana"}, stealth: {label: "Stealth"}, history: {label: "History"}};
+  const form = new FormData();
+  form.append(`s${stepsForLevel(classItem, 3).findIndex(step => step.kind === "subclass")}`, uuidOf("College of Lore"));
+  const state = () => structuredClone({levels: classItem.system.levels, records: classItem.flags.wildpath?.levelUps ?? [], training: classItem.flags.wildpath?.training ?? [],
+    items: items.map(({name}) => name), health: {...health, max: health.max}, pools});
+  return {...made, form, state};
+}
+/** Until everything but the open window or die is done. */
+const settled = () => new Promise(resolve => setTimeout(resolve, 200));
+
+test("a level cut off at its Hit Point die or its subclass's window can be undone, back to exactly what was before", async () => {
+  for ( const at of ["die", "subclass"] ) {
+    const {actor, classItem, form, state} = await cutOffBard();
+    globalThis.game.settings.get = (_scope, key) => (at === "die") && (key === "rollHitPoints");
+    globalThis.game.wildpath = {requestRoll: () => new Promise(() => {})};
+    const answers = [Promise.resolve(form), new Promise(() => {})];
+    globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+    const before = state();
+    const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+    void levelUp(actor, classItem, {level: 3});
+    await settled();
+    assert.equal(answers.length, (at === "die") ? 1 : 0, at);
+    assert.deepEqual([classItem.system.levels, state().health.base], [3, (at === "die") ? 15 : 26], at);
+    assert.equal(await undoLevel(actor, classItem), false, "not while its window is open on this client");
+    // As after a reload: nothing of the open level-up is left.
+    const {undoLevel: afterReload} = await import(`../module/applications/level-up.mjs?reload=${at}`);
+    assert.equal(await afterReload(actor, classItem), true, at);
+    assert.deepEqual(state(), before, at);
+  }
+});
+
+test("a level undone on another client while its subclass's window or its die is open gives nothing more", async () => {
+  for ( const at of ["die", "subclass"] ) {
+    const {actor, classItem, form, state} = await cutOffBard();
+    globalThis.game.settings.get = (_scope, key) => (at === "die") && (key === "rollHitPoints");
+    let answer = null;
+    const open = new Promise(resolve => { answer = resolve; });
+    globalThis.Roll = class { constructor(total) { this.total = Number(total); } async evaluate() { return this; } async toMessage() {} };
+    globalThis.game.wildpath = {requestRoll: () => open};
+    const answers = [Promise.resolve(form), open];
+    globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+    const before = state();
+    const {levelUp} = await import("../module/applications/level-up.mjs");
+    const levelled = levelUp(actor, classItem, {level: 3});
+    await settled();
+    const {undoLevel: elsewhere} = await import(`../module/applications/level-up.mjs?other=${at}`);
+    assert.equal(await elsewhere(actor, classItem), true);
+    answer((at === "die") ? {total: 5} : new FormData());
+    await levelled;
+    assert.deepEqual(state(), before, at);
+    assert.ok(globalThis.ui.notifications.warned.includes("WILDPATH.LEVELUP.UndoneMeanwhile"), at);
+  }
+});
+
+test("a level undone and taken again on another client keeps its record and gets nothing twice from the window left open", async () => {
+  const {actor, classItem, form, state} = await cutOffBard();
+  globalThis.game.settings.get = () => false;
+  let answer = null;
+  const answers = [Promise.resolve(form), new Promise(resolve => { answer = resolve; }), Promise.resolve(form), Promise.resolve(new FormData())];
+  globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  const levelled = levelUp(actor, classItem, {level: 3});
+  await settled();
+  const elsewhere = await import("../module/applications/level-up.mjs?other=again");
+  // Another id for each Item made, as in Foundry.
+  const create = actor.createEmbeddedDocuments;
+  actor.createEmbeddedDocuments = async (...made) => (await create(...made)).map(item => Object.assign(item, {id: `again-${item.id}`}));
+  assert.equal(await elsewhere.undoLevel(actor, classItem), true);
+  assert.equal(await elsewhere.levelUp(actor, classItem, {level: 3}), true);
+  const after = state();
+  answer(new FormData());
+  await levelled;
+  assert.deepEqual(state(), after);
+  assert.equal(globalThis.ui.notifications.warned.filter(text => text === "WILDPATH.LEVELUP.UndoneMeanwhile").length, 1);
+});
+
+test("a level undone on another client while a feature it gave asks which Items it grants gives nothing more", async () => {
+  const {actor, classItem, form, state} = await cutOffBard();
+  globalThis.game.settings.get = () => false;
+  const create = actor.createEmbeddedDocuments;
+  const written = [];
+  actor.createEmbeddedDocuments = async (...data) => {
+    const made = await create(...data);
+    for ( const item of made ) if ( item.type === "subclass" ) {
+      item.system.ruleElements = [{data: {action: {label: "Land", grantItems: {choiceId: "land", options: {}}, configuration: [{id: "land", options: [{value: "arid"}]}]}}}];
+      item.update = async changes => { written.push(changes); };
+    }
+    return made;
+  };
+  let answer = null;
+  const answers = [Promise.resolve(form), Promise.resolve(new FormData()), new Promise(resolve => { answer = resolve; })];
+  globalThis.foundry.applications.api.DialogV2.wait = () => answers.shift();
+  const before = state();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  const levelled = levelUp(actor, classItem, {level: 3});
+  await settled();
+  assert.equal(answers.length, 0);
+  written.length = 0;
+  const {undoLevel: elsewhere} = await import("../module/applications/level-up.mjs?other=grants");
+  assert.equal(await elsewhere(actor, classItem), true);
+  const land = new FormData();
+  land.append("value", "arid");
+  answer(land);
+  await levelled;
+  assert.deepEqual([state(), written], [before, []]);
+  assert.ok(globalThis.ui.notifications.warned.includes("WILDPATH.LEVELUP.UndoneMeanwhile"));
+});
+
+test("a finished level-up's record", async () => {
+  const {actor, classItem, form, state, items} = await cutOffBard();
+  globalThis.game.settings.get = () => false;
+  const answers = [form];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  assert.equal(await levelUp(actor, classItem, {level: 3}), true);
+  const {records: [record], ...now} = state();
+  const {made, owners, ...rest} = record;
+  assert.deepEqual(rest, {level: 3, order: 1, adopted: [], replaced: [], health: {value: 7, gained: 7, counted: 2, before: 0}, pools: [{id: "hit-die.d8", value: 1}]});
+  assert.deepEqual(made, items.slice(1).map(({id}) => id));
+  assert.deepEqual(now.health, {base: 26, value: 19, perLevelFortitude: 2, max: 26});
+  assert.ok(owners);
 });

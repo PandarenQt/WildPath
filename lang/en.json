@@ -972,6 +972,7 @@
       "LeftOpen": "The choices of {name} were closed. What needs no choice was added; add the rest by hand.",
       "LevelChanged": "The level of {name} changed while this window was open, so nothing was applied.",
       "StillOpen": "{name} is still gaining a level: answer its other window first.",
+      "UndoneMeanwhile": "The level {name} was gaining was undone while its window was open, so nothing more was added.",
       "Missing": "Still to choose: {steps}",
       "Choose": "Choose {count}.",
       "ChooseUpTo": "Choose up to {count}, or leave this for later.",

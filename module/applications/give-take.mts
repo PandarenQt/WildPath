@@ -38,6 +38,9 @@ interface Scene {id: string; tokens: Iterable<Token>}
 interface Game {user: User; users: Iterable<User> & {activeGM?: User | null}; scenes: {get(id: string): Scene | undefined}; actors: Iterable<Actor>;
   wildpath?: {handOver?(data: HandOver): Promise<Answer>}}
 
+/** Gear as a stack that can be split and joined. */
+type Stack = Item & {system: {attunement?: string}; effects?: Iterable<{flags?: {wildpath?: {enchantment?: unknown}}}>; update(data: object): Promise<unknown>};
+
 /** What a client asks: to give an Item (`quantity` of a stack) and coins, to list what a creature has to take, or to take some of it. */
 export interface HandOver {op: "give" | "search" | "take"; from: string; to: string; itemId?: string | null; quantity?: number | null; coins?: Coins;
   itemIds?: string[]}
@@ -57,10 +60,16 @@ function feetBetween(actor: Actor, other: Actor, scene: Scene | null | undefined
 export const canBeSearched = (actor: Actor | null | undefined): boolean => !!actor && !actor.hasPlayerOwner
   && (deadCreature(actor) || (actor.flags?.wildpath?.openToTake === true));
 
-/** The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). */
+/**
+ * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
+ * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless
+ * the GM opened it, so a weapon made by hand can still be handed out.
+ */
 export function objectsOf(actor: Actor): Item[] {
+  const pricedOnly = (actor.type === "npc") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
   const forms = new Set<Item>();
   return [...actor.items].filter(item => {
+    if ( pricedOnly && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price)) ) return false;
     if ( forms.has(item) || !(isObject as (item: Item) => boolean)(item) ) return false;
     for ( const form of (otherForms as (item: Item) => Item[])(item) ) forms.add(form);
     return true;
@@ -123,7 +132,7 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
     if ( item && (!Number.isInteger(quantity) || (quantity < 1) || (quantity > held)) ) return {reason: "TooFew"};
     // A stack with uses of its own or an attunement is one thing: which part would keep them?
     const split = quantity < held;
-    if ( item && split && (item.system.attuned || ownPools(item as never).length) ) return {reason: "WholeStack"};
+    if ( item && split && (((item as Stack).system.attunement === "attuned") || ownPools(item as never).length) ) return {reason: "WholeStack"};
     return {coins, paying, item, quantity, split, held};
   }
 
@@ -143,8 +152,19 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
     if ( !created ) throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
   };
 
-  /** Part of a stack: a new one, with a copy of its other forms (a Silver Raven's summon), first: a write that fails leaves no stack behind. */
+  /**
+   * Part of a stack: onto the receiver's own stack of the very same thing (as identified, as lasting), or a new one, with a copy of its other forms (a Silver
+   * Raven's summon), first: a write that fails leaves no stack behind.
+   */
   const copyPart = async (item: Item, quantity: number, to: Actor) => {
+    const plain = (each: Stack) => (each.system.attunement !== "attuned") && !ownPools(each as never).length
+      && ![...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
+    const kind = (each: Item) => {
+      const {name, system: {quantity: _quantity, active: _active, ...system}, flags} = each.toObject() as Item & {system: {active?: boolean}};
+      return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+    };
+    const own = plain(item as Stack) && ([...to.items] as Stack[]).find(each => (each.type === "gear") && plain(each) && (kind(each) === kind(item)));
+    if ( own ) return void await own.update({"system.quantity": (Number(own.system.quantity) || 0) + quantity});
     for ( const form of (otherForms as (item: Item) => Item[])(item) ) await giveItem(to, form);
     await giveItem(to, item, quantity);
   };
