@@ -435,6 +435,7 @@
                 <select data-item-order aria-label="{{localize "WILDPATH.BASTION.IssueOrder"}}: {{facility.name}}" {{disabled (not ../editable)}}>
                   {{selectOptions facility.orders selected=facility.current localize=true}}</select>
               {{/if}}
+              <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}" aria-label="{{localize "WILDPATH.SHEET.Delete"}}: {{facility.name}}">✕</button>
               </div>
             </li>
           {{/each}}

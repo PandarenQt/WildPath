@@ -80,3 +80,8 @@ test("a check's and a save's total show on the sheet itself, not only in the too
   const sheet = read("templates/actor/actor-sheet.hbs");
   for ( const kind of ["check", "save"] ) assert.match(sheet, new RegExp(`<i class="[^"]+" inert></i> \\{\\{ability\\.${kind}\\.total\\}\\}</button>`, "u"));
 });
+
+test("a Bastion's facility has a Delete button of its own: no other list on the sheet shows it", () => {
+  const list = read("templates/actor/actor-sheet.hbs").match(/\{\{#each bastion as \|facility\|\}\}[\s\S]*?<\/li>/u)[0];
+  assert.match(list, /data-action="deleteItem"[^>]*\{\{facility\.name\}\}/u);
+});
