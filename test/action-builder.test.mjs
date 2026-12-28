@@ -778,6 +778,13 @@ test("every word the Builder tab uses is in the language file", () => {
   assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
 });
 
+test("a malformed way to pay and a malformed lasting trigger are named in words", () => {
+  const {Gap} = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8")).WILDPATH.BUILDER;
+  const gaps = builderGaps({costs: {anyOf: [["action"]]}, area: {persistence: {triggers: ["x"]}}});
+  assert.deepEqual(gaps, ["area.persistence.triggers", "costs.anyOf"]);
+  assert.deepEqual(gaps.map(gap => Gap[gap.replaceAll(".", "_")]), ["what the lasting area does", "a choice between costs"]);
+});
+
 test("damage dice rolled again: a number, a formula, or as many as the charges spent", () => {
   const charm = invented({});
   const rerolls = changes => built(charm, changes).rider;
