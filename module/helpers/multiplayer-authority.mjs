@@ -887,8 +887,15 @@ export function resolveRequestChooser({
     ]);
     // In the order the authority names them (a creature's players before the GM), not the directory's.
     const user = candidates.map(ref => activeUserById(directory, ref)).find(Boolean);
-    if ( user ) return requestChooserSuccess(user.id, {kind, policy});
-    return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_AUTHORITY_UNAVAILABLE, "Specific request authority is unavailable.", {kind, policy});
+    return resolveControllerChooser({
+      kind,
+      policy,
+      directory,
+      controllerUserIds: user ? [user.id] : [],
+      activeGMId,
+      allowGMFallback,
+      unavailableReason: "Specific request authority is unavailable."
+    });
   }
   if ( kind === REQUEST_AUTHORITY_POLICIES.TARGET_CONTROLLER ) {
     return resolveControllerChooser({

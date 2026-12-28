@@ -488,7 +488,8 @@ function evaluateLocalAuthority(request, context) {
       ...(authority.userIds ?? []),
       ...(authority.userRefs ?? [])
     ]);
-    if ( expectedRefs.length && !expectedRefs.some(ref => currentRefs.includes(ref)) ) {
+    if ( expectedRefs.length && !expectedRefs.some(ref => currentRefs.includes(ref))
+      && !currentRefs.includes(context.expectedChooserUserId) ) {
       return {ok: false, kind, reason: "Prompt requires a different specific user."};
     }
     return {ok: true, kind, reason: null};

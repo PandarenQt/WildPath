@@ -2475,6 +2475,7 @@
       "OptionUnavailable": "That choice isn't available for this creature.",
       "NeedsTarget": "Choose a target first.",
       "NeedsGM": "A GM must be connected to use this.",
+      "NobodyToAnswer": "The player who had to answer left, and no GM is connected.",
       "TargetFirst": "Target a creature first, then use it again.",
       "TooManyTargets": "Too many targets are chosen.",
       "NotWilling": "That creature isn't willing.",

@@ -1669,6 +1669,26 @@ for ( const decision of ["use", "decline"] ) test(`a counterattack Trigger on th
   }
 });
 
+test("a Player who leaves during their reaction prompt leaves it to the GM, and the attack goes on", async t => {
+  const {targetActor, hub, gm, offers, intent} = counterattackFixture(t, {decision: "decline", gmQueue: [{natural: 15, total: 19}]});
+  targetActor.testUserPermission = user => (user?.isGM === true) || (user?.id === "player-a");
+  // The target's Player is asked and never answers: they reload.
+  hub.createEndpoint({userId: "player-a"}).register(() => ({ok: true}));
+  const record = gm.getRecord((await gm.declareActionIntent(intent)).resolutionId);
+  assert.deepEqual([gm.waitingRequests().map(entry => entry.userId), offers.length], [["player-a"], 0]);
+  hub.setActive("player-a", false);
+  await gm.releaseRequestsOf("player-a");
+  assert.equal(offers.length, 1, "the GM is asked instead");
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+  assert.equal(targetActor.system.resources.health.value, 24, "the attack lands");
+  // The prompt itself opens for the client a request was routed to, whoever it names; not for another one.
+  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const dialog = createFoundryV14PromptAdapter({DialogV2: {}});
+  const request = {authority: {kind: "specific", userId: "player-a"}};
+  assert.equal(dialog.canHandle(request, {currentUserId: "gm-a", expectedChooserUserId: "gm-a"}), true);
+  assert.equal(dialog.canHandle(request, {currentUserId: "gm-a"}), false);
+});
+
 test("a hit offer's aimed push (Gathered Swarm, Q56): accepted with a landing, its completed child goes to the push follow-up with it", async t => {
   const swarm = dc => ({id: "swarm", type: "action", name: "Swarm (Push)", system: {active: true,
     definition: {schemaVersion: 1, id: "action:swarm-push", label: "Swarm (Push)", costs: {allOf: []}, range: {type: "special"},

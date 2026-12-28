@@ -12,6 +12,7 @@ const ROLL_REJECTION_CODES = new Set(["INVALID_MANUAL_RESULT", "INVALID_ROLL_RES
 const ACTION_PATTERNS = Object.freeze([
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/^AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NeedsGM"],
+  [/^REQUEST_AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NobodyToAnswer"],
   [/^Choice conflicts with /, "WILDPATH.REFUSAL.ChoicesConflict"],
   [/^Option is not available/i, "WILDPATH.REFUSAL.OptionUnavailable"],
   [/has \d+ but needs \d+|PAYMENT_UNAVAILABLE|INSUFFICIENT_RESOURCE/, "WILDPATH.NOTIFY.PaymentUnavailable"],

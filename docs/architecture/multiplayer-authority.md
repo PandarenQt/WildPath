@@ -79,8 +79,9 @@ Chooser resolution happens at the application/infrastructure boundary using acti
 Foundry `User` document is stored in `ResolutionState`.
 
 If the expected chooser is inactive, the request is not sent to an unrelated player. GM fallback is
-used only when the request policy allows it; otherwise the resolution is cancelled with
-`REQUEST_AUTHORITY_UNAVAILABLE`.
+used only when the request policy allows it, for a request naming its users (`specific`: a reaction) too; otherwise,
+or with no GM online, the resolution is cancelled with `REQUEST_AUTHORITY_UNAVAILABLE`. The prompt checks accept the
+client a request was routed to (`expectedChooserUserId`), whoever the request names.
 
 The same rule applies when a chooser disconnects while a request is waiting on them. On Foundry's
 `userConnected` hook, each client calls `releaseRequestsOf(userId)` for the resolutions it runs (the active GM's, or a
