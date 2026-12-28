@@ -194,7 +194,7 @@ test("a spell slot level and its upcast dice scale the first damage row through 
   const preview = createResolvedActionPreview({definition: result.definition, choices: {"spell-slot": {resourceId: "spell-slot.5"}},
     actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.5", label: "5th", value: 1, max: 1}]}});
   assert.equal(preview.ok, true);
-  assert.equal(preview.preview.damage.components[0].formula, "4d6", "two levels above the 3rd add 2d6");
+  assert.equal(preview.preview.damageExpressions[0].formula, "4d6", "two levels above the 3rd add 2d6");
 
   // Foundry stores `{"spell-slot.3": 3}` nested; the builder reads both, and an unchanged form writes nothing.
   const nested = {...result.definition, configuration: [{...choice, levelByResourceId: {"spell-slot": {3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9}}}]};
@@ -663,7 +663,7 @@ test("a chosen number of charges is paid from its pool and scales damage and tar
   const preview = createResolvedActionPreview({definition: made, choices: {charges: 3},
     actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: "embers", label: "Embers", value: 5, max: 5}]}});
   assert.equal(preview.ok, true);
-  assert.equal(preview.preview.damage.components[0].formula, "4d6", "two charges above the first");
+  assert.equal(preview.preview.damageExpressions[0].formula, "4d6", "two charges above the first");
   assert.equal(preview.configuration.effectiveDefinition.targeting.count, 3);
   assert.ok(JSON.stringify(preview.configuration.effectiveDefinition.costs).includes('"embers"'));
   // Changing the least counts the scaling from it; no pool, no choice.
@@ -776,6 +776,13 @@ test("every word the Builder tab uses is in the language file", () => {
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
   assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
+});
+
+test("a malformed way to pay and a malformed lasting trigger are named in words", () => {
+  const {Gap} = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8")).WILDPATH.BUILDER;
+  const gaps = builderGaps({costs: {anyOf: [["action"]]}, area: {persistence: {triggers: ["x"]}}});
+  assert.deepEqual(gaps, ["area.persistence.triggers", "costs.anyOf"]);
+  assert.deepEqual(gaps.map(gap => Gap[gap.replaceAll(".", "_")]), ["what the lasting area does", "a choice between costs"]);
 });
 
 test("damage dice rolled again: a number, a formula, or as many as the charges spent", () => {

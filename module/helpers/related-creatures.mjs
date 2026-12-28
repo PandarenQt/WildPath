@@ -54,12 +54,16 @@ export function summonerOf(actor, {fromUuidSync=globalThis.fromUuidSync, game=gl
   return summonerFromToken(summonTokenOf(actor, game), fromUuidSync);
 }
 
+/** The Tokens of `actor`: an unlinked Token's Actor's own, else every Token linked to it on any Scene. None is asked for its Actor. */
+export function tokensOf(actor, game=globalThis.game) {
+  if ( actor.token ) return [actor.token];
+  return collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
+    .filter(token => token?.actorLink && (token.actorId === actor.id));
+}
+
 /** The Token of `actor` carrying a summon link, or null: an unlinked Token's Actor its own Token, a linked Actor its Tokens on any Scene. */
 export function summonTokenOf(actor, game=globalThis.game) {
-  if ( !actor ) return null;
-  const tokens = actor.token ? [actor.token] : collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
-    .filter(token => token?.actorLink && (token.actorId === actor.id));
-  return tokens.find(summonerUuid) ?? null;
+  return actor ? (tokensOf(actor, game).find(summonerUuid) ?? null) : null;
 }
 
 /**

@@ -561,7 +561,8 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         }
         const choices = state?.configuration?.choices;
         const chosen = !spec.choiceId ? null : Array.isArray(choices) ? choices.find(entry => entry?.id === spec.choiceId) : null;
-        const source = (copied?.actor ?? await fromUuid(String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? "")));
+        const ref = String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? "");
+        const source = (copied?.actor ?? await fromUuid(ref));
         // A copy's size and turn are read from its original; the copy itself is made once the old ones (`limit`) are gone.
         const base = (copied || !source) ? source : await worldActor(source);
         if (!base) {
@@ -590,8 +591,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const collision = sceneCollision(scene, { token: casterToken });
         const eye = { x: (Number(casterToken.x) || 0) + (((Number(casterToken.width) || 1) * (scene.grid.sizeX ?? 0)) / 2),
             y: (Number(casterToken.y) || 0) + (((Number(casterToken.height) || 1) * (scene.grid.sizeY ?? 0)) / 2) };
-        const collides = (point) => Boolean(collision(eye, point, { type: "sight" }));
-        const seen = (point) => !collides(point);
+        const seen = (point) => !collision(eye, point, { type: "sight" });
         const centre = (offset) => {
             const { x, y } = scene.grid.getTopLeftPoint(offset);
             return { x: x + (((shape.width ?? 1) * (scene.grid.sizeX ?? 0)) / 2), y: y + (((shape.height ?? 1) * (scene.grid.sizeY ?? 0)) / 2) };
@@ -599,13 +599,13 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // 2024: on the Scene, within the Action's range, and seen by the caster.
         const onScene = (offset) => { const { x, y } = centre(offset); return scene.dimensions?.sceneRect?.contains(x, y) ?? true; };
         const allowed = (offset) => onScene(offset) && foundryPointInRange({ definition: definition ?? {}, sourceToken: casterToken,
-            point: centre(offset) }) && (!collides || [centre(offset), ...footprint(offset).map(cell => scene.grid.getCenterPoint?.(cell)
-                ?? scene.grid.getTopLeftPoint(cell))].every(seen));
+            point: centre(offset) }) && [centre(offset), ...footprint(offset).map(cell => scene.grid.getCenterPoint?.(cell)
+                ?? scene.grid.getTopLeftPoint(cell))].every(seen);
         // Its count: the chosen creature's own (`counts`, worked out at the cast level for its caster: Animate Dead's
         // slot, Animate Objects' spellcasting modifier), else `count`. Below 1, nothing comes. Its level is what it gains with
         // the spell's level too: the slot it was cast with, else the spell's own level.
-        const level = Number(state?.configuration?.castingLevel ?? spec.spellLevel) || 0;
-        const ref = String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? "");
+        const castingLevel = state?.configuration?.castingLevel;
+        const level = Number(castingLevel ?? spec.spellLevel) || 0;
         const byOption = spec.counts?.find(entry => entry.actorRef === ref)?.count;
         const counted = killed ? killed.length : copied ? 1 : (byOption == null) ? (Number(spec.count) || 1)
             : Math.floor(Number((typeof byOption === "object") ? evaluate(atLevel(byOption, level), { actor: caster, actorSystem: caster.system }).value
@@ -644,7 +644,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
         const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
         const summon = { casterUuid: caster.uuid, kind: "summon", rounds: Number(spec.rounds) || null,
-            createdAt: combatStart(combat), actionId, tags: actionTags(definition), at: Date.now(), ...(dispellable ? { castLevel: Number(state?.configuration?.castingLevel ?? spellLevel) } : {}),
+            createdAt: combatStart(combat), actionId, tags: actionTags(definition), at: Date.now(), ...(dispellable ? { castLevel: Number(castingLevel ?? spellLevel) } : {}),
             ...(spec.endsWhen ? { endsWhen: spec.endsWhen, ...(spec.metadata?.fromItem ? { metadata: { fromItem: spec.metadata.fromItem } } : {}) } : {}),
             ...(spec.endsWithSummoner ? { endsWithSummoner: true } : {}), ...(source?.pack ? { sourceUuid: source.uuid } : {}) };
         // At most `limit` of its caster's from this Action (a Steel Defender, two Eldritch Cannons): the oldest go first.
@@ -675,15 +675,12 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // called swarms) is no one's: its own disposition and no controller, the GM's to run until something takes control.
         // One in its source's place has its source's controllers.
         const kept = spec.replacesSource ? casterToken.actor?.system?.companion : null;
-        if (kept?.controllers?.length)
-            for (const token of tokens) {
-                if (token.actor)
-                    await companions.setControllers(token.actor, { controllers: kept.controllers, kind: kept.kind ?? "companion" });
-            }
-        if (!spec.uncontrolled && !spec.replacesSource)
+        const control = spec.replacesSource ? (kept?.controllers?.length ? { controllers: kept.controllers, kind: kept.kind ?? "companion" } : null)
+            : spec.uncontrolled ? null : { controllers: [caster.uuid], kind: "summon" };
+        if (control)
             for (const token of tokens)
                 if (token.actor)
-                    await companions.setControllers(token.actor, { controllers: [caster.uuid], kind: "summon" });
+                    await companions.setControllers(token.actor, control);
         // What it gains: a spell's by its level, a feature's by its caster (an artificer's level and Intelligence). A copy gains
         // nothing here and keeps its own summonLevel (a copied Giant Insect's), its changes being its rules and system data.
         // `rules` are what its summoning gives it whatever the level (a flying steed's Fly Speed, a Horn of Valhalla's Immunities).
@@ -702,8 +699,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 for (const [match, own] of [[spec.match?.attacks && matchedAttacks, spec.match?.attacks], [spec.match?.saves && matchedSaves, spec.match?.saves]]) {
                     const matched = match ? match(caster, token.actor, { item: options?.action ?? null, tags: definition?.tags ?? [], ...((typeof own === "number") ? { fixed: own } : {}) }) : [];
                     if (matched.length)
-                        await token.actor
-                            .updateEmbeddedDocuments("Item", matched);
+                        await token.actor.updateEmbeddedDocuments("Item", matched);
                 }
             }
         // A commanded creature: what costs it its Action also costs its controller (`controllerCosts`).
@@ -711,8 +707,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             for (const token of tokens) {
                 const commanded = commandedActions(token.actor, spec.controllerCosts);
                 if (commanded.length)
-                    await token.actor
-                        .updateEmbeddedDocuments("Item", commanded);
+                    await token.actor.updateEmbeddedDocuments("Item", commanded);
             }
         // The kind of its stat block chosen as it is cast (`variantChoiceId`: a Giant Insect's spider), which its rows for one
         // kind only require (variants.mjs).
@@ -737,8 +732,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                     return (filled !== definition) ? [{ _id: item.id, "system.definition": filled }] : [];
                 });
                 if (updates.length)
-                    await token.actor
-                        .updateEmbeddedDocuments("Item", updates);
+                    await token.actor.updateEmbeddedDocuments("Item", updates);
                 await token.actor?.syncItemRecords?.();
             }
         if (spec.concentration)

@@ -47,18 +47,8 @@ const DAMAGE_TYPE_PATTERN = /^[a-z][a-z0-9-]*$/i;
 
 /* -------------------------------------------- */
 
-export function discoverActionConfigurationChoices({
-  definition=null,
-  actionDefinition=null,
-  actorSystem=null,
-  resources=null,
-  choices={},
-  responses=null,
-  configurationContributions=[],
-  context={},
-  policies={}
-}={}) {
-  const validation = validateActionDefinition(definition ?? actionDefinition ?? {});
+export function discoverActionConfigurationChoices({definition=null, actorSystem=null, resources=null, choices={}, context={}, policies={}}={}) {
+  const validation = validateActionDefinition(definition ?? {});
   if ( !validation.ok ) {
     return {
       ok: false,
@@ -70,11 +60,11 @@ export function discoverActionConfigurationChoices({
     };
   }
 
-  const normalizedDefinition = validation.definition ?? normalizeActionDefinition(definition ?? actionDefinition ?? {});
-  const responseMap = normalizeChoiceResponses(responses ?? choices);
+  const normalizedDefinition = validation.definition ?? normalizeActionDefinition(definition ?? {});
+  const responseMap = normalizeChoiceResponses(choices);
   const resourceState = normalizeResourceState({actorSystem, resources});
   const resourceById = new Map(resourceState.map(resource => [resource.id, resource]));
-  const choiceDefinitions = collectChoiceDefinitions(normalizedDefinition, configurationContributions);
+  const choiceDefinitions = collectChoiceDefinitions(normalizedDefinition);
   const requests = [];
   const traces = [];
 
@@ -131,39 +121,11 @@ export function discoverActionConfigurationChoices({
 
 /* -------------------------------------------- */
 
-export function resolveActionConfiguration({
-  definition=null,
-  actionDefinition=null,
-  actorSystem=null,
-  resources=null,
-  choices={},
-  responses=null,
-  configurationContributions=[],
-  context={},
-  policies={}
-}={}) {
-  const discovery = discoverActionConfigurationChoices({
-    definition,
-    actionDefinition,
-    actorSystem,
-    resources,
-    choices,
-    responses,
-    configurationContributions,
-    context,
-    policies
-  });
-  if ( !discovery.ok ) return {
-    ok: false,
-    code: discovery.code,
-    requests: discovery.requests,
-    configuration: null,
-    preview: null,
-    errors: discovery.errors ?? [],
-    traces: discovery.traces ?? []
-  };
+export function resolveActionConfiguration({definition=null, actorSystem=null, resources=null, choices={}, context={}, policies={}}={}) {
+  const discovery = discoverActionConfigurationChoices({definition, actorSystem, resources, choices, context, policies});
+  if ( !discovery.ok ) return configurationFailure({code: discovery.code, discovery, errors: discovery.errors});
 
-  const responseMap = normalizeChoiceResponses(responses ?? choices);
+  const responseMap = normalizeChoiceResponses(choices);
   const activeRequestsById = new Map(discovery.requests.map(request => [request.id, request]));
   const selections = [];
   const errors = [];
@@ -261,7 +223,6 @@ export function validateResolvedActionConfiguration({
   configuration=null,
   actorSystem=null,
   resources=null,
-  context={},
   policies={}
 }={}) {
   if ( !configuration?.effectiveDefinition ) {
@@ -291,8 +252,7 @@ export function validateResolvedActionConfiguration({
     definition: validation.definition,
     resources: resourceState,
     policies,
-    selectedPlan,
-    context
+    selectedPlan
   });
   if ( !payment.ok ) return {
     ok: false,
@@ -312,61 +272,19 @@ export function validateResolvedActionConfiguration({
 
 /* -------------------------------------------- */
 
-export function createResolvedActionPreview({
-  definition=null,
-  actionDefinition=null,
-  actorSystem=null,
-  resources=null,
-  choices={},
-  responses=null,
-  configurationContributions=[],
-  context={},
-  policies={}
-}={}) {
-  const resolved = resolveActionConfiguration({
-    definition,
-    actionDefinition,
-    actorSystem,
-    resources,
-    choices,
-    responses,
-    configurationContributions,
-    context,
-    policies
-  });
-  if ( !resolved.ok ) return {
-    ok: false,
-    code: resolved.code,
-    requests: resolved.requests ?? [],
-    configuration: null,
-    preview: null,
-    errors: resolved.errors ?? [],
-    traces: resolved.traces ?? []
-  };
-
-  return {
-    ok: true,
-    code: ACTION_CONFIGURATION_CODES.OK,
-    requests: resolved.requests,
-    configuration: resolved.configuration,
-    preview: createPreviewFromConfiguration(resolved.configuration),
-    errors: [],
-    traces: resolved.traces
-  };
+/** A resolved configuration with its preview: the Action as configured, each formula written out, and what pays for it. */
+export function createResolvedActionPreview(options) {
+  const resolved = resolveActionConfiguration(options);
+  return resolved.ok ? {...resolved, preview: createPreview(resolved.configuration)} : resolved;
 }
 
 /* -------------------------------------------- */
 
-/* -------------------------------------------- */
-
-function collectChoiceDefinitions(actionDefinition, configurationContributions) {
+function collectChoiceDefinitions(actionDefinition) {
   // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked; one
   // picked for each creature (`draw.pick`) is asked there too, once its creatures are known.
   const drawn = (actionDefinition.draw?.formula || actionDefinition.draw?.pick) ? actionDefinition.draw.choiceId : null;
-  return [
-    ...(actionDefinition.configuration ?? []),
-    ...normalizeArray(configurationContributions)
-  ].map((choice, index) => normalizeChoiceDefinition(choice, index))
+  return (actionDefinition.configuration ?? []).map((choice, index) => normalizeChoiceDefinition(choice, index))
     .filter(choice => choice.id && (choice.id !== drawn));
 }
 
@@ -402,38 +320,11 @@ function normalizeChoiceDefinition(choice={}, index=0) {
   };
 }
 
-function normalizeChoiceType(type) {
-  const token = String(type ?? "").trim();
-  switch ( token ) {
-    case "SELECT_ONE":
-    case "selectOne":
-    case "select-one":
-      return ACTION_CHOICE_TYPES.SELECT_ONE;
-    case "SELECT_MANY":
-    case "selectMany":
-    case "select-many":
-      return ACTION_CHOICE_TYPES.SELECT_MANY;
-    case "BOOLEAN":
-    case "bool":
-    case "boolean":
-      return ACTION_CHOICE_TYPES.BOOLEAN;
-    case "NUMBER":
-    case "number":
-      return ACTION_CHOICE_TYPES.NUMBER;
-    case "RESOURCE":
-    case "resource":
-    case "payment":
-      return ACTION_CHOICE_TYPES.RESOURCE;
-    case "DAMAGE_TYPE":
-    case "damageType":
-    case "damage-type":
-      return ACTION_CHOICE_TYPES.DAMAGE_TYPE;
-    case "OPTION":
-    case "option":
-    default:
-      return ACTION_CHOICE_TYPES.OPTION;
-  }
-}
+/** Every spelling of a choice type that content may use, to the one the code reads. */
+const CHOICE_TYPES = new Map([...Object.entries(ACTION_CHOICE_TYPES), ...Object.values(ACTION_CHOICE_TYPES).map(type => [type, type]),
+  ["selectOne", "select-one"], ["selectMany", "select-many"], ["bool", "boolean"], ["payment", "resource"], ["damageType", "damage-type"]]);
+
+const normalizeChoiceType = type => CHOICE_TYPES.get(String(type ?? "").trim()) ?? ACTION_CHOICE_TYPES.OPTION;
 
 function normalizeChoiceOptions(options) {
   return normalizeArray(options).map((option, index) => {
@@ -524,17 +415,6 @@ function createChoiceRequest({
         })),
         failures: clonePlain(discovery.failures ?? [])
       },
-      stateFingerprint: fingerprint({
-        type: choiceDefinition.type,
-        options: options.map(option => ({
-          id: option.id,
-          resources: option.resources.map(resource => ({
-            resourceId: resource.resourceId,
-            amount: resource.amount,
-            capability: resource.capability
-          }))
-        }))
-      }),
       metadata: {
         ...base.metadata,
         paymentDiscovery: {
@@ -551,8 +431,7 @@ function createChoiceRequest({
       options: [
         {id: "true", label: "WILDPATH.PROMPT.Yes", value: true, source: null, metadata: {}},
         {id: "false", label: "WILDPATH.PROMPT.No", value: false, source: null, metadata: {}}
-      ],
-      stateFingerprint: fingerprint({type: choiceDefinition.type, options: ["true", "false"]})
+      ]
     };
   }
 
@@ -565,37 +444,17 @@ function createChoiceRequest({
       source: clonePlain(choiceDefinition.source),
       metadata: {}
     }));
-    return {
-      ...base,
-      options,
-      stateFingerprint: fingerprint({type: choiceDefinition.type, options: options.map(option => option.id)})
-    };
+    return {...base, options};
   }
 
-  if ( choiceDefinition.type === ACTION_CHOICE_TYPES.NUMBER ) {
-    return {
-      ...base,
-      stateFingerprint: fingerprint({
-        type: choiceDefinition.type,
-        min: choiceDefinition.min,
-        max: choiceDefinition.max
-      })
-    };
-  }
+  if ( choiceDefinition.type === ACTION_CHOICE_TYPES.NUMBER ) return base;
 
   // `maxValue` leaves out each option valued above it; one it can't work out (no event to read) offers none, never all.
   const most = evaluateMaybeExpression(choiceDefinition.maxValue, {...context, choice: choiceDefinition, actorSystem,
     choices: Object.fromEntries(responses.entries())});
   const options = (choiceDefinition.maxValue == null) ? choiceDefinition.options
     : choiceDefinition.options.filter(option => (most != null) && !(finiteNumber(option.value) > most));
-  return {
-    ...base,
-    options: options.map(clonePlain),
-    stateFingerprint: fingerprint({
-      type: choiceDefinition.type,
-      options: options.map(option => option.id)
-    })
-  };
+  return {...base, options: options.map(clonePlain)};
 }
 
 function createPaymentChoiceOption(option, choiceDefinition, resourceById) {
@@ -896,7 +755,6 @@ function okSelection(request, data) {
       id: request.id,
       type: request.type,
       source: clonePlain(request.source),
-      requestFingerprint: request.stateFingerprint ?? null,
       conflictsWith: [...(request.conflictsWith ?? [])],
       choiceDefinition: clonePlain(request.choiceDefinition),
       metadata: {
@@ -1080,15 +938,14 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "set-duration":
       return applySetDurationEffect({definition, effect, selection, selectionsById});
     case "scale-area":
-      return applyScaleAreaEffect({definition, effect, selection, selectionsById});
+      return applyScaleFeetEffect({definition, effect, selection, selectionsById, part: "area"});
     case "scale-push":
-      return applyScalePushEffect({definition, effect, selection, selectionsById});
+      return applyScaleFeetEffect({definition, effect, selection, selectionsById, part: "push"});
     case "replace-damage-type":
       return applyReplaceDamageTypeEffect({definition, effect, selection, selectionsById});
     case "keepEffect":
     case "keep-effect":
       return applyKeepEffectEffect({definition, effect, selection});
-    case "bindChoice":
     case "bind-choice":
       return applyBindChoiceEffect({definition, effect, selection});
     case "decline":
@@ -1134,67 +991,27 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
   }
 }
 
-function normalizeEffectType(type) {
-  switch ( String(type ?? "").trim() ) {
-    case "addCost":
-    case "add-cost":
-    case "cost":
-      return "add-cost";
-    case "scaleDamage":
-    case "scale-damage":
-      return "scale-damage";
-    case "scaleHealing":
-    case "scale-healing":
-      return "scale-healing";
-    case "scaleTargets":
-    case "scale-targets":
-      return "scale-targets";
-    case "scaleArea":
-    case "scale-area":
-      return "scale-area";
-    case "scalePush":
-    case "scale-push":
-      return "scale-push";
-    case "spendAmount":
-    case "spend-amount":
-      return "spend-amount";
-    case "replaceDamageType":
-    case "setDamageType":
-    case "replace-damage-type":
-    case "set-damage-type":
-      return "replace-damage-type";
-    case "bindChoice":
-    case "bind-choice":
-      return "bind-choice";
-    default:
-      return String(type ?? "");
-  }
-}
+/** Every other spelling of an effect type that content may use, to the one the code reads. */
+export const EFFECT_TYPES = new Map(Object.entries({addCost: "add-cost", cost: "add-cost", scaleDamage: "scale-damage", scaleHealing: "scale-healing",
+  scaleTargets: "scale-targets", scaleArea: "scale-area", scalePush: "scale-push", spendAmount: "spend-amount",
+  replaceDamageType: "replace-damage-type", setDamageType: "replace-damage-type", "set-damage-type": "replace-damage-type",
+  bindChoice: "bind-choice"}).flatMap(([other, type]) => [[other, type], [type, type]]));
+
+const normalizeEffectType = type => EFFECT_TYPES.get(String(type ?? "").trim()) ?? String(type ?? "");
 
 /**
- * Of the effects `effectIds` lists, only the chosen option's are applied; the others are dropped. `keep` maps each
- * option's value to its effects (Blindness/Deafness: one condition each); without it the value is an effect id.
- * Hex: one ability's disadvantage out of six.
+ * An area or a push that grows with the level or the charges chosen (2024 Fog Cloud: "the radius of the fog increases by 20
+ * feet for each spell slot level above 1"): `{type: "scaleArea" | "scalePush", levelChoiceId, baseLevel, perLevel}` adds
+ * `perLevel` feet each to its size or its distance.
  */
-/**
- * An area that grows with the level chosen (2024 Fog Cloud: "the radius of the fog increases by 20 feet for each spell
- * slot level above 1"): `{type: "scaleArea", levelChoiceId, baseLevel, perLevel}` adds `perLevel` feet to its size.
- */
-function applyScaleAreaEffect({definition, effect, selection, selectionsById}) {
+function applyScaleFeetEffect({definition, effect, selection, selectionsById, part}) {
   const level = scalingLevel(effect, selection, selectionsById);
   const added = Math.max((level ?? 0) - (finiteNumber(effect.baseLevel) ?? 0), 0) * (finiteNumber(effect.perLevel) ?? 0);
-  if ( !(added > 0) || !definition.area?.size ) return {ok: true, trace: [appliedTrace(selection, "area-scaling-noop", {level})], errors: []};
-  definition.area = {...definition.area, size: {...definition.area.size, value: (finiteNumber(definition.area.size.value) ?? 0) + added}};
-  return {ok: true, trace: [appliedTrace(selection, "scaled-area", {added})], errors: []};
-}
-
-/** A push or pull that grows with the level or the charges chosen: `{type: "scalePush", levelChoiceId, baseLevel, perLevel}` adds `perLevel` feet each. */
-function applyScalePushEffect({definition, effect, selection, selectionsById}) {
-  const level = scalingLevel(effect, selection, selectionsById);
-  const added = Math.max((level ?? 0) - (finiteNumber(effect.baseLevel) ?? 0), 0) * (finiteNumber(effect.perLevel) ?? 0);
-  if ( !(added > 0) || !definition.push?.distance ) return {ok: true, trace: [appliedTrace(selection, "push-scaling-noop", {level})], errors: []};
-  definition.push = {...definition.push, distance: Number(definition.push.distance) + added};
-  return {ok: true, trace: [appliedTrace(selection, "scaled-push", {added})], errors: []};
+  const {area, push} = definition;
+  if ( !(added > 0) || !((part === "area") ? area?.size : push?.distance) ) return {ok: true, trace: [appliedTrace(selection, `${part}-scaling-noop`, {level})], errors: []};
+  if ( part === "area" ) definition.area = {...area, size: {...area.size, value: (finiteNumber(area.size.value) ?? 0) + added}};
+  else definition.push = {...push, distance: Number(push.distance) + added};
+  return {ok: true, trace: [appliedTrace(selection, `scaled-${part}`, {added})], errors: []};
 }
 
 /**
@@ -1260,6 +1077,11 @@ function declinedDefinition(definition) {
   return {...kept, costs: {allOf: []}};
 }
 
+/**
+ * Of the effects `effectIds` lists, only the chosen option's are applied; the others are dropped. `keep` maps each
+ * option's value to its effects (Blindness/Deafness: one condition each); without it the value is an effect id.
+ * Hex: one ability's disadvantage out of six.
+ */
 export function applyKeepEffectEffect({definition, effect, selection}) {
   const listed = new Set(normalizeArray(effect.effectIds));
   const kept = new Set(normalizeArray(effect.keep?.[selection.value] ?? String(selection.value ?? "")));
@@ -1824,13 +1646,7 @@ export const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => Str
 export const spentSlotLevel = configuration => (spendsSpellSlot(configuration?.selectedPaymentPlan) ? configuration.castingLevel ?? null : null);
 
 function createResolvedConfiguration({baseDefinition, effectiveDefinition, discovery, selections, applied, payment}) {
-  const selectedPayments = selections
-    .filter(selection => selection.type === ACTION_CHOICE_TYPES.RESOURCE)
-    .map(selection => clonePlain(selection.paymentPlan));
   const castingLevel = firstDefined(selections.map(selection => finiteNumber(selection.metadata?.castingLevel)));
-  const selectedDamageTypes = Object.fromEntries(selections
-    .filter(selection => selection.type === ACTION_CHOICE_TYPES.DAMAGE_TYPE)
-    .map(selection => [selection.id, selection.damageType]));
 
   return {
     id: `configuration:${effectiveDefinition.id}`,
@@ -1839,24 +1655,9 @@ function createResolvedConfiguration({baseDefinition, effectiveDefinition, disco
     baseDefinition: clonePlain(baseDefinition),
     effectiveDefinition: clonePlain(effectiveDefinition),
     choices: selections.map(summarizeSelection),
-    selectedPayments,
     selectedPaymentPlan: clonePlain(payment.selectedPaymentPlan),
     selectedPaymentOptionId: payment.selectedPaymentOptionId ?? null,
     castingLevel: castingLevel ?? null,
-    optionSelections: selections
-      .filter(selection => ![ACTION_CHOICE_TYPES.RESOURCE, ACTION_CHOICE_TYPES.DAMAGE_TYPE].includes(selection.type))
-      .map(summarizeSelection),
-    selectedDamageTypes,
-    effectiveActionModes: selections
-      .filter(selection => selection.metadata?.actionMode)
-      .map(selection => selection.metadata.actionMode),
-    appliedConfigurationSources: selections
-      .filter(selection => selection.active)
-      .map(selection => ({
-        choiceId: selection.id,
-        source: clonePlain(selection.source),
-        label: selection.label ?? null
-      })),
     payment: {
       discovery: clonePlain(payment.discovery),
       selectedPaymentOptionId: payment.selectedPaymentOptionId ?? null,
@@ -1880,176 +1681,15 @@ function summarizeSelection(selection) {
   };
 }
 
-export function createPreviewFromConfiguration(configuration) {
-  const base = configuration.baseDefinition;
-  const effective = configuration.effectiveDefinition;
-  const deltas = createConfigurationDeltas(base, effective);
-
+function createPreview({effectiveDefinition, selectedPaymentPlan}) {
+  const written = component => ({...component, formula: formatValueExpression(component.expression)});
   return {
-    actionDefinitionId: effective.id,
-    configurationId: configuration.id,
-    selectedOptions: configuration.choices,
-    costs: {
-      base: summarizeCost(base.costs),
-      effective: summarizeCost(effective.costs),
-      payment: summarizePayment(configuration.payment)
-    },
-    actionEconomyPayments: configuration.selectedPaymentPlan?.resources?.map(clonePlain) ?? [],
-    damage: {
-      components: effective.damage.map(component => previewDamageComponent(component, findById(base.damage, component.id))),
-      changed: deltas.some(delta => delta.type.startsWith("damage-"))
-    },
-    damageExpressions: effective.damage.map(component => ({
-      componentId: component.id,
-      expression: clonePlain(component.expression),
-      formula: formatValueExpression(component.expression),
-      before: formatValueExpression(findById(base.damage, component.id)?.expression)
-    })),
-    damageTypes: effective.damage.map(component => ({
-      componentId: component.id,
-      damageType: component.damageType,
-      before: findById(base.damage, component.id)?.damageType ?? null
-    })),
-    healing: {
-      components: effective.healing.map(component => ({
-        id: component.id,
-        healingType: component.healingType,
-        expression: clonePlain(component.expression),
-        formula: formatValueExpression(component.expression),
-        // A share of the damage dealt (Vampiric Touch's half) has no number before the roll; its reader says so in words.
-        amount: clonePlain(component.amount ?? null)
-      }))
-    },
-    range: clonePlain(effective.range),
-    reach: effective.range?.type === "reach" ? clonePlain(effective.range.distance ?? effective.range) : null,
-    area: clonePlain(effective.area),
-    targetCount: clonePlain(effective.targeting?.count ?? null),
-    save: clonePlain(effective.save),
-    check: clonePlain(effective.check),
-    duration: clonePlain(effective.duration),
-    effects: clonePlain(effective.effects),
-    conditions: effective.effects.filter(effect => effect.type === "condition").map(clonePlain),
-    resourceConsequences: configuration.selectedPaymentPlan?.resources?.map(payment => ({
-      type: "resource-spend",
-      resourceId: payment.resourceId,
-      capability: payment.capability,
-      amount: payment.amount,
-      mode: payment.mode,
-      policy: payment.policy ?? null
-    })) ?? [],
-    deltas,
-    trace: clonePlain(configuration.trace),
-    metadata: clonePlain(configuration.metadata ?? {})
+    ...effectiveDefinition,
+    damageExpressions: effectiveDefinition.damage.map(({id, expression}) => written({componentId: id, expression})),
+    damageTypes: effectiveDefinition.damage.map(({id, damageType}) => ({componentId: id, damageType})),
+    healing: {components: effectiveDefinition.healing.map(written)},
+    costs: {payment: {selectedPaymentPlan}}
   };
-}
-
-function previewDamageComponent(component, before=null) {
-  return {
-    id: component.id,
-    damageType: component.damageType,
-    expression: clonePlain(component.expression),
-    formula: formatValueExpression(component.expression),
-    provenance: component.provenance,
-    before: before ? {
-      damageType: before.damageType,
-      expression: clonePlain(before.expression),
-      formula: formatValueExpression(before.expression)
-    } : null,
-    source: clonePlain(component.source),
-    metadata: clonePlain(component.metadata ?? {})
-  };
-}
-
-function createConfigurationDeltas(base, effective) {
-  const deltas = [];
-  for ( const component of effective.damage ) {
-    const before = findById(base.damage, component.id);
-    if ( !before ) continue;
-    if ( !valuesEqual(before.expression, component.expression) ) {
-      deltas.push({
-        type: "damage-expression",
-        componentId: component.id,
-        before: {
-          expression: clonePlain(before.expression),
-          formula: formatValueExpression(before.expression)
-        },
-        after: {
-          expression: clonePlain(component.expression),
-          formula: formatValueExpression(component.expression)
-        },
-        source: lastConfigurationChangeSource(component, "scale-damage")
-      });
-    }
-    if ( before.damageType !== component.damageType ) {
-      deltas.push({
-        type: "damage-type",
-        componentId: component.id,
-        before: before.damageType,
-        after: component.damageType,
-        source: lastConfigurationChangeSource(component, "replace-damage-type")
-      });
-    }
-  }
-
-  const baseCosts = costRequirementSummaries(base.costs);
-  const effectiveCosts = costRequirementSummaries(effective.costs);
-  for ( const cost of effectiveCosts ) {
-    if ( !baseCosts.some(baseCost => valuesEqual(baseCost, cost)) ) {
-      deltas.push({
-        type: "cost-added",
-        before: null,
-        after: clonePlain(cost),
-        source: cost.metadata?.configurationSource ?? null
-      });
-    }
-  }
-
-  return deltas;
-}
-
-function lastConfigurationChangeSource(component, type) {
-  const changes = normalizeArray(component.metadata?.configurationChanges)
-    .filter(change => change.type === type);
-  return clonePlain(changes.at(-1)?.source ?? null);
-}
-
-function summarizeCost(cost) {
-  const normalized = normalizeActivationCost(cost ?? {allOf: []});
-  const branches = normalized.anyOf ?? [normalized.allOf ?? []];
-  return {
-    branches: branches.map(branch => branch.map(requirement => ({
-      capability: requirement.capability,
-      amount: requirement.amount,
-      unit: requirement.unit ?? null
-    }))),
-    isFree: branches.every(branch => branch.length === 0)
-  };
-}
-
-function summarizePayment(payment) {
-  return {
-    status: payment.discovery.status,
-    code: payment.discovery.code,
-    selectedPaymentOptionId: payment.selectedPaymentOptionId,
-    selectedPaymentPlan: clonePlain(payment.selectedPaymentPlan),
-    options: payment.discovery.options.map(option => ({
-      id: option.id,
-      resources: option.resources.map(resource => ({
-        resourceId: resource.resourceId,
-        capability: resource.capability,
-        amount: resource.amount,
-        mode: resource.mode,
-        policy: resource.policy ?? null
-      }))
-    })),
-    failures: clonePlain(payment.discovery.failures ?? [])
-  };
-}
-
-function costRequirementSummaries(cost) {
-  const normalized = normalizeActivationCost(cost ?? {allOf: []});
-  const branches = normalized.anyOf ?? [normalized.allOf ?? []];
-  return branches.flatMap(branch => branch.map(requirement => clonePlain(requirement)));
 }
 
 function findMatchingPaymentOption(options, selectedPlan) {
@@ -2097,7 +1737,6 @@ function configurationFailure({code, discovery, errors}) {
     code,
     requests: discovery.requests,
     configuration: null,
-    preview: null,
     errors,
     traces: discovery.traces ?? [],
     resources: discovery.resources ?? []
@@ -2159,22 +1798,9 @@ function responseSelectionIsActive(response) {
 }
 
 function evaluateMaybeExpression(value, context) {
-  if ( value == null ) return null;
-  if ( typeof value === "number" ) return Number.isFinite(value) ? value : null;
-  if ( typeof value === "object" ) {
-    const result = evaluateValueExpressionSafe(value, context);
-    return result.ok ? result.value : null;
-  }
-  const number = finiteNumber(value);
-  return number == null ? null : number;
-}
-
-function evaluateValueExpressionSafe(expression, context) {
-  return evaluateValueExpression(expression, context);
-}
-
-function findById(entries, id) {
-  return (entries ?? []).find(entry => entry.id === id) ?? null;
+  if ( !value || (typeof value !== "object") ) return finiteNumber(value);
+  const result = evaluateValueExpression(value, context);
+  return result.ok ? result.value : null;
 }
 
 function isValidDamageType(value) {
@@ -2211,10 +1837,6 @@ function formatValueExpression(expression) {
 function formatTerms(terms, separator) {
   const parts = normalizeArray(terms).map(formatValueExpression);
   return parts.length && parts.every(part => part != null) ? parts.join(separator) : null;
-}
-
-function fingerprint(value) {
-  return JSON.stringify(stablePlain(value));
 }
 
 function stablePlain(value) {

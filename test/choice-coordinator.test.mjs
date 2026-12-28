@@ -140,13 +140,12 @@ function actionPipelineResume({state, response, services}) {
   return resumeStagedActionResolution({state, response, services});
 }
 
-function configurationState({id="resolution:configuration", definition, system=casterSystem(), contributions=[]}={}) {
+function configurationState({id="resolution:configuration", definition, system=casterSystem()}={}) {
   return createResolutionState({
     id,
     actionDefinition: definition,
     input: {
       actorSystem: system,
-      configurationContributions: contributions,
       context: {},
       policies: {}
     }
@@ -168,7 +167,6 @@ function configurationStages() {
             definition: state.actionDefinition,
             actorSystem: input.actorSystem,
             choices: accepted.response.value?.choices ?? accepted.response.value,
-            configurationContributions: input.configurationContributions ?? [],
             context: input.context ?? {},
             policies: input.policies ?? {}
           });
@@ -194,7 +192,6 @@ function configurationStages() {
         const discovery = discoverActionConfigurationChoices({
           definition: state.actionDefinition,
           actorSystem: input.actorSystem,
-          configurationContributions: input.configurationContributions ?? [],
           context: input.context ?? {},
           policies: input.policies ?? {}
         });
@@ -296,7 +293,7 @@ test("ChoiceCoordinator routes existing ActionChoiceRequest payloads through Pro
   assert.equal(waiting.state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION);
   assert.equal(result.ok, true);
   assert.equal(result.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
-  assert.deepEqual(result.state.configuration.optionSelections.map(choice => choice.id), ["stance"]);
+  assert.deepEqual(result.state.configuration.choices.map(choice => choice.id), ["stance"]);
 });
 
 test("resource/upcast selection updates configuration through existing preview machinery", async () => {
@@ -322,7 +319,7 @@ test("resource/upcast selection updates configuration through existing preview m
   assert.equal(viewModel.controls[0].type, PROMPT_CONTROL_TYPES.RESOURCE);
   assert.equal(result.ok, true);
   assert.equal(result.state.configuration.castingLevel, 5);
-  assert.equal(result.state.results.preview.damage.components[0].formula, "10d6");
+  assert.equal(result.state.results.preview.damageExpressions[0].formula, "10d6");
   assert.equal(result.state.results.preview.costs.payment.selectedPaymentPlan.resources[0].resourceId, "spell-slot.5");
 });
 
@@ -349,8 +346,9 @@ test("damage-type prompts expose only supplied legal values and update authorita
   assert.deepEqual(viewModel.controls[0].options.map(option => option.id), ["cold", "lightning"]);
   assert.equal(viewModel.controls[0].options.some(option => option.id === "fire"), false);
   assert.equal(result.ok, true);
-  assert.equal(result.state.results.preview.damage.components[0].damageType, "lightning");
-  assert.deepEqual(result.state.results.preview.deltas.map(delta => delta.type), ["damage-type"]);
+  assert.equal(result.state.results.preview.damageTypes[0].damageType, "lightning");
+  assert.equal(result.state.configuration.baseDefinition.damage[0].damageType, "fire");
+  assert.equal(result.state.results.preview.damageExpressions[0].formula, "8d6");
 });
 
 test("select-many and number prompts preserve constraints and let ActionConfiguration validate them", async () => {

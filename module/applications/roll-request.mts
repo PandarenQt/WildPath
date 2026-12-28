@@ -114,7 +114,7 @@ export function onRender(message: Data, html: HTMLElement) {
       const key = `${message.id}:${entry.id}`;
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "wildpath-test-offer";
+      button.className = "wildpath-chat-button";
       button.textContent = format("Roll", {name: entry.name});
       button.disabled = rolling.has(key);
       button.addEventListener("click", async () => {

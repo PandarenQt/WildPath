@@ -32,7 +32,7 @@ const forms = {"Actor.bear": {name: "Bear"}, "Actor.wolf": {name: "Wolf"}};
 
 test("Wild Shape turns its creature into the form the Player chose, after the Action completes", async () => {
   const actor = shifter();
-  const {configuration} = resolveActionConfiguration({actionDefinition: WILD_SHAPE, responses: {form: "Actor.wolf"}});
+  const {configuration} = resolveActionConfiguration({definition: WILD_SHAPE, choices: {form: "Actor.wolf"}});
   await applyActionTransformation({options: {actor}, state: {actionDefinition: WILD_SHAPE, configuration}},
     {fromUuid: async uuid => forms[uuid] ?? null});
   assert.deepEqual(actor.calls, [["transform", "Wolf", {status: "wild-shape"}]], "its status is the creature's while the form lasts");
@@ -55,7 +55,7 @@ test("Polymorph turns each creature that failed its save into the Beast chosen, 
   globalThis.game = {user: {isGM: true}, i18n: {format: key => key}};
   globalThis.ui = {notifications: {warn: text => warned.push(text)}};
   const definition = {...WILD_SHAPE, save: WITS_SAVE, transform: {choiceId: "form", targets: true, keepItemTypes: [], temporaryHealth: "form", concentration: true}};
-  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition, choices: {form: "Actor.bear"}});
   const creature = (level, threat) => ({...shifter(), system: {details: {level, threat}}});
   const [failed, saved, mightier] = [creature(5), creature(5), creature(undefined, 0)];
   const tokens = new Map([["failed", {actor: failed}], ["saved", {actor: saved}], ["weak", {actor: mightier}]]);
@@ -75,7 +75,7 @@ test("Polymorph turns each creature that failed its save into the Beast chosen, 
 
 test("Polymorph asks a creature's immunities about its caster, so one immune to 'transformed' only from some givers keeps its shape", async () => {
   const definition = {...WILD_SHAPE, save: WITS_SAVE, transform: {choiceId: "form", targets: true, keepItemTypes: [], temporaryHealth: "form"}};
-  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition, choices: {form: "Actor.bear"}});
   const wizard = {name: "Wizard"};
   // A ConditionImmunity {conditions: ["transformed"], from: ...} matching only this caster, asked as it is given.
   const warded = {...shifter(), system: {details: {level: 5}},
@@ -91,7 +91,7 @@ test("Polymorph asks a creature's immunities about its caster, so one immune to 
 test("Shapechange: its user takes the form with Temporary Hit Points that don't end it, its spellcasting, its hour and its concentration", async () => {
   const definition = {...WILD_SHAPE, transform: {choiceId: "form", temporaryHealth: "form", untilTemporaryHealthLost: false, concentration: true,
     keepsSpellcasting: true, limits: {challenge: "self"}, duration: {value: 1, units: "hours"}}};
-  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition, choices: {form: "Actor.bear"}});
   const actor = shifter();
   const bear = {name: "Bear", system: {details: {threat: 1}, resources: {health: {max: 34}}}};
   await applyActionTransformation({options: {actor}, state: {actionDefinition: definition, configuration, source: {tokenId: "druid-token"}}},
@@ -104,7 +104,7 @@ test("Animal Shapes: each target of a transform with no save takes the form, its
   const definition = {...WILD_SHAPE, targeting: {type: "multiple", count: 20}, transform: {choiceId: "form", targets: true,
     keepItemTypes: ["feature"], temporaryHealth: "form", untilTemporaryHealthLost: false, limits: {challenge: 4}, duration: {value: 24, units: "hours"}}};
   assert.equal(validateActionDefinition(definition).ok, true);
-  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition, choices: {form: "Actor.bear"}});
   const [ranger, squire] = [{...shifter(), system: {details: {level: 1}}}, {...shifter(), system: {details: {level: 1}}}];
   const caster = {id: "caster", parent: {tokens: new Map([["ranger", {actor: ranger}], ["squire", {actor: squire}]])}};
   const hippo = {name: "Hippopotamus", system: {details: {threat: 4}, resources: {health: {max: 82}}}};
@@ -120,7 +120,7 @@ test("Animal Shapes: each target of a transform with no save takes the form, its
 test("a targets transform gated by an attack takes only the creatures hit, and a class-scaled duration reaches its targets", async () => {
   const definition = {...WILD_SHAPE, attack: {type: "melee"}, transform: {choiceId: "form", targets: true, keepItemTypes: [],
     limits: {challenge: 4}, duration: {class: "druid", perLevel: 0.5}}};
-  const {configuration} = resolveActionConfiguration({actionDefinition: WILD_SHAPE, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition: WILD_SHAPE, choices: {form: "Actor.bear"}});
   const [hit, missed] = [shifter(), shifter()];
   const caster = {id: "caster", parent: {tokens: new Map([["hit", {actor: hit}], ["missed", {actor: missed}]])}};
   await applyActionTransformation({options: {actor: {...shifter(), system: {classes: [{id: "druid", level: 9}]}}}, state: {
@@ -135,7 +135,7 @@ test("a targets transform gated by an attack takes only the creatures hit, and a
 
 test("a target left out of a Polymorph's save (skipped, not failed) keeps its shape", async () => {
   const definition = {...WILD_SHAPE, save: WITS_SAVE, transform: {choiceId: "form", targets: true, keepItemTypes: [], temporaryHealth: "form"}};
-  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition, choices: {form: "Actor.bear"}});
   const skipped = {...shifter(), system: {details: {level: 5}}};
   const caster = {id: "caster", parent: {tokens: new Map([["skipped", {actor: skipped}]])}};
   await applyActionTransformation({options: {actor: shifter()}, state: {actionDefinition: definition, configuration,
@@ -569,7 +569,7 @@ test("a spell cast with a slot in combat is recorded for its turn; a smite, a ca
 
 test("Immutable Form: a creature that can't shape-shift is not Polymorphed, though it failed its save", async () => {
   const definition = {...WILD_SHAPE, save: WITS_SAVE, transform: {choiceId: "form", targets: true, keepItemTypes: [], temporaryHealth: "form"}};
-  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const {configuration} = resolveActionConfiguration({definition, choices: {form: "Actor.bear"}});
   const golem = {...shifter(), name: "Clay Golem", system: {details: {threat: 9}}, getConditionImmunities: () => ["transformed"]};
   const ogre = {...shifter(), system: {details: {threat: 2}}};
   const caster = {id: "caster", parent: {tokens: new Map([["golem", {actor: golem}], ["ogre", {actor: ogre}]])}};

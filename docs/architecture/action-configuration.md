@@ -20,15 +20,13 @@ current-use choices such as a selected spell slot, selected damage type, current
 resource commits.
 
 `ResolvedActionConfiguration` answers how the user is choosing to use that action this time. It
-contains selected payments, selected options, casting level when a resource choice supplies one,
-selected damage types, applied sources, a compact trace, the base definition, and the effective
+contains the choices made, the selected payment, casting level when a resource choice supplies one, a compact trace, the base definition, and the effective
 definition produced by applying those choices. It must not mutate the underlying ActionDefinition.
 
 `ResolvedActionPreview` answers what the configured action is expected to cost and do before any
-rolls or document mutations occur. It is prospective state, not an outcome. It can show dice
-expressions, damage types, range, area, target count, save/check declarations, effects,
-conditions, costs, resource consequences, selected options, and structured deltas from the base
-definition.
+rolls or document mutations occur. It is prospective state, not an outcome. It is the effective
+definition with each damage and healing part's formula written out and the selected payment plan. Only the
+prompt and the action bar read it; the resolution itself keeps the configuration, not a preview.
 
 ## Choice Lifecycle
 
@@ -53,7 +51,6 @@ Discovery returns `ActionChoiceRequest` records with:
 - predicates
 - dependency data
 - conflict data
-- a state fingerprint for UI/debug use
 
 The initial choice types are:
 
@@ -102,8 +99,7 @@ and nothing prepared for the save as written stays (its first ability's Evasion,
 Configuration choices can come from:
 
 - `ActionDefinition.configuration[]`
-- feature/item/effect/rule contributions supplied by the caller
-- future RuleElement contribution bundles
+- choices a feature, Item or rule adds to that list before the use (`helpers/cast-options.mts`)
 - homebrew builder output
 
 The configuration service coordinates those records but does not know named mechanics. For
@@ -185,8 +181,8 @@ Damage-type choices are never a universal arbitrary dropdown. They only appear w
 contributes a legal damage-type request. The request must provide the legal replacement damage
 types and a generic effect such as `replaceDamageType` that names the affected damage components.
 
-The preview records before/after damage-type deltas and source provenance, such as a feature or
-homebrew rule that supplied the substitution.
+The changed component's `metadata.configurationChanges` records the types before and after and the source, such as a
+feature or homebrew rule that supplied the substitution.
 
 ## Preview Semantics
 
@@ -206,7 +202,6 @@ Preview can show:
 ```text
 Damage on hit: 10d6 lightning
 Cost: 5th-level slot + 1 sorcery point
-Changes: 8d6 -> 10d6, fire -> lightning
 ```
 
 It must not claim:
@@ -236,19 +231,13 @@ validation with the reason (`RESOURCE_UNAVAILABLE`); no payment event or mutatio
 `ResolutionState.configuration` keeps the resolved configuration, so audit tools can explain which
 choices drove the resolution without requiring UI code to reconstruct it.
 
-## Deltas And Provenance
-
-Preview deltas are generated from structured before/after state:
-
-- `damage-expression`
-- `damage-type`
-- `cost-added`
+## Provenance
 
 Configuration changes add provenance to affected components and cost requirements. This data is
 intended for the future Rules Inspector, chat summaries, debugging tools, and homebrew validation.
 
 Do not write feature-specific explanatory prose such as "Transmuted Spell changed fire to
-lightning" inside the resolver. A renderer can turn the structured delta and source into friendly
+lightning" inside the resolver. A renderer can turn the recorded change and source into friendly
 text later.
 
 ## Target Refinement Separation
@@ -291,10 +280,6 @@ RESULT
 COST
 5th-level slot
 1 Sorcery Point
-
-CHANGES
-8d6 -> 10d6
-Fire -> Lightning
 ```
 
 The HUD must not calculate upcast damage, replacement damage types, or resource legality itself.

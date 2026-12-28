@@ -225,7 +225,7 @@ export function registerTestOfferCards() {
                 continue;
             const button = document.createElement("button");
             button.type = "button";
-            button.className = "wildpath-test-offer";
+            button.className = "wildpath-chat-button";
             button.textContent = option.label;
             button.addEventListener("click", async () => {
                 button.disabled = true;

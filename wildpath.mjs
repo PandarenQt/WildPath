@@ -48,7 +48,7 @@ import WildPathConditionEffect from "./module/data/active-effect/condition.mjs";
 import WildPathActor, {invalidateRules} from "./module/documents/actor.mjs";
 import WildPathItem from "./module/documents/item.mjs";
 import WildPathActiveEffect from "./module/documents/active-effect.mjs";
-import WildPathCombat from "./module/documents/combat.mjs";
+import WildPathCombat, {foundryManagedCombatAuthority} from "./module/documents/combat.mjs";
 import WildPathCombatant from "./module/documents/combatant.mjs";
 import WildPathTokenDocument from "./module/documents/token.mjs";
 
@@ -164,16 +164,18 @@ Hooks.once("init", () => {
     vehicle: {bar: ["resources.health"], value: ["resources.movement"]}
   };
 
+  // A setting in the settings window, in the order registered here; its name and hint follow its key.
+  const setting = (key, data) => {
+    const at = `WILDPATH.SETTINGS.${key.replace(/^./, letter => letter.toUpperCase())}`;
+    game.settings.register("wildpath", key, {name: `${at}.Name`, hint: `${at}.Hint`, scope: "world", config: true, ...data});
+  };
+
   // The 2014 rules replace the conditions that differ (a world setting; read during init, applied after a reload).
   // The last world migration done (module/helpers/migrations.mjs).
   game.settings.register("wildpath", "migrationVersion", {scope: "world", config: false, type: Number, default: 0});
   // The converted content those migrations last ran against (re-runnable ones run again when it changes).
   game.settings.register("wildpath", "contentStamp", {scope: "world", config: false, type: String, default: ""});
-  game.settings.register("wildpath", "rulesVersion", {
-    name: "WILDPATH.SETTINGS.RulesVersion.Name",
-    hint: "WILDPATH.SETTINGS.RulesVersion.Hint",
-    scope: "world",
-    config: true,
+  setting("rulesVersion", {
     type: String,
     choices: {"2024": "WILDPATH.SETTINGS.RulesVersion.Modern", "2014": "WILDPATH.SETTINGS.RulesVersion.Legacy"},
     default: "2024",
@@ -188,11 +190,7 @@ Hooks.once("init", () => {
   // from the Token HUD like any other Foundry status.
   registerFoundryV14ConditionStatuses(CONFIG.statusEffects, WILDPATH.CONDITIONS);
 
-  game.settings.register("wildpath", "movementMeasurementMode", {
-    name: "WILDPATH.SETTINGS.MovementMeasurementMode.Name",
-    hint: "WILDPATH.SETTINGS.MovementMeasurementMode.Hint",
-    scope: "world",
-    config: true,
+  setting("movementMeasurementMode", {
     type: String,
     choices: {
       [MOVEMENT_MEASUREMENT_MODES.DISTANCE]: "WILDPATH.SETTINGS.MovementMeasurementMode.Distance",
@@ -202,11 +200,7 @@ Hooks.once("init", () => {
   });
 
   // GM-controlled dice policy (AGENTS §9).
-  game.settings.register("wildpath", "dicePolicy", {
-    name: "WILDPATH.SETTINGS.DicePolicy.Name",
-    hint: "WILDPATH.SETTINGS.DicePolicy.Hint",
-    scope: "world",
-    config: true,
+  setting("dicePolicy", {
     type: String,
     choices: {
       digital: "WILDPATH.SETTINGS.DicePolicy.Digital",
@@ -216,11 +210,8 @@ Hooks.once("init", () => {
   });
 
   // Several saves one client rolls at once (the GM's monsters): one window, or all rolled (answerSaveBatchLocally).
-  game.settings.register("wildpath", "batchSaves", {
-    name: "WILDPATH.SETTINGS.BatchSaves.Name",
-    hint: "WILDPATH.SETTINGS.BatchSaves.Hint",
+  setting("batchSaves", {
     scope: "client",
-    config: true,
     type: String,
     choices: {
       physical: "WILDPATH.SETTINGS.BatchSaves.Physical",
@@ -231,14 +222,7 @@ Hooks.once("init", () => {
   });
 
   // Heroic Inspiration (BG3, G8): the GM may spend a player character's point to reroll a monster's d20.
-  game.settings.register("wildpath", "inspirationMonsterRerolls", {
-    name: "WILDPATH.SETTINGS.InspirationMonsterRerolls.Name",
-    hint: "WILDPATH.SETTINGS.InspirationMonsterRerolls.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: true
-  });
+  setting("inspirationMonsterRerolls", {type: Boolean, default: true});
 
   // Which sources the level-up dialog offers feats and subclasses from (sourceGate): all, until a GM turns one off.
   for ( const gate of SOURCE_GATES ) {
@@ -248,72 +232,29 @@ Hooks.once("init", () => {
   }
 
   // Hit points on level up (G8): the Hit Die's average by default, or rolled.
-  game.settings.register("wildpath", "rollHitPoints", {
-    name: "WILDPATH.SETTINGS.RollHitPoints.Name",
-    hint: "WILDPATH.SETTINGS.RollHitPoints.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: false
-  });
+  setting("rollHitPoints", {type: Boolean, default: false});
 
   // 2024 creatures' spaces in movement (foundry-v14-occupancy): on by default; off, any creature may move anywhere.
-  game.settings.register("wildpath", "creaturesBlockMovement", {
-    name: "WILDPATH.SETTINGS.CreaturesBlockMovement.Name",
-    hint: "WILDPATH.SETTINGS.CreaturesBlockMovement.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: true
-  });
+  setting("creaturesBlockMovement", {type: Boolean, default: true});
 
   // 2024 optional (owner's Q5, off by default): another creature's space is Difficult Terrain.
-  game.settings.register("wildpath", "creatureSpaceDifficultTerrain", {
-    name: "WILDPATH.SETTINGS.CreatureSpaceDifficultTerrain.Name",
-    hint: "WILDPATH.SETTINGS.CreatureSpaceDifficultTerrain.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: false
-  });
+  setting("creatureSpaceDifficultTerrain", {type: Boolean, default: false});
 
   // Baldur's Gate 3 rule (B3, off by default): +2 to attack rolls from 8 feet or more above the target, -2 from below.
-  game.settings.register("wildpath", "highGround", {
-    name: "WILDPATH.SETTINGS.HighGround.Name",
-    hint: "WILDPATH.SETTINGS.HighGround.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: false
-  });
+  setting("highGround", {type: Boolean, default: false});
 
   // Baldur's Gate 3 rule (B3, off by default): Shove costs a Bonus Action instead of an Action.
-  game.settings.register("wildpath", "bonusActionShove", {
-    name: "WILDPATH.SETTINGS.BonusActionShove.Name",
-    hint: "WILDPATH.SETTINGS.BonusActionShove.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: false
-  });
+  setting("bonusActionShove", {type: Boolean, default: false});
 
   // Level advancement (2024): by experience points, awarded when a combat ends, or by the GM's milestones.
-  game.settings.register("wildpath", "advancement", {
-    name: "WILDPATH.SETTINGS.Advancement.Name",
-    hint: "WILDPATH.SETTINGS.Advancement.Hint",
-    scope: "world",
-    config: true,
+  setting("advancement", {
     type: String,
     choices: {xp: "WILDPATH.SETTINGS.Advancement.Xp", milestone: "WILDPATH.SETTINGS.Advancement.Milestone"},
     default: "xp"
   });
 
   // Carrying (helpers/carrying.mjs): the 2024 capacity, the 2014 variant encumbrance, or neither.
-  game.settings.register("wildpath", "encumbrance", {
-    name: "WILDPATH.SETTINGS.Encumbrance.Name",
-    hint: "WILDPATH.SETTINGS.Encumbrance.Hint",
-    scope: "world",
-    config: true,
+  setting("encumbrance", {
     type: String,
     choices: {capacity: "WILDPATH.SETTINGS.Encumbrance.Capacity", variant: "WILDPATH.SETTINGS.Encumbrance.Variant",
       off: "WILDPATH.SETTINGS.Encumbrance.Off"},
@@ -322,24 +263,10 @@ Hooks.once("init", () => {
   });
 
   // House rule: whether players see the odds before acting (the GM always does).
-  game.settings.register("wildpath", "playersSeeOdds", {
-    name: "WILDPATH.SETTINGS.PlayersSeeOdds.Name",
-    hint: "WILDPATH.SETTINGS.PlayersSeeOdds.Hint",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: false
-  });
+  setting("playersSeeOdds", {type: Boolean, default: false});
 
   // Each player's own choice: whether a click on an enemy attacks it on their turn (applications/click-attack.mts).
-  game.settings.register("wildpath", "clickToAttack", {
-    name: "WILDPATH.SETTINGS.ClickToAttack.Name",
-    hint: "WILDPATH.SETTINGS.ClickToAttack.Hint",
-    scope: "client",
-    config: true,
-    type: Boolean,
-    default: true
-  });
+  setting("clickToAttack", {scope: "client", type: Boolean, default: true});
 
   // Before anything can change Hit Points: what floats over a creature reads them, in a world migration too.
   registerCombatSounds();
@@ -348,14 +275,7 @@ Hooks.once("init", () => {
   game.settings.register("wildpath", "foldedBarGroups", {scope: "client", config: false, type: Array, default: []});
 
   // Each player's own choice: whether End Turn asks while their Action is unspent (applications/combat-carousel.mts).
-  game.settings.register("wildpath", "askEndTurn", {
-    name: "WILDPATH.SETTINGS.AskEndTurn.Name",
-    hint: "WILDPATH.SETTINGS.AskEndTurn.Hint",
-    scope: "client",
-    config: true,
-    type: Boolean,
-    default: true
-  });
+  setting("askEndTurn", {scope: "client", type: Boolean, default: true});
 
   // Sheet registration
   const {DocumentSheetConfig} = foundry.applications.apps;
@@ -446,8 +366,7 @@ Hooks.once("ready", async () => {
 /* -------------------------------------------- */
 
 async function onCombatEnd(combat) {
-  const authority = currentGMCommitAuthority();
-  if ( !authority.canCommit ) return;
+  if ( !game.user.isActiveGM ) return;
 
   const events = getCombatEndLifecycleEvents(combat);
   if ( !events.length ) return;
@@ -455,32 +374,12 @@ async function onCombatEnd(combat) {
   const lifecycle = await executeEffectLifecycleCommit({
     actors: combatActors(combat),
     events,
-    authority,
+    authority: foundryManagedCombatAuthority(),
     metadata: {hook: "deleteCombat"}
   });
   if ( !lifecycle.ok ) {
     console.warn("Wild Path | Combat-end lifecycle commit failed", lifecycle);
   }
-}
-
-function currentGMCommitAuthority() {
-  const activeGM = activeGMUser();
-  const userId = game.user?.id ?? null;
-  const isGM = game.user?.isGM === true;
-  const canCommit = isGM && (!activeGM || activeGM.id === userId);
-  return {
-    isGM,
-    canCommit,
-    userId,
-    activeUserId: activeGM?.id ?? null,
-    activeGMId: activeGM?.id ?? null
-  };
-}
-
-function activeGMUser() {
-  return game.users?.activeGM ?? collectionContents(game.users)
-    .filter(user => user?.active && user.isGM)
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0] ?? null;
 }
 
 function combatActors(combat) {

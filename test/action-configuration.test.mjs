@@ -14,7 +14,7 @@ import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixture
 
 const actorSystem = ({resources, pools=[...slotPools(), {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1}]}={}) => baseSystem({resources, pools});
 
-function scalableSpellDefinition() {
+function scalableSpellDefinition(...choices) {
   return {
     schemaVersion: 1,
     id: "action:elemental-burst",
@@ -56,7 +56,7 @@ function scalableSpellDefinition() {
         baseLevel: 3,
         dice: {number: 1, faces: 6}
       }]
-    }]
+    }, ...choices]
   };
 }
 
@@ -92,11 +92,9 @@ test("ResolvedActionPreview scales 3rd-level base damage to a selected 5th-level
 
   assert.equal(result.ok, true);
   assert.equal(result.configuration.castingLevel, 5);
-  assert.equal(result.preview.damage.components[0].formula, "10d6");
-  assert.equal(result.preview.damage.components[0].before.formula, "8d6");
   assert.equal(result.preview.damageExpressions[0].formula, "10d6");
   assert.equal(result.preview.costs.payment.selectedPaymentPlan.resources[0].resourceId, "spell-slot.5");
-  assert.deepEqual(result.preview.deltas.filter(delta => delta.type === "damage-expression").map(delta => delta.after.formula), ["10d6"]);
+  assert.deepEqual(result.configuration.baseDefinition.damage[0].expression, {type: "dice", number: 8, faces: 6}, "the written Action keeps its dice");
 });
 
 test("ActionConfiguration treats ordinary slots and Pact-style slots as resource options", () => {
@@ -110,7 +108,7 @@ test("ActionConfiguration treats ordinary slots and Pact-style slots as resource
 
   assert.equal(result.ok, true);
   assert.equal(result.configuration.castingLevel, 5);
-  assert.equal(result.preview.damage.components[0].formula, "10d6");
+  assert.equal(result.preview.damageExpressions[0].formula, "10d6");
   assert.equal(result.preview.costs.payment.selectedPaymentPlan.resources[0].resourceId, "pact-slot.5");
 });
 
@@ -129,7 +127,7 @@ test("Pact Magic slots pay for a slot up to their level, once, cast at their lev
   assert.equal(request.options.find(option => option.resources[0].resourceId === "spell-slot.pact").metadata.castingLevel, 3);
   const result = createResolvedActionPreview({definition: spell(1), actorSystem: system, choices: {"casting-resource": {resourceId: "spell-slot.pact"}}});
   assert.equal(result.configuration.castingLevel, 3);
-  assert.equal(result.preview.damage.components[0].formula, "5d10", "cast at level 3: two more dice");
+  assert.equal(result.preview.damageExpressions[0].formula, "5d10", "cast at level 3: two more dice");
   assert.deepEqual(result.preview.costs.payment.selectedPaymentPlan.resources.map(entry => entry.resourceId), ["spell-slot.pact"],
     "the pool chosen pays, not another with the same capability");
   const higher = discoverActionConfigurationChoices({definition: spell(4), actorSystem: system}).requests.find(choice => choice.id === "casting-resource");
@@ -138,14 +136,12 @@ test("Pact Magic slots pay for a slot up to their level, once, cast at their lev
 
 test("damage-type choices are contributed by rules sources and appear only after dependencies", () => {
   const hidden = discoverActionConfigurationChoices({
-    definition: scalableSpellDefinition(),
-    actorSystem: actorSystem(),
-    configurationContributions: conversionChoices()
+    definition: scalableSpellDefinition(...conversionChoices()),
+    actorSystem: actorSystem()
   });
   const visible = discoverActionConfigurationChoices({
-    definition: scalableSpellDefinition(),
+    definition: scalableSpellDefinition(...conversionChoices()),
     actorSystem: actorSystem(),
-    configurationContributions: conversionChoices(),
     choices: {
       "enable-conversion": true
     }
@@ -165,7 +161,7 @@ test("resource alternatives get distinct option ids, so a prompt answer can sele
   const preview = createResolvedActionPreview({definition: scalableSpellDefinition(), actorSystem: actorSystem(),
     choices: {"casting-resource": {paymentOptionId: slot5.id}}});
   assert.equal(preview.ok, true, JSON.stringify(preview.errors));
-  assert.equal(preview.preview.damage.components[0].formula, "10d6");
+  assert.equal(preview.preview.damageExpressions[0].formula, "10d6");
 });
 
 test("resource-keyed configuration maps also resolve in the shape Foundry persists them", () => {
@@ -175,26 +171,22 @@ test("resource-keyed configuration maps also resolve in the shape Foundry persis
   const preview = createResolvedActionPreview({definition, actorSystem: actorSystem(),
     choices: {"casting-resource": {resourceId: "spell-slot.5"}}});
   assert.equal(preview.ok, true, JSON.stringify(preview.errors));
-  assert.equal(preview.preview.damage.components[0].formula, "10d6");
+  assert.equal(preview.preview.damageExpressions[0].formula, "10d6");
 });
 
 test("compatible configuration options compose damage scaling, replacement type, and added costs", () => {
   const preview = createResolvedActionPreview({
-    definition: scalableSpellDefinition(),
+    definition: scalableSpellDefinition(...conversionChoices(), {
+      id: "empowered",
+      type: ACTION_CHOICE_TYPES.BOOLEAN,
+      label: "Empowered",
+      source: {type: "feature", slug: "empowered"},
+      effects: [{
+        type: "addCost",
+        cost: {allOf: [{capability: "sorcery-point", amount: 1}]}
+      }]
+    }),
     actorSystem: actorSystem(),
-    configurationContributions: [
-      ...conversionChoices(),
-      {
-        id: "empowered",
-        type: ACTION_CHOICE_TYPES.BOOLEAN,
-        label: "Empowered",
-        source: {type: "feature", slug: "empowered"},
-        effects: [{
-          type: "addCost",
-          cost: {allOf: [{capability: "sorcery-point", amount: 1}]}
-        }]
-      }
-    ],
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"},
       "enable-conversion": true,
@@ -204,35 +196,25 @@ test("compatible configuration options compose damage scaling, replacement type,
   });
 
   assert.equal(preview.ok, true);
-  assert.equal(preview.preview.damage.components[0].formula, "10d6");
-  assert.equal(preview.preview.damage.components[0].damageType, "lightning");
-  assert.deepEqual(preview.preview.actionEconomyPayments.map(payment => payment.resourceId).sort(), [
+  assert.equal(preview.preview.damageExpressions[0].formula, "10d6");
+  assert.equal(preview.preview.damageTypes[0].damageType, "lightning");
+  assert.deepEqual(preview.preview.costs.payment.selectedPaymentPlan.resources.map(payment => payment.resourceId).sort(), [
     "sorcery-point",
     "sorcery-point",
     "spell-slot.5"
   ]);
-  assert.deepEqual(preview.preview.deltas.map(delta => delta.type).sort(), [
-    "cost-added",
-    "cost-added",
-    "cost-added",
-    "damage-expression",
-    "damage-type"
-  ]);
+  assert.equal(preview.configuration.effectiveDefinition.costs.allOf.length, 3, "each choice adds its own cost");
 });
 
 test("configuration validation rejects incompatible and invalid choices structurally", () => {
   const conflict = resolveActionConfiguration({
-    definition: scalableSpellDefinition(),
+    definition: scalableSpellDefinition(...conversionChoices(), {
+      id: "exclusive-shaping",
+      type: ACTION_CHOICE_TYPES.BOOLEAN,
+      conflictsWith: ["enable-conversion"],
+      source: {type: "feature", slug: "exclusive-shaping"}
+    }),
     actorSystem: actorSystem(),
-    configurationContributions: [
-      ...conversionChoices(),
-      {
-        id: "exclusive-shaping",
-        type: ACTION_CHOICE_TYPES.BOOLEAN,
-        conflictsWith: ["enable-conversion"],
-        source: {type: "feature", slug: "exclusive-shaping"}
-      }
-    ],
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"},
       "enable-conversion": true,
@@ -241,9 +223,8 @@ test("configuration validation rejects incompatible and invalid choices structur
     }
   });
   const invalidDamageType = resolveActionConfiguration({
-    definition: scalableSpellDefinition(),
+    definition: scalableSpellDefinition(...conversionChoices()),
     actorSystem: actorSystem(),
-    configurationContributions: conversionChoices(),
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"},
       "enable-conversion": true,
@@ -258,14 +239,13 @@ test("configuration validation rejects incompatible and invalid choices structur
 });
 
 test("configuration discovery, resolution, and preview are deterministic and non-mutating", () => {
-  const definition = scalableSpellDefinition();
+  const definition = scalableSpellDefinition(...conversionChoices());
   const system = actorSystem();
   const beforeDefinition = structuredClone(definition);
   const beforeSystem = structuredClone(system);
   const input = {
     definition,
     actorSystem: system,
-    configurationContributions: conversionChoices(),
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"},
       "enable-conversion": true,

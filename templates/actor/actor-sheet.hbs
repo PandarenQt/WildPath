@@ -13,6 +13,30 @@
               title="{{localize "WILDPATH.SHEET.EndEnchantment"}}" aria-label="{{localize "WILDPATH.SHEET.EndEnchantment"}}: {{enchantment.name}}">✕</button></span>
   {{/each}}
 {{/inline}}
+{{!-- A feature or another Item with no numbers of its own. --}}
+{{#*inline "itemRow"}}
+  <li class="sheet-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
+    <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
+    <div class="row-main">
+      <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
+      <span class="row-detail">{{localize (concat "TYPES.Item." item.type)}}</span>
+    </div>
+    <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}" aria-label="{{localize "WILDPATH.SHEET.Delete"}}: {{item.name}}">✕</button>
+  </li>
+{{/inline}}
+{{!-- A resource or a pool: what is left, of how many. --}}
+{{#*inline "counter"}}
+  <label class="resource{{kind}}">
+    <span class="label">{{label}}</span>
+    <span class="resource-values">
+      <input type="number" name="{{at}}.value" value="{{entry.value}}">
+      <span class="sep">/</span>
+      <span class="max">{{entry.max}}</span>
+      <input class="base" type="number" name="{{at}}.base" value="{{entry.base}}"
+             title="{{localize "WILDPATH.SHEET.Base"}}" aria-label="{{label}}: {{localize "WILDPATH.SHEET.Base"}}">
+    </span>
+  </label>
+{{/inline}}
 {{!-- Limited ownership: who it is, and nothing of its numbers. --}}
 {{#if limited}}
 <div class="wildpath actor-sheet">
@@ -146,16 +170,7 @@
               </span>
             </label>
             {{#each resources as |resource|}}
-              <label class="resource">
-                <span class="label">{{localize resource.label}}</span>
-                <span class="resource-values">
-                  <input type="number" name="system.resources.{{resource.key}}.value" value="{{resource.value}}">
-                  <span class="sep">/</span>
-                  <span class="max">{{resource.max}}</span>
-                  <input class="base" type="number" name="system.resources.{{resource.key}}.base" value="{{resource.base}}"
-                         title="{{localize "WILDPATH.SHEET.Base"}}" aria-label="{{localize resource.label}}: {{localize "WILDPATH.SHEET.Base"}}">
-                </span>
-              </label>
+              {{> counter entry=resource label=(localize resource.label) at=(concat "system.resources." resource.key) kind=""}}
               {{#if resource.hasTemp}}
               <label class="resource">
                 <span class="label">{{localize "WILDPATH.SHEET.TempHealthLabel"}}</span>
@@ -166,16 +181,7 @@
               {{/if}}
             {{/each}}
             {{#each pools as |pool|}}
-              <label class="resource pool">
-                <span class="label">{{pool.label}}</span>
-                <span class="resource-values">
-                  <input type="number" name="system.pools.{{pool.index}}.value" value="{{pool.value}}">
-                  <span class="sep">/</span>
-                  <span class="max">{{pool.max}}</span>
-                  <input class="base" type="number" name="system.pools.{{pool.index}}.base" value="{{pool.base}}"
-                         title="{{localize "WILDPATH.SHEET.Base"}}" aria-label="{{pool.label}}: {{localize "WILDPATH.SHEET.Base"}}">
-                </span>
-              </label>
+              {{> counter entry=pool label=pool.label at=(concat "system.pools." pool.index) kind=" pool"}}
             {{/each}}
           </div>
         </div>
@@ -308,14 +314,7 @@
           </h4>
           <ol class="sheet-list">
             {{#each featureItems as |item|}}
-              <li class="sheet-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
-                <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
-                <div class="row-main">
-                  <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
-                  <span class="row-detail">{{localize (concat "TYPES.Item." item.type)}}</span>
-                </div>
-                <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}" aria-label="{{localize "WILDPATH.SHEET.Delete"}}: {{item.name}}">✕</button>
-              </li>
+              {{> itemRow item=item}}
             {{else}}
               <li class="empty-row">{{localize "WILDPATH.SHEET.Empty.Features"}}</li>
             {{/each}}
@@ -426,14 +425,7 @@
         <h4>{{localize "WILDPATH.SHEET.Other"}}</h4>
         <ol class="sheet-list">
           {{#each otherItems as |item|}}
-            <li class="sheet-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
-              <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
-              <div class="row-main">
-                <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
-                <span class="row-detail">{{localize (concat "TYPES.Item." item.type)}}</span>
-              </div>
-              <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}" aria-label="{{localize "WILDPATH.SHEET.Delete"}}: {{item.name}}">✕</button>
-            </li>
+            {{> itemRow item=item}}
           {{else}}
             <li class="empty-row">{{localize "WILDPATH.SHEET.Empty.Other"}}</li>
           {{/each}}

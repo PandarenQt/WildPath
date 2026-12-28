@@ -333,7 +333,8 @@ test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists
     Object.assign(globalThis, kept);
   }
   const template = await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8");
-  for ( const box of ["refresh", "add", "remove"] ) assert.ok(template.includes(`name="${box}" value="{{@index}}" {{checked entry.checked}}>`), box);
+  assert.ok(template.includes('name="{{../box}}" value="{{@index}}" {{checked entry.checked}}>'));
+  for ( const box of ["refresh", "add", "remove"] ) assert.ok(template.includes(`{{> list box="${box}"`), box);
 });
 
 /** `data`'s Item named `name` as another form of it: its own id, name and definition id. */

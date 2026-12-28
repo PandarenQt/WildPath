@@ -93,21 +93,31 @@ function watch(form: HTMLFormElement, abilities: string[], actor: ScoreActor) {
   check();
 }
 
-/** Ask for a creature's six ability scores and set them; false when the dialog is closed. */
-export async function chooseAbilityScores(actor: ScoreActor): Promise<boolean> {
-  const abilities = Object.keys(globals().CONFIG.WILDPATH.ABILITIES);
-  const form = await globals().foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light"],
-    window: {title: format("WILDPATH.ABILITYSCORES.Title", {name: actor.name})},
-    content: content(abilities),
-    buttons: [{action: "ok", label: localize("WILDPATH.ABILITYSCORES.Confirm"), default: true,
+/**
+ * A dialog whose OK button gives its form's answers; null when it is closed or another button (`before`, shown first) is
+ * pressed. `watch` gets the form and its OK button once drawn.
+ */
+export async function askForm({title, content, ok, width, id, watch, before=[]}: {title: string; content: string; ok: string; width?: number; id?: string;
+  watch?: (form: HTMLFormElement, ok: HTMLButtonElement | null) => void; before?: Data[]}): Promise<FormData | null> {
+  const form = await globals().foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light"], ...(id ? {id} : {}),
+    window: {title}, ...(width ? {position: {width}} : {}), content,
+    buttons: [...before, {action: "ok", label: ok, default: !before.length,
       callback: (_event: Event, button: HTMLButtonElement) => (button.form ? new FormData(button.form) : null)}],
     render: (_event: Event, dialog: {element: HTMLElement}) => {
       const element = dialog.element.querySelector("form");
-      if ( element ) watch(element, abilities, actor);
+      if ( element ) watch?.(element, element.querySelector<HTMLButtonElement>('button[data-action="ok"]'));
     },
     rejectClose: false
   });
-  if ( !(form instanceof FormData) ) return false;
+  return (form instanceof FormData) ? form : null;
+}
+
+/** Ask for a creature's six ability scores and set them; false when the dialog is closed. */
+export async function chooseAbilityScores(actor: ScoreActor): Promise<boolean> {
+  const abilities = Object.keys(globals().CONFIG.WILDPATH.ABILITIES);
+  const form = await askForm({title: format("WILDPATH.ABILITYSCORES.Title", {name: actor.name}), content: content(abilities),
+    ok: localize("WILDPATH.ABILITYSCORES.Confirm"), watch: element => watch(element, abilities, actor)});
+  if ( !form ) return false;
   const prefix = form.get("method") === "pointBuy" ? "buy" : "pick";
   await actor.update(Object.fromEntries(abilities.map(ability => [`system.abilities.${ability}.value`, Number(form.get(`${prefix}.${ability}`))])));
   return true;

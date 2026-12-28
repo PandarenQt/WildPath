@@ -374,7 +374,6 @@ export interface ActionChoiceRequest {
     readonly options: readonly unknown[];
     readonly failures: readonly unknown[];
   };
-  readonly stateFingerprint: string;
   readonly metadata: Readonly<Record<string, unknown>>;
   readonly choiceDefinition: Readonly<Record<string, unknown>>;
 }
@@ -397,14 +396,9 @@ export interface ResolvedActionConfiguration {
   readonly baseDefinition: ActionDefinition;
   readonly effectiveDefinition: ActionDefinition;
   readonly choices: readonly ActionChoiceSelection[];
-  readonly selectedPayments: readonly PaymentOption[];
   readonly selectedPaymentPlan: PaymentOption | null;
   readonly selectedPaymentOptionId: string | null;
   readonly castingLevel: number | null;
-  readonly optionSelections: readonly ActionChoiceSelection[];
-  readonly selectedDamageTypes: Readonly<Record<string, string>>;
-  readonly effectiveActionModes: readonly unknown[];
-  readonly appliedConfigurationSources: readonly unknown[];
   readonly payment: {
     readonly discovery: PaymentDiscovery;
     readonly selectedPaymentOptionId: string | null;
@@ -414,29 +408,12 @@ export interface ResolvedActionConfiguration {
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
-export interface ResolvedActionPreview {
-  readonly actionDefinitionId: string | null;
-  readonly configurationId: string;
-  readonly selectedOptions: readonly ActionChoiceSelection[];
-  readonly costs: Readonly<Record<string, unknown>>;
-  readonly actionEconomyPayments: readonly PaymentPlanResource[];
-  readonly damage: Readonly<Record<string, unknown>>;
-  readonly damageExpressions: readonly unknown[];
-  readonly damageTypes: readonly unknown[];
-  readonly healing: Readonly<Record<string, unknown>>;
-  readonly range: RangeDefinition | null;
-  readonly reach: unknown;
-  readonly area: AreaDefinition | null;
-  readonly targetCount: ValueExpression | number | null;
-  readonly save: SaveDefinition | null;
-  readonly check: CheckDefinition | null;
-  readonly duration: DurationDefinition | null;
-  readonly effects: readonly EffectApplicationDefinition[];
-  readonly conditions: readonly EffectApplicationDefinition[];
-  readonly resourceConsequences: readonly unknown[];
-  readonly deltas: readonly unknown[];
-  readonly trace: readonly unknown[];
-  readonly metadata: Readonly<Record<string, unknown>>;
+/** The Action as configured, its damage and healing with their formulas, and what pays for it. */
+export interface ResolvedActionPreview extends Omit<ActionDefinition, "healing" | "costs"> {
+  readonly damageExpressions: readonly {readonly componentId: string; readonly expression: unknown; readonly formula: string | null}[];
+  readonly damageTypes: readonly {readonly componentId: string; readonly damageType: string}[];
+  readonly healing: {readonly components: readonly Readonly<Record<string, unknown>>[]};
+  readonly costs: {readonly payment: {readonly selectedPaymentPlan: PaymentOption | null}};
 }
 
 export type ResolutionStateStatus =
@@ -524,7 +501,6 @@ export interface PromptControlViewModel {
   readonly options: readonly Readonly<Record<string, unknown>>[];
   readonly source?: unknown;
   readonly payment?: unknown;
-  readonly stateFingerprint?: string | null;
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 

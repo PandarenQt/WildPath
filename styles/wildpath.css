@@ -6,7 +6,7 @@
 /* The HUD's own signals, on the root: Foundry's waypoint label, no WildPath surface, reads them too. */
 :root { --wp-hud-danger: #ff6666; --wp-hud-warning: #ffb347; }
 .wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-click-attack, #wildpath-landing,
-.chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt) {
+.chat-message .wildpath-chat-button {
   --wp-bg: #f3ead7;
   --wp-surface: #faf5e9;
   --wp-surface-strong: #fffdf6;
@@ -116,9 +116,9 @@
   padding: 4px 6px;
 }
 .chat-message .wildpath:is(.chat-card, .resolution-card) :is(h3, h4, strong, dt, .target-name) { color: inherit; }
-.chat-message .wildpath :is(button, [tabindex]):focus-visible { outline: 2px solid var(--wp-focus); outline-offset: 1px; }
+.chat-message .wildpath :is(button, [tabindex]):focus-visible, .chat-message .wildpath-chat-button:focus-visible { outline: 2px solid var(--wp-focus); outline-offset: 1px; }
 /* Buttons WildPath adds to a card it did not draw (a core roll card, a GM prompt): the tokens are scoped to them above. */
-.chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt) {
+.chat-message .wildpath-chat-button {
   width: 100%;
   margin-top: 0.25rem;
   text-align: center;
@@ -126,17 +126,13 @@
   color: var(--wp-text);
   border: 1px solid var(--wp-border-strong);
 }
-.chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt):not(:disabled):hover {
+.chat-message .wildpath-chat-button:not(:disabled):hover {
   border-color: var(--wp-accent);
   background: var(--wp-surface-strong);
 }
-.chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt):disabled {
+.chat-message .wildpath-chat-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
-}
-.chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt):focus-visible {
-  outline: 2px solid var(--wp-focus);
-  outline-offset: 1px;
 }
 .chat-message .wildpath-roll-request {
   margin: 0.25rem 0 0;
@@ -478,7 +474,6 @@
 }
 
 .wildpath.actor-sheet .row-detail {
-  color: var(--wp-muted);
   font-size: 0.75rem;
   text-transform: none;
 }
@@ -699,7 +694,7 @@
 }
 .wildpath.actor button.row-name:focus-visible, .wildpath.actor button.condition:focus-visible { outline: 2px solid var(--wp-focus); }
 .wildpath.actor button.condition { background: transparent; padding: 0; line-height: 0; }
-.wildpath.actor .row-detail.suppressed { color: var(--wp-muted); font-style: italic; }
+.wildpath.actor .row-detail.suppressed { font-style: italic; }
 .wildpath.actor .actor-threat select { width: auto; min-width: 4rem; }
 .wildpath.actor .actor-threat input { width: 8rem; }
 
@@ -1020,7 +1015,6 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }
   .wildpath.actor-sheet :is(button, .row-command):not(.condition):not(.icon-roll),
-  .wildpath.actor-sheet .sheet-nav .section-link,
   .wildpath.actor-sheet :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; }
   .wildpath.actor .icon-roll { min-width: 36px; height: 36px; }
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 32px; }

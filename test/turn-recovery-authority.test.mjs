@@ -71,7 +71,7 @@ test("Actor sheet no longer exposes or handles manual Start Turn", () => {
 test("WildPath startup registers the Combat document subclass", () => {
   const source = readFileSync(new URL("../wildpath.mjs", import.meta.url), "utf8");
 
-  assert.match(source, /import WildPathCombat from "\.\/module\/documents\/combat\.mjs";/u);
+  assert.match(source, /import WildPathCombat, \{foundryManagedCombatAuthority\} from "\.\/module\/documents\/combat\.mjs";/u);
   assert.match(source, /CONFIG\.Combat\.documentClass\s*=\s*WildPathCombat/u);
 });
 

@@ -32,7 +32,7 @@ test("a control repeated on every row says which one it acts on", () => {
     const controls = [...templates[file].matchAll(/<(?:button|input|select)\b[^>]*?(?:row-command|class="base"|class="quantity"|saveProficient|icon-roll|data-aboard-index|data-item-order)[^>]*>/gu)].map(([tag]) => tag)
       .filter(tag => !/createItem|createEffect|toggleSpellChoice|defenses\.ac/u.test(tag));
     assert.ok(controls.length >= 6);
-    for ( const tag of controls ) assert.match(tag, /aria-label="[^>]*(?:(?:\.name|\.label)\}\}|name=\w+\.name|VEHICLE\.HitPoints)/u, `${file}: ${tag}`);
+    for ( const tag of controls ) assert.match(tag, /aria-label="[^>]*(?:(?:\.name|\.label|\{\{label)\}\}|name=\w+\.name|VEHICLE\.HitPoints)/u, `${file}: ${tag}`);
   }
 });
 

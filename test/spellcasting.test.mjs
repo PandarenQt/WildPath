@@ -327,7 +327,7 @@ test("Circle of the Land: the land chosen at a Long Rest gives its spells to the
     game: {items: {fromCompendium: document => ({name: document.name, type: document.type, system: document.system,
       flags: document.flags, _stats: {compendiumSource: document.uuid}})}}};
   const rest = async value => grantChosenItems({options: {actor: druid},
-    state: {actionDefinition: definition, configuration: resolveActionConfiguration({actionDefinition: definition, responses: {land: value}}).configuration}},
+    state: {actionDefinition: definition, configuration: resolveActionConfiguration({definition, choices: {land: value}}).configuration}},
   deps);
   const granted = () => druid.items.filter(item => item.flags?.wildpath?.grantedBy === "land").map(item => item.name).sort();
   await rest("polar-land");

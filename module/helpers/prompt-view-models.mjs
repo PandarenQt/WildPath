@@ -113,7 +113,6 @@ function actionConfigurationControls(requests) {
     options: choiceOptions(choice.options ?? []),
     payment: clonePromptData(choice.payment ?? null, "choice.payment"),
     source: clonePromptData(choice.source ?? null, "choice.source"),
-    stateFingerprint: stringOrNull(choice.stateFingerprint),
     metadata: clonePromptData(choice.metadata ?? {}, "choice.metadata") ?? {}
   }));
 }

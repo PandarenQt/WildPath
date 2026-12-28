@@ -10,6 +10,7 @@
  */
 import { runAuthorityAction } from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import { DAMAGE_TYPES, damageTypeKey } from "../helpers/damage-type-label.mjs";
+import { gmTool } from "./gm-tool.mjs";
 export const GM_DAMAGE_QUERY = "wildpath.gmDamage";
 const HEALING = { healing: "WILDPATH.GMDAMAGE.Healing", temporary: "WILDPATH.GMDAMAGE.Temporary" };
 const kindKey = (kind) => HEALING[kind] ?? damageTypeKey(kind);
@@ -123,11 +124,5 @@ export async function askGmDamage() {
 }
 /** The tool among the Token controls, for a GM. Called at `init`. */
 export function registerGmDamage() {
-    globals().Hooks?.on?.("getSceneControlButtons", controls => {
-        const tools = controls?.tokens?.tools;
-        if (!tools || !globals().game?.user?.isGM)
-            return;
-        tools.gmDamage = { name: "gmDamage", title: "WILDPATH.GMDAMAGE.Title", icon: "fa-solid fa-heart-crack", button: true,
-            order: Object.keys(tools).length + 1, onChange: () => void askGmDamage() };
-    });
+    gmTool({ name: "gmDamage", title: "WILDPATH.GMDAMAGE.Title", icon: "fa-solid fa-heart-crack", run: askGmDamage });
 }

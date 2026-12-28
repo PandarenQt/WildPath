@@ -108,7 +108,7 @@ Reaction, tagged `readied` (`withReadiedCost`), so the bar, the prompts and the 
 By hand: moving as the response, and holding a readied spell (its slot spent on readying it, Concentration until it is
 released). The slot is spent as the spell is cast on the other creature's turn.
 
-`WildPathActor#resolveActionPayment` still passes raw tags.
+`WildPathActor#canUseAction` still passes raw tags.
 
 ## Refresh
 

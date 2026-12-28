@@ -5,7 +5,7 @@ import {PROFICIENCY_LEVELS} from "./rule-elements.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
 import {toolProficiencyLevels} from "./predicates.mjs";
 import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
-import {clonePlain, finiteNumber, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
+import {clonePlain, finiteNumber, normalizeArray, stringOrDefault, stringOrNull, uniqueStrings} from "./values.mjs";
 
 /**
  * Snapshot actor combat statistics into plain data for staged action resolution.
@@ -22,21 +22,7 @@ import {clonePlain, finiteNumber, normalizeArray, stringOrNull, uniqueStrings} f
 export function resolveActorDefense(actor, defenseKey="ac") {
   if ( !actor ) return null;
   const key = stringOrDefault(defenseKey, "ac");
-  const base = firstFiniteNumber([
-    actor.defenses?.[key]?.value,
-    actor.defenses?.[key]?.base,
-    actor.defenses?.[key]?.total,
-    actor.defense?.value,
-    actor.system?.defenses?.[key]?.value,
-    actor.system?.defenses?.[key]?.base,
-    actor.system?.defenses?.[key]?.total,
-    actor.system?.defenses?.[key],
-    actor.system?.attributes?.[key]?.value,
-    actor.system?.attributes?.[key],
-    key === "ac" ? actor.system?.attributes?.ac?.value : null,
-    key === "ac" ? actor.system?.ac?.value : null,
-    key === "ac" ? actor.system?.ac : null
-  ]);
+  const base = finiteNumber(actor.system?.defenses?.[key]?.value);
   // A typed AC wins (maintainer, 2026-10-15); a blank one is the creature's best way of working it out (2024).
   const ac = ((key === "ac") && (base == null)) ? (bestArmorClass(actor)?.value ?? null) : base;
   const statistic = resolveActorStatisticModifier(actor, [`defense.${key}`, key]);
@@ -111,7 +97,7 @@ export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[
     return {key: "fixed", domain: "attack", modifier: total, totalModifier: total, dice: any.dice ?? [], ability: null, abilityModifier: 0, proficiency: 0,
       spell: isSpellAttack(attack, tags), source: {type: "fixed-attack-bonus", actorId: actor.id ?? null, value: fixed, statistic: any.trace}};
   }
-  const key = stringOrNull(attack.statistic ?? attack.statisticKey ?? attack.selector ?? attack.domain);
+  const key = stringOrNull(attack.statistic);
   if ( !key && !attack.ability ) return null;
   const domains = uniqueStrings([
     key?.includes(".") ? key : null,
@@ -727,20 +713,8 @@ function resolveActorStatisticModifier(actor, domains, options={}) {
   if ( typeof actor?.getStatistic !== "function" ) return {known: false, value: null, trace: null, domain: null};
   const list = uniqueStrings(domains);
   const statistic = actor.getStatistic(list, {...options, auras: true});
-  const value = finiteNumber(statistic?.totalModifier ?? statistic?.total ?? statistic?.value ?? statistic?.modifier);
+  const value = finiteNumber(statistic?.totalModifier);
   if ( value == null ) return {known: false, value: null, trace: null, domain: null};
   return {known: true, value, dice: clonePlain(statistic?.dice ?? []) ?? [], trace: clonePlain(statistic?.trace ?? {domain: list[0]}),
     domain: list[0] ?? null};
-}
-
-function firstFiniteNumber(values) {
-  for ( const value of values ) {
-    const number = finiteNumber(value);
-    if ( number != null ) return number;
-  }
-  return null;
-}
-
-function stringOrDefault(value, fallback) {
-  return stringOrNull(value) ?? fallback;
 }

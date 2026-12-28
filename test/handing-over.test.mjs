@@ -257,7 +257,9 @@ test("cargo that can't be loaded stays where it was: a failed copy, a player who
 test("the rows of both sheets can be dragged (V14 binds `.draggable`), but not what another Item brought", () => {
   const rows = file => [...readFileSync(`templates/actor/${file}`, "utf8").matchAll(/<li class="(sheet-row[^>]*)" data-item-id="\{\{item\.id\}\}"/gu)].map(match => match[1]);
   const [character, vehicle] = [rows("actor-sheet.hbs"), rows("vehicle-sheet.hbs")];
-  assert.deepEqual([character.length, vehicle.length], [4, 2]);
+  // The Features and the Other items share one row.
+  assert.deepEqual([character.length, vehicle.length], [3, 2]);
+  assert.equal(readFileSync("templates/actor/actor-sheet.hbs", "utf8").split("{{> itemRow item=item}}").length - 1, 2);
   assert.ok([...character, ...vehicle].every(row => row.includes("draggable")));
-  assert.equal([...character, ...vehicle].filter(row => row.includes("{{#unless item.granted}} draggable{{/unless}}")).length, 4, "not gear or cargo");
+  assert.equal([...character, ...vehicle].filter(row => row.includes("{{#unless item.granted}} draggable{{/unless}}")).length, 3, "not gear or cargo");
 });

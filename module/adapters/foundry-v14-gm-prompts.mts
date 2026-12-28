@@ -216,7 +216,7 @@ export function createFoundryGmPrompts({game, coordinator, resolveAction, logger
     for ( const entry of card.entries ?? [] ) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "wildpath-gm-prompt";
+      button.className = "wildpath-chat-button";
       button.textContent = entry.label;
       button.disabled = Boolean(entry.used);
       if ( entry.used ) button.title = game.i18n?.localize?.("WILDPATH.GMPROMPT.Used") ?? "WILDPATH.GMPROMPT.Used";

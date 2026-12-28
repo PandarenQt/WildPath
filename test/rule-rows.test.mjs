@@ -73,7 +73,7 @@ test("a trigger row offers its moment's choices, a draft over them, and the endi
   set.data.match.tagsAll = ["item:{item}"];
   assert.deepEqual([named({}), named({ownAttack: true}), named({ownAttack: true, ...struck}), named({}, set)], [false, true, false, true]);
   assert.equal(typeof lookup("WILDPATH.RULES.Trigger.WithThis"), "string");
-  assert.match(readFileSync(new URL("../templates/item/rule-rows.hbs", import.meta.url), "utf8"), /#if row\.t\.canNameThis[^\n]*name="\{\{row\.name\}\}\.withThis"/u);
+  assert.match(readFileSync(new URL("../templates/item/rule-rows.hbs", import.meta.url), "utf8"), /#if row\.t\.canNameThis[^\n]*name=\(concat row\.name "\.withThis"\)/u);
   const effect = shown("effect", trigger).rows[0].t;
   assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS));
   assert.equal("trigger" in ctx.nestedKinds, false, "an aura grants none");

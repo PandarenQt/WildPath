@@ -110,7 +110,7 @@ export function foundryDocumentFixture({statusEffects, failPayment=false, failRo
 export function startupStatusEffects(register=registerFoundryV14ConditionStatuses, registry={}) {
   const source = readFileSync(new URL("../../wildpath.mjs", import.meta.url), "utf8");
   const start = source.indexOf("  // Populate CONFIG.statusEffects");
-  const end = source.indexOf("\n  game.settings.register", start);
+  const end = source.indexOf("\n  setting(", start);
   assert.ok(start >= 0 && end > start);
   return import("../../module/config.mjs").then(({WILDPATH}) => {
     const config = {statusEffects: registry};

@@ -229,6 +229,8 @@ test("a recorded choice (adept:fire) is plain data: its feat's own rules read it
   // A homebrew kind, nested: every value it records.
   const storm = {id: "storm", type: "RollOutcome", data: {outcome: "ignore-resistance", domains: ["damage"], damageTypes: ["{training:storm}", "acid"]}};
   assert.deepEqual(withRecordedChoices([storm], ["storm:lightning", "storm:thunder"])[0].data.damageTypes, ["lightning", "thunder", "acid"]);
+  // `other` was read above and is known to name no choice; changed, it is a new object, read again.
+  assert.deepEqual(withRecordedChoices([{...other, data: {domains: ["{training:storm}"]}}], ["storm:ac"])[0].data.domains, ["ac"]);
 });
 
 test("a choice's options group by source: a rune's Invoke and Inscribe Items are one option", async () => {

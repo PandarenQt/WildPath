@@ -450,7 +450,6 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       choices: current.configuration.choices ?? current.configuration.responses ?? null,
       selectedPaymentOptionId: current.configuration.selectedPaymentOptionId ?? null
     } : null,
-    preview: current.results?.preview ?? null,
     rolls: withFixedAmounts(withFixedAmounts((current.rollResults ?? []).reduce((rolls, entry) => {
       const requestId = entry.requestId ?? entry.rollRequest?.id ?? null;
       const request = entry.rollRequest ?? (current.rollRequests ?? []).find(candidate => candidate?.id === requestId) ?? null;

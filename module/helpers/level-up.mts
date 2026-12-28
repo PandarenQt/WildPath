@@ -433,6 +433,9 @@ export function trainingRuleElements(keys: readonly string[] = []) {
 /** The placeholder a rule's `data` names a recorded choice of its own Item with: `{training:<kind>}`. */
 const RECORDED_CHOICE = /^\{training:([^}]+)\}$/u;
 
+/** Rules found to name no recorded choice: every reading of a creature asks, and a changed rule is a new object. */
+const WITHOUT_CHOICES = new WeakSet<object>();
+
 /**
  * An Item's rules with its recorded choices filled in: in any array of a rule's `data`, `"{training:<kind>}"` becomes
  * the values its `flags.wildpath.training` records under that kind (`adept:fire` gives `fire`), as `{item}` names the
@@ -455,7 +458,11 @@ export function withRecordedChoices<T extends {data?: unknown}>(rules: readonly 
     return value;
   };
   return rules.flatMap(rule => {
-    if ( !JSON.stringify(rule?.data ?? null).includes("{training:") ) return [rule];
+    if ( WITHOUT_CHOICES.has(rule) ) return [rule];
+    if ( !JSON.stringify(rule?.data ?? null).includes("{training:") ) {
+      if ( rule ) WITHOUT_CHOICES.add(rule);
+      return [rule];
+    }
     missing = false;
     const data = fill(rule.data);
     return missing ? [] : [{...rule, data}];
