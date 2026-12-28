@@ -1,0 +1,104 @@
+{
+  "_id": "nysd5l1bcbant000",
+  "_key": "!items!nysd5l1bcbant000",
+  "name": "Rope (Bind)",
+  "type": "action",
+  "img": "icons/sundries/survival/rope-wrapped-brown.webp",
+  "system": {
+    "active": true,
+    "description": "<p>As a Utilize action, you can tie a knot with Rope if you succeed on a DC 10 Dexterity (Sleight of Hand) check. The Rope can be burst with a successful DC 20 Strength (Athletics) check.</p><p>You can bind an unwilling creature with the Rope only if the creature has the Grappled, Incapacitated, or Restrained condition. If the creature's legs are bound, the creature has the Restrained condition until it escapes. Escaping the Rope requires the creature to make a successful DC 15 Dexterity (Acrobatics) check as an action.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-rope-bind",
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          }
+        ]
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1,
+        "eligible": {
+          "any": [
+            {
+              "hasCondition": "grappled"
+            },
+            {
+              "hasCondition": "incapacitated"
+            },
+            {
+              "hasCondition": "stunned"
+            },
+            {
+              "hasCondition": "paralyzed"
+            },
+            {
+              "hasCondition": "petrified"
+            },
+            {
+              "hasCondition": "unconscious"
+            },
+            {
+              "hasCondition": "restrained"
+            }
+          ]
+        }
+      },
+      "check": {
+        "skill": "sleight-of-hand",
+        "dc": {
+          "value": 10
+        }
+      },
+      "label": "Rope (Bind)",
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "restrained",
+          "metadata": {
+            "escapeDC": 15,
+            "escapeSkills": [
+              "acrobatics",
+              "athletics"
+            ],
+            "escapeSkillDCs": {
+              "athletics": 20
+            }
+          }
+        }
+      ]
+    },
+    "ruleElements": []
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "LfDewuKszszreg6i",
+        "type": "consumable",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "rope",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      },
+      "price": 1
+    }
+  }
+}

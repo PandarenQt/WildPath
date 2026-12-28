@@ -64,6 +64,18 @@
           ],
           "mode": "advantage"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "belt-of-dwarvenkind-persuasion-to-interact-with-dwarves-and-duergar",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "check.persuasion"
+          ],
+          "mode": "advantage",
+          "onlyWhen": "to interact with dwarves and duergar"
+        }
       }
     ],
     "attunement": "required",
@@ -85,9 +97,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "text: Advantage on Persuasion checks with dwarves and duergar (by hand)"
-        ]
+        "notes": []
       }
     }
   }

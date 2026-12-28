@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1157 automated, 161 manual, 231 features. Creatures: 383.
+Items: 1150 automated, 161 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -159,7 +159,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Bell | equipment24 | Bell (gear) | — |
 | Bell | equipment24 | Bell (gear) | — |
 | Bell | equipment24 | Bell (gear) | — |
-| Belt of Dwarvenkind | equipment24 | Belt of Dwarvenkind (gear) | text: Advantage on Persuasion checks with dwarves and duergar (by hand) |
+| Belt of Dwarvenkind | equipment24 | Belt of Dwarvenkind (gear) | — |
 | Belt of Giant Strength | equipment24 | Belt of Giant Strength (gear) | — |
 | Belt of Giant Strength (cloud) | equipment24 | Belt of Giant Strength (cloud) (gear) | — |
 | Belt of Giant Strength (fire) | equipment24 | Belt of Giant Strength (fire) (gear) | — |
@@ -263,7 +263,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Celestial Steed | actors24 | Celestial Steed (3 items) | — |
 | Censer of Controlling Air Elementals | equipment24 | Censer of Controlling Air Elementals (gear), Censer of Controlling Air Elementals (automated), Censer of Controlling Air Elementals (Dismiss) (automated) | — |
 | Centaur Trooper | actors24 | Centaur Trooper (4 items) | — |
-| Chain | equipment24 | Chain (Wrap Chain Check) (automated), Chain (Escape Check) (automated), Chain (Burst Chain Check) (automated) | — |
+| Chain | equipment24 | Chain (Wrap Chain Check) (automated) | — |
 | Chain Devil | actors24 | Chain Devil (7 items) | — |
 | Chain Lightning | spells24 | Chain Lightning (automated) | — |
 | Chain Mail | equipment24 | Chain Mail (gear) | — |
@@ -408,7 +408,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Devouring Blade | classes24 | Devouring Blade (feature) | — |
 | Dice | equipment24 | Dice (gear), Dice (Catch Cheating) (automated), Dice (Play to Win) (automated) | — |
 | Dimension Door | spells24 | Dimension Door (teleport) (automated), Dimension Door (damage) (automated) | — |
-| Dimensional Shackles | equipment24 | Dimensional Shackles (gear), Dimensional Shackles (Place Shackles) (automated), Dimensional Shackles (Attempt Escape) (automated) | — |
+| Dimensional Shackles | equipment24 | Dimensional Shackles (gear), Dimensional Shackles (Place Shackles) (automated), Dimensional Shackles (Release) (automated) | — |
 | Diplomat's Pack | equipment24 | Diplomat's Pack (gear) | — |
 | Dire Wolf | actors24 | Dire Wolf (3 items) | — |
 | Disciple of Life | classes24 | Disciple of Life (feature) | — |
@@ -554,8 +554,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Extra Attack | classes24 | Extra Attack (feature) | — |
 | Eyebite | spells24 | Eyebite (Initial Cast) (automated), Eyebite (While Concentrating) (automated) | — |
 | Eyes of Charming | equipment24 | Eyes of Charming (gear), Eyes of Charming: Charm Person (automated) | — |
-| Eyes of Minute Seeing | equipment24 | Eyes of Minute Seeing (gear) | silent: its text names a rule that is not converted (by hand) |
-| Eyes of the Eagle | equipment24 | Eyes of the Eagle (gear) | silent: its text names a rule that is not converted (by hand) |
+| Eyes of Minute Seeing | equipment24 | Eyes of Minute Seeing (gear) | — |
+| Eyes of the Eagle | equipment24 | Eyes of the Eagle (gear) | — |
 | Fabricate | spells24 | Fabricate (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
 | Faerie Fire | spells24 | Faerie Fire (automated) | — |
 | Faithful Hound | spells24 | Faithful Hound (summon) (automated), Faithful Hound (Move Hound) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -964,7 +964,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Major Image | spells24 | Major Image (automated) | — |
 | Malice | equipment24 | Malice (automated) | — |
 | Mammoth | actors24 | Mammoth (3 items) | — |
-| Manacles | equipment24 | Manacles (Bind) (automated), Manacles (Escape Check) (automated), Manacles (Burst Check) (automated) | — |
+| Manacles | equipment24 | Manacles (Bind) (automated) | — |
 | Manticore | actors24 | Manticore (4 items) | — |
 | Mantle of Spell Resistance | equipment24 | Mantle of Spell Resistance (gear) | — |
 | Manual of Bodily Health | equipment24 | Manual of Bodily Health (gear), Manual of Bodily Health (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
@@ -1061,7 +1061,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
 | Oil of Etherealness | equipment24 | Oil of Etherealness (automated) | — |
 | Oil of Sharpness | equipment24 | Oil of Sharpness (Apply Oil to Weapon) (automated), Oil of Sharpness (Apply Oil to Ammunition) (automated) | — |
-| Oil of Slipperiness | equipment24 | Oil of Slipperiness: Freedom of Movement (automated), Oil of Slipperiness: Grease (automated) | activation: 10 minute is not an action-economy cost |
+| Oil of Slipperiness | equipment24 | Oil of Slipperiness: Freedom of Movement (automated), Oil of Slipperiness: Grease (automated) | — |
 | Oil of Taggit | equipment24 | Oil of Taggit (automated) | — |
 | One with Shadows | classes24 | One with Shadows (automated) | — |
 | Oni | actors24 | Oni (11 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Gaseous Form" change img (override) not converted |
@@ -1293,12 +1293,12 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Rogue | equipment24 | Rogue (gear) | "Card Effect" is passive or triggered (narrative): not automated |
 | Rogue | classes24 | Rogue (class) | — |
 | Rolling Stone | equipment24 | Rolling Stone (gear), Rolling Stone (save) (automated), Rolling Stone (Slow) (automated) | hazard: what else its description says is by hand; save: a failure gives prone (its text); the rest is by hand |
-| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Burst Rope) (automated), Rope (Escape Check) (automated) | — |
-| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Burst Rope) (automated), Rope (Escape Check) (automated) | — |
-| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Burst Rope) (automated), Rope (Escape Check) (automated) | — |
-| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Burst Rope) (automated), Rope (Escape Check) (automated) | — |
+| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Bind) (automated) | — |
+| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Bind) (automated) | — |
+| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Bind) (automated) | — |
+| Rope | equipment24 | Rope (Tie Knot) (automated), Rope (Bind) (automated) | — |
 | Rope of Climbing | equipment24 | Rope of Climbing (gear), Rope of Climbing (Command) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; "Damage Rope" is passive or triggered (narrative): not automated; "Repair Rope" is passive or triggered (narrative): not automated |
-| Rope of Entanglement | equipment24 | Rope of Entanglement (gear), Rope of Entanglement (Entangle) (automated) | "Damage Rope" is passive or triggered (narrative): not automated; "Repair Rope" is passive or triggered (narrative): not automated |
+| Rope of Entanglement | equipment24 | Rope of Entanglement (gear), Rope of Entanglement (Entangle) (automated), Rope of Entanglement (Release) (automated) | "Damage Rope" is passive or triggered (narrative): not automated; "Repair Rope" is passive or triggered (narrative): not automated |
 | Rope Trick | spells24 | Rope Trick (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Roper | actors24 | Roper (6 items) | — |
 | Roving | classes24 | Roving (feature) | — |

@@ -1,7 +1,7 @@
 {
-  "_id": "rrc3te1blwdc0000",
-  "_key": "!items!rrc3te1blwdc0000",
-  "name": "Dimensional Shackles (Attempt Escape)",
+  "_id": "8m3dfw186zpe4000",
+  "_key": "!items!8m3dfw186zpe4000",
+  "name": "Dimensional Shackles (Release)",
   "type": "action",
   "img": "icons/magic/control/debuff-chains-shackles-movement-blue.webp",
   "system": {
@@ -9,10 +9,7 @@
     "description": "<div><p><em>Wondrous Item, Rare</em></p></div><p>You can take a Utilize action to place these shackles on a creature that has the Incapacitated condition. The shackles adjust to fit a creature of Small to Large size. The shackles prevent a creature bound by them from using any method of extradimensional movement, including teleportation or travel to a different plane of existence. They don't prevent the creature from passing through an interdimensional portal.</p><p>You and any creature you designate when you use the shackles can take a Utilize action to remove them. Once every 30 days, the bound creature can make a DC 30 Strength (Athletics) check. On a successful check, the creature breaks free and destroys the shackles.</p>",
     "definition": {
       "schemaVersion": 1,
-      "id": "action:srd-dimensional-shackles-attempt-escape",
-      "tags": [
-        "magical"
-      ],
+      "id": "action:srd-dimensional-shackles-release",
       "costs": {
         "allOf": [
           {
@@ -21,16 +18,26 @@
           }
         ]
       },
-      "targeting": {
-        "type": "self"
-      },
-      "check": {
-        "skill": "athletics",
-        "dc": {
-          "value": 30
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
         }
       },
-      "label": "Dimensional Shackles (Attempt Escape)"
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1,
+        "sourceCondition": "dimensionally-bound"
+      },
+      "ends": {
+        "statuses": [
+          "dimensionally-bound"
+        ],
+        "fromSource": true
+      },
+      "label": "Dimensional Shackles (Release)"
     },
     "ruleElements": []
   },

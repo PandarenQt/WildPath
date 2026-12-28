@@ -20,7 +20,7 @@ type Data = Record<string, any>;
 
 /** One of an enchantment's effects, for a range of its creator's class level (Enhanced Weapon +1, then +2 from 10). */
 export interface EnchantEffect {name: string; img?: string; level?: {min?: number | null; max?: number | null; class?: string}; ruleElements: Data[];
-  grantedActions?: Data[]; dropsRules?: Array<{type: string; domain: string}>; lostOnHit?: boolean}
+  grantedActions?: Data[]; dropsRules?: Array<{type: string; domain: string}>; lostOnHit?: boolean; trained?: boolean}
 
 /** The effect whose level range holds `level` (the first with none when nothing matches). */
 export function enchantEffectFor(effects: readonly EnchantEffect[], level: number): EnchantEffect | null {
@@ -120,7 +120,8 @@ export function createFoundryEnchantments({game, logger=console}: {game: Data; l
         // its own, and each new one starts unattuned (Q43, Q107 (a)).
         ...(spec.attunement ? {attunement: "required"} : {}), ...(gear?.system?.attunement ? {attunedWith: gear.id} : {}),
         ...(effect.grantedActions?.length ? {grantedActions: effect.grantedActions} : {}),
-        ...(effect.dropsRules?.length ? {dropsRules: effect.dropsRules} : {}), ...(effect.lostOnHit ? {lostOnHit: true} : {})}}}}]);
+        ...(effect.dropsRules?.length ? {dropsRules: effect.dropsRules} : {}), ...(effect.lostOnHit ? {lostOnHit: true} : {}),
+        ...(effect.trained ? {trained: true} : {})}}}}]);
     return created ?? null;
   }
   return {afterResolution};

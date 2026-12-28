@@ -412,10 +412,12 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
-    const notBases = choice?.optionsFrom?.notBases;
-    if ( (notBases != null) && !(Array.isArray(notBases) && notBases.every(base => (typeof base === "string") && base)) ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `configuration.${index}.optionsFrom.notBases`,
-        "notBases is a list of base item identifiers."));
+    // A weapons choice's `bases` (weapon kinds) is its own.
+    for ( const key of (choice?.optionsFrom?.type === "weapons") ? ["notBases"] : ["notBases", "bases"] ) {
+      const bases = choice?.optionsFrom?.[key];
+      if ( (bases == null) || (Array.isArray(bases) && bases.every(base => (typeof base === "string") && base)) ) continue;
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `configuration.${index}.optionsFrom.${key}`,
+        `${key} is a list of base item identifiers.`));
     }
   });
   validateUses(definition, errors, options);
@@ -596,7 +598,7 @@ function withOwnWeapons(raw, actor) {
     ? options.filter(option => !magicalItem(weaponOf(option), {items, attacks, actor, key})) : options);
   return {...raw, configuration: choices.map(choice => {
     if ( choice?.optionsFrom?.type === "gear" ) {
-      return {...choice, options: nonmagical(choice, ownGear(items, attacks, choice.optionsFrom.kinds, choice.optionsFrom.notBases))};
+      return {...choice, options: nonmagical(choice, ownGear(items, attacks, choice.optionsFrom))};
     }
     if ( choice?.optionsFrom?.type !== "weapons" ) return choice;
     const {melee=false, thrown=false, bases=[], each=null, proficient=false} = choice.optionsFrom;
@@ -824,9 +826,9 @@ function withGrantedRarity(raw, item) {
  * Dagger is), once for its several attacks (weaponForms); `armor`, or armor of a category (`light`, `medium`, `heavy`: its
  * `system.armor`); `shield`; none: any of
  * its gear and weapons. `notBases`: none whose base item identifier (`flags.wildpath.source.identifier`) it lists
- * (Mithral Armor's `["hide-armor"]`).
+ * (Mithral Armor's `["hide-armor"]`). `bases`: only those (Elven Chain's Chain Mail or Chain Shirt), and any without one.
  */
-function ownGear(items, attacks, kinds=[], notBases=[]) {
+function ownGear(items, attacks, {kinds=[], notBases=[], bases=[]}={}) {
   const weapons = new Map();
   for ( const action of attacks ) {
     const id = action.flags?.wildpath?.grantedBy ?? action.id;
@@ -835,7 +837,10 @@ function ownGear(items, attacks, kinds=[], notBases=[]) {
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
     .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
-    .filter(item => !notBases?.includes(item.flags?.wildpath?.source?.identifier))
+    .filter(item => {
+      const base = item.flags?.wildpath?.source?.identifier;
+      return !notBases?.includes(base) && (!base || !bases?.length || bases.includes(base));
+    })
     .map(item => ({id: item.id, value: item.id, label: item.name}));
 }
 
@@ -1603,6 +1608,8 @@ function validateEnchant(enchant, errors) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `enchant.effects.${index}.dropsRules`,
         "dropsRules is a list of {type, domain}: the Item's own rules it drops."));
     }
+    if ( (effect?.trained != null) && (effect.trained !== true) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+      `enchant.effects.${index}.trained`, "trained is true: whoever wears its Item counts as trained with it."));
     if ( (effect?.lostOnHit != null) && (effect.lostOnHit !== true) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
       `enchant.effects.${index}.lostOnHit`, "lostOnHit is true: the binding ends when a shot from its Item hits."));
   });
@@ -2883,6 +2890,10 @@ function validateHoldMetadata(metadata, path, errors, options) {
   const skills = metadata?.escapeSkills;
   if ( (skills != null) && !(Array.isArray(skills) && skills.every(id => Object.hasOwn(WILDPATH.SKILLS, id) || Object.hasOwn(WILDPATH.ABILITIES, id))) ) {
     fail("escapeSkills", "escapeSkills is a list of skill ids, or ability ids for a plain ability check.");
+  }
+  const skillDCs = metadata?.escapeSkillDCs;
+  if ( (skillDCs != null) && !(isPlainObject(skillDCs) && Object.entries(skillDCs).every(([id, value]) => (skills ?? []).includes(id) && Number.isFinite(value))) ) {
+    fail("escapeSkillDCs", "escapeSkillDCs gives some of escapeSkills an escape DC of their own, a number each.");
   }
   if ( (metadata?.escapeByOthers != null) && ![true, false, "only"].includes(metadata.escapeByOthers) ) {
     fail("escapeByOthers", "escapeByOthers is true, false or \"only\".");

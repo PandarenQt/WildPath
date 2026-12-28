@@ -38,6 +38,9 @@
             "type": "gear",
             "kinds": [
               "shield"
+            ],
+            "bases": [
+              "shield"
             ]
           }
         },

@@ -171,6 +171,8 @@ test("a hold escaped by a plain ability check, without a skill", () => {
   assert.equal(check(["athletics"]).skill, "athletics");
   const row = metadata => action({effects: [{id: "roots", type: "condition", conditionId: "restrained", metadata}]});
   assert.deepEqual(errorsOf(row({escapeDC: 13, escapeSkills: ["might"]})), []);
+  assert.deepEqual(errorsOf(row({escapeDC: 18, escapeSkills: ["acrobatics", "athletics"], escapeSkillDCs: {athletics: 20}})), []);
+  assert.deepEqual(errorsOf(row({escapeDC: 18, escapeSkills: ["acrobatics"], escapeSkillDCs: {athletics: 20}})), ["effects.0.metadata.escapeSkillDCs"]);
   assert.deepEqual(errorsOf(row({escapeDC: "never", escapeSkills: ["strength"], escapeByOthers: "all"})),
     ["escapeDC", "escapeSkills", "escapeByOthers"].map(key => `effects.0.metadata.${key}`));
   for ( const escapeDC of [{value: 13}, true] ) assert.deepEqual(errorsOf(row({escapeDC})), ["effects.0.metadata.escapeDC"], "no number, so no hold");

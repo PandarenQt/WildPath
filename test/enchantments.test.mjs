@@ -59,6 +59,9 @@ test("a gear choice's notBases leaves out armor of those base items (Mithral's E
     "Hide left out; Chain Mail and an Item with no base identifier offered");
   assert.deepEqual(options({type: "gear", kinds: ["medium", "heavy"]}), ["hide", "chain", "home"], "without the field, as before");
   assert.equal(validateActionDefinition(definition({type: "gear", kinds: ["medium"], notBases: ["hide-armor"]})).ok, true);
+  assert.deepEqual(options({type: "gear", kinds: ["armor"], bases: ["chain-mail", "chain-shirt"]}), ["chain", "home"],
+    "only a base it names (Elven Chain), and one with no base identifier");
+  assert.equal(validateActionDefinition(definition({type: "gear", kinds: ["armor"], bases: "chain-mail"})).ok, false);
   for ( const notBases of ["hide-armor", [""], [3]] ) {
     const result = validateActionDefinition(definition({type: "gear", kinds: ["medium"], notBases}));
     assert.equal(result.ok, false, JSON.stringify(notBases));

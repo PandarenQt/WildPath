@@ -591,6 +591,23 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   Summoning, Wings of Flying, Well of Many Worlds). "Until 10 days have passed" (Rod of Security) is 10 uses, all spent at once,
   one back on each Long Rest, as dnd5e counts an Onyx Dog's 7 days. "Once either spell is cast ..., that spell can't be cast from
   it again until the next dawn" (Helm of Telepathy) gives each spell a use of its own.
+- **What only the text says about using an item (2026-12-28, `withUseInText`).** Where dnd5e's data says something else, the
+  item follows its text: attunement its opening line asks (Crystal Ball of True Seeing); a consumable's one use spent
+  (Potion of Longevity) and "Once the bands are used ... until the next dawn" as one use a day (Iron Bands); a magic potion
+  drunk as a Bonus Action; "Applying the oil takes 10 minutes" as a `longUse` (Oils of Etherealness, Slipperiness, Sharpness);
+  and how long its one effect lasts ("For 1 minute after you drink this potion", "have the Invisible condition for 2d4
+  minutes", which is rolled as it lands). By hand: a Philter of Love's wait for the first creature seen, Torpor's halved Speed,
+  and the hour an Oil of Sharpness lasts (a binding has no time limit).
+- **Items that bind a creature (2026-12-28, `bindingOf`, `withBinding`).** A Chain, Rope, Manacles and Dimensional Shackles take one
+  creature within 5 feet with a condition and of a size their text asks (`targeting.eligible`). The hold carries its ways out:
+  "Escaping the Chain requires ..." is `escapeDC`, "Bursting ..." a second skill with its own DC (`escapeSkillDCs`), so dnd5e's
+  Escape and Burst checks, its user's, are no Actions. Rope has no activity for binding, so it gets "(Bind)" on its knot's
+  check. "Once every 30 days, the bound creature can make ..." bars a failed try for 30 days and destroys the shackles on a success.
+  `releaseOf` also reads "using a Bonus Action to repeat the command" (Rope of Entanglement) and "can take a Utilize action to
+  remove them". By hand: legs bound or not, Manacles fixed to a wall, their key and lock, who else may remove the shackles.
+- **Bonuses on some checks only (2026-12-28, `situationalCheckRules`).** "a +5 bonus to Strength (Athletics) checks made to climb or
+  swim", "Advantage on Wisdom (Perception) checks that rely on sight": worn equipment gives them with `onlyWhen`
+  (rule-elements.md), in place of dnd5e's bonus on every such check. Eyes of Minute Seeing's 1 foot of Darkvision is left out.
 - **An unknown spell on a check (2026-12-28, `unknownSpellCheck`).** "expend a spell slot of the spell's level ..., make an
   Intelligence (Arcana) check (DC 10 plus the spell's level)", a success costing the property until a rest and a failure
   "rolling on the following table" (Hat of Many Spells), is one "(Unknown Spell)" Action. The spells its table names are no

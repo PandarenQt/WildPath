@@ -6507,7 +6507,8 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   assert.equal(effect("irresistible-dance", "Short Dance").saveOutcomePolicy, "success");
   assert.equal(effect("draconic-flight", "Draconic Flight").ruleElements[0].data.mode, "fly");
   assert.equal(effect("feather-token-anchor", "Anchor").ruleElements[0].type, "ResourceCap");
-  assert.deepEqual(packed("srd-items", "manacles-bind").system.definition.targeting, {type: "single", required: true, count: 1});
+  const {eligible: _bindable, ...bound} = packed("srd-items", "manacles-bind").system.definition.targeting;
+  assert.deepEqual(bound, {type: "single", required: true, count: 1});
   assert.ok(packed("srd-items", "unarmed-strike-grapple-shove").system.definition.save.abilities.includes("agility"));
   for ( const prefix of ["staff-of-power-retributive-strike-1", "manacles-bind", "feather-token-anchor", "potion-of-mind-reading-detect",
     "freezing-sphere-cast-and-hold", "ivory-goats-goat-of-traveling"] ) valid(packed("srd-items", prefix));

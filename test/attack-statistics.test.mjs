@@ -302,6 +302,11 @@ test("armor worn without training (2024): Disadvantage on Might and Agility test
   const trained = wizard(["light", "heavy", "shield"], [shield, plate]);
   assert.equal(resolveActorDefense(trained, "ac").value, 14);
   assert.deepEqual(modes(trained, ["save.agility"]), []);
+  // Elven Chain trains its wearer: the armor itself, or its working binding on a Chain Mail.
+  const binding = data => ({flags: {wildpath: {enchantment: {trained: true, ...data}}}});
+  const worn = extra => untrainedArmor(wizard(["light"], [{...plate, ...extra}])).length;
+  assert.deepEqual([worn({flags: {wildpath: {trained: true}}}), worn({effects: [binding()]}), worn({effects: [{...binding(), disabled: true}]}), worn({effects: [binding({trained: undefined})]})],
+    [0, 0, 1, 1]);
   assert.deepEqual(untrainedArmor(wizard([], [shield, plate])), [], "no armor training at all: a stat block wears what it wears");
   assert.deepEqual(modes(wizard(["light"], [shield]), ["save.agility"]), [], "an untrained Shield alone only loses its AC");
 });

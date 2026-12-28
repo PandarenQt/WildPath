@@ -57,6 +57,18 @@
                   "path": "actorSystem.resources.movement.max"
                 }
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "climber-athletics",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "check.athletics"
+                ],
+                "mode": "advantage",
+                "onlyWhen": "to climb"
+              }
             }
           ],
           "duration": {

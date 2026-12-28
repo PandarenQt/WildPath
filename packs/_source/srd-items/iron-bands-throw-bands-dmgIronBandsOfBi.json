@@ -18,6 +18,10 @@
           {
             "capability": "action",
             "amount": 1
+          },
+          {
+            "capability": "iron-bands",
+            "amount": 1
           }
         ]
       },
@@ -43,7 +47,8 @@
             "path": "seenBySource",
             "value": true
           }
-        }
+        },
+        "maxSize": "huge"
       },
       "effects": [
         {
@@ -122,7 +127,22 @@
       ],
       "label": "Iron Bands (Throw Bands)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "iron-bands-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "iron-bands",
+          "label": "Iron Bands",
+          "maximum": {
+            "type": "constant",
+            "value": 1
+          },
+          "recovery": "longRest"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

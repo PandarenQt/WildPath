@@ -466,7 +466,7 @@ takes. In a started combat the authority refuses it and the action bar greys it 
 `WILDPATH.REFUSAL.LongUse`), as a Ritual is not offered there. The sheet's row and the Builder's summary show the time.
 An Action the authority runs itself (a Trigger's) is not checked. shortcut: the world clock does not move; the GM
 advances it. A module's conversion writes it from an activation in minutes, hours or days (`withLongUses`); the SRD's
-keeps its note. So does a spell's attack or damage Action beside a long one with neither (the cast): it happens later,
+keeps its note, but an oil's "Applying the oil takes 10 minutes" is one. So does a spell's attack or damage Action beside a long one with neither (the cast): it happens later,
 in combat too.
 
 ## Requires (2026-10-20)
@@ -1275,6 +1275,8 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
 - **A hold's own escape (2026-11-07).** Four more optional `metadata` fields, all additive:
   - `escapeSkills: ["athletics"]`: the only skills Escape may roll, its better one (Web, Entangle, Iron Bands:
     "a Strength (Athletics) check"). Without it, the better of Athletics and Acrobatics, as before.
+  - `escapeSkillDCs: {athletics: 20}` (2026-12-28): a DC of its own for some of `escapeSkills`, the others keeping `escapeDC` (a
+    Chain slipped by Acrobatics DC 18 or burst by Athletics DC 20). Escape and Free roll the skill with the best chance.
   - `escapeDC: "save"`: the DC of the save that applied it ("against your spell save DC"). The pipeline's effect
     stage writes the number that save resolved to (`landedEffects`). One never resolved is no escape.
   - `escapeEndsAll: true` ("On a success, the spell ends": Ensnaring Strike): a successful Escape also ends the

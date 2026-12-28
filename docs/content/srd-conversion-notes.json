@@ -114,9 +114,6 @@
   "Bedroll [ABjsMdpDnWlkjbMq]": [
     "\"Bedroll\" is passive or triggered (narrative): not automated"
   ],
-  "Belt of Dwarvenkind [dmgBeltOfDwarven]": [
-    "text: Advantage on Persuasion checks with dwarves and duergar (by hand)"
-  ],
   "Blanket [1NwTdI5LHEH5WThq]": [
     "\"Blanket\" is passive or triggered (narrative): not automated"
   ],
@@ -343,12 +340,6 @@
   ],
   "Eversmoking Bottle [dmgEversmokingBo]": [
     "not automated (utility): its area obscures; the rest of its description is by hand"
-  ],
-  "Eyes of Minute Seeing [dmgEyesOfMinuteS]": [
-    "silent: its text names a rule that is not converted (by hand)"
-  ],
-  "Eyes of the Eagle [dmgEyesOfTheEagl]": [
-    "silent: its text names a rule that is not converted (by hand)"
   ],
   "Fabricate [phbsplFabricate0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
@@ -731,9 +722,6 @@
   ],
   "Oil [8dJcpxveaFEzjK5C]": [
     "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand"
-  ],
-  "Oil of Slipperiness [dmgOilOfSlipperi]": [
-    "activation: 10 minute is not an action-economy cost"
   ],
   "Oni [mmOni00000000000]": [
     "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"

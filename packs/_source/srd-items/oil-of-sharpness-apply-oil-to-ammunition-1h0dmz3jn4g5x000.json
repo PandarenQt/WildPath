@@ -86,7 +86,11 @@
           }
         ]
       },
-      "label": "Oil of Sharpness (Apply Oil to Ammunition)"
+      "label": "Oil of Sharpness (Apply Oil to Ammunition)",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": [
       {

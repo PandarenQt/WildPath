@@ -84,16 +84,16 @@ test("the adapter keeps an enchantment effect's grantedActions and dropsRules on
   const actor = {uuid: "Actor.a", system: {details: {level: 1}}, items: {get: id => (id === "boots" ? boots : null)}};
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []};
   const state = {actionDefinition: {id: "action:infuse", enchant: {choiceId: "item", key: "winding-path",
-    effects: [{name: "Winding Path", ruleElements: [], grantedActions: [leap], dropsRules: MITHRAL_DROPS}]}},
+    effects: [{name: "Winding Path", ruleElements: [], grantedActions: [leap], dropsRules: MITHRAL_DROPS, trained: true}]}},
   configuration: {choices: [{id: "item", value: "boots"}]}};
   await createFoundryEnchantments({game}).afterResolution({options: {actor}, state});
   const binding = created[0].flags.wildpath.enchantment;
-  assert.deepEqual([binding.grantedActions, binding.dropsRules], [[leap], MITHRAL_DROPS]);
+  assert.deepEqual([binding.grantedActions, binding.dropsRules, binding.trained], [[leap], MITHRAL_DROPS, true]);
   created.length = 0;
   state.actionDefinition.enchant.effects = [{name: "Plain", ruleElements: []}];
   await createFoundryEnchantments({game}).afterResolution({options: {actor}, state});
   const plain = created[0].flags.wildpath.enchantment;
-  assert.equal(("grantedActions" in plain) || ("dropsRules" in plain), false, "none written when it has none");
+  assert.equal(("grantedActions" in plain) || ("dropsRules" in plain) || ("trained" in plain), false, "none written when it has none");
 });
 
 test("a binding's Actions go to its Item's holder, usable through a working binding, and leave with the binding or the Item", t => {

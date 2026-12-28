@@ -45,7 +45,15 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "poisoned",
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": {
+              "type": "dice",
+              "number": 4,
+              "faces": 6
+            },
+            "units": "hours"
+          }
         }
       ],
       "label": "Torpor"

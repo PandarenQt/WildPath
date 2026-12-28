@@ -16,7 +16,7 @@ interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: st
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
 interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: string | null; system?: {type?: string};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: string; originRef?: string | null;
-  metadata?: {locked?: unknown; escapeDC?: unknown; escapeSkills?: unknown[]; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
+  metadata?: {locked?: unknown; escapeDC?: unknown; escapeSkills?: unknown[]; escapeSkillDCs?: Record<string, number>; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
     escapeContest?: boolean;
     escapeItem?: unknown; escapeMove?: {feet?: unknown; sourceDead?: boolean}; slipHolds?: {feet?: unknown; conditions?: unknown[]};
     escapeAdds?: Record<string, {effects?: unknown; sourceDamage?: unknown} | undefined>}}}}}
@@ -208,7 +208,8 @@ export function endsWithHold<E extends Parameters<typeof effectGroupKey>[0] & {f
  * condition (a Grappled, a Restrained, a Blinded) or a custom effect (a hold of its own, without a status). Of one
  * kind (a condition, else the effect itself) only the instance with the highest DC is escaped (one instance per source,
  * Q19 (a)), the higher DC first (a Grappled first among equals). Each has the skills it may roll (`metadata.escapeSkills`, Web's Athletics
- * only; an ability id is a plain ability check; else Athletics or Acrobatics), and with `metadata.escapeEndsAll` ("On a success, the spell ends": Ensnaring
+ * only; an ability id is a plain ability check; else Athletics or Acrobatics; one with a DC of its own in `metadata.escapeSkillDCs`,
+ * a Chain burst by Athletics DC 20, rolls against that), and with `metadata.escapeEndsAll` ("On a success, the spell ends": Ensnaring
  * Strike) the ids of the other effects the same Action gave it from the same source (effectGroupKey, as
  * repeatSaveGroups), which a success ends too; a custom hold, which no removal row can name, puts its own id first. With
  * `byOthers`, only a hold another creature may free it from (`metadata.escapeByOthers`: a Net's "the target or a
@@ -237,7 +238,8 @@ function escapable(actor: CommonActor, {byOthers=false, attempter=actor, query={
       const skills = (held.metadata.escapeSkills ?? []).filter(skill => typeof skill === "string");
       const group = endsWithHold(effects, held.effect);
       return {effectId: held.effect.id ?? null, conditionId: held.conditionId, name: held.effect.name ?? "", dc: held.dc, noCheck: held.noCheck,
-        skills: skills.length ? skills : ["athletics", "acrobatics"], actionId: held.metadata.actionDefinitionId ?? null,
+        skills: skills.length ? skills : ["athletics", "acrobatics"],
+        skillDCs: (held.metadata.escapeSkillDCs ?? {}) as Record<string, number>, actionId: held.metadata.actionDefinitionId ?? null,
         endsEffects: (!held.conditionId && held.effect.id) ? [held.effect.id, ...group] : group, adds: held.metadata.escapeAdds ?? {},
         // A 2014 Grapple's: its grappler contests the escape, while it is there to.
         grappler: (held.metadata.escapeContest === true) ? holdGiver(held.effect)?.uuid ?? null : null,
@@ -353,22 +355,26 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   if ( creature.uuid ) definition.source = {type: "actor", ref: `uuid:${creature.uuid}`, uuid: creature.uuid};
   if ( holds.length ) {
     // Whichever of its skills is better for it (2024 lets it choose Athletics or Acrobatics), against that escape DC: one
-    // whose total floor reaches the DC can't fail (Indomitable Might's Athletics), else the larger bonus.
+    // whose total floor reaches the DC can't fail (Indomitable Might's Athletics), else the larger bonus over its DC.
     const abilityOnly = (id: string) => Object.hasOwn((WILDPATH as {ABILITIES: object}).ABILITIES, id);
     // No check to take: what it ends stands in the definition's metadata, as Slip's does.
     const uncheckedMetadata = (held: (typeof holds)[number]) => ({endsEffects: held.endsEffects, ...(held.item ? {escapeItem: held.item} : {})});
-    const escapeFrom = (held: (typeof holds)[number]) => {
-      if ( held.noCheck ) return null;
-      const bonus = (skill: string) => {
+    const dcOf = (held: (typeof holds)[number], skill: string) => held.skillDCs[skill] ?? held.dc;
+    const bestSkill = (held: (typeof holds)[number]) => {
+      const margin = (skill: string) => {
         const statistic = (resolveActorCheckStatistic as (actor: unknown, options: Data) => {totalModifier?: number; totalMinimum?: number} | null)(
           creature, abilityOnly(skill) ? {ability: skill} : {skill});
-        return (Number(statistic?.totalMinimum) >= held.dc) ? Infinity : (statistic?.totalModifier ?? -Infinity);
+        return (Number(statistic?.totalMinimum) >= dcOf(held, skill)) ? Infinity : (statistic?.totalModifier ?? -Infinity) - dcOf(held, skill);
       };
+      return held.skills.reduce((best, skill) => (margin(skill) > margin(best) ? skill : best));
+    };
+    const escapeFrom = (held: (typeof holds)[number]) => {
+      if ( held.noCheck ) return null;
       // What it escapes, a condition (Powerful Build reads `grappled`), else null (a custom hold).
-      const best = held.skills.reduce((best, skill) => (bonus(skill) > bonus(best) ? skill : best));
+      const best = bestSkill(held);
       const contested = legacyRules && held.grappler;
       return {...(abilityOnly(best) ? {ability: best} : {skill: best}),
-        ...(contested ? {skills: held.skills, contest: {skills: ["athletics"], by: held.grappler}} : {dc: {value: held.dc}}),
+        ...(contested ? {skills: held.skills, contest: {skills: ["athletics"], by: held.grappler}} : {dc: {value: dcOf(held, best)}}),
         escapes: held.conditionId || null, ...(held.endsEffects.length ? {endsEffects: held.endsEffects} : {}),
         ...(held.item ? {escapeItem: held.item} : {})};
     };
@@ -409,7 +415,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
         defaultValue: ids[0], effects: [{type: "keep-effect", effectIds: [...ids, ...addedIds.flat()], ...keep}],
         options: holds.map((held, index) => ({id: ids[index], value: ids[index], label: held.noCheck ? "WILDPATH.COMMON.EscapeHoldFree"
           : (legacyRules && held.grappler) ? "WILDPATH.COMMON.EscapeHoldContest" : "WILDPATH.COMMON.EscapeHoldOption",
-          labelData: {condition: holdName(held), dc: held.dc}, effects: [{type: "set-check", check: escapeFrom(held), ...(held.noCheck ? {metadata: uncheckedMetadata(held)} : {})},
+          labelData: {condition: holdName(held), dc: dcOf(held, bestSkill(held))}, effects: [{type: "set-check", check: escapeFrom(held), ...(held.noCheck ? {metadata: uncheckedMetadata(held)} : {})},
             ...(adds[index]!.damage.length ? [{type: "add-source-damage", damage: adds[index]!.damage}] : [])]}))}];
     } else {
       const {rows, damage} = added(holds[0]!, null);

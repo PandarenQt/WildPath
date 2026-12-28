@@ -39,6 +39,10 @@
             "kinds": [
               "armor",
               "shield"
+            ],
+            "bases": [
+              "chain-mail",
+              "chain-shirt"
             ]
           }
         }
@@ -63,7 +67,8 @@
                   "value": 1
                 }
               }
-            ]
+            ],
+            "trained": true
           }
         ],
         "limit": {

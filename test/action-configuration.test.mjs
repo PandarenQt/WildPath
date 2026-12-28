@@ -829,7 +829,6 @@ test("Fast Hands (Q63) lets a magic item's Action-cost use cost a Bonus Action; 
   for ( const [file, why] of [["wand-of-fireballs-fireball-1jmo8r3pdhyg3000", "a spell cast from it (Q121's default)"],
     ["dagger-of-venom-attack-dmgDaggerOfVenom", "a magic weapon's attack (the Attack action)"], ["potion-of-healing-dmgPotionOfHeali", "already a Bonus Action"],
     ["longsword-phbwepLongsword0", "not magical"], ["portable-hole-escape-check-s2klun1hcgkuv000", "an ability check, not a Magic action"],
-    ["dimensional-shackles-attempt-escape-rrc3te1blwdc0000", "an escape check either"],
     ["fast-hands-use-an-object-1zgmeh1lyy66t000", "its own Action"]] ) assert.equal(offered(file), false, why);
   const definition = read("elemental-gem-red-corundum-dmgRedElementalG");
   const system = actorSystem({pools: [{id: "elemental-gem-red-corundum", value: 1, max: 1}]});

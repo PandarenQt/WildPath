@@ -1841,13 +1841,15 @@ export const restTags = recovery => ["rest", `rest:${recovery}`];
 
 /**
  * The armor and Shields a creature wears without the training for them (G8). A creature with no armor training at
- * all (a stat block) wears what it wears.
+ * all (a stat block) wears what it wears. Armor that trains its wearer (Elven Chain: `flags.wildpath.trained`, or a working
+ * binding's `enchantment.trained`) is none of them.
  */
 export function untrainedArmor(actor) {
   const trained = actor?.system?.training?.armor ?? [];
   if ( !trained.length ) return [];
   return [...(actor.items ?? [])].filter(item => (item.type === "gear") && (item.system?.active === true) && item.system?.armor
-    && !trained.includes(item.system.armor));
+    && !trained.includes(item.system.armor) && !item.flags?.wildpath?.trained
+    && ![...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment?.trained && !effect.disabled && !itemEffectSuppressed(effect)));
 }
 
 /**

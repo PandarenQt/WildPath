@@ -13,18 +13,6 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
-        "id": "gloves-on-1",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "check.athletics"
-          ],
-          "modifierType": "untyped",
-          "value": 5
-        }
-      },
-      {
-        "schemaVersion": 1,
         "id": "gloves-on-2",
         "type": "GrantMovement",
         "data": {
@@ -45,6 +33,19 @@
             "type": "context",
             "path": "actorSystem.resources.movement.max"
           }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "gloves-of-swimming-and-climbing-athletics-to-climb-or-swim",
+        "type": "Modifier",
+        "data": {
+          "domains": [
+            "check.athletics"
+          ],
+          "modifierType": "untyped",
+          "value": 5,
+          "onlyWhen": "to climb or swim"
         }
       }
     ],

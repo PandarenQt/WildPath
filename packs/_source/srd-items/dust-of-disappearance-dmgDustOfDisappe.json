@@ -43,6 +43,14 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "invisible",
+          "duration": {
+            "value": {
+              "type": "dice",
+              "number": 2,
+              "faces": 4
+            },
+            "units": "minutes"
+          },
           "metadata": {
             "endsWhen": [
               "attacks",
