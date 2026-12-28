@@ -18,6 +18,11 @@
           ],
           "modifierType": "untyped",
           "value": 1
+        },
+        "predicate": {
+          "wearing": {
+            "armor": true
+          }
         }
       }
     ]

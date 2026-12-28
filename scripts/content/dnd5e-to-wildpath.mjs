@@ -3313,7 +3313,7 @@ function martialArtsActions(document, img, source, scales) {
  * Martial Arts die in place of the weapon's own when larger, and Dexterity in place of Strength when better.
  */
 /** Features whose passive rules hold only while their creature wears what their 2024 text allows (`wearing`). */
-const WEARING_GATES = Object.freeze({"unarmored-movement": {armor: false, shield: false}, "fast-movement": {heavy: false}, roving: {heavy: false}});
+const WEARING_GATES = Object.freeze({defense: {armor: true}, "unarmored-movement": {armor: false, shield: false}, "fast-movement": {heavy: false}, roving: {heavy: false}});
 /** Actions used only while their creature wears what their 2024 text allows (`requires`). */
 const USED_WHILE_WEARING = Object.freeze({rage: {heavy: false}});
 
