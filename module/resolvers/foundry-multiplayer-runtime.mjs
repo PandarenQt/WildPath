@@ -136,6 +136,7 @@ import {
   checkProficiency,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
+import {createTakeBack} from "../adapters/foundry-v14-take-back.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
@@ -201,7 +202,12 @@ export function registerFoundryV14MultiplayerResolution({
   const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
     teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event))}});
+  // The newest Action, kept on the active GM's client so it can be taken back from its card.
+  const takeBack = createTakeBack({isActiveGM: () => Boolean(localUserId) && (game.users?.activeGM?.id === localUserId), records: () => coordinator.records.values(),
+    combats: () => game.combats ?? []});
+  globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => takeBack.onRender(message, html));
   const coordinator = createMultiplayerActionCoordinator({
+    takeBack,
     userId: game.user?.id ?? game.userId ?? null,
     users: () => foundryUserDirectory(game),
     activeGMUserId: () => game.users?.activeGM?.id ?? null,
@@ -335,10 +341,10 @@ export function registerFoundryV14MultiplayerResolution({
   // The GM's Release of a stored cast (Contingency), pressed on another GM's client.
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[RELEASE_QUERY] = automation.handleRelease;
   // An effect that ends runs its own `effect.ended` Triggers (Haste's lethargy); a rollback or replacement is no ending.
-  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options, userId) => void automation.onEffectDeleted(effect, options, userId)
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options, userId) => void takeBack.follow(() => automation.onEffectDeleted(effect, options, userId))
     .catch(stepFailed("EffectEnded")));
   // A status its creature newly gains runs that creature's `effect.applied` Triggers (a Flumph's Prone Deficiency).
-  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void automation.onEffectCreated(effect, options).catch(stepFailed("EffectApplied")));
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void takeBack.follow(() => automation.onEffectCreated(effect, options)).catch(stepFailed("EffectApplied")));
   // An Item deleted ends its effects (an enchantment's run on its creator), with the Item deletion's options: V14 raises
   // no deleteActiveEffect for the effects of an Item it deletes, so none runs twice. A hand-over is no ending. Nor does
   // it raise a deleteItem for the Items of a creature it deletes whole: a world Actor, or an unlinked Token's own (a
@@ -362,12 +368,12 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("createActiveEffect", (effect, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // A creature in the air that gets Prone, or loses its Speed or its flight, falls (2024).
   const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction});
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void falling.onEffectCreated(effect).catch(stepFailed("Fall")));
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onEffectCreated(effect), "moved").catch(stepFailed("Fall")));
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
-    if ( !effect.disabled ) void falling.onFlightEnded(effect, options).catch(stepFailed("Fall"));
+    if ( !effect.disabled ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
   });
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
-    if ( changed?.disabled === true ) void falling.onFlightEnded(effect, options).catch(stepFailed("Fall"));
+    if ( changed?.disabled === true ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
   });
   // The GM's decision card (`gmPrompt`): its buttons on a GM's client, a press from another GM's client run here. Its roll and
   // Open entries (an Action's `opens`) lay out and open the openings through the areas adapter.

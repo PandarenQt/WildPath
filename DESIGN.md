@@ -366,7 +366,8 @@ Tactile and confident: a control you press.
 - **Outcome badges:** bold text with a 3px radius. A success has a Moss border and an 18% Moss fill; a failure is
   the same in Oxblood. The text stays Ink and names the outcome. Targets are separated by Ink Rule lines.
 - Clicking a target underlines its name. Below sits an underlined Verdigris "inspect" link that opens the Rules
-  Inspector.
+  Inspector. The active GM's newest card has a second link of the same kind, "take back"; once used, a bold line on the
+  card says so and lists what to check by hand.
 
 ### Action Bar (signature)
 - A translucent HUD Ink panel, 6px corners, above the hotbar. It shows the creature, its Hit Points (its death

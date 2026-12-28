@@ -475,6 +475,8 @@ operations already carry, and it is scoped to the transaction boundary. `revertR
 operates on Foundry's own movement history for a movement that *succeeded*, and knows nothing about
 resolution state, payment, or reaction children. A future post-resolution reversal feature — undoing a
 completed, committed action after the fact — is a third thing again, and is not implied by either.
+(2026-12-28: a first step exists, for the newest Action only and without movement. See "Taking A Completed Action Back"
+in `docs/architecture/resolution-transaction.md`.)
 
 The honest assessment: `revertRecordedMovement()` is a **primitive a future movement-reversal planner
 could call** to restore token position and history. It does not restore resources, effects, or

@@ -798,7 +798,8 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath.rules-inspector .inspector-stages span { display: inline-block; margin: 0 4px 2px 0; padding: 0 4px; border-radius: 3px;
   border: 1px solid var(--wp-border); background: var(--wp-surface-strong); font-size: 0.75em; }
 .wildpath.rules-inspector table { width: 100%; font-size: 0.85em; }
-.resolution-card .wildpath-inspect { display: block; width: auto; margin: 4px 0 0 auto; padding: 0;
+.resolution-card .card-taken-back { margin: 4px 0 0; font-weight: 700; }
+.resolution-card :is(.wildpath-inspect, .wildpath-take-back) { display: block; width: auto; margin: 4px 0 0 auto; padding: 0;
   border: none; background: none; color: var(--wp-accent); font-size: 0.8em; line-height: 1.4; text-decoration: underline; cursor: pointer; }
 
 /* Item and effect sheet JSON editors (the first slice of the Homebrew Builder). */
@@ -1005,7 +1006,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
-  .resolution-card .wildpath-inspect { min-height: 24px; }
+  .resolution-card :is(.wildpath-inspect, .wildpath-take-back) { min-height: 24px; }
 }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */

@@ -513,6 +513,25 @@
       "RemoveConfirm": "Delete these {count} items? This cannot be undone.",
       "RemoveDone": "Removed {count} items."
     },
+    "TAKEBACK": {
+      "Button": "Take back",
+      "Ask": "Take back {name}? What it cost, its Hit Points and its conditions go back to what they were. This can't be undone.",
+      "Done": "Taken back.",
+      "Left": "Check these by hand: {parts}.",
+      "NotNewest": "Only the newest Action can be taken back, and only until the GM's page reloads.",
+      "Busy": "This Action isn't finished yet. Try again when it is.",
+      "Changed": "{name} has changed since this Action, so it can't be taken back.",
+      "Failed": "Part of {name} could not be taken back. Check the creatures it changed.",
+      "Part": {
+        "area": "lasting areas",
+        "summon": "summoned creatures",
+        "concentration": "concentration it ended",
+        "moved": "creatures it moved",
+        "form": "a changed form",
+        "items": "items, spells and enchantments on them, and ammunition",
+        "effects": "effects that ended"
+      }
+    },
     "INSPECTOR": {
       "Title": "Rules Inspector",
       "Inspect": "Inspect",
