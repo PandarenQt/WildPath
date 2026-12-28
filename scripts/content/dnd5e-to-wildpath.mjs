@@ -174,6 +174,33 @@ const targetsSeen = (document, activity) => {
   return SEEN_BY_YOU.test(own ? plainText({system: {description: {value: own}}}) : plainText(document));
 };
 /**
+ * The creature type (and size) a spell's words limit its targets to, as `targeting.eligible` conditions: "Choose a
+ * Humanoid that you can see within range", "One Beast you can see within range", "A Tiny Beast of your choice that you can
+ * see within range", "Each Humanoid in a 20-foot-radius Sphere"; "You attempt to bind a Celestial, an Elemental, a Fey, or
+ * a Fiend to your service" (Planar Binding). Only a sentence that opens with whom it takes, so a clause about one type
+ * ("A Plant creature automatically fails", "A Humanoid killed by this spell") limits nothing. [] for none.
+ */
+export function targetTypesOf(text) {
+  const plain = String(text ?? "");
+  const [, size, word] = /(?:^|[.:]) *(?:(?:Choose|Target) an?|One|Each|An?) (?:(Tiny|Small|Medium|Large|Huge) )?(\w+) (?:of your choice )?(?:(?:that )?you can see within range|in an? \d+-foot)\b/u.exec(plain) ?? [];
+  const bound = /\bYou attempt to bind (an? [^.]*?) to your service\b/u.exec(plain)?.[1].replace(/\ban? /gu, "");
+  const types = bound ? creatureTypesIn(bound) : (word && creatureTypeOf(word)) ? [creatureTypeOf(word)] : null;
+  if ( !types ) return [];
+  return [(types.length > 1) ? {oneOf: {path: "actor.system.details.type", values: types}} : {equals: {path: "actor.system.details.type", value: types[0]}},
+    ...(size ? [{equals: {path: "size", value: size.toLowerCase()}}] : [])];
+}
+/**
+ * "take 2d8 Radiant damage if it is a Fiend or an Undead" (Holy Water), "takes 8d10 Psychic damage if it isn't a Fiend"
+ * (Hurl Through Hell): which creatures an Action's damage is for, as its parts' `predicate`. Null when all take it.
+ */
+export function damageTypeLimit(text) {
+  const [, not, list] = /\btakes? \d+d\d+ \w+ damage if it (?:is|(isn['’]t|is not)) (an? \w+(?: or an? \w+)*)\b/u.exec(rolledText({system: {description: {value: String(text ?? "")}}})) ?? [];
+  const types = list ? creatureTypesIn(list.replace(/\ban? /gu, "")) : null;
+  const of = types ? {oneOf: {path: "actor.system.details.type", values: types}} : null;
+  return (of && not) ? {not: of} : of;
+}
+
+/**
  * The sight a turn aura's text asks (turnAreaTrigger): its creature seen by the one whose turn it is ("any Beast or Humanoid
  * that starts its turn within 30 feet of the hag and can see the hag": SEES_SOURCE), or seeing it ("if the spirit can see
  * it", "a creature the spirit can see starts its turn": SEEN_BY_SOURCE); not its summoner's ("you can see") nor a target's.
@@ -3123,7 +3150,7 @@ const OWN_HIT = Object.freeze({
       effects: [{type: "keepEffect", effectIds: ["effect-1"], keep: {prone: ["effect-1"], standing: []}}]}],
     effects: [{id: "effect-1", type: "condition", conditionId: "prone", maxSize: "huge"}]})},
   // 2024 Hurl Through Hell (Fiend Patron 14): once a turn, on any attack hit, a Charisma save; on a failure 8d10 Psychic
-  // and Incapacitated until the end of the warlock's next turn. shortcut: a Fiend's immunity to the damage is by hand.
+  // and Incapacitated until the end of the warlock's next turn. A Fiend takes no damage (damageTypeLimit).
   "hurl-through-hell/Hurl Through Hell": {spell: true, tagsAll: [], once: "turn", definition: definition => ({...definition,
     damage: (definition.damage ?? []).map(component => ({...component, saveOutcomePolicy: {success: "none", failure: "full"}})),
     effects: [{id: "effect-1", type: "condition", conditionId: "incapacitated", saveOutcomePolicy: "failure",
@@ -5244,6 +5271,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\bone (Aberration|Beast|Celestial|Construct|Dragon|Elemental|Fey|Fiend|Giant|Huma(?:n|ni)oid|Monstrosity|Ooze|Plant|Undead) (?:the|it|that)\b/u
         .exec(describe(document).replace(/<[^>]+>/g, " "))?.[1].toLowerCase().replace("humanioid", "humanoid") : null;
     if ( kind ) sights.push({equals: {path: "actor.system.details.type", value: kind}});
+    // A spell's own words name a type too, for its targets and for its area (targetTypesOf); its follow-up activities take no new target.
+    if ( spell && ["single", "multiple", "area"].includes(definition?.targeting?.type) && !kind ) sights.push(...targetTypesOf(plainText(document)));
     // "one living creature the will-o'-wisp can see within 5 feet that has 0 Hit Points" (Consume Life): no other is a target.
     if ( definition?.save && (definition.targeting?.type === "single")
       && /\bSaving Throw\s*:\s*DC\b[^.]*?\bone (?:living )?creature\b[^.]*\.? that has 0 Hit Points\b/u.test(describedText(document)) ) sights.push(...AT_ZERO_ALIVE.all);
@@ -13865,6 +13894,10 @@ function escapeDCOf(document, {creature=null, saveDC=null, tier=null}={}) {
   const checks = Object.values(document.system?.activities ?? {}).filter(activity => (activity.type === "check") && /escape/i.test(activity.name ?? ""));
   const written = activityDC((tier && checks.find(activity => tierOf(activity) === tier)) || checks[0], {creature, saveDC});
   if ( written != null ) return written;
+  // "(escape DC [[lookup @skills.ath.passive]])" (a Giant Toad's Bite, with no such activity): its creature's passive skill.
+  const passive = /\bescape DC \[\[lookup @skills\.(\w+)\.passive\b/iu.exec(plainText(document))?.[1];
+  const looked = passive ? creature?.passive?.(passive) : null;
+  if ( Number.isFinite(looked) ) return looked;
   const text = /\bescape DC (\d+)/i.exec(plainText(document))
     ?? /(?:\bDC (\d+) Strength \(Athletics\)|\[\[\/skill ath (\d+)\]\]) check,? freeing\b/i.exec(plainText(document));
   return text ? Number(text[1] ?? text[2]) : null;
@@ -17032,7 +17065,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // A grapple's or restraint's escape (holdMetadata): its DC, from its Escape Check activity, "(escape DC 13)" or the check
   // its text names, and what else ends it. Null for any other condition.
   const hold = () => holdMetadata(document, {creature, saveDC, save: definition.save, notes, activity, actionId: definition.id, names});
-  const holding = conditionId => (["grappled", "restrained"].includes(conditionId) ? hold() : null);
+  // A Grapple from a save whose text names no DC (an Unarmed Strike's) is escaped at that save's DC; one it names and nothing read is noted.
+  const holding = conditionId => {
+    const held = ["grappled", "restrained"].includes(conditionId) ? hold() : null;
+    if ( held || (conditionId !== "grappled") ) return held;
+    if ( !/\bescape DC\b/iu.test(plainText(document)) ) return definition.save ? {escapeDC: "save"} : null;
+    const unread = "escape: its DC is by hand";
+    if ( !notes.includes(unread) ) notes.push(unread);
+    return null;
+  };
   // What each of the activity's dnd5e effects became (one can be several conditions), for the choice below.
   const groups = [];
   for ( const reference of references ) {
@@ -17270,7 +17311,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( raisedHealth(plainText(document), effects, healing) ) for ( const choice of definition.configuration ?? [] ) {
     if ( choice.effects ) choice.effects = choice.effects.filter(effect => effect.type !== "scaleHealing");
   }
-  if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
+  const damagedKind = (damage.length && definition.save) ? damageTypeLimit(system.description?.value) : null;
+  if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => ({...component,
+    ...(damagedKind ? {predicate: structuredClone(damagedKind)} : {})}));
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   // Its healer's rules know a Channel Divinity's healing from any other's (highestHealingRule).
   if ( healing.length && definition.costs?.allOf?.some(cost => CLASS_POOLS["channel-divinity"].includes(cost.capability)) ) {
