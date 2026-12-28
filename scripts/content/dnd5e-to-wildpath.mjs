@@ -11018,7 +11018,7 @@ function turnStartTemporary(document, effects, healing) {
 /**
  * A bond between its user and its creature (Warding Bond): "each time it takes damage, you take the same amount of damage", a
  * `damage.taken` Trigger acting for the effect's giver, its damage tagged so no bond passes it on again; and "The spell ends if
- * you drop to 0 Hit Points or if you and the target become separated by more than 60 feet".
+ * you drop to 0 Hit Points or if you and the target become separated by more than 60 feet", or its user casts it again.
  * shortcut: Unconscious or Dead stands for 0 Hit Points, so a caster asleep ends it too; upgrade with a Hit Points ending.
  */
 function bondedToGiver(document, effects) {
@@ -11034,6 +11034,7 @@ function bondedToGiver(document, effects) {
   }
   const feet = Number(/\bends if you drop to 0 Hit Points or if you and the target become separated by more than (\d+) feet\b/u.exec(text)?.[1]);
   if ( feet ) withEndings(carrier, [{when: "incapacitated", of: "source", status: ["unconscious", "dead"]}, {when: "sourceFar", feet}]);
+  if ( /\balso ends if the spell is cast again on either of the connected creatures\b/u.test(text) ) carrier.replacesEarlier = true;
 }
 
 /** A Hit Point drain's rule: a Modifier lowering the maximum by the amount its effect stamps as it lands (action-definitions.md). */
@@ -11617,12 +11618,12 @@ const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "C
 
 /**
  * A Frightened creature that runs: "takes the Dash action and moves away from you ... on each of its turns" (Fear), "For its
- * action, it can use only the Dash action or try to escape" (Mace of Terror). Its action is held to those; the move itself
- * is not made for it.
+ * action, it can use only the Dash action or try to escape" (Mace of Terror). Its action is held to those while it is
+ * Frightened, so one Immune to that is free to act; the move itself is not made for it.
  */
 const FLEES = /\bA Frightened creature takes the (?:&(?:amp;)?Reference\[)?dash\]? action and moves away from you\b|\bFor its action, it can use only the (?:&(?:amp;)?Reference\[)?Dash\]? action\b/iu;
-const FLEEING = Object.freeze({schemaVersion: 1, id: "fleeing", type: "Forbid", data: {reason: "WILDPATH.REFUSAL.Fleeing",
-  actions: {all: [{tagsAny: ["cost:action"]}, {notTagsAny: ["id:common:dash", "id:common:escape", "id:common:free"]}]}}});
+const FLEEING = Object.freeze({schemaVersion: 1, id: "fleeing", type: "Forbid", predicate: {hasCondition: "frightened"},
+  data: {reason: "WILDPATH.REFUSAL.Fleeing", actions: {all: [{tagsAny: ["cost:action"]}, {notTagsAny: ["id:common:dash", "id:common:escape", "id:common:free"]}]}}});
 
 /**
  * Options an Action's effect is chosen from when it is used, by its 2024 text (Command's five commands). Each option is

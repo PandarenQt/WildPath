@@ -513,7 +513,8 @@ test("a reaction's damage and healing run the dying rules: a character falls Unc
 test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched what it took, by type; others are not", async t => {
   const dispatched = [];
   const tokens = [];
-  setGlobals(t, {game: {wildpath: {automation: {dispatch: async (type, data) => { dispatched.push([type, data.data]); tokens.push(data.token); }}}}});
+  const tags = [];
+  setGlobals(t, {game: {wildpath: {automation: {dispatch: async (type, data) => { dispatched.push([type, data.data]); tokens.push(data.token); tags.push(data.tags); }}}}});
   const dying = dyingRules();
   const hit = byDamageType => ({type: "durabilityDamage", plan: {...damage(90, 9, 93), metadata: {damageResult: {byDamageType}}}});
   const golem = creature({type: "npc", health: 90});
@@ -523,6 +524,9 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
   await dying.afterPlans(golem, [hit({fire: 6, slashing: 3, cold: 0})]);
   assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}, damage: 9, damageByType: {fire: 6, slashing: 3}, damageThisTurn: 9, damageBeforeThisTurn: 0}]]);
   assert.equal(tokens[0], vault, "at its own Token, on a Scene the GM is not viewing");
+  await dying.afterPlans(golem, [hit({fire: 6})], {definition: {tags: ["shared-damage"]}});
+  assert.deepEqual(tags, [undefined, ["shared-damage"]], "with the tags of the Action that dealt it (a bond passes nothing on twice)");
+  dispatched.pop();
   const ogre = creature({type: "npc", health: 90});
   ogre.items = [];
   await dying.afterPlans(ogre, [hit({fire: 6})]);

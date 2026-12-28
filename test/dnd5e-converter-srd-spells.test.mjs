@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {convertActor, convertItem, damageTypeLimit, targetTypesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {raisedMaximum} from "../module/resolvers/action-resolver.mjs";
 import {assertReads, SRD, id, spellActivity, valid} from "./fixtures/converter-reads.mjs";
 
@@ -115,7 +116,10 @@ test("Fear holds its creature's action to running and is saved against again onl
   const {effects} = item.system.definition;
   assert.deepEqual(effects.map(row => [row.conditionId ?? row.slug, row.repeatSave, row.metadata.repeatSave.when.equals.path]),
     [["frightened", "turnEnd", "sourceOutOfSight"], ["fleeing", "turnEnd", "sourceOutOfSight"]]);
-  assert.equal(effects[1].ruleElements[0].type, "Forbid");
+  const strike = {id: "action:strike", costs: {allOf: [{capability: "action", amount: 1}]}};
+  const barred = (action, conditions) => Boolean(forbiddingRule([effects[1]], action, {conditions}));
+  assert.deepEqual([barred(strike, ["frightened"]), barred({...strike, id: "common:dash"}, ["frightened"]), barred(strike, [])], [true, false, false],
+    "one Immune to Frightened is free to act");
   valid(item.system.definition);
 });
 
@@ -131,12 +135,14 @@ test("a failed save that makes its creature use its Reaction to flee takes that 
 
 test("a bond that shares its creature's damage deals it to its caster and ends with distance or at the caster's 0 Hit Points", () => {
   const definition = definitionOf(spell("Test Bond", "You touch another creature. It gains a +1 bonus to AC. Also, each time it takes damage, you take the same "
-    + "amount of damage. The spell ends if you drop to 0 Hit Points or if you and the target become separated by more than 60 feet.",
+    + "amount of damage. The spell ends if you drop to 0 Hit Points or if you and the target become separated by more than 60 feet. "
+    + "It also ends if the spell is cast again on either of the connected creatures.",
   {a: spellActivity("act1", "utility", {effects: [{_id: "eff1"}]})}, [effect("eff1", "Bonded", {changes: [{key: "system.attributes.ac.bonus", mode: 2, value: "1"}]})]));
   const [bond] = definition.effects;
   const share = bond.ruleElements.at(-1).data;
   assert.deepEqual([share.event, share.actsFor, share.match, share.action.tags], ["damage.taken", "giver", {notTagsAny: ["shared-damage"]}, ["shared-damage"]]);
   assert.deepEqual(bond.metadata.endsWhen, [{when: "incapacitated", of: "source", status: ["unconscious", "dead"]}, {when: "sourceFar", feet: 60}]);
+  assert.equal(bond.replacesEarlier, true, "cast again, the earlier bond ends");
   valid(definition);
 });
 
