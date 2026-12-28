@@ -54,7 +54,7 @@ function world({metadata=RIDE, movement=[], inCombat=true, realFalls=false}={}) 
     async delete() { horse.actor.effects.splice(horse.actor.effects.indexOf(ride), 1); await mounts.onEffectDeleted(ride); }};
   horse.actor.effects.push(ride);
   const combat = {id: "fight", started: true, combatants: [], async createEmbeddedDocuments(_type, [data]) {
-    combat.combatants.push(fighter(scene.tokens.get(data.tokenId), data.initiative)); }};
+    combat.combatants.push(Object.assign(fighter(scene.tokens.get(data.tokenId), data.initiative), {flags: data.flags})); }};
   const fighter = (token, initiative) => ({id: token.id, tokenId: token.id, sceneId: "scene", token, actor: token.actor, initiative,
     async update(data) { Object.assign(this, data); }});
   if ( inCombat ) combat.combatants.push(fighter(hero, 14), fighter(horse, 9), fighter(other, 3));
@@ -136,7 +136,7 @@ test("a controlled mount stands just before its rider in the turn order, acts on
   const [own, its] = combat.combatants;
   combat.combatant = own;
   await mount();
-  assert.deepEqual([its.initiative, horse.actor.refills], [14.0005, 1]);
+  assert.deepEqual([its.initiative, its.flags.wildpath.before, horse.actor.refills], [14.0005, "hero", 1]);
   assert.equal(movementTurn(horse.actor, {game}), true, "on its rider's turn");
   // Off it and on again in the same turn: it has nothing back.
   const again = {...world().ride, parent: horse.actor};
@@ -157,7 +157,7 @@ test("a controlled mount stands just before its rider in the turn order, acts on
   const joins = world();
   joins.combat.combatants.splice(1, 1);
   await joins.mount();
-  assert.deepEqual(joins.combat.combatants.map(({id, initiative}) => [id, initiative]).at(-1), ["horse", 14.0005]);
+  assert.deepEqual(joins.combat.combatants.map(({id, initiative, flags}) => [id, initiative, flags?.wildpath.before]).at(-1), ["horse", 14.0005, "hero"]);
   // An independent one keeps its place and its turn.
   const free = world({metadata: {ridden: true}});
   free.combat.combatant = free.combat.combatants[0];

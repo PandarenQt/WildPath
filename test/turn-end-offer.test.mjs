@@ -5,6 +5,11 @@ import assert from "node:assert/strict";
 class FakeFoundryCombat {
   advanced = 0;
   begun = 0;
+  // Foundry V14's own.
+  _sortCombatants(a, b) {
+    const [ia, ib] = [a, b].map(({initiative}) => initiative ?? -Infinity);
+    return (ib - ia) || (a.id > b.id ? 1 : -1);
+  }
   async startCombat() { this.begun += 1; return this; }
   async _manageTurnEvents() { return this.work?.(); }
   async nextRound() {
@@ -55,6 +60,25 @@ function combatOf(actor, {started=true}={}) {
   Object.assign(combat, {round: 1, turn: 0, started, combatant: {actor}});
   return combat;
 }
+
+test("a controlled mount stands just before its rider, those tied with the rider keeping their place against both", () => {
+  const order = (...entries) => {
+    const combatants = new Map();
+    for ( const [id, initiative, before] of entries ) combatants.set(id, {id, initiative, flags: before ? {wildpath: {before}} : {}, parent: {combatants}});
+    const {_sortCombatants} = new WildPathCombat();
+    const sorted = [...combatants.values()].sort(_sortCombatants).map(({id}) => id);
+    assert.deepEqual([...combatants.values()].reverse().sort(_sortCombatants).map(({id}) => id), sorted, "whatever order they come in");
+    return sorted.join(" ");
+  };
+  const tied = [["b-first", 14], ["m-rider", 14], ["z-last", 14], ["a-low", 9]];
+  assert.equal(order(...tied, ["horse", 14.0005, "m-rider"]), "b-first horse m-rider z-last a-low");
+  assert.equal(order(...tied, ["horse", 14.0005, "m-rider"], ["ghost", 14.0005, "gone"]), "ghost b-first horse m-rider z-last a-low", "its rider left the fight");
+  assert.equal(order(...tied, ["horse", 20, "m-rider"]), "horse b-first m-rider z-last a-low", "an initiative of its own since");
+  assert.equal(order(...tied, ["horse", null, "m-rider"]), "b-first m-rider z-last a-low horse");
+  // Two riders tied, each on a mount, and one's earlier mount.
+  assert.equal(order(...tied, ["horse", 14.0005, "m-rider"], ["wolf", 14.0005, "b-first"], ["bear", 14.0005, "m-rider"]),
+    "wolf b-first bear horse m-rider z-last a-low");
+});
 
 test("a turn-end offer: the owner ending the turn is asked, a yes uses the Action and holds the turn until it is ended again", async () => {
   asked.length = 0;

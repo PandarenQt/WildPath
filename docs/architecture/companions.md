@@ -565,7 +565,8 @@ summon dismissed the first.
 - **Controlled.** The effect's `metadata.control` makes the rider its controller while it lasts (as any such effect),
   `metadata.controllerTurn` lets it move and act on that controller's turn although it has a Combatant of its own
   (`movementTurn`), and a `Forbid` leaves its Action Dash, Disengage and Dodge. Its Combatant is kept 0.0005 above its rider's
-  initiative, so its own turn, and its refill, come first; it joins its rider's fight if it isn't in it, and has its turn's
+  initiative, so its own turn, and its refill, come first, and names its rider's (`flags.wildpath.before`, optional): the turn
+  order (`WildPathCombat#_sortCombatants`) gives it that rider's place, so one tied with the rider keeps its own; it joins its rider's fight if it isn't in it, and has its turn's
   resources back as it is mounted, when that changed its place (not for getting off and on again). One rider controls it: a
   second is a passenger. An independent mount has none of this.
 - **Moving.** Whatever moves the mount's Token (its own steps, a push, a teleport, a fall, the GM), the rider's is Blinked to

@@ -3,7 +3,7 @@ import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
-import {getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
+import {MOUNT_AHEAD, getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
 import {controllersOfToken} from "../helpers/related-creatures.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 
@@ -28,6 +28,20 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /** Set while a press waits for that work, so a second one meanwhile does not advance twice. */
   #waiting = false;
+
+  /**
+   * A controlled mount goes just before its rider (the Combatant `flags.wildpath.before` names), so it takes the rider's
+   * place against everyone else, tied with that rider or not. One whose initiative is no longer beside it stands by its own.
+   * Foundry passes this unbound.
+   * @override
+   */
+  _sortCombatants(a, b) {
+    const [x, y] = [a, b].map(combatant => {
+      const rider = combatant.parent?.combatants.get(combatant.flags?.wildpath?.before);
+      return (rider && (combatant.initiative === rider.initiative + MOUNT_AHEAD)) ? rider : combatant;
+    });
+    return (x === y) ? super._sortCombatants(a, b) : super._sortCombatants(x, y);
+  }
 
   /**
    * Foundry does not wait for this, so its work is kept for the next advance to wait for (`#turnSettled`).

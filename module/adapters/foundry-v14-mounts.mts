@@ -3,6 +3,7 @@ import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
 import {effectsFrom} from "../helpers/effect-sources.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {MOUNT_AHEAD} from "../helpers/combat.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {combatantOf, combatOf, creatureToken, creatureTokens, deadCreature, mountOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
 import {tokensHostile} from "./foundry-v14-hostility.mjs";
@@ -38,15 +39,13 @@ interface MountActor {uuid: string; type?: string; statuses?: Iterable<string>; 
   isToken?: boolean; getGrantedMovement?(): Array<{mode?: string}>; refillTurn?(): Promise<unknown>}
 type MountToken = Omit<TeleportToken, "actor"> & {actor?: MountActor | null; name?: string; sort?: number; hidden?: boolean; actorId?: string | null; actorLink?: boolean;
   level?: string | null; disposition?: number};
-interface MountCombatant {id: string; initiative?: number | null; token?: MountToken | null; tokenId?: string | null; sceneId?: string | null;
+interface MountCombatant {id: string; flags?: {wildpath?: {before?: string}}; initiative?: number | null; token?: MountToken | null; tokenId?: string | null; sceneId?: string | null;
   update(data: Data): Promise<unknown>}
 interface MountCombat {started?: boolean; combatants?: Iterable<MountCombatant> | null; createEmbeddedDocuments(type: string, data: Data[]): Promise<unknown>}
 
 const FALLING_OFF = "action:falling-off";
 /** Marks a ride's own update of its rider's Token (`options.wildpath`): the GM's undo list doesn't keep it. */
 const OF_RIDE = {ofRide: true};
-/** How far ahead of its rider a controlled mount stands in the turn order; a summon stands thousandths behind its caster. */
-const AHEAD = 0.0005;
 
 const sizeOf = (token: MountToken) => (CREATURE_SIZE_ORDER as readonly string[]).indexOf(foundryTokenCreatureSize(token as never) as string);
 const flies = (actor: MountActor | null | undefined) => (actor?.getGrantedMovement?.() ?? []).some(movement => movement.mode === "fly");
@@ -213,16 +212,20 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
         effects: [{id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}});
   }
 
-  /** A controlled mount's place in the turn order: just before its rider's, in the rider's fight. Whether that changed it. */
+  /**
+   * A controlled mount's place in the turn order: just before its rider's, in the rider's fight, others tied with that rider
+   * still ahead of both (`flags.wildpath.before`: WildPathCombat#_sortCombatants). Whether that changed it.
+   */
   async function keepOrder(mount: MountToken, rider: MountToken) {
     const combat = combatOf(rider, game as never) as MountCombat | null;
     const own = combatantOf(rider, combat) as MountCombatant | null;
     if ( !combat || !own ) return false;
-    const initiative = (typeof own.initiative === "number") ? own.initiative + AHEAD : null;
+    const initiative = (typeof own.initiative === "number") ? own.initiative + MOUNT_AHEAD : null;
+    const flags = {wildpath: {before: own.id}};
     const placed = combatantOf(mount, combat) as MountCombatant | null;
     if ( !placed ) await combat.createEmbeddedDocuments("Combatant", [{tokenId: mount.id, sceneId: mount.parent?.id, actorId: mount.actorId ?? null,
-      hidden: mount.hidden ?? false, initiative}]);
-    else if ( (initiative !== null) && (placed.initiative !== initiative) ) await placed.update({initiative});
+      hidden: mount.hidden ?? false, initiative, flags}]);
+    else if ( (initiative !== null) && ((placed.initiative !== initiative) || (placed.flags?.wildpath?.before !== own.id)) ) await placed.update({initiative, flags});
     else return false;
     return true;
   }
