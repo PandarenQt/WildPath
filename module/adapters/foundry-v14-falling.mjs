@@ -1,5 +1,5 @@
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
-import { creatureToken, mountOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
+import { creatureToken, goesWithDeath, mountOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
 import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
@@ -62,7 +62,8 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
             // Each hurt once its own write is done: a mount dismissed as it dies (its Token gone) spares its rider nothing.
             const hurts = [actor, ...riders.map(rider => rider.actor)].map(async (each, index) => {
                 await writes[index];
-                if (each)
+                // One that leaves as it dies is gone before it lands.
+                if (each && !goesWithDeath(falling[index], each))
                     await resolveFall(each, falling[index], height);
             });
             await Promise.allSettled(hurts);

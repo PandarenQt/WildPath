@@ -4,7 +4,7 @@ import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
 import {effectsFrom} from "../helpers/effect-sources.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
-import {combatantOf, combatOf, creatureToken, creatureTokens, deadCreature, mountOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
+import {combatantOf, combatOf, creatureToken, creatureTokens, deadCreature, goesWithDeath, mountOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
 import {tokensHostile} from "./foundry-v14-hostility.mjs";
 import {centreOf, foundryTokenCreatureSize, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, type TeleportToken} from "./foundry-v14-teleport.mjs";
@@ -178,7 +178,8 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     await forgetMount(rider);
     // A mount whose Token is gone was seen to by onTokenDeleted: an unlinked one's effects went with it and can't be deleted.
     const stands = Boolean(rider.parent?.tokens.get?.(mount.id));
-    if ( stands ) for ( const effect of rides(mount, rider) ) await effect.delete?.();
+    // So do those of one that leaves as it dies (a summon), whose Token may go before the server is asked to delete one.
+    if ( stands && !goesWithDeath(mount, mount.actor) ) for ( const effect of rides(mount, rider) ) await effect.delete?.();
     // Falling with its mount, it is set beside it on the ground.
     await falling.landed();
     await queue;

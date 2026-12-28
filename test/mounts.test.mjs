@@ -287,6 +287,30 @@ test("a mount dismissed as it dies in the air still lets its rider fall, once; o
   assert.deepEqual([prone.hero.updates.map(({data}) => data), prone.hero.elevation, mountOf(prone.hero)], [[{elevation: 0}], 0, prone.horse]);
 });
 
+test("a mount that leaves as it dies is not asked to delete an effect its Token takes with it: the server would refuse", async () => {
+  for ( const leaves of [true, false] ) {
+    const {hero, horse, ride, mounts, mount} = world();
+    await mount();
+    Object.assign(horse, {flags: {wildpath: {leavesAtDeath: leaves}}});
+    Object.assign(horse.actor, {isToken: true, token: horse});
+    horse.actor.statuses.add("dead");
+    let deleted = 0;
+    ride.delete = async () => { deleted++; };
+    await mounts.onEffectCreated({parent: horse.actor, statuses: new Set(["dead"])});
+    assert.deepEqual([deleted, hero.flags.wildpath.mount], [leaves ? 0 : 1, null]);
+  }
+  // Nor hurt and knocked Prone by its fall: only its rider is.
+  const {hero, horse, saves, falling, mount} = world({movement: [{mode: "fly"}], realFalls: true});
+  await horse.update({elevation: 60});
+  await mount();
+  await turns();
+  Object.assign(horse, {flags: {wildpath: {leavesAtDeath: true}}});
+  Object.assign(horse.actor, {isToken: true, token: horse});
+  horse.actor.statuses.add("dead");
+  await falling.onEffectCreated({parent: horse.actor, statuses: new Set(["dead"])});
+  assert.deepEqual([saves.length, hero.elevation], [1, 0]);
+});
+
 test("two riders who both control it don't fight over its place; a creature that rides is no mount", async () => {
   const {hero, horse, other, combat, mount, mounts} = world();
   await mount();

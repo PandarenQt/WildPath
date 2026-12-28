@@ -1,5 +1,5 @@
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
-import {creatureToken, mountOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
+import {creatureToken, goesWithDeath, mountOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
 import {relationsToSource} from "./foundry-v14-reaction-provider.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
@@ -17,12 +17,12 @@ import {gmNotice} from "../helpers/gm-notice.mjs";
 
 type Data = Record<string, unknown>;
 interface FallToken {
-  id: string; name?: string; elevation?: number; _source?: {elevation?: number}; level?: string | null;
+  id: string; name?: string; flags?: unknown; elevation?: number; _source?: {elevation?: number}; level?: string | null;
   parent?: {id: string; levels?: {get(id: string): {elevation?: {bottom?: number | null}} | undefined}} | null;
   update(data: Data, operation?: Data): Promise<unknown>;
 }
 interface FallActor {
-  uuid: string; isToken?: boolean; token?: FallToken | null;
+  uuid: string; isToken?: boolean; statuses?: Iterable<string>; token?: FallToken | null;
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): FallToken[];
   getGrantedMovement?(): Array<{mode?: string; hover?: boolean}>;
 }
@@ -82,8 +82,8 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
    * Move `token` down to `elevation` as forced movement and resolve its fall of `height` feet (resolveFall), its riders with
    * it: on their way down too, as whatever dropped it may take them off it before it lands (its death: foundry-v14-mounts).
    */
-  async function drop(actor: Pick<FallActor, "uuid">, token: FallToken, elevation: number, height: number) {
-    const riders = ridersOf(token) as (FallToken & {actor?: Pick<FallActor, "uuid"> | null})[];
+  async function drop(actor: Pick<FallActor, "uuid" | "isToken" | "statuses">, token: FallToken, elevation: number, height: number) {
+    const riders = ridersOf(token) as (FallToken & {actor?: Pick<FallActor, "uuid" | "isToken" | "statuses"> | null})[];
     const falling = [token, ...riders];
     for ( const {id} of falling ) dropping.set(id, (dropping.get(id) ?? 0) + 1);
     try {
@@ -95,7 +95,8 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
       // Each hurt once its own write is done: a mount dismissed as it dies (its Token gone) spares its rider nothing.
       const hurts = [actor, ...riders.map(rider => rider.actor)].map(async (each, index) => {
         await writes[index];
-        if ( each ) await resolveFall(each, falling[index]!, height);
+        // One that leaves as it dies is gone before it lands.
+        if ( each && !goesWithDeath(falling[index], each) ) await resolveFall(each, falling[index]!, height);
       });
       await Promise.allSettled(hurts);
       await Promise.all(hurts);

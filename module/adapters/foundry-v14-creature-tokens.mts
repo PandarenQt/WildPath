@@ -60,6 +60,15 @@ export function deadCreature(actor: {statuses?: Iterable<string> | null} | null 
 }
 
 /**
+ * Whether `actor` is dead and `token`, about to be removed for it (`flags.wildpath.leavesAtDeath`, foundry-v14-dying), takes
+ * its creature along: an unlinked one's effects go with it, and the server refuses a write on them once it is gone.
+ */
+export function goesWithDeath(token: {flags?: unknown} | null | undefined,
+  actor: {isToken?: boolean; statuses?: Iterable<string> | null} | null | undefined): boolean {
+  return Boolean((token?.flags as {wildpath?: {leavesAtDeath?: boolean}} | undefined)?.wildpath?.leavesAtDeath && actor?.isToken && deadCreature(actor));
+}
+
+/**
  * The Token of the creature `token`'s rides (`flags.wildpath.mount`, foundry-v14-mounts), or null. Its rider fills the
  * mount's space, for distances and an Action's area (foundryTokenToSpace), and moves only with it.
  */
