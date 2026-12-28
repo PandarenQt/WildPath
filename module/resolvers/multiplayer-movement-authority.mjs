@@ -613,7 +613,7 @@ export function createMultiplayerMovementAuthority({
   function undoneMove(intent, userId) {
     if ( intent.foundry?.method !== "undo" ) return null;
     const token = normalizeEntityRef(intent.tokenRef);
-    const record = [...approvedMovements.values()].findLast(entry => !entry.undoes && (entry.progress?.source.tokenRef === token)
+    const record = [...approvedMovements.values()].findLast(entry => !entry.undoes && (normalizeEntityRef(entry.approval.tokenRef) === token)
       && entry.operations.some(operation => !operation.undone));
     const standing = record?.operations.filter(operation => !operation.undone) ?? [];
     if ( !record?.committed || record.paymentFailure || record.reactionPending || (record.initiatorUserId !== userId)
@@ -629,7 +629,7 @@ export function createMultiplayerMovementAuthority({
   async function refusedUndo(intent, userId, undoes=undoneMove(intent, userId)) {
     if ( (intent.foundry?.method !== "undo") || !sentByPlayer(userId) ) return null;
     const {record, operations=[]} = undoes ?? {};
-    const answered = !record || (await tookAlong?.(record.progress.source.tokenRef, record.movementId))
+    const answered = !record || (await tookAlong?.(normalizeEntityRef(record.approval.tokenRef), record.movementId))
       || record.usedReactionTriggerIds.length || operations.some(operation => Object.keys(operation.areaMoves).length
       || [operation.areaEntries, operation.areaExits, operation.areaPresses, operation.auraSweeps].some(areas => areas.length));
     // Outside an encounter the party's Actions and turns say nothing about this move.
@@ -838,7 +838,7 @@ export function createMultiplayerMovementAuthority({
     const payment = record.progress ? movementPaymentFromEvaluation({
       ...record.approval.evaluation,
       cost: {...record.approval.evaluation.cost, amount: delta.amount}
-    }, {paid: record.paidMovementCost}) : record.approval.payment;
+    }, {paid: record.paidMovementCost}) : record.committed ? null : record.approval.payment;
     const paymentPlan = createMovementPaymentPlan({movementId: record.movementId, payment});
     paymentPlan.id += `:prefix:${record.progress?.completedTransitionCount ?? 0}`;
     let mutationPlan = null;

@@ -25,7 +25,8 @@ interface TerrainToken {
   elevation?: number; parent?: {id?: string; regions?: Iterable<TerrainRegion>; grid?: unknown; tokens?: {get(id: string): SidedToken | undefined}} | null;
   actor?: {getStatistic?(domains: string[]): {totalModifier?: number} | null} | null;
 }
-interface Step {toFootprint?: {fields?: Data[]}; defaultAmount?: number; movementKind?: string; movementMode?: string}
+/** `points`: where the step is judged, on a Scene without fields. */
+interface Step {points?: Array<{x: number; y: number}>; toFootprint?: {fields?: Data[]}; defaultAmount?: number; movementKind?: string; movementMode?: string}
 
 const toCenter = gridFieldToFoundryCenterPoint as unknown as (field: Data, options: {scene: unknown; grid: unknown}) =>
   {point?: {x: number; y: number}};
@@ -56,9 +57,9 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
   const spared = (area: AreaTerrain) => (area.attached && (area.persistence?.includesAnchor !== true)
     && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
     || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token!);
-  return ({toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
-    if ( (movementKind && (movementKind !== "voluntary")) || !toFootprint?.fields?.length ) return null;
-    const points = toFootprint.fields.map(field => toCenter(field, {scene, grid: scene.grid}).point).filter(Boolean) as Array<{x: number; y: number}>;
+  return ({points: at, toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
+    if ( (movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length) ) return null;
+    const points = at ?? toFootprint!.fields!.map(field => toCenter(field, {scene, grid: scene.grid}).point).filter(Boolean) as Array<{x: number; y: number}>;
     let worst = 1;
     for ( const region of regions ) {
       const area = region.flags?.wildpath?.area;

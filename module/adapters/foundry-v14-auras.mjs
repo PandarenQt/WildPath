@@ -1,14 +1,15 @@
 import { effectsFrom } from "../helpers/effect-sources.mjs";
 import { summonerUuid } from "../helpers/related-creatures.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { fieldDistance, feetToFields, fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { fieldDistance, feetApart, feetToFields } from "../helpers/grid-footprints.mjs";
 import { WILDPATH } from "../config.mjs";
 import { bestAuraCopies } from "../helpers/rule-elements.mjs";
 import { creatureTokens, deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
 import { onGround } from "../helpers/senses.mjs";
 import { rulesVersion } from "../helpers/rules-version.mjs";
-const footprintOf = (adapter, token) => adapter.tokenToFootprint(token).footprint ?? null;
+const footprintOf = (adapter, token) => adapter.tokenToSpace(token).footprint ?? null;
+const apart = feetApart;
 /**
  * Where a Scene's own Token stands, kept until a rule moves (rulesVersion), as every attack of an action bar and every
  * creature's auras ask it of the same Tokens. Never for a dragged Token's preview, which moves without one.
@@ -49,7 +50,7 @@ export function allyNearTarget(attacker, target, footprint = null) {
         if (!token.actor || statuses.some(status => conditions[status]?.endsConcentration))
             return false;
         const ally = keptFootprint(adapter, token);
-        return !!ally && (fieldsToFeet(footprintDistance(ally, at), scene.grid.distance) <= 5);
+        return !!ally && (apart(ally, at, scene.grid.distance) <= 5);
     });
 }
 /** Whether `other` is an ally of `token` by disposition (not `token` itself). */
@@ -93,7 +94,7 @@ export function allyDistance(token, other) {
     return tokenDistance(token, other);
 }
 /**
- * How far `other` stands from `token` on its Scene, in feet, between their footprints; null when either has none. With
+ * How far `other` stands from `token` on its Scene, in feet, between their spaces (feetApart); null when either has none. With
  * `committed`, from where each was written to (`_source`), not where its movement animation has it.
  */
 export function tokenDistance(token, other, { committed = false } = {}) {
@@ -102,9 +103,9 @@ export function tokenDistance(token, other, { committed = false } = {}) {
         return null;
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
     const at = (each) => (committed ? each._source : undefined);
-    const footprintOf = (each) => adapter.tokenToFootprint(each, at(each) ? { position: { x: at(each).x, y: at(each).y, elevation: at(each).elevation } } : {}).footprint ?? null;
+    const footprintOf = (each) => adapter.tokenToSpace(each, at(each) ? { position: { x: at(each).x, y: at(each).y, elevation: at(each).elevation } } : {}).footprint ?? null;
     const [from, to] = [footprintOf(token), footprintOf(other)];
-    return (from && to) ? fieldsToFeet(footprintDistance(from, to), scene.grid.distance) : null;
+    return (from && to) ? apart(from, to, scene.grid.distance) : null;
 }
 /**
  * Whether a creature an Action could target stands in its range: another Token on `token`'s Scene its `targeting.eligible`
@@ -126,6 +127,8 @@ export function eligibleTargetInRange(definition, token) {
  * one wholly inside its own spaces is not.
  */
 function within(scene, from, there, radius) {
+    if (from?.box)
+        return !!there && (apart(from, there, scene.grid.distance) <= radius);
     const layers = feetToFields(radius, scene.grid.distance);
     return !!from && !!there && there.fields.some(field => {
         const distance = Math.min(...from.fields.map(own => fieldDistance(own, field, from.topology)));
@@ -164,7 +167,7 @@ export function enemiesWithin(token) {
         const at = footprintOf(adapter, token);
         return !at ? [] : [...scene.tokens].filter(other => other.actor && !other.hidden && affectsToken("enemies", token, other)
             && samePlane(token, other) && !deadCreature(other.actor)).map(other => footprintOf(adapter, other))
-            .map(there => (there ? fieldsToFeet(footprintDistance(at, there), scene.grid.distance) : Infinity));
+            .map(there => (there ? apart(at, there, scene.grid.distance) : Infinity));
     };
     return Object.defineProperties({}, Object.fromEntries(NEAR_FEET.map(feet => [feet, { enumerable: true,
             get: () => (distances ??= measure()).filter(distance => distance <= feet).length }])));

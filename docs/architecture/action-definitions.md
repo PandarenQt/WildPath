@@ -504,8 +504,7 @@ Hammer of Thunderbolts' Hurl) are its binding's `grantedActions` instead, gated 
 binding (a bonded weapon's special attack) can require it the same way. It also sees `form.distance` (2026-11-22, wave D
 B18; `WildPathActor#formDistance`): the feet between the footprints of the Token a possession rides with and its body's
 Token, both named by the transformation's `inPlace` record (`tokenUuid`, `formTokenUuid`: classes-and-spellcasting.md),
-whichever of its Tokens shows the Action; null without that record, with either Token gone or on another Scene, or on a
-gridless Scene, so an `atMost` fails then (shortcut: and an `atLeast` never fires). Magic Jar's Return from Host requires
+whichever of its Tokens shows the Action; null without that record, or with either Token gone or on another Scene, so an `atMost` fails then (shortcut: and an `atLeast` never fires). Magic Jar's Return from Host requires
 `{not: {atLeast: {path: "form.distance", value: 101}}}` ("if the container is within 100 feet of you"; wave D MJ1), so an
 unmeasured distance does not bar it; a homebrew puppet body's Actions can need their master near the same
 way. Automatic Triggers see it too (rule-elements.md). A gear magic item's Actions need none: its own
@@ -1164,7 +1163,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   teleport), height counted, on the active GM (the runtime's `endEffectsBeyondGiver`, after carry has brought along whom
   the mover carries and a teleport has set down whom it takes along; not while either is already on another move, whose end
   judges it). Both need a Token on the mover's Scene, else nothing is judged; with several Tokens the nearest two count. An
-  effect landing on a creature already farther away lasts until one of them moves; on a gridless Scene nothing ends.
+  effect landing on a creature already farther away lasts until one of them moves; a move on a gridless Scene ends nothing.
   `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
 - **Ending by place (2026-12-25).** `{when: "place", where: <predicate>}` (`where` required): the effect ends once its

@@ -120,16 +120,21 @@ test("a linked Actor's Action names its Token on its user's canvas, so the autho
   assert.equal(buildFoundryActionUseIntent({actor: sourceActor, action, game: {}}).intent.source.tokenId, null);
 });
 
-test("an Action at another creature on a gridless Scene is refused for the missing grid, not for a missing Token", async t => {
-  const {scene, game, intent} = syntheticRuntimeFixture(t);
+test("on a gridless Scene an Action reaches from edge to edge: 4.9 feet is within a 5-foot reach, 5.1 is not", async t => {
+  const {scene, game, intent, targetToken} = syntheticRuntimeFixture(t);
   Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true});
-  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent, game,
-    persistencePort: createTestDocumentPersistenceAdapter()});
-  assert.equal(resolved.ok, true, resolved.reason);
-  const planned = planStagedActionResolution({id: "resolution:gridless", ...resolved.options});
-  assert.equal(planned.ok, false);
-  assert.equal(refusalMessage({code: planned.code, reason: planned.state.errors.at(-1).reason}, {i18n: {localize: key => key}}),
-    "WILDPATH.REFUSAL.GridlessRange");
+  const strikeFrom = async x => {
+    targetToken.x = x;
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent, game,
+      persistencePort: createTestDocumentPersistenceAdapter()});
+    assert.equal(resolved.ok, true, resolved.reason);
+    return planStagedActionResolution({id: `resolution:gridless-${x}`, ...resolved.options}).state;
+  };
+  // A 50-pixel Token of 5 feet at 0: its right edge is at 50.
+  const near = await strikeFrom(99);
+  assert.deepEqual(near.errors ?? [], []);
+  assert.equal(near.results.rangeResolution.checks[0].distance, 4.9);
+  assert.match((await strikeFrom(101)).errors.at(-1).reason, /out of range \(5\.1 ft away\)/);
 });
 
 /* -------------------------------------------- */

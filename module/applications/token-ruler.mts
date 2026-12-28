@@ -30,7 +30,7 @@ interface Globals {
     _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void}}}}};
   CONFIG: {Token: {rulerClass: unknown; movement: {actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) =>
     (cost: number, from: unknown, to: unknown, distance: number) => number}>}}};
-  canvas: {grid: {size: number; units: string}};
+  canvas: {grid: {size: number; units: string; isGridless?: boolean}};
   CONST: {REGION_VISIBILITY: {ALWAYS: number}};
   game: {user?: {isGM?: boolean}; i18n: {format(key: string, data: Data): string; localize(key: string): string};
     wildpath?: {reactionServices?(context: Data): {movement?: {observers?: Observer[]}}}};
@@ -135,7 +135,9 @@ export function registerTokenRuler() {
       if ( !context || waypoint.next ) return context;
       const {i18n} = globals.game;
       const value = this.token.actor?.system?.resources?.movement?.value;
-      const left = Number.isFinite(value) && Number.isFinite(waypoint.measurement.cost) ? value! - waypoint.measurement.cost : null;
+      // Without a grid the authority charges whole feet (authorizeGridlessMovement).
+      const cost = globals.canvas.grid.isGridless ? Math.floor(waypoint.measurement.cost) : waypoint.measurement.cost;
+      const left = Number.isFinite(value) && Number.isFinite(cost) ? value! - cost : null;
       return {...context, wildpath: {
         ...(left === null ? {} : {left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
           : i18n.format("WILDPATH.RULER.Left", {distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units}), over: left < 0}),

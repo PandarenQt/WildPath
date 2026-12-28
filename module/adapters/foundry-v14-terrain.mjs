@@ -36,10 +36,10 @@ export function difficultTerrainPolicy(token) {
     const spared = (area) => (area.attached && (area.persistence?.includesAnchor !== true)
         && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
         || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token);
-    return ({ toFootprint, defaultAmount, movementKind, movementMode }) => {
-        if ((movementKind && (movementKind !== "voluntary")) || !toFootprint?.fields?.length)
+    return ({ points: at, toFootprint, defaultAmount, movementKind, movementMode }) => {
+        if ((movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length))
             return null;
-        const points = toFootprint.fields.map(field => toCenter(field, { scene, grid: scene.grid }).point).filter(Boolean);
+        const points = at ?? toFootprint.fields.map(field => toCenter(field, { scene, grid: scene.grid }).point).filter(Boolean);
         let worst = 1;
         for (const region of regions) {
             const area = region.flags?.wildpath?.area;

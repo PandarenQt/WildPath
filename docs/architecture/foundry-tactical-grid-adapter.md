@@ -188,7 +188,7 @@ Gridless scenes are detected through `BaseGrid#isGridless` or `CONST.GRID_TYPES.
 
 The tactical scene context says so with `grid.gridless`.
 
-Gridless field, vertex and token-footprint requests return `GRIDLESS_UNSUPPORTED`. The adapter does not fabricate gridded fields for a gridless scene.
+Gridless field, vertex and token-footprint requests return `GRIDLESS_UNSUPPORTED`. The adapter does not fabricate gridded fields for a gridless scene. `tokenToSpace` and `tokenToTargetFootprint` give the box a Token fills there, without fields, to measure distances between creatures by (tactical-grid.md).
 
 ## Level And Elevation
 

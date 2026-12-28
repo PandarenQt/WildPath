@@ -24,4 +24,6 @@ test("the GM is told once per Scene that its grid isn't in feet; a Scene in feet
   view(true, {uuid: "Scene.world", grid: {units: "mi", isGridless: true}});
   view(true, null);
   assert.equal(warnings.length, 2);
+  view(true, {uuid: "Scene.field", grid: {units: "m", isGridless: true}});
+  assert.equal(warnings.length, 3, "a battle map without a grid, in metres");
 });

@@ -618,7 +618,7 @@ block:
     hidden body's square trades back; the body, shown there, is moved beside it by the removed adapter.
   - **How far (wave D B18).** `WildPathActor#formDistance` reads the record's two Tokens and measures between their
     footprints (`tokenDistance`, in feet): the Token riding the body and the body's own, which holds the space the
-    creature left. Null without the record, with either Token gone or on another Scene, or on a gridless Scene
+    creature left. Null without the record, or with either Token gone or on another Scene
     (shortcut: null is not "far", so a "more than 100 feet" `atLeast` never fires then). `requires` and automatic
     Triggers read it as `form.distance`, and `form.dropped` carries it as `distance`, measured before the revert
     (action-definitions.md, rule-elements.md). Users: Magic Jar's three 100-foot checks (Return from Host, the host-died

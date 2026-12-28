@@ -108,7 +108,7 @@ The current pure foundation lives in `module/helpers/grid-footprints.mjs`. It es
 - reach expansion from the complete occupied footprint
 - feet between two spaces: `fieldsToFeet(fields, gridDistance)`, and its inverse `feetToFields`. The same space is 0 feet,
   a neighbour at most 5, and each field after it one grid distance (10-foot squares: 5, 15, 25), so a 5-foot reach
-  works on fields larger than 5 feet. Range, reach, auras, Emanations and reactions all read these two; never multiply
+  works on fields larger than 5 feet. Range, reach, auras, Emanations and reactions all read these two (between creatures through `feetApart`: Gridless Scenes, below); never multiply
   `footprintDistance()` by the grid distance. Movement, pushes and the sizes of placed areas still count whole fields.
 - debug output for occupied fields and boundaries
 
@@ -304,6 +304,13 @@ V14 adapter return clear structured limitations for source-border placement unti
 boundary geometry is explicitly implemented.
 
 Do not fake grid vertices in gridless scenes.
+
+Distances between creatures need no fields (2026-12-28). `tokenToSpace` gives a creature's footprint, or on a gridless
+Scene a `GridlessSpace`: the `box` its Token fills in feet (across, down and up) and no `fields`. `feetApart(from, to, gridDistance)`
+measures either: fields through `fieldsToFeet`, or two boxes from nearest edge to nearest edge, height included, to a
+tenth of a foot. Touching is 0 feet, so a 5-foot reach takes in a creature up to 5 feet from the edge. The range stage,
+`tokenDistance`, auras, Pack Tactics, close combat, reactions and picks all read it. A Token is measured as its box whatever its shape. What needs
+fields (areas, movement paths, occupied spaces) still asks `tokenToFootprint` and is refused.
 
 ## Preview Invariant
 

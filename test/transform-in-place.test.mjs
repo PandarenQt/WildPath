@@ -265,7 +265,7 @@ test("form.distance: how far the Token riding a body stands from the body's Toke
   assert.equal(ana.formDistance, null, "a body on another Scene");
   tokens.guard.parent = scene;
   scene.grid.type = 0;
-  assert.equal(ana.formDistance, null, "a gridless Scene has no footprints to measure between");
+  assert.equal(ana.formDistance, 170, "a gridless Scene is measured from edge to edge");
   assert.equal(returns(ana), false);
   scene.grid.type = 1;
   await ana.revertTransformation();

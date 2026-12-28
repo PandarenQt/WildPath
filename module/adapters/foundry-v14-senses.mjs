@@ -13,7 +13,7 @@ import { environmentContext } from "./foundry-v14-environment.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { COVER_ORDER, coverBetween, foundrySightCollision, heldCover } from "./foundry-v14-cover.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { CREATURE_SIZE_ORDER, fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { CREATURE_SIZE_ORDER, feetApart } from "../helpers/grid-footprints.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { movementSpeeds } from "../helpers/movement-modes.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
@@ -185,7 +185,7 @@ export function enemyNear(token, { footprints = {}, counts = () => true } = {}) 
     const footprintOf = (each) => {
         if (footprints[each.id])
             return footprints[each.id];
-        const result = grid.tokenToFootprint(each);
+        const result = grid.tokenToSpace(each);
         return result.ok ? result.footprint : null;
     };
     const at = footprintOf(token);
@@ -197,7 +197,7 @@ export function enemyNear(token, { footprints = {}, counts = () => true } = {}) 
         if ([...(foe.actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration) || (planeOf(foe.actor) !== planeOf(token.actor)))
             return false;
         const there = footprintOf(foe);
-        const distance = there ? fieldsToFeet(footprintDistance(there, at), scene.grid?.distance) : NaN;
+        const distance = there ? feetApart(there, at, scene.grid?.distance) : NaN;
         return (distance <= 5) && tokenSees(scene, foe, token, { distance });
     });
 }

@@ -2455,8 +2455,6 @@
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "MoveUndo": "That move can't be undone: only your last move can, if it took no other creature along and no Action, reaction, area or new turn has followed it. Ask the GM.",
       "NoMovement": "Not enough movement left for that.",
-      "GridlessMove": "In combat, this scene needs a square or hex grid to measure movement. Ask the GM to move the token.",
-      "GridlessRange": "This scene has no grid to measure range. Using this on another creature needs a square or hex grid.",
       "MovementMode": "This creature can't move that way.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",
       "ReactionStopped": "A reaction stopped the move.",

@@ -5,7 +5,7 @@ import {combatTurnKey, fightOf, movementTracked, requiresContext} from "../helpe
 import {areaBarsReach, sceneAreas} from "./foundry-v14-persistent-areas.mjs";
 import {pickEligible, reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {CREATURE_SIZE_ORDER, feetToFields, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {CREATURE_SIZE_ORDER, feetApart, feetToFields, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {ineligibleTarget, placeContext, tokenSees} from "./foundry-v14-senses.mjs";
 import {type HostileTurn, tokensHostile} from "./foundry-v14-hostility.mjs";
@@ -606,8 +606,8 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
   const relations: Record<string, Relation> = {};
   if ( !source?.actor ) return relations;
   if ( includeSource ) relations[source.id] = {hostile: false, distance: 0, sees: true, self: true, largerBy: 0, movedToward: 0};
-  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
-  const footprintOf = (token: TokenLike) => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; };
+  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToSpace(token: unknown): {ok: boolean; footprint?: unknown}};
+  const footprintOf = (token: TokenLike) => { const result = grid.tokenToSpace(token); return result.ok ? result.footprint : null; };
   const from = footprintOf(source);
   const sizeOf = (token: TokenLike) => (CREATURE_SIZE_ORDER as readonly string[]).indexOf((foundryTokenCreatureSize as (token: unknown) => string)(token));
   const fieldDistance = Number(scene.grid?.distance) || 5;
@@ -617,8 +617,7 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
     Object.defineProperty(relations, token.id, {enumerable: true, get() {
       if ( memo ) return memo;
       const to = footprintOf(token);
-      const fields = (from && to) ? (footprintDistance as unknown as (a: unknown, b: unknown) => number)(from, to) : NaN;
-      const distance = Number.isFinite(fields) ? fieldsToFeet(fields, fieldDistance) : null;
+      const distance = (from && to) ? feetApart(from as never, to as never, fieldDistance) : null;
       const sees = tokenSees(scene, token, source, {distance});
       // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
       memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance}),
@@ -684,11 +683,11 @@ export function redirectTokens(scene: SceneLike | null | undefined, {around, vie
   const from = around ? tokens.find(token => token.id === around) ?? null : null;
   if ( !scene || !from ) return [];
   const own = (viewer ? tokens.find(token => token.id === viewer) : null) ?? from;
-  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
-  const footprintOf = (token: TokenLike) => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; };
+  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToSpace(token: unknown): {ok: boolean; footprint?: unknown}};
+  const footprintOf = (token: TokenLike) => { const result = grid.tokenToSpace(token); return result.ok ? result.footprint : null; };
   const origin = footprintOf(from);
   const within = (token: TokenLike) => { const to = origin ? footprintOf(token) : null;
-    return !!to && (fieldsToFeet((footprintDistance as unknown as (a: unknown, b: unknown) => number)(origin, to), scene.grid?.distance) <= Number(range)); };
+    return !!to && (feetApart(origin as never, to as never, scene.grid?.distance) <= Number(range)); };
   return tokens.filter(token => token.actor && (token.id !== from.id) && !exclude.includes(token.id) && (token.hidden !== true)
     && !deadCreature(token.actor as never) && !(notHostile && tokensHostile(own, token, null, turns))
     && !(notAllied && alliedTokens(own as never, token as never)) && within(token)

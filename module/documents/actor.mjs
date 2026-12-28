@@ -876,8 +876,8 @@ export default class WildPathActor extends Actor {
 
   /**
    * How far, in feet, the Token a possession rides with stands from its body's Token (`transform.inPlace`: `tokenUuid`
-   * and `formTokenUuid`), between their footprints; null without that record, with either Token gone or on another
-   * Scene, or on a gridless Scene (no footprints). Read as `form.distance` (Magic Jar's 100-foot checks; a homebrew
+   * and `formTokenUuid`), between their spaces; null without that record, or with either Token gone or on another
+   * Scene. Read as `form.distance` (Magic Jar's 100-foot checks; a homebrew
    * tether to a puppet body).
    */
   // shortcut: a record whose Tokens cannot be measured reads null, not "far", so an `atMost` check fails but an

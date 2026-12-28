@@ -65,6 +65,7 @@ export function createFoundryV14TacticalGridAdapter({scene=null}={}) {
     fieldToCenterPoint: field => gridFieldToFoundryCenterPoint(field, on),
     pointToVertex: point => foundryPointToGridVertex(point, on),
     tokenToFootprint: (token, options={}) => foundryTokenToTokenGridFootprint(token, {...on, ...options}),
+    tokenToSpace: (token, options={}) => foundryTokenToSpace(token, {...on, ...options}),
     tokenToTargetFootprint: (token, options={}) => foundryTokenToTargetFootprint(token, {...on, ...options}),
 
     /**
@@ -547,8 +548,34 @@ export function foundryTokenToTokenGridFootprint(token, {
 
 /* -------------------------------------------- */
 
+/**
+ * Where a creature stands, for a distance (feetApart): its footprint, or on a gridless Scene the box its Token fills
+ * (`box`, in feet), which has no fields.
+ */
+export function foundryTokenToSpace(token, options={}) {
+  const {scene=null, grid=null, size=null} = options;
+  const tokenDocument = resolveTokenDocument(token);
+  if ( !tokenDocument || !identifyFoundryGrid({scene, grid}).gridless ) return foundryTokenToTokenGridFootprint(token, options);
+  const sceneCheck = validateTokenScene(tokenDocument, scene);
+  if ( !sceneCheck.ok ) return sceneCheck;
+  const {distance, size: pixels} = createFoundryV14TacticalSceneContext({scene, grid}).context.grid;
+  if ( !(distance > 0) || !(pixels > 0) ) return failure(FOUNDRY_TACTICAL_GRID_CODES.INVALID_GRID_SCALE, "A gridless Scene needs a grid size and distance to measure by.");
+  const position = normalizeTokenFootprintPosition({...tokenPositionPoint(tokenDocument), ...(options.position ?? committedPosition(tokenDocument))});
+  const resolvedSize = size == null ? foundryTokenCreatureSize(tokenDocument) : normalizeCreatureSize(size);
+  if ( !position || !resolvedSize ) return failure(FOUNDRY_TACTICAL_GRID_CODES.UNRESOLVABLE_TOKEN, "Token placement could not be read on a gridless Scene.");
+  const span = (from, key) => [from, from + ((position[key] ?? (Number(tokenDocument[key]) || 1)) * distance)];
+  return {
+    ok: true,
+    code: FOUNDRY_TACTICAL_GRID_CODES.OK,
+    footprint: {type: "GridlessSpace", fields: [], size: resolvedSize, effectiveSize: resolvedSize,
+      box: [span(position.x / pixels * distance, "width"), span(position.y / pixels * distance, "height"), span(position.elevation ?? 0, "depth")]},
+    representedFields: [],
+    diagnostics: []
+  };
+}
+
 export function foundryTokenToTargetFootprint(token, options={}) {
-  const footprintResult = foundryTokenToTokenGridFootprint(token, options);
+  const footprintResult = foundryTokenToSpace(token, options);
   if ( !footprintResult.footprint ) return footprintResult;
   const tokenDocument = resolveTokenDocument(token);
   const tokenData = plainTokenRef(tokenDocument, options.scene);

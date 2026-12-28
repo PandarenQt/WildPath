@@ -3904,23 +3904,28 @@ test("whose turn it is never makes an unlinked Token's Actor that isn't there ye
 
 /** A Token on a gridless Scene, its creature in a started combat when `fighting`. */
 function gridlessFixture({fighting=false}={}) {
-  const fixture = createMovementRuntimeFixture({grid: Object.assign(new FakeSquareGrid(),
-    {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true})});
+  // Measured as Foundry's GridlessGrid does: straight, height included.
+  const grid = Object.assign(new FakeSquareGrid(), {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true,
+    measurePath: ([a, b]) => ({distance: Math.hypot(...[a.x - b.x, a.y - b.y].map(pixels => pixels / 50 * 5), a.elevation - b.elevation)})});
+  const fixture = createMovementRuntimeFixture({grid, actor: fightFixture().actor});
   fixture.playerGame.combats = fixture.gmGame.combats = fighting
     ? [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}] : [];
   const drag = async (movement, user=PLAYER) => {
     const game = user.isGM ? fixture.gmGame : fixture.playerGame;
     if ( await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game}) === false ) return null;
-    fixture.token.setSourceOffset({i: 3, j: 2});
-    return fireMoveTokenHook(fixture, {movement, user});
+    const {x, y} = movement.passed.waypoints.at(-1) ?? movement.destination;
+    fixture.token.setSourceOffset({i: x / 50, j: y / 50});
+    const result = await fireMoveTokenHook(fixture, {movement, user});
+    moveTokenToOffset(fixture.token, {i: x / 50, j: y / 50});
+    return result;
   };
-  return {...fixture, drag};
+  return {...fixture, drag, spent: () => fixture.actor.system.resources.movement.spent};
 }
 
-test("on a gridless Scene a Token moves outside combat, or as the GM moves it, and pays nothing", async () => {
-  for ( const [label, options, user] of [["a player exploring", {}, PLAYER], ["the GM in combat", {fighting: true}, GM]] ) {
+test("on a gridless Scene a Token moves outside combat, or as the GM places it in one, and pays nothing", async () => {
+  for ( const [label, options, user, kind] of [["a player exploring", {}, PLAYER], ["the GM in combat", {fighting: true}, GM, "teleport"]] ) {
     const fixture = gridlessFixture(options);
-    const result = await fixture.drag(movementOperation(fixture.token, {offsets: [{i: 1, j: 1}, {i: 3, j: 2}]}), user);
+    const result = await fixture.drag(movementOperation(fixture.token, {offsets: [{i: 1, j: 1}, {i: 3, j: 2}], kind}), user);
     assert.equal(result?.ok, true, `${label}: ${result?.reason ?? fixture.warnings.at(-1)}`);
     assert.equal(result.spent, false, label);
     assert.deepEqual(fixture.warnings, [], label);
@@ -3941,11 +3946,37 @@ test("on a gridless Scene a route with waypoints goes on after each, and a Token
   assert.notEqual(await withFoundryGlobals(resized, () => resized.token._preUpdateMovement(operation, {}), {game: resized.gmGame}), false, resized.warnings.at(-1));
 });
 
-test("on a gridless Scene a player's move in combat is refused with its reason, and so is another player's Token", async () => {
+test("on a gridless Scene a move in combat costs the whole feet Foundry measures, and no more than the creature has left", async () => {
   const fixture = gridlessFixture({fighting: true});
-  assert.equal(await fixture.drag(movementOperation(fixture.token, {offsets: [{i: 3, j: 2}]})), null);
-  const [{error}] = fixture.playerAuthority.errors;
-  assert.equal(movementMessage(error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.GridlessMove");
+  const first = movementOperation(fixture.token, {id: "first", offsets: [{i: 1, j: 1}, {i: 3, j: 2}]});
+  assert.equal((await fixture.drag(first))?.spent, true, fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 18, "7.07 and 11.18 feet");
+  await fireMoveTokenHook(fixture, {movement: first});
+  assert.equal(fixture.spent(), 18, "seen twice, paid once");
+  assert.equal(await fixture.drag(movementOperation(fixture.token, {id: "far", offsets: [{i: 6, j: 2}]})), null, "15 feet with 12 left");
+  assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NoMovement");
+  assert.equal((await fixture.drag(movementOperation(fixture.token, {id: "crawl", offsets: [{i: 4, j: 2}], mode: "crawl"}), GM))?.ok, true, fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 28, "the GM's drag pays too, a crawl twice");
+
+  const stale = movementOperation(fixture.token, {id: "stale", offsets: [{i: 4, j: 2}]});
+  assert.equal(await fixture.drag({...stale, origin: {x: 0, y: 0}}), null, "from where it does not stand");
+});
+
+test("on a gridless Scene each step of a route pays its own way, Difficult Terrain twice, and a player's undo gives it back", async () => {
+  const fixture = gridlessFixture({fighting: true});
+  // Mud from x 100 to 150: the Token's middle walks 5 of the second step's 10 feet through it.
+  fixture.scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: ({x}) => (x >= 100) && (x < 150)}];
+  const route = checkpointOperation(fixture.token, {offsets: [{i: 1, j: 0}, {i: 3, j: 0}], passedCount: 1});
+  assert.equal((await fixture.drag(route))?.ok, true, fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 5);
+  const next = checkpointOperation(fixture.token, {id: "next", offsets: [{i: 3, j: 0}], passedCount: 1, chain: [route.id]});
+  assert.equal((await fixture.drag(next))?.ok, true, fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 20);
+  assert.ok(await undoTo(fixture, {i: 1, j: 0}, {id: "back"}), fixture.warnings.at(-1));
+  assert.equal(fixture.spent(), 5);
+});
+
+test("on a gridless Scene a player moves only their own Token", async () => {
 
   const theirs = gridlessFixture();
   theirs.actor.testUserPermission = user => user?.isGM === true;

@@ -1,6 +1,6 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
-import {spacesOf} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {spacesOf, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 
 /**
@@ -19,13 +19,13 @@ export const COVER_BONUS: Readonly<Record<CoverDegree, number>> = Object.freeze(
 interface Point {x: number; y: number}
 interface Offset {i: number; j: number}
 interface CoverToken {
-  id: string; elevation?: number; level?: unknown; _source?: {level?: unknown}; actor?: {statuses?: Iterable<string> | null} | null;
+  id: string; x?: number; y?: number; width?: number; height?: number; elevation?: number; level?: unknown; _source?: {level?: unknown}; actor?: {statuses?: Iterable<string> | null} | null;
   flags?: {wildpath?: {holds?: {tokenId?: string} | null}};
   getOccupiedGridSpaceOffsets?(position?: object): Offset[];
   parent?: CoverScene | null;
 }
 interface CoverScene {
-  grid: {getVertices(offset: Offset): Point[]; getCenterPoint?(offset: Offset): Point};
+  grid: {isGridless?: boolean; size?: number; getVertices(offset: Offset): Point[]; getCenterPoint?(offset: Offset): Point};
   tokens: Iterable<CoverToken>;
   levels?: {get?(id: string): unknown};
 }
@@ -41,10 +41,18 @@ const inset = (point: Point, center: Point): Point => {
 const centerOf = (points: Point[]): Point => ({x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
   y: points.reduce((sum, p) => sum + p.y, 0) / points.length});
 
+/** The corners of the box `token` fills on a gridless Scene, its one space there. */
+function boxCorners(token: CoverToken, size: number): Point[] {
+  const {x, y} = standingAt(token);
+  const [right, bottom] = [x + ((token.width ?? 1) * size), y + ((token.height ?? 1) * size)];
+  return [{x, y}, {x: right, y}, {x: right, y: bottom}, {x, y: bottom}];
+}
+
 /** The corners of each space `token` occupies, each inset toward its space's center. */
 function spaceCorners(token: CoverToken, scene: CoverScene): Point[][] {
-  return spacesOf(token).map(offset => {
-    const corners = scene.grid.getVertices(offset);
+  const spaces = scene.grid.isGridless ? [boxCorners(token, scene.grid.size ?? 100)]
+    : spacesOf(token).map(offset => scene.grid.getVertices(offset));
+  return spaces.map(corners => {
     const center = centerOf(corners);
     return corners.map(corner => inset(corner, center));
   });

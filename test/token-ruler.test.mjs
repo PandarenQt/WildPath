@@ -54,6 +54,21 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
   assert.deepEqual([5, 2].map(j => actions.walk.getCostFunction(ogre)(5, {i: 3, j: 3}, {i: 3, j}, 5)), [5, 10], "on a hex map");
 });
 
+test("without a grid the ruler's movement left counts whole feet, as the authority charges them", () => {
+  const saved = [globalThis.canvas, globalThis.game];
+  globalThis.game = {i18n: {format: (_key, {distance}) => distance, localize: key => key}};
+  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class { _getWaypointLabelContext() { return {}; } }}}};
+  globalThis.CONFIG = {Token: {movement: {actions: {}}}};
+  registerTokenRuler();
+  const document = {id: "ana", parent: {grid: {type: FOUNDRY_GRID_TYPES.GRIDLESS, isGridless: true}, tokens: [], regions: []}, toObject: () => ({})};
+  const ruler = Object.assign(new globalThis.CONFIG.Token.rulerClass(), {token: {document, actor: {system: {resources: {movement: {value: 30}}}},
+    getSnappedPosition: point => point}});
+  const left = isGridless => { globalThis.canvas = {grid: {size: 100, units: "ft", isGridless}};
+    return ruler._getWaypointLabelContext({x: 0, y: 0, measurement: {cost: 30.4}}, {}).wildpath.left; };
+  assert.deepEqual([left(true), left(false)], [0, "WILDPATH.RULER.Over"]);
+  [globalThis.canvas, globalThis.game] = saved;
+});
+
 test("the ruler names the lasting areas a path walks into, reading where each lies once however long the path", t => {
   const saved = [globalThis.game, globalThis.CONST];
   t.after(() => { [globalThis.game, globalThis.CONST] = saved; });

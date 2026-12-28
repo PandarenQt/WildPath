@@ -16,7 +16,7 @@ Characters, monsters and items already in your world keep the rules they were ma
 - **Use feet.** WildPath counts every distance in feet. For a map in metres, set the Scene's grid to 5 ft for each 1.5 m square. You get a message the first time you open a Scene whose grid is in another unit.
 - **Squares larger than 5 feet.** The next square counts as 5 feet away, so melee attacks, touch spells and 5-foot auras reach it. Each square after that adds its full size: on 10-foot squares 15 feet, then 25. Moving one square still costs its full size.
 - **Square or hex.** Both work. On hexes, a 10- or 20-foot cube (Web) is centered on the corner between three hexes, a 5- or 15-foot one (Thunderwave) on a hex.
-- **No grid.** Good for world maps and exploring: Tokens move freely. In combat only you can move them, and areas and Actions used on another creature are refused.
+- **No grid.** Good for world maps and exploring: outside combat Tokens move freely. You can fight there too. Range and reach are measured between the nearest edges of two Tokens, so with a 5-foot reach you can hit a creature up to 5 feet from your edge. In combat a move costs its distance in feet, rounded down, for your Tokens too; Foundry's **Teleport (Blink)** movement still places one for free. Areas (Fireball) are refused, nobody gets an Opportunity Attack, and creatures don't block each other's way: call those yourself.
 
 ## Difficult Terrain
 

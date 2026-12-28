@@ -134,7 +134,8 @@ Cover is worked out automatically for every Action (maintainer decision, 2026-10
 (`adapters/foundry-v14-cover.mts` `coverBetween`, the runtime's `actionCover`). It uses the DMG's grid method:
 1. From each corner of the attacker's spaces (or from an area's point of origin: a radial area's first point; a cone,
    line or emanation starts at the caster), lines run to the corners of each space the target occupies. Corners are
-   inset a pixel, so a line along a wall's end or a grid edge doesn't count.
+   inset a pixel, so a line along a wall's end or a grid edge doesn't count. On a gridless Scene the box a Token fills is
+   its one space.
 2. The attacker takes the corner and target space that see best, and a wall blocking sight cuts some share of those
    lines (the target's Scene's walls, on its Level: see "Walls on any Scene" below):
 

@@ -225,6 +225,17 @@ export function fieldsToFeet(fields, gridDistance) {
   return fields > 0 ? (fields * size) - Math.max(size - 5, 0) : fields;
 }
 
+/**
+ * The feet between two creatures' spaces: by their fields (fieldsToFeet), or on a Scene without a grid from edge to edge,
+ * through the air, to a tenth of a foot. Such a space has no fields but the `box` its Token fills, in feet: `[from, to]`
+ * along x, y and height. Two that touch or overlap are 0 feet apart.
+ */
+export function feetApart(source, target, gridDistance) {
+  if ( !source.box || !target.box ) return fieldsToFeet(footprintDistance(source, target), gridDistance);
+  const gaps = source.box.map(([from, to], axis) => Math.max(target.box[axis][0] - to, from - target.box[axis][1], 0));
+  return Math.round(Math.hypot(...gaps) * 10) / 10;
+}
+
 /** The most fields within `feet`: fieldsToFeet's inverse. */
 export function feetToFields(feet, gridDistance) {
   const size = Number(gridDistance) || 5;

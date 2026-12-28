@@ -16,7 +16,7 @@ import {tokensHostile} from "./foundry-v14-hostility.mjs";
 import {COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "./foundry-v14-cover.mjs";
 import type {CoverDegree} from "./foundry-v14-cover.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
-import {CREATURE_SIZE_ORDER, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {CREATURE_SIZE_ORDER, feetApart} from "../helpers/grid-footprints.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -203,16 +203,16 @@ export function enemyNear(token: NearToken | null | undefined, {footprints = {},
   const scene = (token as {parent?: {tokens?: Iterable<NearToken>; grid?: {distance?: number}} | null} | null)?.parent;
   if ( !token?.actor || !scene ) return false;
   const conditions = (WILDPATH as {CONDITIONS?: Record<string, {endsConcentration?: boolean} | undefined>}).CONDITIONS ?? {};
-  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
+  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToSpace(token: unknown): {ok: boolean; footprint?: unknown}};
   const footprintOf = (each: NearToken) => { if ( footprints[each.id] ) return footprints[each.id];
-    const result = grid.tokenToFootprint(each); return result.ok ? result.footprint : null; };
+    const result = grid.tokenToSpace(each); return result.ok ? result.footprint : null; };
   const at = footprintOf(token);
   if ( !at ) return false;
   return [...(scene.tokens ?? [])].some(foe => {
     if ( !foe.actor || (foe.id === token.id) || !counts(foe) || deadCreature(foe.actor) || !tokensHostile(token as never, foe as never) ) return false;
     if ( [...(foe.actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration) || (planeOf(foe.actor) !== planeOf(token.actor)) ) return false;
     const there = footprintOf(foe);
-    const distance = there ? fieldsToFeet((footprintDistance as unknown as (a: unknown, b: unknown) => number)(there, at), scene.grid?.distance) : NaN;
+    const distance = there ? feetApart(there as never, at as never, scene.grid?.distance) : NaN;
     return (distance <= 5) && tokenSees(scene, foe, token, {distance});
   });
 }
