@@ -198,8 +198,11 @@ const allEffects = ({items, effects}: StoredCreature) => [...(effects ?? []), ..
 /** Whether an Item or effect of this creature carries a `time.elapsed` Trigger (one a summoner gives is refused: SummonRules). */
 const countsTime = (creature: StoredCreature) => [...(creature.items ?? []), ...allEffects(creature)].some(owner =>
   (owner.system?.ruleElements ?? []).some((element: Data) => (element.type === "Trigger") && (triggerEvent(element.data ?? {}) === TIME_ELAPSED)));
-/** Whether an effect of this creature runs out: V14 tracks those only once it has built the creature. */
-const runsOut = (creature: StoredCreature) => allEffects(creature).some(effect => (effect._source ?? effect).duration?.value != null);
+/** Whether an effect of this creature runs out, by time or at an event (`expiry`): V14 tracks those only once it has built the creature. */
+const runsOut = (creature: StoredCreature) => allEffects(creature).some(effect => {
+  const {value, expiry} = (effect._source ?? effect).duration ?? {};
+  return (value != null) || Boolean(expiry);
+});
 
 /**
  * Its creature's first active non-GM owner, else null: who answers the choices of an Action the authority raises for it

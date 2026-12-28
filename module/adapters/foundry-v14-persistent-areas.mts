@@ -2252,8 +2252,13 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
         continue;
       }
       // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.
-      const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key, closing) : read;
-      if ( flag && areaCovers(flag, token) ) applied.push(...await apply(region, flag, token, event, {key}));
+      // One deleted while it answers (its deletion was still on its way) takes no other area with it.
+      try {
+        const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key, closing) : read;
+        if ( flag && areaCovers(flag, token) ) applied.push(...await apply(region, flag, token, event, {key}));
+      } catch (error) {
+        logger.warn(`Wild Path | A lasting area failed on ${event}`, error);
+      }
     }
     applied.push(...await runSourceTriggers(event, token, key));
     // One lasting to the end of this turn, unless what it did has ended it already (its budget, its concentration).

@@ -591,6 +591,15 @@ test("a lasting area an earlier one ended during the same turn is passed by", as
   assert.equal(targetActor.system.resources.health.value, 20, "burned by the first alone");
 });
 
+test("a lasting area whose deletion is still on its way as a turn starts takes no other area with it", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t);
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [area] = scene.regions;
+  scene.regions.unshift({...area, id: "going", flags: structuredClone(area.flags), async update() { throw new Error("id [going] does not exist"); }});
+  await areas.onTurn("turn.started", {combatant: {token: targetToken, combat: game.combat}, context: {round: 1, turn: 0}});
+  assert.equal(targetActor.system.resources.health.value, 20);
+});
+
 test("a lasting area's trigger may answer its caster's turn (turnOf: \"source\") and come once in the area's life (once: \"area\")", () => {
   const reasons = trigger => validateActionDefinition({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
     targeting: {type: "area"}, area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {triggers: [trigger]}}})
@@ -4005,6 +4014,9 @@ test("world time builds no creature V14 has not built yet, but one that time doe
   place(told("trigger", {items: [{effects: [intervalFeature()]}]}), told("runs out", {items: [{effects: [{duration: {value: 60}}]}]}));
   await automation.onWorldTime(600);
   assert.deepEqual([...new Set(asked)], ["trigger", "runs out"]);
+  place(told("ends with a turn", {effects: [{duration: {value: null, expiry: "turnEnd"}}]}));
+  await automation.onWorldTime(600);
+  assert.ok(asked.includes("ends with a turn"));
 });
 
 test("a time.elapsed Trigger after another interval's Actions counts only while its predicate still holds", async t => {

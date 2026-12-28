@@ -160,8 +160,11 @@ const triggerEvent = (data) => data.event ?? data.eventType ?? data.match?.type;
 const allEffects = ({ items, effects }) => [...(effects ?? []), ...[...(items ?? [])].flatMap(item => [...(item.effects ?? [])])];
 /** Whether an Item or effect of this creature carries a `time.elapsed` Trigger (one a summoner gives is refused: SummonRules). */
 const countsTime = (creature) => [...(creature.items ?? []), ...allEffects(creature)].some(owner => (owner.system?.ruleElements ?? []).some((element) => (element.type === "Trigger") && (triggerEvent(element.data ?? {}) === TIME_ELAPSED)));
-/** Whether an effect of this creature runs out: V14 tracks those only once it has built the creature. */
-const runsOut = (creature) => allEffects(creature).some(effect => (effect._source ?? effect).duration?.value != null);
+/** Whether an effect of this creature runs out, by time or at an event (`expiry`): V14 tracks those only once it has built the creature. */
+const runsOut = (creature) => allEffects(creature).some(effect => {
+    const { value, expiry } = (effect._source ?? effect).duration ?? {};
+    return (value != null) || Boolean(expiry);
+});
 /**
  * Its creature's first active non-GM owner, else null: who answers the choices of an Action the authority raises for it
  * (a turn, an initiative, a lasting area's trigger). With none given, the chooser (SOURCE_CONTROLLER) would take the first
