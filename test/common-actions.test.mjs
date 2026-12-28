@@ -896,3 +896,13 @@ test("each common action has an icon of its own: the bar shows them without a na
   assert.deepEqual(Object.keys(icons).sort(), [...COMMON_ACTION_IDS].sort());
   assert.equal(new Set(Object.values(icons)).size, COMMON_ACTION_IDS.length);
 });
+
+test("finding the Opportunity Attack works out only the attacks up to the weapon used (asked of every creature at every step)", () => {
+  const read = [];
+  const item = (name, definition) => ({type: "action", name, system: {definition: {schemaVersion: 1, id: `action:${name}`, label: name, costs: {allOf: []}, ...definition}},
+    get actor() { read.push(name); return null; }});
+  const melee = {attack: {type: "melee"}, targeting: {type: "single"}};
+  const items = [item("bless", {}), item("bow", {attack: {type: "ranged"}, targeting: {type: "single"}}), item("axe", melee), item("sword", melee)];
+  assert.equal(commonAction({items}, "opportunity").system.definition.id, "action:axe");
+  assert.deepEqual([...new Set(read)], ["bow", "axe"]);
+});

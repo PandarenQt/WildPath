@@ -12,7 +12,7 @@ import {shownName, sourceRefDocument} from "./effect-sources.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
-interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: string; name?: string; system?: {active?: boolean}}>;
+interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: string; name?: string; system?: {active?: boolean; definition?: {attack?: unknown} | null}}>;
   flags?: {wildpath?: {commonPolicies?: Record<string, string>}};
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
 type HoldEnding = string | {when?: string; status?: string | string[]; of?: string};
@@ -244,16 +244,24 @@ export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportu
  * spells it casts (a Spiritual Weapon).
  */
 function opportunityDefinition(actor: CommonActor, meets: (definition: Data) => boolean = () => true) {
-  const melee = [...(actor.items ?? [])].filter(item => (item.type === "action") && (item.system?.active !== false)
-    && (unreadied(item)?.attack?.type === "melee"));
-  const armed = melee.filter(item => (unreadied(item)!.attack!.statistic ?? "weapon") === "weapon");
-  if ( !armed.length && (actor.type !== "character") && melee.some(item => !unreadied(item)!.tags?.includes("spell")) ) return null;
   // Tagged as one (Sentinel's Halt answers its hits).
   const asOpportunity = (definition: Data) => ({...definition, costs: {allOf: [{capability: "reaction", amount: 1}]},
     tags: [...new Set([...((definition as {tags?: string[]}).tags ?? []), "opportunity"])]});
-  const weapon = armed.find(item => meets(unreadied(item)!) && !actor.forbiddingRule?.(asOpportunity(unreadied(item)!)));
-  return {weapon: weapon ? shownName(weapon) : null, definition: asOpportunity(weapon ? unreadied(weapon)!
-    : {schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)})};
+  let armed = false;
+  let strikes = false;
+  // Asked of every creature at every step of a move: each Item is worked out once, up to the weapon used, and one written
+  // without an attack never.
+  for ( const item of actor.items ?? [] ) {
+    if ( (item.type !== "action") || (item.system?.active === false) || (item.system?.definition && !item.system.definition.attack) ) continue;
+    const definition = unreadied(item);
+    if ( definition?.attack?.type !== "melee" ) continue;
+    if ( (definition.attack.statistic ?? "weapon") !== "weapon" ) { strikes ||= !definition.tags?.includes("spell"); continue; }
+    armed = true;
+    const attack = asOpportunity(definition);
+    if ( meets(definition) && !actor.forbiddingRule?.(attack) ) return {weapon: shownName(item), definition: attack};
+  }
+  if ( !armed && (actor.type !== "character") && strikes ) return null;
+  return {weapon: null, definition: asOpportunity({schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)})};
 }
 
 /** Which use gave a condition effect: the same Action's effects from the same source share it (a repeated save, an escape). */
