@@ -184,6 +184,13 @@ types and a generic effect such as `replaceDamageType` that names the affected d
 The changed component's `metadata.configurationChanges` records the types before and after and the source, such as a
 feature or homebrew rule that supplied the substitution.
 
+**A type chosen for good (2026-12-28).** A `damage-type` choice may name the trait kind its creature recorded the type
+under (`recorded: "dr"`, optional): the one allowed type recorded as `dr:<type>` in `flags.wildpath.training` of the
+Action's Item, or of the Item that gave it (`grantedBy`), becomes the damage's, and nothing is asked
+(`withRecordedDamageTypes`, read with the Action's definition, so the bar, the preview and the authority agree). With none
+or several recorded it is asked as written. A Dragonborn's Breath Weapon uses it: its species records the chosen ancestry
+as a Resistance.
+
 ## Preview Semantics
 
 Preview is safe to call repeatedly. It may inspect current actor resource state, choices, and

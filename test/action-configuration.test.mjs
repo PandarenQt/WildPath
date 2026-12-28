@@ -9,7 +9,7 @@ import {
   validateResolvedActionConfiguration,
   withDuration
 } from "../module/helpers/action-configuration.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixtures/action-pipeline.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
@@ -1274,4 +1274,24 @@ test("bindChoice reaches what an Action ends: Greater Restoration's curse or Hit
   assert.deepEqual(chosen("effect-option-1"), [["exhaustion"], ["effect-option-1"]], "a tag nothing has");
   const [bite] = packed("srd-creatures", "wight-").items.flatMap(item => item.system?.definition?.effects ?? []).filter(effect => effect.amount);
   assert.deepEqual(bite.metadata.tags, ["hit-point-drain"], "a converted drain carries it");
+});
+
+test("a Dragonborn's Breath Weapon deals the damage its recorded ancestry names, and asks only while none is recorded", () => {
+  for ( const name of ["breath-weapon-cone-phbsptBreathWeap", "breath-weapon-line-egd63k1uu9vae000"] ) {
+    const read = (training, grantedBy="species", own=[]) => {
+      const species = {id: "species", type: "species", system: {}, flags: {wildpath: {training}}};
+      const breath = {...srdItem(name), id: "breath"};
+      breath.flags = {wildpath: {...breath.flags.wildpath, grantedBy, training: own}};
+      const items = [species, breath];
+      breath.actor = {items: Object.assign(items, {get: id => items.find(item => item.id === id)}), system: actorSystem(), effects: []};
+      const {ok, definition} = actionDefinitionFromAction(breath);
+      assert.equal(ok, true);
+      return [definition.damage[0].damageType, definition.configuration.length];
+    };
+    assert.deepEqual(read(["dr:lightning", "languages:draconic"]), ["lightning", 0], name);
+    assert.deepEqual(read([], "species", ["dr:cold"]), ["cold", 0], "recorded on itself");
+    for ( const [training, grantedBy] of [[[]], [["dr:necrotic"]], [["dr:fire", "dr:cold"]], [["dr:fire"], null], [["dr:fire"], "gone"]] ) {
+      assert.deepEqual(read(training, grantedBy), ["acid", 1], `asked: ${training} ${grantedBy}`);
+    }
+  }
 });

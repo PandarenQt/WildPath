@@ -1300,6 +1300,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **A choice of damage types (2026-10-19).** A damage part of several types asks which when used ("Damage type": a
   Breath Weapon's acid, cold, fire, lightning or poison; Chromatic Orb; Spirit Guardians' radiant or necrotic). The
   choice reaches a lasting area's repeat too. Before, the first type was always used. 17 SRD documents changed.
+  - A type "determined by your ... Ancestry" gets `recorded: "dr"` (2026-12-28, `ANCESTRY_DAMAGE`): the ancestry its species
+    recorded sets it, and it is asked only without one (action-configuration.md, "Damage Type Substitution").
   - The use dialog's preview shows the chosen type and a table's dice at the creature's own level ("2d10 fire").
   - Live: Player1's QA Fighter (level 6) used the SRD Breath Weapon (Cone) and chose Fire. The preview read "2d10
     fire"; the Bandit Captain failed its save and took 6 fire.

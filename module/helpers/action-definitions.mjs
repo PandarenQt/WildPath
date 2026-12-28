@@ -478,7 +478,8 @@ export function actionDefinitionFromItem(item, options={}) {
   const system = item?.system ?? {};
   // Its range bonus before its cast options, so Distant Spell doubles the longer range.
   const actor = item?.actor ?? null;
-  const written = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
+  const written = withRecordedDamageTypes(withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null,
+    item), item);
   // Before Extra Attack's pool: a readied attack is one attack.
   const bound = withFreeBinding(written, actor);
   const stored = (options.readied === false) ? bound : withReadiedCost(bound, actor);
@@ -526,6 +527,27 @@ export function actionDefinitionFromItem(item, options={}) {
 }
 
 /* -------------------------------------------- */
+
+/**
+ * A damage type its creature chose for good (a damage-type choice's `recorded`, the trait kind it was recorded under: a
+ * Dragonborn's ancestry, kept as its Resistance, `dr`) is not asked at each use: the one recorded on its Item, or on the
+ * Item that gave it, is the damage's. With none of those it allows recorded, or several, it is asked as written.
+ */
+function withRecordedDamageTypes(raw, item) {
+  const choices = raw?.configuration;
+  if ( !Array.isArray(choices) || !choices.some(choice => choice?.recorded) ) return raw;
+  const giver = item?.flags?.wildpath?.grantedBy;
+  const keys = [item, giver ? item.actor?.items?.get?.(giver) : null].flatMap(owner => owner?.flags?.wildpath?.training ?? []);
+  const set = new Map();
+  const configuration = choices.filter(choice => {
+    const types = choice?.recorded ? normalizeArray(choice.allowedDamageTypes).filter(type => keys.includes(`${choice.recorded}:${type}`)) : [];
+    if ( types.length !== 1 ) return true;
+    for ( const id of normalizeArray(choice.effects).flatMap(effect => effect?.componentIds ?? []) ) set.set(id, types[0]);
+    return false;
+  });
+  return !set.size ? raw : {...raw, configuration,
+    damage: normalizeArray(raw.damage).map(component => (set.has(component?.id) ? {...component, damageType: set.get(component.id)} : component))};
+}
 
 /**
  * An Action binding an enchantment to an Item (Elven Chain's template, an infusion) costs no Action outside combat (Q168):

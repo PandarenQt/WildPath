@@ -17073,6 +17073,9 @@ function heatedObject(definition, document, ownText, fixed, notes) {
       {label: "Worn", ids: ["heated-worn"]}], ["heated-held", "heated-worn"], "Heated object")]};
 }
 
+/** Damage "of the type determined by your Draconic Ancestry trait": the type its species' Damage Resistance is chosen by (`dr`). */
+const ANCESTRY_DAMAGE = /\btype (?:is )?determined by your [\w’' -]*ancestry\b/iu;
+
 function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[], forms=[],
   names={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
@@ -17290,8 +17293,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( !expression ) continue;
     const types = (part.types ?? []).filter(type => DAMAGE_TYPES.includes(type));
     if ( types.length > 1 ) typeChoices.push({id: `damage-type-${index + 1}`, type: "damage-type", label: "Damage type", required: true,
-      allowedDamageTypes: types, effects: [{type: "replaceDamageType", componentIds: [`damage-${index + 1}`],
-        damageTypeChoiceId: `damage-type-${index + 1}`}]});
+      allowedDamageTypes: types, ...(ANCESTRY_DAMAGE.test(plainText(document)) ? {recorded: "dr"} : {}),
+      effects: [{type: "replaceDamageType", componentIds: [`damage-${index + 1}`], damageTypeChoiceId: `damage-type-${index + 1}`}]});
     else if ( (part.types ?? []).length > 1 ) notes.push(`damage ${index + 1}: a choice of ${part.types.join("/")} uses ${part.types[0]}`);
     const scale = leveled ? (leveled.dice ? {dice: leveled.dice} : null) : slotScaling(part, {spell, level});
     if ( scale?.byHand ) notes.push(`upcast: damage ${index + 1} ${scale.byHand} (by hand)`);
