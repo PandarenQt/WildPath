@@ -136,12 +136,15 @@ test("a day aboard a Sailing Ship: its Speed times the hours, no save, no pace, 
   globalThis.ChatMessage = {create: async data => chat.push(data.content)};
   await journey([ana, bo, ship], {pace: "vehicle:0", hours: 24, already: 0});
   assert.ok(content.includes('<option value="vehicle:0">VehicleSpeed|&lt;b>Gull|2</option>'));
-  assert.deepEqual(chat, ["DoneAboard|Ana|&lt;b>Gull|48|24 LeftBehind|Bo"]);
+  assert.deepEqual(chat, ["DoneAboard|Ana|&lt;b>Gull|48 miles|24 hours LeftBehind|Bo"]);
   assert.deepEqual([ana.dcs, bo.dcs, done, ana.flags, time.worldTime], [0, 0, ["Ana pace ends"], {}, 1000 + (24 * 3600)]);
   ship.system.travelSpeed = 2.3;
   await journey([ana, ship], {pace: "vehicle:0", hours: 3, already: 0});
-  assert.equal(chat[1], "DoneAboard|Ana|&lt;b>Gull|6.9|3", "a clean number, and nobody left behind");
+  assert.equal(chat[1], "DoneAboard|Ana|&lt;b>Gull|6.9 miles|3 hours", "a clean number, and nobody left behind");
   await journey([ana, bo], {pace: "normal", hours: 8, already: 0});
   assert.ok(!content.includes("optgroup") && !content.includes("VehicleHint"), "on foot, as before");
-  assert.equal(chat[2], "Done|24|8|normal");
+  assert.equal(chat[2], "Done|24 miles|8 hours|normal");
+  ship.system.travelSpeed = 1;
+  await journey([ana, ship], {pace: "vehicle:0", hours: 1, already: 0});
+  assert.equal(chat[3], "DoneAboard|Ana|&lt;b>Gull|1 mile|1 hour");
 });

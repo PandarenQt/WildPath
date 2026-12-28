@@ -4,7 +4,7 @@ import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} f
 import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
-import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
+import {longUseText, summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
@@ -407,7 +407,9 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
    * item; the chat says how many days of work it took.
    */
   static async #onCraft() {
-    await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data), craftingPlanOf(this.item));
+    const {days, cost} = craftingPlanOf(this.item);
+    await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data),
+      {days: longUseText({value: days, units: "days"}), cost});
   }
 
   /** Foundry disables every control of a sheet it can't edit; these change a character, not the compendium's item. */

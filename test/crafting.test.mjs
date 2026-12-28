@@ -63,6 +63,10 @@ test("crafting from an item sheet gives back the coins when its item is refused,
   const paid = world();
   await craft.call({item});
   assert.deepEqual([coinsInCopper(paid.actor.system.currency), paid.actor.items[0].system.quantity, paid.cards], [2000, 1, ["WILDPATH.CRAFT.Done"]]);
+  const quick = world();
+  globalThis.game.i18n.format = (key, {days}) => `${key} ${days}`;
+  await craft.call({item: {...item, system: {price: 1}}});
+  assert.deepEqual(quick.cards, ["WILDPATH.CRAFT.Done 1 day"]);
   // Foundry resolves a creation a _preCreate refuses with none made.
   const refused = world(async () => []);
   await craft.call({item});

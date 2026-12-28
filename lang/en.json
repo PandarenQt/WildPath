@@ -2509,7 +2509,7 @@
       "Unidentified": "Unidentified item",
       "Destroyed": "{item} is destroyed.",
       "Dropped": "{name} drops {item}.",
-      "Recharged": "{item} regains {amount} charges.",
+      "Recharged": "{item} regains charges: {amount}.",
       "Nonmagical": "{item} becomes nonmagical.",
       "WornDown": "{name}'s {item} is worn down (-{penalty}).",
       "WornEffect": "Worn down (-{penalty})"
@@ -2801,8 +2801,8 @@
       "normal": "Normal",
       "slow": "Slow",
       "Pace": "Travel pace: {pace}",
-      "Done": "The party travels {miles} miles in {hours} hours at a {pace} pace.",
-      "DoneAboard": "Aboard {vehicle}, {names} travel {miles} miles in {hours} hours.",
+      "Done": "The party travels {miles} in {hours} at a {pace} pace.",
+      "DoneAboard": "Aboard {vehicle}, {names} travel {miles} in {hours}.",
       "LeftBehind": "Not aboard, so left behind: {names}.",
       "Exhausted": "Forced march: {names} gained Exhaustion."
     },
@@ -2899,9 +2899,9 @@
     "CRAFT": {
       "Button": "Craft for a character",
       "Title": "Craft {name}",
-      "Plan": "It takes {days} days of work and {cost} GP of materials.",
+      "Plan": "It takes {days} of work and {cost} GP of materials.",
       "TooPoor": "{name} can't pay the {cost} GP it takes.",
-      "Done": "{name} crafts {item}: {days} days of work and {cost} GP of materials.",
+      "Done": "{name} crafts {item}: {days} of work and {cost} GP of materials.",
       "Failed": "{item} couldn't be crafted for {name} (see the console). Its coins were given back.",
       "FailedUndo": "{item} couldn't be crafted for {name}, and its coins couldn't be given back (see the console). The GM must check them."
     },
