@@ -1,6 +1,6 @@
 # Settings reference
 
-World settings, under Game Settings → Configure Settings → WildPath. The GM sets them.
+Under Game Settings → Configure Settings → WildPath. The GM sets them, except each player's own.
 
 | Setting | What it does |
 | --- | --- |
@@ -16,6 +16,7 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 | Roll hit points on level up | Roll each new level's Hit Die, or take its average (the 2024 default). |
 | Shove as a Bonus Action | Baldur's Gate 3's rule: Shove costs a Bonus Action instead of an Action. |
 | One spell slot per turn | Off by default: the 2024 rule that a creature can cast only one spell with a spell slot on each turn, in combat. Divine Smite counts; cantrips and spells cast without a slot don't. |
+| Identical monsters share one Initiative roll | On by default: monsters of the same kind roll Initiative once and act on the same number. One with another bonus, Advantage or Disadvantage rolls apart. Off, each monster rolls its own. |
 | Creatures block movement | On by default: a creature can't move through a hostile creature's space unless that creature is Tiny, Incapacitated or two sizes apart from it, and no creature can end its move in another's space. The GM's own drags are not checked. |
 | Moving through another creature is Difficult Terrain | Off by default: the 2024 rule that moving through the space of a creature that isn't Tiny or an ally costs twice the movement. |
 | High ground | Baldur's Gate 3's rule: +2 to attacks from 8 feet or more above the target, −2 from 8 feet below. |
@@ -23,5 +24,15 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 | Level Advancement | By experience points (offered when a combat ends) or by milestones. |
 | Offer 2014 core content, 2024 core content, supplements, Unearthed Arcana, third-party and homebrew content | Which sources' feats and subclasses the level-up dialog offers. |
 | Fonts for languages | A font for a language its reader doesn't know, instead of its script (`dwarvish=Dethek`). Add the font files first, under Additional Fonts. |
+| Refresh items from compendiums | A button for the GM: brings items already in the world up to their compendium's current version. See **After an update** on the page GM tools. |
+| WildPath Guide | A button for everyone: opens this guide. |
 
-Lists, tables and rows in the system's text use plain words. If something shows a raw key such as `WILDPATH.SOMETHING`, that's a bug; please note it.
+## Report a problem
+
+Report a bug, or ask for something, on the [issues page](https://github.com/PandarenQt/WildPath/issues). Say:
+
+- what you did, what happened, and what you expected;
+- the WildPath and Foundry versions, and the modules that are on;
+- any red text in the browser's console: press F12 and open **Console**.
+
+A raw key on the screen, such as `WILDPATH.SOMETHING`, is a bug too.
