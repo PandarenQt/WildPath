@@ -3035,7 +3035,14 @@ const endingSustained = new Set();
 
 /** Ends every effect `actor` sustains; their uuids. */
 export async function endSustained(actor, game) {
-  const sustained = sustainedEffects(actor, game);
+  return deleteSustained(sustainedEffects(actor, game));
+}
+
+/**
+ * Deletes `sustained` (`{holder, effect}`), each creature's together, so what ends with a lost status (Fear's Fleeing with
+ * its Frightened) is never deleted twice; their uuids.
+ */
+async function deleteSustained(sustained) {
   for ( const holder of new Set(sustained.map(entry => entry.holder)) ) {
     // Read again: an earlier holder's ending may have ended these too (an inPlace possession ends its body's group).
     const present = collectionContents(holder.effects);
@@ -3120,15 +3127,14 @@ export function configuredOptions({options, state}={}) {
  * recast on the same creature), which its new concentration now sustains.
  */
 export async function endEarlierConcentration({options, state}={}, {fromUuid=globalThis.fromUuid}={}) {
-  const ended = [];
+  const earlier = [];
   for ( const uuid of options?.endsConcentration ?? [] ) {
     const effect = await fromUuid?.(uuid);
     if ( !effect ) continue;
     if ( state?.id && (effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id) ) continue;
-    await effect.delete();
-    ended.push(uuid);
+    earlier.push({holder: effect.parent, effect});
   }
-  return ended;
+  return deleteSustained(earlier);
 }
 
 /**

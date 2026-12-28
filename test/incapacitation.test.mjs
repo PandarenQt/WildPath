@@ -207,12 +207,30 @@ test("a new concentration ends the caster's earlier one, as it stood when declar
   const game = {actors: [caster, enemy], scenes: [scene]};
   const snapshot = sustainedEffects(caster, game).map(({effect}) => effect.uuid);
   assert.deepEqual(snapshot.sort(), ["Effect.bane", "Effect.moonbeam-marker"]);
-  const deleted = [];
-  const documents = Object.fromEntries(snapshot.map(uuid => [uuid, {uuid, delete: async () => deleted.push(uuid)}]));
+  const documents = Object.fromEntries([caster, enemy].flatMap(parent => parent.effects.map(effect => [effect.uuid, Object.assign(effect, {parent})])));
   const ended = await endEarlierConcentration({options: {endsConcentration: [...snapshot, "Effect.gone"]}},
     {fromUuid: async uuid => documents[uuid] ?? null});
   assert.deepEqual(ended.sort(), ["Effect.bane", "Effect.moonbeam-marker"], "what it sustained, not what this Action made");
-  assert.deepEqual(deleted.sort(), ["Effect.bane", "Effect.moonbeam-marker"]);
+  assert.deepEqual([caster.deleted, enemy.deleted], [["moonbeam-marker"], ["bane"]]);
+});
+
+test("a new concentration ends all the old one left on every creature, though losing one status ends another beside it (Fear)", async () => {
+  // As Foundry: deleting an effect that is gone throws, and the status watcher deletes Fleeing once Frightened is gone.
+  const creature = id => {
+    const actor = holder(id, ["frightened", "fleeing"].map(name => ({...sustained(`${id}-${name}`, "Actor.caster"), name})));
+    actor.deleteEmbeddedDocuments = async (_type, ids) => {
+      for ( const gone of ids ) assert.ok(actor.effects.some(effect => effect.id === gone), `${gone} does not exist`);
+      actor.effects = actor.effects.filter(effect => !ids.includes(effect.id));
+      if ( !actor.effects.some(effect => effect.name === "frightened") ) actor.effects = [];
+    };
+    for ( const effect of actor.effects ) Object.assign(effect, {parent: actor, delete: () => actor.deleteEmbeddedDocuments("ActiveEffect", [effect.id])});
+    return actor;
+  };
+  const foes = [creature("a"), creature("b")];
+  const all = foes.flatMap(foe => foe.effects);
+  await endEarlierConcentration({options: {endsConcentration: all.map(effect => effect.uuid)}},
+    {fromUuid: async uuid => all.find(effect => effect.uuid === uuid) ?? null});
+  assert.deepEqual(foes.map(foe => foe.effects), [[], []]);
 });
 
 test("looking for what a creature sustains leaves the unlinked creatures V14 has not built, but finds an effect stored on one", async () => {
@@ -256,8 +274,7 @@ function effectPort() {
     async createEmbeddedDocuments({actor, documents}) {
       const created = documents.map(data => {
         const effect = {...structuredClone(data), id: `effect-${++made}`};
-        return Object.assign(effect, {uuid: `${actor.uuid}.ActiveEffect.${effect.id}`,
-          async delete() { actor.effects.splice(actor.effects.indexOf(effect), 1); }});
+        return Object.assign(effect, {uuid: `${actor.uuid}.ActiveEffect.${effect.id}`, parent: actor});
       });
       actor.effects.push(...created);
       return {ok: true, result: created};
@@ -281,7 +298,8 @@ test("a concentration spell recast on the creature holding its effect keeps what
       {id: "effect-2", type: "effect", name: "Holding", appliesTo: "source", concentration: true, ruleElements: []}]};
   assert.equal(validateActionDefinition(hold).ok, true);
   const run = async recastOn => {
-    const creature = id => ({id, uuid: `Actor.${id}`, effects: []});
+    const creature = id => ({id, uuid: `Actor.${id}`, effects: [],
+      async deleteEmbeddedDocuments(_type, ids) { this.effects = this.effects.filter(effect => !ids.includes(effect.id)); }});
     const [caster, a, b] = ["caster", "a", "b"].map(creature);
     const actors = {caster, a, b};
     const game = {actors: [caster, a, b], scenes: []};
