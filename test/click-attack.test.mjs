@@ -331,6 +331,14 @@ test("the page is marked while a creature is picked, a second pick included, and
   heard.keydown(event({key: "Escape"}));
   assert.equal(await second, null);
   assert.deepEqual([[...classes], focused], [[], 2]);
+  // Targeting redrew the bar meanwhile: the button now there has the focus.
+  let anew = 0;
+  Object.assign(globalThis.document, {activeElement: {name: "use:action:sword", isConnected: false, focus: () => { focused++; }},
+    getElementsByName: name => [{focus: () => { if ( name === "use:action:sword" ) anew++; }}]});
+  const third = aim();
+  heard.keydown(event({key: "Escape"}));
+  await third;
+  assert.deepEqual([focused, anew], [2, 1]);
 });
 
 test("aiming takes the next creature clicked in range, and Escape cancels", async t => {

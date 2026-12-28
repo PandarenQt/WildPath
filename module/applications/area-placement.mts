@@ -265,7 +265,10 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
       grid.destroyHighlightLayer(LAYER);
       cancelPick = null;
       page?.body.classList.remove(PICKING);
-      focused?.focus?.({preventScroll: true}); // the bar's button, which its folding took the focus from
+      // The bar's button, which its folding took the focus from: the new one, once a target redrew the bar.
+      const name = (focused as HTMLButtonElement | null | undefined)?.name;
+      const back = (focused?.isConnected === false) && name ? page?.getElementsByName(name)[0] : focused;
+      back?.focus?.({preventScroll: true});
       if ( !value ) release?.();
       resolve(value);
     };
@@ -290,7 +293,7 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
     };
     const onKey = (event: KeyboardEvent) => {
       if ( enough && (event.key === "Enter") && !event.repeat && !(event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable], dialog, .application.dialog") ) {
-        // Kept from the bar's button, which still has the focus.
+        // Kept from whatever has the focus.
         event.stopImmediatePropagation();
         event.preventDefault();
         return enough() ? finish({points}) : void ui.notifications.warn(game.i18n.localize("WILDPATH.AIM.NoCreature"));
