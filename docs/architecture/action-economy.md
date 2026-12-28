@@ -126,7 +126,7 @@ costs the Action (`optionsFrom: {type: "spells"}`) and pays its slot at once. It
 `storedCast: {action, level}` (action-definitions.md, "A stored cast"):
 
 - A creature holding a spell may answer with that spell alone (`readiedFor`, `helpers/combat.mjs`), which then costs the
-  Reaction and is cast free at the held level (`atCastLevel`); its targets and other choices are picked at the release.
+  Reaction (also outside an encounter, where no turn is another's) and is cast free at the held level (`atCastLevel`); its targets and other choices are picked at the release.
 - Completing it ends Readied as any readied Action does. Losing Concentration, or its next turn starting, loses the spell
   and its slot. The GM's Release of a stored cast does not show on it (`storedCastOf`).
 - shortcut: only a spell slot or a cantrip. A spell paid another way (a feature's free cast, a monster's daily use) is

@@ -14,7 +14,7 @@ import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.
 import {attackProficient, attackTags, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
-import {combatTurnKey, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
+import {combatTurnKey, movementTracked, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -539,11 +539,14 @@ function withFreeBinding(raw, actor) {
 /**
  * An Action costing the Action, while its creature is Readied and the turn is another's (movementTurn): it costs the
  * Reaction instead, tagged `readied`, which ends Readied (the common Ready). Its other ways to pay are left out, and it
- * stands in for no attack. One that holds a spell (readiedCast) answers with that spell alone. Read here, as withToggledOff, so the bar and the authority agree. Not with `readied: false`:
- * the Actions a creature's own reactions answer with (War Caster), which cost the Reaction already.
+ * stands in for no attack. One that holds a spell (readiedCast) answers with that spell alone, outside an encounter too,
+ * where no turn is another's and its slot is paid all the same. Read here, as withToggledOff, so the bar and the authority
+ * agree. Not with `readied: false`: the Actions a creature's own reactions answer with (War Caster), which cost the
+ * Reaction already.
  */
 function withReadiedCost(raw, actor) {
-  if ( !raw?.costs || !readiedFor(actor, raw) || movementTurn(actor) ) return raw;
+  if ( !raw?.costs || !readiedFor(actor, raw) ) return raw;
+  if ( movementTurn(actor) && (movementTracked(actor) || !readiedCast(actor)) ) return raw;
   const ways = (raw.costs.anyOf ?? [raw.costs.allOf]).map(normalizeArray).filter(way => way.some(cost => cost?.capability === "action"))
     .map(way => way.map(cost => ((cost?.capability === "action") ? {...cost, capability: "reaction"} : cost)));
   if ( !ways.length ) return raw;

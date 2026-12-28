@@ -815,6 +815,14 @@ test("Ready a Spell pays the slot and starts Concentration at once; the release 
   const plan = state.mutationPlans.find(entry => entry.type === "conditionEffect");
   assert.equal(Boolean(plan.concentration), true, "held with Concentration");
 
+  const without = hold({"readied-spell": "fireball", "readied-slot": "payment-1-1"});
+  assert.deepEqual([without.status, without.errors[0]?.choiceId], ["failed", "readied-spell"], "not a leveled spell without a slot");
+  assert.equal(hold({"readied-spell": "firebolt", "readied-slot": {resourceId: "spell-slot.4"}}).status, "failed", "nor a cantrip with one");
+  own.system.pools = [{id: "spell-slot.pact", value: 1, max: 1}];
+  own.system.classes = [{level: 7, spellcasting: {progression: "pact"}}];
+  assert.deepEqual(hold({"readied-spell": "fireball", "readied-slot": {resourceId: "spell-slot.pact"}}).actionDefinition.effects[0].storedCast,
+    {action: "fireball", level: 4}, "a Pact Magic slot, at its level");
+
   const [row] = state.actionDefinition.effects;
   assert.deepEqual(row.storedCast, {action: "fireball", level: 4});
   const effect = {id: "held", statuses: new Set(["readied"]), flags: {wildpath: {conditionEffect: {definition: row}}}};
@@ -830,6 +838,10 @@ test("Ready a Spell pays the slot and starts Concentration at once; the release 
   const player = {user: {isGM: false}, game: globalThis.game};
   const waits = id => waitsForTurn(off.actor.items.find(item => item.id === id).system.definition, off.actor, player);
   assert.deepEqual([waits("fireball"), waits("firebolt"), waits("bow")], [false, true, true]);
+  // Outside an encounter no turn is another's: the spell is let go the same way, and nothing else changes.
+  globalThis.game = {combats: []};
+  assert.deepEqual([capabilities(off.read("fireball").definition.costs), off.read("fireball").definition.tags, capabilities(off.read("bow").definition.costs)],
+    [[["reaction"]], ["spell", "readied"], [["extra-attack"], ["action"]]]);
   // The release ends it.
   assert.deepEqual([row.endsWhen.actions.tagsAll, definition.tags], [["readied", "cost:reaction"], ["spell", "readied"]]);
 });
