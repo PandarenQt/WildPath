@@ -12,6 +12,7 @@ const ROLL_REJECTION_CODES = new Set(["INVALID_MANUAL_RESULT", "INVALID_ROLL_RES
 const ACTION_PATTERNS = Object.freeze([
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/^AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NeedsGM"],
+  [/^REQUEST_AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NobodyToAnswer"],
   [/^Choice conflicts with /, "WILDPATH.REFUSAL.ChoicesConflict"],
   [/^Option is not available/i, "WILDPATH.REFUSAL.OptionUnavailable"],
   [/has \d+ but needs \d+|PAYMENT_UNAVAILABLE|INSUFFICIENT_RESOURCE/, "WILDPATH.NOTIFY.PaymentUnavailable"],
@@ -50,12 +51,14 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
   "WILDPATH.REFUSAL.NotAllowed": ["COMMIT_NOT_AUTHORIZED", "REMOTE_AUTHORITY_REQUIRED"],
   "WILDPATH.REFUSAL.Gone": ["TARGET_ACTOR_NOT_FOUND", "TARGET_ACTOR_SYSTEM_NOT_FOUND", "EFFECT_NOT_FOUND", "MISSING_ACTION",
     "MISSING_SOURCE", "INVALID_ACTOR_SYSTEM"],
+  "WILDPATH.REFUSAL.NotSaved": ["COMMIT_FAILED"],
   "WILDPATH.REFUSAL.Stale": ["STALE_CONFIGURATION_STATE", "STALE_REQUEST"],
   "WILDPATH.REFUSAL.Cancelled": ["CANCELLED", "PARENT_CANCELLED"]
 }).flatMap(([key, codes]) => codes.map(code => [code, key]))));
 
 /** The same for a move: out of movement, a mode it lacks, stopped or displaced by a reaction, blocked. */
 const MOVEMENT_PATTERNS = Object.freeze([
+  [/^AUTHORITY_RESTARTED$/, "WILDPATH.NOTIFY.GMReloaded"],
   [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],

@@ -1395,6 +1395,8 @@ export function createMultiplayerActionCoordinator({
     return {
       ...rollContext,
       currentUserId: localUserId,
+      // Routed here, whoever the request names (a GM standing in for a user who left).
+      expectedChooserUserId: localUserId,
       users: userDirectory(),
       resolutionId: state?.id ?? record.resolutionId,
       parentResolutionId: state?.parentId ?? record.resolutionId,

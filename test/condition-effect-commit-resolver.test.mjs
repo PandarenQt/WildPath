@@ -8,6 +8,7 @@ import {planStagedActionResolution, resumeStagedActionResolution} from "../modul
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {prepareTargetMutationCommitOperations} from "../module/resolvers/target-mutation-commit-resolver.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a creature immune to a condition is not given it, and nothing needs rolling back", async () => {
@@ -18,6 +19,26 @@ test("a creature immune to a condition is not given it, and nothing needs rollin
   assert.equal(result.immune, true);
   assert.equal(actor.effects.length, 0);
   assert.equal(await rollbackConditionEffectMutationPlan(actor, null, null, result), true);
+});
+
+for ( const [had, total] of [[0, 2], [1, 3]] ) test(`two Actions giving a stacking condition at once both count, on a creature with level ${had}`, async () => {
+  const actor = actorWithEffects();
+  const wait = () => new Promise(resolve => { setImmediate(resolve); });
+  // Each write lands a round trip later.
+  const persistencePort = {
+    async createEmbeddedDocuments({documents}) { await wait(); return actor.createEmbeddedDocuments("ActiveEffect", documents); },
+    async updateDocument({document, updates}) { await wait(); await document.update(updates); return {ok: true}; }
+  };
+  const give = async () => {
+    const {ok, operations} = prepareTargetMutationCommitOperations({authority: true, persistencePort, targetActors: {"Actor.hero": actor},
+      mutationPlans: [{type: "conditionEffect", targetRef: "Actor.hero", target: {uuid: "Actor.hero"}, plan: {type: "conditionEffect", conditionId: "exhaustion",
+        stacking: true, levels: 1, action: "update", definition: {name: "Exhaustion"}}}]});
+    assert.equal(ok, true);
+    for ( const operation of operations ) await operation.commit(operation);
+  };
+  if ( had ) await give();
+  await Promise.all([give(), give()]);
+  assert.deepEqual(actor.effects.map(effect => effect.system.level ?? effect.system.levels), [total]);
 });
 
 function actorWithEffects(effects=[]) {

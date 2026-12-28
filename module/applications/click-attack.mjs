@@ -4,6 +4,7 @@ import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
 import { eligibleTargetInRange, tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 import { deadCreature, ownTurnCombat } from "../adapters/foundry-v14-creature-tokens.mjs";
+import { canBeSearched, searchCreature } from "./give-take.mjs";
 import { placeContext, underwaterContext } from "../adapters/foundry-v14-senses.mjs";
 import { tokensHostile } from "../adapters/foundry-v14-hostility.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
@@ -238,6 +239,9 @@ function refreshCard() {
 /** Whether a press is a plain left click: a key held is Foundry's (Shift adds to a selection). */
 const plain = (event) => (event?.type === "pointerdown") && ((event.button ?? 0) === 0)
     && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+/** Whether a double click on `token` searches it: it can be, and this player may not open its sheet. */
+const searchedOnly = (token) => !globals.game.user?.isGM && !token.document.hidden && canBeSearched(token.document.actor)
+    && !token.document.actor.testUserPermission(globals.game.user, "LIMITED");
 /** Let a player's click on an enemy's Token attack it (at init: Tokens drawn later use this class). */
 export function registerClickAttack(config) {
     const Base = config.Token?.objectClass;
@@ -249,6 +253,18 @@ export function registerClickAttack(config) {
         /** @inheritDoc A player may not control an enemy's Token, so Foundry would drop the press before `_onClickLeft`. */
         _canControl(user, event) {
             return super._canControl(user, event) || (plain(event) && !!clickAttackOn(this));
+        }
+        /** @inheritDoc A dead creature, or one the GM opened, is searched by a player who may not open its sheet. */
+        _canView(user, event) {
+            return super._canView(user, event) || (plain(event) && (globals.game.activeTool === "select") && searchedOnly(this));
+        }
+        /** @inheritDoc */
+        _onClickLeft2(event) {
+            if (!searchedOnly(this))
+                return super._onClickLeft2(event);
+            event.stopPropagation();
+            const { actor, name } = this.document;
+            void searchCreature(actor, undefined, name);
         }
         /** @inheritDoc The attack waits for the release, so a drag or a long press (a ping) is none. */
         _onClickLeft(event) {

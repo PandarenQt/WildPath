@@ -819,7 +819,7 @@ function canAnswerLocally(request, context) {
       ...(authority.userIds ?? []),
       ...(authority.userRefs ?? [])
     ]);
-    return !expectedRefs.length || expectedRefs.some(ref => currentRefs.includes(ref));
+    return !expectedRefs.length || expectedRefs.some(ref => currentRefs.includes(ref)) || currentRefs.includes(context.expectedChooserUserId);
   }
   const localKinds = uniqueStrings(context.localAuthorityKinds ?? context.authorityKinds ?? []);
   return !localKinds.length || localKinds.includes(kind);

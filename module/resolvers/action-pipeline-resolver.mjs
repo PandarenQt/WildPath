@@ -540,6 +540,8 @@ export function completeStagedReactionChildResolution({
       ?? ((context) => reevaluateParentAfterReaction({...context, services: reactionServices}))
   });
   let state = result.state ? createResolutionState(result.state) : parent;
+  const spent = (childState?.status === RESOLUTION_STATE_STATUS.COMPLETED) ? usedUp(childState) : [];
+  if ( spent.length ) state = updateResolutionState(state, {metadata: {...state.metadata, spent: uniqueStrings([...(state.metadata?.spent ?? []), ...spent])}});
   // Another creature may still react, and its reactor may take another of its options (Improved Cunning Strike's second).
   if ( result.ok && result.window ) state = siblingReoffer(state, result.window, reactionServices) ?? state;
   return {
@@ -2429,6 +2431,32 @@ function spentPaths(entry={}) {
 }
 
 /**
+ * What a resolution used up, as spentPaths names it: each pool or resource its plans leave at 0, each mark they set and
+ * each effect they delete, its own cost included, and what was used up around it (`metadata.spent`). A reaction starts
+ * with its parent's and hands its own back once committed, as each plans its payments apart: the same Heroic Inspiration
+ * offered in both would fail the later commit.
+ * shortcut: a pool left above 0 is not compared with what the other needs; so a cost above 1, or a third spend around one hit, can still fail the later commit; upgrade to a running balance when play needs it.
+ */
+export function usedUp(state) {
+  if ( !state ) return [];
+  const input = state.input ?? {};
+  const own = state.source?.actorRef ?? null;
+  const cost = state.actionDefinition && input.actorSystem
+    ? actionPayment(state, input, state.actionContext?.action, input.policies ?? {}).mutationPlan : null;
+  const plans = [...normalizeArray(state.results?.actionResult?.mutationPlans), ...rollModeCancelPayments(input), ...(cost ? [{plan: cost}] : [])]
+    .filter(entry => (entry?.type !== "durabilityDamage") && (entry?.type !== "durabilityHealing"))
+    .map(entry => {
+      const kept = new Set((entry.plan?.payments ?? []).filter(payment => Number(payment.to) > 0).map(payment => payment.path));
+      const updates = Object.fromEntries(Object.entries(entry.plan?.updates ?? {}).filter(([path]) => !kept.has(path)));
+      return {...entry, payerRef: entry.payerRef ?? own, plan: {updates}};
+    });
+  return uniqueStrings([...(state.metadata?.spent ?? []), ...plans.flatMap(spentPaths)]);
+}
+
+/** Whether an option spends what was used up around this resolution (`metadata.spent`: usedUp). */
+const spentAround = (state, option) => spentPaths(option).some(path => state.metadata?.spent?.includes(path));
+
+/**
  * Whether an option its Action's own creature pays leaves enough for the Action's cost, which is paid last: with 2
  * Sorcery Points, Quickened Spell's 2 leave none for Seeking Spell.
  */
@@ -2452,7 +2480,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     || (Number(option.natural) === natural)) && (option.succeededOnly ? (!failed && !automatic)
       : (failed || option.anyResult || !(option.failedOnly || offered.own)))
     && (!option.criticalOnly || critical) && !((option.addDice?.subtract || (option.succeededOnly && (Number(option.addFlat) < 0))) && naturalCritical) && !spentPaths(option).some(path => paid.has(path))
-    && paysBesideAction(state, input, option))}
+    && !spentAround(state, option) && paysBesideAction(state, input, option))}
     : offered;
   if ( !offer?.options?.length ) return {};
   // Each decider is asked in turn, and the first option taken is used: the offer's chooser for its own options, then
@@ -2589,7 +2617,7 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
   const refused = new Set(normalizeArray(forgone).map(normalizeRollMode));
   const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
     : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
-    && !spentPaths(option).some(path => spent.has(path)) && paysBesideAction(state, input, option);
+    && !spentPaths(option).some(path => spent.has(path)) && !spentAround(state, option) && paysBesideAction(state, input, option);
   const options = normalizeArray(offer?.options).filter(open);
   if ( !options.length ) return {};
   const id = "roll-mode-offer";

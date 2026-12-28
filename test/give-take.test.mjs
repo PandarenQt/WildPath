@@ -1,0 +1,146 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHandOver, objectsOf} from "../module/applications/give-take.mjs";
+import {registerClickAttack} from "../module/applications/click-attack.mjs";
+import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+
+/* Giving and taking on the active GM's client: who may, how far apart, the receiver's answer, and nothing twice. */
+const potion = {id: "potion", name: "Potion", type: "action", system: {definition: {}}, flags: {wildpath: {price: 50}}};
+const arrows = quantity => ({id: "arrows", name: "Arrows", type: "gear", system: {quantity}});
+
+function table(t, {columns=[0, 1, 2]}={}) {
+  restoreGlobals(t, ["game", "CONFIG"]);
+  globalThis.CONFIG = {specialStatusEffects: {DEFEATED: "dead"}};
+  const scene = {id: "scene", grid: new FakeSquareGrid({size: 100}), tokens: []};
+  scene.grid.distance = 5;
+  const actors = new Map();
+  let made = 0;
+  const creature = (name, owner, {type="character", items=[], currency={}, statuses=[], hidden=false}={}) => {
+    const actor = {id: name, uuid: `Actor.${name}`, name, documentName: "Actor", type, isOwner: true, hasPlayerOwner: !!owner, statuses: new Set(statuses),
+      flags: {}, effects: [], system: {currency: {pp: 0, gp: 0, ep: 0, sp: 0, cp: 0, ...currency}, pools: []}, items: [],
+      testUserPermission: user => user.isGM || (user.id === owner), toObject: () => ({system: {pools: []}}),
+      update: async data => { for ( const [path, value] of Object.entries(data) ) actor.system[path.split(".")[1]] = value; },
+      createEmbeddedDocuments: async (_type, data) => data.map(each => add(actor, each))};
+    actor.items.get = id => actor.items.find(item => item.id === id);
+    for ( const item of items ) add(actor, item);
+    actors.set(actor.uuid, actor);
+    scene.tokens.push({id: `${name}-token`, documentName: "Token", name, actor, parent: scene, hidden, x: (columns[scene.tokens.length] ?? 0) * 100, y: 0, elevation: 0,
+      width: 1, height: 1, shape: 4, getOccupiedGridSpaceOffsets() { return [{i: this.y / 100, j: this.x / 100}]; }});
+    return actor;
+  };
+  const add = (actor, data) => {
+    const item = {effects: [], ...structuredClone(data), id: actor.items.some(each => each.id === data.id) || !data.id ? `made-${made++}` : data.id, parent: actor};
+    item.toObject = () => { const {parent, toObject, delete: _delete, update, ...rest} = item; return structuredClone(rest); };
+    item.delete = async () => { actor.items.splice(actor.items.indexOf(item), 1); };
+    item.update = async changes => { item.system.quantity = changes["system.quantity"] ?? item.system.quantity; };
+    actor.items.push(item);
+    return item;
+  };
+  const asked = [];
+  const posts = [];
+  let answer = async () => ({ok: true});
+  const player = id => ({id, active: true, viewedScene: "scene", query: async (_name, data) => { asked.push([id, data]); return answer(); }});
+  const gm = {id: "gm", isGM: true, active: true, viewedScene: "scene"};
+  const users = Object.assign([gm, player("ana"), player("bo")], {activeGM: gm});
+  const game = {user: gm, users, actors: actors.values(), scenes: new Map([["scene", scene]]), i18n: {localize: key => key, format: (_key, data) => Object.values(data).join("|")}};
+  globalThis.game = game;
+  const hand = createHandOver({game, fromUuid: uuid => actors.get(uuid) ?? null, askConsent: async data => { asked.push(["gm", data]); return true; },
+    createItem: async (item, actor) => add(actor, item.toObject()), post: text => posts.push(text), logger: {error: (...error) => assert.fail(String(error.at(-1)?.stack))}});
+  return {scene, creature, users, asked, posts, answers: next => { answer = next; }, send: (user, data) => hand.handleQuery(data, {user: users.find(each => each.id === user)}), hand};
+}
+const names = actor => actor.items.map(item => `${item.name}${item.system.quantity ? ` ${item.system.quantity}` : ""}`);
+
+test("a player gives part of a stack and coins to another's character, who agrees; the same offer twice asks once", async t => {
+  const {creature, asked, posts, send} = table(t);
+  const [ana, bo] = [creature("Ana", "ana", {items: [arrows(20)], currency: {gp: 5}}), creature("Bo", "bo", {currency: {gp: 1, sp: 2}})];
+  const data = {op: "give", from: ana.uuid, to: bo.uuid, itemId: "arrows", quantity: 5, coins: {gp: 3}};
+  assert.deepEqual(await Promise.all([send("ana", data), send("ana", data)]), [{ok: true}, {ok: false, reason: "Waiting"}]);
+  assert.deepEqual([names(ana), names(bo)], [["Arrows 15"], ["Arrows 5"]]);
+  assert.deepEqual([ana.system.currency.gp, bo.system.currency.gp, bo.system.currency.sp], [2, 4, 2]);
+  assert.deepEqual([asked.length, asked[0][0], posts.length], [1, "bo", 1]);
+});
+
+test("part of a stack goes with a copy of its other forms, and the giver keeps theirs", async t => {
+  const {creature, send} = table(t);
+  const made = {wildpath: {price: 5, source: {id: "raven", type: "equipment"}}};
+  const [ana, bo] = [creature("Ana", "ana", {items: [{id: "raven", name: "Raven", type: "gear", system: {quantity: 3}, flags: made},
+    {id: "call", name: "Raven (Call)", type: "action", system: {definition: {}}, flags: made}]}), creature("Bo", "bo")];
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "raven", quantity: 1}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [["Raven 2", "Raven (Call)"], ["Raven (Call)", "Raven 1"]]);
+});
+
+test("a whole Item moves; declined, unanswered, too far, another's or not enough changes nothing", async t => {
+  const {creature, scene, answers, send, asked} = table(t);
+  const [ana, bo] = [creature("Ana", "ana", {items: [potion, {id: "bite", name: "Bite", type: "action", system: {definition: {}}}], currency: {gp: 5}}), creature("Bo", "bo")];
+  const give = {op: "give", from: ana.uuid, to: bo.uuid, itemId: "potion"};
+  const reason = async (user, data) => (await send(user, {...give, ...data})).reason;
+  answers(async () => ({ok: false}));
+  assert.equal(await reason("ana"), "Declined");
+  answers(async () => { throw new Error("timed out"); });
+  assert.equal(await reason("ana"), "Declined");
+  asked.length = 0;
+  assert.equal(await reason("bo"), "NotYours", "nobody gives what is another's");
+  assert.equal(await reason("ana", {itemId: "bite"}), "Gone", "a bite is no object");
+  for ( const coins of [{gp: 6}, {gp: -1}, {gp: 0.5}] ) assert.ok(await reason("ana", {itemId: null, coins}), JSON.stringify(coins));
+  scene.tokens[1].x = 200;
+  assert.equal(await reason("ana"), "TooFar");
+  scene.tokens[1].x = 100;
+  ana.statuses.add("unconscious");
+  assert.equal(await reason("ana"), "CannotAct");
+  ana.statuses.clear();
+  assert.equal(asked.length, 0, "refused before anyone is asked");
+  assert.deepEqual([names(ana), names(bo), ana.system.currency.gp], [["Potion", "Bite"], [], 5]);
+  // Gone while its receiver thought about it.
+  answers(async () => { await ana.items.get("potion").delete(); return {ok: true}; });
+  assert.equal(await reason("ana"), "Gone");
+  assert.deepEqual(names(bo), []);
+});
+
+test("with the receiver's player away the GM is asked; reach holds for one's own creature too", async t => {
+  const {creature, users, asked, send} = table(t);
+  const [ana, bo, pet] = [creature("Ana", "ana", {items: [potion]}), creature("Bo", "bo"), creature("Pet", "ana")];
+  users[2].active = false;
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "potion"}), {ok: true});
+  assert.deepEqual([asked.map(([who]) => who), names(bo)], [["gm"], ["Potion"]]);
+  ana.system.currency.gp = 1;
+  assert.equal((await send("ana", {op: "give", from: ana.uuid, to: pet.uuid, coins: {gp: 1}})).reason, "TooFar");
+});
+
+test("a dead or opened creature near by is searched and its gear taken once; a living, hidden, far or a player's one is not", async t => {
+  const {creature, scene, send, hand} = table(t, {columns: [0, 1, 1]});
+  const ana = creature("Ana", "ana");
+  const goblin = creature("Goblin", null, {type: "npc", statuses: ["dead"], items: [potion, arrows(3), {id: "bite", name: "Bite", type: "action", system: {definition: {}}}]});
+  const bo = creature("Bo", "bo", {items: [potion], statuses: ["dead"]});
+  const take = {op: "take", from: goblin.uuid, to: ana.uuid, itemIds: ["potion"]};
+  assert.deepEqual((await send("ana", {...take, op: "search"})).items.map(item => [item.name, item.quantity]), [["Potion", 1], ["Arrows", 3]]);
+  assert.equal((await send("ana", {...take, from: bo.uuid})).reason, "NotOpen", "a player's character is not looted");
+  assert.equal((await send("bo", take)).reason, "NotYours");
+  goblin.statuses.clear();
+  assert.equal((await send("ana", take)).reason, "NotOpen");
+  goblin.flags.wildpath = {openToTake: true};
+  scene.tokens[1].hidden = true;
+  assert.equal((await send("ana", take)).reason, "TooFar", "nothing tells a player of a hidden one");
+  scene.tokens[1].hidden = false;
+  assert.deepEqual(await Promise.all([send("ana", take), send("ana", take)]), [{ok: true}, {ok: false, reason: "Gone"}]);
+  assert.deepEqual([names(ana), names(goblin)], [["Potion"], ["Arrows 3", "Bite"]]);
+  assert.deepEqual(objectsOf(goblin).map(item => item.name), ["Arrows"]);
+  assert.deepEqual(await hand.handleConsent({}, {user: {id: "bo"}}), {ok: false}, "only the GM's client may ask");
+});
+
+test("a double click searches a dead creature whose sheet its player may not open", t => {
+  restoreGlobals(t, ["game", "CONFIG", "Hooks"]);
+  globalThis.CONFIG = {specialStatusEffects: {DEFEATED: "dead"}};
+  globalThis.Hooks = {on() {}};
+  globalThis.game = {user: {id: "ana"}, activeTool: "select"};
+  const config = {Token: {objectClass: class { _canView() { return false; } }}};
+  registerClickAttack(config);
+  const token = new config.Token.objectClass();
+  token.document = {hidden: false, actor: {hasPlayerOwner: false, statuses: new Set(["dead"]), testUserPermission: () => false}};
+  const press = {type: "pointerdown", button: 0};
+  assert.equal(token._canView({}, press), true);
+  token.document.hidden = true;
+  assert.equal(token._canView({}, press), false);
+  token.document = {...token.document, hidden: false, actor: {...token.document.actor, statuses: new Set()}};
+  assert.equal(token._canView({}, press), false, "nor a living one");
+});

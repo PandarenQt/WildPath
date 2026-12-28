@@ -405,6 +405,38 @@ test("movement reactions reject wrong and stale responses and duplicate continua
   assert.equal(fixture.semanticEvents.gm.length, 2);
 });
 
+test("a GM's reload lets go of a move held for a reaction and of an approval still waited for, each told once", async () => {
+  const gmReady = fixture => fixture.playerAuthority.handleEnvelope(createResolutionSocketEnvelope({messageType: "CLIENT_READY", senderUserId: GM.id,
+    resolutionId: "client-ready:gm-a"}));
+  const codes = fixture => fixture.notices.player.map(entry => entry.error?.code);
+  const held = movementReactionFixture();
+  await gmReady(held);
+  assert.deepEqual(codes(held), [], "a first login says nothing");
+  await openMovementReaction(held);
+  assert.equal(held.token.movement.state, "paused");
+  await gmReady(held);
+  await gmReady(held);
+  assert.deepEqual([held.stopCount(), held.resumeCount(), codes(held)], [1, 0, ["AUTHORITY_RESTARTED"]]);
+
+  // One its Player stopped by hand is over: nothing to let go of.
+  const stopped = movementReactionFixture();
+  await openMovementReaction(stopped);
+  stopped.token.stopMovement();
+  await gmReady(stopped);
+  assert.deepEqual([stopped.stopCount(), codes(stopped)], [1, []]);
+
+  // The GM's page was asked and went before it answered.
+  const asking = createMovementRuntimeFixture();
+  asking.hub.createEndpoint({userId: GM.id}).register(() => ({ok: true}));
+  const built = buildFoundryMovementIntent({tokenDocument: asking.token, movement: checkpointOperation(asking.token,
+    {passedCount: 1, offsets: [{i: 1, j: 0}]}), user: PLAYER});
+  const waiting = asking.playerAuthority.requestMovementApproval(built.intent);
+  await new Promise(resolve => { setImmediate(resolve); });
+  await gmReady(asking);
+  const refused = await waiting;
+  assert.deepEqual([refused.approved, refused.code, codes(asking)], [false, "AUTHORITY_RESTARTED", ["AUTHORITY_RESTARTED"]]);
+});
+
 test("movement reaction Large hex canonical geometry preserves all occupied fields", async () => {
   const fixture = movementReactionFixture({largeHex: true});
   await openMovementReaction(fixture);

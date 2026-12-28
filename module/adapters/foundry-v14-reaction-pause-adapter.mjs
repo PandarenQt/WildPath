@@ -20,6 +20,10 @@ export function createFoundryV14ReactionPauseAdapter() {
             const existing = entries.get(boundary.operationId);
             if (existing && !sameMovementReactionBoundary(existing.boundary, boundary))
                 throw new Error("Movement pause identity changed.");
+            // A move let go of is over once another one starts.
+            for (const [id, entry] of entries)
+                if (entry.released && (id !== boundary.operationId))
+                    entries.delete(id);
             if (!existing)
                 entries.set(boundary.operationId, { boundary: structuredClone(boundary), paused: false, released: false });
         },
@@ -41,6 +45,17 @@ export function createFoundryV14ReactionPauseAdapter() {
             void continuation.catch(() => { if (token.movement.id === operationId)
                 token.stopMovement(); });
             apply(entry);
+        },
+        /** The authority these moves wait on is gone: each one held here stops, and one still to be held stops where it would be. Whether any was held. */
+        cancelAll() {
+            const waiting = [...entries.values()].filter(entry => !entry.released && !entry.directive);
+            // One its user stopped meanwhile holds nothing any more.
+            const held = waiting.some(({ token, boundary }) => (token?.movement.id === boundary.operationId) && (token.movement.state === "paused"));
+            for (const entry of waiting) {
+                entry.directive = { boundary: entry.boundary, directive: "cancel-parent" };
+                apply(entry);
+            }
+            return held;
         },
         release(directive) {
             const entry = entries.get(directive.boundary.operationId);

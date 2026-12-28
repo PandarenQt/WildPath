@@ -213,6 +213,26 @@ test("a rest's Triggers know their creature's Token, on the GM's client and from
   assert.deepEqual(reported.ran, [["friend"]]);
 });
 
+test("a rest no GM hears of names the automatic Actions that did not run, and says nothing for a creature without any", async t => {
+  const place = scene([["cook", 5, {items: [charm(trigger({event: "rest.completed", around: {radius: 10}}, {targeting: {type: "multiple", notHostile: true}}))]}], ["friend", 6]]);
+  const told = [];
+  const previous = globalThis.ui;
+  globalThis.ui = {notifications: {warn: text => told.push(text)}};
+  t.after(() => { globalThis.ui = previous; });
+  const rests = async (id, activeGM) => {
+    told.length = 0;
+    const automation = createFoundryAutomationDispatcher({game: {user: {id: "player"}, users: {activeGM}, i18n: {format: (key, {actions}) => `${key}: ${actions}`}},
+      logger: {warn() {}}, fromUuid: () => null, coordinator: {}, resolveAction: null});
+    await automation.report("rest.completed", {actor: place.tokens.get(id).actor, data: {restType: "longRest"}});
+    return told.length;
+  };
+  assert.equal(await rests("cook", null), 1);
+  assert.match(told[0], /^WILDPATH\.NOTIFY\.AutomationNoGM: ./u);
+  assert.equal(await rests("cook", {id: "gm", query: async () => { throw new Error("timed out"); }}), 1, "a GM still loading");
+  assert.equal(await rests("cook", {id: "gm", query: async () => ({ok: true})}), 0);
+  assert.equal(await rests("friend", null), 0);
+});
+
 test("an area lasting to its caster's turn end answers that turn's end once more, then ends; one ending at a turn start is gone first", async () => {
   const run = async (at, on=at) => {
     const place = scene([["caster", 0], ["foe", 3]]);

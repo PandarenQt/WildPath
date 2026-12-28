@@ -354,7 +354,7 @@ export function counterattackFixture(t, {decision="use", reactor="target", event
   const playerRolls = provider => ({...provider, execute: request => { playerRollRequests.push(request); return provider.execute(request); }});
   const gmProvider = createTestRollProvider({result: {natural: 15, total: 15}, ...(gmQueue ? {queue: gmQueue} : {})});
   const gmRolls = {...gmProvider, execute: request => { gmRollRequests.push(request); return gmProvider.execute(request); }};
-  const {gm, player} = runtimeClients({game, persistencePort, gm: {publishResult: post => { posts.push(post); },
+  const {hub, gm, player} = runtimeClients({game, persistencePort, gm: {publishResult: post => { posts.push(post); },
     ...(gmMessageMode ? {rollContext: {messageMode: gmMessageMode}} : {}), ...(afterChild ? {afterChildCompleted: afterChild} : {}),
     ...(afterResumed ? {afterChildResumed: afterResumed} : {}),
     // One answer for each creature asked in turn (a bard's Cutting Words, then the target's own reaction).
@@ -394,7 +394,7 @@ export function counterattackFixture(t, {decision="use", reactor="target", event
     // Its attack, then (its own reaction's) 2d8 or 4d8.
     rollProviders: [playerRolls(createTestRollProvider({queue: queue ?? (reactor === "source" ? [{natural: natural ?? 18, total: (natural ?? 18) + 4}, {total: 9}] : []),
       result: {natural: natural ?? 18, total: 22}}))]}});
-  return {...fixture, gm, player, offers, asked, holder, posts, gmRollRequests, playerRollRequests};
+  return {...fixture, hub, gm, player, offers, asked, holder, posts, gmRollRequests, playerRollRequests};
 }
 
 /** An Item of a pack creature. */

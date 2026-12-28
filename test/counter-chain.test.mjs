@@ -150,6 +150,34 @@ for ( const [file, id, pool, child] of [["shield-phbsplShield0000", "action:srd-
   });
 }
 
+test("a save a reaction to a step forces offers its mover Heroic Inspiration, and is paid for", async t => {
+  const {scene, sourceActor, targetActor, sourceToken, targetToken, game} = counterattackFixture(t, {event: "movement.transition-proposed"});
+  const [snare] = targetActor.items;
+  const {attack, ...definition} = snare.system.definition;
+  snare.system.definition = {...definition, save: {ability: "fortitude", dc: {value: 15}},
+    damage: [{...definition.damage[0], saveOutcomePolicy: {success: "none"}}]};
+  snare.system.ruleElements[0].data.match = {phase: "interrupt"};
+  sourceToken.disposition = 1;
+  Object.assign(sourceActor, {type: "character", hasPlayerOwner: true, items: []});
+  Object.assign(sourceActor.system, {pools: [{id: "heroic-inspiration", label: "Heroic Inspiration", base: 4, value: 1, max: 4, recovery: "none"}]});
+  for ( const token of [sourceToken, targetToken] ) token.toObject = () => ({x: token.x, y: token.y, width: 1, height: 1});
+  const supplied = {...createFoundryReactionProvider()({scene, token: sourceToken}), movement: {observers: [{id: targetToken.id, token: targetToken, reachFields: 1}]}};
+  const {footprint} = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(sourceToken, {position: sourceToken.toObject()});
+  const {event, services} = foundryBeforeStepReaction({game, scene, token: sourceToken, supplied, eventId: "step", prepareSave: preparedSaveInput,
+    movement: {movementId: "move", movementKind: "voluntary", movementMode: "walk"},
+    step: {transitionIndex: 0, previous: footprint, proposed: footprint, transition: {}, cumulativeCost: 0}});
+  const answers = {promptPorts: [createTestPromptAdapter({id: "answers", queue: Array.from({length: 4}, () => request => request.payload.options[0].value)})],
+    rollProviders: [createTestRollProvider({queue: [{natural: 2, total: 2}, {natural: 18, total: 18}]})]};
+  const {gm} = runtimeClients({game, player: answers, gm: answers});
+  const before = sourceActor.system.resources.health.value;
+  let done = null;
+  await gm.resolveTriggeredEvent({event, services, options: {persistencePort: createTestDocumentPersistenceAdapter(), targetActors: services.targetActors},
+    onComplete: ({state}) => { done = state; }});
+  for ( let tick = 0; (tick < 50) && !done; tick++ ) await settled();
+  assert.equal(done?.results.reactions[0].childStatus, "completed", JSON.stringify(done?.errors));
+  assert.deepEqual([sourceActor.system.pools[0].value, sourceActor.system.resources.health.value], [0, before], "the reroll saves");
+});
+
 test("with one spell slot per turn on, a caster can't counter on the turn they cast with a slot", async t => {
   const {asked, state} = await chain(t, {oneSlot: true});
   assert.equal(state.status, RESOLUTION_STATE_STATUS.CANCELLED);

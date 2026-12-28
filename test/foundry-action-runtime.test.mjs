@@ -17,6 +17,7 @@ import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosu
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {WAITING_NOTICE_MS, createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
+import {createFoundryV14DocumentPersistenceAdapter} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-mastery.mjs";
 import {inspectResolution} from "../module/helpers/resolution-inspection.mjs";
@@ -1669,6 +1670,61 @@ for ( const decision of ["use", "decline"] ) test(`a counterattack Trigger on th
   }
 });
 
+for ( const gone of [false, true] ) test(`a multi-target save Action ${gone ? "still lands on the others when one target's Token was deleted while it waited" : "lands on each target"}`, async t => {
+  const fixture = syntheticRuntimeFixture(t, {...routedSave(), targeting: {type: "multiple", required: true, count: 2},
+    effects: [{id: "prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}, {targetHealth: 30});
+  const {scene, sourceActor, targetActor, targetToken, action, game} = fixture;
+  const goblin = withFoundryActorSystem(fakeActor("goblin", {system: targetActorSystem(20, 20), owners: []}));
+  const token = fakeTokenDocument({id: "goblin-token", actor: goblin, scene, offset: {i: 0, j: 1}});
+  Object.assign(goblin, {uuid: `${token.uuid}.Actor.goblin`, documentName: "Actor", isToken: true, token, tokens: [token]});
+  scene.tokens.push(token);
+  scene.tokens.has = id => scene.tokens.some(entry => entry.id === id);
+  const found = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => (ref === goblin.uuid ? (scene.tokens.has(token.id) ? goblin : null) : found(ref));
+  // As Foundry's strict lookup does, a write to the deleted Token's Actor throws.
+  const base = createTestDocumentPersistenceAdapter();
+  const strict = write => async operation => {
+    if ( ((operation.actor ?? operation.parent) === goblin) && !scene.tokens.has(token.id) ) throw new Error("goblin does not exist");
+    return write.call(base, operation);
+  };
+  const persistencePort = {...base, updateActor: strict(base.updateActor), createEmbeddedDocuments: strict(base.createEmbeddedDocuments),
+    actorGone: createFoundryV14DocumentPersistenceAdapter().actorGone};
+  const {hub, gm} = runtimeClients({game, persistencePort, gm: {rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})]}});
+  hub.createEndpoint({userId: "player-a"}).register(() => ({ok: true}));
+  const {intent} = buildFoundryActionUseIntent({actor: sourceActor, action,
+    game: {user: {targets: new Set([targetToken, token].map(document => ({document})))}}});
+  const {resolutionId} = await gm.declareActionIntent(intent);
+  assert.deepEqual(gm.waitingRequests().map(entry => entry.userId), ["player-a"]);
+  if ( gone ) scene.tokens.splice(scene.tokens.indexOf(token), 1);
+  await gm.answerForUsers(resolutionId);
+  const {state} = gm.getRecord(resolutionId);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
+  assert.deepEqual([targetActor.system.resources.health.value, goblin.system.resources.health.value, sourceActor.system.resources.action.value],
+    [26, gone ? 20 : 16, 0], "the others take theirs and the Action is spent");
+  assert.deepEqual([targetActor.effects.length, goblin.effects.length], [1, gone ? 0 : 1]);
+  assert.equal(state.mutationPlans.filter(plan => plan.type !== "resourcePayment").length, gone ? 2 : 4, "what the deleted one did not take is no part of the result");
+});
+
+test("a Player who leaves during their reaction prompt leaves it to the GM, and the attack goes on", async t => {
+  const {targetActor, hub, gm, offers, intent} = counterattackFixture(t, {decision: "decline", gmQueue: [{natural: 15, total: 19}]});
+  targetActor.testUserPermission = user => (user?.isGM === true) || (user?.id === "player-a");
+  // The target's Player is asked and never answers: they reload.
+  hub.createEndpoint({userId: "player-a"}).register(() => ({ok: true}));
+  const record = gm.getRecord((await gm.declareActionIntent(intent)).resolutionId);
+  assert.deepEqual([gm.waitingRequests().map(entry => entry.userId), offers.length], [["player-a"], 0]);
+  hub.setActive("player-a", false);
+  await gm.releaseRequestsOf("player-a");
+  assert.equal(offers.length, 1, "the GM is asked instead");
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+  assert.equal(targetActor.system.resources.health.value, 24, "the attack lands");
+  // The prompt itself opens for the client a request was routed to, whoever it names; not for another one.
+  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const dialog = createFoundryV14PromptAdapter({DialogV2: {}});
+  const request = {authority: {kind: "specific", userId: "player-a"}};
+  assert.equal(dialog.canHandle(request, {currentUserId: "gm-a", expectedChooserUserId: "gm-a"}), true);
+  assert.equal(dialog.canHandle(request, {currentUserId: "gm-a"}), false);
+});
+
 test("a hit offer's aimed push (Gathered Swarm, Q56): accepted with a landing, its completed child goes to the push follow-up with it", async t => {
   const swarm = dc => ({id: "swarm", type: "action", name: "Swarm (Push)", system: {active: true,
     definition: {schemaVersion: 1, id: "action:swarm-push", label: "Swarm (Push)", costs: {allOf: []}, range: {type: "special"},
@@ -2103,6 +2159,46 @@ for ( const decision of ["use", "decline"] ) test(`an effect's retaliation and t
     "only the Counterattack is asked about, first");
   assert.equal(sourceActor.system.resources.health.value, 20 - 4 - (decision === "use" ? 3 : 0), "the flame burns the attacker");
   assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2, "the attack and its claw's own damage land");
+});
+
+// A Ghoul's Claw: its hit forces a save the creature hit may reroll with Heroic Inspiration, as any other save.
+const clawHit = (t, {points=1, decision, bearer="target", rolls=[2, 18]}) => {
+  const claw = {id: "claw", type: "action", name: "Claw", flags: {wildpath: {reactionPolicy: "always"}}, system: {active: true,
+    definition: {schemaVersion: 1, id: "action:claw", label: "Claw", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
+      damage: [{id: "claw", expression: {type: "constant", value: 5}, damageType: "poison", provenance: "spell-base", saveOutcomePolicy: {success: "none"}}]},
+    ruleElements: [{schemaVersion: 1, id: "claw", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}};
+  const fixture = counterattackFixture(t, {reactor: "source", items: [claw], decision,
+    gmQueue: rolls.map(natural => ({natural, total: natural}))});
+  const {scene, targetActor, targetSource} = fixture;
+  let hero = targetActor;
+  if ( bearer === "ally" ) {
+    hero = withFoundryActorSystem(fakeActor("ally", {system: targetActorSystem(20, 20), owners: []}));
+    const token = fakeTokenDocument({id: "ally-token", actor: hero, scene, offset: {i: 0, j: 1}, disposition: -1});
+    Object.assign(hero, {uuid: `${token.uuid}.Actor.ally`, isToken: true, token, tokens: [token]});
+    hero.items = [{id: "ward", name: "Ward", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["save"], succeed: true, range: 60,
+      pool: "heroic-inspiration"}}}}];
+    scene.tokens.push(token);
+  } else Object.assign(hero, {type: "character", hasPlayerOwner: true});
+  for ( const system of new Set([hero.system, ...(bearer === "ally" ? [] : [targetSource])]) ) {
+    system.pools = [{id: "heroic-inspiration", label: "Heroic Inspiration", base: 4, value: points, max: 4, recovery: "none"}];
+  }
+  return {...fixture, left: () => hero.system.pools[0].value};
+};
+
+test("a save an attack's own hit forces offers Heroic Inspiration: taken, declined, and paid by an ally", async t => {
+  const outcome = async (options, asks=1) => {
+    const {gm, player, intent, offers, targetActor, left} = clawHit(t, options);
+    await completed({player, gm}, intent);
+    const saves = offers.filter(offer => JSON.stringify(offer.payload.label).includes("save") || (options.bearer === "ally"));
+    assert.equal(saves.length, asks, JSON.stringify(offers.map(offer => offer.payload.label)));
+    return [30 - targetActor.system.resources.health.value, left()];
+  };
+  assert.deepEqual(await outcome({decision: "option-1"}), [11, 1], "kept: the failed save's damage, nothing spent");
+  assert.deepEqual(await outcome({decision: "option-0"}, 0), [11, 0], "spent on the attack's own reroll, it is not offered again on the save");
+  assert.deepEqual(await outcome({decision: "option-0", points: 2}), [6, 0], "taken: the reroll succeeds, each roll paid for");
+  assert.deepEqual(await outcome({decision: "option-0", bearer: "ally"}), [6, 0], "the ally pays, and the save succeeds");
 });
 
 test("two creatures' reactions to one hit: once the bard's Cutting Words leaves it a hit, the target is still asked for its own", async t => {

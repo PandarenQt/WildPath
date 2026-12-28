@@ -79,8 +79,9 @@ Chooser resolution happens at the application/infrastructure boundary using acti
 Foundry `User` document is stored in `ResolutionState`.
 
 If the expected chooser is inactive, the request is not sent to an unrelated player. GM fallback is
-used only when the request policy allows it; otherwise the resolution is cancelled with
-`REQUEST_AUTHORITY_UNAVAILABLE`.
+used only when the request policy allows it, for a request naming its users (`specific`: a reaction) too; otherwise,
+or with no GM online, the resolution is cancelled with `REQUEST_AUTHORITY_UNAVAILABLE`. The prompt checks accept the
+client a request was routed to (`expectedChooserUserId`), whoever the request names.
 
 The same rule applies when a chooser disconnects while a request is waiting on them. On Foundry's
 `userConnected` hook, each client calls `releaseRequestsOf(userId)` for the resolutions it runs (the active GM's, or a
@@ -132,7 +133,9 @@ passing back is an option the GM may use, so nothing changes unless they do. No 
 - **A return.** When the active GM's client is ready, `announceReady()` sends `CLIENT_READY` to everyone. A client that
   gets it from the active GM withdraws the requests it was sent (`openRequests`; its own sheet rolls stay) and forgets its
   unfinished Actions (`unfinishedIntents`: declared to another authority, no result or final error heard). If there was
-  either, it shows one notice (`AUTHORITY_RESTARTED`), so a first login says nothing. The withdrawn prompt sends no
+  either, it shows one notice (`AUTHORITY_RESTARTED`), so a first login says nothing. Its moves go the same way (the
+  movement authority's own `authorityRestarted`): an approval still waited for is refused, and a move held on its Token
+  for a reaction stops where it stands. The withdrawn prompt sends no
   answer. A GM's brief network drop does nothing, as their page and its resolutions live on.
 - **A takeover.** `game.users.activeGM` is the active GM with the highest role, so it can change when a GM logs in, and
   only the active GM may commit. On `userConnected` a client that is no longer the authority calls `yieldAuthority()`:
@@ -256,6 +259,10 @@ command only to a GM is never the gate. The GM decision card adapter answers `wi
 targetIds}` (2026-11-22, wave D A18) the same way: a press of a `gmPrompt` card's button on a client that is not the
 active GM, refused unless the sender's `user.isGM` is true and the card's author is a GM, its entry claimed (`used:
 true`) before its Action runs (action-definitions.md, "The GM's Decision Card").
+`wildpath.handOver {op, from, to, ...}` (applications/give-take.mts) is a Player's gift of gear or coins, or what they take
+from a dead creature or one the GM opened (`flags.wildpath.openToTake`): the active GM's client checks who owns the acting
+creature, the distance and the goods, asks the receiver's Player with `wildpath.handOverConsent` (unanswered: refused),
+checks again and writes, one hand-over at a time.
 
 The envelope validator rejects non-plain values such as `Map`, `Set`, `Date`, functions, class
 instances, Foundry Documents, Roll instances, Applications, PIXI objects, and Promises.
@@ -590,8 +597,9 @@ Only this adapter calls Foundry resume/stop primitives. Suffix revalidation and 
 inside the existing per-root authority queue. No movement or child Action costs are refunded.
 
 The existing no-GM policy still supports ordinary movement. The new triggered-event hosting port
-currently requires an active GM; a configured reaction without one fails closed. Reload, disconnect,
-GM handoff, or transport failure can leave a hold requiring the initiator to stop movement. There is
+currently requires an active GM; a configured reaction without one fails closed. A GM's reload lets go of a held move once
+their page is ready. A disconnect without a return, a GM
+handoff, or transport failure can leave a hold requiring the initiator to stop movement. There is
 no automatic timeout release, durable recovery, or claim of distributed exactly-once processing.
 See [synchronization details](movement-paths.md#generic-movementreaction-synchronization). The movement/reaction composition passed its real
 Foundry V14.367 multiplayer gate on `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`.
