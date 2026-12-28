@@ -2201,6 +2201,22 @@ test("a save an attack's own hit forces offers Heroic Inspiration: taken, declin
   assert.deepEqual(await outcome({decision: "option-0", bearer: "ally"}), [6, 0], "the ally pays, and the save succeeds");
 });
 
+test("a Reaction spent answering an Action's hit is not offered again on that Action's own save, and the Action commits", async t => {
+  const outcome = async (decision, counter=true) => {
+    const {gm, player, intent, offers, sourceActor, targetActor, targetSource, action} = counterattackFixture(t, {decision});
+    Object.assign(action.system.definition, {save: {ability: "fortitude", dc: {value: 25}}});
+    const ward = {id: "ward", name: "Ward", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["save"], succeed: true, range: 60, reaction: true}}}};
+    targetActor.items = [...(counter ? targetActor.items : []), ward];
+    // As the real Actor stores it: what is spent, with what is left derived from it.
+    const reaction = {max: 1, spent: 0, get value() { return this.max - this.spent; }};
+    targetSource.resources.reaction = targetActor.system.resources.reaction = reaction;
+    await completed({player, gm}, intent);
+    return [offers.length, reaction.spent, 20 - sourceActor.system.resources.health.value];
+  };
+  assert.deepEqual(await outcome("option-0", false), [1, 1, 0], "unspent, it is offered on the save");
+  assert.deepEqual(await outcome("use"), [1, 1, 3], "spent on the Counterattack, it is not");
+});
+
 test("two creatures' reactions to one hit: once the bard's Cutting Words leaves it a hit, the target is still asked for its own", async t => {
   const words = srdItem("cutting-words-phbbrdCuttingWor.json");
   const {sourceActor, targetActor, holder, gm, player, offers, intent} = counterattackFixture(t, {reactor: "bystander",

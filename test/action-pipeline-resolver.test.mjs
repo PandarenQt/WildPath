@@ -23,6 +23,7 @@ import {
   planStagedActionResolution,
   resumeStagedActionResolution
 } from "../module/resolvers/action-pipeline-resolver.mjs";
+import {resolveActorResourcePayment} from "../module/resolvers/resource-resolver.mjs";
 import {actorSystem as baseSystem, targetActorSystem, actionItem, configurableDefinition, target, legacyAction} from "./fixtures/action-pipeline.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
@@ -2578,4 +2579,22 @@ test("a worked-out number of dice: a critical hit doubles it, none stays none, a
     return rollFormulaForRequest(next.state.pendingRequests[0].payload.rollRequest).formula;
   };
   assert.deepEqual([strike(2, 15), strike(2, 20), strike(0, 20)], ["2d6 + 1d4 + 2", "4d6 + 2d4 + 2", "2d4"]);
+});
+
+test("an option its Action's own creature pays with a counted Reaction is offered only when the Action's cost leaves it one", () => {
+  const offered = max => {
+    const system = actorSystem(1, {resources: {reaction: {value: max, max, spent: 0}}});
+    const {mutationPlan: plan} = resolveActorResourcePayment({actorSystem: system, cost: {allOf: [{capability: "reaction", amount: 1}]}});
+    assert.deepEqual(plan.updates, {"system.resources.reaction.spent": 1});
+    const {state} = planStagedActionResolution({id: `resolution:counted-${max}`, actorSystem: system,
+      action: actionItem({schemaVersion: 1, id: "action:riposte", label: "Riposte", costs: {allOf: [{capability: "reaction", amount: 1}]},
+        targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}}),
+      source: {actorId: "actor-orc", actorRef: "Actor.orc"},
+      attack: {rollMode: "disadvantage", rollModeOffer: offer([{value: "balance", name: "Restore Balance", payerRef: "Actor.orc", plan, label: "Balance"}])},
+      targeting: {required: true, candidates: [{id: "hero", target: target("hero", {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"},
+        disposition: "enemy", kind: "creature"}]}});
+    return state.pendingRequests[0].type;
+  };
+  assert.equal(offered(1), RESOLUTION_REQUEST_TYPES.ROLL, "its one Reaction pays for the Action");
+  assert.equal(offered(2), RESOLUTION_REQUEST_TYPES.CHOICE, "a second one pays for the option");
 });
