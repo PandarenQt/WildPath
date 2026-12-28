@@ -35,7 +35,7 @@ interface Grid {
 interface CarriedEffect {type?: string; toObject(): Data & {start?: Data | null};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: unknown; originRef?: unknown; metadata?: {regionId?: string}}}}}
 interface SummonToken {
-  id: string; uuid: string; x: number; y: number; width?: number; height?: number; disposition?: number; hidden?: boolean; elevation?: number;
+  id: string; uuid: string; x: number; y: number; width?: number; height?: number; disposition?: number; hidden?: boolean; elevation?: number; level?: string | null;
   actorId?: string | null; name?: string; texture?: {src?: string | null};
   parent?: SummonScene | null;
   actor?: {uuid: string; statuses?: Iterable<string>; effects?: Iterable<CarriedEffect>; update?(data: Data, options?: Data): Promise<unknown>; createEmbeddedDocuments?(type: string, data: Data[], options?: Data): Promise<unknown>;
@@ -68,7 +68,7 @@ interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; c
   castLevel?: number;
   /** A copy (`summon.copyTarget`): the creature it copies. Its Token stands for its own linked world Actor. */
   of?: string}
-interface Combatant {id: string; tokenId?: string | null; sceneId?: string | null; initiative?: number | null}
+interface Combatant {id: string; tokenId?: string | null; sceneId?: string | null; initiative?: number | null; roundJoined?: number}
 interface Combat {
   id: string; round: number; turn: number | null; started?: boolean;
   combatant?: {id?: string} | null; turns?: Array<{id?: string}> | null;
@@ -752,7 +752,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       // `leavesAtDeath`: the dying adapter's settle dismisses it once it dies (dying-and-death.md).
       const data = await Promise.all(offsets.map(async offset => (await creature.getTokenDocument({...scene.grid.getTopLeftPoint(offset),
         actorLink: Boolean(copied), ...((disposition === null) ? {} : {disposition}),
-        ...squares, ...(spec.replacesSource ? {hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0} : {}),
+        ...squares, ...(spec.replacesSource ? {hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0,
+          ...(casterToken.level ? {level: casterToken.level} : {})} : {}),
         flags: {wildpath: {...(flag ? {summon: flag} : {}), ...(sized ? {size: sized.size} : {}),
           ...(ownSized ? {ownSize: {width: ownSized.squares, height: ownSized.squares, size: ownSized.size}} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
         {parent: scene})).toObject()));
@@ -853,7 +854,9 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       return ((effect.type === "condition") || (Boolean(flag?.sourceRef ?? flag?.originRef) && !own.has(effect))) && reaches(effect);
     });
     // V14 counts one that began on its source's turn by that Combatant, which goes with it.
-    const [before, after] = [source, token].map(entry => combatantOf(entry, combat)?.id);
+    const [was, now] = [source, token].map(entry => combatantOf(entry, combat)), before = was?.id, after = now?.id;
+    // One from before this fight counts from the round its creature joined it.
+    if ( laid.length && was && now && (was.roundJoined !== now.roundJoined) ) await combat?.updateEmbeddedDocuments?.("Combatant", [{_id: now.id, roundJoined: was.roundJoined}]);
     if ( laid.length ) await token.actor?.createEmbeddedDocuments?.("ActiveEffect", laid.map(effect => {
       const data = effect.toObject();
       delete data._id;

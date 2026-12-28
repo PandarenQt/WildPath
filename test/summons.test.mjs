@@ -255,9 +255,11 @@ test("an ooze that splits: two of the next size down take its place on its Initi
     crowd.forEach(([x, y], at) => tokens.set(`c${at}`, {id: `c${at}`, x: x * 100, y: y * 100, width: 1, height: 1, level: "ground", elevation: 10, parent: scene,
       actor: {documentName: "Actor", uuid: `Actor.c${at}`}, getOccupiedGridSpaceOffsets: () => [{i: y, j: x}]}));
     globalThis.fromUuidSync = uuid => tokens.get(uuid.split(".").at(-1))?.actor ?? null;
-    const combat = {id: "c", scene, combatants: [{id: "co", tokenId: "ooze", sceneId: "s", initiative: 12}],
+    const combat = {id: "c", scene, combatants: [{id: "co", tokenId: "ooze", sceneId: "s", initiative: 12, roundJoined: 1}],
+      // V14 stamps one made in a running fight with its round, over any it is given.
       createEmbeddedDocuments: async (type, data) => { combatants.push(...data.map(entry => entry.initiative)); log.push("turn");
-        combat.combatants.push(...data.map(entry => ({...entry, id: `of-${entry.tokenId}`}))); return data; },
+        combat.combatants.push(...data.map(entry => ({...entry, id: `of-${entry.tokenId}`, roundJoined: 5}))); return data; },
+      updateEmbeddedDocuments: async (type, updates) => updates.forEach(({_id, ...data}) => Object.assign(combat.combatants.find(({id}) => id === _id), data)),
       deleteEmbeddedDocuments: async () => log.push("turn gone")};
     const controllers = [], warnings = [];
     const pudding = {uuid: "Actor.pudding", getTokenDocument: async data => ({...data, toObject: () => ({...data})})};
@@ -267,7 +269,7 @@ test("an ooze that splits: two of the next size down take its place on its Initi
     const made = await summons.afterResolution({options: {actor: {uuid: "Actor.ooze", system: {resources: {health: {value: 40, max: 68}}}}},
       state: {source: {tokenRef: "Scene.s.Token.ooze"}, actionDefinition: {label: "Split", summon: {actorRef: "Actor.pudding", count: 2,
         replacesSource: {sizeSteps: -1}, initiative: "summoner", bonuses: {hp: {type: "constant", value: -48}}}}}});
-    return {made, log, combatants, controllers, warnings, carried, left: [...tokens.keys()].filter(id => !/^c\d/.test(id))};
+    return {made, log, combatants, controllers, warnings, carried, joined: combat.combatants.map(({roundJoined}) => roundJoined), left: [...tokens.keys()].filter(id => !/^c\d/.test(id))};
   };
   const large = await run();
   assert.deepEqual(large.made.map(({width, height, disposition, elevation, hidden, flags}) => ({width, height, disposition, elevation, hidden, flags})),
@@ -276,6 +278,7 @@ test("an ooze that splits: two of the next size down take its place on its Initi
   assert.deepEqual(large.log, ["health", "health", "turn", "turn gone", ["gone", "ooze"]], "it leaves last");
   assert.ok(large.combatants.every(initiative => (initiative < 12) && (initiative > 11.9)), "right where it stood in the order");
   assert.deepEqual(large.controllers, [1, 2].map(() => ({controllers: ["Actor.druid"], kind: "companion"})), "whoever commanded it");
+  assert.deepEqual(large.made.map(token => token.level), ["ground", "ground"], "on its floor");
   assert.deepEqual(large.left, ["copy0", "copy1"]);
   const medium = await run({width: 1});
   assert.deepEqual(medium.made.map(token => token.flags.wildpath.size), ["small", "small"]);
@@ -309,6 +312,7 @@ test("an ooze that splits: two of the next size down take its place on its Initi
   const [poisoned, prone] = afflicted.carried.copy1.data;
   assert.deepEqual([poisoned._id, poisoned.start, prone.start, poisoned.flags.wildpath.conditionEffect.sourceRef],
     [undefined, {combatant: "of-copy1", round: 2}, {combatant: "other"}, "Actor.c0"], "one that began on its turn counts by the half's");
+  assert.deepEqual(afflicted.joined, [1, 1, 1], "one from before the fight counts from the round the ooze joined it, not the split's");
   assert.deepEqual(afflicted.carried.copy1.options, {wildpath: {applied: false}}, "no new application");
   assert.deepEqual(afflicted.log.slice(-4), ["conditions", "conditions", "turn gone", ["gone", "ooze"]]);
   const held = await run({effects: [effect("grappled", {sourceRef: "Actor.c0", ...grapple})], crowd: [[2, 0]]});

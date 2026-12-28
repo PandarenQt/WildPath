@@ -667,7 +667,8 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             // `leavesAtDeath`: the dying adapter's settle dismisses it once it dies (dying-and-death.md).
             const data = await Promise.all(offsets.map(async (offset) => (await creature.getTokenDocument({ ...scene.grid.getTopLeftPoint(offset),
                 actorLink: Boolean(copied), ...((disposition === null) ? {} : { disposition }),
-                ...squares, ...(spec.replacesSource ? { hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0 } : {}),
+                ...squares, ...(spec.replacesSource ? { hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0,
+                    ...(casterToken.level ? { level: casterToken.level } : {}) } : {}),
                 flags: { wildpath: { ...(flag ? { summon: flag } : {}), ...(sized ? { size: sized.size } : {}),
                         ...(ownSized ? { ownSize: { width: ownSized.squares, height: ownSized.squares, size: ownSized.size } } : {}), ...(spec.replacesSource ? { replaced: true } : {}), ...(spec.leavesAtDeath ? { leavesAtDeath: true } : {}) } } }, { parent: scene })).toObject()));
             tokens = await scene.createEmbeddedDocuments("Token", data);
@@ -782,7 +783,10 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             return ((effect.type === "condition") || (Boolean(flag?.sourceRef ?? flag?.originRef) && !own.has(effect))) && reaches(effect);
         });
         // V14 counts one that began on its source's turn by that Combatant, which goes with it.
-        const [before, after] = [source, token].map(entry => combatantOf(entry, combat)?.id);
+        const [was, now] = [source, token].map(entry => combatantOf(entry, combat)), before = was?.id, after = now?.id;
+        // One from before this fight counts from the round its creature joined it.
+        if (laid.length && was && now && (was.roundJoined !== now.roundJoined))
+            await combat?.updateEmbeddedDocuments?.("Combatant", [{ _id: now.id, roundJoined: was.roundJoined }]);
         if (laid.length)
             await token.actor?.createEmbeddedDocuments?.("ActiveEffect", laid.map(effect => {
                 const data = effect.toObject();

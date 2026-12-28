@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A Black Pudding or an Ochre Jelly also splits when it is hemmed in: with no free square beside it, its halves share its space. Before, it stayed whole, or a half appeared behind the creatures around it. Both halves start with its conditions, such as Poisoned or Slowed, for the time they have left. Before, they had none.
+- A Black Pudding or an Ochre Jelly also splits when it is hemmed in: with no free square beside it, its halves share its space. Before, it stayed whole, or a half appeared behind the creatures around it. Both halves start with its conditions, such as Poisoned or Slowed, for the time they have left, also for one given before the fight. Before, they had none. On a map with several floors they appear on its floor. Before, on the map's starting floor.
 - Identical monsters share one Initiative roll: four Goblins ask for one roll, one card names them, and they act on the same number. One that joins later takes that number, and a reroll changes all that share it. One that is Poisoned, surprised or otherwise rolls differently rolls apart, and a number the GM changes by hand stays. Player characters and creatures a player owns always roll their own. The GM can turn it off with the setting "Identical monsters share one Initiative roll". Before, every monster rolled its own.
 - A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
 - On a hex map, a lasting area whose Region the GM drags covers the hexes it is drawn on, and the drag ruler counts the extra cost of a grappled creature from the right hex. Before, both read the hex's row as its column.

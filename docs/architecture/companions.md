@@ -186,7 +186,7 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     it its corpse stays. Any summon may carry it: a Simulacrum's copy, and later the 2024 summons that "disappear when
     reduced to 0 Hit Points" (Q137 (d), held for the converter). A copy's prototype Token carries it too.
   - `summon.replacesSource: true | {sizeSteps: -1}` (2026-12-27, unset by default): the creatures take their source's place
-    (an ooze's Split). They may stand in its space, are `sizeSteps` sizes from it, and have its disposition, elevation,
+    (an ooze's Split). They may stand in its space, are `sizeSteps` sizes from it, and have its disposition, elevation, Scene Level,
     hidden state and controllers. They are not its summons (no `summon` flag but one the source had itself). The source's
     Token leaves last, with its Combatant; with `initiative: "summoner"` they stand where it stood in the turn order.
     They stand in its space or right beside it; those with no free place there share its space (2026-12-28, Q162). A Small creature fills one square as a Medium one
@@ -195,7 +195,8 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     What lies on the source comes along (2026-12-28, Q162; `carryConditions`): each condition, and each custom effect another
     creature gave it, with its giver, DC, concentration and time left, as no new application (no `effect.applied`). Left out:
     an effect it gave itself, and one held by an area (`metadata.regionId`) or a giver's reach (`sourceFar`, a Grapple) the
-    new creature stands outside of. A source under a change of size (`ownSize`) gives each its own size too, for when that ends.
+    new creature stands outside of. Its Combatant takes the source's `roundJoined`, from which V14 counts one given before
+    the fight. A source under a change of size (`ownSize`) gives each its own size too, for when that ends.
     shortcut: they come fresh from `actorRef`, so a GM's edits to the source are not carried over.
 - **What it gains with the spell's level (2026-10-15).** `summon.bonuses: {hp, ac, attackDamage, saveDamage}` are
   ValueExpressions of `castLevel`, the slot it was cast with (else `summon.spellLevel`).
