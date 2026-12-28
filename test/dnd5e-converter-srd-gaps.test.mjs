@@ -2428,3 +2428,11 @@ test("a stat block's Reactions are offered: a Riposte, a gaze at a turn's start,
   const silent = gaze("sneezes within");
   assert.ok(silent.notes.includes("reaction: when it is used is by hand"), silent.notes.join());
 });
+
+test("an instantaneous spell leaves its Difficult Terrain until its caster's next turn (Ice Storm), and nothing that repeats", () => {
+  const storm = srdItem("ice-storm").system.definition;
+  assert.deepEqual(storm.area.persistence, {duration: {unit: "turnEnd", value: 1}, concentration: false, difficultTerrain: {types: ["ice"]},
+    elevation: {bottom: 0, top: 0}, triggers: []});
+  assert.equal(storm.damage.length, 2, "the cast's own damage stays");
+  assert.equal(storm.save.ability, "agility");
+});

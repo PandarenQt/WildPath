@@ -769,8 +769,9 @@ wall between them its attacks had no Disadvantage.
 - **Which areas.** The converter reads dnd5e's `difficultTerrain` region behavior on an activity (Web's `web`, Entangle
   and Spike Growth's `plants`, Sleet Storm's `ice`), else 2024 text such as "its space is Difficult Terrain" (Grease,
   Blade Barrier, Earthquake), but not one its caster only may make ("you can turn": Speak with Plants). Such an area
-  lasts for its duration even when nothing in it repeats (`persistence.difficultTerrain`). shortcut: Ice Storm's terrain
-  "until the end of your next turn" is by hand (an instantaneous spell leaves no lasting area).
+  lasts for its duration even when nothing in it repeats (`persistence.difficultTerrain`). An instantaneous
+  spell's terrain "until the end of your next turn" (Ice Storm) is a lasting area too, to that turn's end
+  (`{unit: "turnEnd"}`), on the ground, with no trigger and no Concentration: its damage is the cast's alone.
 
 Live (two browsers, 14.369): in combat, Player1's QA Caster walked two squares into a painted Region (walk 2) for 10 ft
 each and one square out of it for 5. With a `terrain.ignore` effect, a square into it cost 5. A Web area's Region had

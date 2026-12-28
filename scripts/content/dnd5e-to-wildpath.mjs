@@ -10243,8 +10243,11 @@ export function lastingArea({document, system, definition, activity=null, repeat
     || (sided ? (roundsOf(system.duration) || roundsOf(pick(activity ?? {}, system, "duration"))) : 0)
     || ({"next round": 1, "round after next": 2}[LATER_ROUND.exec(text)?.[1].toLowerCase()] ?? 0);
   const dispelled = sided && (system.duration?.units === "disp");
-  // Something with no duration of its own (a flask of Oil; Ice Storm's terrain "until the end of your next turn") is not
-  // a lasting area. shortcut: Ice Storm's Difficult Terrain is by hand.
+  // Something with no duration of its own (a flask of Oil) is not a lasting area, but for the ground it turns to Difficult
+  // Terrain until its caster's next turn (Ice Storm): that alone stays, on the ground, and repeats nothing.
+  const left = (rounds || dispelled || wording || !terrain) ? null : BRIEF_TERRAIN.exec(text);
+  if ( left ) return {...definition, area: {...definition.area, persistence: {duration: {unit: (left[1].toLowerCase() === "end") ? "turnEnd" : "turnStart", value: 1},
+    concentration: false, difficultTerrain: terrain, elevation: {bottom: 0, top: 0}, triggers: []}}};
   if ( !(wording || terrain || repeats || distance || casterTurn || sectioned || holds.length || sided || lives) || !(rounds || dispelled) ) return null;
   // One lasting for its bars alone keeps nothing its cast did that only marked or gated it: Antilife Shell's marker, Magic
   // Circle's teleport save (by hand), which gate nothing once the bars are its rules.
@@ -10430,6 +10433,9 @@ function upcastRepeats(document, definition, several) {
 const DIFFICULT_TEXT = /\b(?:is|are|becomes?|into|treating it as)\s+(?:(?!not\b)[a-z]+ )?(?:&(?:amp;)?Reference\[difficult[ -]?terrain[^\]]*\]|Difficult Terrain\b)/iu;
 /** "the ground in the Emanation is Difficult Terrain for your enemies" (Conjure Minor Elementals): its caster's enemies only. */
 const ENEMY_TERRAIN = new RegExp(`${DIFFICULT_TEXT.source}\\s+for your enem`, "iu");
+
+/** "turn ground in the Cylinder into Difficult Terrain until the end of your next turn" (Ice Storm): the boundary it lasts to. */
+const BRIEF_TERRAIN = new RegExp(`${DIFFICULT_TEXT.source}\\s+until the (start|end) of your next turn\\b`, "iu");
 
 /** "any attack you make deals an extra 2d8 damage when you hit a creature in the Emanation" (Conjure Minor Elementals). */
 const OWN_AREA_HIT = /\bany attack you make deals an extra (\d+)d(\d+)(?: (\w+))? damage when you hit a creature in the Emanation\b/iu;
