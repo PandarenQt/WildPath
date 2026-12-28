@@ -139,3 +139,24 @@ test("a bond that shares its creature's damage deals it to its caster and ends w
   assert.deepEqual(bond.metadata.endsWhen, [{when: "incapacitated", of: "source", status: ["unconscious", "dead"]}, {when: "sourceFar", feet: 60}]);
   valid(definition);
 });
+
+test("an attack that grapples instead of dealing damage is one or the other, and its crush answers its target's turn", () => {
+  const text = "If the target is a Medium or smaller creature, it can give it the Grappled condition (escape DC 13) instead of dealing damage. Until the grapple ends, "
+    + "the target has the Restrained condition and takes 10 (2d6 + 3) Bludgeoning damage at the start of each of its turns.";
+  const smother = {_id: id("Smother"), name: "Smother", type: "weapon", effects: [effect("eff1", "Grappled", {statuses: ["grappled", "restrained"]})],
+    system: {source: SRD, identifier: "smother", type: {value: "natural"}, damage: {base: {number: 2, denomination: 6, types: ["bludgeoning"]}}, range: {reach: 5},
+      description: {value: `<p>${text}</p>`}, activities: {
+        a: spellActivity("act1", "attack", {attack: {ability: "str", type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}, effects: [{_id: "eff1"}]}),
+        b: spellActivity("act2", "damage", {name: "Grappled: Damage", damage: {parts: [{number: 2, denomination: 6, bonus: "@abilities.str.mod", types: ["bludgeoning"]}]}})}}};
+  const {actor} = creature("Test Rug", [smother]);
+  const actions = actor.items.filter(item => item.type === "action");
+  assert.equal(actions.length, 1, "its crush is no Action of its own");
+  const {definition} = actions[0].system;
+  valid(definition);
+  const crush = definition.effects.at(-1);
+  assert.deepEqual([crush.ruleElements[0].data.event, crush.amount], ["turn.started", {expression: {type: "ability-modifier", ability: "might"}}]);
+  const chosen = option => resolveActionConfiguration({definition, choices: {"effect-choice": option}, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []}})
+    .configuration.effectiveDefinition;
+  const [hit, held] = [chosen("effect-option-1"), chosen("effect-option-2")];
+  assert.deepEqual([hit.damage.length, hit.effects.length, held.damage.length, held.effects.length], [1, 0, 0, definition.effects.length]);
+});

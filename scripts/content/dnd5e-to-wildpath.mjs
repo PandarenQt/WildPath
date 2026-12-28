@@ -10750,9 +10750,17 @@ function lingeringAcid(document) {
 function turnStartDamage(document, activity) {
   const activation = activity?.activation?.type ?? "";
   return (activity?.type === "damage")
-    && ((activation === "turnStart") || (!activation && /\bat the start of each of its turns\b/iu.test(plainText(document))))
-    && givesLastingSave(document);
+    && (((activation === "turnStart") || (!activation && /\bat the start of each of its turns\b/iu.test(plainText(document))))
+      && givesLastingSave(document)
+      || crushesHeld(document, activity));
 }
+
+/** An attack that may hold its target "instead of dealing damage" (an Animated Rug's Smother): its user's choice as it is used. */
+const HOLDS_INSTEAD = /\bcan give it the .{0,20}\bGrappled\b.{0,120}?\binstead of dealing damage\b/iu;
+
+/** Damage beside an attack that its text deals the creature it holds each turn, which dnd5e gives as an action of its own (that rug's "Grappled: Damage"). */
+const crushesHeld = (document, activity) => /^Grappled\b/u.test(activity.name ?? "")
+  && /\bUntil the grapple ends, the target\b.*?\bdamage at the start of each of its turns\b/isu.test(plainText(document));
 
 /** A save of its document's that gives something lasting: an effect, or only how long it lasts (its marker carries it). */
 const givesLastingSave = document => Object.values(document.system?.activities ?? {}).some(entry => (entry.type === "save")
@@ -10788,7 +10796,15 @@ function turnStartDamageEffects(document, effects, {spell, scales, notes, slotte
   const carrier = effects.find(effect => effect.type === "condition");
   if ( !carrier ) return [];
   return conditionCompanions(effects, carrier, `${document.name} (start of turn)`,
-    turnStartDamageRules(document, {spell, scales, notes, slotted, predicate: {hasCondition: carrier.conditionId}}));
+    turnStartDamageRules(document, {spell, scales, notes, slotted, predicate: {hasCondition: carrier.conditionId}})).map(effect => {
+    // Its creature takes it, so an ability modifier in it is its giver's, as it was given (`amount`).
+    const parts = effect.ruleElements[0].data.action.damage.flatMap(component => component.expression?.terms ?? []).filter(term => term?.type === "ability-modifier");
+    if ( parts.length !== 1 ) return effect;
+    const amount = {expression: {...parts[0]}};
+    for ( const key of Object.keys(parts[0]) ) delete parts[0][key];
+    Object.assign(parts[0], {type: "context", path: "amount"});
+    return {...effect, amount, ...(carrier.maxSize ? {maxSize: carrier.maxSize} : {})};
+  });
 }
 
 /** Damage keyed to another creature's turns ("at the start of each of the gelatinous cube's turns"), not its target's. */
@@ -17605,7 +17621,14 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // which the caller puts on the Item).
   const slotted = (definition.configuration ?? []).some(choice => choice.id === "spell-slot");
   const holderDamage = (activity.type === "save") && Boolean(holderTurnDamage(document, activity, effects, {spell, scales, notes: []}));
-  if ( (activity.type === "save") && !holderDamage ) effects.push(...turnStartDamageEffects(document, effects, {spell, scales, notes, slotted}));
+  const holdsInstead = Boolean(definition.attack) && HOLDS_INSTEAD.test(plainText(document));
+  if ( ((activity.type === "save") && !holderDamage) || holdsInstead ) effects.push(...turnStartDamageEffects(document, effects, {spell, scales, notes, slotted}));
+  if ( holdsInstead && definition.damage?.length && effects.length ) {
+    const [dealt, held] = [definition.damage.map(component => component.id), effects.map(effect => effect.id)];
+    definition.configuration = [...(definition.configuration ?? []), effectChoice([{label: "Damage", ids: dealt, preselected: true}, {label: "Grapple", ids: held}],
+      [...dealt, ...held], "On a hit")];
+  }
+  if ( holdsInstead && /\bhalves the damage it takes\b/iu.test(plainText(document)) ) notes.push("hold: sharing the damage its holder takes with its target is by hand");
   // And every so often as world time passes while it lasts (an Aboleth's Mucus Cloud curse, outside water).
   if ( activity.type === "save" ) effects.push(...intervalDamageEffects(document, effects, {spell, scales, notes}));
   // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite), or every so often (a Death Dog's).
