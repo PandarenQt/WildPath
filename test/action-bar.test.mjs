@@ -522,6 +522,11 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
     await settle(ms);
     return renders.length - before;
   };
+  // An Action's cost, its damage to the target and its effects are saved one after another: one redraw once they pause.
+  const own = {uuid: "Actor.hero"};
+  assert.equal(await rendersAfter(own, {system: {economy: {}}}, "updateActor", 150), 0, "its cost waits for the rest");
+  assert.equal(await rendersAfter({parent: own}, {}, "createActiveEffect", 150), 0, "so does its effect");
+  assert.equal(await rendersAfter({parent: own}, {}, "updateItem", 300), 1, "together they redraw once");
   const torch = {actor: {}, parent: scene, light: {dim: 40, bright: 20}};
   const unlit = {actor: {}, parent: scene, light: {dim: 0, bright: 0}};
   assert.equal(await rendersAfter(torch, {hidden: true}), 1, "a lit Token hidden");
@@ -541,7 +546,7 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   assert.equal(await rendersAfter({actor: {}, parent: {id: "other"}}, {x: 300}), 0, "a move on another Scene");
   assert.equal(await rendersAfter({}, {}, "createWall"), 1, "a wall built");
   assert.equal(await rendersAfter({}, {}, "deleteRegion"), 1, "a Region (a lasting area, a GM tag) removed");
-  assert.equal(await rendersAfter({statuses: new Set(["dead"]), parent: {uuid: "Actor.foe"}}, {}, "createActiveEffect"), 1, "a foe dying");
+  assert.equal(await rendersAfter({statuses: new Set(["dead"]), parent: {uuid: "Actor.foe"}}, {}, "createActiveEffect", 300), 1, "a foe dying");
   assert.equal(await rendersAfter({statuses: new Set(["prone"]), parent: {uuid: "Actor.foe"}}, {}, "createActiveEffect"), 0,
     "another creature's other effect");
   assert.equal(await rendersAfter({...torch, parent: {id: "other"}}, {}, "createToken"), 0, "a lit Token on another Scene");
@@ -551,9 +556,9 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   // Another's summon refreshes it too: any Token appearing on its Scene may change Hide's cover (Q118 (b) default).
   assert.equal(await rendersAfter(summoned("Actor.other"), {}, "createToken"), 1, "another's summon");
   // A new summon's controllers (and a Player's ownership of it) are set after its Token, on its Actor; so is a hand-over.
-  assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {companion: {controllers: ["Actor.hero"]}}}, "updateActor"), 1,
+  assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {companion: {controllers: ["Actor.hero"]}}}, "updateActor", 300), 1,
     "a creature's controllers set");
-  assert.equal(await rendersAfter({uuid: "Actor.boat"}, {system: {aboard: [{actorUuid: "Actor.hero", role: "crew"}]}}, "updateActor"), 1,
+  assert.equal(await rendersAfter({uuid: "Actor.boat"}, {system: {aboard: [{actorUuid: "Actor.hero", role: "crew"}]}}, "updateActor", 300), 1,
     "boarding a vehicle, changing role on it or leaving it");
   assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {attributes: {}}}, "updateActor"), 0, "another creature's other change");
   const dark = {light: {bright: 0, dim: 0}};

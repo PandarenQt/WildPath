@@ -80,7 +80,8 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 "Fireball: no Action left".
 
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
-Token's step (only `x`, `y` or `elevation` changed) waits 250 ms, so a walk saved step by step redraws when it pauses;
+Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
+walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;
 it never puts off a redraw already waiting. A creature's own walk still redraws its bar as its spent movement is stored.
 
 **Movement that warns (2026-10-14, after Baldur's Gate 3).** `WildPathTokenRuler` (`module/applications/token-ruler.mts`,

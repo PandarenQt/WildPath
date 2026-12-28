@@ -319,13 +319,14 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const common = id.startsWith("common-") && actor ? this.#common(actor).find(action => action.id === id) : null;
         const creature = actor;
         if (common)
-            return void await creature.setFlag("wildpath", `commonPolicies.${id.slice("common-".length)}`, next(common));
+            await creature.setFlag("wildpath", `commonPolicies.${id.slice("common-".length)}`, next(common));
         // Legendary Resistance's setting is the creature's own too.
-        if (actor && (id === "legendary-resistance"))
-            return void await creature.setFlag("wildpath", `commonPolicies.${id}`, next({ flags: { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } } }));
-        const item = actor?.items.get(id);
-        if (item)
-            await item.setFlag("wildpath", "reactionPolicy", next(item));
+        else if (actor && (id === "legendary-resistance"))
+            await creature.setFlag("wildpath", `commonPolicies.${id}`, next({ flags: { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } } }));
+        else
+            await actor?.items.get(id)?.setFlag("wildpath", "reactionPolicy", next(actor.items.get(id)));
+        // Its own click is answered at once, not after the pause a changed document waits for.
+        refreshActionBar();
     }
 }
 /**
@@ -336,6 +337,8 @@ let sustained = null;
 let bar = null;
 let pending = null;
 let pendingWait = 0;
+/** The pause that changes saved in several steps wait for (an Action's cost, damage and effects; a walk): one redraw, its odds worked out once. */
+const SETTLE_MS = 250;
 /**
  * Show the bar for the creature in focus, hide it when there is none; changes to that creature re-render it. `wait`: the
  * quiet milliseconds before it is worked out again; a longer one never puts off a shorter one already waiting.
@@ -380,7 +383,7 @@ export function registerActionBar() {
             sustained = null;
             const { conditionEffect } = document?.flags?.wildpath ?? {};
             if (bar?.shownActor && (conditionEffect?.concentration || conditionEffect?.sourceRef))
-                refreshActionBar();
+                refreshActionBar(SETTLE_MS);
         });
     }
     // The odds change with the user's targets, and with where the creatures stand.
@@ -400,7 +403,7 @@ export function registerActionBar() {
     globals.Hooks.on("updateToken", (token, changes) => {
         const changed = shaping.filter(key => key in (changes ?? {}));
         if (onViewed(token) && changed.length)
-            refreshActionBar(changed.every(key => steps.includes(key)) ? 250 : 50);
+            refreshActionBar(changed.every(key => steps.includes(key)) ? SETTLE_MS : 50);
     });
     for (const hook of ["createToken", "deleteToken"])
         globals.Hooks.on(hook, (token) => { if (onViewed(token))
@@ -440,7 +443,7 @@ export function registerActionBar() {
             const system = changes?.system ?? {};
             const handed = (hook === "updateActor") && (("companion" in system) || ("aboard" in system));
             if (handed || concerns(document) || (!!bar?.shownActor && defeats(document)))
-                refreshActionBar();
+                refreshActionBar(SETTLE_MS);
         });
     }
     refreshActionBar();
