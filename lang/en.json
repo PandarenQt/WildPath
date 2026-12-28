@@ -960,6 +960,7 @@
       "NoFeat": "No feat: increase abilities",
       "About": "What it does: {name}",
       "NoDescription": "It has no description.",
+      "NoneToPick": "The compendiums this world uses have nothing of this kind: {type}.",
       "PickItem": "Pick one",
       "NoEquipment": "None of this",
       "EquipmentMissing": "{name} was not found in the compendiums, so it was not added.",
@@ -2336,6 +2337,10 @@
       "Defenses": "Defenses: {list}",
       "FilterActions": "Find an Action by name",
       "TimeLeft": "{time} left",
+      "Creation": {
+        "Label": "Making this character",
+        "Hint": "To make this character, choose each of these here, or drop it from the compendiums onto this sheet."
+      },
       "Empty": {
         "Actions": "No actions",
         "Features": "No features",

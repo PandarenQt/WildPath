@@ -7,7 +7,7 @@ import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
-import {levelUp, poolMaxima} from "./level-up.mjs";
+import {levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
 import {announceRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
@@ -40,6 +40,20 @@ function scoresPending(actor) {
   const items = [...actor.items];
   return (actor.type === "character") && !items.some(item => item.type === "background")
     && (items.reduce((sum, item) => sum + ((item.type === "class") ? (Number(item.system.levels) || 0) : 0), 0) <= 1);
+}
+
+/** What a character is made of, in the order it is best chosen: scores before the background that raises them. */
+const CREATION_STEPS = Object.freeze(["class", "abilities", "species", "background"]);
+
+/** Whether none of its ability scores is set yet: all as a new creature has them. */
+const scoresUntouched = actor => Object.values(actor.system.abilities ?? {}).every(ability => (ability.base ?? ability.value) === 10);
+
+/** The CREATION_STEPS a character still lacks, for the checklist at the top of its sheet; none once it has a class, species and background. */
+export function creationSteps(actor) {
+  if ( (actor.type !== "character") || (actor.system.companion?.kind === "summon") ) return [];
+  const has = new Set([...actor.items].map(item => item.type));
+  const missing = CREATION_STEPS.filter(step => (step === "abilities") ? (scoresPending(actor) && scoresUntouched(actor)) : !has.has(step));
+  return missing.some(step => step !== "abilities") ? missing : [];
 }
 
 /**
@@ -134,6 +148,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       endEnchantment: WildPathActorSheet.#onEndEnchantment,
       levelUp: WildPathActorSheet.#onLevelUp,
       abilityScores: WildPathActorSheet.#onAbilityScores,
+      pickOrigin: WildPathActorSheet.#onPickOrigin,
       companion: function() { return askCompanion(this.actor); },
       togglePrepared: WildPathActorSheet.#onTogglePrepared,
       toggleSpellChoice: WildPathActorSheet.#onToggleSpellChoice,
@@ -317,7 +332,10 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const total = classes.reduce((sum, item) => sum + (Number(item.system.levels) || 0), 0);
     context.levelUps = this.isEditable && (total < 20) ? classes.map(item => ({id: item.id,
       label: game.i18n.format("WILDPATH.LEVELUP.Button", {name: item.name})})) : [];
-    context.canChooseAbilityScores = this.isEditable && scoresPending(this.actor);
+    const steps = this.isEditable ? creationSteps(this.actor) : [];
+    context.creation = steps.map(type => (type === "abilities") ? {action: "abilityScores", label: "WILDPATH.ABILITYSCORES.Button"}
+      : {action: "pickOrigin", type, label: `TYPES.Item.${type}`});
+    context.canChooseAbilityScores = this.isEditable && scoresPending(this.actor) && !steps.includes("abilities");
     // Spells of 1st level or higher are prepared (2024): a toggle on each, and the count against the classes' limit.
     const choices = spellChoices(this.actor);
     for ( const row of context.actionItems ?? [] ) {
@@ -474,8 +492,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const refill = asks ? keepingFull(this.actor) : null;
     const pools = asks ? poolMaxima(this.actor) : undefined;
     // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
-    if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor)
-      && Object.values(this.actor.system.abilities).every(ability => (ability.base ?? ability.value) === 10) ) await chooseAbilityScores(this.actor);
+    if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor) && scoresUntouched(this.actor) ) await chooseAbilityScores(this.actor);
     const {created, given} = await receiveItem(this.actor, item, dropped => super._onDropItem(event, dropped));
     if ( !created || !asks ) return created;
     const answered = await levelUp(this.actor, created, LEVELLED.has(created.type)
@@ -633,6 +650,12 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const refill = keepingFull(this.actor);
     await chooseAbilityScores(this.actor);
     await refill();
+  }
+
+  /** @this {WildPathActorSheet} A class, species or background picked from a list of the compendiums' comes as one dropped does. */
+  static async #onPickOrigin(event, target) {
+    const item = await pickFromCompendiums(target.dataset.type);
+    if ( item ) await this._onDropItem(event, item);
   }
 
   /** @this {WildPathActorSheet} The next level of a class. */

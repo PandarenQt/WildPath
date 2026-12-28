@@ -119,6 +119,16 @@
           <button type="button" data-action="levelUp" data-item-id="{{entry.id}}">{{entry.label}}</button>
         {{/each}}
       </div>
+      {{#if creation.length}}
+        <section class="creation-steps" aria-label="{{localize "WILDPATH.SHEET.Creation.Label"}}">
+          <p>{{localize "WILDPATH.SHEET.Creation.Hint"}}</p>
+          <div class="actor-commands">
+            {{#each creation as |step|}}
+              <button type="button" data-action="{{step.action}}" {{#if step.type}}data-type="{{step.type}}"{{/if}}>{{localize step.label}}</button>
+            {{/each}}
+          </div>
+        </section>
+      {{/if}}
     </div>
   </header>
 

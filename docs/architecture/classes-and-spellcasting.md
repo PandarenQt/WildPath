@@ -167,6 +167,9 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
+- **An empty sheet (2026-12-28).** While a character lacks a class, species or background, its sheet lists what is missing, with its
+  ability scores while they are untouched (`creationSteps`). Each button lists the compendiums' Items of that type, within the
+  world's source settings (`pickFromCompendiums`), and the one chosen goes through `_onDropItem` as a dropped one does.
 - **A second species or background (2026-12-27, 2026-12-28).** Dropped on a creature that has one of its type, it asks whether to replace it; no adds nothing. The
   old one is deleted after the new one's choices are confirmed (`levelUp`'s `replacing`), and a closed window leaves it. What
   only the old one and the Items it gave hold (skills, feats, spells) is offered again. The new one's increases are worked

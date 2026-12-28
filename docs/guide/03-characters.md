@@ -3,10 +3,10 @@
 ## Making a character
 
 1. The GM creates an Actor of type **Character**: by default players can't create Actors. Then the GM right-clicks it in the Actors sidebar, picks **Configure Ownership**, and makes its player **Owner**.
-2. Open its sheet and the Items compendiums.
-3. Drop a class on the sheet and answer its dialog.
+2. Open its sheet. The top lists what is still missing: **Class**, **Ability Scores**, **Species** and **Background**. Press each to choose it from the compendiums, or drop it on the sheet.
+3. Choose a class and answer its dialog.
 4. Press **Ability Scores**: the standard array, point buy, or rolls. You can also type the scores.
-5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
+5. Choose a species and a background, which raises your scores. If you choose the background first and your scores are all still 10, it asks for them before it is added.
 6. Equip the armor your starting equipment gave you, and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
@@ -17,7 +17,7 @@ The order is up to you: your Hit Points end up full either way. The next section
 
 ## Leveling up
 
-The level-up dialog opens when you drop a class, species or background on your sheet, or click **Level up**. It asks for:
+The level-up dialog opens when you add a class, species or background to your sheet, or click **Level up**. It asks for:
 
 - that level's features;
 - your choices: skills, training, Weapon Mastery;

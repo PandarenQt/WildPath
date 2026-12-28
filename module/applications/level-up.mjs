@@ -347,6 +347,27 @@ async function offeredEntries() {
     return all;
 }
 /**
+ * Ask which Item of a `type` (class, species, background) to take from the compendiums this world offers; null when closed.
+ * Those of the same name say which book they are from.
+ */
+export async function pickFromCompendiums(type) {
+    const label = localize(`TYPES.Item.${type}`);
+    const entries = (await offeredEntries()).flatMap(({ entry, offered }) => (offered && (entry.type === type)) ? [entry] : [])
+        .sort((a, b) => a.name.localeCompare(b.name));
+    if (!entries.length) {
+        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.NoneToPick", { type: label }));
+        return null;
+    }
+    const nameIn = ({ name, flags }) => {
+        const book = flags?.wildpath?.source?.book;
+        return (book && (entries.filter(other => other.name === name).length > 1)) ? `${name} (${book})` : name;
+    };
+    const form = await askForm({ title: label, width: 420, watch: watchForm, ok: localize("WILDPATH.LEVELUP.Confirm"),
+        content: `<div class="wildpath level-up"><fieldset><legend>${escape(label)}</legend><div class="level-up-pick"><select name="uuid" required aria-label="${escape(label)}"><option value=""></option>${entries.map(entry => `<option value="${escape(entry.uuid)}">${escape(nameIn(entry))}</option>`).join("")}</select>${infoButton(label, { select: "uuid" })}</div></fieldset></div><p class="level-up-missing" role="status"></p>` });
+    const uuid = String(form?.get("uuid") ?? "");
+    return uuid ? await globals().fromUuid(uuid) : null;
+}
+/**
  * The feats and subclasses the compendiums offer, those its creature meets the prerequisites of: with what this level
  * itself `granted` (a Fighting Style feat needs the feature its own level gives).
  */
