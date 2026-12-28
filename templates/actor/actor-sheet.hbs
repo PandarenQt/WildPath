@@ -333,8 +333,8 @@
               <input type="number" name="system.currency.{{coin.id}}" value="{{coin.value}}" min="0" step="1" {{disabled (not ../editable)}}></label>{{/each}}</span>{{/if}}
             {{#if openToTake}}<label class="row-detail" title="{{localize "WILDPATH.HANDOVER.OpenHint"}}"><input type="checkbox" name="flags.wildpath.openToTake" {{checked openToTake.on}}> {{localize "WILDPATH.HANDOVER.Open"}}</label>{{/if}}
             {{#if editable}}
-              <button type="button" class="row-command" data-action="give" title="{{localize "WILDPATH.HANDOVER.GiveHint"}}">{{localize "WILDPATH.HANDOVER.GiveButton"}}</button>
-              <button type="button" class="row-command" data-action="search" title="{{localize "WILDPATH.HANDOVER.SearchHint"}}">{{localize "WILDPATH.HANDOVER.SearchButton"}}</button>
+              <button type="button" class="row-command" data-action="give" aria-label="{{localize "WILDPATH.HANDOVER.GiveButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.GiveHint"}}">{{localize "WILDPATH.HANDOVER.GiveButton"}}</button>
+              <button type="button" class="row-command" data-action="search" aria-label="{{localize "WILDPATH.HANDOVER.SearchButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.SearchHint"}}">{{localize "WILDPATH.HANDOVER.SearchButton"}}</button>
             {{/if}}
             <button type="button" class="row-command" data-action="createItem" data-type="gear">{{localize "WILDPATH.SHEET.Create"}}</button>
           </h4>
