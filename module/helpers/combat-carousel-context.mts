@@ -24,6 +24,15 @@ export function unspentOnTurn(actor: CarouselActor | null | undefined) {
   return {action: left("action"), bonus: left("bonus"), movement: left("movement")};
 }
 
+/**
+ * A name as its first words and the short mark at its end that tells it from others of its kind ("Goblin Warrior" and "(2)",
+ * "Guard" and "B"), so a narrow tile can cut the one and keep the other. No mark: "".
+ */
+export function nameParts(name: string) {
+  const [, stem=name, mark=""] = /^(.*\S)\s+(\(?#?(?:\d+|\p{L}{1,2})\)?)$/u.exec(name) ?? [];
+  return {stem, mark};
+}
+
 export function combatCarouselContext({combat, isGM=false, conditions=[]}: {combat: CarouselCombat; isGM?: boolean;
   conditions?: readonly ConditionDefinition[]}) {
   // A combat not begun (round 0, no turn) shows its first round and creature.
@@ -41,6 +50,7 @@ export function combatCarouselContext({combat, isGM=false, conditions=[]}: {comb
       return [{
         id: combatant.id,
         name: combatant.name ?? combatant.id,
+        ...nameParts(combatant.name ?? combatant.id),
         img: combatant.img ?? null,
         active: index === current,
         defeated: !!combatant.defeated,

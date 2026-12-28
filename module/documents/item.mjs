@@ -34,8 +34,9 @@ async function chooseTestSkill(actor, skills, name) {
     const bonus = resolveActorCheckStatistic(actor, {skill})?.totalModifier ?? 0;
     return `<option value="${skill}">${game.i18n.localize(SKILLS[skill]?.label ?? skill)} (${bonus < 0 ? bonus : `+${bonus}`})</option>`;
   }).join("");
-  const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: game.i18n.format("WILDPATH.COMMON.ChooseSkill", {name})},
-    content: `<select name="skill">${options}</select>`, ok: {label: game.i18n.localize("WILDPATH.PROMPT.Confirm")}, rejectClose: false});
+  const title = game.i18n.format("WILDPATH.COMMON.ChooseSkill", {name});
+  const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title},
+    content: `<select name="skill" aria-label="${foundry.utils.escapeHTML(title)}">${options}</select>`, ok: {label: game.i18n.localize("WILDPATH.PROMPT.Confirm")}, rejectClose: false});
   return skills.includes(answer?.skill) ? answer.skill : null;
 }
 
@@ -58,8 +59,9 @@ async function chooseDispelTarget(sourceToken, feet, name) {
     return null;
   }
   const options = choices.map(choice => `<option value="${escape(choice.value)}">${escape(choice.label)}</option>`).join("");
+  const title = game.i18n.format("WILDPATH.DISPEL.Choose", {name});
   const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"],
-    window: {title: game.i18n.format("WILDPATH.DISPEL.Choose", {name})}, content: `<select name="target">${options}</select>`,
+    window: {title}, content: `<select name="target" aria-label="${escape(title)}">${options}</select>`,
     ok: {label: game.i18n.localize("WILDPATH.PROMPT.Confirm")}, rejectClose: false});
   return choices.find(choice => choice.value === answer?.target)?.intent ?? null;
 }
@@ -69,8 +71,8 @@ async function chooseDispelTarget(sourceToken, feet, name) {
  * user can't see (2024: with Disadvantage), or null when not.
  */
 async function askUntargeted(definition, name) {
-  return foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light"], rejectClose: false,
-    window: {title: game.i18n.localize("WILDPATH.UNTARGETED.Title")},
+  return foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light", "stacked-buttons"], rejectClose: false,
+    window: {title: game.i18n.localize("WILDPATH.UNTARGETED.Title")}, position: {width: 400},
     content: `<p>${foundry.utils.escapeHTML(game.i18n.format("WILDPATH.UNTARGETED.Text", {name}))}</p>`,
     buttons: [
       {action: "roll", label: "WILDPATH.UNTARGETED.Roll", callback: () => true},

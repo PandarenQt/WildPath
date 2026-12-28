@@ -752,6 +752,10 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar :is(button, summary):is(:focus-visible, [data-keyboard-focus]), #wildpath-combat-carousel button:is(:focus-visible, [data-keyboard-focus]), #wildpath-landing button:focus-visible {
   outline: 2px solid var(--wp-hud-accent); outline-offset: 1px;
 }
+/* Inside a tile or portrait: its scrolling row would cut it, and the gold edge of the active turn hide it. */
+#wildpath-combat-carousel .carousel-turn > button:is(:focus-visible, [data-keyboard-focus]), #wildpath-landing .landing-member:focus-visible { outline-offset: -3px; }
+/* Foundry's glow on a pointed-at or focused button: the HUD is flat too. */
+:is(#wildpath-action-bar, #wildpath-combat-carousel, #wildpath-landing) button { box-shadow: none; }
 #wildpath-action-bar .bar-concentration {
   display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 4px; border: 1px solid var(--wp-hud-accent); border-radius: 4px;
 }
@@ -768,19 +772,27 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 #wildpath-action-bar .bar-resource.would-spend { border-color: var(--wp-hud-accent); }
 /* The padding leaves room for focus rings. */
-#wildpath-action-bar .bar-groups { display: flex; gap: 6px 10px; flex-wrap: wrap; min-height: 2.25rem; overflow-y: auto; padding: 3px;
+#wildpath-action-bar .bar-groups { min-height: 2.25rem; overflow-y: auto; padding: 1px 3px; white-space: nowrap;
   scrollbar-color: var(--wp-hud-muted) transparent; }
-#wildpath-action-bar .bar-group, #wildpath-action-bar .bar-group-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-/* The group's name and its Actions on one line; a browser without this pseudo-element puts the name above them. */
+/* The groups run on like words, so a line is full before the next begins; it breaks at the template's <wbr>. */
+#wildpath-action-bar :is(.bar-group, .bar-group-actions) { display: inline; }
 #wildpath-action-bar .bar-group::details-content { display: contents; }
+/* An Action with its own buttons. The first leaves room for its group's name. */
+#wildpath-action-bar .bar-entry { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%; }
+#wildpath-action-bar .bar-entry:first-child { max-width: calc(100% - 9rem); }
+#wildpath-action-bar :is(.bar-group-label, .bar-entry) { vertical-align: middle; margin: 2px 0; }
+#wildpath-action-bar :is(.bar-entry:last-child, .bar-group-count) { margin-right: 8px; }
 #wildpath-action-bar .bar-group:not([open])::details-content { display: none; }
-#wildpath-action-bar .bar-group-label { display: list-item; list-style-position: inside; min-height: 24px; align-content: center;
-  padding: 0 4px; border-radius: 3px; color: var(--wp-hud-muted); cursor: pointer; white-space: nowrap; }
+#wildpath-action-bar .bar-group-label { display: inline-block; list-style: disclosure-closed inside; min-height: 24px; align-content: center;
+  max-width: 100%; padding: 0 4px; border-radius: 3px; color: var(--wp-hud-muted); cursor: pointer; }
+#wildpath-action-bar .bar-group-label > span { display: list-item; overflow: hidden; text-overflow: ellipsis; }
+#wildpath-action-bar .bar-group[open] > .bar-group-label { list-style-type: disclosure-open; }
 #wildpath-action-bar .bar-group-label:hover { color: var(--wp-hud-text); }
 #wildpath-action-bar .bar-group[open] .bar-group-count { display: none; }
-#wildpath-action-bar .bar-action { display: flex; align-items: center; gap: 4px; width: auto; flex: 0 0 auto; white-space: nowrap;
+#wildpath-action-bar .bar-action { display: flex; align-items: center; gap: 4px; width: auto; max-width: 100%; white-space: nowrap;
   padding: 2px 6px; }
 /* The actions every creature has show as icons, named in their tooltip (Baldur's Gate 3's common actions). */
+#wildpath-action-bar .bar-action-label { overflow: hidden; text-overflow: ellipsis; }
 #wildpath-action-bar .bar-group[data-group="common"] .bar-action-label { display: none; }
 #wildpath-action-bar .bar-group[data-group="common"] .bar-action { padding: 2px; }
 #wildpath-action-bar .bar-action img { border: none; }
@@ -887,7 +899,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 }
 #wildpath-combat-carousel .carousel-turns { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-x: auto;
   scrollbar-color: var(--wp-hud-muted) transparent; }
-#wildpath-combat-carousel .carousel-turn { width: 56px; border: 2px solid transparent; border-radius: 4px; }
+#wildpath-combat-carousel .carousel-turn { width: 56px; margin: 0; border: 2px solid transparent; border-radius: 4px; }
 #wildpath-combat-carousel .carousel-turn > button {
   display: flex; flex-direction: column; align-items: center; gap: 0; width: 100%; height: auto; padding: 2px; border: none;
   background: none; color: inherit; font: inherit; cursor: pointer;
@@ -896,7 +908,9 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }
-#wildpath-combat-carousel .turn-name { max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name is cut before the mark that tells it from its like: "Gob… (2)". */
+#wildpath-combat-carousel .turn-name { display: flex; gap: 2px; max-width: 52px; white-space: nowrap; }
+#wildpath-combat-carousel .turn-stem { overflow: hidden; text-overflow: ellipsis; }
 #wildpath-combat-carousel .turn-health { width: 48px; height: 4px; background: var(--wp-hud-health-track); border-radius: 2px; }
 #wildpath-combat-carousel .turn-health span { display: block; height: 100%; background: var(--wp-hud-health); border-radius: 2px; }
 #wildpath-combat-carousel .turn-conditions { display: flex; flex-wrap: wrap; gap: 1px; }
@@ -910,7 +924,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   color: var(--wp-hud-text); font-size: 0.85rem; }
 /* A player's own character keeps the action bar open; here nothing acts. */
 body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
-#wildpath-landing :is(ul, h1) { margin: 0; padding: 0; border: none; list-style: none; }
+#wildpath-landing :is(ul, li, h1) { margin: 0; padding: 0; border: none; list-style: none; }
 #wildpath-landing .landing-party { display: flex; justify-content: safe center; gap: 4px; height: clamp(180px, 42vh / var(--ui-scale, 1), 420px); overflow-x: auto;
   scrollbar-color: var(--wp-hud-muted) transparent; }
 /* The one under the pointer or focus widens, so its portrait and lines show whole. */
@@ -957,11 +971,11 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath.item .progression-tables label { display: grid; grid-template-columns: 10em minmax(0, 1fr); align-items: center; gap: 8px; }
 .wildpath.item .progression-tables :is(.hint, .field-error) { margin: 0; }
 
-/* A choice's question sits above its options (prompt adapter's `stacked`); wrapped lines keep text spacing, not an input's height. */
-.wildpath-prompt .form-group.stacked > label { line-height: 1.4; }
-/* A reaction's options, one full-width button each, a long name wrapping. */
-.wildpath.reaction-prompt .form-footer { flex-direction: column; align-items: stretch; }
-.wildpath.reaction-prompt .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
+/* A long label wraps with text spacing, not an input's height. */
+.wildpath-prompt .form-group > label { line-height: 1.4; }
+/* A reaction's options, and what to do with no target: one full-width button each, a long name wrapping. */
+.wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer { flex-direction: column; align-items: stretch; }
+.wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
 /* First for the keyboard, below the reactions to the eye; the GM's "give it back" stays last. */
 .wildpath.reaction-prompt .form-footer .decline { order: 1; }
 .wildpath.reaction-prompt .form-footer [data-action="passBack"] { order: 2; }
@@ -970,7 +984,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath-configuration-preview dt { font-weight: bold; }
 .wildpath-configuration-preview dd { margin: 0; }
 /* A spell's slot buttons, by level: cast with that slot, no dialog. */
-#wildpath-action-bar .bar-slots { display: inline-flex; gap: 1px; margin-left: -2px; }
+#wildpath-action-bar .bar-slots { display: inline-flex; gap: 1px; }
 #wildpath-action-bar .bar-slot { width: auto; min-width: 18px; padding: 0 3px; line-height: 1.2; font-size: var(--font-size-11, 11px); }
 /* Skills (G8): a proficiency select, the skill and its ability, and the check bonus. */
 .wildpath.sheet .skills-block .skill-list { list-style: none; margin: 0; padding: 0; columns: 240px; column-gap: 0.75rem; }

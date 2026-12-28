@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {actionLines, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
+import {actionLines, promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
 import {scrollDefinition} from "../module/helpers/spell-scrolls.mjs";
 import {WILDPATH} from "../module/config.mjs";
 
@@ -54,7 +55,7 @@ test("a higher slot that needs no Concentration says so in the choices", () => {
 test("an Action's lines say its range, area, save and dice, with its lowest slot chosen", () => {
   const fireball = linesOf(spell("fireball-phbsplFireball00"), slot(3));
   assert.deepEqual([fireball.Range, fireball.Area, fireball.Damage], ["150 ft.", "20 ft. radius", "8d6 Fire"]);
-  assert.match(fireball.Spends, /Level 3 slot/u);
+  assert.match(fireball.Spends, /Level 3 spell slot/u);
   const broke = linesOf(spell("fireball-phbsplFireball00"), {resources: {action: {value: 0, max: 1}}, pools: []});
   assert.deepEqual([broke.Range, broke.Damage, broke.Spends], ["150 ft.", "8d6 Fire", undefined], "with no slot left it still says what it does");
 });
@@ -85,4 +86,21 @@ test("a costly Material component is shown, in the choices too; a follow-up, a s
   for ( const file of ["crystal-ball-scrying-11x9k74lkt6k0000", "heroes-feast-consume-feast-17dt0mevl6cby000"] ) {
     assert.equal(spell(file).metadata?.materials, undefined, file);
   }
+});
+
+test("movement spent reads in feet, not as a number of movements", () => {
+  const mount = commonAction({uuid: "Actor.hero", system: {walkingSpeed: 30}}, "mount", {mountable: true, ownsTarget: true}).system.definition;
+  assert.equal(linesOf(mount, {resources: {movement: {value: 30, max: 30}}}).Spends, "15 ft of movement");
+});
+
+test("a choice whose option is too long for a field beside its label puts the label above it", async () => {
+  const content = async id => {
+    let shown;
+    const action = commonAction({uuid: "Actor.hero", system: {walkingSpeed: 30}}, id, {mountable: true, ownsTarget: true});
+    await promptActionConfiguration({definition: action.system.definition, actorSystem: {resources: {action: {value: 1, max: 1}, movement: {value: 30, max: 30}}},
+      DialogV2: {input: async options => { shown = options.content; return null; }}});
+    return shown;
+  };
+  assert.match(await content("mount"), /class="form-group stacked"/u);
+  assert.match(await content("improvised"), /class="form-group"/u);
 });

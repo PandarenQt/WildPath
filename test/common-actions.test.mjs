@@ -18,6 +18,7 @@ import {helpedByAlly} from "../module/adapters/foundry-v14-auras.mjs";
 import {requiresContext, waitsForTurn} from "../module/helpers/combat.mjs";
 import {storedCastOf} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {rollReply} from "./fixtures/roll-reply.mjs";
+import {readFileSync} from "node:fs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
@@ -880,4 +881,12 @@ test("Ready a Spell holds a cantrip without a slot, and is offered only with a s
   const {configuration} = actionDefinitionFromItem(commonAction(actor, "readyspell")).definition;
   assert.deepEqual(configuration[0].options.map(option => [option.value, option.effects[0].min, option.effects[0].max]), [["fireball", 3, undefined], ["firebolt", 0, 0]]);
   assert.equal(commonAction((await readied(t, {running: ARCHER, statuses: []})).actor, "readyspell"), null, "no spell");
+});
+
+test("each common action has an icon of its own: the bar shows them without a name", () => {
+  const source = readFileSync(new URL("../module/helpers/common-actions.mts", import.meta.url), "utf8");
+  const icons = Object.fromEntries([...source.matchAll(/^ {2}(\w+): \{name: "WILDPATH\.COMMON\.\w+", img: "([^"]+)"/gmu)].map(([, id, img]) => [id, img]));
+  icons.opportunity = source.match(/uuid: "common:opportunity".*img: "([^"]+)"/u)?.[1];
+  assert.deepEqual(Object.keys(icons).sort(), [...COMMON_ACTION_IDS].sort());
+  assert.equal(new Set(Object.values(icons)).size, COMMON_ACTION_IDS.length);
 });
