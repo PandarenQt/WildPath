@@ -458,6 +458,17 @@ needing Warlock levels was offered. Armor of Shadows was added.
     (`AUTOMATED_NOTES`).
 - **The pool chosen pays.** A resource choice's option is paid from the pool it named (`resourceId` on the requirement),
   not from another pool with the same capability: Pact Magic slots chosen are not swapped for a level-1 slot.
+- **One spell slot per turn (2026-12-28, Q163 (b)).** The `oneSpellSlotPerTurn` world setting, off by default.
+  `slotTurnOf(actor)` gives the combat turn and whether a slot was cast with on it (`flags.wildpath.onceUsed.spell-slot`);
+  `foundryActorSystemSnapshot` carries it as `slotTurn`, and `economyResourcesFromActorResources` then lets no slot pool
+  pay for an Action tagged `spell` or `smite` (`SLOT_CAST_TAGS`). The bar, its tooltip, the dialog, the reaction offers
+  and the commit all read those resources, so they agree. Sorcery Points made from a slot, and a branch that costs no
+  slot (a free cast, a free smite), are not touched.
+  - The slot is recorded with its payment, in the same transaction (`castsWithSlot`), and by a counter that wastes it. A
+    slot not expended (Counterspell, Boon of Spell Recall) does not count.
+  - A spell being cast is paid for at its end, so until then its caster's reactions see its slot as used (`casting`,
+    foundryActionReactionServices).
+  - `flags.wildpath.slotSpellTurn` is another record: spells other than a smite, which the 2014 smite reads.
 
 The ruleset lives in one module (`helpers/spellcasting.mts`), so another ruleset replaces that module
 rather than branching inside callers (AGENTS §10).

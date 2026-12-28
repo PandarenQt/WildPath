@@ -1,4 +1,5 @@
 import {
+  SLOT_CAST_TAGS,
   economyResourcesFromActorResources,
   normalizeActivationCost,
   resolvePaymentOptions,
@@ -1641,6 +1642,9 @@ function resolveConfiguredPayment({definition, resources, policies, selectedPlan
 
 /** Whether a payment plan spends a spell slot (a Pact Magic slot too). */
 export const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => String(entry?.resourceId ?? "").includes("spell-slot."));
+
+/** Whether a payment plan casts with a spell slot, by its Action's tags: what one slot per turn counts (slotTurnOf). */
+export const castsWithSlot = (plan, tags) => spendsSpellSlot(plan) && (tags ?? []).some(tag => SLOT_CAST_TAGS.includes(tag));
 
 /** The level of the spell slot a resolved configuration spends, or null: a cast paid with an item's charges, or free, has a `castingLevel` but no slot. */
 export const spentSlotLevel = configuration => (spendsSpellSlot(configuration?.selectedPaymentPlan) ? configuration.castingLevel ?? null : null);

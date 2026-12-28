@@ -8,7 +8,7 @@ import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { barredUnprepared } from "./cast-options.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
-import { requiresContext, tooLongForCombat } from "./combat.mjs";
+import { requiresContext, slotTurnOf, tooLongForCombat } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
 const viewModel = createActionBarViewModel;
 const policyOf = reactionPolicyOf;
@@ -64,9 +64,10 @@ const resourceIds = (payment) => (payment?.resources ?? []).flatMap(resource => 
  * The slots a spell can be cast with now. `slots`, when the slot is its only choice: a button for each, by level, with
  * what it spends beside `cost`. `cheapest`: what the first of them spends.
  */
-function slotChoices(item, actorSystem, cost) {
+function slotChoices(item, actor, cost) {
+    const actorSystem = actor.system;
     const definition = definitionOf(item, { actorSystem }).definition;
-    const discovery = definition ? discover({ definition, actorSystem }) : null;
+    const discovery = definition ? discover({ definition, actorSystem, resources: economyResourcesFromActorResources(actorSystem ?? {}, slotTurnOf(actor)) }) : null;
     const requests = discovery?.ok ? discovery.requests ?? [] : [];
     const request = requests.find(entry => (entry.type === "resource") && entry.options?.length);
     if (!request)
@@ -212,6 +213,10 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
                 key: String(rawDefinition(action)?.metadata?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""
             };
         const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];
+        // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
+        if (failures.some(({ code, resourceId }) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot."))) {
+            return { key: "WILDPATH.ACTIONBAR.Reason.SlotThisTurn", name: "" };
+        }
         const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")
                 .map(failure => resourceLabels.get(String(failure.resourceId)) ?? localize(ECONOMY_LABELS[String(failure.resourceId)] ?? String(failure.resourceId))))];
         // "No Bonus Action or Action left": neither is left, true whether either or both would pay; in the game's language.
@@ -231,7 +236,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const enabled = action.enabled && ready(action);
         const cost = enabled ? spendsOf(action) : [];
         // A spell with a slot to choose, while usable.
-        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor.system, cost) : null;
+        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost) : null;
         return { id: action.id, label: action.label,
             img: action.img ?? "icons/svg/sword.svg", enabled,
             disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)

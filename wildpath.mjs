@@ -246,6 +246,9 @@ Hooks.once("init", () => {
   // Baldur's Gate 3 rule (B3, off by default): Shove costs a Bonus Action instead of an Action.
   setting("bonusActionShove", {type: Boolean, default: false});
 
+  // 2024 (Q163, off by default): one spell slot a turn to cast with, Divine Smite included (slotTurnOf).
+  setting("oneSpellSlotPerTurn", {type: Boolean, default: false});
+
   // Level advancement (2024): by experience points, awarded when a combat ends, or by the GM's milestones.
   setting("advancement", {
     type: String,

@@ -15,6 +15,7 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 | GM may reroll monster rolls with players' inspiration | The GM may spend a player character's Heroic Inspiration to reroll a monster's d20. |
 | Roll hit points on level up | Roll each new level's Hit Die, or take its average (the 2024 default). |
 | Shove as a Bonus Action | Baldur's Gate 3's rule: Shove costs a Bonus Action instead of an Action. |
+| One spell slot per turn | Off by default: the 2024 rule that a creature can cast only one spell with a spell slot on each turn, in combat. Divine Smite counts; cantrips and spells cast without a slot don't. |
 | Creatures block movement | On by default: a creature can't move through a hostile creature's space unless that creature is Tiny, Incapacitated or two sizes apart from it, and no creature can end its move in another's space. The GM's own drags are not checked. |
 | Moving through another creature is Difficult Terrain | Off by default: the 2024 rule that moving through the space of a creature that isn't Tiny or an ally costs twice the movement. |
 | High ground | Baldur's Gate 3's rule: +2 to attacks from 8 feet or more above the target, −2 from 8 feet below. |

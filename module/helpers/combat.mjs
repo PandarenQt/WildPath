@@ -81,6 +81,17 @@ export function combatTurnKey(actor, game=globalThis.game) {
   return combat ? `${combat.id}:${combat.round}:${combat.turn ?? 0}` : null;
 }
 
+/**
+ * The `oneSpellSlotPerTurn` world setting's count for `actor`: `{key, turn, spent}`, `spent` once a spell cast with a slot is
+ * recorded this combat turn (`flags.wildpath.onceUsed.<key>`). Null with the setting off, or outside combat.
+ */
+export function slotTurnOf(actor, game=globalThis.game) {
+  let on = false;
+  try { on = game?.settings?.get("wildpath", "oneSpellSlotPerTurn") === true; } catch (_error) {}
+  const turn = on ? combatTurnKey(actor, game) : null;
+  return turn ? {key: "spell-slot", turn, spent: actor?.flags?.wildpath?.onceUsed?.["spell-slot"] === turn} : null;
+}
+
 /** Whether an Action that takes a minute or longer (`longUse`) is refused now: a combat has started, as for a Ritual. */
 export function tooLongForCombat(definition, actor, game=globalThis.game) {
   return Boolean(definition?.longUse) && (fightOf(actor, game) !== null);

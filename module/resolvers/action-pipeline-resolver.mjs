@@ -20,6 +20,7 @@ import {
 } from "../helpers/action-definitions.mjs";
 import {
   ACTION_CONFIGURATION_CODES,
+  castsWithSlot,
   discoverActionConfigurationChoices,
   resolveActionConfiguration,
   validateResolvedActionConfiguration
@@ -4317,6 +4318,8 @@ function createPaymentStage() {
           plan: controllerPayment.mutationPlan,
           payerRef: input.controller.actorRef
         }] : []), ...oncePerTurnPlans(state.metadata?.once), ...attackOpeningPlans(state.actionDefinition, payment.paymentPlan),
+        // One spell slot per turn: a slot Boon of Spell Recall kept was not expended.
+        ...((castsWithSlot(payment.paymentPlan, state.actionDefinition?.tags) && !recall?.kept) ? oncePerTurnPlans(input.actorSystem?.slotTurn) : []),
         // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
         ...rollModeCancelPayments(input)],
         data: {

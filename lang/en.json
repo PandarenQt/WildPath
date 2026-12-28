@@ -32,6 +32,10 @@
         "Name": "High ground (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: an attack from 8 feet or more above its target gets +2 to its attack roll, and one from 8 feet or more below gets -2. Off: height gives no bonus, as in the 2024 rules."
       },
+      "OneSpellSlotPerTurn": {
+        "Name": "One spell slot per turn",
+        "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
+      },
       "BatchSaves": {
         "Name": "Several saves at once",
         "Hint": "When you roll saves for several creatures at once (a Fireball on your monsters): one window to type some and roll the rest, or every save rolled for you. One save is asked for on its own.",
@@ -1120,6 +1124,7 @@
       "Reason": {
         "Spent": "No {name} left",
         "NoResource": "No {name} to spend",
+        "SlotThisTurn": "Already used a spell slot this turn",
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
         "Requires": "Can't be used now",
