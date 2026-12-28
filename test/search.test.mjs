@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {SEARCH_QUERY, findHidden, perceivedRoll, perceivedTotal, registerSearch, searchCard, searchCheckOf} from "../module/adapters/foundry-v14-search.mjs";
+import {SEARCH_QUERY, findHidden, noticeAreas, perceivedRoll, perceivedTotal, registerSearch, searchCard, searchCheckOf} from "../module/adapters/foundry-v14-search.mjs";
 
 test("a hidden creature's own `perceived` modes count against it alone: the dice its d20 needs, and the total they make", () => {
   assert.deepEqual([perceivedRoll("normal", "normal"), perceivedRoll("advantage", "advantage"), perceivedRoll("normal", "disadvantage"),
@@ -156,4 +156,70 @@ test("Item#use: a Search checked with a skill it finds with asks the active GM t
   picked = "insight";
   await WildPathItem.prototype.use.call(commonAction(actor, "search"));
   assert.deepEqual([rolls[1], queries.length], [{skill: "insight"}, 1], "Insight finds no one");
+});
+
+/** The world above with a hidden trap `at` squares down from its first square, as the areas adapter stores it. */
+function trapped({at=2, visibility=1, walls=[], ...persistence}={}) {
+  const made = world({walls});
+  Object.assign(made.scene.grid, {type: 1, sizeX: 100, sizeY: 100, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}),
+    getCenterPoint: ({i, j}) => ({x: (j * 100) + 50, y: (i * 100) + 50}), getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})});
+  const region = {uuid: "Region.trap", id: "trap", parent: made.scene, visibility, deleted: false, flags: {wildpath: {area: {label: "Pit", topology: "square",
+    fields: [{x: at, y: 0}], shape: "cube", size: 5, attached: false, band: {bottom: null, top: null}, applied: {},
+    persistence: {triggers: [], hidden: true, foundDC: 15, ...persistence}}}},
+  async update(data) { if ( "visibility" in data ) this.visibility = data.visibility; if ( data["flags.wildpath.noticed"] ) this.flags.wildpath.noticed = true; },
+  async delete() { this.deleted = true; }};
+  made.scene.regions = [region];
+  return {...made, region};
+}
+
+test("a check finds a hidden trap by its own skill and DC, within 30 feet and in sight; Disarm ends one beside its creature", async t => {
+  const keys = ["game", "ChatMessage", "foundry"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  const posted = [];
+  globalThis.ChatMessage = {create: async data => posted.push(data.content), getSpeaker: () => ({}), getWhisperRecipients: () => [{id: "gm"}]};
+  globalThis.foundry = {utils: {escapeHTML: text => text}};
+  const use = async (trap, flags={}, total=17) => {
+    const made = trapped(trap);
+    const searcher = made.place("searcher", 0, 0, 1, {statuses: []});
+    Object.assign(searcher.actor, {uuid: "Actor.searcher", testUserPermission: () => true});
+    globalThis.game = {i18n: {format: (key, data) => `${key} ${data.found ?? data.trap}`},
+      scenes: {get: () => ({tokens: {get: () => searcher}})}};
+    await searchCard(card({total, flags}), "owner");
+    return made.region;
+  };
+  assert.equal((await use()).visibility, 2, "17 meets 15");
+  assert.deepEqual(posted, ["<p>WILDPATH.SEARCH.Found Pit</p>"]);
+  assert.equal((await use({foundDC: 18})).visibility, 1);
+  assert.equal((await use({at: 9})).visibility, 1, "too far");
+  assert.equal((await use({walls: [{c: [-500, 150, 900, 150], sight: 20}]})).visibility, 1, "behind a wall");
+  assert.equal((await use({foundBy: "investigation"})).visibility, 1, "Perception doesn't find a pit's lid");
+  assert.equal((await use({foundBy: "investigation"}, {skill: "investigation", search: "areas"})).visibility, 2);
+  const disarm = (trap, total) => use({at: 1, visibility: 2, disarmDC: 15, ...trap}, {skill: "sleight-of-hand", search: "disarm"}, total);
+  assert.deepEqual([(await disarm({}, 15)).deleted, (await disarm({}, 14)).deleted, (await disarm({disarmDC: 0}, 3)).deleted], [true, false, true]);
+  assert.equal((await disarm({visibility: 1}, 20)).deleted, false, "one not found yet");
+  assert.equal((await disarm({at: 3}, 20)).deleted, false, "not beside it");
+});
+
+test("a character's Passive Perception that meets a hidden trap's DC tells the GMs once", async t => {
+  const keys = ["game", "ChatMessage", "foundry"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  const posted = [];
+  globalThis.ChatMessage = {create: async data => posted.push(data), getWhisperRecipients: () => [{id: "gm"}]};
+  globalThis.foundry = {utils: {escapeHTML: text => text}};
+  globalThis.game = {i18n: {format: (key, {passive, dc}) => `${passive} ${dc}`}};
+  const walk = async (trap, wits, type="character") => {
+    const made = trapped(trap);
+    const walker = made.place("walker", 0, 0, 1, {statuses: []});
+    Object.assign(walker.actor, {type, system: {senses: {}, abilities: {wits: {value: wits}}}});
+    posted.length = 0;
+    await noticeAreas(walker);
+    await noticeAreas(walker);
+    return [posted.map(({content, whisper}) => [content, whisper]), made.region.visibility];
+  };
+  assert.deepEqual(await walk({foundDC: 13}, 16), [[["<p>13 13</p>", ["gm"]]], 1], "told once; players don't see it yet");
+  assert.deepEqual(await walk({foundDC: 14}, 16), [[], 1]);
+  assert.deepEqual(await walk({foundDC: 13}, 16, "npc"), [[], 1]);
+  assert.deepEqual(await walk({foundDC: 13, foundBy: "investigation"}, 16), [[], 1]);
 });

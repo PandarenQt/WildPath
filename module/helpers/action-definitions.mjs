@@ -2324,7 +2324,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
- * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
@@ -2346,7 +2346,8 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * ends it once its triggers have sprung that often (a trigger with no `action` only springs it: a glyph stepped on),
  * leaving `budget.leaves` around its center (Symbol's sphere: no concentration, elevation, endsWhen, dispellable, budget,
  * blocks, walls, sections, onObject or endsWhenReached of its own; a duration of its own is allowed). `hidden` shows its
- * Region, and its Action's chat card, to GMs only until it first springs (a set trap).
+ * Region, and its Action's chat card, to GMs only until it first springs (a set trap) or is found: a check of `foundBy`
+ * (Perception when absent) that meets `foundDC`. `disarmDC` lets the common Disarm end it once seen (0: whatever the check).
  */
 function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null, bound=null) {
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
@@ -2437,6 +2438,11 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   else if ( persistence.hidden && (surrounds || (path !== "area.persistence")) ) {
     fail(".hidden", "Only an Action's own placed area is hidden: not an emanation, one cast on an object, nor one an area leaves.");
   }
+  // What finds a hidden one and what disarms it (foundry-v14-search.mts).
+  for ( const key of ["foundDC", "disarmDC"] ) if ( (persistence[key] != null) && !(Number.isInteger(persistence[key]) && (persistence[key] >= 0)) ) {
+    fail(`.${key}`, `A lasting area's ${key} is a whole number, 0 or more.`);
+  }
+  if ( ((persistence.foundDC != null) || (persistence.foundBy != null)) && !persistence.hidden ) fail(".foundDC", "Only a hidden area is found.");
   // Farther than this many feet from its caster it ends (the areas adapter's endBeyond): not one that goes with its caster.
   if ( (persistence.endsBeyond != null) && !(Number.isFinite(persistence.endsBeyond) && (persistence.endsBeyond > 0)) ) {
     fail(".endsBeyond", "A lasting area's endsBeyond is a number of feet above 0.");

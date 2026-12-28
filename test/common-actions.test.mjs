@@ -18,11 +18,11 @@ import {rollReply} from "./fixtures/roll-reply.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
-    "search", "study", "influence", "escape", "free", "slip", "stand", "extinguish", "utilize", "opportunity"]);
+    "search", "study", "influence", "escape", "free", "slip", "stand", "extinguish", "disarm", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "extinguish", "assist", "stabilize"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "extinguish", "disarm", "assist", "stabilize"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);

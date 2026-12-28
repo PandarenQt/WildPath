@@ -1404,7 +1404,7 @@ export default class WildPathActor extends Actor {
       flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
         ...(said.length ? {situations: said} : {}), ...(studied.length ? {about: studied} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
-        ...(search ? {search: true, rollModes: modes.map(entry => entry?.mode ?? entry),
+        ...(search ? {search, rollModes: modes.map(entry => entry?.mode ?? entry),
           ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}}}});
     // A check uses up the help it had (Assist's Advantage).
     if ( !save ) await game.wildpath?.endEffectsWhenChecked?.(this, {ability: used, skill});

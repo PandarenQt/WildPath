@@ -5197,7 +5197,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? `${slugify(document.name)}-affected` : null;
     if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
       ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
-    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
+    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document)}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
@@ -12615,20 +12615,37 @@ function withPitFall(definition, text) {
  * 5-foot square placed anywhere, with no duration, that springs on each creature entering it: its save or attack, and
  * its damage and effects. Setting it does nothing else. A trap its user sets (gearTrap: a Hunting Trap) costs that
  * action (`costs`), is placed within reach (`range`) and springs once (`once: "area"`). `hidden`: seen by GMs only until it
- * springs, so not one a player sets. shortcut: finding it (Wisdom
- * (Perception)) and disarming it are by hand (delete its area), and a DMG trap tier re-arms; upgrade with hazard Regions
- * that hold their DCs.
+ * springs or is found, so not one a player sets; `finding` is how it is found and disarmed (trapFinding).
+ * shortcut: a DMG trap tier re-arms.
  */
 function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
-  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false}={}) {
+  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}}={}) {
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...(eligible ? {targeting: {type: "single", eligible}} : {}),
     ...Object.fromEntries(["tags", "save", "attack", "damage", "fall", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
       && !definition[key].length)).map(key => [key, definition[key]]))};
   return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs,
     range, targeting: {type: "area"}, area: {...area,
-      persistence: {duration: null, concentration: false, ...(hidden ? {hidden: true} : {}), ...(terrain ? {difficultTerrain: terrain} : {}),
+      persistence: {duration: null, concentration: false, ...(hidden ? {hidden: true, ...finding} : {}), ...(terrain ? {difficultTerrain: terrain} : {}),
         triggers: [{on, ...(once ? {once} : {}), action: sprung}]}}};
+}
+
+/**
+ * How a trap is found and disarmed, from its text (a lasting area's `foundDC`, `foundBy` and `disarmDC`): "make a DC 15
+ * Wisdom (Perception) check, detecting" or dnd5e's own lookup of it, the easiest where it has two; "disarm the trap, doing so
+ * with a successful DC 15 ... check", or no check once found (a wire cut, a lid or plate wedged, a glyph defaced: 0). What
+ * its text doesn't say is left out, for the GM.
+ */
+function trapFinding(document) {
+  const text = plainText(document);
+  const skills = {prc: "perception", inv: "investigation", perception: "perception", investigation: "investigation"};
+  const ways = [...text.matchAll(/(?:\[\[\/check (?:DC )?(prc|inv) (?:DC )?(\d+)\]\]|\bDC (\d+) \w+ \((Perception|Investigation)\)) check, detecting\b/giu)]
+    .map(([, short, by, dc, skill]) => ({skill: skills[(short ?? skill).toLowerCase()], dc: Number(by ?? dc)})).sort((a, b) => a.dc - b.dc);
+  const [way] = ways;
+  const check = /\bdisarm the trap, doing so with a successful (?:\[\[\/check (?:DC )?\w+ (?:DC )?|DC )(\d+)/iu.exec(text);
+  const free = /\bcan be easily cut\b|\bto prevent the (?:lid|trap|plate) from\b|\bwhich disarms the trap\b|\bprevents the trap from triggering\b/iu.test(text);
+  return {...(way ? {foundDC: way.dc, ...((way.skill === "perception") ? {} : {foundBy: way.skill})} : {}),
+    ...(check ? {disarmDC: Number(check[1])} : (free ? {disarmDC: 0} : {}))};
 }
 
 /** What a set trap leaves by hand: SPRINGS_ON reads its failure's first sentence only. */

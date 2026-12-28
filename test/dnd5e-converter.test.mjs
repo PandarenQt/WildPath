@@ -6116,6 +6116,20 @@ test("what a text makes of its creature's jumps: the 2024 Jump's leap, the 2014 
     description: {value: "<p>You can determine your jump distance using your Dexterity rather than your Strength.</p>"}}}), [["jump.agility", 1]]);
 });
 
+test("a trap is found and disarmed as its text says, by dnd5e's lookups or in words", () => {
+  const persistence = text => convertItem({_id: "trap000000000001", name: "Trap", type: "consumable", system: {source: SRD, type: {value: "trap"}, properties: [],
+    description: {value: `<p>${text}</p>`}, activities: {a: {_id: "a", type: "save", name: "Trigger (1-4)", activation: {}, save: {ability: ["dex"], dc: {formula: "13"}},
+      damage: {parts: [{number: 1, denomination: 6, types: ["fire"]}]}, target: {affects: {}}, effects: []}}}}).items
+    .find(item => item.type === "action").system.definition.area.persistence;
+  const read = text => { const {hidden, foundDC, foundBy, disarmDC} = persistence(text); return [hidden, foundDC, foundBy, disarmDC]; };
+  assert.deepEqual(read("Make a [[/check prc 11]] check, detecting the trip wire. Once detected, the trip wire can be easily cut."), [true, 11, undefined, 0]);
+  assert.deepEqual(read("Make a [[/check inv 15]] check, detecting the pit. Wedge it to prevent the lid from opening."), [true, 15, "investigation", 0]);
+  assert.deepEqual(read("Make a [[/check prc 15]] check, detecting the plate. Or make a [[/check DC prc 10]] check, detecting a glyph."), [true, 10, undefined, undefined]);
+  assert.deepEqual(read("Make a DC 15 Wisdom (Perception) check, detecting it. Try to disarm the trap, doing so with a successful [[/check slt 14]] check."),
+    [true, 15, undefined, 14]);
+  assert.deepEqual(read("It hurts."), [true, undefined, undefined, undefined]);
+});
+
 test("a weapon's Actions keep its weight beside its price; a natural weapon weighs nothing", () => {
   const weights = system => convertItem({...weapon, system: {...weapon.system, ...system}}).items.map(item => item.flags.wildpath.weight);
   assert.deepEqual([...new Set(weights({weight: {value: 3}}))], [3]);

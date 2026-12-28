@@ -132,7 +132,7 @@ const COMMON = {
     search: { name: "WILDPATH.COMMON.Search", img: "icons/svg/eye.svg", definition: { costs: ACTION, ...SELF,
             metadata: { test: { skills: ["insight", "medicine", "perception", "survival"], finds: ["perception"] } } } },
     study: { name: "WILDPATH.COMMON.Study", img: "icons/svg/book.svg", definition: { costs: ACTION, ...SELF,
-            metadata: { test: { skills: ["arcana", "history", "investigation", "nature", "religion"] } } } },
+            metadata: { test: { skills: ["arcana", "history", "investigation", "nature", "religion"], findsAreas: ["investigation"] } } } },
     influence: { name: "WILDPATH.COMMON.Influence", img: "icons/svg/sound.svg", definition: { costs: ACTION, ...SELF,
             metadata: { test: { skills: ["deception", "intimidation", "performance", "persuasion", "animal-handling"] } } } },
     // The creature's own escape (Athletics or Acrobatics). Offered only while it has a hold with an escape DC (commonAction).
@@ -150,6 +150,10 @@ const COMMON = {
     // creature has a condition that can be put out (`putOut`, config.mjs); it ends every instance.
     extinguish: { name: "WILDPATH.COMMON.Extinguish", img: "icons/svg/fire.svg", definition: { costs: ACTION, ...SELF,
             effects: [{ id: "prone", type: "condition", conditionId: "prone" }] } },
+    // Disarming a trap it has found: a lasting area beside it with a `disarmDC`, which a check that meets it ends
+    // (foundry-v14-search.mts). Offered only then (`disarms`).
+    disarm: { name: "WILDPATH.COMMON.Disarm", img: "icons/svg/trap.svg", definition: { costs: ACTION, ...SELF,
+            metadata: { test: { skills: ["sleight-of-hand"], disarms: true } } } },
     // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
     utilize: { name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: { costs: ACTION, ...SELF } }
 };
@@ -294,10 +298,10 @@ export function commonActionId(ref) {
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
  * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
- * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one. The
+ * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, meets } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, disarms = false, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
@@ -321,6 +325,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     if (["escape", "free"].includes(id) && !holds.length)
         return null;
     if ((id === "stabilize") && ((other?.uuid === creature.uuid) || !isDying(other)))
+        return null;
+    if ((id === "disarm") && !disarms)
         return null;
     // Both end what they name for feet of movement.
     const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);

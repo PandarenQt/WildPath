@@ -25,7 +25,7 @@ import {registerBastions} from "./module/applications/bastions.mjs";
 import {registerChatCardInteractions} from "./module/adapters/foundry-v14-chat-card-interactions.mjs";
 import {registerInspirationRerolls} from "./module/applications/inspiration-reroll.mjs";
 import {registerPortent} from "./module/adapters/foundry-v14-portent.mjs";
-import {registerSearch} from "./module/adapters/foundry-v14-search.mjs";
+import {onNoticeCardRender, registerSearch} from "./module/adapters/foundry-v14-search.mjs";
 import {registerTestOfferCards} from "./module/applications/test-offer-card.mjs";
 import {SOURCE_GATES} from "./module/helpers/level-up.mjs";
 
@@ -146,6 +146,7 @@ Hooks.once("init", () => {
     const {WildPathRefreshItems} = await import("./module/applications/refresh-items.mjs");
     await new WildPathRefreshItems().render({force: true});
   }}));
+  Hooks.on("renderChatMessageHTML", onNoticeCardRender);
   registerConcentration();
   registerEncounters();
   registerJourney();

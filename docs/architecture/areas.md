@@ -1387,9 +1387,18 @@ A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' le
   fails a death save from the fall; upgrade with damage a fall deals where it lands. Climbing out in the pit's own square
   enters the area again, and nobody falls once the Token that set the pit is gone.
 
-shortcut: finding it (Wisdom (Perception)), disarming it, and a trap that springs only once are by hand: the GM sets its
-Region's Visibility to show a found one, and deletes the Region. Upgrade with hazard Regions that hold their DCs (Phase 7). A trap that springs once has its part since wave E
-A9 (`budget.springs: 1`, "Springs" above); the converter does not write it yet.
+**Finding and disarming one (2026-12-28).** Optional keys of the same `persistence`, which the converter reads from the trap's
+text (`trapFinding`); a trap set before this has none.
+- `foundDC`, with `foundBy` a skill (Perception when absent): the Search or Study check that meets it shows the Region to
+  everyone, within 30 feet and with no wall blocking sight to its center (`hiddenAreasWithin`, foundry-v14-search.mts).
+  Study's Investigation finds areas only (`test.findsAreas`).
+- A character whose Passive Perception meets the DC as it ends a move near one: the GMs are told, once per area
+  (`flags.wildpath.noticed` on the Region), with a button that shows it to everyone.
+- `disarmDC`: the common Disarm, offered beside a seen one, ends the area when its Sleight of Hand check meets it; 0 when the
+  text asks for no check once it is found. shortcut: a failed check never springs the trap; its GM does.
+
+shortcut: a trap that springs only once is by hand (delete its Region): it has its part since wave E A9 (`budget.springs: 1`,
+"Springs" above), which the converter does not write yet.
 
 Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation (but a
 check others make against it, which stays their Action: Rolling Stone's Slow the Stone, gap F3), with

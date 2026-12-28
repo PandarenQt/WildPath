@@ -650,6 +650,7 @@
       "Slip": "Slip Free",
       "Stand": "Stand Up",
       "Extinguish": "Extinguish",
+      "Disarm": "Disarm Trap",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
@@ -773,7 +774,11 @@
     },
     "SEARCH": {
       "Against": "Search against {name}",
-      "Found": "{name} finds {found}."
+      "Found": "{name} finds {found}.",
+      "Disarmed": "{name} disarms {trap}.",
+      "NotDisarmed": "{name} doesn't manage to disarm {trap}.",
+      "Noticed": "{name} notices {trap}: Passive Perception {passive} against DC {dc}. Players don't see it yet.",
+      "Show": "Show it to everyone"
     },
     "GMPROMPT": {
       "Card": "{action}: the GM decides what follows.",
@@ -2544,6 +2549,7 @@
         "Carry": "carrying a creature",
         "Ram": "a ram into a creature's space",
         "EffectEnded": "an effect ending",
+        "Notice": "noticing a hidden trap",
         "EffectApplied": "a trigger as a condition begins",
         "Interval": "a trigger as time passes",
         "ActionCompleted": "a trigger after an action",
