@@ -1098,8 +1098,6 @@ function createTargetingStage() {
       }
 
       const reflectedTargeting = withReflectedUser(input.targeting, input.context?.reflected);
-      // shortcut: an Action with several hits (Scorching Ray) rolls one attack and one damage without a target; roll each
-      // when a table asks for it.
       const targeting = input.context?.untargeted ? {required: false}
         : accepted ? reflectedTargeting : withAimedShares(reflectedTargeting);
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
@@ -1660,7 +1658,7 @@ function createAttackRollStage() {
       // Several hits that each roll their own attack (Scorching Ray's rays at one creature or several).
       // shortcut: their rolls get no roll-mode offer before the d20 (rollModeCancel); upgrade to one per ray when a
       // document needs it.
-      const instances = input.attack ? attackInstances(state) : [];
+      const instances = input.attack ? attackInstances(state, input) : [];
       if ( instances.length ) return requestInstanceAttacks(state, input, instances);
       const requestId = requestIdFor(state, "attack-roll");
       const accepted = getResolutionResponse(state, {
@@ -1710,9 +1708,13 @@ function attackRollResolutionRequest(state, input, rollRequest, targets) {
 /**
  * A repeatable Action's hits (`targeting.repeatable`) that each roll their own attack, in order: each selected target
  * repeated its share (`instances`) times, as `{context, target, instance}`. Empty unless there are more than one, so a
- * single attack (Eldritch Blast's one beam) keeps its one roll.
+ * single attack (Eldritch Blast's one beam) keeps its one roll. With no confirmed target all of them have none.
  */
-function attackInstances(state) {
+function attackInstances(state, input) {
+  if ( input.context?.untargeted ) {
+    const count = Number(input.targeting?.refinementPolicy?.instances) || 0;
+    return (count > 1) ? Array.from({length: count}, (_, instance) => ({context: null, target: null, instance})) : [];
+  }
   const contexts = normalizeArray(state.results?.targetResolution?.targetContexts).filter(attackInstanceContext);
   if ( !contexts.some(context => Number.isInteger(context.instances)) ) return [];
   const each = contexts.flatMap(context => Array.from({length: context.instances ?? 1}, () => context));
@@ -1767,7 +1769,7 @@ function requestInstanceAttacks(state, input, instances) {
     const rollRequest = accepted ? rollRequestFromAcceptedResponse(accepted, build) : build();
     if ( !accepted ) {
       current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest)});
-      waiting.push(attackRollResolutionRequest(current, input, rollRequest, [target]));
+      waiting.push(attackRollResolutionRequest(current, input, rollRequest, target ? [target] : []));
       continue;
     }
     const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
@@ -2768,12 +2770,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       if ( retarget?.stop ) return retarget.stop;
       if ( retarget?.state ) state = retarget.state;
       if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
-      let input = preparedResolverInput(state);
-      // No attack outcome says so without a target, but its d20 does.
-      if ( (kind === "damage") && input.damage && input.context?.untargeted && isNaturalCriticalHit(input.attack?.roll?.die,
-        {...ATTACK_DEFAULT_POLICY, ...(input.policies?.attack ?? {}), ...(input.attack?.policy ?? {})}) ) {
-        input = {...input, damage: {...input.damage, critical: true}};
-      }
+      const input = preparedResolverInput(state);
       const resolves = kind === "damage" ? input.damage : input.healing;
       if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state) && !dealsDamageOnMiss(input.damage)) ) {
         const own = (kind === "damage") ? sourceDamageRolls(state, input, id) : ownHealingRolls(state, services, input, id);
@@ -2936,8 +2933,17 @@ function instanceHitRolls(state, input, values, {id, rollType}) {
   return {values: {...values, byInstance}, state: current};
 }
 
-/** Its hits that each rolled their own attack (`targetContext.instance`), in order; empty for a single attack roll. */
+/**
+ * Its hits that each rolled their own attack (`targetContext.instance`), in order; empty for a single attack roll. With no
+ * confirmed target nothing judged its attacks, so each one's damage is rolled, critical by its own d20.
+ */
 function instanceHits(state) {
+  const {context, attack, policies} = state.input ?? {};
+  if ( context?.untargeted ) {
+    const policy = {...ATTACK_DEFAULT_POLICY, ...(policies?.attack ?? {}), ...(attack?.policy ?? {})};
+    return (attack?.rolls ?? [attack?.roll]).filter(Boolean).map((roll, instance) => ({targetContext: {instance},
+      outcome: isNaturalCriticalHit(roll.die, policy) ? "criticalHit" : "hit"}));
+  }
   return normalizeArray(state.results?.attackResolution?.hits).filter(hit => Number.isInteger(hit?.targetContext?.instance));
 }
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- You can attack, damage or heal with nobody targeted, for an invisible creature or a game without a map. You are asked first. If you agree, it costs what it always does and its dice are rolled, but nothing is applied to anyone. An attack on an unseen creature can be rolled with Disadvantage. While you aim, click an empty space. Before, it was refused.
+- You can attack, damage or heal with nobody targeted, for an invisible creature or a game without a map. You are asked first. If you agree, it costs what it always does and its dice are rolled (every ray of Scorching Ray too), but nothing is applied to anyone. It still counts as an attack: Invisibility ends. An attack on an unseen creature can be rolled with Disadvantage. While you aim, click an empty space. Before, it was refused.
 - Cubes and walls work on hex maps: Thunderwave, Web, Entangle, Wall of Fire. A 10- or 20-foot Cube is centered on the corner nearest your click, a 5- or 15-foot one on the hex. Before, they were refused.
 - A Vampire's Bite on a creature that isn't Grappled, Incapacitated or Restrained asks that creature's player, or the GM, whether it is willing. If not, the Bite doesn't happen and costs nothing. Before, it worked on anyone. Use Refresh items on Vampires you already have.
 - A bonus to spell attack rolls, such as a Wand of the War Mage's, also counts on spell attacks with a set attack bonus: a Circlet of Blasting, a Ring of the Ram, a Spell Scroll. A spell held in a Ring of Spell Storing keeps the bonus of the caster who stored it.

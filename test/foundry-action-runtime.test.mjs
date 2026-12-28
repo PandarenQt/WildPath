@@ -28,7 +28,7 @@ import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {
   actionCover, buildFoundryActionUseIntent, conditionsFrom, foundryActionIntentToStagedOptions, foundryCanCommitLocallyForIntent,
-  foundryActionOdds, monsterRerollPayers, prepareTargetSave
+  endEffectsAfterAction, foundryActionOdds, monsterRerollPayers, prepareTargetSave, recordAttackTurn
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {
@@ -4931,6 +4931,66 @@ test("An Action used with no confirmed target is paid for and rolled, and applie
   assert.equal((await run(true, hex)).record.state.errors.at(-1).code, "NO_TARGETS", "nothing to roll: a target is still needed");
   assert.deepEqual([sanitizeActionIntentPayload({untargeted: "unseen"}).untargeted, sanitizeActionIntentPayload({untargeted: {dc: 30}}).untargeted],
     ["unseen", undefined]);
+});
+
+/** One used with nobody targeted; without a map (`mapless`) its creature has no Token either. */
+const usedOnNobody = (t, file, {mapless=false, prepare=null, playerTotal=12}={}) => afterCastFixture(t, {trigger: {event: "turn.started"}, playerTotal,
+  // Its slot and options chosen, as Item#use sends it.
+  definition: {...srdItem(file).system.definition, configuration: [], costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1},
+    {capability: "spell-slot.1", amount: 1}]}},
+  prepare: fixture => {
+    const {intent, sourceActor, scene, sourceToken} = fixture;
+    // Its Proficiency Bonus brings it to 0: the fixture's rolls total their natural die.
+    sourceActor.getStatistic = slug => (String(slug).startsWith("attack.") ? runtimeStatistic(slug, -2) : null);
+    Object.assign(intent, {targetRefs: [], untargeted: true});
+    if ( mapless ) {
+      intent.source = {tokenId: null, tokenRef: null, sceneId: null};
+      Object.assign(sourceActor, {isToken: false, token: null, tokens: []});
+      scene.tokens.splice(scene.tokens.indexOf(sourceToken), 1);
+    }
+    prepare?.(fixture);
+  }});
+
+test("An attack with no confirmed target is still an attack: what ends on one ends, and the turn has its attack", async t => {
+  for ( const mapless of [false, true] ) {
+    const deleted = [];
+    const effect = (id, when) => ({id, endsWhen: [when], statuses: new Set()});
+    const {completed: [event], sourceActor, tokenOf} = await usedOnNobody(t, "scorching-ray-phbsplScorchingR.json", {mapless});
+    sourceActor.effects = [effect("invisible", "attacks"), effect("coat", "hits")];
+    sourceActor.deleteEmbeddedDocuments = async (_type, ids) => deleted.push(...ids);
+    await endEffectsAfterAction(event, {fromUuid: tokenOf});
+    assert.deepEqual(deleted, ["invisible"], `mapless: ${mapless}`);
+    const flags = {};
+    Object.assign(sourceActor, {setFlag: async (_scope, key, value) => { flags[key] = value; }});
+    const combatant = {actor: sourceActor, tokenId: "source-token"};
+    const combat = {id: "fight", started: true, round: 1, turn: 0, combatant, combatants: [combatant]};
+    await recordAttackTurn(event, {game: {combat, combats: [combat]}});
+    assert.deepEqual(flags, {attackTurn: "fight:1:0"});
+  }
+});
+
+test("With no confirmed target each ray rolls its attack and its own damage, an effect the first uses up on it alone", async t => {
+  const rays = async options => (await usedOnNobody(t, "scorching-ray-phbsplScorchingR.json", options)).record.state;
+  const state = await rays();
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+  assert.deepEqual(state.rollRequests.map(request => rollFormulaForRequest(request).formula),
+    ["1d20", "1d20", "1d20", "2d6", "2d6", "2d6"]);
+  const criticals = await rays({playerTotal: 20});
+  assert.deepEqual(criticals.rollRequests.slice(3).map(request => rollFormulaForRequest(request).formula), ["4d6", "4d6", "4d6"]);
+  const hidden = await rays({prepare: ({sourceActor}) => {
+    sourceActor.effects = [{id: "hidden", endsWhen: ["attacks"], statuses: new Set()}];
+    sourceActor.getRollModes = () => [{mode: "advantage", source: {parent: {type: "effect", id: "hidden"}}}];
+  }});
+  assert.deepEqual(hidden.rollRequests.slice(0, 3).map(request => request.rollMode ?? "normal"), ["advantage", "normal", "normal"]);
+});
+
+test("Without a map, a spell that leaves its caster concentrating is cast on nobody (Vampiric Touch, Heat Metal)", async t => {
+  for ( const file of ["vampiric-touch-phbsplVampiricTo.json", "heat-metal-cast-and-heat-phbsplHeatMetal0.json"] ) {
+    const {record, sourceActor} = await usedOnNobody(t, file, {mapless: true});
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, `${file}: ${JSON.stringify(record.state.errors).slice(0, 1500)}`);
+    assert.ok([...sourceActor.effects].some(effect => effect.flags?.wildpath?.conditionEffect), `${file} leaves its effect on its caster`);
+    assert.ok(sourceActor.system.pools.some(pool => pool.value === 0), `${file} spends its slot`);
+  }
 });
 
 test("Knock out: the authority takes it for a melee attack alone; the 2024 creature keeps 1 Hit Point and is Unconscious until healed or an hour is over", async t => {

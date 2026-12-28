@@ -384,7 +384,8 @@ first and sends `intent.untargeted` (`true`, or `"unseen"`: an attack with Disad
 and keeps `context.untargeted: {dc}` (its save DC, only for a creature a player owns). The targeting stage then resolves to
 nobody, only the attack, damage and healing roll stages run, and the payment and what follows any use (ammunition, an effect an
 attack ends) stay as ever. A natural critical hit doubles the dice. Damage on some targets, rolls or turns only (`onEveryHit`) is
-left out, and the card says nothing was applied. shortcut: several hits (Scorching Ray) roll one attack and one damage.
+left out, and the card says nothing was applied. Several attacks (Scorching Ray) each roll, with their own damage. It counts as
+an attack afterwards (`attackedNobody`), also for an Actor with no Token.
 
 Remote request handling uses existing ports:
 
