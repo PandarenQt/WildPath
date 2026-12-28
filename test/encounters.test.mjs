@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {encounterDifficulty, experienceOf, levelForXp, xpForLevel, xpForThreat} from "../module/helpers/encounters.mjs";
-import {askAndAward, awardButton, combatAward, combatDifficulty, offerAward, recordFallen} from "../module/applications/encounters.mjs";
+import {askAndAward, awardButton, combatAward, combatDifficulty, offerAward, recordFallen, removeDeleted} from "../module/applications/encounters.mjs";
 
 test("2024 XP: by Challenge Rating, a party's budgets by level, and levels by XP", () => {
   assert.deepEqual([xpForThreat(0.25), xpForThreat(1), xpForThreat(5), xpForThreat(30)], [50, 200, 1800, 155000]);
@@ -133,4 +133,18 @@ test("a defeated foe whose Token is deleted still gives its XP, once; a living, 
   const undone = await run([token("a")]);
   undone.combatants.push({tokenId: "a", token: {disposition: -1}, actor: token("a").actor});
   assert.equal(combatAward(undone).xp, 1800, "its deletion undone");
+});
+
+test("a deleted Token's Combatant leaves a combat tied to a Scene, where Foundry 14.369 keeps it", async () => {
+  const run = async ({scene={id: "s"}, options={}, gm="gm"}={}) => {
+    const removed = [];
+    const combat = {scene, combatants: [["c1", "a", "s"], ["c2", "a", "other"], ["c3", "b", "s"]].map(([id, tokenId, sceneId]) => ({id, tokenId, sceneId})),
+      async deleteEmbeddedDocuments(_type, ids) { removed.push(...ids); }};
+    await removeDeleted({id: "a", parent: {id: "s"}}, options, {user: {isGM: true, id: "gm"}, users: {activeGM: {id: gm}}, combats: [combat]});
+    return removed;
+  };
+  assert.deepEqual(await run(), ["c1"]);
+  assert.deepEqual(await run({scene: null}), [], "Foundry deletes it itself");
+  assert.deepEqual(await run({options: {replacements: {a: "Scene.b.Token.a"}}}), [], "moved to another Scene");
+  assert.deepEqual(await run({gm: "other"}), [], "the active GM alone");
 });

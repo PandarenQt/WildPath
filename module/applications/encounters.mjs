@@ -32,8 +32,8 @@ export function combatDifficulty(combat) {
 export function combatAward(combat) {
   const members = party(combat);
   const combatants = [...(combat?.combatants ?? [])];
-  // Not one back in the fight (its deletion undone): it counts as it is now. Foundry 14.369 leaves the Combatant of a
-  // deleted Token in a combat tied to a Scene, so only one with a Token is back.
+  // Not one back in the fight (its deletion undone): it counts as it is now. The Combatant of a deleted Token goes a moment
+  // after it (removeDeleted), so only one with a Token is back.
   const fallen = Object.entries(combat?.flags?.wildpath?.fallen ?? {}).filter(([id]) => !combatants.some(combatant => combatant.token && (combatant.tokenId === id)));
   const xp = combatants.filter(combatant => hostile(combatant) && down(combatant))
     .reduce((total, combatant) => total + xpForThreat(combatant.actor.system?.details?.threat), 0)
@@ -55,6 +55,21 @@ export async function recordFallen(token, options, game=globalThis.game) {
     if ( foe && hostile(foe) && down(foe) ) {
       await combat.update({[`flags.wildpath.fallen.${token.id}`]: xpForThreat(token.actor.system?.details?.threat)});
     }
+  }
+}
+
+/**
+ * A deleted Token's Combatant leaves the turn order with it. Foundry 14.369 only does this in a combat tied to no Scene (its
+ * `Combat._onDeleteTokens` compares the combat's Scene with an id), so a deleted creature kept taking turns.
+ * shortcut: works around that comparison; remove once Foundry deletes them, or both will try.
+ */
+export async function removeDeleted(token, options, game=globalThis.game) {
+  if ( !isActiveGM(game) || options?.replacements?.[token.id] ) return;
+  for ( const combat of game.combats ?? [] ) {
+    if ( !combat.scene ) continue;
+    const ids = [...combat.combatants].filter(combatant => (combatant.tokenId === token.id) && (combatant.sceneId === token.parent?.id))
+      .map(combatant => combatant.id);
+    if ( ids.length ) await combat.deleteEmbeddedDocuments("Combatant", ids);
   }
 }
 
@@ -151,7 +166,7 @@ function showDifficulty(app, element) {
 
 export function registerEncounters() {
   globalThis.Hooks?.on?.("renderCombatTracker", showDifficulty);
-  globalThis.Hooks?.on?.("deleteToken", (token, options) => void recordFallen(token, options));
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => void recordFallen(token, options).then(() => removeDeleted(token, options)));
   globalThis.Hooks?.on?.("deleteCombat", combat => void offerAward(combat));
   globalThis.Hooks?.on?.("renderChatMessageHTML", awardButton);
   gmTool({name: "awardXp", title: "WILDPATH.ENCOUNTER.Award", icon: "fa-solid fa-star", run: () => askAndAward()});
