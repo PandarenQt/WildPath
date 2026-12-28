@@ -1,7 +1,7 @@
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { observersLeftBehind } from "../helpers/movement-transition.mjs";
 import { areaCovers, areaFields, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
-import { rulesVersion } from "../documents/actor.mjs";
+import { rulesVersion } from "../helpers/rules-version.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
 import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
 import { foundryOffsetToGridField } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
