@@ -61,8 +61,8 @@ The amount is rolled once for everyone. Each creature then takes it as from any 
 
 For a wrong target or a mistyped die. The chat card of the newest Action has a **Take back** link that only you see. It asks first, as it can't be undone.
 
-- What the Action cost, and the Hit Points, Temporary Hit Points, death saves and conditions of every creature it changed, go back to what they were. Reactions to it and what it set off go back too.
-- Lasting areas, summoned creatures, ended concentration, moved creatures, changed forms, items and ammunition stay. The card lists which of these to check. For an area or a summon, end the caster's concentration, or delete it.
+- What the Action cost, and the Hit Points, Temporary Hit Points, death saves and conditions of every creature it changed, go back to what they were. Reactions to it and what it set off, such as a fall, go back too. So do effects it ended on its targets, such as a spell ended by Dispel Magic, a creature's phase it began, and a neutral creature it turned hostile.
+- Lasting areas, summoned creatures, ended concentration, moved creatures, changed forms, items, spells and enchantments on items, and ammunition stay as they are now. The card lists which of these to check. A creature whose form ended keeps its own Hit Points. For an area or a summon, end the caster's concentration, or delete it.
 - It works for the newest Action only, until one of its creatures changes again or your page reloads. The link is on the active GM's screen only.
 - An attack made during a move can be taken back once the move is over. The reactions to that attack are included, the move is not.
 

@@ -523,12 +523,12 @@
       "Changed": "{name} has changed since this Action, so it can't be taken back.",
       "Failed": "Part of {name} could not be taken back. Check the creatures it changed.",
       "Part": {
-        "area": "its lasting area",
-        "summon": "creatures it summoned",
+        "area": "lasting areas",
+        "summon": "summoned creatures",
         "concentration": "concentration it ended",
         "moved": "creatures it moved",
         "form": "a changed form",
-        "items": "items and ammunition",
+        "items": "items, spells and enchantments on them, and ammunition",
         "effects": "effects that ended"
       }
     },

@@ -536,9 +536,12 @@ export function createMultiplayerActionCoordinator({
         record.committing = true;
         const options = optionsForResolutionState(record, execution.state);
         let undoable = null;
+        // A reaction is taken back with the Action it answers; one inside a move or an event, which has no card, by itself.
+        const root = record.host ? (execution.path[1] ?? record.resolutionId) : record.resolutionId;
         const committed = await (record.host && !execution.nested ? record.host.execute : executeResolution)({
           ...options,
-          ...(takeBack ? {onOperations: operations => { undoable = keepForTakeBack(() => takeBack.prepare(operations)); }} : {}),
+          ...(takeBack ? {onOperations: operations => { undoable = keepForTakeBack(() => takeBack.prepare(operations,
+            {record, root, state: execution.state, options})); }} : {}),
           state: execution.state,
           services: record.services,
           authority: commitAuthorityForUser({
@@ -550,9 +553,7 @@ export function createMultiplayerActionCoordinator({
           persistencePort: record.options.persistencePort
         });
         record.committing = false;
-        // A reaction is taken back with the Action it answers; one inside a move or an event, which has no card, by itself.
-        if ( undoable && committed.ok ) keepForTakeBack(() => takeBack.commit(undoable, {record, state: committed.state, options,
-          root: record.host ? (execution.path[1] ?? record.resolutionId) : record.resolutionId}));
+        if ( undoable && committed.ok ) keepForTakeBack(() => takeBack.commit(undoable, {record, root, state: committed.state, options}));
         record.state = replaceResolutionInTree(record.state, execution.path, committed.state);
         rememberResolutionState(record, committed.state);
         if ( !committed.ok && !execution.nested ) return sendAuthorityError(record, committed);

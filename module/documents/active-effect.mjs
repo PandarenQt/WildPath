@@ -72,23 +72,32 @@ export default class WildPathActiveEffect extends ActiveEffect {
   }
 
   /**
-   * An effect may grant a resource that needs its pool on the Actor (`GrantResource`), and a condition may bring
-   * others with it (2024 Unconscious is also Prone). A custom effect's Actions (`grantedActions`) are its creature's
-   * while it lasts, made here by the creating client; an Item binding's (`flags.wildpath.enchantment.grantedActions`) are
+   * An effect may grant a resource that needs its pool on the Actor (`GrantResource`). A custom effect's Actions
+   * (`grantedActions`) are its creature's while it lasts, made here by the creating client; an Item binding's (`flags.wildpath.enchantment.grantedActions`) are
    * its Item's holder's (effectGrantedItems), and come with the Item to a new holder (WildPathItem#_onCreate).
    */
   _onCreate(data, options, userId) {
     super._onCreate(data, options, userId);
     if ( userId !== game.user.id ) return;
     // A pool it grants is stored by its Actor (WildPathActor#syncItemRecords).
-    for ( const implied of WILDPATH.CONDITIONS[this.system?.type]?.implies ?? [] ) {
-      const present = [...(this.parent?.effects ?? [])].some(effect => effect.system?.type === implied);
-      if ( !present ) void this.parent?.toggleCondition?.(implied);
-    }
     const holder = (this.parent?.documentName === "Item") ? this.parent.actor : this.parent;
     const granted = (this.parent?.documentName === "Item") ? this.flags?.wildpath?.enchantment?.grantedActions
       : this.flags?.wildpath?.conditionEffect?.definition?.grantedActions;
     if ( (holder?.documentName === "Actor") && granted?.length ) void createEffectGrantedItems(this, holder);
+  }
+
+  /**
+   * A condition may bring others with it (2024 Unconscious is also Prone), given by the creating client before the creation
+   * resolves, so whoever awaits it finds them. An undo puts back only what was there.
+   * @inheritDoc
+   */
+  static async _onCreateOperation(documents, operation, user) {
+    await super._onCreateOperation(documents, operation, user);
+    if ( (user.id !== game.user.id) || operation.wildpath?.rollback ) return;
+    for ( const {parent, system} of documents ) for ( const implied of WILDPATH.CONDITIONS[system?.type]?.implies ?? [] ) {
+      const present = [...(parent?.effects ?? [])].some(effect => effect.system?.type === implied);
+      if ( !present ) await parent?.toggleCondition?.(implied);
+    }
   }
 
   /**

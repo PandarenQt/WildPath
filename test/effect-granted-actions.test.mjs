@@ -7,6 +7,7 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
 globalThis.ActiveEffect = class {
   get isSuppressed() { return false; }
   _onCreate() {}
+  static async _onCreateOperation() {}
   _onDelete() {}
 };
 const {default: WildPathActiveEffect} = await import("../module/documents/active-effect.mjs");
@@ -128,6 +129,18 @@ function holder() {
   return actor;
 }
 const effectDoc = (parent, data) => Object.assign(Object.create(WildPathActiveEffect.prototype), {parent}, data);
+
+test("Unconscious brings Prone before its creation resolves, once, by the creating client, and not in an undo", async t => {
+  setGlobals(t, {game: {user: {id: "gm"}}});
+  const given = async ({operation={}, user="gm", effects=[]}={}) => {
+    const parent = {effects, async toggleCondition(type) { await new Promise(setImmediate); this.effects = [...this.effects, {system: {type}}]; }};
+    const unconscious = {parent, system: {type: "unconscious"}};
+    await WildPathActiveEffect._onCreateOperation([unconscious, unconscious], operation, {id: user});
+    return parent.effects.map(effect => effect.system.type);
+  };
+  assert.deepEqual([await given(), await given({user: "player"}), await given({operation: {wildpath: {rollback: true}}}),
+    await given({effects: [{system: {type: "prone"}}]})], [["prone"], [], [], ["prone"]]);
+});
 
 test("the creating client gives an effect's Actions to its Actor; another client and an effect on an Item give none", async t => {
   const warnings = [];

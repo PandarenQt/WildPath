@@ -2,19 +2,20 @@
  * Take back the newest Action (B11): on the active GM's client, what a completed Action committed is kept in memory
  * until another one commits or the page reloads. Taking it back gives back its payment, Hit Points, Temporary Hit Points
  * and death saves, and undoes the conditions and effects it gave or ended, on every creature it wrote to. The Actions it
- * started (a Trigger's, a drawn ray, a push's impact) and the reactions to it are part of it. It is refused once any of
- * that has changed since. Lasting areas, summons, ended concentration, moves, forms and Items stay, and are listed.
+ * started (a Trigger's, a drawn ray, a push's impact, a fall) and the reactions to it are part of it. It is refused once any
+ * of that has changed since. Lasting areas, summons, ended concentration, moves, forms and Items stay, and are listed.
  *
  * Numbers go back by each operation's own rollback; effects by a snapshot from before the first commit, as the follow-ups
  * (Dead, Unconscious) change them outside the transaction.
  */
 import { collectionContents } from "../helpers/collections.mjs";
+import { CONCENTRATION_MARKERS } from "../helpers/effect-sources.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { rollbackOperations } from "../resolvers/resolution-transaction-resolver.mjs";
 const HEALTH = "system.resources.health.value";
 const DEATH_SAVES = "system.deathSaves";
-/** What the steps after an Action note on its creature, which would refuse or change using it again this turn. */
-const TURN_NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince"];
+/** What the steps after an Action note on a creature: what would refuse or change using it again this turn, or a phase begun. */
+const NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
 const UNDO = Object.freeze({ wildpath: { rollback: true } });
 /** A deletion that is no ending: its `effect.ended` Triggers don't run. */
 const NOT_ENDED = Object.freeze({ wildpath: { ended: false, rollback: true } });
@@ -25,28 +26,86 @@ const flagsOf = (effect) => (at(effect, "flags.wildpath") ?? {});
 const conditionOf = (effect) => String((effect.type === "condition") ? at(effect, "system.type") : flagsOf(effect).conditionEffect?.conditionId ?? "");
 const withoutStats = ({ _stats, ...effect }) => effect;
 const effectsOf = (actor) => collectionContents(actor.effects ?? []).map(effect => withoutStats(effect.toObject()));
+const definitionOf = (state) => (at(state, "configuration.effectiveDefinition") ?? state.actionDefinition ?? {});
+/** An effect whose ending took more with it (a form, an area, summons) than putting it back would bring. */
+const isAnchor = (effect) => Boolean(flagsOf(effect).transformation)
+    || CONCENTRATION_MARKERS.some(flag => flagsOf(effect)[flag]);
+/** A flag as it was before, when it changed. Unset first: setting an object only merges into it. */
+async function putFlag(document, key, was, is) {
+    if (same(was, is))
+        return;
+    if (is != null)
+        await document.unsetFlag("wildpath", key);
+    if (was != null)
+        await document.setFlag("wildpath", key, was);
+}
 const isRunning = (record) => !FINISHED.has(String(record.state?.status)) || Boolean(record.followingUp || record.held);
 /** What an Action does outside its transaction, which taking it back leaves as it is. */
 export function leftInPlace(state, options = {}) {
-    const definition = (at(state, "configuration.effectiveDefinition") ?? state.actionDefinition ?? {});
+    const definition = definitionOf(state);
+    const ends = (definition.ends ?? {});
     const input = (state.input ?? {});
     const checks = (at(state, "results.concentrationResolution") ?? {});
     const some = (value) => Boolean(value?.length);
     const parts = {
-        area: at(definition, "area.persistence"),
-        summon: definition.summon,
-        concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || at(definition, "ends.concentration"),
+        area: at(definition, "area.persistence") || ends.ownAreas || options.dispelArea,
+        summon: definition.summon || ends.summons || ends.control,
+        concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
         moved: definition.push || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
         form: definition.transform,
-        items: definition.scroll || definition.grantItems || some(at(state, "results.itemOutcomes"))
+        items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
+            || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))
             || (definition.ammunition && (at(options, "actor.type") === "character"))
     };
     return Object.keys(parts).filter(part => parts[part]);
 }
-export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => globalThis.fromUuidSync?.(uuid), notice = gmNotice }) {
+export function createTakeBack({ isActiveGM, records, combats = () => [], fromUuidSync = uuid => globalThis.fromUuidSync?.(uuid), notice = gmNotice }) {
     let latest = null;
+    /** The transaction written last. */
+    let writing = null;
+    // What the effects of an Action set off, still under way (`follow`), by its root; and what of it a prompt holds up longer.
+    const following = new Map();
+    const setOff = new WeakMap();
     // The roots that committed before another Action did: one that commits again can no longer be undone whole.
     const committed = new WeakMap();
+    /** The root a resolution's transaction is part of: the newest Action's when that set it off, else its own. */
+    function partOf(record, root) {
+        if (!latest || record.intentId)
+            return root;
+        const { root: newest, records: parts } = latest;
+        // An Action the authority started: a follow-up of the newest one while that is still finishing, or named after it.
+        const finishing = following.has(newest)
+            || [...parts.keys()].some(part => part.followingUp || part.held || ((part.resolutionId === newest) && isRunning(part)));
+        return (root.includes(newest) || finishing || (setOff.get(record) === newest)) ? newest : root;
+    }
+    /**
+     * Runs what an effect that came or went sets off by itself, unawaited (a fall, its Triggers): during an Action's own
+     * writing or follow-ups it is part of that Action, which waits for it. `part` is left as it is when `run` returns any.
+     */
+    async function follow(run, part = null) {
+        const root = (writing && isRunning(writing.record)) ? writing.root : null;
+        if (!root)
+            return run();
+        const known = new Set(records());
+        following.set(root, (following.get(root) ?? 0) + 1);
+        try {
+            const result = await run();
+            if (part && result?.length && (latest?.root === root))
+                latest.left.add(part);
+            return result;
+        }
+        finally {
+            // One waiting on a prompt has returned already.
+            for (const record of records())
+                if (!known.has(record) && !record.intentId && isRunning(record))
+                    setOff.set(record, root);
+            const more = (following.get(root) ?? 1) - 1;
+            if (more)
+                following.set(root, more);
+            else
+                following.delete(root);
+        }
+    }
     /** Its own conditions, and the effects this Action gave or ended. */
     const concerns = (group, effect) => (effect.type === "condition") || group.given.has(conditionOf(effect));
     /** What of a creature must not have changed since. */
@@ -54,47 +113,51 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
         const source = actor.toObject(true);
         const paths = new Set([HEALTH, DEATH_SAVES, ...group.operations.filter(operation => operation.actor?.uuid === actor.uuid)
                 .flatMap(operation => Object.keys(operation.updates ?? {}))]);
-        return JSON.stringify([[...paths].map(path => [path, at(source, path) ?? null]), effectsOf(actor).filter(effect => concerns(group, effect))]);
+        return JSON.stringify([[...paths].map(path => [path, at(source, path) ?? null]), effectsOf(actor).filter(effect => group.ends.has(actor.uuid) || concerns(group, effect))]);
     }
-    /** Before a transaction writes: the creatures it is about to write to. */
-    function prepare(operations) {
+    /** Before a transaction writes: the creatures it is about to write to, and the targets its `ends` may take effects off. */
+    function prepare(operations, { record, root, state, options = {} }) {
         if (!isActiveGM())
             return null;
+        const ends = (definitionOf(state).ends ?? {});
+        const targets = !["spells", "tags", "statuses", "contagions"].some(kind => ends[kind]) ? []
+            : Object.values((options.targetActors ?? {})).map(target => target?.actor ?? target);
         const before = new Map();
-        for (const { actor } of operations) {
+        for (const actor of [...operations.map(operation => operation.actor), ...targets]) {
             if (actor?.uuid && !before.has(actor.uuid))
                 before.set(actor.uuid, { actor, source: actor.toObject(true), effects: effectsOf(actor) });
         }
-        return { operations, before };
+        writing = { record, root: partOf(record, root), operations, before, ends: targets.map(actor => actor?.uuid).filter(Boolean),
+            hostility: new Map([...combats()].map(combat => [combat, structuredClone(combat.flags?.wildpath?.turnedHostile)])) };
+        return writing;
     }
     /** The transaction committed: it joins the newest Action when it is part of it, else it is the newest itself. */
-    function commit(pending, { record, root, state, options = {} }) {
+    function commit(pending, { record, root: own, state, options = {} }) {
         if (!pending)
             return;
         const operations = pending.operations.filter(operation => Object.keys(operation.updates ?? {}).length || operation.mutationPlan?.conditionId);
         if (!operations.length)
             return;
-        const own = committed.get(record) ?? new Set();
-        committed.set(record, own);
-        // An Action the authority started: a follow-up of the newest one while that is still finishing, or named after it.
-        const { root: newest = null, records: parts = new Map() } = latest ?? {};
-        const finishing = [...parts.keys()].some(part => part.followingUp || part.held || ((part.resolutionId === newest) && isRunning(part)));
-        const joins = (root === newest) || (!record.intentId && newest && (root.includes(newest) || finishing));
-        if (own.has(root) && !joins) {
+        const earlier = committed.get(record) ?? new Set();
+        committed.set(record, earlier);
+        const root = partOf(record, own);
+        if (earlier.has(own) && (root !== latest?.root)) {
             latest = null;
             return;
         }
-        if (!joins || !latest) {
+        if (root !== latest?.root) {
             latest = { root, name: String(at(state, "actionDefinition.label") ?? at(options, "action.name") ?? ""), records: new Map(),
-                operations: [], before: new Map(), after: new Map(), given: new Set(), removed: new Set(), left: new Set() };
+                operations: [], before: new Map(), after: new Map(), given: new Set(), removed: new Set(), ends: new Set(), hostility: pending.hostility, left: new Set() };
             withdrawButtons(root);
         }
-        own.add(root);
+        earlier.add(own);
         latest.records.set(record, new Set([...(latest.records.get(record) ?? []), ...pending.before.keys()]));
         latest.operations.push(...operations);
         for (const [uuid, before] of pending.before)
             if (!latest.before.has(uuid))
                 latest.before.set(uuid, before);
+        for (const uuid of pending.ends)
+            latest.ends.add(uuid);
         for (const { mutationPlan } of operations) {
             if (!mutationPlan?.conditionId)
                 continue;
@@ -107,8 +170,20 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
     }
     /** A resolution's follow-ups are written: what its creatures look like now is what taking it back expects to find. */
     function settled(record) {
-        for (const uuid of latest?.records.get(record) ?? [])
-            latest.after.set(uuid, fingerprint(latest, latest.before.get(uuid).actor));
+        if (!latest)
+            return;
+        for (const uuid of latest.records.get(record) ?? []) {
+            const actor = latest.before.get(uuid)?.actor;
+            if (!actor)
+                continue;
+            // A summoned creature its `ends` dismissed.
+            if (latest.ends.has(uuid) && !fromUuidSync(uuid) && !latest.operations.some(operation => operation.actor?.uuid === uuid)) {
+                latest.before.delete(uuid);
+                latest.left.add("summon");
+            }
+            else
+                latest.after.set(uuid, fingerprint(latest, actor));
+        }
     }
     const offers = (resolutionId) => isActiveGM() && Boolean(latest) && (latest.root === resolutionId);
     /** Why `resolutionId` can't be taken back now (`code` a WILDPATH.TAKEBACK key), else null. */
@@ -116,7 +191,8 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
         if (!latest || !offers(resolutionId))
             return { code: "NotNewest" };
         const { root } = latest;
-        if ([...latest.records.keys()].some(isRunning) || [...records()].some(record => record.resolutionId.includes(root) && isRunning(record)))
+        if (following.has(root) || [...latest.records.keys()].some(isRunning)
+            || [...records()].some(record => (record.resolutionId.includes(root) || (setOff.get(record) === root)) && isRunning(record)))
             return { code: "Busy" };
         for (const [uuid, { actor }] of latest.before) {
             if ((fromUuidSync(uuid) !== actor) || (latest.after.get(uuid) !== fingerprint(latest, actor)))
@@ -124,12 +200,19 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
         }
         return null;
     }
-    /** One creature's effects and follow-up numbers, as they were before the Action; what of it stays ended is added to `left`. */
-    async function restore(group, { actor, source, effects: before }) {
+    /** The form a creature took or left since: `lent` when its Hit Points are or were that body's, not its own. */
+    function formChange({ actor, effects }) {
+        const [was, is] = [effects, effectsOf(actor)].map(list => list.find(effect => flagsOf(effect).transformation));
+        return (was?._id === is?._id) ? null : { lent: [was, is].some(effect => effect && flagsOf(effect).transformation?.hitPoints) };
+    }
+    /**
+     * One creature's effects and follow-up numbers, as they were before the Action; what of it stays ended is added to `left`.
+     * `lent`: its Hit Points are another body's than they were, so they stay.
+     */
+    async function restore(group, { actor, source, effects: before }, lent) {
         const now = actor.toObject(true);
         const updates = {};
-        // A form's Hit Points are its own: they stay with it.
-        if (!group.left.has("form"))
+        if (!lent)
             for (const path of [HEALTH, DEATH_SAVES]) {
                 if (!same(at(now, path), at(source, path)))
                     updates[path] = at(source, path);
@@ -154,23 +237,15 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
             }
         }
         const gone = before.filter(effect => !present.has(effect._id));
-        // Concentration that ended is not started again, unless this Action took the effect off itself (Dispel Magic).
-        const back = gone.filter(effect => concerns(group, effect)
-            && (!flagsOf(effect).conditionEffect?.concentration || group.removed.has(conditionOf(effect))));
+        // Concentration that ended is not started again, unless this Action took the effect off itself (Dispel Magic: `ends`).
+        const back = gone.filter(effect => !isAnchor(effect) && (group.ends.has(actor.uuid) || (concerns(group, effect)
+            && (!flagsOf(effect).conditionEffect?.concentration || group.removed.has(conditionOf(effect))))));
         if (back.length)
             await actor.createEmbeddedDocuments("ActiveEffect", back, { keepId: true, ...UNDO });
         if (back.length < gone.length)
             group.left.add("effects");
-        for (const note of TURN_NOTES) {
-            const [was, is] = [at(source, `flags.wildpath.${note}`), at(now, `flags.wildpath.${note}`)];
-            if (same(was, is))
-                continue;
-            // Unset first: setting an object only merges into it.
-            if (is != null)
-                await actor.unsetFlag("wildpath", note);
-            if (was != null)
-                await actor.setFlag("wildpath", note, was);
-        }
+        for (const note of NOTES)
+            await putFlag(actor, note, at(source, `flags.wildpath.${note}`), at(now, `flags.wildpath.${note}`));
     }
     /** Takes back `resolutionId`, once: `{ok, left}`, else `{ok: false, code}`. */
     async function take(resolutionId) {
@@ -179,13 +254,28 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
             return { ok: false, ...refused };
         const group = latest;
         latest = null;
-        const { failures } = await rollbackOperations(group.operations.filter(operation => !operation.mutationPlan?.conditionId));
-        for (const before of group.before.values()) {
+        const forms = new Map([...group.before].map(([uuid, before]) => [uuid, formChange(before)]));
+        const lent = (uuid) => Boolean(forms.get(String(uuid))?.lent);
+        const { failures } = await rollbackOperations(group.operations.filter(({ mutationPlan, actor, updates }) => !mutationPlan?.conditionId && !(lent(actor?.uuid) && Object.keys(updates ?? {}).some(path => path.startsWith("system.resources.health.")))));
+        for (const [uuid, before] of group.before) {
             try {
-                await restore(group, before);
+                await restore(group, before, lent(uuid));
             }
             catch (error) {
-                failures.push({ actor: before.actor.uuid, error });
+                failures.push({ actor: uuid, error });
+            }
+        }
+        if ([...forms.values()].some(Boolean))
+            group.left.add("form");
+        // A neutral creature this attack turned hostile.
+        for (const combat of combats()) {
+            if (!group.hostility.has(combat))
+                continue;
+            try {
+                await putFlag(combat, "turnedHostile", group.hostility.get(combat), combat.flags?.wildpath?.turnedHostile);
+            }
+            catch (error) {
+                failures.push({ error });
             }
         }
         if (failures.length)
@@ -235,7 +325,7 @@ export function createTakeBack({ isActiveGM, records, fromUuidSync = uuid => glo
             return refuse(taken);
         await message.update({ "flags.wildpath.takenBack": taken.left });
     }
-    return { prepare, commit, settled, offers, refusal, take, onRender };
+    return { prepare, commit, settled, follow, offers, refusal, take, onRender };
 }
 const leftText = (left, i18n) => (left.length ? i18n.format("WILDPATH.TAKEBACK.Left", { parts: left.map(part => i18n.localize(`WILDPATH.TAKEBACK.Part.${part}`)).join(", ") }) : "");
 /** An older Action's button goes as a newer Action commits. */
