@@ -187,6 +187,9 @@ test("a rider saves or falls off when its mount is shoved or either is knocked P
   world.during = () => { world.during = null; return prone(hero); };
   await prone(horse);
   assert.equal(saves.length, 4, "the Prone of its own fall asks no second save");
+  horse.actor.effects.push({id: "prone", statuses: new Set(["prone"])});
+  await prone(horse);
+  assert.equal(saves.length, 4, "nor does a second Prone on a mount that lies already");
   const result = success => ({saveResolution: {results: [{ok: true, success, target: target(hero)}]}});
   await mounts.afterResolution({state: state(saves[0], hero, result(true))});
   assert.equal(mountOf(hero), horse, "a success stays on");

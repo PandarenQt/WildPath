@@ -46,11 +46,10 @@ function seated(rider, mount) {
 export function createFoundryMounts({ game, coordinator, resolveAction, falling, logger = console, fromUuid = () => null, settled = async () => { } }) {
     const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
     let sequence = 0;
-    // The riders this client is moving now, and those whose save is still to come: one save for one shove, however many steps.
+    // The riders this client is moving now, and those whose save is to come or being made: one save for one shove, however many
+    // steps, and the Prone of a fall off or of a flying mount's landing asks no second one.
     const moving = new Set();
     const shaken = new Set();
-    // Those making that save now.
-    const saving = new Set();
     // One rider's move at a time, each to where its mount stands by then.
     let queue = Promise.resolve();
     // One at a time too: two Tokens of one creature would each end the same ride.
@@ -171,26 +170,23 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         try {
             await settled();
             await queue;
+            await stayOn(rider);
         }
         finally {
             shaken.delete(rider.id);
         }
+    }
+    async function stayOn(rider) {
         if (!mountOf(rider) || !rider.actor)
             return;
         const label = game.i18n?.localize?.("WILDPATH.COMMON.FallingOff") ?? "Falling Off";
         const self = { actorRef: rider.actor.uuid, tokenId: rider.id, sceneId: rider.parent.id };
-        saving.add(rider.id);
-        try {
-            await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger, senderUserId: String(game.user?.id),
-                resolutionId: `falling-off:${rider.actor.uuid}:${++sequence}`, label, actorRef: rider.actor.uuid,
-                source: { tokenId: rider.id, sceneId: rider.parent.id }, target: self,
-                definition: { schemaVersion: 1, id: "action:falling-off", label, costs: { allOf: [] }, metadata: { sourceless: true }, mount: "off",
-                    save: { ability: "agility", dc: { value: 10 } },
-                    effects: [{ id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure" }] } });
-        }
-        finally {
-            saving.delete(rider.id);
-        }
+        await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger, senderUserId: String(game.user?.id),
+            resolutionId: `falling-off:${rider.actor.uuid}:${++sequence}`, label, actorRef: rider.actor.uuid,
+            source: { tokenId: rider.id, sceneId: rider.parent.id }, target: self,
+            definition: { schemaVersion: 1, id: "action:falling-off", label, costs: { allOf: [] }, metadata: { sourceless: true }, mount: "off",
+                save: { ability: "agility", dc: { value: 10 } },
+                effects: [{ id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure" }] } });
     }
     /** A controlled mount's place in the turn order: just before its rider's, in the rider's fight. Whether that changed it. */
     async function keepOrder(mount, rider) {
@@ -302,12 +298,15 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                     await endEmptyRide(token);
         });
     }
-    /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */
+    /** Prone on either shakes the rider, and death ends the ride. */
     async function onEffectCreated(effect) {
         const statuses = [...(effect.statuses ?? [])];
         if (!isActiveGM() || !effect.parent || !statuses.some(status => ["prone", "dead"].includes(status)))
             return;
         const dead = statuses.includes("dead");
+        // Already Prone (another source's instance): nothing knocks it down again.
+        if (!dead && [...(effect.parent.effects ?? [])].some(other => (other !== effect) && [...(other.statuses ?? [])].includes("prone")))
+            return;
         // Prone where it is now: a Token left on an earlier Scene asks no save.
         const tokens = (dead ? creatureTokens(effect.parent) : [creatureToken(effect.parent, game)].filter(Boolean));
         const riders = tokens.flatMap(token => [...(mountOf(token) ? [token] : []), ...ridersOf(token)]);
@@ -317,8 +316,7 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 continue;
             if (dead)
                 await getOff(rider, mount, { fell: true });
-            // Not by its flags: a core condition is made bare, and gets them in an update after.
-            else if (!saving.has(rider.id) || (effect.parent !== rider.actor))
+            else
                 await shake(rider);
         }
     }
