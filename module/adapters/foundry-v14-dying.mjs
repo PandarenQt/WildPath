@@ -8,6 +8,7 @@ import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs
 import { summonTokenOf } from "../helpers/related-creatures.mjs";
 import { summonEnded } from "./foundry-v14-summons.mjs";
 import { effectsFrom, endsOn, itemCounts, summonedOwners } from "../helpers/effect-sources.mjs";
+import { isObject } from "../helpers/crafting.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
 import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
@@ -183,7 +184,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * What ends with a creature's death, settled once nothing still runs on it: its lasting areas that end with it
      * (`endWithSource`), first so nobody is saved against again; the effects it gave that end with it (endsOn
      * `"sourceDies"`: a row's `metadata.endsWhen`), on any creature; then its Tokens flagged
-     * `flags.wildpath.leavesAtDeath: true`, removed with their Combatants (`removeTokens`).
+     * `flags.wildpath.leavesAtDeath: true`, removed with their Combatants (`removeTokens`). A broken object that still holds
+     * gear (a chest) keeps its Token, to be searched as a dead creature is: an unlinked Token's Items go with it.
      */
     async function settle(actor, answered = null) {
         try {
@@ -198,7 +200,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 if (ended.length)
                     await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended, { wildpath: { endedBy: "sourceDies" } });
             }
-            const leavers = creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true);
+            const holdsGear = (actor.system.details?.type === "object") && [...(actor.items ?? [])].some(isObject);
+            const leavers = holdsGear ? [] : creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true);
             if (leavers.length && answered) {
                 const { source, targets } = answered;
                 const refs = [source, ...(targets ?? [])].map(ref => ref?.tokenId ?? null);

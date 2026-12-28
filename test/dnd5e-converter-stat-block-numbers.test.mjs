@@ -120,3 +120,13 @@ test("spellcastingAbilities: the ability a stat block casts with", () => {
     reads: [{text: "requiring no spell components and using Charisma as the spellcasting ability (spell save DC 12).", expected: ["presence"]}],
     misses: [{text: "using the same spellcasting ability as Spellcasting"}, {text: "Intelligence is your spellcasting ability for these spells"}]});
 });
+
+test("a stat block item in the older format, whose recovery is a string, converts beside one with a Recharge", () => {
+  const costs = recovery => convertActor({_id: "testWhip00000001", name: "Whip Demon", type: "npc", system: {source: {license: "CC-BY-4.0", rules: "2024"}},
+    items: [{_id: "testWhipItem0001", name: "Whip", type: "feat", effects: [], system: {source: {license: "CC-BY-4.0", rules: "2024"},
+      uses: {max: "1", spent: 0, recovery}, description: {value: ""},
+      activities: {a: {_id: "a", type: "utility", activation: {type: "action"}, consumption: {targets: []}}}}}]})
+    .actor.items.find(item => item.name === "Whip").system.definition.costs.allOf.map(cost => cost.capability);
+  for ( const recovery of ["", "1d4"] ) assert.deepEqual(costs(recovery), ["action"], JSON.stringify(recovery));
+  assert.equal(costs([{period: "recharge", formula: "5"}]).length, 2, "a Recharge's one use is spent");
+});

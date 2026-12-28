@@ -631,6 +631,19 @@ test("a death settles: its areas end first, then the effects it gave that end wi
   assert.deepEqual(listed.calls, SETTLED);
 });
 
+test("a broken object that still holds gear stays to be searched; an empty one leaves", async () => {
+  const broken = async (type, ...items) => {
+    const {calls, dead, dying} = settling();
+    dead.system.details = {type};
+    dead.items = [{type: "feature", system: {active: true}}, ...items];
+    await dying.settleDeaths(["Actor.hero"]);
+    return calls.filter(([kind]) => kind === "remove").length;
+  };
+  const potion = {type: "gear", system: {quantity: 1}};
+  assert.deepEqual([await broken("object", potion), await broken("object"), await broken("construct", potion)], [0, 2, 2],
+    "a chest with a potion, an empty door, a Simulacrum with gear");
+});
+
 test("one a reaction killed keeps its leaving Tokens while the Action it answers still runs on it", async () => {
   const [stays, goes] = [SETTLED.slice(0, 2), SETTLED.slice(2)];
   const hit = settling({conditions: ["dead"]});

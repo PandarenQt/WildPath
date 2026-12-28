@@ -18374,12 +18374,16 @@ function withDamageType(item, type) {
       ? {...activity, damage: {...activity.damage, parts: activity.damage.parts.map(typed)}} : activity]))}};
 }
 
-/** A stat block item with a Recharge its only activity spends nothing of (an Ape's Rock): using it spends its one use. */
+/**
+ * A stat block item with a Recharge its only activity spends nothing of (an Ape's Rock): using it spends its one use. Older
+ * dnd5e data has its recovery as a string (poolOf), which is no Recharge.
+ */
 function spendsRecharge(item) {
+  const recovery = item.system?.uses?.recovery;
   const entries = Object.entries(item.system?.activities ?? {});
   const [id, activity] = entries[0] ?? [];
   if ( (entries.length !== 1) || activity.consumption?.targets?.length
-    || !(item.system.uses?.recovery ?? []).some(entry => entry.period === "recharge") ) return item;
+    || !(Array.isArray(recovery) ? recovery : []).some(entry => entry.period === "recharge") ) return item;
   return {...item, system: {...item.system, activities: {[id]: {...activity,
     consumption: {...activity.consumption, targets: [{type: "itemUses", value: "1"}]}}}}};
 }

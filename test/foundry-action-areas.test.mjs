@@ -1520,7 +1520,8 @@ test("a section brought to 0 opens through the death settle step: settleDeaths r
   const fixture = sectionedFixture(t);
   const {scene, areas} = fixture;
   const {sections, own} = await castSections(fixture);
-  const section = {uuid: "Scene.scene.Token.section-1.Actor.ice", isToken: true, token: sections[1], effects: []};
+  const section = {uuid: "Scene.scene.Token.section-1.Actor.ice", isToken: true, token: sections[1], effects: [],
+    system: {details: {type: "object"}}, items: [{type: "feature", name: "Ice", system: {active: true}}]};
   const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], actors: [], scenes: []},
     coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: uuid => (uuid === section.uuid ? section : null),
     // The runtime's removeTokens deletes the Token; Foundry's deleteToken hook then reaches the areas adapter.

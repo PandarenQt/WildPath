@@ -2430,12 +2430,17 @@ function spentPaths(entry={}) {
   return [...Object.keys(plan?.updates ?? {}).map(path => `${payerRef}:${path}`), ...(effectId ? [`effect:${effectId}`] : [])];
 }
 
+/** Whether a payment's path holds what is spent (an Action, a Reaction, movement: it counts up from 0), not what is left. */
+const countsSpent = path => path.endsWith(".spent");
+
 /**
- * What a resolution used up, as spentPaths names it: each pool or resource its plans leave at 0, each mark they set and
- * each effect they delete, its own cost included, and what was used up around it (`metadata.spent`). A reaction starts
- * with its parent's and hands its own back once committed, as each plans its payments apart: the same Heroic Inspiration
- * offered in both would fail the later commit.
- * shortcut: a pool left above 0 is not compared with what the other needs; so a cost above 1, or a third spend around one hit, can still fail the later commit; upgrade to a running balance when play needs it.
+ * What a resolution used up, as spentPaths names it: each pool or resource its plans leave at 0, each counted resource
+ * (countsSpent) they spend of, each mark they set and each effect they delete, its own cost included, and what was used up
+ * around it (`metadata.spent`). A reaction starts with its parent's and hands its own back once committed, as each plans its
+ * payments apart: the same Heroic Inspiration offered in both would fail the later commit.
+ * shortcut: a pool left above 0 is not compared with what the other needs, so a cost above 1, or a third spend around one
+ * hit, can still fail the later commit, and a creature with two Reactions is not offered its second around one hit; upgrade
+ * to a running balance when play needs it.
  */
 export function usedUp(state) {
   if ( !state ) return [];
@@ -2446,7 +2451,8 @@ export function usedUp(state) {
   const plans = [...normalizeArray(state.results?.actionResult?.mutationPlans), ...rollModeCancelPayments(input), ...(cost ? [{plan: cost}] : [])]
     .filter(entry => (entry?.type !== "durabilityDamage") && (entry?.type !== "durabilityHealing"))
     .map(entry => {
-      const kept = new Set((entry.plan?.payments ?? []).filter(payment => Number(payment.to) > 0).map(payment => payment.path));
+      const kept = new Set((entry.plan?.payments ?? []).filter(({path, from, to}) => (countsSpent(path) ? !(Number(to) > Number(from))
+        : (Number(to) > 0))).map(payment => payment.path));
       const updates = Object.fromEntries(Object.entries(entry.plan?.updates ?? {}).filter(([path]) => !kept.has(path)));
       return {...entry, payerRef: entry.payerRef ?? own, plan: {updates}};
     });
@@ -2463,7 +2469,8 @@ const spentAround = (state, option) => spentPaths(option).some(path => state.met
 function paysBesideAction(state, input, {payerRef=null, plan=null}) {
   if ( !plan?.payments?.length || !payerRef || (payerRef !== state.source?.actorRef) ) return true;
   const own = actionPayment(state, input, state.actionContext?.action, input.policies ?? {}).mutationPlan?.payments ?? [];
-  return plan.payments.every(({path, to}) => own.filter(cost => cost.path === path).every(cost => (to - (cost.from - cost.to)) >= 0));
+  return plan.payments.every(({path, from, to, actorResourceId}) => own.filter(cost => cost.path === path).every(cost => (countsSpent(path)
+    ? ((to - from + cost.to - cost.from) <= input.actorSystem.resources[actorResourceId].value) : ((to - (cost.from - cost.to)) >= 0))));
 }
 
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
