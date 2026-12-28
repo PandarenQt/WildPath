@@ -341,7 +341,7 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
   their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
   marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a
-  pool their class has (`freeCast.resourceId` `monk-s-focus`, `channel-divinity`, no pool of their own); Fey Touched and
+  pool their class has (`freeCast.resourceId` `monk-s-focus`, `channel-divinity-cleric`, no pool of their own); Fey Touched and
   Shadow Touched cast their named spell from one pool and the level 1 spell of two schools their creature marks from
   another (`spellChoice` with `tagsAny`, `free-cast.<feat>.chosen`). dnd5e's utility or enchant uses tracking these are
   dropped. shortcut: components, Concentration dropped, a creature brought along are by hand.
@@ -1466,7 +1466,8 @@ attuned when it needs it.
   "somatic"]}`. Which spells are written in it is by hand (a note says so).
 - **Amulet of the Devout (Tasha's):** "you can use your Channel Divinity feature without expending one of the feature's
   uses" is an `anyAction` option, choice `pay-with` ("Pay with", None "Its usual cost"), with `{type: "replace-cost",
-  from: "channel-divinity", to: <the amulet's own pool>}`: offered on an Action costing a Channel Divinity while the
+  from: ["channel-divinity-cleric", "channel-divinity-paladin"], to: <the amulet's own pool>}` (a list: the one the Action
+  costs): offered on an Action costing a Channel Divinity while the
   amulet's use is left. A magic item's cast option is a feature it grants with its pool, as its test offer is.
 - **Always on (`always: true`, 2026-12-27):** no choice and no cost: its `set-save` effects are written on every spell it
   applies to. Sculpt Spells is `{always: true, when: {tagsAll: ["school:evocation"]}, effects: [{type: "set-save", key:

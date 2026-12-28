@@ -356,10 +356,11 @@ function resolvedEffect(effect, raw, actor, pools) {
     switch (effect.type) {
         case "replace-cost": {
             // Paid from one of its creature's pools instead (Amulet of the Devout's charge for a Channel Divinity): while it holds
-            // what it replaces.
-            const replaced = (raw.costs?.allOf ?? []).filter((cost) => cost?.capability === effect.from);
+            // what it replaces; of several (`from` a list: either class's Channel Divinity), the one this Action costs.
+            const from = [effect.from].flat().find(id => (raw.costs?.allOf ?? []).some((cost) => cost?.capability === id));
+            const replaced = (raw.costs?.allOf ?? []).filter((cost) => from && (cost?.capability === from));
             const needed = replaced.reduce((total, cost) => total + (Number(cost.amount ?? 1) || 0), 0);
-            return (replaced.length && (!pools.has(effect.to) || (pools.get(effect.to) >= needed))) ? resolved : null;
+            return (replaced.length && (!pools.has(effect.to) || (pools.get(effect.to) >= needed))) ? { ...resolved, from } : null;
         }
         case "scale-targets": {
             // Without its own `perLevel`, as many more as its spell's slot adds (Twinned Spell).

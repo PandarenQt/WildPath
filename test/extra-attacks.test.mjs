@@ -39,9 +39,79 @@ test("Thirsting Blade is an Extra Attack, which another class's does not add to;
   assert.equal(extra({Fighter: 5, Warlock: 5}, ["Thirsting Blade"]), 1);
 });
 
-test("one pool granted by two classes has the larger maximum, whichever is listed first; one granted by three Actions is one", () => {
-  assert.equal(uses(character({Cleric: 2, Paladin: 11}), "channel-divinity"), 3);
-  assert.equal(uses(character({Paladin: 11, Cleric: 2}), "channel-divinity"), 3);
-  assert.equal(uses(character({Cleric: 6, Paladin: 3}), "channel-divinity"), 3);
+test("each class has its own Channel Divinity uses, one pool for all of a class's Actions", () => {
+  const both = levels => ["cleric", "paladin"].map(name => uses(character(levels), `channel-divinity-${name}`));
+  assert.deepEqual(both({Cleric: 2, Paladin: 11}), [2, 3]);
+  assert.deepEqual(both({Paladin: 3, Cleric: 18}), [4, 2]);
+  assert.deepEqual(both({Cleric: 6, Paladin: 2}), [3, 0], "a Paladin has none before level 3");
   assert.equal(uses(character({Monk: 5}), "monk-s-focus"), 5);
+});
+
+test("every pack Action spending a Channel Divinity spends its own class's", () => {
+  const spent = ITEMS.flatMap(item => (item.system.definition?.costs?.allOf ?? []).filter(cost => String(cost.capability).startsWith("channel-divinity"))
+    .map(cost => [item.name, cost.capability.slice("channel-divinity-".length)]));
+  assert.deepEqual(Object.fromEntries(spent), {"Abjure Foes": "paladin", "Channel Divinity": "paladin", "Sacred Weapon": "paladin",
+    "Channel Divinity (Divine Spark: Heal)": "cleric", "Channel Divinity (Divine Spark: Save)": "cleric", "Channel Divinity (Turn Undead)": "cleric",
+    "Preserve Life": "cleric", "Sear Undead": "cleric"});
+});
+
+/** That character as an Actor whose updates are stored; `stored()` is its pools' values by id. */
+function stored(levels, pools=[]) {
+  const source = {system: {pools}};
+  const actor = Object.assign(new WildPathActor(), character(levels), {flags: {}, toObject: () => structuredClone(source),
+    update: async data => {
+      if ( !data["system.pools"] ) return;
+      source.system.pools = structuredClone(data["system.pools"]);
+      actor.system.pools = structuredClone(source.system.pools);
+    }});
+  for ( const item of actor.items ) item.toObject = () => { const {toObject, ...data} = item; return structuredClone(data); };
+  actor.system.pools = structuredClone(pools);
+  actor.system.resources = {};
+  return {actor, stored: () => Object.fromEntries(source.system.pools.filter(pool => pool.id.startsWith("channel")).map(pool => [pool.id, pool.value]))};
+}
+
+test("a rest gives each class's Channel Divinity back, a new class brings its own, and losing one class leaves the other's", async t => {
+  const {game, ChatMessage} = globalThis;
+  t.after(() => Object.assign(globalThis, {game, ChatMessage}));
+  globalThis.game = {i18n: {localize: key => key, format: key => key}, settings: {get: () => null}, wildpath: {}};
+  const {actor, stored: values} = stored({Cleric: 6, Paladin: 3});
+  await actor.syncItemRecords();
+  assert.deepEqual(values(), {"channel-divinity-cleric": 3, "channel-divinity-paladin": 2});
+  await actor.updatePools({"channel-divinity-cleric": 0, "channel-divinity-paladin": 1});
+  await actor.rest("shortRest");
+  assert.deepEqual(values(), {"channel-divinity-cleric": 1, "channel-divinity-paladin": 2}, "a Short Rest: one of each");
+  await actor.updatePools({"channel-divinity-paladin": 0});
+  await actor.rest("longRest");
+  assert.deepEqual(values(), {"channel-divinity-cleric": 3, "channel-divinity-paladin": 2}, "a Long Rest: all of both");
+
+  await actor.updatePools({"channel-divinity-cleric": 1});
+  actor.items = actor.items.filter(item => item.name !== "Channel Divinity");
+  await actor.syncItemRecords({prune: true});
+  assert.deepEqual(values(), {"channel-divinity-cleric": 1}, "the level that gave the Paladin's taken back");
+});
+
+test("Refresh items on a character from before: each class's own pool starts with the uses the shared one had left", async () => {
+  const {refreshItems} = await import("../module/adapters/foundry-v14-pack-refresh.mjs");
+  const shared = {id: "channel-divinity", label: "Channel Divinity", value: 1, max: 3, base: 0, bonus: 0, recovery: "longRest"};
+  const old = () => {
+    const made = stored({Cleric: 6, Paladin: 3}, [structuredClone(shared)]);
+    made.stale = made.actor.items.filter(item => item.name.startsWith("Channel Divinity")).map(item => {
+      const changes = {system: {ruleElements: item.system.ruleElements}, flags: {}};
+      item.system = {...item.system, ruleElements: JSON.parse(JSON.stringify(item.system.ruleElements).replace(/channel-divinity-(?:cleric|paladin)/g, "channel-divinity"))};
+      return {item: Object.assign(item, {parent: made.actor, toObject: () => structuredClone({system: item.system})}), changes};
+    });
+    made.actor.updateEmbeddedDocuments = async (_type, updates) => {
+      for ( const {_id, ...data} of updates ) made.actor.items.find(item => item.id === _id).system.ruleElements = data["system.ruleElements"];
+      void made.actor.syncItemRecords();
+    };
+    return made;
+  };
+  const all = old();
+  assert.equal(all.stale.length, 4);
+  await refreshItems(all.stale, {});
+  assert.deepEqual(all.stored(), {"channel-divinity-cleric": 1, "channel-divinity-paladin": 1});
+  assert.equal(all.actor.system.pools.find(pool => pool.id === "channel-divinity-cleric").label, "Channel Divinity (Cleric)");
+  const some = old();
+  await refreshItems(some.stale.filter(({item}) => item.name === "Channel Divinity"), {});
+  assert.deepEqual(some.stored(), {"channel-divinity": 1, "channel-divinity-paladin": 1}, "one still granted by an unchecked Item stays");
 });

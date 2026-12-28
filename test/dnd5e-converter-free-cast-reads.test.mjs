@@ -37,7 +37,7 @@ test("a free cast's feature: its spells, its pool (its own, or one its class has
       {name: "a pool its class has", text: feature("shadow-arts", "Spend a point of focus to cast a spell of gloom.", utility),
         expected: {freeCast: {spells: ["darkness"], resourceId: "monk-s-focus"}, pools: []}},
       {name: "two spells from Channel Divinity", text: feature("war-gods-blessing", "Spend a divine channel on one of two spells.", utility),
-        expected: {freeCast: {spells: ["shield-of-faith", "spiritual-weapon"], resourceId: "channel-divinity"}, pools: []}},
+        expected: {freeCast: {spells: ["shield-of-faith", "spiritual-weapon"], resourceId: "channel-divinity-cleric"}, pools: []}},
       {name: "a named spell and a marked one, an enchantment its use", text: feature("fey-touched", "Two spells, each once a day.",
         {a: activity("enchant", {consumption: {targets: []}})}),
       expected: {freeCast: {spells: ["misty-step"], resourceId: "free-cast.fey-touched"},

@@ -28,6 +28,9 @@ Foundry's Compendium Packs sidebar tab.
   - Kept: name, image, active, prepared, quantity, identified, and the flags play writes (`KEPT_FLAGS`: reaction
     setting, training, Arcanum, replaced, grantedBy, build cost). An Item with no reaction setting takes the pack's: a
     table's own Ask or Never is always stored.
+  - A pool the converter renamed keeps the uses it has left (2026-12-28, `renamedPools`): each new one starts with the old
+    one's number, and the old one goes once no Item grants it. A feature of the same class not refreshed with it (one of a
+    book not converted again) still spends the old pool, which nothing grants then.
   - An Item whose entry is now of another type (a Balor's Fire Aura, once an Action, now a feature) becomes that type in
     place: Foundry allows it when the whole `system` is replaced, and what play changes stays. If its id now belongs to
     another form (Adamantine Armor's new Action), it refreshes from the entry of its own type, source and name;
@@ -1352,7 +1355,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   creatures carry no creature type; another slot spell after a smite in the same turn is not refused.
 - **Spending another feature's uses (2026-10-19).** A feature without uses of its own whose activity spends another's
   (`feat:<identifier>` or a uuid: Channel Divinity's options, Cutting Words, Land's Aid, Wild Companion, Stunning Strike)
-  spends that feature's pool, which that feature grants.
+  spends that feature's pool, which that feature grants. A feature two classes have under one name has a pool for each
+  class (2026-12-28, Q166 (a); `classPool`): its dnd5e identifier, its name with the class its uses scale with
+  (`channel-divinity-cleric`).
 - **Stunning Strike (2026-10-19)** is offered once a turn on its monk's own melee hit (reactions.md).
 - **"marked": Advantage on attacks against it (2026-10-19).** dnd5e's `marked` status (Guiding Bolt, Shining Smite, and
   the dragons and items casting them) becomes `RollMode {domains: ["attacked"], mode: "advantage"}` on its effect. When the

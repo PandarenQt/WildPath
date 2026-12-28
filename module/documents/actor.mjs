@@ -625,8 +625,6 @@ export default class WildPathActor extends Actor {
       source: documentRuleElementSource(item, "item")}));
     // One feature's grant on each of its Actions (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind) is
     // one pool, not three: identical grants (the same rule id for the same pool) count once, the largest of them.
-    // shortcut: two classes' Channel Divinity is so one pool of the larger class's uses; give each its own pool when the
-    // rules are to count them apart.
     const largest = new Map();
     // Its conditions too: a pool it has only while raging keeps its uses while it is not, with no maximum of its own then.
     const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions], ruleContext(this));

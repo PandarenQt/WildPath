@@ -339,12 +339,12 @@ test("Cast options: Tome of the Stilled Tongue's use casts as a Bonus Action wit
 
 test("Cast options: Amulet of the Devout pays a Channel Divinity Action with its own use, only while equipped and attuned", () => {
   const turn = {id: "action:turn-undead", label: "Turn Undead", tags: ["magical"], targeting: {type: "self"},
-    costs: {allOf: [{capability: "action", amount: 1}, {capability: "channel-divinity", amount: 1}]}};
+    costs: {allOf: [{capability: "action", amount: 1}, {capability: "channel-divinity-paladin", amount: 1}]}};
   const gear = (system = {}) => ({id: "amulet", type: "gear", name: "Amulet", system: {active: true, attunement: "attuned", ...system}, flags: {wildpath: {}}});
   const feature = {id: "amulet-feature", type: "feature", name: "Amulet", system: {active: true}, flags: {wildpath: {grantedBy: "amulet", castOption: {
     name: "Amulet", anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
-    effects: [{type: "replace-cost", from: "channel-divinity", to: "amulet-uses"}]}}}};
-  const pools = (amulet = 1) => [{id: "amulet-uses", value: amulet, max: 1}, {id: "channel-divinity", value: 2, max: 2}];
+    effects: [{type: "replace-cost", from: ["channel-divinity-cleric", "channel-divinity-paladin"], to: "amulet-uses"}]}}}};
+  const pools = (amulet = 1) => [{id: "amulet-uses", value: amulet, max: 1}, {id: "channel-divinity-paladin", value: 2, max: 2}];
   const actor = caster([gear(), feature], pools());
   const configured = withCastOptions(turn, actor);
   const offered = choice(configured, "pay-with");
@@ -396,7 +396,10 @@ test("paidCastOption reads a cast paid from a pool, an item's slotless cast and 
     {name: "a feature's use", text: "While you wear this token, you can use your Channel Divinity feature without expending one of the feature's uses."
       + " Once used, it can't be used again until the next dawn.",
     expected: {name: "Holy Token", anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
-      effects: [{type: "replace-cost", from: "channel-divinity", to: "holy-token"}]}}
+      effects: [{type: "replace-cost", from: ["channel-divinity-cleric", "channel-divinity-paladin"], to: "holy-token"}]}},
+    {name: "a feature of one class", text: "You can use your Second Wind without expending one of its uses.",
+      expected: {name: "Holy Token", anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
+        effects: [{type: "replace-cost", from: "second-wind", to: "holy-token"}]}}
   ], misses: [
     {name: "its uses spent", text: "You can use your Channel Divinity feature, expending one of its uses."},
     {name: "regaining a use", text: "When you finish a Short Rest, you regain one expended use of your Channel Divinity feature."}
@@ -415,7 +418,7 @@ test("the converter: a magic item's paid option is a feature it grants with its 
   const feature = items.find(item => item.type === "feature");
   assert.equal(items.some(item => item.type === "action"), false, "no utility Action");
   assert.equal(feature.system.ruleElements[0].type, "GrantResource");
-  assert.deepEqual(feature.flags.wildpath.castOption.effects, [{type: "replace-cost", from: "channel-divinity", to: feature.system.ruleElements[0].data.resourceId}]);
+  assert.deepEqual(feature.flags.wildpath.castOption.effects, [{type: "replace-cost", from: ["channel-divinity-cleric", "channel-divinity-paladin"], to: feature.system.ruleElements[0].data.resourceId}]);
   assert.deepEqual(items.find(item => item.type === "gear").flags.wildpath.grants, [feature._id]);
   const book = gear("Quiet Book", "<p>You can take a Bonus Action to cast one spell written in this book without expending a spell slot.</p>");
   const notes = book.find(item => item.type === "gear").flags.wildpath.conversion.notes;

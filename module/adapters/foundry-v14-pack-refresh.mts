@@ -190,9 +190,29 @@ export function onRefreshCardRender(message: Data, html: HTMLElement, {game, ope
   (html.querySelector(".message-content") ?? html).append(button);
 }
 
+/** The pools an Item's rules grant, by id, with their labels. */
+const grantsOf = (rules: Data[] | undefined) => new Map<string, string>((rules ?? []).filter(rule => rule.type === "GrantResource")
+  .map(rule => [String(rule.data?.resourceId), rule.data?.label]));
+
+/**
+ * The pools the converter renamed (`{from, to, label}`): one these Items granted and no longer do, for the one each now
+ * grants instead (Channel Divinity, now each class's own).
+ */
+function renamedPools(entries: readonly StaleItem[]) {
+  return entries.flatMap(({item, changes}) => {
+    if ( !changes.system.ruleElements ) return [];
+    const [before, after] = [grantsOf(item.toObject().system?.ruleElements), grantsOf(changes.system.ruleElements)];
+    const gone = [...before.keys()].filter(id => !after.has(id));
+    const come = [...after.keys()].filter(id => !before.has(id));
+    return ((gone.length === 1) && (come.length === 1)) ? [{from: gone[0]!, to: come[0]!, label: after.get(come[0]!)}] : [];
+  });
+}
+
 /**
  * Refresh `stale` Items, a batch per parent (none for world Items; a synthetic Actor's write its delta). An object is replaced whole (ForcedReplacement): V14 merges nested
- * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced.
+ * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced. A pool
+ * the converter renamed keeps the uses it has left.
+ * shortcut: an unlinked Token's own copy of a renamed pool starts full; carry it over too when a creature's pool is renamed.
  */
 export async function refreshItems(stale: readonly StaleItem[], {ForcedReplacement, Item}: {ForcedReplacement: {create(value: unknown): unknown};
   Item: {updateDocuments(updates: Data[]): Promise<unknown>}}) {
@@ -202,8 +222,19 @@ export async function refreshItems(stale: readonly StaleItem[], {ForcedReplaceme
       ...(changes.type ? {type: changes.type, system: ForcedReplacement.create(changes.system)}
         : Object.fromEntries(Object.entries(changes.system).map(([field, entry]) => [`system.${field}`, value(entry)]))),
       ...Object.fromEntries(Object.entries(changes.flags).map(([key, entry]) => [`flags.wildpath.${key}`, value(entry)]))}));
+    const renamed = parent ? renamedPools(entries) : [];
+    // Before its Items, whose update stores the pools it lacks, full.
+    if ( renamed.length ) await parent.addPools(() => (parent.toObject(true).system.pools ?? []).flatMap((pool: Data) =>
+      [...new Map(renamed.filter(({from}) => from === pool.id).map(({to, label}) => [to, {...pool, id: to, label: label ?? pool.label}])).values()]));
     if ( parent ) await parent.updateEmbeddedDocuments("Item", updates);
     else await Item.updateDocuments(updates);
+    if ( renamed.length ) {
+      await parent.recordsSettled();
+      const granted = new Set([...parent.items].flatMap((item: Data) => [...grantsOf(item.toObject().system?.ruleElements).keys()]));
+      const pools: Data[] = parent.toObject(true).system.pools ?? [];
+      const kept = pools.filter(pool => granted.has(pool.id) || !renamed.some(({from}) => from === pool.id));
+      if ( kept.length < pools.length ) await parent.update({"system.pools": kept});
+    }
   }
   return stale.length;
 }

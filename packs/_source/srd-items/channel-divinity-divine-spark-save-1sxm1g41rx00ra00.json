@@ -17,7 +17,7 @@
             "amount": 1
           },
           {
-            "capability": "channel-divinity",
+            "capability": "channel-divinity-cleric",
             "amount": 1
           }
         ]
@@ -123,11 +123,11 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
-        "id": "channel-divinity-uses",
+        "id": "channel-divinity-cleric-uses",
         "type": "GrantResource",
         "data": {
-          "resourceId": "channel-divinity",
-          "label": "Channel Divinity",
+          "resourceId": "channel-divinity-cleric",
+          "label": "Channel Divinity (Cleric)",
           "maximum": {
             "type": "table",
             "key": {

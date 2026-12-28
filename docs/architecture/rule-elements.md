@@ -1730,7 +1730,7 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   highest, unrolled, those its healing Modifiers add too (`actionCombatStatistics`: the healing statistic's `maximumDice`;
   each component's `metadata.maximized`, which `rollEachComponent` reads). Temporary Hit Points' dice are rolled. Supreme Healing:
   `{domains: ["healing"], outcome: "maximum"}` with `{tagsAny: ["spell", "channel-divinity"], notTagsAny: ["spell-effect"]}`
-  (the converter's `highestHealingRule`; it tags a healing Action paid with `channel-divinity` so). Other uses: a homebrew
+  (the converter's `highestHealingRule`; it tags a healing Action paid with either class's Channel Divinity so). Other uses: a homebrew
   shrine or relic that makes its bearer's heals certain. shortcut: healing for the Action's own user (`appliesTo`) still rolls.
 - `maximum` (2026-11-29, gap-analysis fw-objects) on `damage.*`, with no other fields: the attack's own damage dice (its
   definition's components, not extra damage such as Sneak Attack or a 20's extra) are at their highest, unrolled
@@ -1889,8 +1889,8 @@ refused by name; beside one that does, the others are ignored in play and the au
 **Identical grants count once (2026-10-19).** Grants of one pool add up, except identical ones: the same rule id for
 the same pool, of which the largest maximum counts. A feature converted into several Actions puts its pool's grant on each (Monk's Focus on Flurry of Blows,
 Patient Defense and Step of the Wind; a Mage's Protective Magic on Counterspell and Shield), and those used to triple or
-double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3. shortcut (2026-12-27): two classes' Channel
-Divinity is one pool too, of the larger class's number of uses, not a pool per class.
+double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3. Two classes' features
+of one name each have a pool of their own (Channel Divinity: `channel-divinity-cleric`, `channel-divinity-paladin`; Q166 (a)).
 
 **Extra Attack (2026-10-14, G5).** `ExtraAttack {resourceId: "extra-attack"}`, with a `GrantResource` of that pool
 (empty, emptied at the start of each turn), on a creature's features:
