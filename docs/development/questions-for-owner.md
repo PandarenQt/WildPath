@@ -1915,6 +1915,7 @@ A: (a) continues to run by itself, with no question to the GM. (b) With no room 
   and the Bite works on anyone.
 - Recommendation: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) yes.
 A: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) no, controller should be prompted with a choice.
+- Built 2026-12-28: (a), the `sharedInitiative` setting (rolls.md, "Identical monsters share one initiative roll").
 
 ### Q164. A migration for casters already in a world (2026-12-27)
 - A monster imported before the fifth gap round has no spellcasting ability, so a spell added to it has no save DC. May a

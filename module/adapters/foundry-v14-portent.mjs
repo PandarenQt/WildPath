@@ -158,9 +158,13 @@ async function applyClaimed(message, { holderUuid, slot }, user, game, fromUuid)
     await holder.update(portentPayment(holder, die, game).updates);
     if (message.flags?.core?.initiativeRoll) {
         // Its Combatant in its own combat, started or not (initiative comes first), not the one the GM's tracker shows.
-        const combatant = combatantOf(rollerToken, combatOf(rollerToken, game));
-        if (combatant)
-            await combatant.update({ initiative: total });
+        const combat = combatOf(rollerToken, game);
+        const combatant = combatantOf(rollerToken, combat);
+        // Identical monsters shared this roll: those still at its total go with it.
+        const group = (message.flags?.wildpath?.initiativeGroup ?? []).map((id) => combat?.combatants.get(id))
+            .filter((entry) => entry && (entry !== combatant) && (entry.initiative === message.rolls[0].total));
+        for (const entry of combatant ? [combatant, ...group] : [])
+            await entry.update({ initiative: total });
     }
     const { ChatMessage } = globalThis;
     await ChatMessage.create({ speaker: message.speaker, content: `<p>${game.i18n.format("WILDPATH.PORTENT.Replaced", { name: holder.name ?? "", value: die.value, total })}</p>`,

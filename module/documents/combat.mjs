@@ -301,29 +301,59 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /**
    * Foundry's V14 `Combat#rollInitiative`, each die by the dice policy (`Combatant#rollInitiativeDice`), so a physical
-   * roller types it. Closing one prompt stops there; those already rolled are kept.
+   * roller types it. Closing one prompt stops there; those already rolled are kept. Identical monsters
+   * (`Combatant#initiativeLikeness`) share one roll (Q163 (a)): one not rolled yet takes the initiative most of its kind
+   * have, without a roll, and a reroll counts for those that had the same number, so one changed by hand keeps its own.
    * @override
    */
   async rollInitiative(ids, {formula=null, updateTurn=true, messageMode, messageOptions={}}={}) {
     const updates = [];
     const messages = [];
-    for ( const id of (typeof ids === "string" ? [ids] : ids) ) {
+    const requested = new Set(typeof ids === "string" ? [ids] : ids);
+    const shares = globalThis.game?.settings?.get?.("wildpath", "sharedInitiative") !== false;
+    const likeness = new Map(shares ? [...this.combatants.values()].filter(entry => entry.isOwner)
+      .map(entry => [entry, entry.initiativeLikeness(formula)]) : []);
+    const done = new Set();
+    for ( const id of requested ) {
       const combatant = this.combatants.get(id);
-      if ( !combatant?.isOwner ) continue;
-      const shown = await combatant.rollInitiativeDice(formula);
+      if ( !combatant?.isOwner || done.has(combatant) ) continue;
+      const kind = likeness.get(combatant) ?? null;
+      const alike = (kind === null) ? [combatant] : [...likeness.keys()].filter(entry => (likeness.get(entry) === kind) && !done.has(entry));
+      const has = entry => Number.isFinite(entry.initiative);
+      const held = (kind === null) ? [] : alike.filter(has);
+      if ( !formula && !has(combatant) && held.length && !held.some(entry => requested.has(entry.id)) ) {
+        const count = ({initiative}) => held.filter(entry => entry.initiative === initiative).length;
+        const {initiative} = held.reduce((most, entry) => (count(entry) > count(most)) ? entry : most);
+        for ( const entry of alike.filter(entry => !has(entry)) ) {
+          done.add(entry);
+          updates.push({_id: entry.id, initiative});
+        }
+        continue;
+      }
+      const numbers = new Set(alike.filter(entry => requested.has(entry.id)).map(entry => entry.initiative));
+      const group = alike.filter(entry => numbers.has(entry.initiative));
+      // A visible one speaks for the group, and names only those the players see.
+      const lead = group.find(entry => !entry.hidden) ?? combatant;
+      const named = group.filter(entry => entry.hidden === lead.hidden);
+      const name = (named.length > 1) ? game.i18n.format("WILDPATH.COMBAT.InitiativeGroup",
+        {names: [...new Set(named.map(entry => entry.name))].join(", "), count: named.length}) : lead.name;
+      const shown = await lead.rollInitiativeDice(formula, name);
       if ( !shown ) break;
-      updates.push({_id: id, initiative: shown.result.total});
+      for ( const entry of group ) {
+        done.add(entry);
+        updates.push({_id: entry.id, initiative: shown.result.total});
+      }
       const chatData = await shown.roll.toMessage(foundry.utils.mergeObject({
-        speaker: ChatMessage.getSpeaker({actor: combatant.actor, token: combatant.token, alias: combatant.name}),
-        flavor: game.i18n.format("COMBAT.RollsInitiative", {name: foundry.utils.escapeHTML(combatant.name)}),
-        flags: {core: {initiativeRoll: true}}
-      }, messageOptions), {messageMode: messageMode ?? (combatant.hidden ? "gm" : undefined), create: false});
+        speaker: ChatMessage.getSpeaker({actor: lead.actor, token: lead.token, alias: lead.name}),
+        flavor: game.i18n.format("COMBAT.RollsInitiative", {name: foundry.utils.escapeHTML(name)}),
+        flags: {core: {initiativeRoll: true}, ...((group.length > 1) ? {wildpath: {initiativeGroup: group.map(entry => entry.id)}} : {})}
+      }, messageOptions), {messageMode: messageMode ?? (lead.hidden ? "gm" : undefined), create: false});
       if ( messages.length ) chatData.sound = null; // One sound for the whole set, as Foundry's.
       messages.push(chatData);
     }
     if ( !updates.length ) return this;
     await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false, ...(updateTurn ? {} : {combatTurn: this.turn})});
-    await ChatMessage.create(messages);
+    if ( messages.length ) await ChatMessage.create(messages);
     return this;
   }
 

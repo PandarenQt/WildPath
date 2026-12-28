@@ -222,7 +222,7 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   yet begun), whatever combat the GM's tracker shows, and their rounds count there.
   - **Whose turn (2026-11-20, Q32's scope, Q99 (a) and (b) defaults).** `summon.initiative` (`summonInitiative`):
     - `"own"`: the active GM rolls one Initiative for the cast through `Combat#rollInitiative` (the dice policy: a
-      physical roll asks the GM), and every creature of that cast shares it. One that rolls above the current turn first
+      physical roll asks the GM), and every creature of that cast shares it (the `sharedInitiative` setting, rolls.md, does not matter). One that rolls above the current turn first
       acts next round. Closing the prompt leaves them unrolled.
     - `"summoner"`: a controlled mount (Find Steed: the converter reads "functions as a controlled mount") keeps its
       rider's turn, at the caster's Initiative less a thousandth for each one. A creature tied with the caster but sorted

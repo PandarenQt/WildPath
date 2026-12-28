@@ -43,15 +43,31 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
   }
 
   /**
+   * What the monsters that share one initiative roll have in common (the `sharedInitiative` setting), or null for a creature
+   * that rolls for itself: no NPC, or a player's. Alike are the Tokens of one Actor, and of Actors of one name imported from
+   * one compendium creature, as each drop from a compendium makes a new Actor. A summon is alike only within its cast (Q99).
+   * One whose bonus or advantage differs now (Poisoned, surprised) rolls apart, unless `formula` replaces them.
+   */
+  initiativeLikeness(formula=null) {
+    const {actor, token} = this;
+    if ( (actor?.type !== "npc") || !this.isNPC ) return null;
+    const base = token?.baseActor ?? actor;
+    const source = base.flags?.wildpath?.summonSource ?? base._stats?.compendiumSource;
+    return JSON.stringify([source ? [source, base.name] : base.uuid, token?.flags?.wildpath?.summon?.at ?? null,
+      formula ? null : [initiativeTest(this), actor.getSituations?.(["initiative"], {context: standing(this)}) ?? []]]);
+  }
+
+  /**
    * Its initiative rolled by the dice policy, as every roll outside an Action (`requestShownRoll`): a physical roller types
    * the d20; an explicit formula is typed as its total. `{result, roll}`, or null when closed unrolled. Its roller first says
    * which situations hold, of the rules on `initiative` itself: one on every check is about a check's subject.
    * @param {string|null} [formula]
+   * @param {string} [name] Who the roll is for: a group of identical monsters says so.
    */
-  async rollInitiativeDice(formula=null) {
-    const title = game.i18n.format("COMBAT.RollsInitiative", {name: this.name});
+  async rollInitiativeDice(formula=null, name=this.name) {
+    const title = game.i18n.format("COMBAT.RollsInitiative", {name});
     const test = formula ? null : initiativeTest(this, await askSituations(this.actor?.getSituations?.(["initiative"], {context: standing(this)}) ?? [],
-      {title, name: this.name}));
+      {title, name}));
     if ( !test ) return requestShownDice(formula || this._getInitiativeFormula(), {title});
     const {dice, ...d20} = test;
     const resolutionId = `initiative:${foundry.utils.randomID()}`;

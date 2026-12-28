@@ -221,6 +221,9 @@ Hooks.once("init", () => {
     default: "physical"
   });
 
+  // Identical monsters share one initiative roll (Q163 (a), Combat#rollInitiative).
+  setting("sharedInitiative", {type: Boolean, default: true});
+
   // Heroic Inspiration (BG3, G8): the GM may spend a player character's point to reroll a monster's d20.
   setting("inspirationMonsterRerolls", {type: Boolean, default: true});
 

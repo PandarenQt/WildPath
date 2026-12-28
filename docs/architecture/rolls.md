@@ -90,6 +90,18 @@ Portent's unrolled dice are lost with the old ones. A creature whose rules give 
 its Hit Dice unrolled (each die its largest face), so no prompt is asked; `double` doubles the rolled healing
 (rule-elements.md, Hit Point Dice outcomes).
 
+**Identical monsters share one initiative roll (Q163 (a), 2026-12-28).** The world setting `sharedInitiative`, on by
+default, in `Combat#rollInitiative`, so Roll All, Roll NPCs, one Combatant's die and a reroll all follow it.
+- Identical (`Combatant#initiativeLikeness`): `npc` Actors no player owns, that are Tokens of one Actor, or of Actors of
+  one name with one compendium source (each drop from a compendium makes a new Actor). Summons only within one cast.
+- One roll, prompt and card for the group; the card's `flags.wildpath.initiativeGroup` lists its Combatants. A visible
+  one speaks for it and the card counts only the visible ones. Portent on that card replaces the roll of all that still
+  have its total; a test offer's die counts only for the creature that pays for it.
+- A creature whose roll mode, modifier, dice or situations differ now rolls apart from the others.
+- One not rolled yet takes, without a roll or a card, the number most of its kind have, a number set by hand included.
+- A reroll counts for those that had the same number as the one rerolled, so one the GM changed by hand keeps its own. A
+  macro's own `formula` always rolls. `Combatant#rollInitiative` (one Combatant, no card) rolls for itself.
+
 The rule for what stays on Foundry dice: a roll the rules give a creature (its test, its initiative, its Hit Dice, its
 feature's dice) follows the policy, whoever's client rolls it; a timer or event table the system rolls for the GM's
 bookkeeping, of no creature's own, still uses Foundry dice directly: a stable creature's 1d4 hours, contagion

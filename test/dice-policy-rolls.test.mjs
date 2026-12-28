@@ -386,6 +386,67 @@ test("Initiative with physical dice: the roller types the d20 and its modifier i
   assert.deepEqual(ada.updated, []);
 });
 
+// Identical monsters (Q163 (a)): two Goblins of one Actor, one from a second drop of the same compendium creature, others.
+function goblins({policy="digital", typed=[], shared=true, roster}) {
+  const world = table({policy, typed});
+  const {get} = world.game.settings;
+  world.game.settings.get = (scope, key) => (key === "sharedInitiative") ? shared : get(scope, key);
+  const {format} = world.game.i18n;
+  world.game.i18n.format = (key, data) => (key === "WILDPATH.COMBAT.InitiativeGroup") ? `${data.names} (${data.count})` : format(key, data);
+  const combatants = new Map(roster.map(({id, base="Actor.a", source="Compendium.goblin", kind="Goblin", type="npc", player=false, modes=[],
+    summon=null, ...rest}) => {
+    const actor = {type, system: {abilities: {agility: {value: 14}}}, getRollModes: () => modes, getStatistic: () => ({totalModifier: 0})};
+    return [id, Object.assign(Object.create(WildPathCombatant.prototype), {id, name: id, isOwner: true, hidden: false, initiative: null, actor,
+      isNPC: !player, token: {id: `t-${id}`, baseActor: {uuid: base, name: kind, _stats: {compendiumSource: source}},
+        flags: summon ? {wildpath: {summon: {at: summon}}} : {}}}, rest)];
+  }));
+  const combat = Object.assign(Object.create(WildPathCombat.prototype), {turn: 0, combatants,
+    async updateEmbeddedDocuments(_type, updates) { for ( const {_id, initiative} of updates ) combatants.get(_id).initiative = initiative; }});
+  return {...world, combat, order: () => Object.fromEntries([...combatants].map(([id, {initiative}]) => [id, initiative]))};
+}
+
+test("Identical monsters share one initiative roll, prompt and card; others roll their own", async () => {
+  const roster = [{id: "g1", hidden: true}, {id: "g2"}, {id: "g3", base: "Actor.b"},
+    {id: "boss", base: "Actor.c", kind: "Goblin Boss"}, {id: "pet", player: true}, {id: "hero", type: "character"},
+    {id: "poisoned", modes: [{mode: "disadvantage"}]}, {id: "wolf1", summon: 1}, {id: "wolf2", summon: 1}, {id: "other", summon: 2}];
+  const typed = [11, 2, 3, 4, 5, 6, 7].map(natural => ({natural}));
+  const {combat, order, asked, titles, created} = goblins({policy: "physical", typed, roster});
+  await combat.rollInitiative(roster.map(({id}) => id));
+  assert.deepEqual(order(), {g1: 13, g2: 13, g3: 13, boss: 4, pet: 5, hero: 6, poisoned: order().poisoned, wolf1: 8, wolf2: 8, other: 9});
+  assert.equal(asked.length, 7);
+  assert.match(titles[0], /g2, g3 \(2\)/, "the hidden one is not named");
+  const [card] = created[0].data;
+  assert.equal(card.speaker.token, "t-g2", "a visible one speaks for them");
+  assert.deepEqual(card.flags.wildpath.initiativeGroup, ["g1", "g2", "g3"]);
+
+  const off = goblins({shared: false, policy: "physical", typed, roster: roster.slice(0, 3)});
+  await off.combat.rollInitiative(["g1", "g2", "g3"]);
+  assert.deepEqual(off.order(), {g1: 13, g2: 4, g3: 5}, "the setting off: each its own");
+});
+
+test("Shared initiative: one roll, a late joiner, a reroll, a number set by hand and a closed prompt", async () => {
+  const physical = (typed, roster) => goblins({policy: "physical", typed: typed.map(natural => natural ? {natural} : {ok: false, status: "cancelled"}), roster});
+  const one = physical([10], [{id: "g1"}, {id: "g2"}]);
+  await one.combat.rollInitiative("g1");
+  assert.deepEqual(one.order(), {g1: 12, g2: 12}, "one click rolls the kind");
+
+  const late = physical([], [{id: "g1", initiative: 3}, {id: "g2", initiative: 12}, {id: "g3", initiative: 12}, {id: "g4"}]);
+  await late.combat.rollInitiative(["g4"]);
+  assert.deepEqual([late.order().g4, late.asked.length, late.created.length], [12, 0, 0], "what most of them have, with no roll or card");
+
+  const again = physical([18], [{id: "g1", initiative: 3}, {id: "g2", initiative: 12}, {id: "g3", initiative: 12}]);
+  await again.combat.rollInitiative(["g3"]);
+  assert.deepEqual(again.order(), {g1: 3, g2: 20, g3: 20}, "the one changed by hand stays");
+
+  const closed = physical([null], [{id: "g1"}, {id: "g2"}]);
+  await closed.combat.rollInitiative(["g1", "g2"]);
+  assert.deepEqual([closed.order(), closed.asked.length], [{g1: null, g2: null}, 1], "closed once, not asked again");
+
+  const formula = goblins({roster: [{id: "g1", initiative: 12}, {id: "g2"}]});
+  await formula.combat.rollInitiative(["g2"], {formula: "7"});
+  assert.deepEqual(formula.order(), {g1: 12, g2: 7}, "a macro's own formula rolls");
+});
+
 test("Ability-score rolls with physical dice: a closed prompt keeps the scores rolled, and the next click rolls only the rest", async () => {
   const {asked} = table({policy: "physical",
     typed: [{total: 15}, {total: 14}, {ok: false, status: "cancelled"}, {total: 13}, {total: 12}, {total: 10}, {total: 9}]});

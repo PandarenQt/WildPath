@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {portentDice, portentFeature, replacedTotal} from "../module/adapters/foundry-v14-portent.mjs";
+import {PORTENT_QUERY, registerPortent, portentDice, portentFeature, replacedTotal} from "../module/adapters/foundry-v14-portent.mjs";
 
 test("Portent: its unused dice, its feature, and a card's total with a foretold d20", () => {
   const actor = {flags: {wildpath: {portent: {1: 14, 2: 0, 3: 21}}}, items: [{system: {active: false}, flags: {wildpath: {portentDice: {}}}}]};
@@ -34,4 +34,31 @@ test("the Rules Inspector shows a floored save at the total it was judged at", a
     results: {saveResolution: {results: [{target: {name: "Barbarian"}, roll: {total: 7, totalMinimum: 18}, total: 18, dc: {value: 15},
       outcome: "success"}]}}}});
   assert.deepEqual([inspected.rolls[0].total, inspected.saves[0].total], [18, 18]);
+});
+
+test("Portent on the card of a group of identical monsters replaces the roll of each still at its total", async () => {
+  const saved = Object.fromEntries(["CONFIG", "Hooks", "ChatMessage", "game", "fromUuid"].map(key => [key, globalThis[key]]));
+  try {
+    const user = {id: "gm", isGM: true};
+    const flags = {core: {initiativeRoll: true}, wildpath: {initiativeGroup: ["g1", "g2", "g3", "gone"]}};
+    const actor = {uuid: "Actor.seer", name: "Seer", flags: {wildpath: {portent: {1: 4}}},
+      items: [{system: {}, flags: {wildpath: {portentDice: 2}}}], testUserPermission: () => true, async update() {}};
+    const scene = {id: "scene"};
+    const token = {id: "t1", parent: scene, actor};
+    scene.tokens = Object.assign([token], {get: id => (id === "t1") ? token : null});
+    const combatants = [["g1", 17], ["g2", 17], ["g3", 9], ["other", 17]].map(([id, initiative]) => ({id, initiative,
+      tokenId: id.replace("g", "t"), sceneId: "scene", async update(data) { Object.assign(this, data); }}));
+    combatants.get = id => combatants.find(entry => entry.id === id);
+    const message = {id: "card", timestamp: Date.now(), speaker: {scene: "scene", token: "t1"}, flags,
+      rolls: [{total: 17, dice: [{faces: 20, total: 15}]}], async update() {}};
+    Object.assign(globalThis, {CONFIG: {queries: {}}, Hooks: {on() {}}, ChatMessage: {create: async () => {}}, fromUuid: async () => actor,
+      game: {user, messages: {get: () => message}, scenes: Object.assign([scene], {get: () => scene}), combats: [{started: true, combatants}],
+        i18n: {format: key => key}}});
+    registerPortent();
+    const result = await globalThis.CONFIG.queries[PORTENT_QUERY]({messageId: "card", holderUuid: "Actor.seer", slot: "1"}, {user});
+    assert.deepEqual(result, {ok: true, total: 6});
+    assert.deepEqual(combatants.map(entry => entry.initiative), [6, 6, 9, 17], "not one changed by hand, nor one of another kind");
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 });

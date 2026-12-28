@@ -32,6 +32,10 @@
         "Name": "High ground (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: an attack from 8 feet or more above its target gets +2 to its attack roll, and one from 8 feet or more below gets -2. Off: height gives no bonus, as in the 2024 rules."
       },
+      "SharedInitiative": {
+        "Name": "Identical monsters share one Initiative roll",
+        "Hint": "On: monsters of the same kind roll Initiative once and act on the same number; one that joins later takes it too. One with another bonus, Advantage or Disadvantage rolls apart, and a number you change by hand stays. Off: each monster rolls its own."
+      },
       "BatchSaves": {
         "Name": "Several saves at once",
         "Hint": "When you roll saves for several creatures at once (a Fireball on your monsters): one window to type some and roll the rest, or every save rolled for you. One save is asked for on its own.",
@@ -2526,6 +2530,7 @@
       "FeatureShapes": "features' rules"
     },
     "COMBAT": {
+      "InitiativeGroup": "{names} ({count} creatures)",
       "LairActions": "Top of the round: {names} may take a Lair Action.",
       "TurnEndOfferTitle": "Before the turn ends",
       "TurnEndOffer": "Use {name} before {creature}'s turn ends?",
