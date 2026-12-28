@@ -885,7 +885,7 @@ test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagge
     b: activity("enchant", {name: "Oathbow", effects: [{_id: "oath"}]}),
     c: activity("utility", {_id: "actswear", name: "Swear Oath", activation: {type: "special", condition: "when you make a ranged attack"},
       effects: [{_id: "sworn"}]})}}, [{_id: "oath", name: "Oathbow", type: "enchantment"}, {_id: "sworn", name: "Sworn Enemy", statuses: ["marked"]}]));
-  assert.deepEqual(actions(bow).map(item => item.name), ["Oathbow (Oathbow)", "Oathbow (Swear Oath)"]);
+  assert.deepEqual(actions(bow).map(item => item.name), ["Oathbow", "Oathbow (Swear Oath)"]);
   const [enchant, swear] = actions(bow).map(item => item.system.definition);
   // Only against its sworn enemy: the mark its wielder gave.
   const rules = enchant.enchant.effects[0].ruleElements;
@@ -1497,7 +1497,7 @@ test("a slayer's weapon deals its extra dice to its creature type (Giant Slayer,
   const giant = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", text, effects: [{_id: "giantenchant0000",
     changes: [["system.magicalBonus", 1, "upgrade"]]}], others: {a: activity("attack", {_id: "actgiant", name: "Attack vs Giant",
     attack: {type: {value: "melee", classification: "weapon"}}})}}));
-  assert.deepEqual(actions(giant).map(item => item.name), ["Giant Slayer (Giant Slayer)"], "its Attack vs Giant is gone");
+  assert.deepEqual(actions(giant).map(item => item.name), ["Giant Slayer"], "its Attack vs Giant is gone");
   const extra = enchantOf(giant).enchant.effects[0].ruleElements.find(rule => rule.type === "ExtraDamage");
   assert.deepEqual([extra.data.expression, extra.data.damageType], [{type: "dice", number: 2, faces: 6}, undefined]);
   const of = targetType => ({tags: ["weapon:sword"], attack: {targetType}});

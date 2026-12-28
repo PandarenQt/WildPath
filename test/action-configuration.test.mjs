@@ -824,7 +824,7 @@ test("Fast Hands (Q63) lets a magic item's Action-cost use cost a Bonus Action; 
   assert.equal(offered("elemental-gem-red-corundum-dmgRedElementalG"), true, "a magic item's Magic action");
   assert.equal(offered("ring-of-the-ram-attack-dmgRingOfTheRam0"), true, "an item's own spell attack is a use of the item, not a spell");
   assert.equal(offered("elemental-gem-red-corundum-dmgRedElementalG", []), false, "not without Fast Hands");
-  assert.equal(offered("breath-weapon-breath-weapon-cone-phbsptBreathWeap", undefined, "species"), false, "a species' magical Action");
+  assert.equal(offered("breath-weapon-cone-phbsptBreathWeap", undefined, "species"), false, "a species' magical Action");
   assert.equal(offered("elemental-gem-red-corundum-dmgRedElementalG", undefined, null), false, "an Action no gear brought");
   for ( const [file, why] of [["wand-of-fireballs-fireball-1jmo8r3pdhyg3000", "a spell cast from it (Q121's default)"],
     ["dagger-of-venom-attack-dmgDaggerOfVenom", "a magic weapon's attack (the Attack action)"], ["potion-of-healing-dmgPotionOfHeali", "already a Bonus Action"],

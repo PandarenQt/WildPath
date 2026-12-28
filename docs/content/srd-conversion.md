@@ -48,7 +48,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Allosaurus | actors24 | Allosaurus (2 items) | — |
 | Alter Self | spells24 | Alter Self (Aquatic Adaptation) (automated), Alter Self (Change Appearance) (automated), Alter Self (Natural Weapons) (automated), Alter Self (Attack: Claws) (automated), Alter Self (Attack: Fangs/Horns) (automated), Alter Self (Attack: Hooves) (automated) | effect: "Altered Appearance" marks its creature (narrative); effect: "Natural Weapon" marks its creature (narrative) |
 | Ammunition (Varies) | equipment24 | Ammunition (Varies) (gear) | — |
-| Ammunition of Slaying | equipment24 | Ammunition of Slaying (Ammunition of Slaying) (automated) | Ammunition of Slaying: a hit on a creature its rider does not name also ends its magic, which its text keeps (by hand) |
+| Ammunition of Slaying | equipment24 | Ammunition of Slaying (automated) | Ammunition of Slaying: a hit on a creature its rider does not name also ends its magic, which its text keeps (by hand) |
 | Ammunition, +1, +2, or +3 | equipment24 | Ammunition, +1, +2, or +3 (automated) | — |
 | Amulet | equipment24 | Amulet (gear) | — |
 | Amulet of Health | equipment24 | Amulet of Health (gear) | — |
@@ -221,7 +221,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Brave | origins24 | Brave (feature) | — |
 | Brazier of Commanding Fire Elementals | equipment24 | Brazier of Commanding Fire Elementals (gear), Brazier of Commanding Fire Elementals (automated), Brazier of Commanding Fire Elementals (Dismiss) (automated) | — |
 | Breastplate | equipment24 | Breastplate (gear) | — |
-| Breath Weapon | origins24 | Breath Weapon (Breath Weapon (Cone)) (automated), Breath Weapon (Breath Weapon (Line)) (automated) | — |
+| Breath Weapon | origins24 | Breath Weapon (Cone) (automated), Breath Weapon (Line) (automated) | — |
 | Brewer's Supplies | equipment24 | Brewer's Supplies (gear), Brewer's Supplies (Detect Poisoned Drink) (automated), Brewer's Supplies (Identify Alcohol) (automated) | — |
 | Bronze Dragon Wyrmling | actors24 | Bronze Dragon Wyrmling (6 items) | — |
 | Bronze Griffon | equipment24 | Bronze Griffon (gear), Bronze Griffon (automated) | — |
@@ -445,7 +445,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dragon Scale Mail | equipment24 | Dragon Scale Mail (gear), Dragon Scale Mail (automated) | unread: its Advantage, which its text names, is by hand |
 | Dragon Slayer | equipment24 | Dragon Slayer (automated) | — |
 | Dragon Turtle | actors24 | Dragon Turtle (6 items) | — |
-| Dragon Wings | classes24 | Dragon Wings (Dragon Wings) (automated), Dragon Wings (Restore Use) (automated) | — |
+| Dragon Wings | classes24 | Dragon Wings (automated), Dragon Wings (Restore Use) (automated) | — |
 | Dragon's Breath | spells24 | Dragon's Breath (Cast) (automated) | — |
 | Dragonborn | origins24 | Dragonborn (species) | — |
 | Dragonchess | equipment24 | Dragonchess (gear), Dragonchess (Catch Cheating) (automated), Dragonchess (Play to Win) (automated) | — |
@@ -511,7 +511,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Empowered Evocation | classes24 | Empowered Evocation (feature) | — |
 | Empowered Spell | classes24 | Empowered Spell (feature) | — |
 | Empowered Strikes | classes24 | Empowered Strikes (feature) | — |
-| Energy Bow | equipment24 | Energy Bow (attack) (automated), Energy Bow (Arrow of Transport) (manual), Energy Bow (Energy Ladder) (manual), Energy Bow (Energy Bow) (automated) | not automated (utility): using it spends its cost; its description says the rest; "Arrow of Restraint" is passive or triggered: not automated; not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Energy Bow | equipment24 | Energy Bow (attack) (automated), Energy Bow (Arrow of Transport) (manual), Energy Bow (Energy Ladder) (manual), Energy Bow (automated) | not automated (utility): using it spends its cost; its description says the rest; "Arrow of Restraint" is passive or triggered: not automated; not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Enhance Ability | spells24 | Enhance Ability (automated) | — |
 | Enlarge/Reduce | spells24 | Enlarge/Reduce (automated) | — |
 | Ensnaring Strike | spells24 | Ensnaring Strike (save) (automated) | — |
@@ -680,7 +680,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Scorpion | actors24 | Giant Scorpion (4 items) | — |
 | Giant Seahorse | actors24 | Giant Seahorse (4 items) | — |
 | Giant Shark | actors24 | Giant Shark (4 items) | — |
-| Giant Slayer | equipment24 | Giant Slayer (Giant Slayer) (automated) | — |
+| Giant Slayer | equipment24 | Giant Slayer (automated) | — |
 | Giant Spider | actors24 | Giant Spider (5 items) | — |
 | Giant Toad | actors24 | Giant Toad (5 items) | — |
 | Giant Venomous Snake | actors24 | Giant Venomous Snake (2 items) | — |
@@ -751,7 +751,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Halfling Nimbleness | origins24 | Halfling Nimbleness (feature) | — |
 | Hallow | spells24 | Hallow (automated) | area: what else its description says is by hand |
 | Hallucinatory Terrain | spells24 | Hallucinatory Terrain (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Hammer of Thunderbolts | equipment24 | Hammer of Thunderbolts (Hammer of Thunderbolts) (automated) | enchant: "Giant's Bane: Paired Attunement Bonuses" (an add-on its text conditions) is by hand |
+| Hammer of Thunderbolts | equipment24 | Hammer of Thunderbolts (automated) | enchant: "Giant's Bane: Paired Attunement Bonuses" (an add-on its text conditions) is by hand |
 | Hand Crossbow | equipment24 | Hand Crossbow (automated) | — |
 | Handaxe | equipment24 | Handaxe (automated), Handaxe (Thrown) (automated) | — |
 | Handy Haversack | equipment24 | Handy Haversack (gear) | "Handy Haversack" is passive or triggered (narrative): not automated |
@@ -794,7 +794,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Hold Person | spells24 | Hold Person (automated) | — |
 | Holy Aura | spells24 | Holy Aura (Create Aura) (automated) | — |
 | Holy Avenger | equipment24 | Holy Avenger (automated) | unread: its Advantage, which its text names, is by hand |
-| Holy Nimbus | classes24 | Holy Nimbus (Holy Nimbus) (automated), Holy Nimbus (Regain Use) (automated) | — |
+| Holy Nimbus | classes24 | Holy Nimbus (automated), Holy Nimbus (Regain Use) (automated) | — |
 | Holy Symbol (Varies) | equipment24 | Holy Symbol (Varies) (gear) | — |
 | Holy Water | equipment24 | Holy Water (automated) | — |
 | Holy Water | equipment24 | Holy Water (automated) | — |
@@ -813,7 +813,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Hunter's Mark | spells24 | Hunter's Mark (Mark Creature) (automated), Hunter's Mark (Move Mark) (automated) | unread: its Advantage, which its text names, is by hand |
 | Hunter's Prey | classes24 | Hunter's Prey (feature), Hunter's Prey (Choose) (automated) | — |
 | Hunting Trap | equipment24 | Hunting Trap (Set) (automated), Hunting Trap (Escape) (automated) | trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand |
-| Hurl Through Hell | classes24 | Hurl Through Hell (Hurl Through Hell) (automated), Hurl Through Hell (Regain Use) (automated) | — |
+| Hurl Through Hell | classes24 | Hurl Through Hell (automated), Hurl Through Hell (Regain Use) (automated) | — |
 | Hydra | actors24 | Hydra (6 items) | — |
 | Hyena | actors24 | Hyena (3 items) | — |
 | Hypnotic Pattern | spells24 | Hypnotic Pattern (automated) | — |
@@ -936,7 +936,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Longstrider | spells24 | Longstrider (automated) | — |
 | Longsword | equipment24 | Longsword (automated), Longsword (Two-Handed) (automated) | — |
 | Luck | origins24 | Luck (feature) | — |
-| Luck Blade | equipment24 | Luck Blade (Luck Blade) (automated), Luck Blade (feature) | — |
+| Luck Blade | equipment24 | Luck Blade (automated), Luck Blade (feature) | — |
 | Lute | equipment24 | Lute (gear), Lute (Play a Known Tune) (automated), Lute (Improvise a Song) (automated) | — |
 | Lyre | equipment24 | Lyre (gear), Lyre (Play a Known Tune) (automated), Lyre (Improvise a Song) (automated) | — |
 | Mace | equipment24 | Mace (automated) | — |
@@ -1041,12 +1041,12 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Net | equipment24 | Net (gear), Net (automated) | — |
 | Night Hag | actors24 | Night Hag (26 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Soul Bag: "Soul Bag" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest; Nightmare Haunting: activation: 1 minute is not an action-economy cost |
 | Nightmare | actors24 | Nightmare (6 items) | — |
-| Nine Lives Stealer | equipment24 | Nine Lives Stealer (Nine Lives Stealer) (automated) | — |
+| Nine Lives Stealer | equipment24 | Nine Lives Stealer (automated) | — |
 | Noble | actors24 | Noble (2 items) | — |
 | Nondetection | spells24 | Nondetection (automated) | effect: "Hidden from Divination" marks its creature (narrative) |
 | Oath of Devotion | classes24 | Oath of Devotion (subclass) | — |
 | Oath of Devotion Spells | classes24 | Oath of Devotion Spells (feature) | — |
-| Oathbow | equipment24 | Oathbow (Oathbow) (automated), Oathbow (Swear Oath) (automated) | Swear Oath: one sworn enemy at a time (a new one only after it dies) and Disadvantage with other weapons are by hand |
+| Oathbow | equipment24 | Oathbow (automated), Oathbow (Swear Oath) (automated) | Swear Oath: one sworn enemy at a time (a new one only after it dies) and Disadvantage with other weapons are by hand |
 | Obsidian Steed | equipment24 | Obsidian Steed (gear), Obsidian Steed (automated) | — |
 | Ochre Jelly | actors24 | Ochre Jelly (5 items) | — |
 | Octopus | actors24 | Octopus (5 items) | Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand |
@@ -1504,7 +1504,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Swarm of Venomous Snakes | actors24 | Swarm of Venomous Snakes (3 items) | — |
 | Sword of Life Stealing | equipment24 | Sword of Life Stealing (automated) | — |
 | Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | — |
-| Sword of Wounding | equipment24 | Sword of Wounding (Sword of Wounding) (automated), Sword of Wounding (Sword of Wounding Save) (automated) | — |
+| Sword of Wounding | equipment24 | Sword of Wounding (automated), Sword of Wounding Save (automated) | — |
 | Symbol | spells24 | Symbol (Inscribe Glyph) (automated) | area: what else its description says is by hand |
 | Tactical Master | classes24 | Tactical Master (feature) | — |
 | Tactical Mind | classes24 | Tactical Mind (feature) | — |

@@ -1,7 +1,7 @@
 {
   "_id": "dmgLuckBlade0000",
   "_key": "!items!dmgLuckBlade0000",
-  "name": "Luck Blade (Luck Blade)",
+  "name": "Luck Blade",
   "type": "action",
   "img": "icons/weapons/swords/sword-guard-worn-gold.webp",
   "system": {
@@ -214,7 +214,7 @@
           "value": 1
         }
       },
-      "label": "Luck Blade (Luck Blade)"
+      "label": "Luck Blade"
     },
     "ruleElements": [
       {

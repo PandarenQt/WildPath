@@ -1,7 +1,7 @@
 {
   "_id": "dmgOathbow000000",
   "_key": "!items!dmgOathbow000000",
-  "name": "Oathbow (Oathbow)",
+  "name": "Oathbow",
   "type": "action",
   "img": "icons/weapons/bows/longbow-recurve-leather-red.webp",
   "system": {
@@ -144,7 +144,7 @@
           }
         ]
       },
-      "label": "Oathbow (Oathbow)"
+      "label": "Oathbow"
     },
     "ruleElements": []
   },

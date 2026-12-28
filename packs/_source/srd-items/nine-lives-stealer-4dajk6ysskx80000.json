@@ -1,7 +1,7 @@
 {
   "_id": "4dajk6ysskx80000",
   "_key": "!items!4dajk6ysskx80000",
-  "name": "Nine Lives Stealer (Nine Lives Stealer)",
+  "name": "Nine Lives Stealer",
   "type": "action",
   "img": "icons/weapons/swords/greatsword-flamberge.webp",
   "system": {
@@ -88,7 +88,7 @@
           "value": 1
         }
       },
-      "label": "Nine Lives Stealer (Nine Lives Stealer)"
+      "label": "Nine Lives Stealer"
     },
     "ruleElements": [
       {

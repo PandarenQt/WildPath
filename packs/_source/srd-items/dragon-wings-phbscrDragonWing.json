@@ -1,7 +1,7 @@
 {
   "_id": "phbscrDragonWing",
   "_key": "!items!phbscrDragonWing",
-  "name": "Dragon Wings (Dragon Wings)",
+  "name": "Dragon Wings",
   "type": "action",
   "img": "icons/creatures/abilities/wing-batlike-white-blue.webp",
   "system": {
@@ -52,7 +52,7 @@
           }
         }
       ],
-      "label": "Dragon Wings (Dragon Wings)"
+      "label": "Dragon Wings"
     },
     "ruleElements": [
       {

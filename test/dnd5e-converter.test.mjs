@@ -5284,7 +5284,7 @@ test("on-hit features: Devious Strikes, Eldritch Smite (a Pact Magic slot), Hurl
     classes: [{id: "warlock", level: 5, spellcasting: {progression: "pact"}}], pools: [{id: "spell-slot.pact", value: 2, max: 2}]};
   const preview = createResolvedActionPreview({definition: smite.definition, actorSystem, choices: {"spell-slot": {resourceId: "spell-slot.pact"}, prone: "prone"}});
   assert.equal(preview.preview.damageExpressions[0].formula, "4d8", "(1 + pact level 3)d8");
-  const hurl = read("hurl-through-hell-hurl");
+  const hurl = read("hurl-through-hell-phbwlk");
   assert.deepEqual([trigger(hurl).match.tagsAll, trigger(hurl).once, hurl.definition.costs.allOf[0].capability,
     hurl.definition.effects[0].conditionId], [[], "turn", "hurl-through-hell", "incapacitated"]);
   for ( const [prefix, pool] of [["fire-s-burn", "fire-s-burn"], ["frost-s-chill", "frost-s-chill"], ["hill-s-tumble", "hill-s-tumble"]] ) {

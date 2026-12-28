@@ -1,7 +1,7 @@
 {
   "_id": "863b1z18q5rbr000",
   "_key": "!items!863b1z18q5rbr000",
-  "name": "Energy Bow (Energy Bow)",
+  "name": "Energy Bow",
   "type": "action",
   "img": "icons/weapons/bows/longbow-gold-pink.webp",
   "system": {
@@ -89,7 +89,7 @@
           }
         ]
       },
-      "label": "Energy Bow (Energy Bow)"
+      "label": "Energy Bow"
     },
     "ruleElements": []
   },

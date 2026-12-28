@@ -1,7 +1,7 @@
 {
   "_id": "i1oi9eumu5tq0000",
   "_key": "!items!i1oi9eumu5tq0000",
-  "name": "Ammunition of Slaying (Ammunition of Slaying)",
+  "name": "Ammunition of Slaying",
   "type": "action",
   "img": "icons/weapons/ammunition/arrow-broadhead-glowing-orange.webp",
   "system": {
@@ -1129,7 +1129,7 @@
           }
         ]
       },
-      "label": "Ammunition of Slaying (Ammunition of Slaying)"
+      "label": "Ammunition of Slaying"
     },
     "ruleElements": []
   },

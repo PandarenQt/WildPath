@@ -1,7 +1,7 @@
 {
   "_id": "egd63k1uu9vae000",
   "_key": "!items!egd63k1uu9vae000",
-  "name": "Breath Weapon (Breath Weapon (Line))",
+  "name": "Breath Weapon (Line)",
   "type": "action",
   "img": "icons/creatures/reptiles/lizard-mouth-glowing-red.webp",
   "system": {
@@ -127,7 +127,7 @@
           ]
         }
       ],
-      "label": "Breath Weapon (Breath Weapon (Line))"
+      "label": "Breath Weapon (Line)"
     },
     "ruleElements": [
       {

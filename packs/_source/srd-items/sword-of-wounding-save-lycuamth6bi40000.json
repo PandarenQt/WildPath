@@ -1,7 +1,7 @@
 {
   "_id": "lycuamth6bi40000",
   "_key": "!items!lycuamth6bi40000",
-  "name": "Sword of Wounding (Sword of Wounding Save)",
+  "name": "Sword of Wounding Save",
   "type": "action",
   "img": "icons/skills/melee/strike-sword-blood-red.webp",
   "system": {
@@ -58,7 +58,7 @@
       "range": {
         "type": "special"
       },
-      "label": "Sword of Wounding (Sword of Wounding Save)",
+      "label": "Sword of Wounding Save",
       "requires": {
         "equals": {
           "path": "enchantments.sword-of-wounding",

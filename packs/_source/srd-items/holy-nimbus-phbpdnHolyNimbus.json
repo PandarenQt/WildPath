@@ -1,7 +1,7 @@
 {
   "_id": "phbpdnHolyNimbus",
   "_key": "!items!phbpdnHolyNimbus",
-  "name": "Holy Nimbus (Holy Nimbus)",
+  "name": "Holy Nimbus",
   "type": "action",
   "img": "icons/magic/light/explosion-star-glow-blue-purple.webp",
   "system": {
@@ -119,7 +119,7 @@
           ]
         }
       ],
-      "label": "Holy Nimbus (Holy Nimbus)"
+      "label": "Holy Nimbus"
     },
     "ruleElements": [
       {

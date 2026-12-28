@@ -211,10 +211,10 @@ test("an Item reaching a new holder brings its bindings' Actions (WildPathItem#_
 });
 
 test("the SRD Luck Blade's binding hands Wish, with its charges, to whoever the bound weapon is handed to", async t => {
-  const template = srdItem("luck-blade-luck-blade-dmgLuckBlade0000.json");
+  const template = srdItem("luck-blade-dmgLuckBlade0000.json");
   assert.equal(packFiles("srd-items").includes("luck-blade-wish-kfkr2s16vqne6000.json"), false, "no Wish Item of its own");
   // A template's reaction (a Trigger on its Item) is not moved: Sword of Wounding's save stays its own, gated creature-wide.
-  assert.deepEqual(srdItem("sword-of-wounding-sword-of-wounding-save-lycuamth6bi40000.json").system.definition.requires,
+  assert.deepEqual(srdItem("sword-of-wounding-save-lycuamth6bi40000.json").system.definition.requires,
     {equals: {path: "enchantments.sword-of-wounding", value: true}});
   // The receiving creature binds its Longsword.
   const created = [];

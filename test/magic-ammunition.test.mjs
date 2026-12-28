@@ -159,7 +159,7 @@ const riderOf = effect => hosted(effect).find(rule => rule.type === "Trigger");
 test("a magic piece's passive save is its binding's hit rider rule, by creature type when its name ends in one; binding uses the piece up", () => {
   const text = "<p>A creature this piece strikes makes a DC 12 Strength saving throw or falls Prone. Once it strikes, it is no longer magical.</p>";
   const result = piece("Toppling Shot", text, [["effbind000000000", "Toppling Shot"]]);
-  assert.deepEqual(result.items.map(item => item.name), ["Toppling Shot (Toppling Shot)"], "no Action of its own for the save");
+  assert.deepEqual(result.items.map(item => item.name), ["Toppling Shot"], "no Action of its own for the save");
   assert.deepEqual(result.notes, []);
   const {definition} = result.items[0].system;
   assert.deepEqual(validateActionDefinition(definition).errors, []);
@@ -198,7 +198,7 @@ test("a save with an activation of its own is not a piece's rider", () => {
 });
 
 test("SRD Ammunition of Slaying: one binding per creature type, each giving the DC 17 save on that type's hit, lost after", () => {
-  const slaying = JSON.parse(fs.readFileSync("packs/_source/srd-items/ammunition-of-slaying-ammunition-of-slaying-i1oi9eumu5tq0000.json", "utf8"));
+  const slaying = JSON.parse(fs.readFileSync("packs/_source/srd-items/ammunition-of-slaying-i1oi9eumu5tq0000.json", "utf8"));
   const {definition} = slaying.system;
   assert.deepEqual(validateActionDefinition(definition).errors, []);
   assert.equal(definition.effects.at(-1).outcome, "destroy", "used up as it binds");

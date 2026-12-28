@@ -1,7 +1,7 @@
 {
   "_id": "dmgHammerOfThund",
   "_key": "!items!dmgHammerOfThund",
-  "name": "Hammer of Thunderbolts (Hammer of Thunderbolts)",
+  "name": "Hammer of Thunderbolts",
   "type": "action",
   "img": "icons/weapons/hammers/hammer-double-glowing-yellow.webp",
   "system": {
@@ -230,7 +230,7 @@
           "value": 1
         }
       },
-      "label": "Hammer of Thunderbolts (Hammer of Thunderbolts)"
+      "label": "Hammer of Thunderbolts"
     },
     "ruleElements": [
       {

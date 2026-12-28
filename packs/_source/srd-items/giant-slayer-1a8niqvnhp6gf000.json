@@ -1,7 +1,7 @@
 {
   "_id": "1a8niqvnhp6gf000",
   "_key": "!items!1a8niqvnhp6gf000",
-  "name": "Giant Slayer (Giant Slayer)",
+  "name": "Giant Slayer",
   "type": "action",
   "img": "icons/weapons/hammers/hammer-double-engraved-gold.webp",
   "system": {
@@ -117,7 +117,7 @@
           "value": 1
         }
       },
-      "label": "Giant Slayer (Giant Slayer)"
+      "label": "Giant Slayer"
     },
     "ruleElements": [
       {

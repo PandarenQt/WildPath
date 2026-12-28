@@ -1,7 +1,7 @@
 {
   "_id": "dmgSwordOfWoundi",
   "_key": "!items!dmgSwordOfWoundi",
-  "name": "Sword of Wounding (Sword of Wounding)",
+  "name": "Sword of Wounding",
   "type": "action",
   "img": "icons/skills/melee/strike-sword-blood-red.webp",
   "system": {
@@ -75,7 +75,7 @@
           "value": 1
         }
       },
-      "label": "Sword of Wounding (Sword of Wounding)"
+      "label": "Sword of Wounding"
     },
     "ruleElements": []
   },

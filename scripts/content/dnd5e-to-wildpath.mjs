@@ -6046,7 +6046,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const shaped = speedFormTransform(document, definition, notes);
     if ( shaped ) ({definition} = shaped);
     // A repeat its text gives (repeatedUse) names only itself: its spell's cast keeps the spell's name.
-    const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1)) ? ` (${label})` : "";
+    const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1))
+      // One named after its document says it once: "Breath Weapon (Cone)", and Oathbow's own is "Oathbow".
+      ? ((label === document.name) || label.startsWith(`${document.name} `) ? label.slice(document.name.length) : ` (${label})`) : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
     // So did equipment's hazard tier (Rolling Stone's passive save, gap F3): its gear keeps the document's id.
     // An added cast (missingMeld) takes an id of its own: the damage after it keeps the ids world copies link to.

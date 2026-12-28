@@ -1,7 +1,7 @@
 {
   "_id": "phbwlkHurlThroug",
   "_key": "!items!phbwlkHurlThroug",
-  "name": "Hurl Through Hell (Hurl Through Hell)",
+  "name": "Hurl Through Hell",
   "type": "action",
   "img": "icons/creatures/abilities/mouth-teeth-fire-orange.webp",
   "system": {
@@ -85,7 +85,7 @@
           }
         }
       ],
-      "label": "Hurl Through Hell (Hurl Through Hell)"
+      "label": "Hurl Through Hell"
     },
     "ruleElements": [
       {

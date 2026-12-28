@@ -461,7 +461,7 @@ test("the save a text puts in the place of one attack is paid as that attack (re
     {name: "on your turn", text: "When you take the Attack action on your turn, you can replace one of your attacks with a breath.", expected: true},
     {name: "any turn", text: "When you take the Attack action, you can replace one of your attacks with throwing a flask.", expected: true}
   ], misses: [{name: "an attack added", text: "When you take the Attack action, you can make one more attack with a flask."}]});
-  for ( const name of ["breath-weapon-breath-weapon-cone-phbsptBreathWeap", "breath-weapon-breath-weapon-line-egd63k1uu9vae000", "acid-phbagAcid0000000",
+  for ( const name of ["breath-weapon-cone-phbsptBreathWeap", "breath-weapon-line-egd63k1uu9vae000", "acid-phbagAcid0000000",
     "alchemist-s-fire-phbagAlchemistsF", "holy-water-phbagHolyWater00", "net-phbagNet00000000", "oil-throw-phbagOil00000000"] ) {
     assert.equal(committed(name).replacesAttack, true, name);
     assert.equal(validateActionDefinition(committed(name)).ok, true, name);
