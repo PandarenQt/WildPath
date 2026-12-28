@@ -461,7 +461,8 @@ test("a Mace of Terror's Frightened creatures make no Opportunity Attacks, until
   ]});
   const {effects} = srd("srd-items", "mace-of-terror-wave-of-terror-1uytjpj1jaeje100");
   assert.deepEqual(effects.map(effect => [effect.conditionId ?? effect.slug, effect.saveOutcomePolicy, effect.repeatSave, effect.metadata?.endsWhen]),
-    [["frightened", "failure", "turnEnd", undefined], ["no-opportunity-attacks", "failure", "turnEnd", {when: "statusEnds", status: "frightened"}]]);
+    [["frightened", "failure", "turnEnd", undefined], ["no-opportunity-attacks", "failure", "turnEnd", {when: "statusEnds", status: "frightened"}],
+      ["fleeing", "failure", "turnEnd", {when: "statusEnds", status: "frightened"}]], "and, fleeing, have only Dash or an escape as their action");
 });
 
 test("Abjure Foes: whoever fails moves, acts or takes a Bonus Action, only one of them, while Frightened; damage ends both", async () => {

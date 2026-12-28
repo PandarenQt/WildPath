@@ -2436,3 +2436,12 @@ test("an instantaneous spell leaves its Difficult Terrain until its caster's nex
   assert.equal(storm.damage.length, 2, "the cast's own damage stays");
   assert.equal(storm.save.ability, "agility");
 });
+
+test("Wall of Fire's ring is hollow, its hot side past it noted; a Cylinder with no width stays filled", () => {
+  const ring = srdItem("wall-of-fire-create-ring-");
+  assert.deepEqual([ring.system.definition.area.size.value, ring.system.definition.area.width], [10, {value: 5, unit: "ft"}]);
+  const note = "area: what one side of it does up to 10 feet away is by hand";
+  assert.deepEqual([ring, srdItem("wall-of-fire-create-wall-")].map(item => item.flags.wildpath.conversion.notes), [[note], [note]]);
+  assert.equal(noteReason(note), "area: what one side of a wall does past it (by hand)");
+  assert.equal(srdItem("ice-storm").system.definition.area.width, undefined);
+});

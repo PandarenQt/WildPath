@@ -4242,12 +4242,12 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
     // A Cube (or a square) is a block of fields; a circle is radial, as a sphere is.
     const shape = {sphere: "radial", cylinder: "radial", circle: "radial", radius: rangeUnits === "self" ? "emanation" : "radial", cone: "cone",
       line: "line", cube: "cube", square: "cube", wall: "wall", ring: "radial"}[template.type];
-    // A ring (Blade Barrier's Blade Ring: its width, else 5 feet) or a sphere with a width below its size (Prismatic Wall's
-    // globe, 1 inch) is a hollow radial area (`area.width`). shortcut: a shell thinner than a field is one ring of fields;
+    // A ring (Blade Barrier's Blade Ring: its width, else 5 feet), or a sphere or cylinder with a width below its size
+    // (Prismatic Wall's globe, 1 inch; Wall of Fire's ring, 1 foot) is a hollow radial area (`area.width`). shortcut: a shell thinner than a field is one ring of fields;
     // upgrade with gridless shells.
     const [over, under=1] = String(template.width ?? "").split("/").map(Number);
     const shell = (template.type === "ring") ? (number(template.width) || 5)
-      : ((template.type === "sphere") && (over / under > 0)) ? Math.max(5, over / under) : null;
+      : (["sphere", "cylinder"].includes(template.type) && (over / under > 0)) ? Math.max(5, over / under) : null;
     // A shell as thick as its radius (a 5-ft sphere 1 inch thick) is the whole radial area.
     const hollow = (shell < size) ? shell : null;
     if ( shape && size ) {
@@ -5789,6 +5789,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // area already does. (lastingArea never writes an endsWhen of its own: a mirror's sourceDies comes on another path.)
       const ending = lasting.area.persistence.concentration ? null : sourceIncapacitatedEnding(plainText(document));
       definition = ending ? {...lasting, area: {...lasting.area, persistence: {...lasting.area.persistence, endsWhen: ending}}} : lasting;
+      const side = ONE_SIDE_REACHES.exec(plainText(document));
+      if ( side ) notes.push(`area: what one side of it does up to ${side[1]} feet away is by hand`);
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
       // A ward's text past its bars (Hallow's Extra Effect, Magic Circle's teleport save) and a one-sided area's past its
       // terrain are by hand, unless that is its caster's extra damage in it (Conjure Minor Elementals: sourceRules); the
@@ -9743,6 +9745,8 @@ const AREA_BY_HAND = "area: what else its description says is by hand";
 function addAreaByHand(notes) {
   if ( !notes.includes(AREA_BY_HAND) ) notes.push(AREA_BY_HAND);
 }
+/** "One side of the wall, selected by you ..., deals 5d8 Fire damage to each creature that ends its turn within 10 feet of that side" (Wall of Fire): the feet. */
+const ONE_SIDE_REACHES = /\bOne side of the wall\b[^.]*?\bwithin (\d+) feet of that side\b/iu;
 const EACH_TURN_START = /\bat the start of each of your turns\b/iu;
 /**
  * The sentence of a lasting area's text that drifts it away from its caster at each of its turn starts (Cloudkill: "The
