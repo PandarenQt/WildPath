@@ -95,8 +95,20 @@ test("a wholeHit halving (Uncanny Dodge) is over the hit's total (Q94 (b) defaul
   assert.deepEqual(dodged.damageResult.byDamageType, {slashing: 2, fire: 1});
   const petrified = damageProfileFromRuleElements([{ruleElements: WILDPATH.CONDITIONS.petrified.ruleElements}]);
   assert.deepEqual(adjustDamageResult(hit, petrified).damageResult.byDamageType, {slashing: 1, fire: 1}, "each type halved (Q20)");
-  // With a typed Resistance beside it, the halving is that part's Resistance too, so each type is its own total.
+  // The halving first (2 Slashing, 1 Fire), then the Fire's own Resistance.
   assert.equal(adjustDamageResult(hit, mergeDamageAdjustmentProfiles(dodge, {resistances: ["fire"]})).damageResult.total, 2);
+});
+
+test("a wholeHit halving (Uncanny Dodge) and a Resistance both count: the halving first, then Resistance and Vulnerability", () => {
+  const hit = {ok: true, components: [{id: "slash", amount: 11, damageType: "slashing"}], total: 11};
+  const dodge = {resistances: [{id: "dodge", wholeHit: true}]};
+  const taken = profile => adjustDamageResult(hit, mergeDamageAdjustmentProfiles(dodge, profile)).damageResult;
+  assert.equal(taken({}).total, 5);
+  const raging = taken({resistances: [{id: "rage", damageTypes: ["slashing"]}]});
+  assert.equal(raging.total, 2);
+  assert.deepEqual(raging.components[0].metadata.damageAdjustments.map(entry => [entry.ids, entry.originalAmount, entry.adjustedAmount]),
+    [[["dodge"], 11, 5], [["rage"], 5, 2]], "both steps are kept for the card");
+  assert.equal(taken({resistances: ["slashing"], vulnerabilities: ["slashing"]}).total, 4);
 });
 
 test("a second Resistance that changes nothing does not split a type's total (Q20; several Resistances count as one)", () => {

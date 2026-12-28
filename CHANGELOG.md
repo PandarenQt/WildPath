@@ -185,6 +185,7 @@
 - The action bar shows your Hit Points and Temporary Hit Points beside the name, and your death saves while you are at 0.
 - With physical dice, the window for an attack roll names the creature it is against, so the beams of Eldritch Blast can be told apart.
 - When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.
+- Uncanny Dodge halves an attack's damage before Resistance does, so a raging rogue hit for 11 Slashing takes 2. Before, it took 5 with or without Uncanny Dodge, and the Reaction was spent for nothing.
 - The Centaur Trooper's Pike text says its 10-foot reach, and the Cloaker's Attach text names the DC to pull it off.
 - Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.
 - Sunbeam and Call Lightning can be used again on later turns when their first use caught nobody.

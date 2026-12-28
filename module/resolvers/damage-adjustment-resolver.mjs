@@ -77,7 +77,11 @@ export function adjustDamageResult(damageResult, profile={}) {
   // An `attackOnly` reduction (Heavy Armor Master's "hit by an attack") only on damage an attack's hit dealt.
   const reduced = applyReductions(immune.components, {...normalizedProfile,
     reductions: normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true))});
-  const typed = applyMultipliers(reduced.components, normalizedProfile);
+  // A `wholeHit` halving (Uncanny Dodge) is no Resistance, so it comes first and a Resistance halves what it leaves.
+  const {resistances} = normalizedProfile;
+  const halved = applyMultipliers(reduced.components, {...normalizedProfile, vulnerabilities: [],
+    resistances: resistances.filter(adjustment => adjustment.wholeHit)});
+  const typed = applyMultipliers(halved.components, {...normalizedProfile, resistances: resistances.filter(adjustment => !adjustment.wholeHit)});
   const absorbed = applyAbsorptions(typed.components, normalizedProfile);
   absorbed.absorptionResults.push(...immune.absorptionResults);
   const held = applyDamageThreshold(absorbed.components, normalizedProfile);
@@ -90,7 +94,7 @@ export function adjustDamageResult(damageResult, profile={}) {
   })).map(({adjustments, ...component}) => component);
   const originalTotal = originalComponents.reduce((sum, component) => sum + component.amount, 0);
   const adjustedTotal = adjustedComponents.reduce((sum, component) => sum + component.amount, 0);
-  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...typed.applications, ...absorbed.applications,
+  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...halved.applications, ...typed.applications, ...absorbed.applications,
     ...held.applications];
 
   return {
@@ -246,8 +250,8 @@ function applyImmunities(components, profile) {
  * Resistance deal 3, not 1 + 1, and 5 Fire with both deals 4 (halved and rounded down, then doubled). Parts of one type
  * that get the same Resistance and Vulnerability multipliers are totalled; one that gets others (an `ignoreResistance`
  * part, a tag-matched Resistance that leaves the others whole) stays apart. A `wholeHit` adjustment (Uncanny Dodge's
- * halving of the attack) is over the hit's total across types when only such adjustments match a part (Q94 (b)
- * default); one without it, even of every type (Petrified's), stays per type. Each part keeps its share, for the card.
+ * halving of the attack), applied before them by its caller, is over the hit's total across types (Q94 (b) default); one
+ * without it, even of every type (Petrified's), stays per type. Each part keeps its share, for the card.
  */
 function applyMultipliers(components, profile) {
   const groups = new Map();

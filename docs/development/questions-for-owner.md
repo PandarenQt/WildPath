@@ -1276,6 +1276,7 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - Built meanwhile (2026-11-21): the defaults. Immunity, then reductions, then Resistance and Vulnerability, then absorption
   and a Damage Threshold; a Resistance marked `wholeHit` (the converter's Uncanny Dodge) halves the hit's total across
   types, while Petrified's Resistance to all damage, which has no mark, halves each type.
+  Since 2026-12-28 the `wholeHit` halving comes before the Resistances and does not count as one of them.
 
 ### Q95. Prismatic Spray's two rays: rolled per creature? (Q21 follow-up) (2026-11-16)
 - Should each creature's ray damage be rolled for that creature, or only the repeated ray, with the first ray's roll

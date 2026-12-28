@@ -60,10 +60,10 @@ present on the damage components that this resolver totals.
   within the damage result, which is one hit (Q20): two 3 Fire parts with Resistance deal 3, and
   5 Fire with both deals 4. The strongest Resistance and the strongest Vulnerability count. Parts
   of one type are totalled when they get the same strongest multipliers (an `ignoreResistance` part,
-  or one a tag-matched Resistance halves while the others stay whole, is apart); an adjustment with
-  `wholeHit: true` (Uncanny Dodge's halving) is over the hit's total across types when only such
-  adjustments match a part (Q94 (b) default), while one of every type without it (Petrified's) is
-  per type. The
+  or one a tag-matched Resistance halves while the others stay whole, is apart). A Resistance with
+  `wholeHit: true` (Uncanny Dodge's halving) is a step of its own just before: the hit's total across
+  types, rounded down (Q94 (b) default), which a Resistance then halves again (11 Slashing on a raging
+  rogue: 5, then 2). One of every type without it (Petrified's) is per type. The
   total is split back over the parts in proportion (largest remainder first), and each part keeps a
   `multiplier` entry with its own original and adjusted amount for the card's breakdown. A rider's
   damage joins its attack's components, so it is in the same hit; each Magic Missile dart, and each
