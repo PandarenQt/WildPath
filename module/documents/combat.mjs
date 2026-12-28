@@ -169,6 +169,12 @@ export default class WildPathCombat extends FoundryCombatDocument {
     return true;
   }
 
+  /** Whether another GM is the active one: Foundry's loop over a turn change began here, and goes on after a takeover. */
+  #takenOver() {
+    const gm = globalThis.game?.users?.activeGM;
+    return Boolean(gm) && (gm.id !== globalThis.game.user?.id);
+  }
+
   /** `open` while that start or end still runs: left so, the GM's page went away in the middle of it (tellCutTurns). */
   async #recordTurn(combatant, key, round, open=false) {
     await combatant?.update?.({[`flags.wildpath.${key}`]: round, [`flags.wildpath.${key}Open`]: open}, {render: false, turnEvents: false});
@@ -179,8 +185,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * prompts were cancelled and its last steps refused, so it stays open for the new active GM to be told (tellCutTurns).
    */
   async #closeTurn(combatant, key) {
-    const gm = globalThis.game?.users?.activeGM;
-    if ( gm && (gm.id !== globalThis.game.user?.id) ) return;
+    if ( this.#takenOver() ) return;
     try {
       await this.#recordTurn(combatant, key, combatant?.flags?.wildpath?.[key] ?? 0);
     } catch (error) {
@@ -221,7 +226,12 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const work = (async () => {
       await globalThis.ChatMessage.create({content: lines.join(""), whisper: globalThis.ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
       for ( const {combatant, key} of cut ) await this.#recordTurn(combatant, key, Math.max(ran(combatant, key), ran(combatant, "turnStarted")));
-      if ( missed && (this.round === round) && (this.turn === turn) ) await this._onStartTurn(incoming, {round, turn, skipped: false});
+      if ( !missed || (this.round !== round) || (this.turn !== turn) ) return;
+      const context = {round, turn, skipped: false};
+      await this._onStartTurn(incoming, context);
+      // What Foundry does after it, which it only does as the turn changes.
+      await this._clearMovementHistoryOnStartTurn(incoming, context);
+      await globalThis.foundry.documents.ActiveEffect.registry.refresh("turnStart", {...context, combat: this});
     })();
     this.#turnWork = Promise.allSettled([work]);
     await work;
@@ -236,6 +246,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async _onStartTurn(combatant, context={}) {
     await super._onStartTurn(combatant, context);
+    if ( this.#takenOver() ) return undefined; // never begun here, so the new active GM's client runs it (tellCutTurns)
     const previous = combatant?.flags?.wildpath?.turnStarted ?? 0;
     const first = await this.#firstTime(combatant, "turnStarted", context);
     try {
@@ -324,6 +335,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async _onEndTurn(combatant, context={}) {
     await super._onEndTurn(combatant, context);
+    if ( this.#takenOver() ) return;
     if ( !(await this.#firstTime(combatant, "turnEnded", context)) ) return;
     try {
       await this.#endTurn(combatant, context);

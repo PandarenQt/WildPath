@@ -22,6 +22,10 @@ class FakeFoundryCombat {
   }
 
   async _onEndTurn() {}
+
+  async _clearMovementHistoryOnStartTurn(combatant) {
+    (this.historiesCleared ??= []).push(combatant.id);
+  }
 }
 
 globalThis.Actor = class {};
@@ -398,6 +402,8 @@ test("a turn passed while no GM was there: its start runs once a GM is back, and
   globalThis.foundry.utils.escapeHTML = text => text;
   const told = [];
   const ran = [];
+  globalThis.foundry.documents.ActiveEffect = {registry: {refresh: async (event, {round, turn}) => { ran.push(`${event} ${round}.${turn}`); }}};
+  t.after(() => { delete globalThis.foundry.documents.ActiveEffect; });
   globalThis.ChatMessage = {getWhisperRecipients: () => [{id: "gm"}], create: async data => { told.push(data.content); }};
   const gm = {id: "gm"};
   globalThis.game = {user: gm, users: {activeGM: gm}, i18n: {format: (key, {name}) => `${key} ${name}`}, wildpath: {
@@ -410,7 +416,7 @@ test("a turn passed while no GM was there: its start runs once a GM is back, and
   await combat.tellCutTurns();
   await combat.tellCutTurns();
   assert.deepEqual(told, ["<p>WILDPATH.COMBAT.CutTurnEnd Ana</p><p>WILDPATH.COMBAT.MissedTurnStart Bo</p>"]);
-  assert.deepEqual(ran, ["turn.started", "death save"], "once");
+  assert.deepEqual([ran, combat.historiesCleared], [["turn.started", "death save", "turnStart 2.1"], ["combatant-b"]], "once, and what Foundry does after it");
   assert.deepEqual([combatantA.flags.wildpath.turnEnded, combatantB.flags.wildpath.turnStarted, combatantB.actor.system.resources.action.value], [2, 2, 1]);
   // Stepped back: Bo's turn is not over, and Ana's has started.
   Object.assign(combat, {turn: 0, combatant: combatantA});
@@ -419,10 +425,11 @@ test("a turn passed while no GM was there: its start runs once a GM is back, and
 });
 
 test("a turn start another GM took over from stays open, and the new active GM is told of it", async t => {
-  const {combat, combatantA} = managedTurnContext({actorA: fakeActor("actor-a"), turn: 0});
-  Object.assign(combatantA, {name: "Ana", flags: {},
+  const {combat, combatantA, combatantB} = managedTurnContext({actorA: fakeActor("actor-a"), actorB: fakeActor("actor-b"), turn: 1});
+  for ( const [combatant, name] of [[combatantA, "Ana"], [combatantB, "Bo"]] ) Object.assign(combatant, {name, flags: {},
     async update(changes) { for ( const [path, value] of Object.entries(changes) ) (this.flags.wildpath ??= {})[path.split(".").at(-1)] = value; }});
-  Object.assign(combat, {started: true, combatants: [combatantA]});
+  Object.assign(combat, {started: true, combatants: [combatantA, combatantB]});
+  combatantA.flags = {wildpath: {turnStarted: 1}};
   restoreGlobals(t, "game", "ChatMessage");
   const {escapeHTML} = globalThis.foundry.utils;
   t.after(() => { globalThis.foundry.utils.escapeHTML = escapeHTML; });
@@ -432,13 +439,21 @@ test("a turn start another GM took over from stays open, and the new active GM i
   const users = {activeGM: {id: "assistant"}};
   globalThis.game = {user: {id: "assistant"}, users, i18n: {format: (key, {name}) => `${key} ${name}`}, wildpath: {
     areas: {onTurn: async () => { users.activeGM = {id: "gm"}; }}, automation: {dispatch: async () => {}}, dying: {onTurnStart: async () => {}}}};
-  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  // Foundry's loop on the old GM's client: the takeover comes in the end's prompt, and the start after it never begins there.
   await combat._onEndTurn(combatantA, {round: 1, turn: 0, skipped: false});
-  assert.deepEqual([combatantA.flags.wildpath.turnStartedOpen, combatantA.flags.wildpath.turnEndedOpen], [true, true]);
+  await combat._onStartTurn(combatantB, {round: 1, turn: 1, skipped: false});
+  assert.deepEqual([combatantA.flags.wildpath.turnEndedOpen, combatantB.flags], [true, {}]);
   globalThis.game.user = {id: "gm"};
+  globalThis.foundry.documents.ActiveEffect = {registry: {refresh: async () => {}}};
+  t.after(() => { delete globalThis.foundry.documents.ActiveEffect; });
   await combat.tellCutTurns();
-  assert.deepEqual(told, ["<p>WILDPATH.COMBAT.CutTurnEnd Ana</p><p>WILDPATH.COMBAT.CutTurnStart Ana</p>"]);
-  assert.deepEqual([combatantA.flags.wildpath.turnStartedOpen, combatantA.flags.wildpath.turnEndedOpen], [false, false]);
+  assert.deepEqual(told, ["<p>WILDPATH.COMBAT.CutTurnEnd Ana</p><p>WILDPATH.COMBAT.MissedTurnStart Bo</p>"]);
+  assert.deepEqual([combatantA.flags.wildpath.turnEndedOpen, combatantB.flags.wildpath.turnStarted, combatantB.flags.wildpath.turnStartedOpen], [false, 1, false]);
+  // A takeover in the middle of a start leaves that start open.
+  combat.round = 2;
+  globalThis.game.wildpath.areas.onTurn = async () => { users.activeGM = {id: "other"}; };
+  await combat._onStartTurn(combatantB, {round: 2, turn: 1, skipped: false});
+  assert.equal(combatantB.flags.wildpath.turnStartedOpen, true);
 });
 
 test("cut-off turns are told by the active GM's client as it is ready, and by the one that takes over", async () => {

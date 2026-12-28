@@ -54,13 +54,14 @@ only after its first start waits for the next round's.
 active GM's page only, so a reload during one of its prompts leaves the flag true. The next active GM's client, as it
 becomes ready or takes over (not when another GM leaves an active one at work), whispers the GMs which turn was cut off and what may be missing
 (`WildPathCombat#tellCutTurns`), and clears it. A GM's client that another GM takes over from leaves the flag true too, as
-its prompts are cancelled and its last steps refused. shortcut: nothing begun is run again. Which areas and Triggers had already
+its prompts are cancelled and its last steps refused; an end or start its loop had not begun yet is left to the new one. shortcut: nothing begun is run again. Which areas and Triggers had already
 answered is not recorded, so finishing the rest could deal their damage twice.
 
 **A turn no GM ran (2026-12-28).** Foundry runs turn events on the active GM only, and never again. In a started combat
 with no active GM, or one that leaves while asked, `nextTurn` and `nextRound` therefore refuse and tell their user. A turn
 passed all the same (a macro, or a GM gone right after the update) is found by `tellCutTurns`: the current Combatant's
-`turnStarted` below the Combat's round means its start never ran, and it runs then (at the end of the runtime's
+`turnStarted` below the Combat's round means its start never ran, and it runs then, with what Foundry does after one: Token movement
+histories cleared, effects due at a turn start expired (not Region events, which are private) (at the end of the runtime's
 registration, with its ports in place). An earlier turn in the order with `turnStarted` above `turnEnded` never got its end,
 which is told and not run. A fight in which no turn was ever recorded is left alone.
 
