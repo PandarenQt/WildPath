@@ -646,6 +646,13 @@
       "LightlyObscured": "Lightly obscured",
       "LightlyObscuredHint": "Creatures standing here are lightly obscured, such as by fog or foliage, even in bright light."
     },
+    "WILLING": {
+      "Title": "Willing target",
+      "Prompt": "Is {name} willing to be the target of {action}?",
+      "PromptUnnamed": "Is that creature willing to be the target of {action}?",
+      "No": "Not willing",
+      "Yes": "Willing"
+    },
     "LEGENDARY": {
       "Title": "Legendary Resistance",
       "Prompt": "{name} failed its save. Use Legendary Resistance to succeed instead? ({value} of {max} left)",

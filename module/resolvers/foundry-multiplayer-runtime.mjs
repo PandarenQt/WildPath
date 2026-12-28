@@ -1361,6 +1361,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries, game, defenseKey});
   const failed = limits.find(([fails]) => chosenEntries.some(fails));
   if ( failed ) return refused(...failed[1]);
+  // One that must be willing unless this holds of it (`targeting.willingUnless`): the pipeline asks its controller.
+  const askWilling = definition?.targeting?.willingUnless ? targets.filter((_target, index) => {
+    const entry = targetEntries[index];
+    return !entry.unchosen && (entry.actor !== actor) && ineligibleTarget(definition.targeting.willingUnless, tokenOf(entry), sourceToken);
+  }) : [];
   // An aimed push lands where its user clicked (Telekinesis), checked again here as the placement checked it.
   let aimedPush = null;
   if ( definition?.push?.choose && !authorityAction ) {
@@ -1546,6 +1551,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
+        ...(askWilling.length ? {askWilling: askWilling.map(target => ({...target}))} : {}),
         ...(reflected.length ? {reflected} : {}),
         // Its area's placement (sanitized and range-checked), which action.declared reports (`toArea`, wave E B14).
         ...(((definition?.targeting?.type === "area") && normalizeArray(intent.area?.points).length)

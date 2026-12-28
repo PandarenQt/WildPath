@@ -124,6 +124,7 @@ export const ACTION_PIPELINE_STAGE_IDS = Object.freeze({
   CONFIGURATION: "action.configuration",
   TARGETING: "action.targeting",
   RANGE: "action.range",
+  WILLING: "action.willing",
   DRAW: "action.draw",
   CHECK_ROLL: "action.check-roll",
   CHECK_OUTCOME: "action.check-outcome",
@@ -254,6 +255,7 @@ export function createActionResolutionPipeline({reactions=false}={}) {
   stages.push(
     createTargetingStage(),
     createRangeStage(),
+    createWillingStage(),
     createDrawStage(),
     createCheckRollStage(),
     createCheckOutcomeStage()
@@ -1308,6 +1310,35 @@ function createRangeStage() {
           range
         }
       });
+    }
+  });
+}
+
+/**
+ * The targets the runtime found to need willingness (`context.askWilling`, from `targeting.willingUnless`): each one's
+ * controller is asked, and one that is not willing refuses the Action before anything is rolled or paid.
+ */
+function createWillingStage() {
+  return createResolutionPipelineStage({
+    id: ACTION_PIPELINE_STAGE_IDS.WILLING,
+    run(state) {
+      const kept = new Set(normalizeArray(state.results?.targetResolution?.targetContexts)
+        .filter(context => (context?.selected !== false) && !context?.excluded).map(context => rollModeTargetKey(context.target ?? context)));
+      for ( const target of normalizeArray(state.input?.context?.askWilling).filter(entry => kept.has(rollModeTargetKey(entry))) ) {
+        const requestId = requestIdFor(state, `willing:${rollModeTargetKey(target)}`);
+        const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+        if ( !accepted ) return waitResolutionStage({state, request: choiceRequest(state, {id: requestId,
+          stageId: ACTION_PIPELINE_STAGE_IDS.WILLING, chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, title: "WILDPATH.WILLING.Title",
+          payload: {id: "willing", label: target.name ? "WILDPATH.WILLING.Prompt" : "WILDPATH.WILLING.PromptUnnamed",
+            labelData: {name: target.name ?? "", action: state.actionDefinition?.label ?? ""},
+            options: [{value: "no", label: "WILDPATH.WILLING.No"}, {value: "yes", label: "WILDPATH.WILLING.Yes"}],
+            defaultValue: "no", targets: [target]}}),
+          reason: "A target's controller says whether it is willing."});
+        const value = accepted.response?.value;
+        if ( (value?.choices?.willing ?? value) !== "yes" ) return failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING,
+          code: ACTION_RESOLVER_CODES.TARGETING_FAILED, reason: "target is not willing"});
+      }
+      return continueResolutionStage({state});
     }
   });
 }

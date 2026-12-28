@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Vampire's Bite on a creature that isn't Grappled, Incapacitated or Restrained asks that creature's player, or the GM, whether it is willing. If not, the Bite doesn't happen and costs nothing. Before, it worked on anyone. Use Refresh items on Vampires you already have.
 - A bonus to spell attack rolls, such as a Wand of the War Mage's, also counts on spell attacks with a set attack bonus: a Circlet of Blasting, a Ring of the Ram, a Spell Scroll. A spell held in a Ring of Spell Storing keeps the bonus of the caster who stored it.
 - A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
 - On a hex map, a lasting area whose Region the GM drags covers the hexes it is drawn on, and the drag ruler counts the extra cost of a grappled creature from the right hex. Before, both read the hex's row as its column.

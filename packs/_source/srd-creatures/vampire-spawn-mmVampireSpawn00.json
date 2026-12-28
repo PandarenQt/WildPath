@@ -323,7 +323,35 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "willingUnless": {
+              "any": [
+                {
+                  "hasCondition": "grappled"
+                },
+                {
+                  "hasCondition": "incapacitated"
+                },
+                {
+                  "hasCondition": "stunned"
+                },
+                {
+                  "hasCondition": "paralyzed"
+                },
+                {
+                  "hasCondition": "petrified"
+                },
+                {
+                  "hasCondition": "unconscious"
+                },
+                {
+                  "hasCondition": "dead"
+                },
+                {
+                  "hasCondition": "restrained"
+                }
+              ]
+            }
           },
           "save": {
             "ability": "fortitude",

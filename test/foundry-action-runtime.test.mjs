@@ -4140,6 +4140,26 @@ test("a held creature only (targeting.sourceCondition): a target without that co
   assert.deepEqual([unmarked.ok, unmarked.reason.split(":")[0], unmarked.reason.includes("seeing-illusions")], [false, "WILDPATH.COMMON.NotMarked", false]);
 });
 
+test("a willing creature, or one held (targeting.willingUnless): its controller is asked, and one not willing refuses it unpaid (a Vampire's Bite)", async () => {
+  const bite = packCreatureItem("vampire-spawn-mmVampireSpawn00", "Bite").system.definition;
+  const definition = {...fortitudeBlast("fortitude"), costs: {allOf: [{capability: "action", amount: 1}]}, targeting: bite.targeting};
+  const asked = await plannedWithConditions(definition);
+  const [request] = asked.state.pendingRequests;
+  assert.deepEqual([asked.state.pendingRequests.length, request.type, request.authority.kind, request.payload.options.map(option => option.value), request.payload.defaultValue],
+    [1, "choice", "target-controller", ["no", "yes"], "no"]);
+  assert.deepEqual([request.metadata.title, request.payload.labelData.action, request.payload.targets.length], ["WILDPATH.WILLING.Title", "Blast", 1]);
+  const answer = value => resumeStagedActionResolution({state: asked.state, response: {resolutionId: asked.state.id, requestId: request.id,
+    type: request.type, value: {choices: {willing: value}}}});
+  assert.equal(answer("yes").state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL, "willing: its save is asked for as usual");
+  const refused = answer("no");
+  assert.deepEqual([refused.state.status, refused.state.mutationPlans, refused.state.pendingRequests], [RESOLUTION_STATE_STATUS.FAILED, [], []]);
+  assert.equal(refusalMessage({code: refused.code, reason: refused.state.errors.at(-1).reason}, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NotWilling");
+  for ( const status of ["grappled", "restrained", "incapacitated", "unconscious"] ) {
+    const held = await plannedWithConditions(definition, {prepareTarget: actor => { actor.statuses = new Set([status]); }});
+    assert.ok(held.state.pendingRequests.every(entry => entry.type === RESOLUTION_REQUEST_TYPES.ROLL), `${status}: not asked`);
+  }
+});
+
 test("an aimed push (push.choose): the authority checks its landing again and passes options.pushTo; none or a far one is refused", async t => {
   const definition = {schemaVersion: 1, id: "action:telekinesis", label: "Telekinesis", costs: {allOf: []},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
