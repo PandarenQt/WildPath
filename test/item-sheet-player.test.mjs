@@ -82,11 +82,21 @@ test("a player reads what their class is; its fields are the GM's", async () => 
   const item = {...rest, id: "c", uuid: "Item.c", name, type, actor: null, flags: {}, system: {modifiers: [], ruleElements: [], ...system, levels: 5,
     // The schema's defaults, which the pack leaves out.
     spellcasting: {prepared: [], cantrips: [], spellbook: [], ...system.spellcasting}}, toObject() { return {system: structuredClone(this.system)}; }};
-  const facts = async () => (await sheetOf(item)._prepareContext({})).progression.facts;
+  const facts = async () => (await sheetOf(item)._prepareContext({})).ownFacts;
   assert.deepEqual(await facts(), [{label: "Levels", text: 5}, {label: "Hit Die", text: "d8"}, {label: "Spellcasting", text: "Full caster"},
     {label: "Spellcasting ability", text: "Wits"}]);
   game.user.isGM = true;
-  try { assert.equal(await facts(), undefined); } finally { game.user.isGM = false; }
+  try { assert.deepEqual(await facts(), []); } finally { game.user.isGM = false; }
+});
+
+test("a player reads what their gear and Bastion facility are; an unidentified object keeps its price to itself", async () => {
+  const facts = async item => Object.fromEntries((await sheetOf(item)._prepareContext({})).ownFacts.map(({label, text}) => [label, text]));
+  const mail = itemOf("chain-mail-");
+  assert.deepEqual(await facts(mail), {"Weight (lb.)": 55, "Price (GP)": 75, Armor: "Heavy armor"});
+  mail._source = {system: {identified: false, unidentified: {name: "Old mail"}}};
+  assert.equal("Price (GP)" in (await facts(mail)), false);
+  const study = {...itemOf("chain-mail-"), type: "facility", system: {modifiers: [], ruleElements: [], kind: "special", level: 5, hirelings: 1, order: "craft"}};
+  assert.deepEqual(await facts(study), {Kind: "Special facility", "Character level": 5, Hirelings: 1, "Its order": "Craft"});
 });
 
 test("a sheet drawn again takes the title its item's shown name now makes", () => {

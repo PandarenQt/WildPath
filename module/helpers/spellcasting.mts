@@ -242,7 +242,7 @@ interface ChoosingFeature {id?: string; name?: string; system?: {active?: boolea
 function readSpellChoice(feature: ChoosingFeature | null | undefined): SpellChoice | string | null {
   const raw = feature?.flags?.wildpath?.spellChoice as Record<string, unknown> | null | undefined;
   if ( !raw ) return null;
-  const fail = (reason: string) => `WildPath | ${feature?.name ?? "A feature"}: flags.wildpath.spellChoice ${reason}`;
+  const fail = (reason: string) => `Wild Path | ${feature?.name ?? "A feature"}: flags.wildpath.spellChoice ${reason}`;
   const flag = (typeof raw.flag === "string") ? raw.flag : "";
   if ( !/^[A-Za-z][\w-]*$/u.test(flag) ) return fail("needs a flag name (letters, digits, - or _).");
   if ( RESERVED_SPELL_FLAGS.includes(flag) ) return fail(`may not mark "${flag}": the system uses it.`);

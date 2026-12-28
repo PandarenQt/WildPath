@@ -2,7 +2,7 @@
 
 ## What comes with the system
 
-The compendiums hold the SRD 5.2: spells, equipment and features; classes, species and backgrounds; creatures; and the tables of its magic items. The WildPath Actions compendium holds sample Actions and the contagions' Infect Actions. This guide is the WildPath Guide compendium.
+The compendiums hold the SRD 5.2: spells, equipment and features; classes, species and backgrounds; creatures; and the tables of its magic items. The Wild Path Actions compendium holds sample Actions and the contagions' Infect Actions. This guide is the Wild Path Guide compendium.
 
 Each compendium is sorted into folders: spells by level, features by class, magic items by rarity, creatures by type. When two entries share a name, take the one in the folder of its kind, such as **Weapons** or **Magic Items**:
 
@@ -18,7 +18,7 @@ Five world settings choose which sources' feats and subclasses the level-up dial
 A GM who owns a dnd5e book module (a Player's Handbook, a Monster Manual) can convert it for their own world. The tools for it are not in the installed system, so first set them up, once:
 
 1. Install [Node.js](https://nodejs.org), version 22 or later.
-2. Download **Source code (zip)** of your WildPath version from its [releases page](https://github.com/PandarenQt/WildPath/releases), and unzip it anywhere outside your Foundry data.
+2. Download **Source code (zip)** of your Wild Path version from its [releases page](https://github.com/PandarenQt/WildPath/releases), and unzip it anywhere outside your Foundry data.
 3. Open a terminal in the unzipped folder, the one with `package.json` in it, and run `npm ci`. Run every command below in that folder.
 4. Install the dnd5e system and the book's module in Foundry, then quit Foundry.
 5. In the `Data` folder of your Foundry data, open `systems`, then `dnd5e`, and copy its `packs` folder into the unzipped folder. Name the copy `dnd5e-packs`.
@@ -42,7 +42,7 @@ This writes a local module, `wildpath-<module-id>`, into your Foundry data, with
 
 A book you own on paper can become a local module too. Steps 1 to 3 above are all it needs.
 
-- Make its items and creatures in a WildPath world. Right-click each in the sidebar and choose **Export Data**.
+- Make its items and creatures in a Wild Path world. Right-click each in the sidebar and choose **Export Data**.
 - In the `Data` folder of your Foundry data, make the folder `wildpath-sources`, and in it one for the book, named in lower case with hyphens: `my-book`. Put the exported files in its folders: `items` for spells, equipment and features, `creatures` for actors, and `classes` for classes, subclasses, species and backgrounds. You can leave out a folder you don't need.
 - Beside those folders, write a file `book.json`: `{"title": "My Book", "rules": "2014", "thirdParty": true}`. The rules are `2014` or `2024`. The book counts as a supplement, or as third-party with `thirdParty`.
 - Quit Foundry and run `node scripts/content/build-local-module.mjs my-book`. Enable the module `wildpath-my-book` as above. After a change, run it again.
@@ -57,7 +57,7 @@ With two or more effects, **Which of these apply** says whether all of them do, 
 
 Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, resistances, speeds, light and more. Input that isn't valid isn't saved.
 
-Only the GM changes what an item or effect does, so a player's item sheet has none of these tabs. It shows the description, and for an Action what it costs, its range, attack bonus or save, and damage above it. A class, subclass or species shows its levels, Hit Die, spellcasting or size to read, not to change. Players can still rename their items, write their descriptions and equip them.
+Only the GM changes what an item or effect does, so a player's item sheet has none of these tabs. It shows the description, and for an Action what it costs, its range, attack bonus or save, and damage above it. A class, subclass or species shows its levels, Hit Die, spellcasting or size to read, not to change, and so do gear (weight, price, slot and armor) and a Bastion facility (kind, level, hirelings and order). Players can still rename their items, write their descriptions, change how many they have and equip them. A player who makes a piece of gear asks the GM to fill in the rest. Levels change through **Level Up** and **Undo**, and spells by dropping, preparing or replacing them on the character sheet.
 
 ## Your own classes and feats
 

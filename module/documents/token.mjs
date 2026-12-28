@@ -82,7 +82,7 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
 
     const runtime = globalThis.game?.wildpath?.movement;
     if ( !runtime || typeof runtime.requestMovementApproval !== "function" ) {
-      notifyMovementFailure("WildPath movement authority is not available.");
+      notifyMovementFailure("Wild Path movement authority is not available.");
       return false;
     }
 
@@ -93,7 +93,7 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
       user: currentUser()
     });
     if ( !intent.ok ) {
-      notifyMovementFailure(intent.reason ?? intent.code ?? "Movement could not be prepared for WildPath validation.");
+      notifyMovementFailure(intent.reason ?? intent.code ?? "Movement could not be prepared for Wild Path validation.");
       return false;
     }
 

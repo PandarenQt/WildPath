@@ -44,6 +44,6 @@ test("a release says how to report a problem, and which of its parts are under a
   for ( const pack of licensed ) assert.ok(notice.includes(pack.path), pack.path);
   for ( const text of [notice, readFileSync("docs/guide/01-overview.md", "utf8")] ) {
     assert.ok(text.includes("https://creativecommons.org/licenses/by/4.0/legalcode") && text.includes("https://www.dndbeyond.com/srd"));
-    assert.match(text, /converted and adapted for WildPath/u);
+    assert.match(text, /converted and adapted for Wild Path/u);
   }
 });

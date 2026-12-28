@@ -421,7 +421,7 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
     const state = mergeTokenMovementState(originState, waypoint);
     if ( !sameFootprintDimensions(state, originState) ) return {
       ...failure(FOUNDRY_MOVEMENT_CODES.UNSUPPORTED_TOKEN_OPERATION,
-        "Combined Token translation and footprint resize is not yet supported by WildPath movement authority."),
+        "Combined Token translation and footprint resize is not yet supported by Wild Path movement authority."),
       index
     };
     const result = tokenFootprintAtMovementState({adapter, tokenDocument: token, state});
@@ -437,7 +437,7 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
   const failed = converted.find(entry => !entry.ok);
   if ( failed ) return failure(
     failed.code ?? FOUNDRY_MOVEMENT_CODES.GRID_ADAPTER_FAILED,
-    failed.reason ?? "A Foundry movement waypoint could not be converted to a WildPath TokenGridFootprint.",
+    failed.reason ?? "A Foundry movement waypoint could not be converted to a Wild Path TokenGridFootprint.",
     {waypointIndex: failed.index}
   );
 
@@ -571,7 +571,7 @@ export async function authorizeFoundryMovementIntent({
   if ( operationType === FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION_RESIZE ) {
     return movementApproval(false, {
       code: FOUNDRY_MOVEMENT_CODES.UNSUPPORTED_TOKEN_OPERATION,
-      reason: "Combined Token translation and footprint resize is not yet supported by WildPath movement authority.",
+      reason: "Combined Token translation and footprint resize is not yet supported by Wild Path movement authority.",
       intent: documents.intent,
       foundryOperation: documents.intent.foundry?.tokenOperation ?? {type: operationType}
     });
@@ -686,7 +686,7 @@ function authorizeGridlessMovement({documents, game}) {
   const operationType = foundryTokenOperationTypeFromIntent(intent);
   if ( operationType === FOUNDRY_TOKEN_OPERATION_TYPES.TRANSLATION_RESIZE ) {
     return game?.users?.get?.(intent.sourceUserId)?.isGM ? free : refused(FOUNDRY_MOVEMENT_CODES.UNSUPPORTED_TOKEN_OPERATION,
-      "Combined Token translation and footprint resize is not yet supported by WildPath movement authority.");
+      "Combined Token translation and footprint resize is not yet supported by Wild Path movement authority.");
   }
   if ( (operationType === FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE) || (intent.movementKind !== MOVEMENT_KINDS.VOLUNTARY) ) return free;
 
@@ -1742,7 +1742,7 @@ function movementRejectionCode(evaluation) {
 
 function movementRejectionReason(evaluation) {
   if ( evaluation.affordable === false ) return evaluation.spend?.reason ?? "Movement exceeds the available movement budget.";
-  return evaluation.failures?.[0]?.reason ?? evaluation.cost?.reason ?? "Movement is not legal for the current WildPath route.";
+  return evaluation.failures?.[0]?.reason ?? evaluation.cost?.reason ?? "Movement is not legal for the current Wild Path route.";
 }
 
 function gridFailure(result) {

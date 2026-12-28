@@ -45,6 +45,19 @@ test("only a GM edits what a document does: its definition or RuleElements, nest
   assert.equal(refusePlayerMechanics({name: "Longsword"}, {system: {definition: {}}}, {isGM: true}, {ui, game}), false, "the GM");
 });
 
+test("only a GM edits what gear is worth and how it is worn, and what a facility is; its count, wear and orders are the player's", () => {
+  const {messages, ui, game} = told();
+  const edit = (type, changes, isGM=false) => refusePlayerMechanics({name: "Chain Mail", type}, changes, {isGM}, {ui, game});
+  for ( const field of ["weight", "price", "slot", "armor"] ) assert.equal(edit("gear", {system: {[field]: 1}}), true, field);
+  assert.equal(edit("gear", {"flags.wildpath.metal": "no"}), true);
+  for ( const field of ["kind", "level", "hirelings", "order"] ) assert.equal(edit("facility", {[`system.${field}`]: 1}), true, field);
+  assert.match(messages[0], /GmOnlyFields.*Chain Mail/u);
+  assert.equal(edit("gear", {name: "Old mail", system: {quantity: 2, active: true, attunement: "attuned"}}), false);
+  assert.equal(edit("facility", {system: {size: "roomy", current: {order: "craft", craft: "Item.x"}}}), false, "enlarged, and its orders");
+  assert.equal(edit("class", {system: {levels: 3}}), false, "a level-up");
+  assert.equal(edit("gear", {system: {price: 5}}, true), false, "the GM");
+});
+
 test("a locked effect (metadata.locked) is one its player cannot end: deleting it or switching it off; a GM can", () => {
   const {messages, ui, game} = told();
   const player = {isGM: false};

@@ -65,6 +65,12 @@ export function refuseBrokenSpellChoice(document, next, {game=globalThis.game, u
  */
 const MECHANICS = Object.freeze(["system.definition", "system.ruleElements", "system.advancement", "system.rarity"]);
 
+/** What gear is worth and how it is worn, and what a Bastion facility is: the GM's too (owner's decision, 2026-12-28). */
+const GM_FIELDS = Object.freeze({
+  gear: ["system.weight", "system.price", "system.slot", "system.armor", "flags.wildpath.metal"],
+  facility: ["system.kind", "system.level", "system.hirelings", "system.order"]
+});
+
 /** Whether `changes` (nested, dotted or both, as Foundry takes them) write under `path`. */
 function writes(changes, path) {
   return Object.entries(changes ?? {}).some(([key, value]) => (key === path) || key.startsWith(`${path}.`)
@@ -72,18 +78,20 @@ function writes(changes, path) {
 }
 
 /**
- * Whether `user`'s edit of what `document` does (its Action definition, its RuleElements) must be refused: only a GM
- * changes them (owner's decision, 2026-10-30). The player is told so. Creating a document (a compendium drop, a level-up)
+ * Whether `user`'s edit of what `document` does (its Action definition, its RuleElements) or of its GM_FIELDS must be
+ * refused: only a GM changes them (owner's decision, 2026-10-30). The player is told so. Creating a document (a compendium drop, a level-up)
  * is not an edit. Edits from the browser console are not designed against.
- * @param {{name?: string}} document
+ * @param {{name?: string, type?: string}} document
  * @param {object} changes
  * @param {{isGM?: boolean}|null} user
  * @param {{game?: any, ui?: any}} [options]
  * @returns {boolean}
  */
 export function refusePlayerMechanics(document, changes, user, {game=globalThis.game, ui=globalThis.ui}={}) {
-  if ( !user || user.isGM || !MECHANICS.some(path => writes(changes, path)) ) return false;
-  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.("WILDPATH.RULES.GmOnly", {name: document.name ?? ""}) ?? "Only the GM can change that."));
+  if ( !user || user.isGM ) return false;
+  const mechanics = MECHANICS.some(path => writes(changes, path));
+  if ( !mechanics && !GM_FIELDS[document.type]?.some(path => writes(changes, path)) ) return false;
+  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.(mechanics ? "WILDPATH.RULES.GmOnly" : "WILDPATH.RULES.GmOnlyFields", {name: document.name ?? ""}) ?? "Only the GM can change that."));
   return true;
 }
 

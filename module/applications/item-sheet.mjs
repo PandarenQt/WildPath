@@ -592,7 +592,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           ?? (game.i18n.has(`WILDPATH.LEVELUP.Step.${entry.type}`) ? game.i18n.localize(`WILDPATH.LEVELUP.Step.${entry.type}`) : entry.type ?? "?")))].join(", ")}))
     } : null;
     // Its fields are the GM's; a player reads what they say.
-    if ( context.progression && !context.isGM ) context.progression.facts = this.#progressionFacts(context.progression);
+    context.ownFacts = context.isGM ? [] : this.#ownFacts(context);
     context.actionCostResources = CONFIG.WILDPATH.ACTION_COST_RESOURCES.map(key => ({key,
       label: CONFIG.WILDPATH.RESOURCES[key]?.label ?? key}));
     context.modifiers = this.item.system.modifiers.map((modifier, index) => ({
@@ -628,17 +628,28 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     return context;
   }
 
-  /** What a class, subclass or species is, as a player's sheet says it: `{label, text}` lines. */
-  #progressionFacts({isClass, isSpecies, hitDice, progressions, abilities, sizes}) {
-    const {levels, hitDie, size, spellcasting} = this.item.system;
+  /** What only the GM sets (a class, a species, gear, a Bastion facility), as a player's sheet says it: `{label, text}` lines. */
+  #ownFacts({progression, isGear, isFacility, armorKinds, metalKinds, facilityKinds, facilityOrders}) {
     const localize = key => game.i18n.localize(key);
+    const said = rows => rows.map(([key, text]) => ({label: localize(`WILDPATH.${key}`), text}));
+    const {weight, price, slot, armor, kind, level, hirelings, order} = this.item.system;
+    const metal = this.item.flags?.wildpath?.metal;
+    // An unidentified object's price would say that it is more than it looks.
+    if ( isGear ) return said([["ITEMSHEET.WeightLabel", weight], ...(this.#lookOnly ? [] : [["ITEMSHEET.Price", price]]),
+      ...(slot ? [["ITEMSHEET.Slot", slot]] : []), ...(armor ? [["ITEMSHEET.Armor", localize(armorKinds[armor])]] : []),
+      ...((armor && metal) ? [["ITEMSHEET.Metal", localize(metalKinds[metal])]] : [])]);
+    if ( isFacility ) return said([["BASTION.Kind", localize(facilityKinds[kind])], ["BASTION.Level", level],
+      ["BASTION.Hirelings", hirelings], ["BASTION.TakesOrder", localize(facilityOrders[order])]]);
+    if ( !progression ) return [];
+    const {isClass, isSpecies, hitDice, progressions, abilities, sizes} = progression;
+    const {levels, hitDie, size, spellcasting} = this.item.system;
     const casts = (spellcasting?.progression ?? "none") !== "none";
-    return [
+    return said([
       ...(isClass ? [["ITEMSHEET.Levels", levels], ["ITEMSHEET.HitDie", hitDice[hitDie]]] : []),
       ...(casts ? [["ITEMSHEET.Spellcasting", localize(progressions[spellcasting.progression])]] : []),
       ...((casts && spellcasting.ability) ? [["SHEET.SpellcastingAbility", localize(abilities[spellcasting.ability])]] : []),
       ...(isSpecies ? [["ITEMSHEET.Size", localize(sizes[size])]] : [])
-    ].map(([key, text]) => ({label: localize(`WILDPATH.${key}`), text}));
+    ]);
   }
 
   /** The Builder tab: the definition's builder values (or the draft being fixed), its choices and its issues. */

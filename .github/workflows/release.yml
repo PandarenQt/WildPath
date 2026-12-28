@@ -33,7 +33,7 @@ jobs:
         with: {name: system, path: dist}
       - run: |
           awk -v v="## ${TAG#v} " 'index($0, "## ") == 1 {on = index($0, v) == 1; next} on' CHANGELOG.md > notes.md
-          gh release create "$TAG" dist/system.json dist/system.zip --title "WildPath ${TAG#v}" --notes-file notes.md --verify-tag
+          gh release create "$TAG" dist/system.json dist/system.zip --title "Wild Path ${TAG#v}" --notes-file notes.md --verify-tag
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}

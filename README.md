@@ -14,7 +14,7 @@ You click an Action and the system resolves it.
 - **Dice**: digital, or real ones whose results you type in.
 - **Homebrew**: a builder makes spells, items and monsters that the system runs, without code.
 
-WildPath calls the six abilities Might, Agility, Fortitude, Intellect, Wits and Presence. They are Strength, Dexterity,
+Wild Path calls the six abilities Might, Agility, Fortitude, Intellect, Wits and Presence. They are Strength, Dexterity,
 Constitution, Intelligence, Wisdom and Charisma, in that order.
 
 ## Install
@@ -30,12 +30,12 @@ What each version changes is in `CHANGELOG.md`. To make a release: update the ch
 
 ## Guide
 
-The player and GM guide is in `docs/guide/` and, in Foundry, the **WildPath Guide** compendium (`npm run build:guide`
+The player and GM guide is in `docs/guide/` and, in Foundry, the **Wild Path Guide** compendium (`npm run build:guide`
 then `npm run build:packs` rebuild it from the Markdown).
 
 ## Report a problem
 
-On the [issues page](https://github.com/PandarenQt/WildPath/issues). Say what you did and what happened, the WildPath and
+On the [issues page](https://github.com/PandarenQt/WildPath/issues). Say what you did and what happened, the Wild Path and
 Foundry versions, which modules are on, and any red text in the browser's console (F12).
 
 ## Licences
@@ -57,4 +57,4 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 ## Developer references
 
 The [Foundry 14.369 local-source reference](docs/development/foundry-v14.369-reference/README.md) catalogs core hooks and system capabilities.
-Start with [Using the findings in WildPath](docs/development/foundry-v14.369-reference/WILDPATH-USAGE.md) for existing integration points, adoption recipes, and verification guidance.
+Start with [Using the findings in Wild Path](docs/development/foundry-v14.369-reference/WILDPATH-USAGE.md) for existing integration points, adoption recipes, and verification guidance.

@@ -15,9 +15,9 @@ The order is up to you: your Hit Points end up full either way. **Leveling up** 
 
 ## What the abilities are called
 
-WildPath has its own names for the six abilities. The text of spells, features and monsters uses the standard ones. They are the same abilities: a "Dexterity saving throw" is an Agility save. Hover an ability on the sheet to see its other name.
+Wild Path has its own names for the six abilities. The text of spells, features and monsters uses the standard ones. They are the same abilities: a "Dexterity saving throw" is an Agility save. Hover an ability on the sheet to see its other name.
 
-| In WildPath | In the rules text |
+| In Wild Path | In the rules text |
 | --- | --- |
 | Might | Strength |
 | Agility | Dexterity |
@@ -30,7 +30,7 @@ WildPath has its own names for the six abilities. The text of spells, features a
 
 **Another species or background.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features, training and ability score increases, once you confirm the new one's choices. Close that window and you keep the old one. Starting equipment and coins from the old background stay: remove them yourself if you take the new one's.
 
-**A wrong choice.** Delete the background, species, class or feat and drop it again. The ability score increases it gave are taken back, but a class's Hit Points are not: undo its levels instead (see **Undoing a level**). If you added it before WildPath kept track of increases, lower those scores yourself.
+**A wrong choice.** Delete the background, species, class or feat and drop it again. The ability score increases it gave are taken back, but a class's Hit Points are not: undo its levels instead (see **Undoing a level**). If you added it before Wild Path kept track of increases, lower those scores yourself.
 
 ## Leveling up
 
@@ -49,7 +49,7 @@ Confirm stays disabled until every choice but the spells is made, and closing th
 
 **Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are. New spell slots, Hit Dice and uses of a feature are ready to spend; what you had spent stays spent.
 
-**Undoing a level.** Took the wrong choice? Open the class from your sheet and press **Undo**, which names the class and its level. After you confirm, that level's Hit Points, Hit Die, spell slots, features, spells, training and ability score increases go, and anything it replaced comes back. Then level up again. Only your character's last level can be undone; press it again for the one before. Undoing the level you added a class with removes the class. Starting equipment and coins stay. If the page reloads or the connection drops during a level up, undo that level and take it again. A level taken before WildPath kept this record, or typed into the class, has no button.
+**Undoing a level.** Took the wrong choice? Open the class from your sheet and press **Undo**, which names the class and its level. After you confirm, that level's Hit Points, Hit Die, spell slots, features, spells, training and ability score increases go, and anything it replaced comes back. Then level up again. Only your character's last level can be undone; press it again for the one before. Undoing the level you added a class with removes the class. Starting equipment and coins stay. If the page reloads or the connection drops during a level up, undo that level and take it again. A level taken before Wild Path kept this record, or typed into the class, has no button.
 
 **Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
 

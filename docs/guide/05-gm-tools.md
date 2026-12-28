@@ -13,7 +13,7 @@ These are for the GM. Most sit among the Token controls on the left of the canva
 
 ## Lighting a Scene
 
-A new Scene is dark to the players, even by day: each sees only their own Token's space, and black around it. You see everything, so you may not notice. WildPath tells you when you open a Scene that nothing lights.
+A new Scene is dark to the players, even by day: each sees only their own Token's space, and black around it. You see everything, so you may not notice. Wild Path tells you when you open a Scene that nothing lights.
 
 - **Daylight or a lit building**: open the Scene's configuration, and on its **Visibility** tab turn on **Global Illumination**.
 - **A dungeon or a night**: leave it off. Place lights with the lighting tool on the left, or let the characters light a torch: see the page Exploring and gear. Creatures with Darkvision see without any.
@@ -34,7 +34,7 @@ Characters, monsters and items already in your world keep the rules they were ma
 
 ## Maps and grids
 
-- **Use feet.** WildPath counts every distance in feet. For a map in metres, set the Scene's grid to 5 ft for each 1.5 m square. You get a message the first time you open a Scene whose grid is in another unit.
+- **Use feet.** Wild Path counts every distance in feet. For a map in metres, set the Scene's grid to 5 ft for each 1.5 m square. You get a message the first time you open a Scene whose grid is in another unit.
 - **Squares larger than 5 feet.** The next square counts as 5 feet away, so melee attacks, touch spells and 5-foot auras reach it. Each square after that adds its full size: on 10-foot squares 15 feet, then 25. Moving one square still costs its full size.
 - **Square or hex.** Both work. On hexes, a 10- or 20-foot cube (Web) is centered on the corner between three hexes, a 5- or 15-foot one (Thunderwave) on a hex.
 - **Long and very big Tokens.** On squares, a creature or ship fills the squares its Token covers: set **Width** and **Height** in the Token's settings, such as 20 by 4 for a ship's deck. Its size for the rules (Large, Huge) comes from the longer side. On hexes, only its size counts.
@@ -206,7 +206,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 ## Traps, poisons and contagions
 
 - **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. Only GMs see the square and the chat card of setting it. It springs its save or attack on each creature entering it, and players see the square from then on. A Search or Study check that meets its DC shows it to everyone, and Disarm Trap removes it. When a character's Passive Perception is high enough, you get a private message with a button that shows the trap. To do either yourself, set its Region's Visibility to "Always for Anyone", or delete the Region. A hazard, such as Brown Mold, is visible from the start. A pit drops the creature to its bottom: keep the Token that set it on the Scene, and move a creature that climbs out to a neighbouring square, or delete the Region, so the pit does not spring again.
-- **Contagions.** "Infect: Cackle Fever", "Infect: Sewer Plague" and "Infect: Sight Rot" are in the WildPath Actions compendium.
+- **Contagions.** "Infect: Cackle Fever", "Infect: Sewer Plague" and "Infect: Sight Rot" are in the Wild Path Actions compendium.
   - A failed save infects the creature, and its incubation is rolled.
   - When enough of the world's time has passed, its symptoms start.
   - After each Long Rest its creature saves against it.
@@ -218,6 +218,6 @@ A monster attack whose hit forces a save (a Ghoul's Claw, a Cockatrice's Petrify
 
 ## Boss creatures
 
-- **Legendary Actions** are used on other creatures' turns: select the boss's Token and use one from its action bar. Each spends from the **Legendary Actions** counter there, which refills at the start of the boss's own turn. Some can be used only once until then. When to use one is up to you: WildPath doesn't check that another creature's turn has just ended.
+- **Legendary Actions** are used on other creatures' turns: select the boss's Token and use one from its action bar. Each spends from the **Legendary Actions** counter there, which refills at the start of the boss's own turn. Some can be used only once until then. When to use one is up to you: Wild Path doesn't check that another creature's turn has just ended.
 - **Legendary Resistance** turns a failed save into a success. Its counter on the action bar has the same toggle as a reaction: **Ask** (the default) asks you at each failed save, **Always** uses it without asking, and **Never** doesn't use it. Its uses come back on a Long Rest.
 - **Lair Actions.** A creature with Lair Actions gets its Lair Action back at the top of each round, before anyone acts, and you are whispered who may take one.

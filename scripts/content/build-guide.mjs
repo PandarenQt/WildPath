@@ -90,7 +90,7 @@ if ( isMain ) {
   });
   rmSync("packs/_source/guide", {recursive: true, force: true});
   mkdirSync("packs/_source/guide", {recursive: true});
-  writeFileSync("packs/_source/guide/wildpath-guide.json", `${JSON.stringify({_id: id, _key: `!journal!${id}`, name: "WildPath Guide",
+  writeFileSync("packs/_source/guide/wildpath-guide.json", `${JSON.stringify({_id: id, _key: `!journal!${id}`, name: "Wild Path Guide",
     pages, ownership: {default: 2}, flags: {wildpath: {guide: true}}}, null, 2)}\n`);
   console.log(`Guide: ${pages.length} pages`);
 }

@@ -498,7 +498,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const pools = (typeof spec.copyTarget === "object") ? spec.copyTarget.pools : undefined;
         const id = globalThis.foundry?.utils?.randomID();
         if (!id)
-            throw new Error("WildPath | a copy needs foundry.utils.randomID for its own id.");
+            throw new Error("Wild Path | a copy needs foundry.utils.randomID for its own id.");
         data._id = id;
         data.flags.wildpath.summonCopy = id;
         return ActorClass.create(filledCopyData(data, new ActorClass(data), pools), { keepId: true });

@@ -1,6 +1,6 @@
 # Settings reference
 
-Under Game Settings → Configure Settings → WildPath. The GM sets them, except each player's own.
+Under Game Settings → Configure Settings → Wild Path. The GM sets them, except each player's own.
 
 | Setting | What it does |
 | --- | --- |
@@ -25,14 +25,14 @@ Under Game Settings → Configure Settings → WildPath. The GM sets them, excep
 | Offer 2014 core content, 2024 core content, supplements, Unearthed Arcana, third-party and homebrew content | Which sources' feats and subclasses the level-up dialog offers. |
 | Fonts for languages | A font for a language its reader doesn't know, instead of its script (`dwarvish=Dethek`). Add the font files first, under Additional Fonts. |
 | Refresh items from compendiums | A button for the GM: brings items already in the world up to their compendium's current version. See **After an update** on the page GM tools. |
-| WildPath Guide | A button for everyone: opens this guide. |
+| Wild Path Guide | A button for everyone: opens this guide. |
 
 ## Report a problem
 
 Report a bug, or ask for something, on the [issues page](https://github.com/PandarenQt/WildPath/issues). Say:
 
 - what you did, what happened, and what you expected;
-- the WildPath and Foundry versions, and the modules that are on;
+- the Wild Path and Foundry versions, and the modules that are on;
 - any red text in the browser's console: press F12 and open **Console**.
 
 A raw key on the screen, such as `WILDPATH.SOMETHING`, is a bug too.

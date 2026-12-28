@@ -9,12 +9,12 @@
   {{#if byHand}}<span class="by-hand-marker" data-tooltip="{{byHand}}" data-tooltip-class="wildpath-by-hand"
     aria-label="{{localize "WILDPATH.ITEMSHEET.ByHandHint"}}"><i class="fa-solid fa-hand" inert></i> {{localize "WILDPATH.ITEMSHEET.ByHand"}}</span>{{/if}}
 </header>
-{{#if progression}}
-{{#if progression.facts.length}}
+{{#if ownFacts.length}}
 <dl class="definition-summary">
-  {{#each progression.facts as |line|}}<dt>{{line.label}}</dt><dd>{{line.text}}</dd>{{/each}}
+  {{#each ownFacts as |line|}}<dt>{{line.label}}</dt><dd>{{line.text}}</dd>{{/each}}
 </dl>
 {{/if}}
+{{#if progression}}
 {{#if isGM}}
 <div class="gear-fields">
   <label>{{localize "WILDPATH.ITEMSHEET.Identifier"}} <input type="text" name="system.identifier" value="{{system.identifier}}"></label>
@@ -61,7 +61,7 @@
 </ol>
 {{/if}}
 {{/if}}
-{{#if isFacility}}
+{{#if (and isFacility isGM)}}
 <div class="gear-fields">
   <label>{{localize "WILDPATH.BASTION.Kind"}} <select name="system.kind">{{selectOptions facilityKinds selected=system.kind localize=true}}</select></label>
   <label>{{localize "WILDPATH.BASTION.Level"}} <input type="number" name="system.level" value="{{system.level}}" min="0" step="1"></label>
@@ -81,12 +81,14 @@
 {{#if isGear}}
 <div class="gear-fields">
   <label>{{localize "WILDPATH.SHEET.Quantity"}} <input type="number" name="system.quantity" value="{{system.quantity}}" min="0" step="1"></label>
+  {{#if isGM}}
   <label>{{localize "WILDPATH.ITEMSHEET.WeightLabel"}} <input type="number" name="system.weight" value="{{system.weight}}" min="0" step="0.1"></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Price"}} <input type="number" name="system.price" value="{{system.price}}" min="0" step="0.01"></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Slot"}} <input type="text" name="system.slot" value="{{system.slot}}" placeholder="{{localize "WILDPATH.ITEMSHEET.SlotPlaceholder"}}"></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Armor"}} <select name="system.armor">{{selectOptions armorKinds selected=system.armor localize=true}}</select></label>
   {{#if system.armor}}
   <label>{{localize "WILDPATH.ITEMSHEET.Metal"}} <select name="flags.wildpath.metal">{{selectOptions metalKinds selected=item.flags.wildpath.metal localize=true}}</select></label>
+  {{/if}}
   {{/if}}
   {{#if attunedBy}}<span class="hint">{{localize "WILDPATH.ITEMSHEET.AttunedBy" who=attunedBy}}</span>{{/if}}
   {{#if isGM}}

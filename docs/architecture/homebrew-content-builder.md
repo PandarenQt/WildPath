@@ -257,7 +257,8 @@ the others.
 
 The owner decided on 2026-10-30 that players may not edit their Actions or rule elements. An Item's or ActiveEffect's
 `_preUpdate` refuses a non-GM's change to `system.definition` or `system.ruleElements`, written nested or dotted
-(`refusePlayerMechanics`, rule-guard.mjs), and tells the player so. A player's item sheet has none of the
+(`refusePlayerMechanics`, rule-guard.mjs), and tells the player so. Since 2026-12-28 the same goes for gear's weight,
+price, slot, armor and metal and a Bastion facility's kind, level, hirelings and order (`GM_FIELDS`). A player's item sheet has none of the
 Builder, Rules, Test and Advanced tabs: it is the description, under what the Action does with its creature's numbers
 (`itemActionLines`, the action bar tooltip's lines). The effect sheet shows a player its Rule Elements tab read-only,
 with a line saying why. Names,

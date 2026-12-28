@@ -524,7 +524,7 @@ export function foundryTokenToTokenGridFootprint(token, {
     diagnostics.push({
       ok: false,
       code: FOUNDRY_TACTICAL_GRID_CODES.FOOTPRINT_MISMATCH,
-      reason: "Foundry represented occupied spaces differ from the WildPath footprint definition.",
+      reason: "Foundry represented occupied spaces differ from the Wild Path footprint definition.",
       expectedFields: footprint.fields.map(clonePlain),
       representedFields: represented.fields.map(clonePlain),
       missingFields: missing.map(clonePlain),

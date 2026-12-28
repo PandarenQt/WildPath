@@ -1,6 +1,6 @@
 # Conditions and rules
 
-WildPath plays by the 2024 rules unless your GM sets **Rules** to 2014. Conditions come from Actions, effects and the Token HUD; their rules apply on their own. Point at a condition's icon, on the action bar or a sheet, to read what it does.
+Wild Path plays by the 2024 rules unless your GM sets **Rules** to 2014. Conditions come from Actions, effects and the Token HUD; their rules apply on their own. Point at a condition's icon, on the action bar or a sheet, to read what it does.
 
 ## Beyond the 2024 conditions
 

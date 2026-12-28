@@ -693,7 +693,7 @@ async function observeFoundryV14MoveToken(document, movement, operation={}, user
     const result = {
       ok: false,
       code: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE,
-      reason: "WildPath movement authority is not available for completion observation."
+      reason: "Wild Path movement authority is not available for completion observation."
     };
     notifyMovementHookFailure(result, {logger});
     return result;
@@ -733,7 +733,7 @@ async function observeFoundryMovementPrefix(document, movement, user, lifecycle,
     const runtime = game?.wildpath?.movement;
     if ( typeof runtime?.observeMovementProgress !== "function" ) return {
       ok: false, code: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE,
-      reason: "WildPath movement authority is not available for progress observation."
+      reason: "Wild Path movement authority is not available for progress observation."
     };
     const result = await runtime.observeMovementProgress(built.completion, {
       tokenDocument: document, sourcePosition: built.sourcePosition

@@ -740,7 +740,7 @@ export default class WildPathActor extends Actor {
         const granted = new Set(this.rolledGrants().map(grant => grant.id));
         return rolled.filter(pool => granted.has(pool.id));
       });
-    }).catch(error => console.error("WildPath | A rolled pool could not be stored.", error));
+    }).catch(error => console.error("Wild Path | A rolled pool could not be stored.", error));
     return this.#rollSync;
   }
 
@@ -782,7 +782,7 @@ export default class WildPathActor extends Actor {
           await token.actor.recordsSettled();
         }
       }
-    }).catch(error => console.error("WildPath | Actor records could not be stored.", error));
+    }).catch(error => console.error("Wild Path | Actor records could not be stored.", error));
     const synced = this.#recordSync;
     return Promise.all([synced, this.storeRolledPools()]).then(() => {});
   }
@@ -866,7 +866,7 @@ export default class WildPathActor extends Actor {
    */
   async setCompanion({controllers=[], kind}={}) {
     const companions = globalThis.game?.wildpath?.companions;
-    if ( !companions ) throw new Error("The WildPath runtime is not ready.");
+    if ( !companions ) throw new Error("The Wild Path runtime is not ready.");
     return companions.setControllers(this, {kind, controllers: controllers.map(entry => (typeof entry === "string" ? entry : entry?.uuid))});
   }
 
