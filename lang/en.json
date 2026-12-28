@@ -2623,6 +2623,7 @@
       "JumpTooFar": "That jump is too far. A creature jumps up to its Might score in feet after 10 feet on foot, half that without.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",
       "ReactionStopped": "A reaction stopped the move.",
+      "MoveStopped": "The move stopped part way, because a combat began or something else changed. Move on from there.",
       "Displaced": "A reaction moved the creature; its move ends there.",
       "Blocked": "Something blocks that path.",
       "CreatureInWay": "A hostile creature is in the way.",

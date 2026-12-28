@@ -63,6 +63,8 @@ const MOVEMENT_PATTERNS = Object.freeze([
   [/^AUTHORITY_RESTARTED$/, "WILDPATH.NOTIFY.GMReloaded"],
   [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
+  // Its next step no longer follows the approved one: a combat began while the Token walked.
+  [/^Continuation requires the observed prior/, "WILDPATH.REFUSAL.MoveStopped"],
   [/ends outside the Scene/, "WILDPATH.REFUSAL.OffScene"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
   [/MOVEMENT_MODE_NOT_SUPPORTED/, "WILDPATH.REFUSAL.MovementMode"],

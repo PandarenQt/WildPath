@@ -59,3 +59,9 @@ test("a save with no DC (a caster with no spellcasting ability) says so instead 
   // A reason that is no code, even one named like an Object method, still reaches the GM as it is.
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "toString"}, gm), "RAW toString");
 });
+
+test("a move cut short by a combat that began is told in words, also to the GM", () => {
+  const authority = readFileSync(new URL("module/resolvers/multiplayer-movement-authority.mjs", root), "utf8");
+  const [, reason] = authority.match(/"(Continuation requires the observed prior[^"]*)"/);
+  assert.equal(movementMessage({reason}, gm), lang.WILDPATH.REFUSAL.MoveStopped);
+});
