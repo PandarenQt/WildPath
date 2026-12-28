@@ -157,6 +157,8 @@ export async function searchCard(card, user, { roll = rollFresh } = {}) {
         return found;
     });
 }
+/** The hidden areas now being told to the GMs, by uuid: moves that end together must not each tell of one before its flag is saved. */
+const telling = new Set();
 /**
  * After a creature's move, on the active GM's client: each hidden area it came near that Perception finds and a character's
  * Passive Perception meets is told to the GMs, once per area, with a button that shows it to everyone (onNoticeCardRender).
@@ -165,18 +167,28 @@ export async function noticeAreas(token) {
     const actor = token?.actor;
     if (!token || (actor?.type !== "character"))
         return;
-    const near = hiddenAreasWithin(token, AREA_RANGE).filter(({ region, flag }) => ((flag.persistence.foundBy ?? "perception") === "perception")
+    const uuidOf = (region) => region.uuid;
+    const near = hiddenAreasWithin(token, AREA_RANGE).filter(({ region, flag }) => !telling.has(uuidOf(region)) && ((flag.persistence.foundBy ?? "perception") === "perception")
         && !region.flags?.wildpath?.noticed);
     if (!near.length)
         return;
     const passive = passivePerception(actor);
     const { ChatMessage, foundry } = globalThis;
-    for (const { region, flag } of near.filter(({ flag }) => flag.persistence.foundDC <= passive)) {
-        await region.update({ "flags.wildpath.noticed": true });
-        const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", { name: token.name ?? "", trap: flag.label, passive: String(passive),
-            dc: String(flag.persistence.foundDC) });
-        await ChatMessage.create({ content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
-            flags: { wildpath: { noticed: region.uuid } } });
+    const found = near.filter(({ flag }) => flag.persistence.foundDC <= passive);
+    for (const { region } of found)
+        telling.add(uuidOf(region));
+    try {
+        for (const { region, flag } of found) {
+            await region.update({ "flags.wildpath.noticed": true });
+            const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", { name: token.name ?? "", trap: flag.label, passive: String(passive),
+                dc: String(flag.persistence.foundDC) });
+            await ChatMessage.create({ content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
+                flags: { wildpath: { noticed: uuidOf(region) } } });
+        }
+    }
+    finally {
+        for (const { region } of found)
+            telling.delete(uuidOf(region));
     }
 }
 /** Gives that card, in a GM's chat, its button while its area is still there. */

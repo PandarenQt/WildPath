@@ -175,6 +175,9 @@ export async function searchCard(card: SearchCard | null | undefined, user: unkn
   });
 }
 
+/** The hidden areas now being told to the GMs, by uuid: moves that end together must not each tell of one before its flag is saved. */
+const telling = new Set<string | undefined>();
+
 /**
  * After a creature's move, on the active GM's client: each hidden area it came near that Perception finds and a character's
  * Passive Perception meets is told to the GMs, once per area, with a button that shows it to everyone (onNoticeCardRender).
@@ -182,18 +185,25 @@ export async function searchCard(card: SearchCard | null | undefined, user: unkn
 export async function noticeAreas(token: SearchToken | null | undefined) {
   const actor = token?.actor as {type?: string} | null | undefined;
   if ( !token || (actor?.type !== "character") ) return;
-  const near = hiddenAreasWithin(token as never, AREA_RANGE).filter(({region, flag}) => ((flag.persistence.foundBy ?? "perception") === "perception")
+  const uuidOf = (region: unknown) => (region as {uuid?: string}).uuid;
+  const near = hiddenAreasWithin(token as never, AREA_RANGE).filter(({region, flag}) => !telling.has(uuidOf(region)) && ((flag.persistence.foundBy ?? "perception") === "perception")
     && !(region as {flags?: {wildpath?: {noticed?: boolean}}}).flags?.wildpath?.noticed);
   if ( !near.length ) return;
   const passive = passivePerception(actor as never);
   const {ChatMessage, foundry} = globalThis as unknown as {ChatMessage: {create(data: unknown): Promise<unknown>;
     getWhisperRecipients(name: string): {id: string}[]}; foundry: {utils: {escapeHTML(text: string): string}}};
-  for ( const {region, flag} of near.filter(({flag}) => flag.persistence.foundDC! <= passive) ) {
-    await region.update({"flags.wildpath.noticed": true});
-    const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", {name: token.name ?? "", trap: flag.label, passive: String(passive),
-      dc: String(flag.persistence.foundDC)});
-    await ChatMessage.create({content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
-      flags: {wildpath: {noticed: (region as {uuid?: string}).uuid}}});
+  const found = near.filter(({flag}) => flag.persistence.foundDC! <= passive);
+  for ( const {region} of found ) telling.add(uuidOf(region));
+  try {
+    for ( const {region, flag} of found ) {
+      await region.update({"flags.wildpath.noticed": true});
+      const text = gameOf().i18n.format("WILDPATH.SEARCH.Noticed", {name: token.name ?? "", trap: flag.label, passive: String(passive),
+        dc: String(flag.persistence.foundDC)});
+      await ChatMessage.create({content: `<p>${foundry.utils.escapeHTML(text)}</p>`, whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id),
+        flags: {wildpath: {noticed: uuidOf(region)}}});
+    }
+  } finally {
+    for ( const {region} of found ) telling.delete(uuidOf(region));
   }
 }
 
