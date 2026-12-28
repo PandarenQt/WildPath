@@ -1369,7 +1369,7 @@
       "HitDiceSpend": "{die} ({value} of {max} left)",
       "HitDice": "{name} spends {count}{die}: regains {amount}",
       "Party": "Party Rest",
-      "PartyHint": "Every player character rests, and the world's time moves on: 1 hour for a Short Rest, 8 for a Long Rest. After a Short Rest, players use Spend Hit Dice on their sheets. After a Long Rest, connected players are asked whether to change their weapon masteries.",
+      "PartyHint": "Every player character rests, and the world's time moves on: 1 hour for a Short Rest, 8 for a Long Rest. After a Short Rest, players use Spend Hit Dice on their sheets. After a Long Rest, connected players are asked whether to change their weapon masteries, cantrips and prepared spells.",
       "Short": "Short Rest",
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}.",
