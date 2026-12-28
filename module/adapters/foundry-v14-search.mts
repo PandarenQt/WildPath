@@ -20,6 +20,7 @@ import {requestShownDice} from "./foundry-digital-roll-provider.mjs";
 import {tokenSees} from "./foundry-v14-senses.mjs";
 import {disarmableArea, hiddenAreasWithin, revealArea} from "./foundry-v14-persistent-areas.mjs";
 import {passivePerception} from "../helpers/breakdowns.mjs";
+import {cardButton} from "../applications/card-button.mjs";
 
 /** How near a hidden area must be to be found, in feet. */
 const AREA_RANGE = 30;
@@ -201,15 +202,10 @@ export function onNoticeCardRender(message: {flags?: {wildpath?: {noticed?: stri
   const {game, fromUuidSync} = globalThis as unknown as {game: SearchGame & {i18n: {localize(key: string): string}}; fromUuidSync(uuid: string): unknown};
   const uuid = message.flags?.wildpath?.noticed;
   if ( !uuid || !game.user?.isGM || !fromUuidSync(uuid) ) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "wildpath-chat-button";
-  button.textContent = game.i18n.localize("WILDPATH.SEARCH.Show");
-  button.addEventListener("click", () => {
+  cardButton(html, game.i18n.localize("WILDPATH.SEARCH.Show"), () => {
     const region = fromUuidSync(uuid);
-    if ( region ) void revealArea(region as never);
+    return region && revealArea(region as never);
   });
-  (html.querySelector(".message-content") ?? html).append(button);
 }
 
 /**

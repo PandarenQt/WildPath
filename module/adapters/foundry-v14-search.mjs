@@ -19,6 +19,7 @@ import { requestShownDice } from "./foundry-digital-roll-provider.mjs";
 import { tokenSees } from "./foundry-v14-senses.mjs";
 import { disarmableArea, hiddenAreasWithin, revealArea } from "./foundry-v14-persistent-areas.mjs";
 import { passivePerception } from "../helpers/breakdowns.mjs";
+import { cardButton } from "../applications/card-button.mjs";
 /** How near a hidden area must be to be found, in feet. */
 const AREA_RANGE = 30;
 export const SEARCH_QUERY = "wildpath.search";
@@ -184,16 +185,10 @@ export function onNoticeCardRender(message, html) {
     const uuid = message.flags?.wildpath?.noticed;
     if (!uuid || !game.user?.isGM || !fromUuidSync(uuid))
         return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "wildpath-chat-button";
-    button.textContent = game.i18n.localize("WILDPATH.SEARCH.Show");
-    button.addEventListener("click", () => {
+    cardButton(html, game.i18n.localize("WILDPATH.SEARCH.Show"), () => {
         const region = fromUuidSync(uuid);
-        if (region)
-            void revealArea(region);
+        return region && revealArea(region);
     });
-    (html.querySelector(".message-content") ?? html).append(button);
 }
 /**
  * From the searcher's client once its check's card is posted (documents/item.mjs): the active GM searches from it, here or

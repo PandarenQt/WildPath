@@ -8,6 +8,7 @@
 
 import {packItemFor, refreshChanges, sourceKey} from "../helpers/pack-refresh.mjs";
 import {everyActor} from "../helpers/migrations.mjs";
+import {cardButton} from "../applications/card-button.mjs";
 
 type Data = Record<string, any>;
 export interface StaleItem {item: Data; changes: {type?: string; system: Data; flags: Data}}
@@ -190,12 +191,7 @@ export async function announceStale(game: Data, before: unknown, {fromUuid, Chat
 /** Gives that card, as a GM's chat shows it, the button that opens Refresh items (`open`). */
 export function onRefreshCardRender(message: Data, html: HTMLElement, {game, open}: {game: Data; open(): unknown}) {
   if ( !message.flags?.wildpath?.refreshItems || !game.user?.isGM ) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "wildpath-chat-button";
-  button.textContent = game.i18n.localize("WILDPATH.REFRESH.Open");
-  button.addEventListener("click", () => open());
-  (html.querySelector(".message-content") ?? html).append(button);
+  cardButton(html, game.i18n.localize("WILDPATH.REFRESH.Open"), open);
 }
 
 /** The pools an Item's rules grant, by id, with their labels. */

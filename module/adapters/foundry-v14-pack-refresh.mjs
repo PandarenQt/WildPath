@@ -7,6 +7,7 @@
  */
 import { packItemFor, refreshChanges, sourceKey } from "../helpers/pack-refresh.mjs";
 import { everyActor } from "../helpers/migrations.mjs";
+import { cardButton } from "../applications/card-button.mjs";
 /**
  * A summoned creature (its Token's `summon` flag), or a copy of one (it keeps `summonLevel`): summoning wrote its
  * summoner's attack bonus, save DC, costs and level into its Items, which the compendium's copy would undo.
@@ -182,12 +183,7 @@ export async function announceStale(game, before, { fromUuid, ChatMessage }) {
 export function onRefreshCardRender(message, html, { game, open }) {
     if (!message.flags?.wildpath?.refreshItems || !game.user?.isGM)
         return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "wildpath-chat-button";
-    button.textContent = game.i18n.localize("WILDPATH.REFRESH.Open");
-    button.addEventListener("click", () => open());
-    (html.querySelector(".message-content") ?? html).append(button);
+    cardButton(html, game.i18n.localize("WILDPATH.REFRESH.Open"), open);
 }
 /** The pools an Item's rules grant, by id, with their labels. */
 const grantsOf = (rules) => new Map((rules ?? []).filter(rule => rule.type === "GrantResource")
