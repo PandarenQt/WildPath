@@ -84,7 +84,7 @@ function seated(rider: MountToken, mount: MountToken) {
 export function createFoundryMounts({game, coordinator, resolveAction, falling, logger=console, fromUuid=() => null, settled=async () => {}}: {
   game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string}; combats?: unknown};
   coordinator: unknown; resolveAction: unknown; logger?: Pick<Console, "warn">; fromUuid?: (uuid: string) => Promise<unknown> | unknown;
-  falling: {fall(actor: never, token: never): Promise<unknown>}; settled?: () => Promise<unknown>}) {
+  falling: {fall(actor: never, token: never): Promise<unknown>; landed(): Promise<unknown>}; settled?: () => Promise<unknown>}) {
   const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
   let sequence = 0;
   // The riders this client is moving now, and those whose save is still to come: one save for one shove, however many steps.
@@ -144,6 +144,9 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     // A mount whose Token is gone was seen to by onTokenDeleted: an unlinked one's effects went with it and can't be deleted.
     const stands = Boolean(rider.parent?.tokens.get?.(mount.id));
     if ( stands ) for ( const effect of rides(mount, rider) ) await effect.delete?.();
+    // Falling with its mount, it is set beside it on the ground.
+    await falling.landed();
+    await queue;
     if ( stands && seated(rider, mount) ) {
       const collides = sceneCollision(rider.parent as never, {token: rider as never});
       const from = centreOf(mount as never);

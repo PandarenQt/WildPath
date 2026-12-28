@@ -9,13 +9,14 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {movementTurn} from "../module/helpers/combat.mjs";
+import {createFoundryFalling} from "../module/adapters/foundry-v14-falling.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const RIDE = {ridden: true, control: true, controllerTurn: true};
 const turns = () => new Promise(resolve => setImmediate(resolve));
 
 /** A 100-px, 5-ft square Scene: a hero (1x1) at row 5, column 4, a horse (2x2) at row 5, column 5, a bystander beyond it. */
-function world({metadata=RIDE, movement=[], inCombat=true}={}) {
+function world({metadata=RIDE, movement=[], inCombat=true, realFalls=false}={}) {
   const scene = {id: "scene", grid: {isSquare: true, type: 1, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
     getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100}),
     getCenterPoint: ({i, j}) => ({x: (j * 100) + 50, y: (i * 100) + 50}),
@@ -63,12 +64,13 @@ function world({metadata=RIDE, movement=[], inCombat=true}={}) {
     onComplete({state: {status: "completed"}});
     return {ok: true, state: {status: "completed"}};
   }};
-  mounts = createFoundryMounts({game, coordinator, resolveAction: async options => ({ok: true, action: options.action}),
-    falling: {fall: async (_actor, token) => falls.push(token.id)}, fromUuid: uuid => list.find(token => token.uuid === uuid) ?? null});
+  const resolveAction = async options => ({ok: true, action: options.action});
+  const falling = realFalls ? createFoundryFalling({game, coordinator, resolveAction}) : {fall: async (_actor, token) => falls.push(token.id), landed: async () => {}};
+  mounts = createFoundryMounts({game, coordinator, resolveAction, falling, fromUuid: uuid => list.find(token => token.uuid === uuid) ?? null});
   const target = token => ({tokenId: token.id, actorRef: token.actor.uuid});
   const state = (definition, token, results={}) => ({source: {tokenRef: hero.uuid}, actionDefinition: definition, targets: [target(token)], results});
   const mount = () => mounts.afterResolution({state: state({mount: "on"}, horse)});
-  return {scene, hero, horse, other, ride, combat, game, mounts, saves, falls, mount, state, target};
+  return {scene, hero, horse, other, ride, combat, game, mounts, falling, saves, falls, mount, state, target};
 }
 const at = token => [token.y / 100, token.x / 100];
 
@@ -211,6 +213,41 @@ test("the ride ends with its effect, either Token, a death, or the rider moved o
   player.game.user.id = "ana";
   await player.mount();
   assert.equal(mountOf(player.hero), null);
+});
+
+test("a flying mount dies in the air: its rider falls once, whichever write lands first, and one that hovers lets it fall alone", async () => {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  for ( const [label, height, flag, movement] of [["flag first", 60, 5, [{mode: "fly"}]], ["height first", 5, 20, [{mode: "fly"}]],
+    ["hovering", 20, 5, [{mode: "fly", hover: true}]]] ) {
+    const {hero, horse, ride, saves, falling, mounts, mount} = world({movement, realFalls: true});
+    await horse.update({elevation: 60});
+    await mount();
+    await turns();
+    assert.equal(hero.elevation, 60);
+    for ( const token of [hero, horse] ) {
+      const land = token.update;
+      // As Foundry's: a move writes its whole position, as it was when it began, once the checks before it are done.
+      token.update = async (data, operation) => {
+        const moves = ["x", "y", "elevation"].some(key => key in data);
+        const {x, y, elevation} = token;
+        await wait(moves ? height : flag);
+        await land(moves ? {x, y, elevation, ...data} : data, operation);
+      };
+    }
+    const end = ride.delete;
+    ride.delete = async () => { await wait(flag); await end(); };
+    horse.actor.statuses.add("dead");
+    const dead = {parent: horse.actor, statuses: new Set(["dead"])};
+    await Promise.all([falling.onEffectCreated(dead), mounts.onEffectCreated(dead)]);
+    const hover = label === "hovering";
+    assert.deepEqual(saves.map(fall => [fall.id, fall.damage[0].expression.number]), Array(hover ? 1 : 2).fill(["action:fall", 6]), label);
+    assert.deepEqual([hero.elevation, horse.elevation, mountOf(hero)], [0, hover ? 60 : 0, null], label);
+    assert.notDeepEqual(at(hero), [6, 6], `${label}: beside it`);
+    // Down with its mount: a later Prone drops it no more, and that write stays off the GM's undo list.
+    await falling.onEffectCreated({parent: hero.actor, statuses: new Set(["prone"])});
+    assert.equal(saves.length, hover ? 1 : 2, label);
+    if ( !hover ) assert.ok(hero.updates.filter(({data}) => data.elevation === 0).every(({operation}) => operation.wildpath.ofRide), label);
+  }
 });
 
 test("two riders who both control it don't fight over its place; a creature that rides is no mount", async () => {

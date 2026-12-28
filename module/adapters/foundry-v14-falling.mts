@@ -61,6 +61,8 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
   // returned before). Drops of one Token are counted, so one ending does not lift another's guard.
   const dropping = new Map<string, number>();
   const fallOf = new Map<string, string>();
+  // The height writes under way. A Token's move writes its whole position, so one made meanwhile would lift it again.
+  let landing: Promise<unknown> = Promise.resolve();
   // The falls under way, hurt one at a time, and what a reaction to one of them spares of the others until all have landed.
   let last: Promise<unknown> = Promise.resolve();
   let falls = 0;
@@ -76,17 +78,26 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     return false;
   }
 
-  /** Move `token` down to `elevation` as forced movement and resolve its fall of `height` feet (resolveFall). */
+  /**
+   * Move `token` down to `elevation` as forced movement and resolve its fall of `height` feet (resolveFall), its riders with
+   * it: on their way down too, as whatever dropped it may take them off it before it lands (its death: foundry-v14-mounts).
+   */
   async function drop(actor: Pick<FallActor, "uuid">, token: FallToken, elevation: number, height: number) {
-    dropping.set(token.id, (dropping.get(token.id) ?? 0) + 1);
+    const riders = ridersOf(token) as (FallToken & {actor?: Pick<FallActor, "uuid"> | null})[];
+    const falling = [token, ...riders];
+    for ( const {id} of falling ) dropping.set(id, (dropping.get(id) ?? 0) + 1);
     try {
-      const riders = ridersOf(token) as (FallToken & {actor?: Pick<FallActor, "uuid"> | null})[];
-      await token.update({elevation}, {wildpath: {movementKind: "forced"}});
+      const down = Promise.all(falling.map(each => each.update({elevation},
+        {wildpath: {movementKind: "forced", ...((each === token) ? {} : {ofRide: true})}})));
+      landing = Promise.allSettled([landing, down]);
+      await down;
       await Promise.all([resolveFall(actor, token, height), ...riders.map(rider => rider.actor && resolveFall(rider.actor, rider, height))]);
     } finally {
-      const left = (dropping.get(token.id) ?? 1) - 1;
-      if ( left ) dropping.set(token.id, left);
-      else dropping.delete(token.id);
+      for ( const {id} of falling ) {
+        const left = (dropping.get(id) ?? 1) - 1;
+        if ( left ) dropping.set(id, left);
+        else dropping.delete(id);
+      }
     }
   }
 
@@ -221,7 +232,8 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     const drops: Array<Promise<unknown>> = [];
     for ( const target of rolledTargets(state, definition) ) {
       const token = scene.tokens.get(String(target?.tokenId ?? ""));
-      if ( !token?.actor?.uuid ) continue;
+      // A rider falls in with its mount.
+      if ( !token?.actor?.uuid || mountOf(token) ) continue;
       const elevation = elevationOf(token);
       const bottom = Math.min(elevation, floorOf(token)) - feet;
       drops.push(drop(token.actor, token, bottom, elevation - bottom));
@@ -231,5 +243,5 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     return fallen;
   }
 
-  return {onEffectCreated, onFlightEnded, onReaction, fall, resolveFall, afterResolution};
+  return {onEffectCreated, onFlightEnded, onReaction, fall, landed: () => landing, resolveFall, afterResolution};
 }

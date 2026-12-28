@@ -577,7 +577,8 @@ summon dismissed the first.
   and the active GM's client takes it off its own undo list (`canvas.tokens.history`) as it lands (`forgetUndo`). Ctrl+Z
   then reaches the GM's own changes: undoing the mount's move takes its rider back with it, and the ride goes on.
 - **Falling off.** A forced move of the mount, or Prone on either, has the rider save (DC 10, `falling-off` authority Action).
-  When the mount falls from a height its rider falls as far with it.
+  When the mount falls from a height its rider falls as far with it: falling writes both heights and counts both as falling,
+  so a rider its mount's death takes off meanwhile falls once, and is set beside it once both are down (`falling.landed`).
 - **The end.** Deleting the effect, either Token, a death, or moving the rider's Token off the mount ends the ride, and
   so does taking either to another Scene (the effect goes from the mount's new Token too). Off a flying
   mount, a rider that fell or can't fly drops.

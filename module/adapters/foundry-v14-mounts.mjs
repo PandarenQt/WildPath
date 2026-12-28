@@ -112,6 +112,9 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         if (stands)
             for (const effect of rides(mount, rider))
                 await effect.delete?.();
+        // Falling with its mount, it is set beside it on the ground.
+        await falling.landed();
+        await queue;
         if (stands && seated(rider, mount)) {
             const collides = sceneCollision(rider.parent, { token: rider });
             const from = centreOf(mount);
