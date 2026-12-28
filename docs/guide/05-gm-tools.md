@@ -16,6 +16,7 @@ Characters, monsters and items already in your world keep the rules they were ma
 - **Use feet.** WildPath counts every distance in feet. For a map in metres, set the Scene's grid to 5 ft for each 1.5 m square. You get a message the first time you open a Scene whose grid is in another unit.
 - **Square or hex.** Both work. On hexes, a 10- or 20-foot cube (Web) is centered on the corner between three hexes, a 5- or 15-foot one (Thunderwave) on a hex.
 - **Long and very big Tokens.** On squares, a creature or ship fills the squares its Token covers: set **Width** and **Height** in the Token's settings, such as 20 by 4 for a ship's deck. Its size for the rules (Large, Huge) comes from the longer side. On hexes, only its size counts.
+- **Floors.** For a house with several Scene Levels, draw each solid floor as a Region with the **Define Surface** behavior, at the floor's elevation, blocking sight. Attacks and instant areas then don't go through it. Leave a gap in the Region for a stairwell or an open balcony. Without the Region, areas reach creatures above and below, and attacks go through. Lasting areas and auras reach by their height alone.
 - **No grid.** Good for world maps and exploring: Tokens move freely. In combat only you can move them, and areas and Actions used on another creature are refused.
 
 ## Difficult Terrain

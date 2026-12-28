@@ -28,6 +28,7 @@ import {
   syntheticRuntimeFixture, fortitudeBlast, settled, counterattackFixture, packCreatureItem, areaFixture, SPELL_A_IMMUNITY, declaredRecord,
   BURNING, lastingAreaFixture, walled, triggerFeature
 } from "./fixtures/action-runtime.mjs";
+import {withFloors} from "./fixtures/foundry-grids.mjs";
 
 test("an area Action hits the creatures in its fields, recomputed by the authority from the placement clicks", async t => {
   const {sourceActor, targetActor, far, farToken, game, intent} = areaFixture(t);
@@ -46,6 +47,42 @@ test("an area Action hits the creatures in its fields, recomputed by the authori
   assert.equal(targetActor.system.resources.health.value, 24);
   assert.equal(far.system.resources.health.value, 30, "the bystander outside the burst is untouched");
   assert.equal(sourceActor.system.resources.action.value, 0);
+});
+
+test("a floor between Scene Levels keeps a Fireball on its own side: from below, from above, and aimed where one stands above another", async t => {
+  // Fields are 50 px: the caster on (0,0), the target on (1,0) at ground level, the other on (5,0) or `farAt` 10 ft up.
+  const caught = async (floors, {casterAt=0, farAt=5, x=125, height=null}={}) => {
+    const {game, intent, scene, sourceToken, farToken} = areaFixture(t, {size: 20, height});
+    if ( floors ) withFloors(scene, floors);
+    Object.assign(sourceToken, {elevation: casterAt, level: casterAt ? "upper" : "ground"});
+    Object.assign(farToken, {elevation: 10, level: "upper", x: farAt * 50, getOccupiedGridSpaceOffsets: () => [{i: farAt, j: 0}]});
+    const resolved = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x, y: 25}]}}, senderUserId: "player-a", game});
+    assert.equal(resolved.ok, true, resolved.reason);
+    return resolved.options.targets.map(target => target.tokenId.split("-")[0]).sort();
+  };
+  const floor = [{elevation: 10, levels: ["upper"]}];
+  assert.deepEqual(await caught(null), ["far", "source", "target"], "no floor: as before");
+  assert.deepEqual(await caught(floor), ["source", "target"], "cast below it");
+  assert.deepEqual(await caught(floor, {casterAt: 10}), ["far", "source"], "cast above it, on an empty square");
+  assert.deepEqual(await caught([{...floor[0], hole: px => (px > 150) && (px < 300)}]), ["far", "source", "target"], "through a hole");
+  assert.deepEqual(await caught(floor, {farAt: 1, x: 75}), ["source", "target"], "aimed below at a square someone stands above");
+  assert.deepEqual(await caught(floor, {casterAt: 10, farAt: 1, x: 75}), ["far", "source"], "and from above");
+  assert.deepEqual(await caught([{elevation: 0}, ...floor], {casterAt: -10}), ["source"], "cast in a cellar, its ceiling the ground floor");
+  assert.deepEqual(await caught(floor, {casterAt: 10, height: {value: 0, unit: "ft"}}), ["far", "source"], "a circle lies on the caster's floor");
+});
+
+test("an attack through a floor is refused as Total Cover; with a hole over its target it is not", async t => {
+  const attack = async floors => {
+    const {game, intent, scene, sourceToken, targetToken} = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(),
+      range: {type: "ranged", normal: {value: 60, unit: "ft"}}});
+    withFloors(scene, floors);
+    Object.assign(sourceToken, {elevation: 0, level: "ground"});
+    Object.assign(targetToken, {elevation: 10, level: "upper"});
+    return foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game});
+  };
+  const refused = await attack([{elevation: 10}]);
+  assert.deepEqual([refused.ok, /TotalRefused/.test(refused.reason)], [false, true], refused.reason);
+  assert.equal((await attack([{elevation: 10, hole: () => true}])).ok, true);
 });
 
 test("a circle on the ground (a radial area of height 0) leaves out a creature flying above it, as a Sphere would not", async t => {

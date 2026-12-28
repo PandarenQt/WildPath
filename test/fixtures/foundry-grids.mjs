@@ -137,3 +137,21 @@ export function v14HexGrid(type) {
 /** The dimensions of a 30 x 30 field Scene on that grid. */
 export const v14Dimensions = () => ({distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30,
   sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (x < 3000) && (y < 3000)}});
+
+/**
+ * Gives a fake Scene Foundry's `testSurfaceCollision` (documents/scene.mjs, side "below") over these floors: a Region's
+ * surface at `elevation` that stops sight, everywhere but in `hole(x, y)`, on `levels` (every Level without them).
+ */
+export function withFloors(scene, floors) {
+  scene.testSurfaceCollision = (origin, destination, {type, mode="any", level}) => {
+    const [lower, upper] = (origin.elevation > destination.elevation) ? [destination, origin] : [origin, destination];
+    const hits = floors.filter(floor => (type === "sight") && (!floor.levels || (level === undefined) || floor.levels.includes(level))
+      && (floor.elevation > lower.elevation) && (floor.elevation <= upper.elevation)).map(floor => {
+      const t = (floor.elevation - lower.elevation) / (upper.elevation - lower.elevation);
+      return {floor, x: lower.x + (t * (upper.x - lower.x)), y: lower.y + (t * (upper.y - lower.y)), elevation: floor.elevation};
+    }).filter(({floor, x, y}) => !floor.hole?.(x, y));
+    if ( mode === "any" ) return hits.length > 0;
+    return hits.sort((a, b) => Math.abs(a.elevation - origin.elevation) - Math.abs(b.elevation - origin.elevation))[0] ?? null;
+  };
+  return scene;
+}

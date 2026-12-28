@@ -5,6 +5,7 @@ import {
 } from "../helpers/tactical-areas.mjs";
 import {GRID_TOPOLOGIES, createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
+import {coverBetween, foundryFloorCollision} from "./foundry-v14-cover.mjs";
 
 type Data = Record<string, unknown>;
 interface Point {x: number; y: number}
@@ -222,21 +223,56 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
     && !((definition?.area?.shape === AREA_SHAPES.EMANATION) && (token.id === sourceToken.id)));
   if ( !definition ) return tokens;
   const gridDistance = Number(scene.grid?.distance) || 5;
-  // The height of the creature standing on a field, the highest of several; null with none.
-  const heightOn = (field: Field) => {
-    const standing = tokensOn({topology: footprint.topology, fields: [field]}).map(token => standingAt(token).elevation);
-    return standing.length ? Math.max(0, ...standing) : null;
-  };
+  const heightOn = (field: Field) => heightStanding(sourceToken, footprint.topology, field);
   // A cone or line (aimed) is level with its caster, or tilted from it, whatever stands at its corner.
   const point = (footprint.aim ? null : (footprint.point ?? footprint.origin)) as Field | null | undefined;
-  const pointHeight = point ? (heightOn(point) ?? 0) : 0;
-  const {bottom, top} = areaHeights({definition, sourceToken, pointHeight, gridDistance});
+  const pointHeight = point ? fieldHeight(sourceToken, footprint.topology, point) : 0;
+  const {bottom, top} = areaHeights({definition, sourceToken, pointHeight, gridDistance,
+    ground: point ? groundHeight(sourceToken, point) : 0});
   const tilt = aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn});
   return tokens.filter(token => {
     const elevation = standingAt(token).elevation;
     const rise = tilt ? tilt.slope * tilt.distanceTo(token) : 0;
     return (elevation <= (top + rise)) && ((elevation + ((Number(token.depth) || 1) * gridDistance)) >= (bottom + rise));
   });
+}
+
+/**
+ * How high the floor of a field is for an area `sourceToken` places on it: the floor (foundryFloorCollision's) under the
+ * caster's own height there, the caster's height when it is below ground under one, else 0.
+ * shortcut: on an empty platform above the caster's feet it is the ground beneath; upgrade if platforms need aiming at.
+ */
+function groundHeight(sourceToken: Token, field: Field) {
+  const scene = sourceToken.parent as {testSurfaceCollision?(origin: Data, destination: Data, options: Data): {elevation: number} | null};
+  const caster = standingAt(sourceToken).elevation;
+  const {point} = createFoundryV14TacticalGridAdapter({scene}).fieldToCenterPoint(field as never) as {point?: Point};
+  const {level, _source} = sourceToken as {level?: unknown; _source?: {level?: unknown}};
+  const floor = point ? scene.testSurfaceCollision?.({...point, elevation: caster}, {...point, elevation: 0},
+    {type: "sight", mode: "closest", level: _source?.level ?? level}) : null;
+  return floor ? Math.min(floor.elevation, caster) : 0;
+}
+
+/**
+ * The height of the creature standing on a field, the highest of several and never under its ground; null with none. One
+ * a floor hides from the caster (upstairs, over the same field) is not what it aims at.
+ */
+function heightStanding(sourceToken: Token, topology: string, field: Field) {
+  const floors = foundryFloorCollision(sourceToken.parent);
+  const standing = foundryAreaTokens({sourceToken, footprint: {topology, fields: [field]}})
+    .filter(token => !floors || (coverBetween({source: sourceToken as never, target: token as never, collides: floors}) !== "total"))
+    .map(token => standingAt(token).elevation);
+  return standing.length ? Math.max(groundHeight(sourceToken, field), ...standing) : null;
+}
+
+const fieldHeight = (sourceToken: Token, topology: string, field: Field) =>
+  heightStanding(sourceToken, topology, field) ?? groundHeight(sourceToken, field);
+
+/** How high the clicked `point` of an area is (areaHeights' `pointHeight`): cover is judged from there. */
+export function areaPointHeight(sourceToken: Token, point: Point) {
+  const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
+  const {field} = adapter.pointToField(point) as {field?: Field};
+  if ( !field ) return standingAt(sourceToken).elevation;
+  return fieldHeight(sourceToken, ("q" in field) ? GRID_TOPOLOGIES.HEX : GRID_TOPOLOGIES.SQUARE, field);
 }
 
 /**
@@ -266,11 +302,11 @@ function aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn}: {foo
  * How high an area reaches, in feet. On a grid, 2024's 3D areas count cubes as distance does: a Sphere reaches its
  * radius above and below its point, a Cylinder its `area.height` up from it (down when negative; a circle, height 0, lies on the ground), a Cube
  * its side up from it. From its caster (a cone, a line, an emanation, a Cube "originating from you") it is level with
- * the caster. A point is as high as the creature standing on it (`pointHeight`), else the ground.
+ * the caster. A point is as high as the creature standing on it (`pointHeight`), else the ground or the caster's floor.
  * A cone or line aimed up or down tilts (aimedTilt).
  */
-export function areaHeights({definition, sourceToken, pointHeight=0, gridDistance=5}: {definition: AreaDefinition; sourceToken: Token;
-  pointHeight?: number; gridDistance?: number}) {
+export function areaHeights({definition, sourceToken, pointHeight=0, gridDistance=5, ground=0}: {definition: AreaDefinition; sourceToken: Token;
+  pointHeight?: number; gridDistance?: number; ground?: number}) {
   const shape = definition.area?.shape;
   const size = Number(definition.area?.size?.value) || 0;
   const height = definition.area?.height?.value;
@@ -284,7 +320,7 @@ export function areaHeights({definition, sourceToken, pointHeight=0, gridDistanc
     return {bottom: base, top: base + size};
   }
   // A circle (height 0) lies on the ground, even aimed at a flying creature's field (Earthquake).
-  if ( (height != null) && (Number(height) === 0) ) return {bottom: 0, top: 0};
+  if ( (height != null) && (Number(height) === 0) ) return {bottom: ground, top: ground};
   // shortcut: a negative height reaches down from its point (Control Water's whirlpool, 25 feet deep), no rule settles it;
   // upgrade if an owner ruling says otherwise.
   if ( height != null ) return {bottom: pointHeight + Math.min(0, Number(height)), top: pointHeight + Math.max(0, Number(height))};

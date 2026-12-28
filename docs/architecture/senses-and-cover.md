@@ -175,6 +175,23 @@ the Token given to `sceneCollision(scene, {token})`. A forced step, a landing an
 push's "seen" its source, a summon's placement its summoner, a release beside its giver the giver. Without one,
 Foundry's test falls back to the Level being viewed.
 
+### Floors (B9, 2026-12-28)
+
+`foundrySightCollision`, the line test every caller gives `coverBetween`, also asks for floors (`foundryFloorCollision`):
+`Scene#testSurfaceCollision` with type `sight`, a Region's Define Surface behavior that restricts sight. It works on any
+Scene, viewed or not.
+- **Heights.** A Token's lines start and end at half its height above its elevation (`depth`), as Foundry's own vision
+  does, so a creature at a balcony's edge is seen from below over the edge, and one farther back is not. Two ends of the
+  same height never meet a floor. The click-to-attack walk gives its imagined position the Token's own height and Level.
+- **Levels.** A floor counts when it is on the Level of either end: a floor Region may be on one Level only. Another Level
+  alone is no cover, so an open balcony is not shielded. The area candidates are therefore not filtered by Level either
+  (`resolveAreaTargetCandidates`'s Level test doesn't read V14's string `level`; repairing it would shield a balcony).
+- **An area's point** (`areaPointHeight`, areas.md "Elevation") gives cover's origin its height, and the caster its Level.
+- What follows from it: attacks and instant areas, "can see" (`tokenSees`), fear's line of sight, Hide's cover from foes.
+- Not covered: a lasting area's or aura's own trigger has no cover at all (Q37), so it goes by its band of heights; walls
+  are still read on the target's Level only; a creature on another floor whose square a line crosses still gives Half
+  Cover; the placement preview marks creatures behind a floor, as it does those behind a wall.
+
 How each degree is applied:
 - **Attacks:** cover raises that target's AC against the attack (2024), in the authority's numbers and the odds alike:
   the runtime sends it per target (`attack.defenseBonusByTarget`, by Token) and the attack stage makes it a

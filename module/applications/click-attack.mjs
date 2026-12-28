@@ -38,6 +38,7 @@ function actingToken() {
 function covered(source, target, definition, point) {
     const document = source.document;
     const sourceToken = point ? { id: document.id, parent: document.parent, actor: source.actor, disposition: document.disposition,
+        elevation: document.elevation, depth: document.depth, level: document.level,
         getOccupiedGridSpaceOffsets: () => document.getOccupiedGridSpaceOffsets?.({ ...document.toObject(true), ...point }) ?? [] } : document;
     return actionCover({ definition, sourceToken, targetToken: target.document }) === "total";
 }
