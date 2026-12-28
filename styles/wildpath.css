@@ -848,6 +848,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath:is(.rules-inspector, .bastion-map) .window-content { container-type: inline-size; }
 @container (max-width: 30rem) {
   .wildpath.rules-inspector .wildpath-inspector { grid-template-columns: minmax(0, 1fr); grid-template-rows: fit-content(30%) minmax(0, 1fr); }
+  .wildpath.rules-inspector td { padding: 4px; }
 }
 .wildpath.rules-inspector .inspector-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 .wildpath.rules-inspector .inspector-entry > button { display: flex; justify-content: space-between; gap: 4px; width: 100%; height: auto;
@@ -855,6 +856,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 /* The selected resolution: tint, edge and weight, so it doesn't rest on colour alone. */
 .wildpath.rules-inspector .inspector-entry.active { background: var(--wp-accent-tint); outline: 1px solid var(--wp-accent); outline-offset: -1px; }
 .wildpath.rules-inspector .inspector-entry.active .entry-label { font-weight: 700; }
+.wildpath.rules-inspector .entry-label { overflow-wrap: anywhere; }
 .wildpath.rules-inspector .entry-status { color: var(--wp-muted); font-size: 0.8em; }
 .wildpath.rules-inspector .inspector-detail { overflow-y: auto; }
 .wildpath.rules-inspector .inspector-stages summary { width: fit-content; margin: 0.5rem 0 0.25rem; color: var(--wp-muted); cursor: pointer; }
@@ -864,7 +866,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   border: 1px solid var(--wp-border); background: var(--wp-surface-strong); font-size: 0.75em; }
 .wildpath.rules-inspector table { width: 100%; font-size: 0.85em; }
 .resolution-card .card-taken-back { margin: 4px 0 0; font-weight: 700; }
-.resolution-card :is(.wildpath-inspect, .wildpath-take-back) { display: block; width: auto; height: auto; margin: 4px 0 0 auto; padding: 0;
+.resolution-card :is(.wildpath-inspect, .wildpath-take-back) { display: block; width: auto; height: auto; min-height: 24px; margin: 4px 0 0 auto; padding: 0;
   border: none; background: none; color: var(--wp-accent); font-size: 0.8em; line-height: 1.4; text-decoration: underline; cursor: pointer; }
 
 /* Item and effect sheet JSON editors (the first slice of the Homebrew Builder). */
@@ -1088,7 +1090,6 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
-  .resolution-card :is(.wildpath-inspect, .wildpath-take-back) { min-height: 24px; }
 }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */

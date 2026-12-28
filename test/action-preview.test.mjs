@@ -28,6 +28,16 @@ test("an attack previews a hit or a miss against the sample AC, and stops before
   assert.deepEqual(trip.effects.map(effect => effect.effect), ["WILDPATH.CONDITIONS.Prone"], "a condition shows as an effect");
 });
 
+test("the Rules Inspector names a resolution with no Action of its own by its event, never by its id", async t => {
+  const {inspectResolution} = await import("../module/helpers/resolution-inspection.mjs");
+  const saved = globalThis.game;
+  t.after(() => { globalThis.game = saved; });
+  globalThis.game = {i18n: {localize: key => key, format: (key, {name}) => `${key} ${name}`}};
+  const named = sourceEvent => inspectResolution({resolutionId: "event-host:1", state: {id: "event-host:1", sourceEvent}}).label;
+  assert.equal(named({type: "movement.transition-proposed", source: {name: "Mira"}}), "WILDPATH.REACTIONS.Event.Move Mira");
+  assert.equal(named({type: "turn.started", source: {name: "Mira"}}), "WILDPATH.INSPECTOR.Reactions");
+});
+
 test("the Test tab and the Rules Inspector show a roll's kind, mode and method and each outcome in words from lang/en.json", async () => {
   const {inspectResolution} = await import("../module/helpers/resolution-inspection.mjs");
   const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));

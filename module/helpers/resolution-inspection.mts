@@ -3,6 +3,7 @@ import {rollLabel} from "./multiplayer-authority.mjs";
 import {countedRollTotal, rollFormulaForRequest} from "./rolls.mjs";
 import {recordedAttackParts, recordedDefenseParts, signed, type RecordedAttack, type RecordedDefense} from "./breakdowns.mjs";
 import {RESOLUTION_STATE_STATUS} from "./resolution-state.mjs";
+import {reactionEventLine} from "../resolvers/reaction-resolver.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -22,7 +23,7 @@ interface SaveResult {target?: Named; roll?: Roll | null; total?: number; dc?: {
 interface Plan {type?: string; target?: Named; payerRef?: string; conditionId?: string; action?: string; definition?: {name?: string};
   plan?: {from?: number; to?: number; amount?: number; target?: Named; payments?: Array<{resourceId?: string; path?: string; from?: number; to?: number}>}}
 interface State {
-  id?: string; status?: string; actionDefinition?: {label?: string} | null; source?: Named | null;
+  id?: string; status?: string; actionDefinition?: {label?: string} | null; source?: Named | null; sourceEvent?: Data | null;
   completedStageIds?: string[]; rollResults?: RollEntry[]; mutationPlans?: Plan[];
   results?: {attackResolution?: {results?: AttackResult[]}; saveResolution?: {results?: SaveResult[]}};
   errors?: Array<{code?: string; reason?: string}>;
@@ -65,6 +66,15 @@ function kindWords(request: Data | undefined, kind: string) {
   return {kindLabel: suffix ? `WILDPATH.INSPECTOR.Kind.${suffix[1]}` : kind};
 }
 
+/** What a resolution with no Action of its own answers (a move that may provoke reactions), in the words its prompt uses. */
+function eventWords(event: Data | null | undefined) {
+  if ( !event ) return null;
+  const {label, labelData} = (reactionEventLine as (event: Data) => {label: string; labelData?: Record<string, string>})(event);
+  const i18n = (globalThis as {game?: {i18n?: {localize(key: string): string; format(key: string, data: Data): string}}}).game?.i18n;
+  if ( !labelData ) return i18n?.localize("WILDPATH.INSPECTOR.Reactions") ?? "WILDPATH.INSPECTOR.Reactions";
+  return i18n?.format(label, {...labelData, name: i18n.localize(labelData.name!)}) ?? label;
+}
+
 export function inspectResolution(record: ResolutionRecord) {
   const state = record.state ?? {};
   // A plan's target may be a target context (the target one level down) or a bare reference; the resolution's own
@@ -79,7 +89,7 @@ export function inspectResolution(record: ResolutionRecord) {
   const resourceLabel = (id: string) => economy[id]?.label ?? pools.find(pool => pool.id === id)?.label ?? id;
   return {
     id: record.resolutionId ?? state.id ?? null,
-    label: state.actionDefinition?.label ?? record.options?.action?.name ?? record.resolutionId ?? "",
+    label: state.actionDefinition?.label ?? record.options?.action?.name ?? eventWords(state.sourceEvent) ?? record.resolutionId ?? "",
     status: state.status ?? null, statusLabel: words("Status", state.status) ?? "",
     initiatorUserId: record.initiatorUserId ?? null,
     stages: [...(state.completedStageIds ?? [])],

@@ -1235,7 +1235,7 @@ function initiativeIndex(actorId, ordering) {
  * (Q48: the hit), damage dealt or coming (or reduced: its hit, else its damage), a successful check, a push or pull, a
  * move. Any other event asks plainly.
  */
-function reactionEventLine(event) {
+export function reactionEventLine(event) {
   const type = event?.type;
   const tags = event?.tags ?? [];
   const before = event?.phase === "before";

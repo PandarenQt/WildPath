@@ -3,6 +3,7 @@ import { rollLabel } from "./multiplayer-authority.mjs";
 import { countedRollTotal, rollFormulaForRequest } from "./rolls.mjs";
 import { recordedAttackParts, recordedDefenseParts, signed } from "./breakdowns.mjs";
 import { RESOLUTION_STATE_STATUS } from "./resolution-state.mjs";
+import { reactionEventLine } from "../resolvers/reaction-resolver.mjs";
 import { WILDPATH } from "../config.mjs";
 const formulaOf = rollFormulaForRequest;
 const refsOf = (target) => [target?.id, target?.uuid, target?.actorRef, target?.actorId, target?.tokenId].filter(Boolean);
@@ -37,6 +38,16 @@ function kindWords(request, kind) {
     const suffix = KIND_SUFFIXES.find(([end]) => kind.endsWith(end));
     return { kindLabel: suffix ? `WILDPATH.INSPECTOR.Kind.${suffix[1]}` : kind };
 }
+/** What a resolution with no Action of its own answers (a move that may provoke reactions), in the words its prompt uses. */
+function eventWords(event) {
+    if (!event)
+        return null;
+    const { label, labelData } = reactionEventLine(event);
+    const i18n = globalThis.game?.i18n;
+    if (!labelData)
+        return i18n?.localize("WILDPATH.INSPECTOR.Reactions") ?? "WILDPATH.INSPECTOR.Reactions";
+    return i18n?.format(label, { ...labelData, name: i18n.localize(labelData.name) }) ?? label;
+}
 export function inspectResolution(record) {
     const state = record.state ?? {};
     // A plan's target may be a target context (the target one level down) or a bare reference; the resolution's own
@@ -51,7 +62,7 @@ export function inspectResolution(record) {
     const resourceLabel = (id) => economy[id]?.label ?? pools.find(pool => pool.id === id)?.label ?? id;
     return {
         id: record.resolutionId ?? state.id ?? null,
-        label: state.actionDefinition?.label ?? record.options?.action?.name ?? record.resolutionId ?? "",
+        label: state.actionDefinition?.label ?? record.options?.action?.name ?? eventWords(state.sourceEvent) ?? record.resolutionId ?? "",
         status: state.status ?? null, statusLabel: words("Status", state.status) ?? "",
         initiatorUserId: record.initiatorUserId ?? null,
         stages: [...(state.completedStageIds ?? [])],
