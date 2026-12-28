@@ -6,6 +6,7 @@ import {
   type RollLabel
 } from "../helpers/chat-card-view-model.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 
 export const RESOLUTION_CARD_TEMPLATE = "systems/wildpath/templates/chat/resolution-card.hbs";
@@ -78,13 +79,16 @@ export function createFoundryV14ChatCardAdapter({
     const conditions = (globalThis as {CONFIG?: {WILDPATH?: {CONDITIONS?: Record<string, {name?: string}>}}}).CONFIG?.WILDPATH?.CONDITIONS ?? {};
     const shown = createResolutionCardViewModel(result, {conditionNames: Object.fromEntries(Object.entries(conditions)
       .flatMap(([id, condition]) => (condition?.name ? [[id, condition.name]] : [])))});
-    // A condition its target is immune to was never given ("Immune" floats over it instead); one immune only to some givers
-    // (ConditionImmunity's `from`) is judged on the acting creature, which gave it.
+    // A condition its target is immune to was never given ("Immune" floats over it instead), nor an effect that lasts only
+    // while it has one (needsImmuneStatus); one immune only to some givers (ConditionImmunity's `from`) is judged on the
+    // acting creature, which gave it.
+    const rows = (action as {system?: {definition?: {effects?: {name?: string}[]}}}).system?.definition?.effects ?? [];
     const view = {...shown, targets: shown.targets.map(target => {
       if ( !target.uuid || !target.effects?.length ) return target;
       const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(target.uuid) as {actor?: ImmuneActor} | null;
-      const immune = new Set(((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? []);
-      return {...target, effects: target.effects.filter(effect => effect.removed || !effect.conditionId || !immune.has(effect.conditionId))};
+      const immune = ((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? [];
+      return {...target, effects: target.effects.filter(effect => effect.removed || (effect.conditionId ? !immune.includes(effect.conditionId)
+        : !rows.some(row => (row.name === effect.label) && needsImmuneStatus(row, immune))))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
     const rollHtml = (await Promise.all(rolls.map((roll, index) => roll.render({flavor: rollFlavor(view.rollLabels[index], foundry.game?.i18n)}))))

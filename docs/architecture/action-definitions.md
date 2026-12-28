@@ -1159,8 +1159,9 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     none of `status` (a status id or a list) any more. `status` is required, and `status` and `of` are refused on any
     other ending. Vitality of the Tree's ally's pool "when your Rage ends" is `{when: "statusEnds", status: <the Rage's
     status>, of: "source"}`, since the ally never rages; a homebrew aura's blessing "while its bearer is Hidden" is
-    `of: "self"`. Nothing is checked as the effect lands, so one applied in the same batch as its status is not ended
-    before the status arrives.
+    `of: "self"`. Whether it has the status is not checked as the effect lands, so one applied in the same batch as its status is
+    not ended before the status arrives; but a creature immune to every `status` its own watcher names is not given the
+    effect (`needsImmuneStatus`: Fear's Fleeing on one immune to Frightened).
   - **`sourceAway`**: its giver and its creature are on different planes (`planeOf`: Ethereal, or Banished's plane of
     its own). An Aboleth's charm "until the aboleth dies or is on a different plane" is `["sourceDies", "sourceAway"]`;
     a homebrew bond that holds only while both are on one plane is the same.

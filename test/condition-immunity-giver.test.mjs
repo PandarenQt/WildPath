@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/foundry-actor-globals.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 // Gap-analysis fw-area-wards: a ConditionImmunity limited to some givers (`from`), Hallow's and Magic Circle's ward against
 // the chosen types' Charmed and Frightened. Only the globals needed to import the real Actor and ActiveEffect classes.
@@ -9,7 +11,7 @@ const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathActiveEffect} = await import("../module/documents/active-effect.mjs");
 const {collectRuleElementContributions, conditionImmunitiesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
 const {commitConditionEffectMutationPlan} = await import("../module/resolvers/condition-effect-commit-resolver.mjs");
-const {immuneOutcomes} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");
+const {createFoundryV14ChatCardAdapter, immuneOutcomes} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");
 
 const FIENDS = {oneOf: {path: "actor.system.details.type", values: ["fiend", "undead"]}};
 const WARD = {schemaVersion: 1, id: "ward-conditions", type: "ConditionImmunity", data: {conditions: ["charmed", "frightened"], from: FIENDS}};
@@ -76,4 +78,23 @@ test("a condition from a giver the ward holds against is not given; the card flo
   const action = {system: {definition: {effects: [{type: "condition", conditionId: "frightened"}]}}};
   assert.deepEqual(immuneOutcomes(view, action, () => actor, fiend), [{uuid: "Actor.ally", label: "WILDPATH.CHAT.Outcome.Immune"}]);
   assert.deepEqual(immuneOutcomes(view, action, () => actor, bard), [], "a bard's fear lands");
+});
+
+test("an effect that lasts while its creature is Frightened (Fear's Fleeing) is not given to one immune to it, nor named on the card", async t => {
+  const actor = warded();
+  const {definition} = srdItem("fear").system;
+  const fleeing = definition.effects.find(effect => effect.slug === "fleeing");
+  const plan = sourceRef => ({type: "conditionEffect", conditionId: "action:fear:fleeing", levels: 1, sourceRef,
+    definition: {custom: true, name: fleeing.name}, metadata: fleeing.metadata});
+  const result = await commitConditionEffectMutationPlan(actor, plan("actor:fiend"));
+  assert.deepEqual([result.ok, result.immune, actor.effects.length], [true, true, 1]);
+  assert.equal((await commitConditionEffectMutationPlan(actor, plan("actor:bard"))).immune, undefined, "a bard's fear and flight land");
+  const cards = [];
+  setGlobals(t, {fromUuidSync: uuid => (uuid === actor.uuid ? actor : null)});
+  const publish = createFoundryV14ChatCardAdapter({renderTemplate: async (_path, data) => { cards.push(data); return ""; },
+    Roll: {fromData: data => data}, ChatMessage: {create: async data => data, getSpeaker: () => ({})}, game: {users: []}});
+  const ally = {id: "ally", uuid: actor.uuid, name: "Ally"};
+  for ( const giver of [fiend, bard] ) await publish({resolutionId: "r", initiatorUserId: "u", messageMode: null, actor: giver, action: {system: {definition}},
+    result: {status: "completed", targets: [ally], outcomes: {effects: [{target: ally, name: "Fleeing"}]}}});
+  assert.deepEqual(cards.map(card => card.targets[0].effects.map(effect => effect.label)), [[], ["Fleeing"]]);
 });

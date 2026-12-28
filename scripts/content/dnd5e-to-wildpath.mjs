@@ -17679,7 +17679,6 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
   }
-  // shortcut: a creature immune to that condition loses its Opportunity Attacks too; upgrade when a row's predicate reads immunities.
   const unwatchful = definition.save ? effects.find(effect => (effect.type === "condition") && (effect.conditionId === noOpportunityWhile(plainText(document)))) : null;
   if ( unwatchful ) {
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "No Opportunity Attacks", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg",
