@@ -9,7 +9,7 @@ globalThis.foundry = {
   applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {}, DialogV2: class {}},
     sheets: {ActorSheetV2: SheetBase, ItemSheetV2: class {}}},
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0}
+  utils: {isEmpty: value => Object.keys(value).length === 0, escapeHTML: String}
 };
 const warned = [];
 globalThis.game = {user: {isGM: false}, combats: [], i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}:${data.by}`}};
@@ -141,7 +141,6 @@ test("Hit Dice spent after a Party Short Rest are not a second rest; at 0 Hit Po
   const labels = [], reports = [], hours = [];
   let rulesVersion = "2024";
   globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}, getWhisperRecipients: () => []};
-  foundry.utils.escapeHTML = text => text;
   foundry.applications.api.DialogV2.input = async ({ok}) => { labels.push(ok.label); return {10: "1"}; };
   globalThis.game = {user: {isGM: false}, combats: [], i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}`}, settings: {get: () => rulesVersion},
     wildpath: {dying: {restHours: async (actor, count) => void hours.push(count)}, automation: {report: async event => void reports.push(event)}}};

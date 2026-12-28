@@ -66,7 +66,7 @@ function table({items=[PEERLESS], effects=[], owner=true, uses=3, flags={rollTes
     i18n: {localize: key => key, format: (key, data) => `${key} ${JSON.stringify(data)}`},
     wildpath: {requestRoll: async request => { log.push(["die", request.formula]); return {total: dice.shift()}; }}};
   globalThis.fromUuidSync = uuid => (uuid === actor.uuid ? actor : null);
-  globalThis.foundry = {utils: {randomID: () => "r"}, dice: {Roll: class { constructor(total) { this.total = Number(total); } async evaluate() { return this; } }},
+  globalThis.foundry = {utils: {randomID: () => "r", escapeHTML: String}, dice: {Roll: class { constructor(total) { this.total = Number(total); } async evaluate() { return this; } }},
     applications: {api: {DialogV2: {confirm: async ({content}) => { asked.push(content.replace(/<\/?p>/g, "")); return answers.shift() ?? null; }}}}};
   globalThis.ChatMessage = {create: async data => { log.push(["posted", data.content, data.flags]); }};
   const buttons = () => {

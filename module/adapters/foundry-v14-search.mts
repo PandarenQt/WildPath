@@ -83,7 +83,8 @@ async function rollFresh(formula: string, name: string) {
   const flavor = game.i18n.format("WILDPATH.SEARCH.Against", {name});
   const shown = await requestShownDice(formula, {title: flavor}) as {result: {total: number}; roll: {toMessage(data: unknown, options: unknown): Promise<unknown>}} | null;
   if ( !shown ) return null;
-  await shown.roll.toMessage({flavor}, {messageMode: "gm"});
+  const {foundry} = globalThis as unknown as {foundry: {utils: {escapeHTML(text: string): string}}};
+  await shown.roll.toMessage({flavor: foundry.utils.escapeHTML(flavor)}, {messageMode: "gm"});
   return Number(shown.result.total);
 }
 

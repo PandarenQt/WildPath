@@ -1890,14 +1890,16 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     {name: entry.effect.name ?? "", level: entry.level, dc: 10 + entry.level, total: entry.total ?? "-"}) ?? entry.effect.name;
   // Everyone sees what it ended, as its card would (the card is posted before this runs).
   const action = state.actionDefinition?.label ?? options?.action?.name ?? "";
-  const escape = value => String(value ?? "").replace(/[&<>"]/gu, character => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"})[character]);
   if ( endedNames.filter(Boolean).length ) await globalThis.ChatMessage?.create?.({speaker: {alias: options?.actor?.name ?? ""},
     content: `<p>${escape(game?.i18n?.format?.("WILDPATH.NOTIFY.EndedEffects", {action, list: endedNames.filter(Boolean).join(", ")})
       ?? `${action}: ${endedNames.join(", ")}`)}</p>`});
-  if ( beyond.length ) await globalThis.ChatMessage?.create?.({content: beyond.map(entry => `<p>${line(entry)}</p>`).join(""),
+  if ( beyond.length ) await globalThis.ChatMessage?.create?.({content: beyond.map(entry => `<p>${escape(line(entry))}</p>`).join(""),
     whisper: game?.users?.filter?.(user => user.isGM)?.map?.(user => user.id) ?? []});
   return ended;
 }
+
+/** Text as it reads in a chat card's HTML. */
+const escape = value => String(value ?? "").replace(/[&<>"]/gu, character => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"})[character]);
 
 /** The Action, Bonus Action or Reaction each economy capability spends (a counted resource stores what was spent). */
 const WASTED_RESOURCES = Object.freeze({"action": "action", "bonus-action": "bonus", "reaction": "reaction"});
@@ -1913,7 +1915,7 @@ export async function noteCancelledByGM({options, state, initiatorUserId=null}={
   const whisper = [...new Set([...(game?.users ?? [])].filter(user => user.isGM).map(user => user.id).concat(initiatorUserId ?? []))]
     .filter(Boolean);
   return globalThis.ChatMessage?.create?.({speaker: {alias: options?.actor?.name ?? ""}, whisper,
-    content: `<p>${game?.i18n?.format?.(message.chat, {action: name}) ?? `${name}: cancelled by the GM.`}</p>`}) ?? null;
+    content: `<p>${escape(game?.i18n?.format?.(message.chat, {action: name}) ?? `${name}: cancelled by the GM.`)}</p>`}) ?? null;
 }
 
 /** What its Action costs its creature as it now stands: its payment worked out, not made. */
@@ -2040,8 +2042,8 @@ export async function afterCountered({resolutionId, options, state}={}, {game=gl
     key: String(resolutionId ?? state?.id ?? "")})?.catch(error => globalThis.console?.warn?.("Wild Path | A pool trigger failed", error));
   const name = state.actionDefinition?.label ?? options?.action?.name ?? "";
   await globalThis.ChatMessage?.create?.({speaker: {alias: actor.name},
-    content: `<p>${game?.i18n?.format?.("WILDPATH.NOTIFY.Countered", {action: name, reason: countered.reason ?? ""})
-      ?? `${name}: ${countered.reason ?? ""}`}</p>`});
+    content: `<p>${escape(game?.i18n?.format?.("WILDPATH.NOTIFY.Countered", {action: name, reason: countered.reason ?? ""})
+      ?? `${name}: ${countered.reason ?? ""}`)}</p>`});
   return updates;
 }
 

@@ -60,7 +60,8 @@ async function rollFresh(formula, name) {
     const shown = await requestShownDice(formula, { title: flavor });
     if (!shown)
         return null;
-    await shown.roll.toMessage({ flavor }, { messageMode: "gm" });
+    const { foundry } = globalThis;
+    await shown.roll.toMessage({ flavor: foundry.utils.escapeHTML(flavor) }, { messageMode: "gm" });
     return Number(shown.result.total);
 }
 /**

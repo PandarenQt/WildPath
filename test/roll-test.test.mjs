@@ -6,7 +6,7 @@ import {diceTerms, rollFromTerms} from "./fixtures/foundry-dice-terms.mjs";
 globalThis.Actor = class {};
 globalThis.foundry = {
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
-  utils: {isEmpty: value => Object.keys(value).length === 0, randomID: () => "abc"},
+  utils: {isEmpty: value => Object.keys(value).length === 0, randomID: () => "abc", escapeHTML: String},
   dice: {terms: diceTerms}
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);

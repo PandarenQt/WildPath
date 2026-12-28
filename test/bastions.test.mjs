@@ -4,6 +4,9 @@ import {canAddSpecial, defendersLost, mapProblems, mapSize, recruited, specialSl
 import {admitFacility, askBastionTurn, bastionTurn, payFacility} from "../module/applications/bastions.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
 
+globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
+  unescapeHTML: text => text.replaceAll("&lt;", "<").replaceAll("&amp;", "&")}};
+
 test("a Bastion's special facility slots and map size grow with its character's level", () => {
   assert.deepEqual([4, 5, 8, 9, 13, 17, 20].map(specialSlots), [0, 2, 2, 4, 5, 6, 6]);
   assert.deepEqual([5, 9, 13, 17].map(mapSize), [12, 16, 20, 24]);
@@ -61,7 +64,6 @@ function builder(t, gp) {
   const actor = {uuid: "Actor.builder", name: "Ana", system: {currency: {gp}},
     async update(data) { await new Promise(resolve => setTimeout(resolve, 5)); this.system.currency = data["system.currency"]; }};
   setGlobals(t, {ChatMessage: {create: async ({content}) => posted.push(content)}, ui: {notifications: {warn: text => warned.push(text)}},
-    foundry: {utils: {escapeHTML: text => text}},
     game: {i18n: {format: (key, {facility, cost}) => [key.split(".").pop(), facility, cost].filter(Boolean).join(" ")}}});
   const gold = () => Object.entries({pp: 10, gp: 1, sp: 0.1, cp: 0.01}).reduce((sum, [coin, worth]) => sum + ((actor.system.currency[coin] ?? 0) * worth), 0);
   return {actor, posted, warned, gold};
@@ -194,6 +196,19 @@ test("an Attack that leaves a Bastion no defenders shuts a special facility down
   assert.equal(garden.system.current.order, "craft", "its order was not carried out, and waits");
   assert.match(messages[1], /WILDPATH\.BASTION\.Repaired/);
   assert.match(messages[1], /WILDPATH\.BASTION\.EventDrawn/, "a shut facility counts as maintaining: the Bastion still has its event");
+});
+
+test("a Bastion turn's card keeps a name with a <, and an event read from its table's HTML shows its & once", async t => {
+  const {runBastionTurn} = await import("../module/applications/bastions.mjs");
+  const garden = {type: "facility", name: "Garden", system: {kind: "special", current: {order: "maintain"}}};
+  const actor = {type: "character", hasPlayerOwner: true, name: "Bob <the Bold>", items: [garden], system: {bastion: {}}};
+  const table = {results: {size: 1}, draw: async () => ({results: [{description: "<p>Trade &amp;&nbsp;Travel</p>"}]})};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [actor], time: {advance: async () => {}},
+    packs: [{documentName: "RollTable", getIndex: async () => [{name: "Bastion Events", _id: "t"}], getDocument: async () => table}]};
+  setGlobals(t, {game: {i18n: {localize: key => key, format: (_key, {name, event}) => `${name}: ${event}`}}});
+  const messages = [];
+  await runBastionTurn({game, ChatMessage: {create: async data => { messages.push(data.content); }}});
+  assert.match(messages[0], /<li>Bob &lt;the Bold>: Trade &amp; Travel<\/li>/);
 });
 
 test("a shared Bastion map edits only this user's members, keeps squares off the grid, and saves each its own", async t => {

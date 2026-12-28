@@ -436,7 +436,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       console.error(`Wild Path | paying for ${item.name} for ${actor.name} failed`, error);
       return ui.notifications.error(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name}));
     }
-    await ChatMessage.create({content: text("Done", {name: actor.name, item: item.name, ...plan})});
+    await ChatMessage.create({content: foundry.utils.escapeHTML(text("Done", {name: actor.name, item: item.name, ...plan}))});
   }
 
   /** Take back this class's last level (applications/level-up.mts). */

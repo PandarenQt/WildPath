@@ -24,7 +24,7 @@ let answer = true;
 globalThis.foundry = {documents: {Combat: FakeFoundryCombat}, applications: {api: {DialogV2: {confirm: async options => {
   asked.push(options.content);
   return typeof answer === "function" ? answer() : answer;
-}}}}};
+}}}}, utils: {escapeHTML: text => text.replaceAll("'", "&#x27;")}};
 globalThis.game = {users: {activeGM: {isSelf: true}}, i18n: {localize: key => key, format: (key, data) => `${key} ${data.name} ${data.creature}`}};
 const notices = [];
 globalThis.ui = {notifications: {info: message => notices.push(message)}};
@@ -60,12 +60,13 @@ test("a turn-end offer: the owner ending the turn is asked, a yes uses the Actio
   asked.length = 0;
   notices.length = 0;
   answer = true;
-  const actor = sidekick();
+  const actor = {...sidekick(), name: "Ra'id"};
   const combat = combatOf(actor);
   await combat.nextTurn();
   assert.deepEqual([asked, actor.used, combat.advanced, notices],
-    [["<p>WILDPATH.COMBAT.TurnEndOffer Ready Hand (Assist) Aide</p>"], ["Ready Hand (Assist)"], 0,
-      ["WILDPATH.COMBAT.TurnEndOfferUsed Ready Hand (Assist) Aide"]], "only the flagged Action; its targets and cost come after use returns");
+    [["<p>WILDPATH.COMBAT.TurnEndOffer Ready Hand (Assist) Ra&#x27;id</p>"], ["Ready Hand (Assist)"], 0,
+      ["WILDPATH.COMBAT.TurnEndOfferUsed Ready Hand (Assist) Ra'id"]],
+    "only the flagged Action; its targets and cost come after use returns; Foundry escapes a notice itself");
   // Resolved meanwhile, its Bonus Action spent: ending the turn again advances it without asking.
   actor.system.resources.bonus.value = 0;
   await combat.nextTurn();

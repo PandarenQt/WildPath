@@ -223,6 +223,7 @@ test("Portent: a Search card (searched on its first total) offers no Portent, an
     messages: {get: id => [searched, rolled].find(entry => entry.id === id)}, i18n: {localize: key => key, format: key => key}};
   globalThis.fromUuid = async uuid => ((uuid === diviner.uuid) ? diviner : null);
   globalThis.ChatMessage = {create: async data => void log.push(["new card", data.flags.wildpath.portentFor])};
+  globalThis.foundry = {utils: {escapeHTML: String}};
   const buttons = message => {
     const shown = [];
     handlers[1](message, {querySelector: () => ({append: button => shown.push(button)})});
@@ -237,4 +238,5 @@ test("Portent: a Search card (searched on its first total) offers no Portent, an
   assert.deepEqual(log.map(entry => entry[0]), ["card", "die", "new card"]);
   delete globalThis.fromUuid;
   delete globalThis.ChatMessage;
+  delete globalThis.foundry;
 });

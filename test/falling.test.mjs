@@ -164,6 +164,7 @@ test("falls at once are hurt one after another, and a reaction to one spares its
   const hurt = [];
   const told = [];
   globalThis.ChatMessage = {create: async data => { told.push(data.content); }};
+  globalThis.foundry = {utils: {escapeHTML: String}};
   const scene = {id: "scene", tokenVision: false, grid: {type: 1, size: 100, distance: 5, sizeX: 100, sizeY: 100}, levels: {get: () => undefined}, tokens: null};
   const token = (id, x, disposition) => {
     const made = {id, name: id, x, y: 0, width: 1, height: 1, elevation: 30, level: null, disposition, parent: scene, async update() {}};

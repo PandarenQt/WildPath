@@ -232,7 +232,7 @@ export default class WildPathActor extends Actor {
     if ( (sign > 0) && this.healingMaximized() ) return number * faces;
     const title = game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: modifier.label ?? ""});
     const result = await rollAmount(modifier.valueExpression, {actor: this, actorSystem: this.system}, title);
-    if ( result?.rolls.length ) await result.rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: title});
+    if ( result?.rolls.length ) await result.rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: foundry.utils.escapeHTML(title)});
     return result?.total ?? 0;
   }
 
@@ -717,7 +717,7 @@ export default class WildPathActor extends Actor {
       const pool = grantedPool(grant, Math.max(result.total, 0));
       rolled.push(pool);
       if ( result.rolls.length ) await result.rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
-        flavor: game.i18n.format("WILDPATH.RESOURCES.Rolled", {name: label, amount: pool.value})}, {messageMode: "gm"});
+        flavor: foundry.utils.escapeHTML(game.i18n.format("WILDPATH.RESOURCES.Rolled", {name: label, amount: pool.value}))}, {messageMode: "gm"});
     }
     return rolled;
   }
@@ -1295,8 +1295,8 @@ export default class WildPathActor extends Actor {
       if ( ready ) recharged[grant.id] = pool.max;
       // Its turn's Token speaks: given only the Actor, Foundry picks a linked one on the GM's canvas.
       await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: combatant?.token}),
-        flavor: game.i18n.format(ready ? "WILDPATH.RECHARGE.Recharged" : "WILDPATH.RECHARGE.Spent",
-          {name: grant.label, range: grant.recharge === 6 ? "6" : `${grant.recharge}–6`})}, {messageMode: "gm"});
+        flavor: foundry.utils.escapeHTML(game.i18n.format(ready ? "WILDPATH.RECHARGE.Recharged" : "WILDPATH.RECHARGE.Spent",
+          {name: grant.label, range: grant.recharge === 6 ? "6" : `${grant.recharge}–6`}))}, {messageMode: "gm"});
     }
     if ( !foundry.utils.isEmpty(recharged) ) updates["system.pools"] = (await this.updatePools(recharged))["system.pools"];
     // 2024 Command, Drop: "The target drops whatever it is holding": its weapons and Shield are no longer held.
@@ -1405,7 +1405,7 @@ export default class WildPathActor extends Actor {
       (total > result.total) ? game.i18n.format("WILDPATH.ROLL.AtLeast", {total}) : null].filter(Boolean).map(text => `, ${text}`).join("");
     // Its Token speaks, so a Diviner who sees it may replace the d20 (adapters/foundry-v14-portent).
     const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
-      flavor: `${label} (${formula}${note})`,
+      flavor: foundry.utils.escapeHTML(`${label} (${formula}${note})`),
       // Its floor (Indomitable Might), for a later Portent on this card.
       flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
         ...(said.length ? {situations: said} : {}), ...(studied.length ? {about: studied} : {}),
@@ -1459,7 +1459,7 @@ export default class WildPathActor extends Actor {
       const amount = spend.healing(shown.result.total);
       values[id] = left - count;
       healed += amount;
-      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: flavor(amount)});
+      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: foundry.utils.escapeHTML(flavor(amount))});
     }
     if ( foundry.utils.isEmpty(values) ) return 0;
     const health = this.system.resources.health;
@@ -1549,7 +1549,7 @@ export default class WildPathActor extends Actor {
       const {total, rolls} = regained;
       values[resource.id] = Math.min(resource.max, resource.value + Math.max(total, 0));
       if ( rolls.length ) await rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
-        flavor: game.i18n.format("WILDPATH.REST.Regained", {name: label, amount: values[resource.id] - resource.value})},
+        flavor: foundry.utils.escapeHTML(game.i18n.format("WILDPATH.REST.Regained", {name: label, amount: values[resource.id] - resource.value}))},
       {messageMode: "gm"});
     }
     await this.updatePools(values, updates);

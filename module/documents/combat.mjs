@@ -442,8 +442,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
       lairs.push(actor.name ?? "");
     }
     await this.setFlag?.("wildpath", "lairRound", this.round);
-    if ( lairs.length ) await globalThis.ChatMessage?.create?.({content: globalThis.game?.i18n?.format?.("WILDPATH.COMBAT.LairActions",
-      {names: lairs.join(", ")}) ?? lairs.join(", "), whisper: globalThis.ChatMessage.getWhisperRecipients?.("GM")?.map(user => user.id) ?? []});
+    if ( lairs.length ) await globalThis.ChatMessage?.create?.({content: globalThis.foundry.utils.escapeHTML(globalThis.game?.i18n?.format?.("WILDPATH.COMBAT.LairActions",
+      {names: lairs.join(", ")}) ?? lairs.join(", ")), whisper: globalThis.ChatMessage.getWhisperRecipients?.("GM")?.map(user => user.id) ?? []});
   }
 
   /** Every creature in the combat sets the pools it has anew on each turn, whoever's it is (Actor#startAnyTurn). */
@@ -497,10 +497,10 @@ async function offerTurnEndActions(actor, token) {
       targetInRange: definition => eligibleTargetInRange(definition, token), place: placeContext(token)}) ) continue;
     // Its cost as written: an Action standing in for a spent Bonus Action (the project's rule) is not what it left unspent.
     if ( !actor.canUseAction(item, {policies: {allowActionForSpentBonusAction: false}}) ) continue;
-    const format = key => i18n?.format?.(key, {name: escape(item.name), creature: escape(actor.name)}) ?? escape(item.name);
+    const format = key => i18n?.format?.(key, {name: item.name, creature: actor.name}) ?? item.name;
     const yes = (policy === "always") || await globalThis.foundry?.applications?.api?.DialogV2?.confirm?.({
       classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.COMBAT.TurnEndOfferTitle")},
-      content: `<p>${format("WILDPATH.COMBAT.TurnEndOffer")}</p>`, rejectClose: false});
+      content: `<p>${escape(format("WILDPATH.COMBAT.TurnEndOffer"))}</p>`, rejectClose: false});
     if ( yes && (await item.use()) ) {
       globalThis.ui?.notifications?.info?.(format("WILDPATH.COMBAT.TurnEndOfferUsed"));
       return true;

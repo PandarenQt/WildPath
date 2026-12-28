@@ -688,7 +688,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const flavor = format("WILDPATH.LEVELUP.HitPointsRoll", {name: actor.name, class: item.name, level});
     const shown = rolled ? await requestShownDice(`1d${hitDie}`, {title: flavor}) : null;
     if ( shown ) {
-      await shown.roll.toMessage({flavor});
+      await shown.roll.toMessage({flavor: escape(flavor)});
       gained = Math.max(1, shown.result.total + fortitude);
     }
     // The base counts one Fortitude modifier for every level (`perLevelFortitude`): this level's. Levels gained with

@@ -68,7 +68,7 @@ function watch(form, abilities, actor) {
     form.addEventListener("input", check);
     form.addEventListener("change", check);
     rollButton.addEventListener("click", async () => {
-        const { ChatMessage } = globals();
+        const { ChatMessage, foundry: { utils: { escapeHTML } } } = globals();
         const flavor = format("WILDPATH.ABILITYSCORES.RollFlavor", { name: actor.name });
         rollButton.disabled = true;
         // With the table's dice (physical dice typed); closed unrolled, the next click rolls the rest, keeping these.
@@ -77,7 +77,7 @@ function watch(form, abilities, actor) {
             if (!shown)
                 break;
             rolled.push(shown.result.total);
-            await shown.roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor });
+            await shown.roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: escapeHTML(flavor) });
         }
         rollButton.disabled = rolled.length === abilities.length;
         fill();
