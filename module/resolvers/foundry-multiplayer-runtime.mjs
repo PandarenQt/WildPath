@@ -4186,13 +4186,13 @@ export async function endEffectsWhenChecked(actor, check) {
  * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
  * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
  * paid movement for and its group (`metadata.endsEffects`); so does an Escape or Free from a hold that asks no check, and
- * Stand its creature's every Prone.
+ * Stand its creature's every Prone, and Extinguish its every Burning.
  */
 export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
   const {options, state} = event;
   const check = state?.actionDefinition?.check;
   // One without a check: Slip, Stand, or an Escape or Free that takes none (`escapeDC: "none"`).
-  const slipped = !check && ["slip", "stand", "escape", "free"].includes(commonActionId(options?.action?.uuid));
+  const slipped = !check && ["slip", "stand", "extinguish", "escape", "free"].includes(commonActionId(options?.action?.uuid));
   if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
   const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;

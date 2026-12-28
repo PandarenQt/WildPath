@@ -146,6 +146,10 @@ const COMMON = {
     // another's turn: the movement left then is last turn's, so standing up would cost nothing.
     stand: { name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: { costs: { allOf: [] }, ...SELF,
             requires: OWN_TURN, metadata: { requiresReason: OWN_TURN_REASON } } },
+    // 2024 Burning: "you can take an action to extinguish the fire by giving yourself the Prone condition". Offered only while its
+    // creature has a condition that can be put out (`putOut`, config.mjs); it ends every instance.
+    extinguish: { name: "WILDPATH.COMMON.Extinguish", img: "icons/svg/fire.svg", definition: { costs: ACTION, ...SELF,
+            effects: [{ id: "prone", type: "condition", conditionId: "prone" }] } },
     // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
     utilize: { name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: { costs: ACTION, ...SELF } }
 };
@@ -271,6 +275,9 @@ function standing(actor) {
         return null;
     return { feet: Math.floor(speed / 2), endsEffects: prone.map(effect => effect.id), adds: undefined };
 }
+/** The effects putting out a creature's fire ends: every enabled condition whose definition can be put out (`putOut`). */
+const burningOn = (actor) => [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id
+    && WILDPATH.CONDITIONS?.[effect.system?.type ?? ""]?.putOut);
 /** The Actor that gave a hold (its `sourceRef`), or null once it is gone. */
 function holdGiver(effect) {
     const ref = effect.flags?.wildpath?.conditionEffect?.sourceRef;
@@ -318,6 +325,9 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     // Both end what they name for feet of movement.
     const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
     if (["slip", "stand"].includes(id) && !slipped)
+        return null;
+    const burning = (id === "extinguish") ? burningOn(creature) : null;
+    if (burning && !burning.length)
         return null;
     // Assist: one of its skill proficiencies, chosen when used; none, no Assist (2014 Help asks for neither).
     const choosesSkill = (id === "assist") && !legacyRules;
@@ -423,6 +433,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         if (Array.isArray(slipped.adds?.sourceDamage))
             definition.sourceDamage = structuredClone(slipped.adds.sourceDamage);
     }
+    if (burning)
+        definition.metadata = { endsEffects: burning.map(effect => effect.id) };
     if (skills.length)
         definition.configuration = [{ id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,
                 options: skills.map(skill => ({ id: skill, value: skill, label: localize(WILDPATH.SKILLS?.[skill]?.label

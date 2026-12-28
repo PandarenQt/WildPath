@@ -1,3 +1,4 @@
+import {WILDPATH} from "../config.mjs";
 import {collectionContents} from "./collections.mjs";
 import {RULE_ELEMENT_TYPES, collectRuleElementContributions, evaluateRuleElement, normalizeRuleElementType} from "./rule-elements.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
@@ -184,11 +185,13 @@ export function keptItemRules(item) {
  * How an effect ends early, as `[{when, actions?}]`: a custom effect's own `endsWhen` and any row's `metadata.endsWhen`
  * together, each a string (one of EFFECT_ENDS_WHEN in action-definitions.mjs), a `{when}` object or a list of them. `effect` is
  * an applied ActiveEffect (its `flags.wildpath.conditionEffect`), a resolver entry or stored flag (`{definition,
- * metadata}`) or an Action definition's effect row (`{endsWhen, metadata}`).
+ * metadata}`) or an Action definition's effect row (`{endsWhen, metadata}`). An applied condition has its definition's too
+ * (`WILDPATH.CONDITIONS[id].endsWhen`: a fire goes out underwater), whatever gave it.
  */
 export function effectEndings(effect) {
   const entry = effect?.flags?.wildpath?.conditionEffect ?? effect;
-  return [entry?.definition?.endsWhen ?? entry?.endsWhen, entry?.metadata?.endsWhen].flatMap(value => [value ?? []].flat())
+  return [entry?.definition?.endsWhen ?? entry?.endsWhen, entry?.metadata?.endsWhen,
+    WILDPATH.CONDITIONS?.[effect?.system?.type]?.endsWhen].flatMap(value => [value ?? []].flat())
     .map(ending => ((typeof ending === "string") ? {when: ending} : ending)).filter(ending => ending?.when);
 }
 

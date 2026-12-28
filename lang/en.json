@@ -648,6 +648,7 @@
       "Free": "Free a Creature",
       "Slip": "Slip Free",
       "Stand": "Stand Up",
+      "Extinguish": "Extinguish",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
