@@ -110,11 +110,20 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
         tidying = done.catch(() => undefined);
         return done;
     }
-    /** The rides of `token`'s creature, when none of its Tokens carries a rider. */
+    /**
+     * Ends the rides of `token`'s creature when none of its Tokens carries a rider. On the active Scene only those there count:
+     * play has moved on from a ride left behind on another, whose riders forget it first, so that nobody there gets off (and falls).
+     */
     async function endEmptyRide(token) {
         const given = [...(token.actor?.effects ?? [])].filter(ridden);
-        if (!given.length || creatureTokens(token.actor).some(each => ridersOf(each).length))
+        if (!given.length)
             return;
+        const tokens = creatureTokens(token.actor);
+        const here = token.parent?.active ? tokens.filter(each => each.parent === token.parent) : tokens;
+        if (here.some(each => ridersOf(each).length))
+            return;
+        for (const rider of tokens.flatMap(each => ridersOf(each)))
+            await forgetMount(rider);
         for (const effect of given)
             await effect.delete?.();
     }
@@ -262,6 +271,16 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
             await endEmptyRide(token);
         });
     }
+    /** A Scene became the active one: what its linked creatures still carry of a ride on the last one ends. */
+    function onSceneActivated(scene) {
+        if (!isActiveGM())
+            return Promise.resolve();
+        return tidy(async () => {
+            for (const token of [...(scene.tokens ?? [])])
+                if (token.actorLink)
+                    await endEmptyRide(token);
+        });
+    }
     /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */
     async function onEffectCreated(effect) {
         const statuses = [...(effect.statuses ?? [])];
@@ -302,5 +321,5 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 await keepOrder(mount, rider);
         }
     }
-    return { afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onEffectCreated, onEffectDeleted, onInitiative };
+    return { afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative };
 }

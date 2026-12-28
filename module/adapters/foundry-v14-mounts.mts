@@ -36,7 +36,7 @@ interface RideEffect {id?: string; parent?: MountActor | null; statuses?: Iterab
 type RiderFlags = {wildpath?: {mount?: string | null}} | undefined;
 interface MountActor {uuid: string; type?: string; statuses?: Iterable<string>; effects?: Iterable<RideEffect>;
   isToken?: boolean; getGrantedMovement?(): Array<{mode?: string}>; refillTurn?(): Promise<unknown>}
-type MountToken = Omit<TeleportToken, "actor"> & {actor?: MountActor | null; name?: string; sort?: number; hidden?: boolean; actorId?: string | null;
+type MountToken = Omit<TeleportToken, "actor"> & {actor?: MountActor | null; name?: string; sort?: number; hidden?: boolean; actorId?: string | null; actorLink?: boolean;
   level?: string | null; disposition?: number};
 interface MountCombatant {id: string; initiative?: number | null; token?: MountToken | null; tokenId?: string | null; sceneId?: string | null;
   update(data: Data): Promise<unknown>}
@@ -147,10 +147,17 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     return done;
   }
 
-  /** The rides of `token`'s creature, when none of its Tokens carries a rider. */
+  /**
+   * Ends the rides of `token`'s creature when none of its Tokens carries a rider. On the active Scene only those there count:
+   * play has moved on from a ride left behind on another, whose riders forget it first, so that nobody there gets off (and falls).
+   */
   async function endEmptyRide(token: MountToken) {
     const given = [...(token.actor?.effects ?? [])].filter(ridden);
-    if ( !given.length || (creatureTokens(token.actor as never) as unknown as MountToken[]).some(each => ridersOf(each).length) ) return;
+    if ( !given.length ) return;
+    const tokens = creatureTokens(token.actor as never) as unknown as MountToken[];
+    const here = (token.parent as {active?: boolean} | null)?.active ? tokens.filter(each => each.parent === token.parent) : tokens;
+    if ( here.some(each => ridersOf(each).length) ) return;
+    for ( const rider of tokens.flatMap(each => ridersOf(each)) ) await forgetMount(rider);
     for ( const effect of given ) await effect.delete?.();
   }
 
@@ -277,6 +284,14 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     });
   }
 
+  /** A Scene became the active one: what its linked creatures still carry of a ride on the last one ends. */
+  function onSceneActivated(scene: {tokens?: Iterable<unknown>}) {
+    if ( !isActiveGM() ) return Promise.resolve();
+    return tidy(async () => {
+      for ( const token of [...(scene.tokens ?? [])] as MountToken[] ) if ( token.actorLink ) await endEmptyRide(token);
+    });
+  }
+
   /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */
   async function onEffectCreated(effect: RideEffect) {
     const statuses = [...(effect.statuses ?? [])];
@@ -311,5 +326,5 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     }
   }
 
-  return {afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onEffectCreated, onEffectDeleted, onInitiative};
+  return {afterResolution, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative};
 }
