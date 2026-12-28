@@ -33,6 +33,8 @@ test("choices and what they change: skills, saves, training and ability increase
   assert.deepEqual(improvementUpdates({agility: 1}, {abilities: {agility: {value: 20}}}, {cap: 1, points: 1, max: 30}), {"system.abilities.agility.value": 21},
     "an Epic Boon's maximum is 30");
   assert.deepEqual(improvementUpdates({agility: 1}, {abilities: {agility: {value: 22}}}), {"system.abilities.agility.value": 22}, "past 20 already: kept");
+  assert.deepEqual(improvementUpdates({agility: 2, might: 1}, system), {"system.abilities.agility.value": 20, "system.abilities.might.value": 16},
+    "a point past the maximum is not spent: the next ability has it");
   assert.deepEqual(improvementUpdates({might: 3}, system, {cap: 2, points: 3}), {"system.abilities.might.value": 17}, "at most 2 to one");
 });
 
@@ -254,6 +256,38 @@ test("an ability increase raises the stored score: a Belt's or an Ioun Stone's r
   assert.equal(await levelUp(actor, feat, {level: 0}), true);
   assert.deepEqual(written, [{"system.abilities.might.value": 15, "system.abilities.agility.value": 13}],
     "the stored scores raised; Presence stays at its 20 maximum");
+});
+
+test("the ability points window counts only points a score has room for, and confirms once no more fit", async () => {
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  /** The inputs' maxima, and whether OK is open once `typed` is typed. */
+  const window = async (scores, typed, entry={}) => {
+    let result = null;
+    const {DialogV2} = globalThis.foundry.applications.api;
+    DialogV2.wait = async ({content, render}) => {
+      const inputs = [...content.matchAll(/name="s0\.(\w+)" value="0" min="0" max="(\d+)"/gu)].map(([, ability, max]) => ({ability, max, value: "0"}));
+      const group = {dataset: {points: /data-points="(\d+)"/u.exec(content)[1]}, querySelector: () => null, querySelectorAll: () => inputs, closest: () => group};
+      const ok = {disabled: false};
+      let change = null;
+      render(null, {element: {querySelector: () => ({addEventListener: (_type, check) => { change = check; }, querySelector: selector => (selector.startsWith("button") ? ok : null),
+        querySelectorAll: selector => ((selector === "[data-points]") ? [group] : [])})}});
+      for ( const input of inputs ) input.value = String(typed[input.ability] ?? 0);
+      change({target: {name: ""}});
+      result = [inputs.map(({max}) => Number(max)), !ok.disabled];
+      return null;
+    };
+    const abilities = Object.fromEntries(Object.entries(scores).map(([key, value]) => [key, {value}]));
+    await levelUp({name: "Hero", items: {filter: () => []}, system: {abilities, resources: {health: {base: 10, value: 10}}}},
+      {id: "asi", name: "Feat", type: "feature", system: {advancement: [{type: "improvement", level: 0, abilities: Object.keys(scores), points: 2, cap: 2, ...entry}]}}, {level: 0});
+    return result;
+  };
+  assert.deepEqual(await window({might: 19, agility: 14}, {might: 2}), [[1, 2], false], "one of the two would be lost");
+  assert.deepEqual(await window({might: 19, agility: 14}, {might: 1, agility: 1}), [[1, 2], true]);
+  assert.deepEqual(await window({might: 14, agility: 14}, {might: 2}, {fixed: {might: 5}}), [[1, 2], false], "after the step's fixed raise");
+  assert.deepEqual(await window({might: 19, agility: 22}, {}), [[1, 0], false]);
+  assert.deepEqual(await window({might: 19, agility: 22}, {might: 1}), [[1, 0], true], "no more fits");
+  assert.deepEqual(await window({might: 20, agility: 22}, {}), [[0, 0], true], "nothing fits");
+  assert.deepEqual(await window({}, {}, {feat: true}), [[], false], "only a feat to take: still asked for");
 });
 
 const srdClass = async name => {

@@ -262,7 +262,9 @@ true`) before its Action runs (action-definitions.md, "The GM's Decision Card").
 `wildpath.handOver {op, from, to, ...}` (applications/give-take.mts) is a Player's gift of gear or coins, or what they take
 from a dead creature or one the GM opened (`flags.wildpath.openToTake`): the active GM's client checks who owns the acting
 creature, the distance and the goods, asks the receiver's Player with `wildpath.handOverConsent` (unanswered: refused),
-checks again and writes, one hand-over at a time.
+checks again and writes, one hand-over at a time. Some or all of a stack joins the receiver's own stack of the very same
+thing. All of one is added there first, then deleted from the giver, and the number put back if that fails; it moves as its
+own row when the receiver lacks one of its other forms, or one has uses of its own.
 
 The envelope validator rejects non-plain values such as `Map`, `Set`, `Date`, functions, class
 instances, Foundry Documents, Roll instances, Applications, PIXI objects, and Promises.

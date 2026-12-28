@@ -21,7 +21,8 @@ function table(t, {columns=[0, 1, 2]}={}) {
       flags: {}, effects: [], system: {currency: {pp: 0, gp: 0, ep: 0, sp: 0, cp: 0, ...currency}, pools: []}, items: [],
       testUserPermission: user => user.isGM || (user.id === owner), toObject: () => ({system: {pools: []}}),
       update: async data => { for ( const [path, value] of Object.entries(data) ) actor.system[path.split(".")[1]] = value; },
-      createEmbeddedDocuments: async (_type, data) => data.map(each => add(actor, each))};
+      createEmbeddedDocuments: async (_type, data) => data.map(each => add(actor, each)),
+      deleteEmbeddedDocuments: async (_type, ids) => { for ( const id of ids ) await actor.items.get(id).delete(); }};
     actor.items.get = id => actor.items.find(item => item.id === id);
     for ( const item of items ) add(actor, item);
     actors.set(actor.uuid, actor);
@@ -70,6 +71,40 @@ test("part of a stack goes with a copy of its other forms, and the giver keeps t
   assert.deepEqual([names(ana), names(bo)], [["Raven 2", "Raven (Call)"], ["Raven (Call)", "Raven 1"]]);
   assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "raven", quantity: 1}), {ok: true});
   assert.deepEqual([names(ana), names(bo)], [["Raven 1", "Raven (Call)"], ["Raven (Call)", "Raven 2"]], "a second gift joins the first");
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "raven", quantity: 1}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [[], ["Raven (Call)", "Raven 3"]], "and so does the last, which leaves its giver no form");
+});
+
+test("the last of a stack that can't leave its giver changes nothing; one with a form its receiver lacks moves with it", async t => {
+  const {creature, send} = table(t);
+  const made = {wildpath: {price: 5, source: {id: "gem", type: "equipment"}}};
+  const gem = (id, quantity) => ({id, name: id, type: "gear", system: {quantity}, flags: made});
+  const call = {id: "call", name: "Call", type: "action", system: {definition: {}}, flags: made};
+  const [ana, bo] = [creature("Ana", "ana", {items: [arrows(2), gem("Blue", 1), call], currency: {gp: 5}}), creature("Bo", "bo", {items: [arrows(3), gem("Blue", 2)]})];
+  const give = (itemId, more={}) => ({op: "give", from: ana.uuid, to: bo.uuid, itemId, ...more});
+  const remove = ana.deleteEmbeddedDocuments;
+  ana.deleteEmbeddedDocuments = async () => { throw new Error("refused"); };
+  await assert.rejects(send("gm", give("arrows", {coins: {gp: 1}})), /refused/u);
+  assert.deepEqual([names(ana), names(bo), ana.system.currency.gp, bo.system.currency.gp], [["Arrows 2", "Blue 1", "Call"], ["Arrows 3", "Blue 2"], 5, 0]);
+  ana.deleteEmbeddedDocuments = remove;
+  assert.deepEqual(await send("ana", give("Blue")), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [["Arrows 2"], ["Arrows 3", "Blue 2", "Blue 1", "Call"]]);
+  assert.deepEqual(await send("ana", give("arrows")), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [[], ["Arrows 5", "Blue 2", "Blue 1", "Call"]]);
+});
+
+test("the last of a stack keeps what only it has: other effects, or a form's uses", async t => {
+  const {creature, send} = table(t);
+  const made = {flags: {wildpath: {price: 5, source: {id: "whistle", type: "equipment"}}}};
+  const whistle = {...arrows(1), id: "whistle", name: "Whistle", ...made};
+  const blow = {id: "blow", name: "Blow", type: "action", ...made,
+    system: {definition: {}, ruleElements: [{id: "uses", type: "GrantResource", data: {resourceId: "{item}-uses", max: 3}}]}};
+  const cloak = value => ({...arrows(1), id: "cloak", name: "Cloak", effects: [{name: "Warded", system: {modifiers: [{value}]}}]});
+  const [ana, bo] = [creature("Ana", "ana", {items: [whistle, blow, cloak(2)]}), creature("Bo", "bo", {items: [whistle, blow, cloak(1)]})];
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "cloak"}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [["Whistle 1", "Blow"], ["Whistle 1", "Blow", "Cloak 1", "Cloak 1"]]);
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "whistle"}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [[], ["Whistle 1", "Blow", "Cloak 1", "Cloak 1", "Whistle 1", "Blow"]]);
 });
 
 test("part of a stack joins no attuned, enchanted or other stack of its name, and an attuned stack is not split", async t => {
@@ -185,6 +220,18 @@ test("a dead creature's special weapon, an Action without a price, is not looted
   assert.deepEqual(await listed(), ["Frost Axe", "Longsword", "Arrows"]);
   assert.deepEqual(await send("ana", take), {ok: true});
   assert.deepEqual(names(ana), ["Frost Axe"]);
+});
+
+test("a weapon without a price, made by hand, is found in a broken chest", async t => {
+  const {creature, send} = table(t);
+  const ana = creature("Ana", "ana");
+  const chest = creature("Chest", null, {type: "npc", statuses: ["dead"], items: [{id: "sword", name: "Heirloom", type: "action",
+    system: {definition: {attack: {weapon: {category: "martial"}}}}}]});
+  chest.system.details = {type: "object"};
+  const take = {op: "take", from: chest.uuid, to: ana.uuid, itemIds: ["sword"]};
+  assert.deepEqual((await send("ana", {...take, op: "search"})).items.map(item => item.name), ["Heirloom"]);
+  assert.deepEqual(await send("ana", take), {ok: true});
+  assert.deepEqual(names(ana), ["Heirloom"]);
 });
 
 test("a double click searches a dead creature whose sheet its player may not open", t => {
