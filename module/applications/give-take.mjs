@@ -39,10 +39,10 @@ export const canBeSearched = (actor) => !!actor && !actor.hasPlayerOwner
 /**
  * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
  * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless
- * the GM opened it, so a weapon made by hand can still be handed out.
+ * the GM opened it, so a weapon made by hand can still be handed out. A broken object (a chest) has no such weapons: all it holds is listed.
  */
 export function objectsOf(actor) {
-    const pricedOnly = (actor.type === "npc") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
+    const pricedOnly = (actor.type === "npc") && (actor.system.details?.type !== "object") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
     const forms = new Set();
     return [...actor.items].filter(item => {
         if (pricedOnly && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price)))

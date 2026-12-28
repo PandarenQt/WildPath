@@ -34,7 +34,7 @@ interface Item {id: string; name: string; img?: string; type: string; parent?: A
   system: {quantity?: number; attuned?: boolean; active?: boolean}; toObject(): object}
 interface Actor {id: string; uuid: string; name: string; type: string; isOwner?: boolean; hasPlayerOwner?: boolean; statuses?: Iterable<string>;
   flags?: {wildpath?: Record<string, unknown>}; items: Iterable<Item> & {get(id: string): Item | undefined; has?(id: string): boolean};
-  system: {currency?: Coins}; canAfford?(costs: Record<string, number>): boolean; spendResource(id: string, amount: number): Promise<boolean>;
+  system: {currency?: Coins; details?: {type?: string}}; canAfford?(costs: Record<string, number>): boolean; spendResource(id: string, amount: number): Promise<boolean>;
   testUserPermission(user: User, level: string): boolean}
 interface Token {id: string; name?: string; hidden?: boolean; actor?: Actor | null; parent?: Scene | null}
 interface Scene {id: string; tokens: Iterable<Token>}
@@ -66,10 +66,10 @@ export const canBeSearched = (actor: Actor | null | undefined): boolean => !!act
 /**
  * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
  * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless
- * the GM opened it, so a weapon made by hand can still be handed out.
+ * the GM opened it, so a weapon made by hand can still be handed out. A broken object (a chest) has no such weapons: all it holds is listed.
  */
 export function objectsOf(actor: Actor): Item[] {
-  const pricedOnly = (actor.type === "npc") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
+  const pricedOnly = (actor.type === "npc") && (actor.system.details?.type !== "object") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
   const forms = new Set<Item>();
   return [...actor.items].filter(item => {
     if ( pricedOnly && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price)) ) return false;

@@ -187,6 +187,18 @@ test("a dead creature's special weapon, an Action without a price, is not looted
   assert.deepEqual(names(ana), ["Frost Axe"]);
 });
 
+test("a weapon without a price, made by hand, is found in a broken chest", async t => {
+  const {creature, send} = table(t);
+  const ana = creature("Ana", "ana");
+  const chest = creature("Chest", null, {type: "npc", statuses: ["dead"], items: [{id: "sword", name: "Heirloom", type: "action",
+    system: {definition: {attack: {weapon: {category: "martial"}}}}}]});
+  chest.system.details = {type: "object"};
+  const take = {op: "take", from: chest.uuid, to: ana.uuid, itemIds: ["sword"]};
+  assert.deepEqual((await send("ana", {...take, op: "search"})).items.map(item => item.name), ["Heirloom"]);
+  assert.deepEqual(await send("ana", take), {ok: true});
+  assert.deepEqual(names(ana), ["Heirloom"]);
+});
+
 test("a double click searches a dead creature whose sheet its player may not open", t => {
   restoreGlobals(t, ["game", "CONFIG", "Hooks"]);
   globalThis.CONFIG = {specialStatusEffects: {DEFEATED: "dead"}};
