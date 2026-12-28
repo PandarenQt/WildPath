@@ -22,6 +22,23 @@
           "modifierType": "untyped",
           "value": 2
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "arrow-catching-shield-ranged",
+        "type": "Modifier",
+        "predicate": {
+          "tagsAny": [
+            "ranged"
+          ]
+        },
+        "data": {
+          "domains": [
+            "defense.ac"
+          ],
+          "modifierType": "untyped",
+          "value": 2
+        }
       }
     ],
     "attunement": "required",

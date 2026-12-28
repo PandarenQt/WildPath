@@ -186,6 +186,18 @@
           "sense": "truesight",
           "range": 120
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "robe-of-eyes-perception-relying-on-sight",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "check.perception"
+          ],
+          "mode": "advantage",
+          "onlyWhen": "relying on sight"
+        }
       }
     ],
     "attunement": "required",

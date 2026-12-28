@@ -17,15 +17,18 @@ import {clonePlain, finiteNumber, normalizeArray, stringOrDefault, stringOrNull,
  * Resolve an Actor defense such as Armor Class.
  * @param {object} actor
  * @param {string} [defenseKey="ac"]
+ * @param {object} [options]
+ * @param {string[]} [options.tags]  The attack's tags, for a bonus against some attacks only (an Arrow-Catching Shield's
+ *   `tagsAny: ["ranged"]`); without them (the sheet) such a bonus is left out.
  * @returns {{value: number, slug: string, source: object}|null}
  */
-export function resolveActorDefense(actor, defenseKey="ac") {
+export function resolveActorDefense(actor, defenseKey="ac", {tags=[]}={}) {
   if ( !actor ) return null;
   const key = stringOrDefault(defenseKey, "ac");
   const base = finiteNumber(actor.system?.defenses?.[key]?.value);
   // A typed AC wins (maintainer, 2026-10-15); a blank one is the creature's best way of working it out (2024).
   const ac = ((key === "ac") && (base == null)) ? (bestArmorClass(actor)?.value ?? null) : base;
-  const statistic = resolveActorStatisticModifier(actor, [`defense.${key}`, key]);
+  const statistic = resolveActorStatisticModifier(actor, [`defense.${key}`, key], {tags});
   const modifier = statistic.known ? statistic.value : null;
   const total = ac == null && modifier == null ? null : (ac ?? 0) + (modifier ?? 0);
   // A floor (Barkskin's 17) once its bonuses are in.

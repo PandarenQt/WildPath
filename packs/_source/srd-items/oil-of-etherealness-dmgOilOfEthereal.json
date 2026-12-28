@@ -16,10 +16,6 @@
       "costs": {
         "allOf": [
           {
-            "capability": "action",
-            "amount": 1
-          },
-          {
             "capability": "oil-of-etherealness",
             "amount": 1
           }
@@ -49,7 +45,11 @@
           }
         }
       ],
-      "label": "Oil of Etherealness"
+      "label": "Oil of Etherealness",
+      "longUse": {
+        "value": 10,
+        "units": "minutes"
+      }
     },
     "ruleElements": [
       {

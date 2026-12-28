@@ -22,17 +22,32 @@
         "type": "single",
         "required": true,
         "count": 1,
-        "sourceCondition": "restrained"
+        "sourceCondition": "action:srd-iron-bands-throw-bands"
       },
       "ends": {
         "statuses": [
-          "restrained"
+          "action:srd-iron-bands-throw-bands"
         ],
         "fromSource": true
       },
       "label": "Iron Bands (Release)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "iron-bands-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "iron-bands",
+          "label": "Iron Bands",
+          "maximum": {
+            "type": "constant",
+            "value": 1
+          },
+          "recovery": "longRest"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

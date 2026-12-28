@@ -218,11 +218,11 @@
             "type": "single",
             "required": true,
             "count": 1,
-            "sourceCondition": "attached"
+            "sourceCondition": "action:srd-proboscis"
           },
           "ends": {
             "statuses": [
-              "attached"
+              "action:srd-proboscis"
             ],
             "fromSource": true
           },

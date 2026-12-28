@@ -1531,6 +1531,18 @@ export function armorCategories(document, restrictions) {
   return (categories.length && (categories.length < all.length)) ? categories : null;
 }
 
+/** "You are considered trained with this armor even if you lack training with Medium or Heavy armor" (Elven Chain). */
+const TRAINS_ITS_WEARER = /\bYou are considered trained with this armor even if you lack training\b/iu;
+
+/**
+ * The base armors an armor enchantment's subtitle names, "Armor (Chain Mail or Chain Shirt), Rare" (Elven Chain): their
+ * identifiers, a `gear` choice's `bases`. Null for "Armor (Any ...)" and anything else.
+ */
+export function namedArmor(document) {
+  const named = /^\s*Armor \((?!Any\b)([^)]+)\)/iu.exec((paragraphsOf(document)[0] ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"))?.[1];
+  return named ? named.split(/\s*(?:,|\bor\b)\s*/iu).filter(Boolean).map(slugify) : null;
+}
+
 /**
  * The base armors an armor enchantment's subtitle leaves out, "Armor (Any Medium or Heavy, Except Hide Armor)" (Mithral
  * Armor): their identifiers (`["hide-armor"]`), a `gear` choice's `notBases`. Null without an except clause.
@@ -1915,11 +1927,12 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   const kept = found.filter(({effect}) => !addOns.includes(effect.name))
     .map(({ref, effect}) => {
       const dropsRules = enchantmentDrops(effectChanges(effect));
+      const trained = TRAINS_ITS_WEARER.test(plainText(document));
       const riderRules = (ref.riders?.activity ?? []).filter(id => riderActions.has(id))
         .map(id => ammunitionRiderRule(document, effect, riderActions.get(id), riders.get(id)));
       return {source: effect, effect: {name: effect.name, ...(effect.img ? {img: effect.img} : {}),
         ruleElements: [...enchantEffectRules(document, ref, effect, riderNotes), ...riderRules], ...(dropsRules ? {dropsRules} : {}),
-        ...(lostOnHit ? {lostOnHit} : {})}};
+        ...(trained ? {trained} : {}), ...(lostOnHit ? {lostOnHit} : {})}};
     })
     .filter(({effect}) => effect.ruleElements.length || effect.dropsRules);
   const effects = kept.map(({effect}) => effect);
@@ -1962,6 +1975,7 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   const kinds = ((activity.restrictions?.type === "weapon") || (document.type === "weapon")) ? ["weapon"]
     : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"] : []);
   const notBases = named ? exceptedArmor(document) : null;
+  const bases = (document.type === "equipment") ? namedArmor(document) : null;
   // Several with no level between them are a choice of one (+1, +2 or +3; Acid or Fire Resistance), by its index.
   const choose = (effects.length > 1) && !(raised && (effects.length === 2));
   const limited = (activity.consumption?.targets ?? []).find(target => (target.type === "itemUses") && target.target);
@@ -1972,7 +1986,7 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
     // A magic piece of ammunition is one piece: binding it onto a stack uses it up (destroysOwn), so it binds once.
     ...(AMMO_ENCHANT(document) ? {effects: [...(definition.effects ?? []), destroysOwn()]} : {}),
     configuration: [...(definition.configuration ?? []), {id: "item", type: "select-one", label: "Item", required: true, options: [],
-      optionsFrom: {type: "gear", kinds, ...nonmagical(document), ...(notBases ? {notBases} : {})}},
+      optionsFrom: {type: "gear", kinds, ...nonmagical(document), ...(notBases ? {notBases} : {}), ...(bases ? {bases} : {})}},
     // Each option its tier's rarity, which the gear granting it picks once the GM sets the gear's (Q44, withGrantedRarity).
     ...(choose ? [{id: "enchantment", type: "option", label: document.name, required: true,
       options: effects.map((effect, index) => ({id: String(index), label: effect.name, value: String(index),
@@ -3589,6 +3603,67 @@ export function withEffectInText(document) {
   const [[key, activity]] = activities;
   return {...document, system: {...document.system, activities: {[key]: {...activity, effects: [{_id: given[0]._id}]}}}};
 }
+
+/** "Once the bands are used, they can't be used again until the next dawn" (Iron Bands), of the item itself (namesItself). */
+const ONCE_UNTIL_DAWN = /\bOnce the (\w+) (?:is|are) used, (?:it|they) can(?:not|[’']?t) be used again until the next dawn\b/iu;
+/** "Applying the oil takes 10 minutes" (Oil of Etherealness), "applying the oil takes 1 minute" (Oil of Sharpness). */
+const APPLYING_TAKES = /\bApplying the \w+ takes (\d+) minutes?\b/iu;
+/** "For 1 minute after you drink this potion" (Potion of Invulnerability). */
+const AFTER_DRINKING = /\bFor (\d+) (minute|hour)s? after you drink this potion\b/iu;
+/** "have the Charmed condition for 1 hour" (Philter of Love), "for 2d4 minutes" (Dust of Disappearance), "for [[/r 4d6]] hours" (Torpor). */
+const CONDITION_FOR = /\bhave the (?:&(?:amp;)?Reference\[)?(\w+)(?: apply=\w+)?\]? condition for (?:\[\[\/r )?(\d+d\d+|\d+)(?:\]\])? (minute|hour)s?\b/giu;
+const UNIT_SECONDS = Object.freeze({minute: 60, hour: 3600});
+
+/** A magic potion its user drinks ("When you drink this potion"), a vial drunk or given to another as a Bonus Action. */
+const drunkPotion = document => (document.type === "consumable") && (document.system?.type?.value === "potion")
+  && (document.system?.properties ?? []).includes("mgc") && /\bdrink/iu.test(plainText(document));
+
+/**
+ * An item whose dnd5e data says something else than its own text about using it, with what the text says:
+ * - it needs attunement ("Legendary (Requires Attunement)": Crystal Ball of True Seeing);
+ * - a consumable used up by its one use spends it (Potion of Longevity), and one used until dawn has one use a day (Iron Bands);
+ * - a potion is drunk as a Bonus Action (2024), an oil rubbed on for as long as it takes (APPLYING_TAKES);
+ * - its one effect lasts as long as it says (AFTER_DRINKING, CONDITION_FOR);
+ * - what binds a creature (bindingOf: Manacles, Rope) is not used up by it.
+ */
+export function withUseInText(document) {
+  const {system={}} = document;
+  if ( !(GEAR_TYPES.has(document.type) || (document.type === "weapon")) ) return document;
+  const text = plainText(document);
+  let uses = system.uses;
+  let activities = Object.entries(system.activities ?? {});
+  const each = change => { activities = activities.map(([id, activity]) => [id, change(activity)]); };
+  const spend = {type: "itemUses", value: "1", target: ""};
+  const spends = activity => (activity?.consumption?.targets ?? []).some(target => (target.type === "itemUses") && !target.target && !givesBack(target.value));
+  const paid = activities.filter(([, activity]) => ["action", "bonus", "reaction"].includes(activity?.activation?.type));
+  const daily = namesItself(ONCE_UNTIL_DAWN.exec(text)?.[1], document) && !uses?.max;
+  if ( daily ) uses = {...uses, max: "1", recovery: [{period: "dawn", type: "recoverAll"}]};
+  if ( (paid.length === 1) && !spendsOwnUses(document) && (daily || (uses?.autoDestroy && (number(uses.max) === 1))) ) {
+    each(activity => ((activity !== paid[0][1]) ? activity : {...activity, consumption: {...activity.consumption,
+      targets: [...(activity.consumption?.targets ?? []), spend]}}));
+  }
+  if ( bindingOf(document) && (number(uses?.max) === 1) && !uses.autoDestroy && !uses.recovery?.length ) {
+    uses = {...uses, max: ""};
+    each(activity => (spends(activity) ? {...activity, consumption: {...activity.consumption, targets: []}} : activity));
+  }
+  const activate = (type, value) => each(activity => ((spends(activity) && (activity.activation?.type === "action"))
+    ? {...activity, activation: {...activity.activation, type, value}} : activity));
+  if ( drunkPotion(document) ) activate("bonus", null);
+  const takes = Number(APPLYING_TAKES.exec(text)?.[1]);
+  if ( takes ) activate("minute", takes);
+  const given = (document.effects ?? []).filter(effect => !effect.transfer && !effect.disabled);
+  const drunk = AFTER_DRINKING.exec(text);
+  const conditions = [...text.matchAll(CONDITION_FOR)];
+  const [amount, unit] = drunk ? drunk.slice(1) : ((conditions.length === 1) && given[0]
+    && [...effectStatuses(given[0]), String(given[0].name).toLowerCase()].includes(conditions[0][1].toLowerCase())) ? conditions[0].slice(2) : [];
+  const seconds = Number(amount) * UNIT_SECONDS[unit?.toLowerCase()];
+  const lasts = ((document.type === "consumable") && (given.length === 1) && amount && (seconds !== given[0].duration?.value))
+    ? (seconds ? {value: seconds, units: "seconds"} : {value: amount, units: `${unit.toLowerCase()}s`}) : null;
+  return {...document,
+    system: {...system, ...(uses ? {uses} : {}), ...(system.activities ? {activities: Object.fromEntries(activities)} : {}),
+      ...((!system.attunement && /\(Requires Attunement\b/u.test(paragraphsOf(document)[0] ?? "") && GEAR_TYPES.has(document.type)) ? {attunement: "required"} : {})},
+    ...(lasts ? {effects: document.effects.map(effect => ((effect === given[0]) ? {...effect, duration: {...effect.duration, ...lasts}} : effect))} : {})};
+}
 const ACTIVITIES = new Set(["attack", "save", "check", "damage", "heal", "utility"]);
 const SPELL_DC = {type: "add", terms: [{type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "spellcasting-modifier"}]};
 const SLOT_MODES = new Set(["prepared", "always", "spell", "pact", "ritual"]);
@@ -4546,7 +4621,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
-  document = foldAppliedEnchantments(withEffectInText(withLimitsInText(upgraded)));
+  document = foldAppliedEnchantments(withUseInText(withEffectInText(withLimitsInText(upgraded))));
   scales = textScales(document, scales);
   // A magic weapon dnd5e leaves without damage of its own (an Energy Bow): its base weapon's, as dnd5e fills it when used.
   const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination))
@@ -4684,7 +4759,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && entry.effects?.length && entry.effects.every(ref => effectStatuses((document.effects ?? []).find(each => each._id === ref._id)).join() === "prone"))
     : [];
   const heldTurn = heldTurnDamage(document, activities);
-  const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
+  // Gear casting an unknown spell on a check (unknownSpellUse) is that one Action: the spells of its table are not uses of it.
+  const unknownSpell = GEAR_TYPES.has(document.type) ? unknownSpellUse(document, rollTables) : null;
+  const merged = unknownSpell ? [] : typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
     .filter(entry => !corpseExit.includes(entry) && !(FREE_CASTS[identifierOf(document)] && FREE_CAST_USES.has(entry.type))
       && !(paysOtherwise && (entry.type === "utility")))
     .filter(entry => (entry !== summonArea?.activity) && (entry !== heldTurn?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
@@ -5774,6 +5851,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // (Chain, Harpoon) keeps it a target that is only not moved.
     const tries = push && /\b(?:move|push) an? (tiny|small|medium|large|huge|gargantuan) or smaller creature\b/i.exec(plainText(document));
     if ( tries ) definition = {...definition, targeting: {...definition.targeting, maxSize: tries[1].toLowerCase()}};
+    // "throw the sphere at a Huge or smaller creature" (Iron Bands): so does an attack thrown at one.
+    const thrownAt = definition.attack && /\bthrow [^.]*? at an? (tiny|small|medium|large|huge) or smaller creature\b/iu.exec(plainText(document));
+    if ( thrownAt ) definition = {...definition, targeting: {...definition.targeting, maxSize: thrownAt[1].toLowerCase()}};
     // A Reel's pull of the creatures its user holds, with no roll.
     const reel = (!push && !definition.attack && !definition.save) ? heldPull(document, activity, system) : null;
     if ( reel ) {
@@ -6199,6 +6279,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     addPassive(...savesAgainstRules(plainText(document), identifierOf(document)),
       ...((document.type === "feat") ? bearerHealingRules(plainText(document), identifierOf(document)) : []));
   }
+  // What a worn item gives on some of a skill's checks only, in place of dnd5e's bonus on all of them (Gloves of Swimming and Climbing).
+  if ( document.type === "equipment" ) for ( const rule of situationalCheckRules(plainText(document), identifierOf(document)) ) {
+    const everywhere = passive.findIndex(entry => (entry.type === rule.type) && !entry.data?.onlyWhen
+      && (entry.data?.domains?.join() === rule.data.domains.join()) && (entry.data.value === rule.data.value));
+    if ( everywhere >= 0 ) passive.splice(everywhere, 1);
+    passive.push(rule);
+  }
   // An AC its text raises only in some armor at some score replaces dnd5e's ungated bonus and its unread change (Medium
   // Armor Master's +1 effect, "Disable it if your Dexterity is 15 or lower").
   if ( factRules.some(rule => rule.type === "Modifier") ) {
@@ -6313,6 +6400,27 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       effects: [{id: "effect-1", type: "condition", conditionId: "invisible", metadata: {tags: [tag], endsWhen: "itemGone"}}]});
     make("visible", `${document.name} (Become Visible)`, {costs: {allOf: [{capability: "bonus-action", amount: 1}]},
       requires: {hasCondition: "invisible"}, ends: {tags: [tag], fromSource: true}});
+  }
+  withBinding(document, items, (key, name, definition) => {
+    const id = stableId(`${document._id}:${key}`);
+    return {_id: id, _key: `!items!${id}`, name: `${document.name} (${name})`, type: "action", img, system: {active: true, description,
+      definition: {...definition, id: `action:srd-${slugify(document.name)}-${key}`, label: `${document.name} (${name})`}, ruleElements: []},
+    flags: {wildpath: {source, conversion: {notes: []}}}};
+  });
+  // An oil rubbed on for minutes takes them, so no turn of a fight has room for it (`longUse`).
+  const takes = Number(APPLYING_TAKES.exec(plainText(document))?.[1]);
+  if ( takes ) for ( const item of items ) {
+    const {definition} = item.system;
+    if ( (definition?.costs?.allOf ?? []).some(cost => Object.values(ACTIVATION_COST).includes(cost.capability)) ) continue;
+    definition.longUse = {value: takes, units: "minutes"};
+    for ( const notes of [allNotes, item.flags.wildpath.conversion.notes] ) notes.splice(0, notes.length, ...notes.filter(note => !LONG_ACTIVATION.test(note)));
+  }
+  if ( unknownSpell ) {
+    const id = stableId(`${document._id}:unknown-spell`);
+    const {definition, ruleElements} = unknownSpellAction(document, unknownSpell);
+    allNotes.push(UNKNOWN_SPELL_NOTE);
+    items.push({_id: id, _key: `!items!${id}`, name: definition.label, type: "action", img, system: {active: true, description, definition, ruleElements},
+      flags: {wildpath: {source, conversion: {notes: [UNKNOWN_SPELL_NOTE]}}}});
   }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   // So is a weapon that gives its holder something while held (a Staff of Fire's Resistance): its Actions alone would lose it.
@@ -6576,7 +6684,8 @@ export function gearOf(document, {id, img, description, source, notes=[], ruleEl
       // What it looks like before it is identified (dnd5e's own), for its GM to hand out unidentified.
       ...(system.unidentified?.name ? {unidentified: {name: system.unidentified.name, description: system.unidentified.description ?? ""}} : {})},
     flags: {wildpath: {source, conversion: {notes: [...new Set(notes)]}, ...(grants.length ? {grants} : {}),
-      ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {})}}};
+      ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {}),
+      ...(((document.type === "equipment") && TRAINS_ITS_WEARER.test(plainText(document))) ? {trained: true} : {})}}};
 }
 
 /**
@@ -8345,6 +8454,9 @@ export function armorKind(system) {
   return ["light", "medium", "heavy", "shield"].includes(kind) ? kind : null;
 }
 
+/** "You gain a +2 bonus to Armor Class against ranged attack rolls while you wield this Shield" (Arrow-Catching Shield): the bonus. */
+export const rangedArmorBonus = text => Number(/\bYou gain a \+(\d+) bonus to (?:Armor Class|AC) against ranged attack(?: roll)?s while you wield this shield\b/iu.exec(text)?.[1]) || null;
+
 /**
  * Armor's rules (2024): its AC, the whole Agility modifier for light armor, up to its cap for medium (2), none for
  * heavy, plus any magic bonus; a Shield adds its AC. Heavy armor whose Strength the wearer lacks costs 10 feet of
@@ -8363,7 +8475,12 @@ function armorRules(document, notes) {
   }
   const id = slugify(document.name);
   const value = base + (number(system.armor?.magicalBonus) ?? 0);
-  if ( kind === "shield" ) return [{schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], modifierType: "untyped", value}}];
+  if ( kind === "shield" ) {
+    const ranged = rangedArmorBonus(plainText(document));
+    return [{schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], modifierType: "untyped", value}},
+      ...(ranged ? [{schemaVersion: 1, id: `${id}-ranged`, type: "Modifier", predicate: {tagsAny: ["ranged"]},
+        data: {domains: ["defense.ac"], modifierType: "untyped", value: ranged}}] : [])];
+  }
   const limit = cap ?? {medium: 2, heavy: 0}[kind] ?? null;
   const agility = {type: "ability-modifier", ability: "agility"};
   const bonus = (limit == null) ? agility : {type: "min", terms: [agility, {type: "constant", value: limit}]};
@@ -8679,8 +8796,7 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
     {schemaVersion: 1, id: "belt-of-dwarvenkind-dwarvish", type: "GrantLanguage", data: {language: "dwarvish"}},
     {schemaVersion: 1, id: "belt-of-dwarvenkind-toughness", type: "AbilityScore", data: {ability: "fortitude", mode: "add", value: 2, maximum: 20}},
     {schemaVersion: 1, id: "belt-of-dwarvenkind-darkvision", type: "GrantSense", data: {sense: "darkvision", range: 60}},
-    {schemaVersion: 1, id: "belt-of-dwarvenkind-resilience", type: "GrantResistance", data: {damageTypes: ["poison"]}}],
-  notes: ["text: Advantage on Persuasion checks with dwarves and duergar (by hand)"]}),
+    {schemaVersion: 1, id: "belt-of-dwarvenkind-resilience", type: "GrantResistance", data: {damageTypes: ["poison"]}}], notes: []}),
   // Attacks against it have Disadvantage unless it is Incapacitated (a displacer beast's Displacement).
   displacement: {type: "RollMode", predicate: NOT_INCAPACITATED, data: {domains: ["attacked"], mode: "disadvantage"}},
   // Disadvantage in sunlight (a myconid's Sun Sickness), as Sunlight Sensitivity's; its slow death in sunlight is the GM's.
@@ -13752,6 +13868,77 @@ function holderOf(document, names={}) {
  */
 const ESCAPE_LOCKOUT = /\bany further attempts made by that creature automatically fail until (\d+) hours have elapsed\b/iu;
 
+/** What a failed escape adds: its attempter is barred from the hold `actionId` gave for `duration`. */
+const lockoutRow = (document, actionId, duration) => ({id: "lockout", type: "effect", name: `${document.name}: Locked Out`, appliesTo: "source",
+  checkOutcomePolicy: "failure", duration, ruleElements: [{schemaVersion: 1, id: "lockout",
+    type: "Forbid", data: {actions: {tagsAny: [`escape:${actionId}`]}}}]});
+
+/** "wrap a Chain around an unwilling creature within 5 feet of yourself that has the Grappled, ... condition", "bind an unwilling
+ *  Small or Medium creature" (Manacles), "place these shackles on a creature" (Dimensional Shackles): that sentence. */
+const BINDS = /[^.]*\b(?:bind|wrap|place)\b[^.]*?\bcreature\b[^.]*?\bhas the ([^.]*?) condition\b[^.]*/iu;
+const ESCAPING_REQUIRES = /\bEscaping the \w+ requires (?:the creature to make )?a successful DC (\d+) \w+ \(([\w ]+)\) check as an action\b/iu;
+const BURSTING = /\b(?:Bursting (?:them|the \w+) requires|can be burst with) a successful DC (\d+) \w+ \(([\w ]+)\) check\b/iu;
+/** "Once every 30 days, the bound creature can make a DC 30 Strength (Athletics) check. On a successful check, the creature breaks
+ *  free and destroys the shackles." */
+const BREAKS_FREE = /\bOnce every (\d+) days, the bound creature can make an? \[\[\/check ([^\]]+)\]\]\. On a successful check, the creature breaks free and destroys the (\w+)/iu;
+
+/**
+ * What an item that binds a creature by hand (a Chain, Manacles, Rope, Dimensional Shackles) asks of it and how it gets out:
+ * `conditions` it must have one of, `sizes` it fits, whether it is `restrained` until it escapes, whether its own sentence has
+ * a `check` (else tying the knot is), and its `ways` out (`{skill, dc}`, the first its escape, another bursting it), with the
+ * days between tries (`again`) and whether a success `destroys` it. Null for anything else.
+ */
+export function bindingOf(document) {
+  const text = plainText(document);
+  const said = BINDS.exec(text);
+  if ( !said ) return null;
+  const free = BREAKS_FREE.exec(text);
+  const skills = Object.fromEntries(Object.values(DND_SKILLS).map(name => [name.toLowerCase(), slugify(name)]));
+  const ways = [ESCAPING_REQUIRES, BURSTING].map(way => way.exec(text)).filter(Boolean).map(([, dc, skill]) => ({skill: skills[skill.toLowerCase()], dc: Number(dc)}));
+  if ( free ) ways.push({skill: slugify(DND_SKILLS[/\bskill=(\w+)/u.exec(free[2])?.[1]]), dc: number(/\bdc=(\d+)/u.exec(free[2])?.[1])});
+  if ( !ways.length || ways.some(way => !way.skill || !way.dc) ) return null;
+  const order = Object.values(DND_SIZES);
+  const named = /\b(\w+) (or|to) (\w+) creature\b/iu.exec(said[0]) ?? /\bfit a creature of (\w+) (or|to) (\w+) size\b/iu.exec(text);
+  const [from, to] = [named?.[1], named?.[3]].map(size => order.indexOf(size?.toLowerCase()));
+  return {conditions: [...said[1].matchAll(/\w+/gu)].map(([word]) => word.toLowerCase()).filter(word => CONDITION_MAP[word]),
+    sizes: ((from >= 0) && (to >= from)) ? order.slice(from, to + 1) : null, check: /\bcheck\b/u.test(said[0]),
+    restrained: /\bthe creature has the (?:&(?:amp;)?Reference\[)?Restrained(?: apply=\w+)?\]? condition until it escapes\b/iu.test(text),
+    ways, again: free ? Number(free[1]) : null, destroys: Boolean(free) && namesItself(free[3], document)};
+}
+
+/**
+ * The Actions of an item that binds a creature (bindingOf), from the ones its activities became: the one binding it takes a
+ * creature within 5 feet that fits, and its hold carries its ways out (the common Escape), so the checks dnd5e gives the
+ * item's own user for them go. Rope, whose binding dnd5e has no activity for, gets one on its knot's check.
+ * shortcut: "unwilling" and "if the creature's legs are bound" are not asked; upgrade if a binding must ask which limbs.
+ */
+function withBinding(document, items, make) {
+  const binding = bindingOf(document);
+  if ( !binding ) return;
+  const wayOut = ({check}) => check && binding.ways.some(({skill, dc}) => (check.skill === skill) && (check.dc?.value === dc));
+  items.splice(0, items.length, ...items.filter(item => !item.system?.definition || !wayOut(item.system.definition)));
+  const knot = items.find(item => item.system?.definition);
+  if ( !knot ) return;
+  const made = (!binding.check && knot.system.definition.check) ? make("bind", "Bind", structuredClone(knot.system.definition)) : null;
+  if ( made ) items.push(made);
+  const {definition} = (made ?? knot).system;
+  const [escape, ...others] = binding.ways;
+  const lockout = binding.again ? lockoutRow(document, definition.id, {value: binding.again, units: "days"}) : null;
+  const metadata = {escapeDC: escape.dc, escapeSkills: binding.ways.map(way => way.skill),
+    ...(others.length ? {escapeSkillDCs: Object.fromEntries(others.map(way => [way.skill, way.dc]))} : {}),
+    ...(lockout ? {escapeAdds: {escape: {effects: [lockout]}}} : {}), ...(binding.destroys ? {escapeItem: "destroy"} : {})};
+  const asked = [{any: binding.conditions.flatMap(condition => ((condition === "incapacitated") ? INCAPACITATING.filter(id => id !== "dead") : condition))
+    .map(condition => ({hasCondition: condition}))}, ...(binding.sizes ? [{oneOf: {path: "size", values: binding.sizes}}] : [])];
+  Object.assign(definition, {range: {type: "touch", distance: {value: 5, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1, eligible: (asked.length > 1) ? {all: asked} : asked[0]}});
+  if ( definition.effects?.length ) for ( const effect of definition.effects ) {
+    if ( !effect.conditionId ) effect.slug ??= slugify(effect.name);
+    effect.metadata = {...effect.metadata, ...metadata};
+  } else if ( binding.restrained ) definition.effects = [{id: "effect-1", type: "condition", conditionId: "restrained", metadata}];
+  const release = releaseOf(document, definition);
+  if ( release ) items.push(make(release.name.toLowerCase(), release.name, release.definition));
+}
+
 /**
  * What a hold an Item grapples or restrains with carries for its creature to end it (the common Escape reads it): its
  * escape DC (escapeDCOf, a tiered trap's from its own tier; else its text's check: N, or its save's DC for "your spell
@@ -13775,9 +13962,7 @@ function holdMetadata(document, {creature=null, saveDC=null, save=null, notes=nu
   if ( !holder && /\b(?:destroying|reducing) the \w+\b[^.]*\bfrees\b|\buntil the \w+ is destroyed\b/iu.test(plainText(document)) && notes
     && !notes.includes(destroyed) ) notes.push(destroyed);
   const lockout = actionId ? ESCAPE_LOCKOUT.exec(plainText(document)) : null;
-  const row = lockout ? {id: "lockout", type: "effect", name: `${document.name}: Locked Out`, appliesTo: "source",
-    checkOutcomePolicy: "failure", duration: {value: Number(lockout[1]), units: "hours"}, ruleElements: [{schemaVersion: 1, id: "lockout",
-      type: "Forbid", data: {actions: {tagsAny: [`escape:${actionId}`]}}}]} : null;
+  const row = lockout ? lockoutRow(document, actionId, {value: Number(lockout[1]), units: "hours"}) : null;
   // "On a successful check, the item is destroyed" (Iron Bands): the Item the hold came from is destroyed once its creature
   // escapes (`escapeItem`, wave E C9); only the item itself, named "item" or by a word of its name.
   const destroyedSaid = /\bOn a successful check, [^.]*?\bthe (\w+) is destroyed\b/iu.exec(plainText(document));
@@ -13808,26 +13993,27 @@ function escapeConsumed(document, activity, activities, creature) {
 
 /**
  * Read 8: "The cloaker can detach itself by spending 5 feet of movement" (a Cloaker, a Darkmantle, a Stirge), "until you take a
- * Bonus Action to issue a command that releases it" (Iron Bands): its holder letting go, an Action of its own beside the
+ * Bonus Action to issue a command that releases it" (Iron Bands), "by using a Bonus Action to repeat the command" (Rope of
+ * Entanglement; shortcut: letting go of the rope, at no cost, is this too), "can take a Utilize action to remove them"
+ * (Dimensional Shackles; shortcut: a creature its user designated is the GM's to let): its holder letting go, an Action of its own beside the
  * one applying the hold (on the same activity). It costs that much
- * movement or a Bonus Action and ends, on one creature, the hold conditions its own user gave (`ends.fromSource`), each
+ * movement or a Bonus Action and ends, on one creature, the hold its own user gave with that Action (`ends.fromSource`),
  * with its group. Null for none.
  */
 function releaseOf(document, definition) {
-  const held = [...new Set((definition.effects ?? []).filter(effect => (effect.metadata?.escapeDC != null))
-    .flatMap(effect => effect.conditionId ?? effect.slug ?? []))];
-  if ( !held.length ) return null;
+  if ( !(definition.effects ?? []).some(effect => effect.metadata?.escapeDC != null) ) return null;
   const moved = /\bcan detach itself by (?:spending|using) (\d+) feet of (?:its )?movement\b/iu.exec(plainText(document));
-  const commanded = /\btake a Bonus Action to issue a command that releases it\b/iu.test(plainText(document));
-  if ( !moved && !commanded ) return null;
+  const commanded = /\btake a Bonus Action to issue a command that releases it\b|\brelease the target by [^.]*\busing a Bonus Action to repeat the command\b/iu.test(plainText(document));
+  const removed = /\bcan take a Utilize action to remove them\b/iu.test(plainText(document));
+  if ( !moved && !commanded && !removed ) return null;
   const name = moved ? "Detach" : "Release";
-  // Only a creature it holds (`sourceCondition`, when one condition holds it); a command's release reaches it at any distance,
-  // so only a detach keeps the hold's range.
+  // Only the hold of that Action, never another its user has on the creature (a Chain beside the rope). A command's
+  // release reaches it at any distance, so only a detach keeps the hold's range.
   return {name, definition: {schemaVersion: 1, id: `${definition.id}-${name.toLowerCase()}`,
-    costs: {allOf: [moved ? {capability: "movement", amount: Number(moved[1])} : {capability: "bonus-action", amount: 1}]},
-    ...((moved && definition.range) ? {range: structuredClone(definition.range)} : {}),
-    targeting: {type: "single", required: true, count: 1, ...((held.length === 1) ? {sourceCondition: held[0]} : {})},
-    ends: {statuses: held, fromSource: true}}};
+    costs: {allOf: [moved ? {capability: "movement", amount: Number(moved[1])} : {capability: commanded ? "bonus-action" : "action", amount: 1}]},
+    ...(((moved || removed) && definition.range) ? {range: structuredClone(definition.range)} : {}),
+    targeting: {type: "single", required: true, count: 1, sourceCondition: definition.id},
+    ends: {statuses: [definition.id], fromSource: true}}};
 }
 
 /**
@@ -14083,10 +14269,11 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Regenerating": {ruleElements: [{schemaVersion: 1, id: "regenerating", type: "Trigger", data: {kind: "automation", event: "turn.started",
     action: {schemaVersion: 1, id: "action:regenerating", label: "Regenerate", costs: {allOf: []},
       healing: [{id: "healing-1", expression: {type: "constant", value: 1}, healingType: "healing"}]}}}]},
-  // A Potion of Climbing: "a Climb Speed equal to your Speed". shortcut: its Advantage on Athletics checks to climb is by
-  // hand; upgrade when a check knows it is a climb.
+  // A Potion of Climbing: "a Climb Speed equal to your Speed", and "Advantage on Strength (Athletics) checks to climb",
+  // which its roller says it is.
   "Climber": {ruleElements: [{schemaVersion: 1, id: "climber", type: "GrantMovement",
-    data: {mode: "climb", distance: {type: "context", path: "actorSystem.resources.movement.max"}}}]},
+    data: {mode: "climb", distance: {type: "context", path: "actorSystem.resources.movement.max"}}},
+  {schemaVersion: 1, id: "climber-athletics", type: "RollMode", data: {domains: ["check.athletics"], mode: "advantage", onlyWhen: "to climb"}}]},
   // A Potion of Flying: "a Fly Speed equal to your Speed and can hover".
   "Flyer": {ruleElements: [{schemaVersion: 1, id: "flyer", type: "GrantMovement",
     data: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}}]},
@@ -14131,11 +14318,10 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Irresistible Dance": {ruleElements: [turnCap("dancing", ["movement"]),
     rollModeRule("dancing-clumsy", ["save.agility", "attack"], "disadvantage"), rollModeRule("dancing-exposed", ["attacked"], "advantage")]},
   // Manacles: "While bound, a creature has Disadvantage on attack rolls". shortcut: Restrained when chained in place, and
-  // escaping or bursting them (its own checks), are the GM's.
+  // their key or picked lock, are the GM's.
   "Manacled": {ruleElements: [rollModeRule("manacled", ["attack"], "disadvantage")]},
   // Dimensional Shackles: "can't use any method of extradimensional movement, including teleportation or travel to a
-  // different plane of existence": any Action that teleports (`teleport`, actionTags) and the spells that do. shortcut:
-  // escaping or breaking them (their own checks) is the GM's.
+  // different plane of existence": any Action that teleports (`teleport`, actionTags) and the spells that do.
   "Dimensionally Bound": {ruleElements: [{schemaVersion: 1, id: "dimensionally-bound", type: "Forbid", data: {actions: {tagsAny: [
     "teleport", ...["arcane-gate", "astral-projection", "blink", "dimension-door", "etherealness", "far-step", "gate",
       "misty-step", "plane-shift", "scatter", "teleport", "teleportation-circle", "thunder-step", "transport-via-plants",
@@ -14143,7 +14329,7 @@ const EFFECTS_BY_NAME = Object.freeze({
 });
 
 /** Uses that act on the creature or vessel they touch, though dnd5e leaves them on their user: by identifier and activity. */
-const TOUCHES = new Set(["anchor-feather-token/Use", "manacles/Bind"]);
+const TOUCHES = new Set(["anchor-feather-token/Use"]);
 
 /**
  * A creature's own teleport written as a utility use (2024 Blink Dog: "teleports up to 40 feet to an unoccupied space it
@@ -14728,9 +14914,7 @@ const LIMITS_BY_HAND = Object.freeze([
 ]);
 
 function administered(definition, document) {
-  const drunk = (document.type === "consumable") && (document.system?.type?.value === "potion")
-    && (document.system?.properties ?? []).includes("mgc") && /\bdrink/iu.test(plainText(document));
-  if ( !drunk ) return definition;
+  if ( !drunkPotion(document) ) return definition;
   const given = {...definition, ...structuredClone(ADMINISTERED)};
   if ( definition.attack || definition.save || definition.damage?.length ) delete given.targeting.notHostile;
   return given;
@@ -15037,6 +15221,69 @@ export function turnEndRoll(text) {
 const DOES_NOTHING = /^The target does nothing\.?$/iu;
 /** "takes no action or Bonus Action": neither. */
 const NO_ACTION = /\btakes no action or Bonus Action\b/iu;
+
+/**
+ * "make an Intelligence (Arcana) check (DC 10 plus the spell's level). On a successful check, you cast the spell ..., and you
+ * can't use this property again until you finish a Short or Long Rest. On a failed check, ... rolling on the following table"
+ * (Hat of Many Spells), after expending a slot of the spell's level: its check and what gives its use back. Null for other text.
+ */
+export function unknownSpellCheck(text) {
+  const [, ability, skill, dc, rest] = new RegExp(String.raw`\bexpend a spell slot of the spell[’']s level\b.*?\bmake an? (\w+) \(([\w ]+)\) check \(DC (\d+) plus the spell[’']s level\)\.`
+    + String.raw` On a successful check, you cast the spell\b[^.]*?\byou can[’']t use this property again until you finish a (Short or Long|Long) Rest\.`
+    + String.raw` On a failed check, [^.]*\brolling on the following table\b`, "su").exec(text) ?? [];
+  const of = {ability: ABILITY_NAMES[ability?.toLowerCase()], skill: Object.values(SKILL_MAP).find(key => key === slugify(skill ?? ""))};
+  return (of.ability && of.skill) ? {...of, dc: Number(dc), recovery: (rest === "Long") ? "longRest" : "shortRest"} : null;
+}
+
+/** Gear with that check whose embedded table tiles its dice: the check, the dice and the table's rows, in order. */
+function unknownSpellUse(document, rollTables) {
+  const check = unknownSpellCheck(plainText(document));
+  const table = check ? rollTables[TABLE_LINK.exec(String(document.system?.description?.value ?? ""))?.[1]] : null;
+  const rows = (table?.results ?? []).map(({range, description}) => ({range: range.map(Number), text: String(description ?? "")
+    .replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1").replace(/&(?:amp;)?Reference\[([^\]]*)\]/gu, "$1").replace(/\[\[\/r (\d*d\d+)\]\]/gu, "$1").trim()}))
+    .sort((a, b) => a.range[0] - b.range[0]).flatMap(nestedRows);
+  return rowsTile(rows.map(row => row.range), table?.formula) ? {check, formula: table.formula, rows} : null;
+}
+
+/**
+ * A row rolling again for its result ("a random spell determined by rolling 1d10: on a 1, ...; on a 2, ...") as one row for
+ * each, when its totals share out evenly among them (1-50 over a d10: five each); the row itself otherwise.
+ */
+function nestedRows(row) {
+  const [, lead, faces, rest] = /^(.*?) determined by rolling 1?d(\d+): (.*)$/su.exec(row.text) ?? [];
+  const results = (rest ?? "").replace(/\.$/u, "").split(/;\s*/u).map(part => /^on an? (\d+), (.+)$/su.exec(part));
+  const each = (row.range[1] - row.range[0] + 1) / Number(faces);
+  if ( !Number.isInteger(each) || (results.length !== Number(faces)) || !results.every((result, index) => Number(result?.[1]) === index + 1) ) return [row];
+  return results.map((result, index) => ({range: [row.range[0] + (index * each), row.range[0] + ((index + 1) * each) - 1], text: `${lead}: ${result[2]}`}));
+}
+
+/** What the draw of a failed check leaves to the table: a condition is given, the rest is named on the card. */
+const UNKNOWN_SPELL_NOTE = "unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition";
+
+/**
+ * The Action of an unknownSpellUse: a slot, its check against 10 + the slot's level, and one use its own Trigger gives back
+ * when the check fails, as it draws the table.
+ */
+function unknownSpellAction(document, {check: {dc, recovery, ...check}, formula, rows}) {
+  const slug = slugify(document.name);
+  const label = `${document.name} (Unknown Spell)`;
+  const id = `action:srd-${slug}-unknown-spell`;
+  const pool = `${slug}-unknown-spell`;
+  const [slot] = slotConfiguration(1, []);
+  slot.effectsByResourceId = Object.fromEntries(Object.entries(slot.levelByResourceId)
+    .map(([resourceId, level]) => [resourceId, [{type: "set-check", check: {...check, dc: {value: dc + level}}}]]));
+  const drawn = turnDrawRule({slug: pool, label, event: "test.resolved", formula, rows: rows.map(({range, text}, index) => {
+    const condition = /\b[Yy]ou (?:[^.]*? and )?have the (\w+) condition\b/u.exec(text)?.[1]?.toLowerCase();
+    const duration = nextTurnDuration(text) ?? (/\bfor 1 hour\b/u.test(text) ? {value: 1, units: "hours"} : null);
+    return {range, effect: (CONDITION_MAP[condition] && duration) ? {id: `row-${index + 1}`, type: "condition", conditionId: CONDITION_MAP[condition], duration}
+      : {id: `row-${index + 1}`, type: "effect", name: `${document.name}: ${text}`, duration: {value: 0, units: "turns", expiry: "turnEnd"}}};
+  }), predicate: {all: [{equals: {path: "event.data.test", value: "check"}}, {equals: {path: "event.data.success", value: false}}]}});
+  drawn.data.match = {tagsAll: [`id:${id}`]};
+  drawn.data.action.restores = [{resourceId: pool, amount: 1}];
+  return {definition: {schemaVersion: 1, id, label, tags: ["magical"], costs: {allOf: [{capability: "action", amount: 1}, {capability: pool, amount: 1}]},
+    range: {type: "self"}, targeting: {type: "self"}, check: {...check, dc: {value: dc + 1}}, configuration: [slot]},
+  ruleElements: [{schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource", data: {resourceId: pool, label, maximum: 1, recovery}}, drawn]};
+}
 
 /**
  * A save whose failure rolls what its target does this turn ("rolls 1d8 to determine what it does during the current turn",
@@ -18855,8 +19102,9 @@ function effectDuration(duration) {
   const legacy = ["rounds", "turns", "seconds"].find(units => Number(duration?.[units]) > 0);
   if ( (duration?.value == null) && legacy ) return {value: Number(duration[legacy]), units: legacy};
   if ( (duration?.value == null) && NEXT_TURN_EXPIRY[duration?.expiry] ) return {value: 1, units: "rounds", expiry: NEXT_TURN_EXPIRY[duration.expiry]};
-  const value = Number(duration?.value);
-  if ( !(value > 0) || !DURATION_UNITS.has(duration.units) ) return null;
+  // One rolled as it lands ("for 2d4 minutes").
+  const value = /^\d+d\d+$/u.test(String(duration?.value)) ? durationExpression(duration.value) : Number(duration?.value);
+  if ( !((typeof value === "object") || (value > 0)) || !DURATION_UNITS.has(duration.units) ) return null;
   return {value, units: duration.units, ...(EXPIRY_EVENTS.has(duration.expiry) ? {expiry: duration.expiry} : {})};
 }
 
@@ -18870,6 +19118,23 @@ export function unburdenedSpeed(text) {
   const domains = [...(/\b(?:carrying|encumbrance)\b/iu.test(clause) ? ["carrying.unburdened"] : []),
     ...(/\bHeavy Armor\b/iu.test(clause) ? ["armor.unhindered"] : [])];
   return domains.length ? domains : null;
+}
+
+/**
+ * What its text gives its wearer on some of a skill's checks only, for the roller to say (`onlyWhen`): "a +5 bonus to Strength
+ * (Athletics) checks made to climb or swim" (Gloves of Swimming and Climbing), "Advantage on Wisdom (Perception) checks that
+ * rely on sight" (Eyes of the Eagle), "Advantage on Strength (Athletics) checks to climb" (Potion of Climbing).
+ */
+export function situationalCheckRules(text, id) {
+  const skills = new Set(Object.values(SKILL_MAP));
+  return [...String(text ?? "").matchAll(/\b(Advantage on|a \+(\d+) bonus to) [A-Z][a-z]+ \(([A-Z][A-Za-z ]+)\) checks (?:made )?(to|that rely on) ([^.,]+)/gu)].flatMap(match => {
+    const [, , bonus, name, link, what] = match;
+    const skill = slugify(name);
+    const onlyWhen = `${(link === "to") ? "to" : "relying on"} ${what.trim()}`;
+    if ( !skills.has(skill) || (onlyWhen.length > 80) ) return [];
+    return [{schemaVersion: 1, id: `${id}-${skill}-${slugify(onlyWhen)}`, type: bonus ? "Modifier" : "RollMode",
+      data: {domains: [`check.${skill}`], ...(bonus ? {modifierType: "untyped", value: Number(bonus)} : {mode: "advantage"}), onlyWhen}}];
+  });
 }
 
 /** What a condition's own rules already do of the changes midi-qol adds beside it: those changes add nothing. */

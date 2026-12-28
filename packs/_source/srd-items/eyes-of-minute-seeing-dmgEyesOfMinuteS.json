@@ -10,7 +10,20 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "eyes-of-minute-seeing-investigation-to-examine-something-within-that-range",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "check.investigation"
+          ],
+          "mode": "advantage",
+          "onlyWhen": "to examine something within that range"
+        }
+      }
+    ],
     "attunement": "",
     "armor": "",
     "price": 400,
@@ -30,9 +43,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "silent: its text names a rule that is not converted (by hand)"
-        ]
+        "notes": []
       }
     }
   }

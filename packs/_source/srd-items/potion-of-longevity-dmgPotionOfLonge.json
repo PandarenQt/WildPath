@@ -16,7 +16,11 @@
       "costs": {
         "allOf": [
           {
-            "capability": "action",
+            "capability": "bonus-action",
+            "amount": 1
+          },
+          {
+            "capability": "potion-of-longevity",
             "amount": 1
           }
         ]

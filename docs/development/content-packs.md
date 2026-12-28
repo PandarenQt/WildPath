@@ -591,6 +591,30 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   Summoning, Wings of Flying, Well of Many Worlds). "Until 10 days have passed" (Rod of Security) is 10 uses, all spent at once,
   one back on each Long Rest, as dnd5e counts an Onyx Dog's 7 days. "Once either spell is cast ..., that spell can't be cast from
   it again until the next dawn" (Helm of Telepathy) gives each spell a use of its own.
+- **What only the text says about using an item (2026-12-28, `withUseInText`).** Where dnd5e's data says something else, the
+  item follows its text: attunement its opening line asks (Crystal Ball of True Seeing); a consumable's one use spent
+  (Potion of Longevity) and "Once the bands are used ... until the next dawn" as one use a day (Iron Bands); a magic potion
+  drunk as a Bonus Action; "Applying the oil takes 10 minutes" as a `longUse` (Oils of Etherealness, Slipperiness, Sharpness);
+  and how long its one effect lasts ("For 1 minute after you drink this potion", "have the Invisible condition for 2d4
+  minutes", which is rolled as it lands). By hand: a Philter of Love's wait for the first creature seen, Torpor's halved Speed,
+  and the hour an Oil of Sharpness lasts (a binding has no time limit).
+- **Items that bind a creature (2026-12-28, `bindingOf`, `withBinding`).** A Chain, Rope, Manacles and Dimensional Shackles take one
+  creature within 5 feet with a condition and of a size their text asks (`targeting.eligible`). The hold carries its ways out:
+  "Escaping the Chain requires ..." is `escapeDC`, "Bursting ..." a second skill with its own DC (`escapeSkillDCs`), so dnd5e's
+  Escape and Burst checks, its user's, are no Actions. Rope has no activity for binding, so it gets "(Bind)" on its knot's
+  check. "Once every 30 days, the bound creature can make ..." bars a failed try for 30 days and destroys the shackles on a success.
+  `releaseOf` also reads "using a Bonus Action to repeat the command" (Rope of Entanglement) and "can take a Utilize action to
+  remove them". By hand: legs bound or not, Manacles fixed to a wall, their key and lock, who else may remove the shackles.
+- **Bonuses on some checks only (2026-12-28, `situationalCheckRules`).** "a +5 bonus to Strength (Athletics) checks made to climb or
+  swim", "Advantage on Wisdom (Perception) checks that rely on sight": worn equipment gives them with `onlyWhen`
+  (rule-elements.md), in place of dnd5e's bonus on every such check. Eyes of Minute Seeing's 1 foot of Darkvision is left out.
+- **An unknown spell on a check (2026-12-28, `unknownSpellCheck`).** "expend a spell slot of the spell's level ..., make an
+  Intelligence (Arcana) check (DC 10 plus the spell's level)", a success costing the property until a rest and a failure
+  "rolling on the following table" (Hat of Many Spells), is one "(Unknown Spell)" Action. The spells its table names are no
+  uses of the item. Its slot choice sets the check's DC (`effectsByResourceId`, `set-check`). It spends its one use, and a
+  `test.resolved` Trigger gives that back on a failed check while it draws the table (`restores`, `draw`). A result giving a
+  condition gives it; any other is named on the card, a nested "rolling 1d10" split into its own results where the totals
+  share out evenly. By hand: the spell cast on a success, and those named results.
 - **Effects only the text gives (2026-12-27).** A potion "under the effect of the Bless spell" whose only use leaves out its one
   effect gives it with that use (`withEffectInText`: Potion of Heroism). Gear that turns its wearer Invisible "until the ring is
   removed or until you take a Bonus Action to become visible again" gets both Actions (`turnsWearerInvisible`): the condition ends
@@ -674,6 +698,8 @@ dnd5e equipment, consumables, tools, loot and containers become WildPath gear (`
 equipped. Equipping it (`system.active`) turns its rules on.
 - **Armor** gets an `ArmorClass` rule (rule-elements.md): its AC plus its magic bonus, with the whole Agility
   modifier for light armor, up to 2 for medium, none for heavy. A Shield is a `defense.ac` Modifier.
+  - A Shield's bonus "against ranged attack rolls while you wield this Shield" is a second one with the predicate
+    `{tagsAny: ["ranged"]}` (`rangedArmorBonus`: Arrow-Catching Shield).
   - Heavy armor's Strength requirement is a Speed Modifier: -10 feet below that Might score.
   - Armor that gives Disadvantage on Stealth has a `RollMode` on `check.stealth`.
   - Magic armor naming only its base (Dwarven Plate) gets that armor's kind. Armor of any kind ("Armor, +1, +2, or
@@ -925,7 +951,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
     damage to the target" on a passive damage activity beside a marker is a follow-up (`metadata.followUp`) at the
     marked creature only (the marker gets its name's `slug`; `targeting.sourceCondition`), on its user's turn
     (`requires` ownTurn), once a turn (its own GrantResource, `recovery: "turn"`); where the target must be is noted.
-    A cast copy brings it (Hat of Many Spells).
+    A cast copy brings it.
   - R8b (`hitMark`): `hitOffer` also takes a passive utility giving an effect, from its feature's own text; its mark
     gets its name's `slug` and `replacesEarlier` for "only one creature under the effect of this feature at a time",
     and the document's "End <...>" Action gets `sourceCondition` and `ends: {statuses, fromSource: true}` (Quivering
@@ -937,7 +963,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
     frenzied" writes the same.
   - SRD documents: Searing Smite (Damage) (Start of Turn Save removed), Ensnaring Strike (save), Horned Devil, Otyugh,
     Giant Toad (its swallowed damage no longer an Action), Behir, Giant Frog (Restrained row), Gelatinous Cube (note),
-    Phantasmal Force (Cast) and the Hat of Many Spells copy, Phantasmal Force (Phantasm Damage) and the Hat's copy
+    Phantasmal Force (Cast), Phantasmal Force (Phantasm Damage)
     (new), Quivering Palm (Instill Vibrations, new; End Vibrations) and Warrior of the Open Hand's grant list, Flesh
     and Clay Golems. Not built here: the Robe of Eyes' Daylight (R5, its engine part cut) and the Wand of Wonder (R10, C6b).
   - Limits: the wound's and the swallowed creature's escapes, Phantasmal Force's Study check, the golem creator's calm
@@ -971,8 +997,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     `escape:<the hold's Action id>`, for N hours; Q147 (b) default). Iron Bands' note narrows to its destruction.
   - Read 8 (`releaseOf`): "can detach itself by (spending|using) N feet of [its] movement" and "take a Bonus Action to
     issue a command that releases it" give a Detach or Release Action beside the one applying the hold, costing that
-    movement or a Bonus Action, with `ends: {statuses: <its hold conditions>, fromSource: true}` (Cloaker, Darkmantle,
-    Iron Bands). A hold with a status of its own counts by that status (a Stirge's `attached`).
+    movement or a Bonus Action, with `ends: {statuses: [<the hold's Action id>], fromSource: true}` (Cloaker, Darkmantle,
+    Stirge, Iron Bands, Rope of Entanglement, Dimensional Shackles) and that id as `sourceCondition`: only that Action's
+    hold, never another its user has on the creature.
   - Read 9 (`PULLER`, `pullers` after `moveThenAttack`): a stat block's "As an action, a creature within N ft. of the X
     can pull a creature ... out ... by succeeding on a DC N ... check, and the puller takes N (XdY) <Type> damage" gives
     its holds of that DC `escapeByOthers` and `escapeAdds.free.sourceDamage` (Q147 (a) default), and its passive check
@@ -984,7 +1011,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
     cage with its own AC and HP.
   - SRD documents: Net, Falling Net (its trigger tiers; its four Escape Check documents removed), Cloaker (Detach new),
     Darkmantle (Detach new, Crush (check) removed), Gelatinous Cube, Bearded Devil (Stanch Wound removed), Horned Devil
-    (plan conflict 6), Maze, Phantasmal Force (Cast) and the Hat of Many Spells copy, Iron Bands (Release new).
+    (plan conflict 6), Maze, Phantasmal Force (Cast), Iron Bands (Release new).
     Unchanged: Poisoned Needle, Bag of Devouring, the Flesh Golem's calm, the Stirge, the swallow escapes, Rolling Stone,
     the Fire-Casting Statue's Study check.
   - Census: SRD real gaps 159 to 154, informational 314 to 313. The Ooze Cube's two passive notes became one "silent"
@@ -1008,7 +1035,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Other plausible uses, as wording only: a homebrew Shroud spell "ends early if the target makes an attack roll, deals
     damage, or casts a spell"; a homebrew binding "until the warlock dies or is on a different plane"; a curse "until a
     spell restores Hit Points to the target".
-  - SRD documents (25): Invisibility, Potion of Invisibility, Dust of Disappearance, Hat of Many Spells: Invisibility,
+  - SRD documents (24): Invisibility, Potion of Invisibility, Dust of Disappearance,
     Staff of the Magi: Invisibility, One with Shadows, Sanctuary (Cast); the Invisibility copies on the Adult and Ancient
     Blue Dragon (two copies), Archmage, Djinni, Efreeti, Green Hag, Imp, Lich, Mage, Oni, Planetar, Quasit, Rakshasa and
     Sprite; the Priest Acolyte's Sanctuary, the Aboleth's Dominate Mind, the Bearded Devil's Infernal Glaive and the

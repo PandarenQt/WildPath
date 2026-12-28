@@ -225,11 +225,11 @@
             "type": "single",
             "required": true,
             "count": 1,
-            "sourceCondition": "blinded"
+            "sourceCondition": "action:srd-crush"
           },
           "ends": {
             "statuses": [
-              "blinded"
+              "action:srd-crush"
             ],
             "fromSource": true
           },

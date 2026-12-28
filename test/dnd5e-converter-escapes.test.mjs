@@ -42,8 +42,8 @@ test("reads 1, 2, 4 and 8: a Cloaker's Blinded is a hold freed by others, its DC
     escapeByOthers: true});
   const detach = named(cloaker, "Attach (Detach)");
   assert.deepEqual([detach.system.definition.costs, detach.system.definition.targeting, detach.system.definition.ends],
-    [{allOf: [{capability: "movement", amount: 5}]}, {type: "single", required: true, count: 1, sourceCondition: "blinded"},
-      {statuses: ["blinded"], fromSource: true}]);
+    [{allOf: [{capability: "movement", amount: 5}]}, {type: "single", required: true, count: 1, sourceCondition: attack.system.definition.id},
+      {statuses: [attack.system.definition.id], fromSource: true}]);
   assert.ok(!cloaker.notes.some(note => note.includes("Detach Attempt")), "its Detach Attempt is the hold's, no note");
   [attack, detach].forEach(valid);
 
@@ -69,7 +69,7 @@ test("reads 1, 4 and 8: a Darkmantle's hold is its creature's own to break, its 
   assert.deepEqual(blinded.metadata, {escapeDC: 13, escapeSkills: ["athletics"], escapeEndsAll: true}, "ends its Suffocating too");
   assert.equal(suffocating.metadata, undefined);
   assert.equal(named(darkmantle, "Crush (check)"), undefined, "its check is the hold's escape");
-  assert.deepEqual(named(darkmantle, "Crush (Detach)").system.definition.ends, {statuses: ["blinded"], fromSource: true});
+  assert.deepEqual(named(darkmantle, "Crush (Detach)").system.definition.ends, {statuses: [named(darkmantle, "Crush (attack)").system.definition.id], fromSource: true});
 
   // "A creature inside the bag can take an action to try to escape" (Bag of Devouring): not the held creature.
   const bag = creature("Darkmantle", [crush(CRUSH.replace("A creature can take an action to try to detach the darkmantle from itself",
@@ -208,9 +208,9 @@ test("reads 7 and 8: Iron Bands' failed break locks its attempter out for a day,
   assert.deepEqual(result.notes, [], "its lockout and its destruction are both read");
   const release = result.items.find(item => item.name === "Iron Bands (Release)");
   assert.deepEqual([release.system.definition.costs, release.system.definition.ends], [{allOf: [{capability: "bonus-action", amount: 1}]},
-    {statuses: ["restrained"], fromSource: true}]);
+    {statuses: [thrown.system.definition.id], fromSource: true}]);
   // Only a creature the bands hold, at any distance: the throw's range is not the command's.
-  assert.deepEqual([release.system.definition.targeting.sourceCondition, release.system.definition.range], ["restrained", undefined]);
+  assert.deepEqual([release.system.definition.targeting.sourceCondition, release.system.definition.range], [thrown.system.definition.id, undefined]);
   [thrown, release].forEach(valid);
   // Without the lockout sentence no lockout is added, and the destruction alone is still read.
   const plain = bands(BANDS.replace(/ On a failed check[^.]*\./u, ""));

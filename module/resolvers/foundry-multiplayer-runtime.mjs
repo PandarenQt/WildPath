@@ -112,7 +112,7 @@ import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {AREA_ENDS_WHEN, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -1157,7 +1157,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A creature its source holds on another plane (`targeting.sourceCondition` naming a status with a `plane`: a mirror's
   // Free reaches its own prisoner, never another's): neither its plane nor the walls around where it was caught keep it out.
   const held = definition?.targeting?.sourceCondition;
-  const heldThere = target => Boolean(WILDPATH.CONDITIONS[held]?.plane) && Boolean(conditionsFrom(target, actor, game)[held]);
+  const heldThere = target => Boolean(WILDPATH.CONDITIONS[held]?.plane) && markedBy(target, actor, held, game);
   // An anchored burst's centre (the dispatcher's `coverFrom`, its own callers' only), which its cover is judged from.
   const coverSource = (authorityAction && coverFrom) ? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.id === coverFrom) ?? null : null;
   // Targets measured from the first (`targeting.within`: Chain Lightning's bolts leaping on from it): each is judged from
@@ -1312,7 +1312,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     [entry => definition?.targeting?.notSelf && (entry.actor === actor), ["WILDPATH.COMMON.NotSelf"]],
     // Only a creature with this condition from its source (`targeting.sourceCondition`: Reel pulls one Grappled by it).
     // A custom mark's slug (Phantasmal Force's) is no condition name to show, so its refusal names none.
-    [entry => held && !conditionsFrom(entry.actor, actor, game)[held], WILDPATH.CONDITIONS[held]
+    [entry => held && !markedBy(entry.actor, actor, held, game), WILDPATH.CONDITIONS[held]
       ? ["WILDPATH.COMMON.NotHeld", {condition: globalThis.game?.i18n?.localize?.(WILDPATH.CONDITIONS[held].name) ?? held}]
       : ["WILDPATH.COMMON.NotMarked"]]
   ];
@@ -1719,7 +1719,7 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       try { actorSystem = foundryActorSystemSnapshot(actor); } catch { return []; }
       const keys = targetControllerKeys(actor, {tokenId: token.id, sceneId: scene.id}, game);
       for ( const key of keys ) targetActors[key] ??= actor;
-      const ac = Number(resolveActorDefense(actor, "ac")?.value ?? NaN);
+      const ac = Number(resolveActorDefense(actor, "ac", {tags: coverFrom?.tags ?? []})?.value ?? NaN);
       return [{target: {id: actor.id ?? null, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, uuid: actor.uuid ?? null,
         tokenId: token.id, name: token.name ?? actor.name ?? ""}, keys, actorSystem,
       // Its AC, for an attack that becomes its (Cloud Rune: "using the same roll").
@@ -1830,9 +1830,9 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
         else beyond.push({actor, effect, level});
       }
     }
-    // `statuses`: each effect giving one of them, with every other effect its use gave from the same source (its effect
+    // `statuses`: each effect giving one of them, or given by the Action of that id, with every other effect its use gave from the same source (its effect
     // group: Hypnotic Pattern's Incapacitated beside its Charmed); a status toggled by hand has no group but itself.
-    const groups = new Set(effects.filter(effect => [...(effect.statuses ?? [])].some(status => statuses.has(status)))
+    const groups = new Set(effects.filter(effect => effectMarks(effect).some(mark => statuses.has(mark)))
       .map(effectGroupKey));
     for ( const effect of actor.effects ) if ( groups.has(effectGroupKey(effect)) && !ids.includes(effect.id) ) ids.push(effect.id);
     // Above the level it was cast at: its caster's check for each.
@@ -4002,10 +4002,11 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     .map(token => ({token, actor: token.actor, hint: {tokenId: token.id, sceneId: token.parent?.id ?? null}}));
   if ( definition.attack ) {
     const turn = combatTurnKey(actor, game);
+    const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
     const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
-      const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
+      const armor = resolveActorDefense(entry.actor, defenseKey, {tags})?.value;
       if ( !Number.isFinite(armor) ) return [];
       const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
       const seenOf = () => seen;

@@ -19,7 +19,34 @@
         ]
       },
       "targeting": {
-        "type": "self"
+        "type": "single",
+        "required": true,
+        "count": 1,
+        "eligible": {
+          "any": [
+            {
+              "hasCondition": "grappled"
+            },
+            {
+              "hasCondition": "incapacitated"
+            },
+            {
+              "hasCondition": "stunned"
+            },
+            {
+              "hasCondition": "paralyzed"
+            },
+            {
+              "hasCondition": "petrified"
+            },
+            {
+              "hasCondition": "unconscious"
+            },
+            {
+              "hasCondition": "restrained"
+            }
+          ]
+        }
       },
       "check": {
         "skill": "athletics",
@@ -27,7 +54,31 @@
           "value": 13
         }
       },
-      "label": "Chain (Wrap Chain Check)"
+      "label": "Chain (Wrap Chain Check)",
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "restrained",
+          "metadata": {
+            "escapeDC": 18,
+            "escapeSkills": [
+              "acrobatics",
+              "athletics"
+            ],
+            "escapeSkillDCs": {
+              "athletics": 20
+            }
+          }
+        }
+      ]
     },
     "ruleElements": []
   },

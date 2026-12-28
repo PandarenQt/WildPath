@@ -68,7 +68,8 @@
       },
       "grants": [
         "dmgElvenChain000"
-      ]
+      ],
+      "trained": true
     }
   }
 }

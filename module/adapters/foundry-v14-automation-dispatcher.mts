@@ -10,7 +10,7 @@ import {environmentContext} from "./foundry-v14-environment.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
-import {carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {creatureToken, creatureTokens, deadCreature, firstTurnOf} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
@@ -97,7 +97,7 @@ function barredTarget(definition: Data, token: Placed | null, other: Placed) {
   return (notHostile === true && tokensHostile(token as never, other as never))
     || (typeof maxSize === "string" && !pushable(size(other), maxSize))
     || (Number.isFinite(maxSizeAboveSource) && Boolean(token) && (rank(other) > rank(token!) + Number(maxSizeAboveSource)))
-    || (typeof sourceCondition === "string" && !fromSource(other.actor, token?.actor)[sourceCondition]);
+    || (typeof sourceCondition === "string" && !markedBy(other.actor, token?.actor, sourceCondition));
 }
 
 /**

@@ -88,7 +88,11 @@
           }
         ]
       },
-      "label": "Oil of Sharpness (Apply Oil to Weapon)"
+      "label": "Oil of Sharpness (Apply Oil to Weapon)",
+      "longUse": {
+        "value": 1,
+        "units": "minutes"
+      }
     },
     "ruleElements": [
       {

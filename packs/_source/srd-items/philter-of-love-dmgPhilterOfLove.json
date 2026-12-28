@@ -45,7 +45,7 @@
           "type": "condition",
           "conditionId": "charmed",
           "duration": {
-            "value": 600,
+            "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
           }

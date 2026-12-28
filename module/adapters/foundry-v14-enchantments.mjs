@@ -120,7 +120,8 @@ export function createFoundryEnchantments({ game, logger = console }) {
                             // its own, and each new one starts unattuned (Q43, Q107 (a)).
                             ...(spec.attunement ? { attunement: "required" } : {}), ...(gear?.system?.attunement ? { attunedWith: gear.id } : {}),
                             ...(effect.grantedActions?.length ? { grantedActions: effect.grantedActions } : {}),
-                            ...(effect.dropsRules?.length ? { dropsRules: effect.dropsRules } : {}), ...(effect.lostOnHit ? { lostOnHit: true } : {}) } } } }]);
+                            ...(effect.dropsRules?.length ? { dropsRules: effect.dropsRules } : {}), ...(effect.lostOnHit ? { lostOnHit: true } : {}),
+                            ...(effect.trained ? { trained: true } : {}) } } } }]);
         return created ?? null;
     }
     return { afterResolution };

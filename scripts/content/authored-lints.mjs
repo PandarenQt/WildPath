@@ -33,7 +33,7 @@ const ROLL_FACT = /^(?:attack|save|check|event|environment|enemiesWithin|target\
 const asksUnread = (domain, value) => { const seen = ROLL_FACTS.find(([on]) => on.test(domain))?.[1];
   return some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && ROLL_FACT.test(path) && !seen?.test(path))); };
 /** Statistics read with no tags of the Action: a check's Modifier knows its ability and skill, the others nothing. */
-const UNTAGGED = /^(?:check|initiative|concentration|defense|speed|resources)(?:\.|$)/;
+const UNTAGGED = /^(?:check|initiative|concentration|speed|resources)(?:\.|$)/;
 const OWN_TAGS = new Set([...Object.keys(WILDPATH.ABILITIES), ...Object.keys(WILDPATH.SKILLS)]);
 /** Tags no attack has where its rules are read (attackTags): some are on a reaction's event only. An unarmed strike's own tag `unarmed` is there. */
 const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportunity|attack|attack:.*)$/;
@@ -97,12 +97,12 @@ export const LINTS = [
     && tagsOf(asked(value.data)).some(tag => NOT_EVENT_TAGS.test(tag))},
   {says: "it is read without its creature's conditions, so hasCondition never holds and missingCondition always does: put the rule in the effect itself", rule: ({type, predicate, data}) => (type === "Suppress") && asksConditions([predicate, data.predicate])},
   {says: "no attack has these tags here (they are on a reaction's event): use the domain (attack.weapon, damage.spell), or the fact attack.opportunity", rule: ({type, data, predicate}) => ["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
-    && domainsOf(data).some(domain => /^(?:attack|damage)/.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => NOT_ATTACK_TAGS.test(tag))},
+    && domainsOf(data).some(domain => /^(?:attack|damage|defense)/.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => NOT_ATTACK_TAGS.test(tag))},
   {says: "a save is tagged damage:<type> only when its Action is, as most spells are: say in byHand that breaths, items and traps are not", rule: ({type, data, predicate}) => ["RollMode", "RollOutcome", "Modifier", "TestOffer"].includes(type)
     && listed(data.domains ?? data.domain ?? data.tests).some(domain => /^(?:save|imposed\.save)/.test(domain)) && tagsOf([predicate, data.predicate, data.tagsAll]).some(tag => /^damage:/.test(tag))},
   {says: "it is read without this fact of the roll: on attack and damage a bonus sees attack.*, on a save save.*, and elsewhere none; a RollMode sees them all", rule: ({type, data, predicate}) => ["Modifier", "ExtraDamage"].includes(type)
     && domainsOf(data).some(domain => asksUnread(domain, [predicate, data.predicate, data.value, data.valueExpression, data.expression]))},
-  {says: "a check's Modifier sees no tags but its ability and skill (none on AC, speed and the like): use a RollMode, or say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
+  {says: "a check's Modifier sees no tags but its ability and skill (none on speed and the like): use a RollMode, or say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
     && domainsOf(data).some(domain => UNTAGGED.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => !OWN_TAGS.has(tag))},
   {says: "an automatic Trigger does not know {self}: it is always its own creature's event", rule: value => automation(value) && JSON.stringify(asked(value.data)).includes("{self}")},
   {says: "an automatic Trigger's event has no phase but \"after\"", rule: value => automation(value) && !["after", undefined, null].includes(value.data.match?.phase)},

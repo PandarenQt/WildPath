@@ -31,7 +31,40 @@
       "targeting": {
         "type": "single",
         "required": true,
-        "count": 1
+        "count": 1,
+        "eligible": {
+          "all": [
+            {
+              "any": [
+                {
+                  "hasCondition": "incapacitated"
+                },
+                {
+                  "hasCondition": "stunned"
+                },
+                {
+                  "hasCondition": "paralyzed"
+                },
+                {
+                  "hasCondition": "petrified"
+                },
+                {
+                  "hasCondition": "unconscious"
+                }
+              ]
+            },
+            {
+              "oneOf": {
+                "path": "size",
+                "values": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              }
+            }
+          ]
+        }
       },
       "effects": [
         {
@@ -68,7 +101,46 @@
                 }
               }
             }
-          ]
+          ],
+          "slug": "dimensionally-bound",
+          "metadata": {
+            "escapeDC": 30,
+            "escapeSkills": [
+              "athletics"
+            ],
+            "escapeAdds": {
+              "escape": {
+                "effects": [
+                  {
+                    "id": "lockout",
+                    "type": "effect",
+                    "name": "Dimensional Shackles: Locked Out",
+                    "appliesTo": "source",
+                    "checkOutcomePolicy": "failure",
+                    "duration": {
+                      "value": 30,
+                      "units": "days"
+                    },
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "lockout",
+                        "type": "Forbid",
+                        "data": {
+                          "actions": {
+                            "tagsAny": [
+                              "escape:action:srd-dimensional-shackles-place-shackles"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "escapeItem": "destroy"
+          }
         }
       ],
       "label": "Dimensional Shackles (Place Shackles)"

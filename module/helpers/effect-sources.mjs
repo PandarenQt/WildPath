@@ -238,6 +238,9 @@ export function effectSpellDice(effect, caster) {
   return heldDice(effect, die, caster);
 }
 
+/** What an effect is known by to an Action that asks for or ends it: its statuses, and the id of the Action that gave it. */
+export const effectMarks = effect => [...(effect.statuses ?? []), effect.flags?.wildpath?.conditionEffect?.metadata?.actionDefinitionId ?? []].flat();
+
 /**
  * The conditions `holder` has from `source`, as `{grappled: true}`: those whose effect names `source` (by Actor or
  * Token ref) or one of its Items (an Action it used) as where the effect came from.
@@ -247,6 +250,9 @@ export function conditionsFrom(holder, source, game=globalThis.game) {
   for ( const effect of effectsFrom(holder, source, game) ) for ( const id of effect.statuses ?? [] ) from[id] = true;
   return from;
 }
+
+/** Whether `holder` has `mark` from `source` (`targeting.sourceCondition`): a condition, or an effect of the Action of that id (`effectMarks`). */
+export const markedBy = (holder, source, mark, game=globalThis.game) => effectsFrom(holder, source, game).some(effect => effectMarks(effect).includes(mark));
 
 /**
  * Whether `target` reveals `detail` (`defenses`, `damage`) to `viewer`: a `Reveal` rule on an effect `viewer` applied to
