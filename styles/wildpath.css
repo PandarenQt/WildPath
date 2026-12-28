@@ -429,7 +429,7 @@
 .wildpath.actor-sheet .sheet-row[hidden] { display: none; }
 
 /* Foundry's own icons are drawn white, for its dark interface. */
-.wildpath:is(.actor-sheet, .item, .resolution-card) :is(.condition img, .row-image, .profile-img, .granted-actions img, .card-icon)[src*="icons/svg/"] { filter: brightness(0); }
+.wildpath:is(.actor-sheet, .item, .active-effect-config, .resolution-card) :is(.condition img, .row-image, .profile-img, .img-name > img, .granted-actions img, .card-icon)[src*="icons/svg/"] { filter: brightness(0); }
 
 .wildpath.actor-sheet .wp-coins { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin: 0.25rem 0; }
 .wildpath.actor-sheet .wp-coins label { display: flex; align-items: center; gap: 0.25rem; }
@@ -662,7 +662,7 @@
 .wildpath.ability-scores .ability-score-row select, .wildpath.ability-scores .ability-score-row input { width: 4.5rem; }
 .wildpath.level-up fieldset { display: flex; flex-flow: row wrap; gap: 0.25rem 0.75rem; }
 .wildpath.level-up fieldset > legend, .wildpath.level-up fieldset > .hint, .wildpath.level-up fieldset > div[data-count], .wildpath.level-up fieldset[data-one] > div { flex-basis: 100%; }
-.wildpath.level-up .level-up-option, .wildpath.level-up .level-up-option > label, .wildpath.level-up .level-up-pick { display: inline-flex; align-items: center; gap: 0.25rem; }
+.wildpath.level-up :is(.level-up-option, .level-up-pick, .level-up-option > label, .level-up-pick > label) { display: inline-flex; align-items: center; gap: 0.25rem; }
 .wildpath.level-up .level-up-option > label { flex: 1; }
 .wildpath.level-up .level-up-info { flex: none; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; line-height: 1; }
 .wildpath.level-up .level-up-description { flex-basis: 100%; padding: 0.25rem 0.5rem; border: 1px solid var(--wp-border); border-radius: 6px; background: var(--wp-surface-strong); }

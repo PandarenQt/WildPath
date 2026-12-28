@@ -90,10 +90,10 @@ async function infoHtml(uuids) {
     const documents = (await Promise.all(uuids.split(",").map(uuid => fromUuid(uuid))));
     const parts = new Set();
     for (const document of documents) {
-        if (document?.system?.definition)
-            parts.add(`<p class="hint">${escape([...optionFacts(document.system.definition, localize),
-                // As its own sheet says it.
-                ...itemActionLines(document).map(line => line.join(" "))].join(" · "))}</p>`);
+        // What it does, as its own sheet says it.
+        const facts = document?.system?.definition ? [...optionFacts(document.system.definition, localize), ...itemActionLines(document).map(line => line.join(" "))] : [];
+        if (facts.length)
+            parts.add(`<p class="hint">${escape(facts.join(" · "))}</p>`);
         if (document?.system?.description)
             parts.add(await TextEditor.implementation.enrichHTML(document.system.description, { relativeTo: document }));
     }
