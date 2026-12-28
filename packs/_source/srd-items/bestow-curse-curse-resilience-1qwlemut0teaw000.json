@@ -15,8 +15,7 @@
         "school:necromancy",
         "spell:bestow-curse",
         "component:verbal",
-        "component:somatic",
-        "damage:necrotic"
+        "component:somatic"
       ],
       "costs": {
         "allOf": [
@@ -58,22 +57,6 @@
           }
         }
       },
-      "damage": [
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "dice",
-            "number": 1,
-            "faces": 8
-          },
-          "damageType": "necrotic",
-          "provenance": "spell-base",
-          "saveOutcomePolicy": {
-            "success": "none",
-            "failure": "full"
-          }
-        }
-      ],
       "effects": [
         {
           "id": "effect-1",

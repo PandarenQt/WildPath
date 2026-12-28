@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1150 automated, 161 manual, 231 features. Creatures: 383.
+Items: 1151 automated, 161 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -32,7 +32,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Adult Bronze Dragon | actors24 | Adult Bronze Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: effect: "Water Breathing" marks its creature (narrative) |
 | Adult Copper Dragon | actors24 | Adult Copper Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Mind Jolt: effect: "Spiked" marks its creature (narrative) |
 | Adult Gold Dragon | actors24 | Adult Gold Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Cannot Lie" marks its creature (narrative); Banish: banished: it reappears where it was; the space its text lets its user choose is by hand |
-| Adult Green Dragon | actors24 | Adult Green Dragon (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
+| Adult Green Dragon | actors24 | Adult Green Dragon (13 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
 | Adult Red Dragon | actors24 | Adult Red Dragon (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative) |
 | Adult Silver Dragon | actors24 | Adult Silver Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
 | Adult White Dragon | actors24 | Adult White Dragon (9 items) | — |
@@ -60,7 +60,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ancient Bronze Dragon | actors24 | Ancient Bronze Dragon (29 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Spellcasting: effect: "Water Breathing" marks its creature (narrative) |
 | Ancient Copper Dragon | actors24 | Ancient Copper Dragon (16 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Mind Jolt: effect: "Spiked" marks its creature (narrative) |
 | Ancient Gold Dragon | actors24 | Ancient Gold Dragon (17 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Cannot Lie" marks its creature (narrative); Banish: banished: it reappears where it was; the space its text lets its user choose is by hand |
-| Ancient Green Dragon | actors24 | Ancient Green Dragon (13 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: its end if "is targeted by another spell" is by hand; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
+| Ancient Green Dragon | actors24 | Ancient Green Dragon (14 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: its end if "is targeted by another spell" is by hand; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
 | Ancient Red Dragon | actors24 | Ancient Red Dragon (21 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated |
 | Ancient Silver Dragon | actors24 | Ancient Silver Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
 | Ancient White Dragon | actors24 | Ancient White Dragon (9 items) | — |
@@ -647,7 +647,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gate | spells24 | Gate (Small Vertical Portal) (manual), Gate (Large Vertical Portal) (manual), Gate (Small Horizontal Portal) (manual), Gate (Large Horizontal Portal) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand |
 | Gauntlets of Ogre Power | equipment24 | Gauntlets of Ogre Power (gear) | — |
 | Gaze of Two Minds | classes24 | Gaze of Two Minds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Geas | spells24 | Geas (automated) | — |
+| Geas | spells24 | Geas (automated), Geas (Damage) (automated) | — |
 | Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Transparent: "check" is passive or triggered (narrative): not automated; Engulf: save: what a success does besides halving its damage is by hand; Ooze Cube: occupancy: how many creatures fit inside it is by hand |
 | Gem | equipment24 | Gem (gear) | "Card Effect: Jewelry" is passive or triggered (narrative): not automated; "Card Effect: Gems" is passive or triggered (narrative): not automated |
 | Gem of Brightness | equipment24 | Gem of Brightness (gear), Gem of Brightness (First Command Word) (automated), Gem of Brightness (Second Command Word) (automated), Gem of Brightness (Third Command Word) (automated) | — |
@@ -737,7 +737,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Grimlock | actors24 | Grimlock (2 items) | — |
 | Guard | actors24 | Guard (3 items) | — |
 | Guard Captain | actors24 | Guard Captain (5 items) | — |
-| Guardian Naga | actors24 | Guardian Naga (11 items) | Celestial Restoration: silent: its text names a rule that is not converted (by hand); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: activation: 1 minute is not an action-economy cost |
+| Guardian Naga | actors24 | Guardian Naga (12 items) | Celestial Restoration: silent: its text names a rule that is not converted (by hand); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: activation: 1 minute is not an action-economy cost |
 | Guardian of Faith | spells24 | Guardian of Faith (automated) | — |
 | Guardian of Faith | actors24 | Guardian of Faith (1 items) | — |
 | Guards and Wards | spells24 | Guards and Wards (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -896,7 +896,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Kobold Warrior | actors24 | Kobold Warrior (5 items) | — |
 | Kraken | actors24 | Kraken (11 items) | — |
 | Ladder | equipment24 | Ladder (gear) | — |
-| Lamia | actors24 | Lamia (18 items) | Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Lamia | actors24 | Lamia (19 items) | Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Lamp | equipment24 | Lamp (gear), Lamp (automated) | — |
 | Lamp | equipment24 | Lamp (gear), Lamp (automated) | — |
 | Lamp | equipment24 | Lamp (gear), Lamp (automated) | — |

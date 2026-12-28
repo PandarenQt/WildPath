@@ -1358,11 +1358,16 @@ equipped. Equipping it (`system.active`) turns its rules on.
     - Live: Commanded to flee, QA Caster's Dagger was refused, and a step back toward the Bandit Captain was refused.
       Commanded to drop, the Captain put down its Scimitar when its turn started. Bestow Curse's Curse Attacks gives
   Disadvantage on the creature's attacks against its caster (`attack.fromTarget`), and Curse Resilience 1d8 Necrotic when
-  its caster hits it (as Hunter's Mark); Curse Actions stays a marker. `EFFECTS_BY_HAND` can now be keyed by activity
+  its caster hits it (as Hunter's Mark), so none as it is cast (`extraWhenDamaged`, 2026-12-28); Curse Actions stays a marker. `EFFECTS_BY_HAND` can now be keyed by activity
   ("bestow-curse/Curse Attacks"). An effect dnd5e does not mark `onSave: true` applies on a failed save only (34 effects
   had no flag and applied on a success too: Fear Aura, Petrifying Gaze, Befuddlement).
   Live (two browsers): QA Caster cursed the Bandit Captain (Curse Attacks), which then rolled 2d20kl against the Caster
   and 1d20 against QA Fighter. Command (Halt) from a 3rd-level slot on the Captain alone: its next attack was refused.
+- **Damage a cast deals later (2026-12-28).** "While <Condition>, the creature takes <dice> damage if it ..." (Geas) is no
+  part of the failed save (`damageIfItActs`). It is the spell's follow-up "<name> (Damage)": no slot, no cost, only on a
+  creature its caster has under that cast (`targeting.sourceCondition` naming the cast's Action, a stat block's cast its
+  own). "no more than once each day" leaves that creature Unaffected by it for 24 hours. shortcut (commented): not through
+  Total Cover or on another Scene.
 - **Reactions (2026-10-19).** Shield, Parry (7 SRD creatures, their own +2 to +5 AC), Uncanny Dodge, Counterspell,
   Hellish Rebuke and Storm's Thunder are offered by the engine when they apply (reactions.md); before, they only spent a
   Reaction when used by hand.
