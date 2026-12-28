@@ -878,15 +878,24 @@ function extraAttackRuleElement(ruleElement) {
  * Attack action, one attack `attack` fits, with another weapon, costs a Bonus Action that turn, or nothing where `free`
  * fits (Nick). Its damage leaves out the ability modifier unless that is negative (the `ability-damage` RollOutcome keeps
  * it). All three are predicates over the attack's tags (attackTags) and `mastery:<name>`, the mastery its creature uses.
+ * `sameWeapon`: with that weapon again instead, whatever paid for the first (Cleave, Horde Breaker). `onHit`: only once the
+ * first hits. `near`: at another creature within that many feet of one the first attacked, and with `unattacked` one
+ * it has not attacked. `abilityDamage: true` keeps the ability modifier.
  */
 function attackOpeningRuleElement(ruleElement) {
-  const {opener, attack, free=null} = ruleElement.data;
+  const {opener, attack, free=null, near=null} = ruleElement.data;
+  const flags = ["sameWeapon", "onHit", "unattacked", "abilityDamage"];
   const predicate = value => isPlainObject(value) && (evaluatePredicate(value, {tags: []}).code !== PREDICATE_CODES.INVALID);
   if ( !predicate(opener) || !predicate(attack) || ((free !== null) && !predicate(free)) ) {
     return handlerFailure("AttackOpening RuleElement requires opener and attack predicates, and free, if set, is one.");
   }
+  if ( ((near !== null) && !((typeof near === "number") && (near > 0))) || flags.some(key => ![undefined, true, false].includes(ruleElement.data[key]))
+    || (ruleElement.data.unattacked && (near === null)) ) {
+    return handlerFailure("AttackOpening RuleElement's near is a positive number of feet, unattacked needs it, and its other flags are true or false.");
+  }
   return success({attackOpenings: [{key: ruleElement.id.replace(/[.:]/g, "_"), label: ruleElement.label ?? null,
-    opener: clonePlain(opener), attack: clonePlain(attack), free: clonePlain(free)}]});
+    opener: clonePlain(opener), attack: clonePlain(attack), free: clonePlain(free),
+    ...((near !== null) ? {near} : {}), ...Object.fromEntries(flags.filter(key => ruleElement.data[key]).map(key => [key, true]))}]});
 }
 
 /**

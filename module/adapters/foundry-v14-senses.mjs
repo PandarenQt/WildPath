@@ -298,13 +298,19 @@ export function targetFacts(attackerToken, targetToken, { attacker = null, targe
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
  * whose candidates carry none of these. `damaged`: it is missing any Hit Points. `immune.<condition>`: a condition the
  * source can't give it. `fromSource.<condition>`: one it has from the source (Consume Memories: "Charmed or Grappled by the
- * aboleth"). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
+ * aboleth"). `tokenId`: its Token, and `distanceTo.<token id>` the feet from it to each Token on its Scene (Cleave's "within 5
+ * feet of the first"). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
  */
 export function ineligibleTarget(predicate, token, sourceToken) {
     if (!predicate)
         return false;
     const scene = token?.parent ?? sourceToken?.parent;
-    const facts = { conditions: [...(token?.actor?.statuses ?? [])], actor: { name: token?.actor?.name ?? "",
+    const facts = { tokenId: token?.id ?? null,
+        get distanceTo() {
+            return Object.fromEntries([...(scene?.tokens ?? [])]
+                .map(other => [other.id, tokenDistance(token, other)]));
+        },
+        conditions: [...(token?.actor?.statuses ?? [])], actor: { name: token?.actor?.name ?? "",
             // Its Items, so `wearing`, `itemCount` and `hasFeature` read; none without an Actor.
             items: token?.actor?.items ?? [],
             // Its tools, so `{proficientTool: ...}` reads.

@@ -354,6 +354,7 @@
         "Spends": "Spends",
         "ExtraAttack": "Extra attack",
         "ExtraAttackLight": "with another Light weapon",
+        "ExtraAttackCleave": "on a second creature within 5 feet of the first",
         "ExtraAttackOther": "with another weapon",
         "Range": {
           "Label": "Range",

@@ -1919,7 +1919,7 @@ of one name each have a pool of their own (Channel Divinity: `channel-divinity-c
   otherwise (a reaction's `replaceCost`, a `replace-cost` choice), or free by another Action, it replaces no attack: it
   neither draws on the pool nor fills it.
 
-**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?}`, each a predicate over
+**An attack that opens another (2026-12-28, Q163 (c)).** `AttackOpening {opener, attack, free?, sameWeapon?, onHit?, near?, unattacked?, abilityDamage?}`, the first three each a predicate over
 the attack's tags (`attackTags`: `light`, `melee-weapon`, `category:martial`, `base:dagger`, ...) and `mastery:<name>`, the
 mastery its creature uses with that weapon:
 - Once its creature makes an attack `opener` fits as part of the Attack action (paid with the Action or from the pool that
@@ -1933,6 +1933,15 @@ mastery its creature uses with that weapon:
   is never one, nor is one another Action uses (`useActions`: True Strike's weapon), so it keeps its ability modifier.
 - The payment records both in `flags.wildpath.onceUsed`, as `opens:<rule id>:<weapon Item id>` and `opened:<rule id>`, so
   each rule opens one attack a turn. Outside combat no Action is counted and nothing opens.
+- With `sameWeapon: true` the opened attack is with that weapon again, and any payment of the first opens it, not only the
+  Attack action. `onHit: true` opens it only once the first hits. `near: <feet>` limits it to another creature within that
+  distance of one the first attacked (`targeting.eligible`, by `tokenId` and `distanceTo.<token id>`), and `unattacked: true` to
+  one that weapon has not attacked this turn. `abilityDamage: true` keeps the ability modifier. Such an attack is recorded as
+  it is paid, once its hits are known: `flags.wildpath.openedNear.<rule id>: {turn, weapon, targets: [token ids]}`. shortcut: a
+  reaction's hit (an Opportunity Attack) opens none; upgrade when a reaction's Action reads openings.
+- Every creature has the rule `cleave`, for a weapon whose Cleave mastery it uses: `{opener and attack: {tagsAll: ["melee",
+  "mastery:cleave"]}, free, sameWeapon, onHit, near: 5}`. 2024 Horde Breaker is `{opener and attack: {tagsAny: ["melee", "ranged"]}, free,
+  sameWeapon, near: 5, unattacked, abilityDamage}`.
 - Every creature has the rule `light` (`WildPathActor#getAttackOpenings`): any Light weapon in 2024, Light melee weapons
   under the 2014 rules, `free` on `mastery:nick`. A feature opening another attack (a Dual Wielder feat; the SRD has none)
   is one more rule with an id of its own. shortcut: WildPath does not know what is in which hand, so any other

@@ -4552,7 +4552,7 @@ function createPaymentStage() {
           resolver: "ResourceResolver",
           plan: controllerPayment.mutationPlan,
           payerRef: input.controller.actorRef
-        }] : []), ...oncePerTurnPlans(state.metadata?.once), ...attackOpeningPlans(state.actionDefinition, payment.paymentPlan),
+        }] : []), ...oncePerTurnPlans(state.metadata?.once), ...attackOpeningPlans(state.actionDefinition, payment.paymentPlan, state.results?.attackResolution),
         // One spell slot per turn: a slot Boon of Spell Recall kept was not expended.
         ...((castsWithSlot(payment.paymentPlan, state.actionDefinition?.tags) && !recall?.kept) ? oncePerTurnPlans(input.actorSystem?.slotTurn) : []),
         // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
@@ -4943,10 +4943,11 @@ function oncePerTurnPlans(once) {
 
 /**
  * What a weapon attack records of the attacks others open (withAttackOpenings), with its payment: that it was the opened
- * one, or that it opens one, being part of the Attack action (paid with the Action or a pool that Action fills).
+ * one, or that it opens one, being part of the Attack action (paid with the Action or a pool that Action fills). One opening
+ * an attack near its target records whom it attacked, or only whom it hit (`onHit`).
  */
-function attackOpeningPlans(definition, paymentPlan) {
-  const {opensAttack, openedAttack, loadingShot, reloads} = definition?.metadata ?? {};
+function attackOpeningPlans(definition, paymentPlan, attackResolution=null) {
+  const {opensAttack, openedAttack, loadingShot, reloads, opensNear} = definition?.metadata ?? {};
   const attackAction = new Set(["action", ...normalizeArray(definition?.restores).map(entry => entry?.resourceId)]);
   const paid = (paymentPlan?.resources ?? []).some(entry => attackAction.has(entry.capability) && !entry.alternativeFor);
   // A new Action: the Loading weapons fired with the last one are ready again (loadingShots).
@@ -4955,7 +4956,14 @@ function attackOpeningPlans(definition, paymentPlan) {
     const path = `flags.wildpath.onceUsed.${key}`;
     return {type: "sourceUpdate", resolver: "ActionPipeline", updates: {[path]: null}, rollbackUpdates: {[path]: turn}};
   });
-  return [...[openedAttack, ...(paid ? [loadingShot, ...normalizeArray(opensAttack)] : [])].flatMap(oncePerTurnPlans), ...ready];
+  return [...[openedAttack, ...(paid ? [loadingShot, ...normalizeArray(opensAttack)] : [])].flatMap(oncePerTurnPlans), ...ready,
+    ...normalizeArray(opensNear).filter(({anyPayment}) => paid || anyPayment).flatMap(({key, turn, weapon, targets, onHit}) => {
+      const attacked = [...(attackResolution?.hits ?? []), ...(onHit ? [] : attackResolution?.misses ?? [])].map(({target}) => rollModeTargetKey(target)).filter(Boolean);
+      if ( !attacked.length ) return [];
+      const path = `flags.wildpath.openedNear.${key}`;
+      return [{type: "sourceUpdate", resolver: "ActionPipeline", updates: {[path]: {turn, weapon, targets: [...new Set([...targets, ...attacked])]}},
+        rollbackUpdates: {[path]: targets.length ? {turn, weapon, targets} : null}}];
+    })];
 }
 
 /**

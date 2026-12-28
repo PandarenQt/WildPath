@@ -143,7 +143,8 @@ its mastery (`helpers/weapon-mastery.mts`), applied automatically:
   own Action.
 - **Nick** (2026-12-28): the Light property's extra attack, made with the Nick weapon, costs no Bonus Action, once a turn
   (`AttackOpening`, rule-elements.md).
-- **Cleave** is an extra attack: the player makes it.
+- **Cleave** (2026-12-28): a melee hit opens one attack with the same weapon at a second creature within 5 feet of the first, free,
+  once a turn, without a positive ability modifier in its damage (`AttackOpening`). Extra Attack's attacks come first.
 - **Another mastery for one attack (2026-11-29, gap-analysis mastery-sub).** The `{type: "weapon-mastery", mastery}`
   configuration effect (action-configuration.md) swaps the attack's mastery rider for another's and sets
   `attack.mastery`, so a Topple or Graze chosen still follows the attack. 2024 Tactical Master is a `choiceFor` whose

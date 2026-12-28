@@ -2,7 +2,7 @@
  * 2024 Weapon Mastery (G8): a weapon attack (`attack.weapon`, from the converter) by a creature whose training lists
  * that weapon among its masteries gains the weapon's mastery property. Push, Slow, Sap and Vex become part of the
  * attack here; Topple and Graze follow it as their own Actions (adapters/foundry-v14-weapon-mastery.mts); Nick makes
- * the Light property's extra attack free (`AttackOpening`); Cleave is an extra attack the player makes. The stored
+ * the Light property's extra attack free, and Cleave opens one with the same weapon (`AttackOpening`). The stored
  * definition is untouched: this is what the creature uses now.
  */
 

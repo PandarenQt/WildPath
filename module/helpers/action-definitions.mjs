@@ -984,7 +984,9 @@ function loadingShots(raw, item) {
  * (`metadata.opensAttack`: what its payment records in `flags.wildpath.onceUsed` when it is part of the Attack action).
  * One an attack with another weapon opened, once its creature can't pay it as an attack of its own, is that extra attack:
  * a Bonus Action, or nothing (`free`), without a positive ability modifier in its damage (`attack.abilityDamage: false`),
- * its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority agree.
+ * its use recorded (`metadata.openedAttack`). Read here, so the bar, the odds and the authority agree. One that opens an attack
+ * at a creature near its own target, or only once it hits, records whom it attacked (`flags.wildpath.openedNear.<rule id>`), and
+ * the opened attack's `targeting.eligible` admits only the creatures near one of them.
  */
 function withAttackOpenings(raw, item) {
   const actor = item?.actor ?? null;
@@ -1000,21 +1002,50 @@ function withAttackOpenings(raw, item) {
   const openings = actor.getAttackOpenings();
   const byAnother = ({key}) => Object.entries(used).some(([record, when]) => (when === turn) && record.startsWith(`opens:${key}:`)
     && ![weaponId, ...weaponFormIds].includes(record.slice(`opens:${key}:`.length)));
-  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && byAnother(opening));
+  const attackedWith = ({key}) => {
+    const record = actor.flags?.wildpath?.openedNear?.[key];
+    return ((record?.turn === turn) && Array.isArray(record.targets)) ? record : null;
+  };
+  const recorded = opening => Boolean(opening.sameWeapon || opening.onHit || opening.near);
+  const isOpen = opening => {
+    if ( !recorded(opening) ) return byAnother(opening);
+    const record = attackedWith(opening);
+    return Boolean(record?.targets.length) && ([weaponId, ...weaponFormIds].includes(record.weapon) === Boolean(opening.sameWeapon));
+  };
+  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && isOpen(opening));
   if ( opened.length && !resolvePaymentOptions({cost: raw.costs, resources: economyResourcesFromActorResources(actor.system),
     action: {tags: actionTags(raw)}}).options.length ) {
     const free = opened.find(opening => opening.free && fits(opening.free));
-    const {key, label} = free ?? opened[0];
+    const opening = free ?? opened[0];
+    const {key, label} = opening;
     const costs = ways.map(way => way.flatMap(cost => (!isAction(cost) ? [cost] : free ? [] : [{...cost, capability: ECONOMY_CAPABILITIES.BONUS_ACTION}])));
     // It is no Attack action of its own, so it fills none of the pools that one's other attacks are paid from.
     const pools = new Set(normalizeArray(raw.costs.anyOf).flat().map(cost => cost?.capability));
-    return {...raw, costs: (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]}, attack: {...raw.attack, abilityDamage: false},
+    const eligible = opening.near ? nearAttacked(attackedWith(opening).targets, opening) : null;
+    return {...raw, costs: (costs.length > 1) ? {anyOf: costs} : {allOf: costs[0]},
+      attack: opening.abilityDamage ? raw.attack : {...raw.attack, abilityDamage: false},
+      ...(eligible ? {targeting: {...raw.targeting, eligible: raw.targeting?.eligible ? {all: [raw.targeting.eligible, eligible]} : eligible}} : {}),
       restores: normalizeArray(raw.restores).filter(entry => !pools.has(entry?.resourceId)),
       metadata: {...raw.metadata, openedAttack: {key: `opened:${key}`, turn, label}}};
   }
-  const opens = openings.filter(opening => fits(opening.opener)).map(({key}) => ({key: `opens:${key}:${weaponId}`, turn}))
+  const opening = openings.filter(opening => fits(opening.opener));
+  const opens = opening.filter(entry => !recorded(entry)).map(({key}) => ({key: `opens:${key}:${weaponId}`, turn}))
     .filter(({key}) => used[key] !== turn);
-  return opens.length ? {...raw, metadata: {...raw.metadata, opensAttack: opens}} : raw;
+  // Whom it attacks is only known as it is paid, after its roll (attackOpeningPlans); the same weapon's earlier ones are kept.
+  const opensNear = opening.filter(entry => recorded(entry) && (used[`opened:${entry.key}`] !== turn)).map(entry => {
+    const earlier = attackedWith(entry);
+    return {key: entry.key, turn, weapon: weaponId, targets: (earlier?.weapon === weaponId) ? earlier.targets : [],
+      ...(entry.onHit ? {onHit: true} : {}), ...(entry.sameWeapon ? {anyPayment: true} : {})};
+  });
+  return (opens.length || opensNear.length) ? {...raw, metadata: {...raw.metadata, ...(opens.length ? {opensAttack: opens} : {}),
+    ...(opensNear.length ? {opensNear} : {})}} : raw;
+}
+
+/** `targeting.eligible` for an opened attack: another creature within `near` feet of one of the attacked `targets` (Token ids). */
+function nearAttacked(targets, {near, unattacked=false}) {
+  const isToken = id => ({equals: {path: "tokenId", value: id}});
+  const beside = {any: targets.map(id => ({all: [{atMost: {path: `distanceTo.${id}`, value: near}}, {not: isToken(id)}]}))};
+  return unattacked ? {all: [beside, {not: {any: targets.map(isToken)}}]} : beside;
 }
 
 export function actionDefinitionFromAction(action, options={}) {

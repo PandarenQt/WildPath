@@ -42,7 +42,7 @@ interface Card {id: string; flags?: {wildpath?: {resolutionId?: string; takenBac
 const HEALTH = "system.resources.health.value";
 const DEATH_SAVES = "system.deathSaves";
 /** What the steps after an Action note on a creature: what would refuse or change using it again this turn, or a phase begun. */
-const NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
+const NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "openedNear", "damageTaken", "stableSince", "mythicPhase"];
 const UNDO = Object.freeze({wildpath: {rollback: true}});
 /** A deletion that is no ending: its `effect.ended` Triggers don't run. */
 const NOT_ENDED = Object.freeze({wildpath: {ended: false, rollback: true}});

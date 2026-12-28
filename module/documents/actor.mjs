@@ -76,6 +76,10 @@ const lightAttack = (...tagsAll) => Object.freeze({schemaVersion: 1, id: "light"
   data: {opener: {tagsAll}, attack: {tagsAll}, free: {tagsAll: ["mastery:nick"]}}});
 const LIGHT_ATTACK = lightAttack("light");
 const LIGHT_ATTACK_2014 = lightAttack("light", "melee-weapon");
+/** 2024 Cleave: a melee hit with a weapon whose mastery it uses opens a free attack with it at a second creature within 5 feet. */
+const CLEAVE_ATTACK = Object.freeze({schemaVersion: 1, id: "cleave", type: "AttackOpening", label: "WILDPATH.PROMPT.Configure.ExtraAttackCleave",
+  data: {opener: {tagsAll: ["melee", "mastery:cleave"]}, attack: {tagsAll: ["melee", "mastery:cleave"]}, free: {tagsAll: ["melee"]},
+    sameWeapon: true, onHit: true, near: 5}});
 
 /**
  * Condition immunities and auras are read for every condition's suppression, and each reads every aura on the Scene: they
@@ -544,10 +548,10 @@ export default class WildPathActor extends Actor {
     return extraAttacksFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
-  /** The attacks its weapon attacks open (`AttackOpening`), the Light property's among them. */
+  /** The attacks its weapon attacks open (`AttackOpening`), the Light property's and Cleave's among them. */
   getAttackOpenings() {
     const light = (globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014") ? LIGHT_ATTACK_2014 : LIGHT_ATTACK;
-    return attackOpeningsFromRuleElements([{ruleElements: [light], source: null}, ...grantOwners(this)], ruleContext(this));
+    return attackOpeningsFromRuleElements([{ruleElements: [light, CLEAVE_ATTACK], source: null}, ...grantOwners(this)], ruleContext(this));
   }
 
   /**
