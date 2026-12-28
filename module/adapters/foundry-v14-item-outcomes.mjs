@@ -312,7 +312,8 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
         if (!holder.dropHeld || done.has(`drop:${holder.uuid}`))
             continue;
         done.add(`drop:${holder.uuid}`);
-        const dropped = await holder.dropHeld();
+        // A weapon's several attacks (Javelin, Javelin (Thrown)) are one weapon let go.
+        const dropped = (await holder.dropHeld()).filter((item, index, all) => !weaponForms(item, all).slice(1).some(form => all.indexOf(form) < index));
         if (dropped.length)
             lines.push(format("WILDPATH.ITEM.Dropped", { name: holder.name ?? "", item: dropped.map(shownName).join(", ") }));
     }

@@ -142,7 +142,8 @@ test("owningItem walks up grantedBy to the first gear; a top-level Action is its
 test("applyItemOutcomes: the granting Item from the run's item, a held drop on a synthetic Actor, a card line, a notice without rights", async () => {
   const log = [];
   const actor = creature([{id: "wand", type: "gear", name: "Wand"}, {id: "zap", name: "Zap", flags: {wildpath: {grantedBy: "wand"}}}], log);
-  const synthetic = {uuid: "Scene.s.Token.t.Actor.a", name: "Orc", dropHeld: async () => [{name: "Axe"}, {name: "Shield"}]};
+  const synthetic = {uuid: "Scene.s.Token.t.Actor.a", name: "Orc", dropHeld: async () => [{name: "Axe"}, ...["Javelin", "Javelin (Thrown)"].map(name => ({
+    id: name, name, type: "action", flags: {wildpath: {source: {id: "javelin"}}}, system: {definition: {id: name, attack: {weapon: {category: "simple"}}}}})), {name: "Shield"}]};
   const messages = [];
   globalThis.ChatMessage = {create: async data => messages.push(data)};
   const warnings = [];
@@ -157,7 +158,7 @@ test("applyItemOutcomes: the granting Item from the run's item, a held drop on a
   const lines = await applyItemOutcomes(event, {fromUuid, game});
   assert.deepEqual(log, [["delete", "wand"]], "the wand its Trigger's Action ran for, destroyed once for two rows");
   assert.equal(lines.length, 2);
-  assert.match(lines[1], /Orc.*Axe, Shield/u);
+  assert.match(lines[1], /Orc.*Axe, Javelin, Shield/u, "a weapon with two attacks is named once");
   assert.deepEqual([messages.length, messages[0].whisper], [1, ["gm"]], "whispered as its GM-only card is");
   // A class-granted Action has no Item to destroy, and an Item this client can't update is the GM's to do by hand: both told.
   const origin = globalThis.console.warn;

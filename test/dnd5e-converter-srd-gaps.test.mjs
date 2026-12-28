@@ -381,7 +381,7 @@ test("an activation-less hazard is set by the GM as a lasting area: its template
     + "Cold damage on a failed save.</p>"}, activities: {a: save("actsave", "", "con", "12", 4, "cold"), b: square}}),
   {creature: {name: "Test Mold", itemNames: {}}}))[0];
   assert.deepEqual([held.name, held.system.definition.label, held.system.definition.area.persistence.triggers[0].action.label],
-    ["Test Mold (save)", "Test Mold (save)", "Test Mold"]);
+    ["Test Mold (save)", "Test Mold", "Test Mold"]);
   // A radius widens once by its reach, not on both sides.
   const ring = actions(convertItem(doc("feat", "Test Ring", "test-ring", {description: {value: "<p>When a creature enters a space within 5 feet "
     + "of the ring for the first time on a turn, it makes a DC 12 Constitution saving throw, taking 22 (4d10) Cold damage.</p>"}, activities: {

@@ -6077,7 +6077,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const contributes = choiceFor(actionDefinition);
       const requires = bothPredicates(actionDefinition.requires, gate);
       return {_id: actionId, _key: `!items!${actionId}`, name, type: "action", img,
-        system: {active: true, description, definition: {...actionDefinition, label: name, ...(requires ? {requires} : {})},
+        system: {active: true, description, definition: {...actionDefinition,
+          // Players read the label of the area a trap's tier sets, so it leaves out the levels, which its Item's name gives its GM.
+          label: trapTier ? itemName : name, ...(requires ? {requires} : {})},
           ruleElements: [pool?.rule, energy?.rule, activityPool({document, activity, scales})?.rule,
             ...(byHand?.rules?.({document, activities, scales}) ?? []), ...attackModifiers({activity, system,
             definition: actionDefinition, notes, document}), ...(actionDefinition.attack ? structuredClone(varied.rules) : []), ownCoverIgnored(document, actionDefinition)].filter(Boolean)},
