@@ -17349,6 +17349,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( choice.effects ) choice.effects = choice.effects.filter(effect => effect.type !== "scaleHealing");
   }
   const damagedKind = (damage.length && definition.save) ? damageTypeLimit(system.description?.value) : null;
+  if ( spell && level && (activity.consumption?.spellSlot !== false) ) mergeSlotSteps(document, effects, groups);
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => ({...component,
     ...(damagedKind ? {predicate: structuredClone(damagedKind)} : {})}));
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
@@ -17946,6 +17947,24 @@ function slotGrowth(expression, part, {spell, level}) {
     : ((!dice && bonus && (expression.type === "constant")) ? offset => expression.value + (bonus * offset) : null);
   return grows ? {expression: {type: "table", key: {type: "constant", value: SLOT_TOKEN}, default: expression,
     rows: Object.fromEntries(Array.from({length: 10 - level}, (_, offset) => [level + offset, grows(offset)]))}} : {byHand: true};
+}
+
+/**
+ * An effect dnd5e writes once per slot level ("Level 2: +5 Max HP" to "Level 9: +40 Max HP": Aid), alike but for one
+ * Modifier's number: a single effect whose number is a table on the slot chosen (SLOT_TOKEN), so no higher step can be
+ * picked with a lower slot. Its options (`groups`) go with it. Left as it is when the steps differ in anything else.
+ */
+function mergeSlotSteps(document, effects, groups) {
+  const steps = effects.map(effect => ({effect, level: number(/^Level (\d): /u.exec(effect.name ?? "")?.[1]), rule: effect.ruleElements?.[0]}));
+  const shape = ({effect, rule}) => JSON.stringify([{...effect, id: null, name: null, img: null, ruleElements: null}, {...rule, id: null, data: {...rule?.data, value: null}}]);
+  if ( (steps.length < 2) || !steps.every(step => step.level && (step.effect.ruleElements.length === 1) && Number.isFinite(step.rule.data?.value)
+    && (shape(step) === shape(steps[0]))) ) return;
+  const [{effect, rule}] = steps;
+  const {value, ...data} = rule.data;
+  effects.splice(0, effects.length, {...effect, name: document.name, ruleElements: [{...rule, id: slugify(document.name), data: {...data,
+    valueExpression: {type: "table", key: {type: "constant", value: SLOT_TOKEN}, default: value,
+      rows: Object.fromEntries(steps.map(step => [step.level, step.rule.data.value]))}}}]});
+  groups.length = 0;
 }
 
 /**

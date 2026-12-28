@@ -2,6 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor, convertItem, damageTypeLimit, targetTypesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {raisedMaximum} from "../module/resolvers/action-resolver.mjs";
 import {assertReads, SRD, id, spellActivity, valid} from "./fixtures/converter-reads.mjs";
 
 // SRD spell and stat-block wording read into rules. Synthetic documents in dnd5e 6.x's shape (mechanics only).
@@ -75,6 +77,20 @@ test("Heroism's Temporary Hit Points come at the start of each turn, as many as 
   const amount = level => Object.values(landed(level).effects.conditions[0].conditionDefinitions)[0].ruleElements.at(-1).data.action.healing[0].expression;
   assert.deepEqual([amount(16), amount(8)], [{type: "constant", value: 3}, {type: "constant", value: 0}], "the caster's, a constant once it lands");
   assert.equal(give("The creature gains Temporary Hit Points equal to your spellcasting ability modifier.").healing.length, 1);
+});
+
+test("an effect written once per slot level is one effect whose number follows the slot", () => {
+  const step = (level, value) => effect(`eff${level}`, `Level ${level}: +${value} Max HP`, {changes: [{key: "system.attributes.hp.tempmax", mode: 2, value: String(value)}]});
+  const aid = definitionOf(spell("Test Aid", "Each target's Hit Point maximum and current Hit Points increase by 5 for the duration.",
+    {a: spellActivity("act1", "heal", {effects: [{_id: "eff2"}, {_id: "eff3"}], healing: {number: null, bonus: "5", types: ["healing"]}})},
+    [step(2, 5), step(3, 10)], {level: 2}));
+  valid(aid);
+  assert.deepEqual(aid.configuration.map(choice => choice.id), ["spell-slot"], "no separate choice of its step");
+  assert.deepEqual([aid.effects.length, aid.effects[0].name, aid.effects[0].raisesHealth], [1, "Test Aid", true]);
+  const cast = slot => resolveActionConfiguration({definition: aid, choices: {"spell-slot": {resourceId: `spell-slot.${slot}`}},
+    actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: `spell-slot.${slot}`, value: 1, max: 1}]}}).configuration.effectiveDefinition;
+  const raised = slot => raisedMaximum(cast(slot).effects[0].ruleElements);
+  assert.deepEqual([raised(2), raised(3)], [5, 10]);
 });
 
 test("a grapple's escape DC is its creature's looked-up skill, a save's own DC when its text names none, else noted", () => {
