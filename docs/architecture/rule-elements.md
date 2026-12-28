@@ -593,7 +593,7 @@ type its text gives each effect by name ("2d8 Fire damage from a warm shield": W
 gets one for its duration to carry it (Armor of Agathys). SRD: Fire Shield's two shields and Holy Aura's Holy Protection,
 which also takes "other creatures have Disadvantage on attack rolls against them" as an `attacked` Disadvantage RollMode.
 By hand: Armor of Agathys ending early when its Temporary Hit Points are gone (noted), Holy Aura's Emanation following
-its caster (the effect is given when cast), and Fire Shield's light. Not yet checked in live Foundry.
+its caster (the effect is given when cast, to the creatures its caster picks in it, never the caster itself), and Fire Shield's light. Not yet checked in live Foundry.
 
 An opportunity attack is authored as:
 
@@ -1589,7 +1589,7 @@ Good's "Dispelling Evil and Good" (as "Protected", from five creature types, for
 from Death" (a `health.zero` rule on the effect: dropped to 0, its creature is at 1 instead and the effect ends;
 `zeroHpFor` reads effects too, 2026-10-23), "<Type> Protection" (Resistance), and Acid Arrow's
 "Lingering Acid": an automatic
-`turn.ended` Trigger on the effect deals its 2d4 Acid, and it lasts until the end of the caster's next turn (an
+`turn.ended` Trigger on the effect deals its 2d4 Acid (1d4 more for each slot level above 2), and it lasts until the end of the caster's next turn (an
 effect's Triggers run like an Item's; the spell's separate later-damage Action is dropped).
 Added 2026-10-24: "Clouded" (Concentration Disadvantage), "No Reactions", "Whipped: No Opportunity Attacks" and "No
 Opportunity Attacks" (the slug, for dnd5e's duration), "Save Disadvantage: Intelligence", Regenerate's "Regenerating"

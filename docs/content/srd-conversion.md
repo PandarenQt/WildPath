@@ -989,7 +989,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Medallion of Thoughts | equipment24 | Medallion of Thoughts (gear), Medallion of Thoughts: Detect Thoughts (manual), Medallion of Thoughts: Detect Thoughts (Probe Deeper) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand; save: a failure marks its creature (narrative) |
 | Medium Animated Object | actors24 | Medium Animated Object (2 items) | — |
 | Medusa | actors24 | Medusa (7 items) | — |
-| Meld into Stone | spells24 | Meld into Stone (damage) (automated), Meld into Stone (damage) (automated) | — |
+| Meld into Stone | spells24 | Meld into Stone (Cast) (automated), Meld into Stone (partial destruction) (automated), Meld into Stone (complete destruction) (automated) | effect: "Meld into Stone" marks its creature only; its rules are by hand |
 | Memorize Spell | classes24 | Memorize Spell (feature) | — |
 | Mending | spells24 | Mending (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Merfolk Skirmisher | actors24 | Merfolk Skirmisher (4 items) | — |

@@ -82,9 +82,58 @@
                     {
                       "id": "acid",
                       "expression": {
-                        "type": "dice",
-                        "number": 2,
-                        "faces": 4
+                        "type": "table",
+                        "key": {
+                          "type": "constant",
+                          "value": "{{spell-slot}}"
+                        },
+                        "default": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 4
+                        },
+                        "rows": {
+                          "2": {
+                            "type": "dice",
+                            "number": 2,
+                            "faces": 4
+                          },
+                          "3": {
+                            "type": "dice",
+                            "number": 3,
+                            "faces": 4
+                          },
+                          "4": {
+                            "type": "dice",
+                            "number": 4,
+                            "faces": 4
+                          },
+                          "5": {
+                            "type": "dice",
+                            "number": 5,
+                            "faces": 4
+                          },
+                          "6": {
+                            "type": "dice",
+                            "number": 6,
+                            "faces": 4
+                          },
+                          "7": {
+                            "type": "dice",
+                            "number": 7,
+                            "faces": 4
+                          },
+                          "8": {
+                            "type": "dice",
+                            "number": 8,
+                            "faces": 4
+                          },
+                          "9": {
+                            "type": "dice",
+                            "number": 9,
+                            "faces": 4
+                          }
+                        }
                       },
                       "damageType": "acid",
                       "provenance": "spell-base"
@@ -181,6 +230,9 @@
                 "number": 1,
                 "faces": 4
               }
+            },
+            {
+              "type": "bindChoice"
             }
           ]
         }

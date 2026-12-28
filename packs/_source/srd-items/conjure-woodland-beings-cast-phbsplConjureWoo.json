@@ -30,7 +30,10 @@
         "type": "self"
       },
       "targeting": {
-        "type": "area"
+        "type": "area",
+        "refinementPolicy": {
+          "requiresSelection": true
+        }
       },
       "area": {
         "shape": "emanation",
@@ -44,6 +47,7 @@
             "value": 100
           },
           "concentration": true,
+          "affects": "enemies",
           "triggers": [
             {
               "on": [

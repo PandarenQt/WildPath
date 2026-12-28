@@ -582,7 +582,8 @@ its pool so: options valued at the spell's level and up, each above the first ad
   wielder's spells of 3rd level or lower. Shortcut: the converter marks a follow-up only where dnd5e's activity spends no slot
   or the spell's text names the activity in a sentence giving it "on your next turn" or "on your later turns" (Detect
   Thoughts' Probe Deeper, `laterTurnUse`, which requires the cast's marker on its caster), so a cantrip's later activity that costs an Action (Produce Flame's Hurl Fire)
-  and a leveled spell's that dnd5e writes as spending one (Dimension Door's damage, Meld into Stone's damage) are listed as casts;
+  and a leveled spell's that dnd5e writes as spending one are listed as casts, except a mishap the text deals to the caster
+  (`casterMishaps`: Dimension Door's failed arrival, being expelled from Meld into Stone's stone), a follow-up since 2026-12-28;
   Q92(f)'s one-Action limit is held for the rest until the converter marks them.
 
 Weapon enchantments use both (content-packs.md): Magic Weapon, Sacred Weapon, Pact of the Blade and Shillelagh. A

@@ -74,6 +74,33 @@
           "effects": []
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "invisible",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "hours"
+          },
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "attacks",
+              "damages",
+              {
+                "when": "acts",
+                "actions": {
+                  "tagsAny": [
+                    "cast"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
       "range": {
         "type": "self"
       },

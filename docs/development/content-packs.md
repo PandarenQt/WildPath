@@ -615,6 +615,25 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   `test.resolved` Trigger gives that back on a failed check while it draws the table (`restores`, `draw`). A result giving a
   condition gives it; any other is named on the card, a nested "rolling 1d10" split into its own results where the totals
   share out evenly. By hand: the spell cast on a success, and those named results.
+- **A spell's mishap to its caster (2026-12-28, `casterMishaps`).** Damage the text deals "to you", or to "you and any
+  creature traveling with you each", is a follow-up with no slot and no cost, though dnd5e has it cast the spell. Dimension
+  Door's hits its caster when nobody is targeted, else up to two creatures within 5 feet, never an enemy; also a Lich's, a
+  Spirit Naga's and a Cape of the Mountebank's. Meld into Stone, which dnd5e gives only its damage, gains its Cast
+  (`missingMeld`): it spends the slot and leaves a marker for 8 hours. Its two damage Actions, partial and complete
+  destruction, need that marker, end it and give Prone; they keep the document ids they had before the Cast, which has a new
+  one, so Refresh items updates them in place (their names stay). By hand: using the damage when it happens, a passenger taking it
+  (target both), and what the melded caster can sense and do.
+- **Areas that take sides (2026-12-28).** "Choose up to six creatures in a 30-foot-radius Sphere" (Mass Cure Wounds, a Staff of
+  Healing's too) asks for at most that many (`chosenUpTo`). "ends its turn there, you can force that creature to make" (Conjure
+  Woodland Beings) spares its caster's side later on and asks at the cast (`FORCES_IN_AREA`). Holy Aura's cast asks which
+  creatures it protects. By hand: its Emanation going with its caster (one who comes in later gets nothing, one who leaves
+  keeps it), and its caster's own protection.
+- **Spell facts from the text (2026-12-28).** "You gain the Invisible condition at the same time that an illusory double of you
+  appears" (Mislead) is that condition on the caster beside the summon, ending as Invisibility does (`summonerCondition`).
+  "take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest" (Contact Other Plane) is a
+  marker with `restsLeft: 1` and the condition, which ends with it (`failedUntilLongRest`); Greater Restoration ending it is
+  by hand. "a willing creature you touch has Darkvision with a range of 150 feet" replaces dnd5e's 120 (`darkvisionRange`).
+  Acid Arrow's later damage grows with the slot (`slotGrowth`), the black dragons' with the level they cast it at.
 - **Effects only the text gives (2026-12-27).** A potion "under the effect of the Bless spell" whose only use leaves out its one
   effect gives it with that use (`withEffectInText`: Potion of Heroism). Gear that turns its wearer Invisible "until the ring is
   removed or until you take a Bonus Action to become visible again" gets both Actions (`turnsWearerInvisible`): the condition ends
@@ -827,7 +846,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Magic Circle (the chosen types can't willingly enter; its gating-nothing save dropped), Conjure Minor Elementals (Cast)
   (Difficult Terrain for enemies only), Nature's Sanctuary (Spectral Trees and Vines) and Rod of Alertness (Plant Rod)
   (held on "you and your allies" only) and Nature's Sanctuary (Move) (`moveArea` of its sibling). Unchanged: Holy Aura
-  (no side read), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
+  (no side read; since 2026-12-28 its cast asks which creatures, below), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
   - By hand ("area:" notes): Hallow's Extra Effect and charm suppression, Forbiddance's password, portals and
     permanence, Magic Circle's teleport save, Disadvantage, charm protection and reverse direction, Conjure Minor
     Elementals' extra 2d8, Nature's Sanctuary's ending on Incapacitated or death and where its Move may take the Cube
@@ -1039,7 +1058,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Staff of the Magi: Invisibility, One with Shadows, Sanctuary (Cast); the Invisibility copies on the Adult and Ancient
     Blue Dragon (two copies), Archmage, Djinni, Efreeti, Green Hag, Imp, Lich, Mage, Oni, Planetar, Quasit, Rakshasa and
     Sprite; the Priest Acolyte's Sanctuary, the Aboleth's Dominate Mind, the Bearded Devil's Infernal Glaive and the
-    Horned Devil's Infernal Tail (plan conflict 6). Unchanged: Greater Invisibility, Mislead (it converts no effect),
+    Horned Devil's Infernal Tail (plan conflict 6). Unchanged: Greater Invisibility, Mislead (its own read since 2026-12-28: `summonerCondition`),
     the Ring and Cloak of Invisibility.
   - Census: SRD real gaps 152 to 150 (the two devils' wound notes), informational 313 unchanged.
   - Not read here (no SRD wording, the books stay frozen): the 2014 "attacks or casts a spell", Armor of Agathys' "ends

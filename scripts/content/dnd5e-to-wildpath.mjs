@@ -376,6 +376,11 @@ const ENDS_ON_DAMAGING = /\bends early immediately after (?:it|the [^.,]{1,40}?)
 // another plane than its creature's ends it.
 /** A failed save's damage and condition in one clause: "saving throw or take 55 (10d10) Bludgeoning damage and have the Prone condition". */
 const TAKES_AND_HAS = /\bsaving throw\b[^.]*?\bor take\b[^.]*?\bdamage,? and (?:the target )?(?:have|has)\b/iu;
+/** "On a failed save, you take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest" (Contact Other Plane): the condition. */
+export function failedUntilLongRest(text) {
+  return CONDITION_MAP[/\bOn a failed save, (?:you|the target|a creature|a target) takes? [^.]*?\bdamage and ha(?:ve|s) the (\w+) condition until (?:you|it|the target) finish(?:es)? a Long Rest\b/iu
+    .exec(referenced(text))?.[1]?.toLowerCase()] ?? null;
+}
 const ENDS_WITH_SOURCE_AWAY = /\buntil (?:the|its) [^.,]{1,40}? dies or is on a different plane\b/iu;
 // "The wound closes ... after a spell restores Hit Points to the target" (a Bearded Devil's Infernal Glaive): a spell's
 // healing ends it, not a potion's.
@@ -3978,7 +3983,13 @@ function rangeOf({activity, system, document, attack, creature=null}) {
 // subject, not a rider after every creature in it saves; not "in that area", which Land's Aid's heal says beside its
 // save on each creature of its choice.
 const ONE_IN_AREA = /\b(?:choose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)|one creature of your choice in the (?:Line|Cone|Cube|Sphere|Cylinder) (?:must|makes))\b/iu;
-const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
+// "While in the aura, creatures of your choice have Advantage on all saving throws" (Holy Aura) too.
+const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)|\bWhile in the aura, creatures of your choice\b/iu;
+/** "up to six creatures of your choice in a 40-foot Cube" (Slow), "Choose up to six creatures in a 30-foot-radius Sphere" (Mass Cure Wounds): how many at most. */
+export function chosenUpTo(text) {
+  const match = /\b(?:up to (\w+) creatures of your choice|choose up to (\w+) creatures) in (?:a|an|the)\b/iu.exec(text);
+  return COUNTS[(match?.[1] ?? match?.[2])?.toLowerCase()] ?? null;
+}
 /** "Each creature of your choice that you can see within range", "Choose any number of creatures within range" (targetingOf). */
 const CHOSEN_IN_RANGE = /\b(?:each creature of your choice|choose any number of creatures) (?:that you can see )?(?:(?:with)?in range\b|within \d+ feet of yourself\b)/iu;
 /** "itself and each creature of your choice within 10 feet of it" (targetingOf): its user among the creatures near it. */
@@ -4147,7 +4158,7 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
       // "Each creature of your choice in" it: its user leaves creatures it covers out of its targets (target refinement,
       // Q105 (b)), "up to six" at most that many; a plain "each creature" stays every creature (Q74).
       // "You can choose another creature you can see in the Emanation" (Wrath of the Sea) is one of them.
-      const upTo = COUNTS[/\bup to (\w+) creatures of your choice in (?:a|an|the)\b/iu.exec(text)?.[1]?.toLowerCase()]
+      const upTo = chosenUpTo(text)
         ?? (ONE_IN_AREA.test(text) ? 1 : null);
       const chosen = (upTo != null) || CHOSEN_IN_AREA.test(text);
       // shortcut: a size growing with its creature is built only as its own Emanation its text has the user choose
@@ -4652,6 +4663,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? {...activity, activation: {...activity.activation, type: "action", override: true}, bonusToo: true} : activity));
   activities.push(...missingCasts(document, activities), ...repeatedUse(document, activities));
   activities.unshift(...missingTeleport(document, activities));
+  for ( const [index, activity] of activities.entries() ) activities[index] = mishapUse(document, activity);
+  activities.unshift(...missingMeld(document, activities));
   const spell = document.type === "spell";
   const level = number(system.level) ?? 0;
   // A spell-made creature's feature its spell's summon carries as an area (a Flaming Sphere's Flames, a Guardian of
@@ -5742,6 +5755,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A cantrip's later activity (Dancing Lights' Move Lights) goes on with its first's concentration; it sustains nothing itself.
     else if ( spell && !level && (index > 0) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
+    if ( activity.mishap ) definition = mishapDefinition(document, definition, activity.mishap);
+    if ( activity.melds ) {
+      const {concentration: _concentration, ...marker} = laterTurnMarker(document, lastingDuration(system.duration));
+      definition = {...definition, range: {type: "self"}, targeting: {type: "self"}, effects: [{id: "effect-1", ...marker}]};
+      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated \(utility[,)]/u.test(note)),
+        `effect: "${document.name}" marks its creature only; its rules are by hand`);
+    }
     if ( activity.laterTurn ) definition = {...definition, requires: {all: [...(definition.requires ? [definition.requires] : []),
       ...laterTurnRequires(identifierOf(document))]}};
     // What its text says ends its lasting area when another Action's area reaches it (areaEndings: a strong wind dispersing
@@ -5887,9 +5907,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1)) ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
     // So did equipment's hazard tier (Rolling Stone's passive save, gap F3): its gear keeps the document's id.
-    const idIndex = index + restatedBefore(listed);
+    // An added cast (missingMeld) takes an id of its own: the damage after it keeps the ids world copies link to.
+    const idIndex = index + restatedBefore(listed) - (usable[0].melds ? 1 : 0);
     const gearTier = trapTier && hazard?.own.includes(listed) && GEAR_TYPES.has(document.type) && (document.type !== "consumable");
-    const id = (idIndex || forEnergy || gearTier) ? stableId(`${document._id}:${idIndex}`) : document._id;
+    const id = activity.melds ? stableId(`${document._id}:cast`)
+      : (idIndex || forEnergy || gearTier) ? stableId(`${document._id}:${idIndex}`) : document._id;
     // A choice it adds to its creature's other Actions: its feature's, kept beside its own Actions (CHOICES_FOR
     // `keepsActions`), or the magic item Actions its text lets it pay for (magicItemChoice).
     const choiceFor = (actionDefinition) => {
@@ -9907,6 +9929,8 @@ function heldTurnDamage(document, activities) {
   return activity ? {activity, conditionId} : null;
 }
 
+/** "ends its turn there, you can force that creature to make a Wisdom saving throw" (Conjure Woodland Beings): its caster's choice. */
+const FORCES_IN_AREA = /\b(?:starts|ends) its turn there, you can force that creature to\b/iu;
 /** "A creature that ends its turn in the Line must make the same save" (Gust of Wind): its save again, on no entering. */
 const SAME_SAVE = /\bA creature that (starts|ends) its turn in the \w+ must make the same save\b/iu;
 /** "If an ally with 0 Hit Points starts its turn in the aura, that ally regains 1 Hit Point" (Aura of Life). */
@@ -10174,14 +10198,16 @@ export function lastingArea({document, system, definition, activity=null, repeat
   if ( structures?.cast ) acting.gmPrompt = [...(definition.gmPrompt ?? []), ...structures.entries];
   const upcast = [...several, ...(sectioned?.leaves ? [sectioned.leaves] : []), ...(blast ? [blast] : [])];
   const floor = FLOOR_SPACE.exec(text);
+  const forces = FORCES_IN_AREA.test(text);
   const sourceRules = (definition.area?.shape === "emanation") ? ownAreaHitRules(text, definition.area.size?.value) : null;
   const persistence = {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
     concentration: (system.properties ?? []).includes("concentration"),
     // "Whenever an enemy you can see enters", or "you can designate creatures to be unaffected" (Spirit Guardians): its
     // caster's side is spared. shortcut: the designated creatures are always the caster's allies.
-    // So is it for Difficult Terrain "for your enemies" (Conjure Minor Elementals).
+    // So is it for Difficult Terrain "for your enemies" (Conjure Minor Elementals), and where its caster "can force" the
+    // save (Q30's default, as Conjure Animals' pack: its enemies, not asked at each one); the cast itself asks (below).
     ...((/\benem(?:y|ies)\b/iu.test(wording?.[0] ?? "") || /designate creatures to be unaffected/iu.test(text)
-      || (terrain && ENEMY_TERRAIN.test(text))) ? {affects: "enemies"} : {}),
+      || (terrain && ENEMY_TERRAIN.test(text)) || forces) ? {affects: "enemies"} : {}),
     // "you" among them: an emanation's own creature is inside it (Rod of Alertness's planter).
     ...(allies ? {affects: "allies", ...((definition.area?.shape === "emanation") ? {includesAnchor: true} : {})} : {}),
     ...(terrain ? {difficultTerrain: terrain} : {}), ...(obscures ? {obscures} : {}),
@@ -10207,6 +10233,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
     && !own.some(entry => entry.id === choice.id)),
   ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
   return bindSlot({...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
+    ...((forces && castActs) ? {targeting: {...definition.targeting, refinementPolicy: {requiresSelection: true}}} : {}),
     area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}});
 }
 
@@ -10649,12 +10676,13 @@ function movedCreatureRules({document, system, definition, notes}) {
 /** A spell's damage at the end of its target's next turn (Acid Arrow's "Lingering Acid Damage"). */
 const LATER_ACID = /^(?:Lingering Acid Damage|End of Turn Damage)$/;
 
-/** Its Lingering Acid effect, dealing its spell's own later damage: Vitriolic Sphere's 5d4, Acid Arrow's 2d4. */
+/** Its Lingering Acid effect, dealing its spell's own later damage: Vitriolic Sphere's 5d4, Acid Arrow's 2d4 (more with a higher slot: slotGrowth). */
 function lingeringAcid(document) {
   const later = Object.values(document.system?.activities ?? {}).find(entry => (entry.type === "damage") && LATER_ACID.test(entry.name ?? ""));
   const [count, faces] = [number(later?.damage?.parts?.[0]?.number), number(later?.damage?.parts?.[0]?.denomination)];
   const acid = structuredClone(EFFECTS_BY_NAME["Lingering Acid"]);
-  if ( count && faces ) acid.ruleElements[0].data.action.damage[0].expression = dice(count, faces);
+  if ( count && faces ) acid.ruleElements[0].data.action.damage[0].expression = slotGrowth(dice(count, faces), later.damage.parts[0],
+    {spell: document.type === "spell", level: document.system.level})?.expression ?? dice(count, faces);
   return acid;
 }
 
@@ -11501,6 +11529,52 @@ function missingTeleport(document, activities) {
 }
 
 /**
+ * The damage a spell's text deals its own caster when it goes wrong: "expels you and deals 6d6 Force damage to you" (Meld
+ * into Stone), "you and any creature traveling with you each take 4d6 Force damage" (Dimension Door, `passenger`). Each
+ * `{roll, type, cause?, expels?, passenger?}`, `cause` the kind of destruction its sentence names.
+ */
+export function casterMishaps(text) {
+  const own = [...text.matchAll(/([^.]*?)\bdeals (?:\[\[\/damage )?(\d+(?:d\d+)?)(?: type=| )(\w+)(?:\]\])? damage to you\b/giu)]
+    .map(([, lead, roll, type]) => ({roll, type: type.toLowerCase(), ...(/\bexpels you and $/iu.test(lead) ? {expels: true} : {}),
+      ...(/\b\w+ destruction\b/iu.test(lead) ? {cause: /\b\w+ destruction\b/iu.exec(lead)[0].toLowerCase()} : {})}));
+  const shared = /\byou and any creature traveling with you each take (\d+d\d+) (\w+) damage\b/iu.exec(text);
+  return [...own, ...(shared ? [{roll: shared[1], type: shared[2].toLowerCase(), passenger: true}] : [])];
+}
+
+/** A spell's damage activity of such a mishap's dice (`mishap`, casterMishaps): a follow-up with no slot and no cost, though dnd5e has it cast the spell. */
+function mishapUse(document, activity) {
+  const [part, ...others] = activity.damage?.parts ?? [];
+  if ( (document.type !== "spell") || (activity.type !== "damage") || !part || others.length ) return activity;
+  const roll = part.custom?.enabled ? String(part.custom.formula ?? "").trim() : `${part.number}d${part.denomination}`;
+  const mishap = casterMishaps(plainText(document)).find(entry => entry.roll === roll);
+  return mishap ? {...activity, mishap, name: activity.name || (mishap.cause ?? ""),
+    activation: {...activity.activation, override: true, type: "", value: null, free: true},
+    consumption: {...activity.consumption, targets: [], spellSlot: false},
+    damage: {...activity.damage, parts: [{...part, types: part.types?.length ? part.types : [mishap.type]}]}} : activity;
+}
+
+/** The cast of a spell whose every activity is a mishap that expels its caster (Meld into Stone): on its caster, first. */
+function missingMeld(document, activities) {
+  if ( !activities.length || activities.some(activity => !activity.mishap?.expels) ) return [];
+  return [{_id: "missingcast00000", type: "utility", name: "Cast", sort: Math.min(0, ...activities.map(activity => activity.sort ?? 0)) - 1,
+    melds: true, activation: {override: false}, range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [],
+    consumption: {targets: [], spellSlot: true}}];
+}
+
+/**
+ * What a mishap's Action hits: its caster, and one it brought along when its text says so. One that expels its caster is
+ * used only while the spell's marker (missingMeld's cast) lasts, and ends it, with the condition "If expelled, you ... have".
+ */
+function mishapDefinition(document, definition, {expels, passenger}) {
+  const marker = identifierOf(document);
+  const left = expels ? CONDITION_MAP[/\bIf expelled, you\b[^.]*\bhave the (\w+) condition\b/iu.exec(referenced(plainText(document)))?.[1]?.toLowerCase()] : null;
+  return {...definition, ...(passenger ? {range: {type: "touch", distance: {value: 5, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 2, ...UP_TO, selfIfNone: true, notHostile: true}} : {range: {type: "self"}, targeting: {type: "self"}}),
+  ...(expels ? {requires: {hasCondition: marker}, ends: {statuses: [marker]}} : {}),
+  ...(left ? {effects: [{id: "effect-1", type: "condition", conditionId: left}]} : {})};
+}
+
+/**
  * 2014 spells an item still casts by their old compendium id with no label to name them, as their 2024 SRD id (a Rod of
  * Alertness's Detect Evil and Good; the Crook of Rao's Banishment, Beacon of Hope and Mass Cure Wounds; the Reveler's
  * Concertina's Irresistible Dance, its link an embed and its activity's name misspelled).
@@ -11540,7 +11614,7 @@ function modernSpellCopy(copy, spells) {
   // A later turn's use (laterTurnUse) spends none of them either; indexed as convertItem indexes them.
   const sorted = Object.values(spell.system.activities ?? {}).filter(activity => activity?.type).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   const activities = Object.fromEntries(Object.entries(spell.system.activities ?? {}).map(([id, activity]) => [id,
-    (uses.max && (laterTurnUse(spell, activity, sorted.indexOf(activity)).consumption?.spellSlot !== false))
+    (uses.max && (laterTurnUse(spell, mishapUse(spell, activity), sorted.indexOf(activity)).consumption?.spellSlot !== false))
       ? {...activity, consumption: {...activity.consumption,
       targets: [...(activity.consumption?.targets ?? []), {type: "itemUses", value: "1"}]}} : activity]));
   return {...spell, _id: copy._id, name: copy.name, system: {...spell.system, preparation: copy.system.preparation, uses, activities}};
@@ -11844,10 +11918,12 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const castIdOf = spellAction => `${base.id}-${slugify((spellAction === action) ? spellDocument.name : spellAction.name)}`;
   const spellActions = new Map(converted.items.filter(item => item.type === "action").map(item => [item.system.definition?.id, item]));
   // A later use with no cost of its own would be free and unlimited: by hand, unless its cast's marker gates it
-  // (gateFollowUps: Control Weather's 10-minute Change Conditions) or it reaches only what its cast is on (Geas' damage).
+  // (gateFollowUps: Control Weather's 10-minute Change Conditions) it reaches only what its cast is on (Geas' damage),
+  // or it only harms its caster (mishapDefinition).
   const later = item => !effectOf && item.system.definition?.metadata?.followUp;
   const unpaid = converted.items.filter(item => (item !== action) && (item.type === "action") && later(item)
     && !requiresMarker(item.system.definition.requires) && !spellActions.has(item.system.definition.targeting?.sourceCondition)
+    && !(item.system.definition.damage && item.system.definition.targeting?.selfIfNone)
     && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
   const followUps = converted.items.filter(item => (item !== action) && (item.type === "action") && !unpaid.includes(item)
     && ((item.system.definition?.costs?.allOf ?? []).some(cost => filled.has(cost.capability))
@@ -13487,6 +13563,13 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   const gains = rules.choose ? summonerChoice(rules.choose, concentration) : null;
   if ( gains ) Object.assign(definition, {effects: [...(definition.effects ?? []), ...gains.effects],
     configuration: [...(definition.configuration ?? []), ...gains.configuration]});
+  const hidden = summonerCondition(plainText(document));
+  if ( hidden ) {
+    const lasts = lastingDuration(system.duration);
+    const own = {id: `effect-${(definition.effects?.length ?? 0) + 1}`, type: "condition", conditionId: hidden, appliesTo: "source",
+      ...(lasts ? {duration: lasts} : {}), ...(concentration ? {concentration: true} : {})};
+    definition.effects = [...(definition.effects ?? []), ENDS_ON_ACTING.test(plainText(document)) ? withEndings(own, ACTING_ENDINGS) : own];
+  }
   if ( variant ) definition.configuration = [...(definition.configuration ?? []), variant];
   if ( profiles.length === 1 ) return {...definition, ...(range ? {range} : {}), summon: {actorRef: profiles[0].ref, ...timing}};
   const choice = {id: "summon-creature", type: "select-one", label: "Creature", required: true,
@@ -14258,8 +14341,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   // Staff of Withering: "Disadvantage ... on any ability check or saving throw that uses Strength or Constitution".
   "Withered": {ruleElements: [rollModeRule("withered", ["check.might", "check.fortitude", "save.might", "save.fortitude"], "disadvantage")]},
   // Acid Arrow: "2d4 Acid damage at the end of its next turn": at the end of its creature's turn, before the end of its
-  // caster's next one (V14 starts the effect on the caster's turn). shortcut: the later damage does not grow with the
-  // slot (+1d4 a level above 2); upgrade when an effect's trigger reads the cast level it was applied at.
+  // caster's next one (V14 starts the effect on the caster's turn).
   "Lingering Acid": {duration: {value: 1, units: "rounds", expiry: "turnEnd"}, ruleElements: [{schemaVersion: 1, id: "lingering-acid",
     type: "Trigger", data: {kind: "automation", event: "turn.ended", action: {schemaVersion: 1, id: "action:lingering-acid", label: "Lingering Acid",
       costs: {allOf: []}, damage: [{id: "acid", expression: {type: "dice", number: 2, faces: 4}, damageType: "acid", provenance: "spell-base"}]}}}]},
@@ -14498,6 +14580,11 @@ function summonerChoice(choose, concentration) {
     configuration: [{id: "summoner-gains", type: "select-one", label: choose.label, required: true,
       options: choose.options.map(option => ({id: option.id, label: option.label, value: option.id})),
       effects: [{type: "keepEffect", effectIds: choose.options.map(option => option.effect.id)}]}]};
+}
+
+/** "You gain the Invisible condition at the same time that an illusory double of you appears" (Mislead): the condition its summoner has too. */
+export function summonerCondition(text) {
+  return CONDITION_MAP[/\bYou gain the (\w+) condition at the same time that\b[^.]*\bappears\b/iu.exec(referenced(text))?.[1]?.toLowerCase()] ?? null;
 }
 
 function summonBonus(formula, level=0, spell=true) {
@@ -17511,6 +17598,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const takenText = (damage.length && !wounds) ? plainText(ownText).split(/(?<=\.)\s/u)
     .find(sentence => TAKES_AND_HAS.test(sentence) && namesActivity(sentence, activity)) : null;
   const taken = Boolean(takenText);
+  const untilRest = (definition.save && damage.length && !effects.length) ? failedUntilLongRest(plainText(ownText)) : null;
+  // A condition row has no Long Rest countdown (`restsLeft`), so a marker counts it and the condition ends with that.
+  if ( untilRest ) {
+    const slug = slugify(document.name);
+    effects.push({id: "effect-1", type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}), restsLeft: 1,
+      ruleElements: [], saveOutcomePolicy: "failure"},
+    {id: "effect-2", type: "condition", conditionId: untilRest, saveOutcomePolicy: "failure", metadata: {endsWhen: {when: "statusEnds", status: slug}}});
+    definition.effects = effects;
+  }
   // Damage dealt whatever the save (`always`) leaves a failure's own outcome to its text, beside any push.
   // Not one whose failure rolls its target's behaviour rows (a 2014 Gibbering lasting 1 turn): its draw, below, is its outcome.
   if ( definition.save && (!damage.length || wounds || taken || always) && !healing.length && !effects.length && !definition.check
@@ -19253,6 +19349,11 @@ export function namedWeaponTags(text) {
   return names ? names.split(/,? and |, /u).map(name => `base:${name.toLowerCase().replace(/[^a-z]/gu, "")}`) : null;
 }
 
+/** "a willing creature you touch has Darkvision with a range of 150 feet" (dnd5e's effect says 120), in feet, or null. */
+export function darkvisionRange(text) {
+  return Number(/\bcreature you touch has Darkvision with a range of (\d+) feet\b/iu.exec(referenced(text))?.[1]) || null;
+}
+
 /** Whether a sense its text gives lengthens one its creature has ("If you already have Darkvision, ... increases its range by 60 feet"). */
 export function lengthensSense(text, sense, feet) {
   return new RegExp(String.raw`\balready ha(?:ve|s) ${sense}\b[^.]*\bincreases? its range by ${feet} feet\b`, "iu").test(text);
@@ -19469,7 +19570,7 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // Darkvision, Feral Senses, Witch Sight, True Seeing, Stonecunning's Tremorsense; Devil's Sight (dnd5e's
       // Darkvision) is its own sense, which sees through magical Darkness.
       const sense = (/devil.?s sight/i.test(String(effect.name ?? "")) && (SENSE_KEYS[match[1]] === "darkvision")) ? "devilsSight" : SENSE_KEYS[match[1]];
-      rule("GrantSense", {sense, range: number, ...(lengthensSense(text, SENSE_KEYS[match[1]], number) ? {extend: true} : {})});
+      rule("GrantSense", {sense, range: (sense === "darkvision") ? (darkvisionRange(text) ?? number) : number, ...(lengthensSense(text, SENSE_KEYS[match[1]], number) ? {extend: true} : {})});
     } else if ( /^system\.traits\.languages\.(value|custom)$/.test(key)
       // An Intellect Devourer's Steal Body writes its Telepathy in dnd5e's custom mode.
       && ((type === "add") || ((type === "custom") && telepathyRange(change.value))) ) {
