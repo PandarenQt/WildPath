@@ -16,6 +16,7 @@ const HEALTH = "system.resources.health.value";
 const DEATH_SAVES = "system.deathSaves";
 /** What the steps after an Action note on a creature: what would refuse or change using it again this turn, or a phase begun. */
 const NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
+// Passed as a copy: Foundry writes the parent and pack onto the operation it gets.
 const UNDO = Object.freeze({ wildpath: { rollback: true } });
 /** A deletion that is no ending: its `effect.ended` Triggers don't run. */
 const NOT_ENDED = Object.freeze({ wildpath: { ended: false, rollback: true } });
@@ -218,7 +219,7 @@ export function createTakeBack({ isActiveGM, records, combats = () => [], fromUu
                     updates[path] = at(source, path);
             }
         if (Object.keys(updates).length)
-            await actor.update(updates, UNDO);
+            await actor.update(updates, { ...UNDO });
         const sustains = ["area", "summon", "form"].some(part => group.left.has(part));
         const known = new Map(before.map(effect => [effect._id, effect]));
         const present = new Set();
@@ -229,11 +230,11 @@ export function createTakeBack({ isActiveGM, records, combats = () => [], fromUu
             if (!old) {
                 // The caster's mark of a spell that left nothing standing goes too; one that did keeps the End button.
                 if (concerns(group, data) || (!sustains && flagsOf(data).concentrationMarker))
-                    await effect.delete(NOT_ENDED);
+                    await effect.delete({ ...NOT_ENDED });
             }
             else if (concerns(group, data) && !same(old, data)) {
                 const { _id, ...values } = old;
-                await effect.update(values, UNDO);
+                await effect.update(values, { ...UNDO });
             }
         }
         const gone = before.filter(effect => !present.has(effect._id));

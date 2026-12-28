@@ -13,6 +13,9 @@ const set = (target, path, value) => {
   keys.slice(0, -1).reduce((parent, key) => (parent[key] ??= {}), target)[keys.at(-1)] = structuredClone(value);
 };
 
+/** V14's Document#update and #delete write the parent and pack onto the operation they get, so a frozen one throws. */
+const asFoundry = (operation, parent) => { if ( operation ) Object.assign(operation, {parent, pack: null}); };
+
 /** An Actor that stores what is written to it, with its effects as documents; `writes` are their operations. */
 function liveActor(id, options) {
   const actor = Object.assign(fakeActor(id, options), {flags: {}, writes: [], nextId: 1});
@@ -22,12 +25,14 @@ function liveActor(id, options) {
       get type() { return stored.type; }, get system() { return stored.system; }, get flags() { return stored.flags; }, get statuses() { return stored.statuses; },
       toObject: () => structuredClone(stored),
       async update(data, operation) {
-        actor.writes.push(["update", operation]);
+        actor.writes.push(["update", operation && {...operation}]);
+        asFoundry(operation, actor);
         for ( const [path, value] of Object.entries(data) ) set(stored, path, value);
         return effect;
       },
       async delete(operation) {
-        actor.writes.push(["delete", stored.system?.type ?? stored.name, operation]);
+        actor.writes.push(["delete", stored.system?.type ?? stored.name, operation && {...operation}]);
+        asFoundry(operation, actor);
         actor.effects = actor.effects.filter(other => other !== effect);
         return effect;
       }};
@@ -36,7 +41,8 @@ function liveActor(id, options) {
   return Object.assign(actor, {
     toObject: () => structuredClone({system: actor.system, flags: actor.flags}),
     async update(data, operation) {
-      actor.writes.push(["update", operation]);
+      actor.writes.push(["update", operation && {...operation}]);
+      asFoundry(operation, null);
       for ( const [path, value] of Object.entries(foldArrayElementUpdates(actor, data)) ) set(actor, path, value);
       return actor;
     },
