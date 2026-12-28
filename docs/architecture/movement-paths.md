@@ -862,5 +862,4 @@ A grappler that ends its move higher or lower than its hold reaches takes the cr
 
 shortcuts: a move that only changes elevation tells no event, so the creature comes up with the next move that crosses a
 space; doubling back past where the creature stood is not charged; another living creature's space stops a dragged creature, as a
-carried one; a larger grappler's ruler can show the extra cost a step early (V14 takes the median of its spaces). Not
-verified live.
+carried one. Not verified live.

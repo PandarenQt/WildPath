@@ -11,12 +11,24 @@ import { onGround, perceives } from "../helpers/senses.mjs";
 ;
 const globals = globalThis;
 const leftBehind = observersLeftBehind;
-/** The Token's positions along the path to `last`: its waypoints, and each grid step between them, from the start. */
+/**
+ * Where the path to `last` starts: its last recorded waypoint. In combat the ruler goes on from this turn's moves
+ * (`passed`), which are paid for already and whose Opportunity Attacks and areas have been answered.
+ */
+function pathStart(last) {
+    let start = last;
+    while ((start.stage !== "passed") && start.previous)
+        start = start.previous;
+    return start;
+}
+/** The Token's positions along the path to `last`: its waypoints, and each grid step between them, from its start. */
 function pathPositions(token, last) {
     const source = token.document.toObject(true);
     const waypoints = [];
-    for (let waypoint = last; waypoint; waypoint = waypoint.previous)
+    const start = pathStart(last);
+    for (let waypoint = last; waypoint !== start; waypoint = waypoint.previous)
         waypoints.unshift(waypoint);
+    waypoints.unshift(start);
     const size = globals.canvas.grid.size;
     return waypoints.flatMap((waypoint, index) => {
         const from = waypoints[index - 1] ?? waypoint;
@@ -100,12 +112,15 @@ export function registerTokenRuler() {
         static WAYPOINT_LABEL_TEMPLATE = "systems/wildpath/templates/hud/waypoint-label.hbs";
         _getWaypointLabelContext(waypoint, state) {
             const context = super._getWaypointLabelContext(waypoint, state);
-            if (!context || waypoint.next)
+            if (!context || waypoint.next || (waypoint.stage === "passed"))
                 return context;
             const { i18n } = globals.game;
             const value = this.token.actor?.system?.resources?.movement?.value;
             // Without a grid the authority charges whole feet (authorizeGridlessMovement).
-            const cost = globals.canvas.grid.isGridless ? Math.floor(waypoint.measurement.cost) : waypoint.measurement.cost;
+            const start = pathStart(waypoint);
+            const planned = waypoint.measurement.cost - ((start === waypoint) || (start.stage !== "passed") ? 0 : start.measurement.cost);
+            // Two sums of Difficult Terrain's parts of a foot must not come to 9.99.
+            const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
             const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
             return { ...context, wildpath: {
                     ...(left === null ? {} : { left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
@@ -116,9 +131,13 @@ export function registerTokenRuler() {
     }
     globals.CONFIG.Token.rulerClass = WildPathTokenRuler;
     // Foundry's own cost of these moves, on the ruler: what the authority charges, the mode's extra feet beside the terrain's
-    // and those of a creature it drags.
-    // shortcut: V14 costs a larger Token space by space and takes the median, so its ruler can show a drag a step early;
-    // upgrade when the ruler shows the authority's own cost.
+    // and those of a creature it drags. V14 costs a larger Token space by space and takes the median; the authority charges
+    // Difficult Terrain when any space is in it, and a drag when none is still beside the creature dragged.
+    const drag = new WeakMap();
+    globals.CONFIG.Token.movement.costAggregator = results => {
+        const dragged = results.map(({ to }) => drag.get(to) ?? 0);
+        return Math.max(...results.map(({ cost }, index) => cost - dragged[index])) + Math.min(...dragged);
+    };
     for (const mode of ["walk", "jump", "crawl", "swim", "climb", "fly", "burrow"]) {
         const action = globals.CONFIG.Token.movement.actions[mode];
         if (action)
@@ -129,7 +148,11 @@ export function registerTokenRuler() {
                     const { field } = foundryOffsetToGridField(to, { scene: token.parent });
                     return Boolean(field && drags?.([field]));
                 };
-                return (cost, _from, to, distance) => cost + (distance * (extra + ((drags && dragged(to)) ? 1 : 0)));
+                return (cost, _from, to, distance) => {
+                    const pulled = (drags && dragged(to)) ? distance : 0;
+                    drag.set(to, pulled); // `to` is the aggregator's own entry
+                    return cost + (distance * extra) + pulled;
+                };
             };
     }
 }
