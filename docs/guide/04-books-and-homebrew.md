@@ -4,6 +4,11 @@
 
 The compendiums hold the SRD 5.2: spells, equipment and features; classes, species and backgrounds; creatures; and the tables of its magic items. The WildPath Actions compendium holds sample Actions and the contagions' Infect Actions. This guide is the WildPath Guide compendium.
 
+Each compendium is sorted into folders: spells by level, features by class, magic items by rarity, creatures by type. When two entries share a name, take the one in the folder of its kind, such as **Weapons** or **Magic Items**:
+
+- **Actions Items Bring** holds what an item puts on the sheet by itself when you add it.
+- **Duplicates** holds further copies of the same object, from the equipment packs.
+
 ## Content sources
 
 Five world settings choose which sources' feats and subclasses the level-up dialog offers: 2014 core, 2024 core, supplements, Unearthed Arcana, and third-party or homebrew. All are on by default. They don't limit what you can browse in the compendiums.

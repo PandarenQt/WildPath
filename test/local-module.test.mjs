@@ -42,8 +42,9 @@ test("a paper book takes a creature as Foundry exports it, its Items and their e
       items: [{_id: "bite000000000001", name: "Bite", type: "feature", system: {}, effects: [{name: "Venom"}]}]}));
     execFileSync(process.execPath, [join(repository, "scripts", "content", "build-local-module.mjs"), "my-book", "--data", data], {stdio: "pipe"});
     await extractPack(join(data, "modules", "wildpath-my-book", "packs", "creatures"), join(data, "out"), {log: false});
-    const [file] = readdirSync(join(data, "out"));
-    const wolf = JSON.parse(readFileSync(join(data, "out", file), "utf8"));
+    const written = readdirSync(join(data, "out")).map(file => JSON.parse(readFileSync(join(data, "out", file), "utf8")));
+    const wolf = written.find(document => document.type === "npc");
+    assert.equal(written.find(document => document._id === wolf.folder)?.type, "Actor", "it lies in a folder of its pack");
     assert.deepEqual([wolf.name, wolf.items[0].name, wolf.items[0].effects[0].name], ["Wolf", "Bite", "Venom"]);
   } finally {
     rmSync(data, {recursive: true, force: true});

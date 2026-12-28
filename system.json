@@ -104,6 +104,20 @@
       }
     }
   ],
+  "packFolders": [
+    {
+      "name": "Wild Path",
+      "sorting": "m",
+      "packs": [
+        "srd-creatures",
+        "srd-classes",
+        "srd-items",
+        "srd-tables",
+        "actions",
+        "guide"
+      ]
+    }
+  ],
   "esmodules": [
     "wildpath.mjs"
   ],

@@ -1,5 +1,7 @@
-import {existsSync, readdirSync, readFileSync} from "node:fs";
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {compilePack} from "@foundryvtt/foundryvtt-cli";
 
 // Foundry's own icon for each of dnd5e's, by its file or folder name; a condition's is the one config.mjs gives it.
 const CORE_ICONS = {
@@ -39,6 +41,17 @@ export function readPack(root, pack) {
     // Only a missing folder is no pack; anything else (a broken file, no access) must not read as an empty pack.
     if ( error?.code === "ENOENT" ) return [];
     throw error;
+  }
+}
+
+/** Compile documents (their folders too: pack-folders.mjs) into the LevelDB pack at `target`. The CLI reads them from files. */
+export async function compileDocuments(documents, target, options={}) {
+  const work = mkdtempSync(join(tmpdir(), "wildpath-pack-"));
+  try {
+    documents.forEach((document, index) => writeFileSync(join(work, `${index}.json`), JSON.stringify(document)));
+    await compilePack(work, target, options);
+  } finally {
+    rmSync(work, {recursive: true, force: true});
   }
 }
 

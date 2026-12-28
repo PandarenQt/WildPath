@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
+import {clearForeignFolder, packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
 import {readFile} from "node:fs/promises";
 import {addParts, announceStale, onRefreshCardRender, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
@@ -541,4 +541,18 @@ test("that card's button opens Refresh items for a GM; other messages and player
   button.click();
   assert.deepEqual([button.textContent, opened], ["WILDPATH.REFRESH.Open", 1]);
   assert.deepEqual([buttons({wildpath: {refreshItems: true}}, false), buttons({}, true)], [[], []]);
+});
+
+test("a copy from a compendium leaves its compendium folder behind, and its folder is nothing to refresh", () => {
+  const cleared = (over, worldFolders=[]) => {
+    const updates = [];
+    clearForeignFolder({_source: {folder: "packfolder000001"}, pack: null, parent: null, updateSource: change => updates.push(change), ...over}, new Set(worldFolders));
+    return updates;
+  };
+  assert.deepEqual(cleared({}), [{folder: null}], "a world copy");
+  assert.deepEqual(cleared({}, ["packfolder000001"]), [], "a folder the world has (Import All made it first)");
+  assert.deepEqual(cleared({parent: {}}, ["packfolder000001"]), [{folder: null}], "an Item on a creature lies in no folder");
+  assert.deepEqual(cleared({pack: "world.homebrew"}), []);
+  assert.deepEqual(cleared({_source: {folder: null}}), []);
+  assert.equal(refreshChanges({...packed, folder: null}, {...packed, folder: "packfolder000001"}), null);
 });

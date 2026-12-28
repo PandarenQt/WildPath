@@ -6,6 +6,16 @@
  * Action's `grantedBy`).
  */
 
+/**
+ * A copy of a compendium's document carries the folder it lies in there (Foundry clears it only when asked, and most copies
+ * are made by code): an embedded Item has none, and a world document only one the world has. Run in `_preCreate`; a document
+ * made in a compendium keeps its own.
+ */
+export function clearForeignFolder(document, folders=globalThis.game?.folders) {
+  const id = document._source?.folder;
+  if ( id && !document.pack && (document.parent || !folders?.has(id)) ) document.updateSource({folder: null});
+}
+
 /** The `system` fields the converter writes. */
 export const REFRESHED_SYSTEM_FIELDS = Object.freeze(["definition", "ruleElements", "modifiers", "description", "cost", "advancement"]);
 
