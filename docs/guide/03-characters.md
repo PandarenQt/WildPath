@@ -9,7 +9,7 @@
 5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
 6. Equip the armor your starting equipment gave you, and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
-A subclass comes with the level that gives it. You can also drop one on the sheet, once its class is there.
+Your subclass comes in the dialog of the level that gives it. One you drop on the sheet yourself needs its class there first, and brings no features of levels you already have.
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 
