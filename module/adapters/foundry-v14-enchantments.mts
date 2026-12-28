@@ -14,7 +14,7 @@ import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {weaponForms} from "../helpers/combat-statistics.mjs";
 import {feetApart} from "../helpers/grid-footprints.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
-import {planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {holds, planeOf, worthBuilding} from "./foundry-v14-creature-tokens.mjs";
 
 type Data = Record<string, any>;
 
@@ -40,7 +40,8 @@ export function enchantmentsPastLimit(existing: ReadonlyArray<{at: number}>, lim
 export function enchantmentsOf(game: Data, key: string, creatorRef: string) {
   const holders: Array<{actor: Data; skip?: Data}> = [...(game.actors ?? [])].map((actor: Data) => ({actor}));
   for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
-    if ( token.actor && !token.actorLink ) holders.push({actor: token.actor, skip: game.actors?.get?.(token.actorId)?.items});
+    // Its own Items alone count, so one not built yet that stores none is not asked.
+    if ( !token.actorLink && worthBuilding(token, delta => holds(delta.items)) && token.actor ) holders.push({actor: token.actor, skip: game.actors?.get?.(token.actorId)?.items});
   }
   return holders.flatMap(({actor, skip}) => [...(actor.items ?? [])].filter((item: Data) => !skip?.has?.(item.id)).flatMap((item: Data) => [...(item.effects ?? [])]
     .filter((effect: Data) => (effect.flags?.wildpath?.enchantment?.key === key) && (effect.flags.wildpath.enchantment.creatorRef === creatorRef))

@@ -3979,6 +3979,34 @@ test("world time passes for each Token's creature, with its Token, and not for a
   assert.equal(targetBase.items[0].flags.wildpath, undefined);
 });
 
+test("world time builds no creature V14 has not built yet, but one that time does something to", async t => {
+  const {targetActor, targetToken, targetBase, game, scene, automation} = lastingAreaFixture(t);
+  game.actors[Symbol.iterator] = function* () { yield* this.values(); };
+  const lazy = (baseActor, delta=null, actor=null) => ({isLazyDelta: true, actorLink: false, _source: {delta}, baseActor,
+    get actor() { return actor ?? assert.fail("built"); }});
+  const plain = {items: [triggerFeature("claw", {event: "turn.started"})], effects: [{duration: {value: null}}], flags: {}};
+  const others = [...scene.tokens].filter(token => token !== targetToken);
+  const place = (...tokens) => { scene.tokens[Symbol.iterator] = function* () { yield* others; yield* tokens; }; };
+  place(lazy(plain));
+  await automation.onWorldTime(600);
+
+  // Its base Actor's ring works through its Token's own creature.
+  targetBase.prototypeToken = {actorLink: false};
+  targetBase.items = [intervalFeature()];
+  targetActor.items = [intervalFeature()];
+  place(lazy(targetBase, null, targetActor));
+  game.scenes.set("far", {id: "far", tokens: [lazy(plain)]});
+  await automation.onWorldTime(600);
+  assert.equal(targetActor.system.resources.health.value, 26);
+
+  // One stored on the Token, on an Item's effect or as an effect that runs out, is asked for too.
+  const asked = [];
+  const told = (id, delta) => Object.defineProperty(lazy(plain, delta), "actor", {get() { asked.push(id); return null; }});
+  place(told("trigger", {items: [{effects: [intervalFeature()]}]}), told("runs out", {items: [{effects: [{duration: {value: 60}}]}]}));
+  await automation.onWorldTime(600);
+  assert.deepEqual([...new Set(asked)], ["trigger", "runs out"]);
+});
+
 test("a time.elapsed Trigger after another interval's Actions counts only while its predicate still holds", async t => {
   const {targetActor, automation} = lastingAreaFixture(t);
   const MEND = {schemaVersion: 1, id: "action:mend", label: "Mend", costs: {allOf: []},

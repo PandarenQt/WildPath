@@ -929,6 +929,16 @@ test("a smite that knocks out first leaves its creature knocked out by the rest 
   }
 });
 
+test("world time leaves a creature V14 has not built yet alone unless it is stable", async () => {
+  const hero = creature({health: 0, saves: {successes: 3, failures: 0}, conditions: ["unconscious"]});
+  hero.flags.wildpath = {stableSince: {worldTime: 0, hours: 1}};
+  const plain = {isLazyDelta: true, _source: {delta: null}, baseActor: {flags: {}}, get actor() { throw new Error("built"); }};
+  const stable = {isLazyDelta: true, _source: {delta: {flags: hero.flags}}, baseActor: {flags: {}}, actor: hero};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], time: {worldTime: 0}, actors: [], scenes: [{tokens: [plain, stable]}]};
+  await createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})}).onWorldTime(3600);
+  assert.equal(hero.system.resources.health.value, 1);
+});
+
 test("a Party Short Rest counts its hour once for a stable creature", async t => {
   // Only the globals needed to import the real Actor class.
   globalThis.Actor ??= class {};
