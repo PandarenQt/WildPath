@@ -26,7 +26,7 @@ export function onHotbarDrop(_hotbar, data, slot) {
 /** A macro of this user's for `item` already made is used again, not made twice. */
 async function assignItemMacro(item, slot) {
   const command = `await game.wildpath.useItem("${item.uuid}");`;
-  const macro = game.macros.find(entry => (entry.command === command) && entry.isOwner)
+  const macro = game.macros.find(entry => (entry.command === command) && entry.isAuthor)
     ?? await Macro.implementation.create({name: item.name, type: "script", img: item.img, command});
   if ( macro ) await game.user.assignHotbarMacro(macro, slot);
 }

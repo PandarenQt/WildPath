@@ -8,7 +8,8 @@ test("a creature's Action dropped on the hotbar becomes a macro that uses it; an
   const used = [];
   const warned = [];
   const assigned = [];
-  const macros = [];
+  // Another user's macro for the same Action is theirs to delete, so it is not taken.
+  const macros = [{command: 'await game.wildpath.useItem("Actor.pia.Item.bolt");', isOwner: true, isAuthor: false}];
   const actor = {id: "pia"};
   const documents = {
     "Actor.pia.Item.bolt": {uuid: "Actor.pia.Item.bolt", type: "action", name: "Fire Bolt", img: "bolt.webp", actor, use: async () => { used.push("bolt"); return true; }},
@@ -17,7 +18,7 @@ test("a creature's Action dropped on the hotbar becomes a macro that uses it; an
     "Compendium.wildpath.srd-items.Item.bolt": {type: "action", name: "Fire Bolt"}
   };
   Object.assign(globalThis, {fromUuidSync: uuid => documents[uuid] ?? null, fromUuid: async uuid => documents[uuid] ?? null,
-    Macro: {implementation: {create: async data => { const macro = {...data, isOwner: true}; macros.push(macro); return macro; }}},
+    Macro: {implementation: {create: async data => { const macro = {...data, isAuthor: true}; macros.push(macro); return macro; }}},
     ui: {notifications: {warn: text => warned.push(text)}},
     game: {macros, i18n: {localize: key => key}, user: {assignHotbarMacro: async (macro, slot) => { assigned.push([macro.name, slot]); }}}});
   for ( const data of [{type: "Item", uuid: "Actor.pia.Item.rope"}, {type: "Item", uuid: "Item.bolt"}, {type: "Item"},
@@ -30,13 +31,13 @@ test("a creature's Action dropped on the hotbar becomes a macro that uses it; an
   onHotbarDrop(null, drop, 4);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(assigned, [["Fire Bolt", 3], ["Fire Bolt", 4]]);
-  assert.equal(macros.length, 1, "the same Action's macro is used again");
+  assert.equal(macros.length, 2, "the same Action's macro is used again");
   // As Foundry runs it.
   globalThis.game.wildpath = {useItem};
   const AsyncFunction = (async () => {}).constructor;
-  await new AsyncFunction(macros[0].command)();
+  await new AsyncFunction(macros[1].command)();
   assert.deepEqual(used, ["bolt"]);
   delete documents["Actor.pia.Item.bolt"];
-  await new AsyncFunction(macros[0].command)();
+  await new AsyncFunction(macros[1].command)();
   assert.deepEqual([used, warned], [["bolt"], ["WILDPATH.ITEM.MacroGone"]]);
 });
