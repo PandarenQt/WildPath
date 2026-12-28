@@ -396,13 +396,17 @@ test("applyItemOutcomes wears down a held row's creature through its target, and
       {fromUuid: async uuid => ((uuid === "Scene.s.Token.k") ? {actor: knight} : null), game});
     assert.equal(lines.length, 1);
     assert.deepEqual(log.map(entry => entry[0]), ["effect.create"]);
+    // An Action with no attack or save (Corrosive Form) names the candidate wrapping its target.
+    await applyItemOutcomes({options: {actor: {name: "Rust Monster"}}, state: {results: {itemOutcomes: [{...outcome,
+      target: {id: "token:s.k", target: outcome.target}}]}}}, {fromUuid: async uuid => ((uuid === "Scene.s.Token.k") ? {actor: knight} : null), game});
+    assert.deepEqual([log.length, warnings.length], [2, 0]);
     await applyItemOutcomes({options: {actor: {name: "Rust Monster"}}, state: {results: {itemOutcomes: [outcome]}}},
       {fromUuid: async () => ({actor: {...knight, isOwner: false}}), game});
   } finally {
     globalThis.console.warn = warn;
     delete globalThis.ChatMessage;
   }
-  assert.equal(messages.length, 1);
+  assert.equal(messages.length, 2);
   assert.equal(log.length, 1, "nothing worn without the right");
   assert.equal(warnings.filter(text => String(text).includes("ItemOutcomeFailed")).length, 1);
 });
