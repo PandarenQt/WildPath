@@ -4684,7 +4684,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && entry.effects?.length && entry.effects.every(ref => effectStatuses((document.effects ?? []).find(each => each._id === ref._id)).join() === "prone"))
     : [];
   const heldTurn = heldTurnDamage(document, activities);
-  const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
+  // Gear casting an unknown spell on a check (unknownSpellUse) is that one Action: the spells of its table are not uses of it.
+  const unknownSpell = GEAR_TYPES.has(document.type) ? unknownSpellUse(document, rollTables) : null;
+  const merged = unknownSpell ? [] : typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
     .filter(entry => !corpseExit.includes(entry) && !(FREE_CASTS[identifierOf(document)] && FREE_CAST_USES.has(entry.type))
       && !(paysOtherwise && (entry.type === "utility")))
     .filter(entry => (entry !== summonArea?.activity) && (entry !== heldTurn?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
@@ -6313,6 +6315,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       effects: [{id: "effect-1", type: "condition", conditionId: "invisible", metadata: {tags: [tag], endsWhen: "itemGone"}}]});
     make("visible", `${document.name} (Become Visible)`, {costs: {allOf: [{capability: "bonus-action", amount: 1}]},
       requires: {hasCondition: "invisible"}, ends: {tags: [tag], fromSource: true}});
+  }
+  if ( unknownSpell ) {
+    const id = stableId(`${document._id}:unknown-spell`);
+    const {definition, ruleElements} = unknownSpellAction(document, unknownSpell);
+    allNotes.push(UNKNOWN_SPELL_NOTE);
+    items.push({_id: id, _key: `!items!${id}`, name: definition.label, type: "action", img, system: {active: true, description, definition, ruleElements},
+      flags: {wildpath: {source, conversion: {notes: [UNKNOWN_SPELL_NOTE]}}}});
   }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   // So is a weapon that gives its holder something while held (a Staff of Fire's Resistance): its Actions alone would lose it.
@@ -15045,6 +15054,69 @@ export function turnEndRoll(text) {
 const DOES_NOTHING = /^The target does nothing\.?$/iu;
 /** "takes no action or Bonus Action": neither. */
 const NO_ACTION = /\btakes no action or Bonus Action\b/iu;
+
+/**
+ * "make an Intelligence (Arcana) check (DC 10 plus the spell's level). On a successful check, you cast the spell ..., and you
+ * can't use this property again until you finish a Short or Long Rest. On a failed check, ... rolling on the following table"
+ * (Hat of Many Spells), after expending a slot of the spell's level: its check and what gives its use back. Null for other text.
+ */
+export function unknownSpellCheck(text) {
+  const [, ability, skill, dc, rest] = new RegExp(String.raw`\bexpend a spell slot of the spell[’']s level\b.*?\bmake an? (\w+) \(([\w ]+)\) check \(DC (\d+) plus the spell[’']s level\)\.`
+    + String.raw` On a successful check, you cast the spell\b[^.]*?\byou can[’']t use this property again until you finish a (Short or Long|Long) Rest\.`
+    + String.raw` On a failed check, [^.]*\brolling on the following table\b`, "su").exec(text) ?? [];
+  const of = {ability: ABILITY_NAMES[ability?.toLowerCase()], skill: Object.values(SKILL_MAP).find(key => key === slugify(skill ?? ""))};
+  return (of.ability && of.skill) ? {...of, dc: Number(dc), recovery: (rest === "Long") ? "longRest" : "shortRest"} : null;
+}
+
+/** Gear with that check whose embedded table tiles its dice: the check, the dice and the table's rows, in order. */
+function unknownSpellUse(document, rollTables) {
+  const check = unknownSpellCheck(plainText(document));
+  const table = check ? rollTables[TABLE_LINK.exec(String(document.system?.description?.value ?? ""))?.[1]] : null;
+  const rows = (table?.results ?? []).map(({range, description}) => ({range: range.map(Number), text: String(description ?? "")
+    .replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1").replace(/&(?:amp;)?Reference\[([^\]]*)\]/gu, "$1").replace(/\[\[\/r (\d*d\d+)\]\]/gu, "$1").trim()}))
+    .sort((a, b) => a.range[0] - b.range[0]).flatMap(nestedRows);
+  return rowsTile(rows.map(row => row.range), table?.formula) ? {check, formula: table.formula, rows} : null;
+}
+
+/**
+ * A row rolling again for its result ("a random spell determined by rolling 1d10: on a 1, ...; on a 2, ...") as one row for
+ * each, when its totals share out evenly among them (1-50 over a d10: five each); the row itself otherwise.
+ */
+function nestedRows(row) {
+  const [, lead, faces, rest] = /^(.*?) determined by rolling 1?d(\d+): (.*)$/su.exec(row.text) ?? [];
+  const results = (rest ?? "").replace(/\.$/u, "").split(/;\s*/u).map(part => /^on an? (\d+), (.+)$/su.exec(part));
+  const each = (row.range[1] - row.range[0] + 1) / Number(faces);
+  if ( !Number.isInteger(each) || (results.length !== Number(faces)) || !results.every((result, index) => Number(result?.[1]) === index + 1) ) return [row];
+  return results.map((result, index) => ({range: [row.range[0] + (index * each), row.range[0] + ((index + 1) * each) - 1], text: `${lead}: ${result[2]}`}));
+}
+
+/** What the draw of a failed check leaves to the table: a condition is given, the rest is named on the card. */
+const UNKNOWN_SPELL_NOTE = "unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition";
+
+/**
+ * The Action of an unknownSpellUse: a slot, its check against 10 + the slot's level, and one use its own Trigger gives back
+ * when the check fails, as it draws the table.
+ */
+function unknownSpellAction(document, {check: {dc, recovery, ...check}, formula, rows}) {
+  const slug = slugify(document.name);
+  const label = `${document.name} (Unknown Spell)`;
+  const id = `action:srd-${slug}-unknown-spell`;
+  const pool = `${slug}-unknown-spell`;
+  const [slot] = slotConfiguration(1, []);
+  slot.effectsByResourceId = Object.fromEntries(Object.entries(slot.levelByResourceId)
+    .map(([resourceId, level]) => [resourceId, [{type: "set-check", check: {...check, dc: {value: dc + level}}}]]));
+  const drawn = turnDrawRule({slug: pool, label, event: "test.resolved", formula, rows: rows.map(({range, text}, index) => {
+    const condition = /\b[Yy]ou (?:[^.]*? and )?have the (\w+) condition\b/u.exec(text)?.[1]?.toLowerCase();
+    const duration = nextTurnDuration(text) ?? (/\bfor 1 hour\b/u.test(text) ? {value: 1, units: "hours"} : null);
+    return {range, effect: (CONDITION_MAP[condition] && duration) ? {id: `row-${index + 1}`, type: "condition", conditionId: CONDITION_MAP[condition], duration}
+      : {id: `row-${index + 1}`, type: "effect", name: `${document.name}: ${text}`, duration: {value: 0, units: "turns", expiry: "turnEnd"}}};
+  }), predicate: {all: [{equals: {path: "event.data.test", value: "check"}}, {equals: {path: "event.data.success", value: false}}]}});
+  drawn.data.match = {tagsAll: [`id:${id}`]};
+  drawn.data.action.restores = [{resourceId: pool, amount: 1}];
+  return {definition: {schemaVersion: 1, id, label, tags: ["magical"], costs: {allOf: [{capability: "action", amount: 1}, {capability: pool, amount: 1}]},
+    range: {type: "self"}, targeting: {type: "self"}, check: {...check, dc: {value: dc + 1}}, configuration: [slot]},
+  ruleElements: [{schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource", data: {resourceId: pool, label, maximum: 1, recovery}}, drawn]};
+}
 
 /**
  * A save whose failure rolls what its target does this turn ("rolls 1d8 to determine what it does during the current turn",

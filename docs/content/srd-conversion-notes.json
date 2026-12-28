@@ -507,7 +507,7 @@
     "Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
   ],
   "Hat of Many Spells [dmgHatOfManySpel]": [
-    "\"Unknown Spell Check\" is passive or triggered: not automated"
+    "unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition"
   ],
   "Heat Metal [phbsplHeatMetal0]": [
     "save: the held object dropped on a failure is by hand",

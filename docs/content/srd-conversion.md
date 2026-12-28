@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1165 automated, 161 manual, 231 features. Creatures: 383.
+Items: 1157 automated, 161 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -759,7 +759,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Harpy | actors24 | Harpy (3 items) | Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand |
 | Haste | spells24 | Haste (Cast) (automated) | — |
 | Hat of Disguise | equipment24 | Hat of Disguise (gear), Hat of Disguise: Disguise Self (automated) | effect: "Disguised" marks its creature (narrative) |
-| Hat of Many Spells | equipment24 | Hat of Many Spells (gear), Hat of Many Spells: Enlarge/Reduce (automated), Hat of Many Spells: Faerie Fire (automated), Hat of Many Spells: Fireball (automated), Hat of Many Spells: Invisibility (automated), Hat of Many Spells: Lightning Bolt (automated), Hat of Many Spells: Phantasmal Force (automated), Hat of Many Spells: Phantasmal Force (Phantasm Damage) (automated), Hat of Many Spells: Polymorph (automated), Hat of Many Spells: Stinking Cloud (automated) | "Unknown Spell Check" is passive or triggered: not automated; effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand; transform: a Beast the caster chooses; what the creature may do in its form is by hand |
+| Hat of Many Spells | equipment24 | Hat of Many Spells (gear), Hat of Many Spells (Unknown Spell) (automated) | unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition |
 | Hawk | actors24 | Hawk (2 items) | — |
 | Headband of Intellect | equipment24 | Headband of Intellect (gear) | — |
 | Heal | spells24 | Heal (automated) | — |
