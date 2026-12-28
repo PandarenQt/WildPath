@@ -5,7 +5,7 @@ import {createActionResolutionState, createActionReactionChildState} from "../re
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {hitDieContext} from "../helpers/spellcasting.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
 import {closeCombatContext, longRangeContext, underwaterContext} from "./foundry-v14-senses.mjs";
 import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs";
@@ -108,7 +108,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   // The same advantage, disadvantage and forced critical hits as any attack: a Prone target within 5 ft, a Paralyzed one.
   const type = definition.attack?.type ?? null;
   const fields = footprintDistance(sourceFootprint as never, (targetFootprint as {footprint: never}).footprint);
-  const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
+  const distance = Number.isFinite(fields) ? fieldsToFeet(fields, sceneContext.grid.distance) : null;
   const attackDefinitionTags = [...((definition as {tags?: readonly string[]}).tags ?? [])];
   const ability = definition.attack ? (attackAbility as unknown as (a: unknown, d: unknown, o: Data) => string | null)(reactor.actor, definition.attack,
     {tags: attackDefinitionTags}) : null;

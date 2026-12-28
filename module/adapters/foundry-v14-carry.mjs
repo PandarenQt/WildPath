@@ -4,7 +4,7 @@ import { effectEndings, effectsFrom } from "../helpers/effect-sources.mjs";
 import { parseEntityRef } from "../helpers/entity-refs.mjs";
 import { createBoundedIdCache } from "../helpers/multiplayer-authority.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { CREATURE_SIZE_ORDER, fieldDistance, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
+import { CREATURE_SIZE_ORDER, fieldDistance, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { forcedStepBlocker } from "./foundry-v14-forced-movement.mjs";
 import { blink } from "./foundry-v14-teleport.mjs";
 import { planeOf } from "./foundry-v14-creature-tokens.mjs";
@@ -50,7 +50,7 @@ export function dragPolicy(mover, { game = globalThis.game } = {}) {
         const footprint = adapter.tokenToFootprint(token).footprint;
         return footprint ? [{ footprint, feet }] : [];
     });
-    return fields => places.some(({ footprint, feet }) => (apart(fields, footprint.fields, footprint.topology) * feetPerField(scene)) > feet);
+    return fields => places.some(({ footprint, feet }) => fieldsToFeet(apart(fields, footprint.fields, footprint.topology), feetPerField(scene)) > feet);
 }
 /**
  * Walks `token` through `waypoints` as forced movement, one space an update: a longer move may be committed one checkpoint at
@@ -115,8 +115,7 @@ export function createFoundryCarry({ game }) {
         const origin = data.origin?.footprint;
         const besideOrigin = (token) => {
             const footprint = adapter.tokenToFootprint(token).footprint;
-            return Boolean(origin && footprint) && ((footprintDistance(origin, footprint)
-                * feetPerField(scene)) <= 5);
+            return Boolean(origin && footprint) && (fieldsToFeet(footprintDistance(origin, footprint), feetPerField(scene)) <= 5);
         };
         const occupied = new Set(carrierSpace.map(offset => key(offset)));
         const onCarrier = (token, position) => (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => occupied.has(key(offset)));
@@ -145,7 +144,7 @@ export function createFoundryCarry({ game }) {
             if (!footprint || !origin?.fields)
                 continue;
             const { topology } = footprint;
-            const beyond = (a, b) => (apart(a, b, topology) * feetPerField(scene)) > feet;
+            const beyond = (a, b) => fieldsToFeet(apart(a, b, topology), feetPerField(scene)) > feet;
             const axes = ("q" in footprint.anchor) ? ["q", "r"] : ["x", "y"];
             const shifted = (fields, from, to) => fields.map(field => offsetGridField(field, Object.fromEntries(axes.map(axis => [axis, Number(to[axis]) - Number(from[axis])])), topology));
             let [mover, fields, anchor] = [origin.fields, footprint.fields, footprint.anchor];
@@ -181,7 +180,7 @@ export function createFoundryCarry({ game }) {
                 waypoints.pop();
             const [own, levels] = [data.actualDestination?.footprint?.levels, footprint.levels];
             const lifted = Boolean(follows && own && levels
-                && ((Math.max(own.bottom - levels.top, levels.bottom - own.top) * feetPerField(scene)) > feet));
+                && (fieldsToFeet(Math.max(own.bottom - levels.top, levels.bottom - own.top), feetPerField(scene)) > feet));
             if (!waypoints.length && !lifted)
                 continue;
             if (lifted) {

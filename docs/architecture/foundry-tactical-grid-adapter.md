@@ -170,7 +170,7 @@ The adapter does not implement range, reach, lines, cones, radial areas, or targ
 
 Existing WildPath helpers consume adapter output:
 
-- `footprintDistance()` measures range from full footprint to full footprint.
+- `footprintDistance()` measures range from full footprint to full footprint, in fields; `fieldsToFeet()` turns it into feet.
 - `createReachFootprint()` expands from the source footprint by tactical layers.
 - `createRadialFootprint()`, `createLineFootprint()` and `createConeFootprint()` produce authoritative
   `GridFootprint` data.

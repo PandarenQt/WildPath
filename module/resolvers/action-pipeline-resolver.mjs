@@ -4,7 +4,7 @@ import {
 } from "../helpers/targeting.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {relatedContext} from "../helpers/related-creatures.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {hitDiceSpend} from "../helpers/spellcasting.mjs";
 import {pushDistance, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
@@ -1271,7 +1271,7 @@ function createRangeStage() {
           continue;
         }
         const fields = footprintDistance(sourceFootprint, targetFootprint);
-        const distance = fields * gridDistance;
+        const distance = fieldsToFeet(fields, gridDistance);
         const band = rangeBandForDistance(range, distance);
         const check = {
           ok: band.ok,
@@ -4729,7 +4729,7 @@ function targetRelations(input, targets) {
       || ((candidate?.id != null) && (candidate.id === target?.id)));
     const footprint = targetFootprintForContext(input, {target});
     relations[key] = {size: entry?.size ?? null,
-      distance: (source && footprint && gridDistance) ? footprintDistance(source, footprint) * gridDistance : null};
+      distance: (source && footprint && gridDistance) ? fieldsToFeet(footprintDistance(source, footprint), gridDistance) : null};
   }
   const first = targets[0] ? relations[targets[0].tokenId ?? targets[0].id] : null;
   return Object.keys(relations).length ? {relations, targetSize: first?.size ?? null} : {};
@@ -4777,7 +4777,7 @@ function spatialSummary(input) {
  * branching path counts).
  */
 function anchoredRangeFailures({checks, footprints, feet, gridDistance, chain=false}) {
-  const apart = (a, b) => footprintDistance(footprints.get(a), footprints.get(b)) * gridDistance;
+  const apart = (a, b) => fieldsToFeet(footprintDistance(footprints.get(a), footprints.get(b)), gridDistance);
   const reached = start => {
     const links = [start];
     // The list grows as it is walked.

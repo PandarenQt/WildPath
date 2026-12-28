@@ -5,7 +5,7 @@
  * giver (effect-sources.mjs); the giver's Tokens on the creature's Scene are where a compulsion is measured from.
  */
 import { effectsFrom, hostedRules } from "../helpers/effect-sources.mjs";
-import { footprintDistance } from "../helpers/grid-footprints.mjs";
+import { fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { collectRuleElementContributions } from "../helpers/rule-elements.mjs";
 import { WILDPATH } from "../config.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -111,8 +111,8 @@ export function directedMovementPolicy(token) {
         if ((movementKind && (movementKind !== "voluntary")) || !fromFootprint || !toFootprint)
             return { ok: true };
         for (const source of placed) {
-            const before = fields(fromFootprint, source.footprint) * gridFeet;
-            const after = fields(toFootprint, source.footprint) * gridFeet;
+            const before = fieldsToFeet(fields(fromFootprint, source.footprint), gridFeet);
+            const after = fieldsToFeet(fields(toFootprint, source.footprint), gridFeet);
             const feet = source.feet ?? 0;
             const refused = { away: after < before, toward: after > before, within: (after > before) && (after > feet),
                 outside: (after < before) && (after <= feet) }[source.rule];

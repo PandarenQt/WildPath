@@ -1,5 +1,5 @@
 import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFieldToFoundryCenterPoint, gridFieldToFoundryOffset, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { createReachFootprint, fieldDistance, fieldKey, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
+import { createReachFootprint, fieldDistance, fieldKey, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
 import { AREA_ENDS_WHEN, AREA_TURN_UNITS, customEffectId, damageExpressionOf, validateCarriedArea } from "../helpers/action-definitions.mjs";
@@ -506,7 +506,7 @@ function feetToArea(token, flag, { committed = false } = {}) {
     const footprint = createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(token, position ? { position } : {});
     if (!footprint.ok || !footprint.footprint || !fields.length)
         return null;
-    return footprintDistance(footprint.footprint, { topology: flag.topology, fields }) * (Number(scene.grid.distance) || 5);
+    return fieldsToFeet(footprintDistance(footprint.footprint, { topology: flag.topology, fields }), scene.grid.distance);
 }
 /**
  * The lasting areas of spells (their cast level known) that reach within `feet` of a Token's space: what Dispel Magic

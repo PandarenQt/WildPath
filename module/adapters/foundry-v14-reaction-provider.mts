@@ -5,7 +5,7 @@ import {combatTurnKey, fightOf, movementTracked, requiresContext} from "../helpe
 import {areaBarsReach, sceneAreas} from "./foundry-v14-persistent-areas.mjs";
 import {pickEligible, reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {CREATURE_SIZE_ORDER, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {CREATURE_SIZE_ORDER, feetToFields, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {ineligibleTarget, placeContext, tokenSees} from "./foundry-v14-senses.mjs";
 import {type HostileTurn, tokensHostile} from "./foundry-v14-hostility.mjs";
@@ -576,14 +576,13 @@ function rangeFields(definition: Data, scene: SceneLike) {
   const range = (definition.range ?? {}) as {type?: string; distance?: Distance; normal?: Distance; long?: Distance};
   const feet = ["touch", "reach"].includes(range.type ?? "") ? ((range.distance ?? range.normal)?.value ?? 5)
     : (range.type === "ranged") ? (range.long ?? range.normal ?? range.distance)?.value : null;
-  return Number.isFinite(feet) ? Math.floor(Number(feet) / (Number(scene.grid?.distance) || 5)) : null;
+  return Number.isFinite(feet) ? feetToFields(feet, scene.grid?.distance) : null;
 }
 
 function reachFields(definition: Data, scene: SceneLike) {
   const range = (definition.range ?? {}) as {type?: string; distance?: {value?: number}};
   const feet = (range.type === "reach") && Number.isFinite(range.distance?.value) ? range.distance!.value! : 5;
-  const fieldSize = Number(scene.grid?.distance) || 5;
-  return Math.max(1, Math.floor(feet / fieldSize));
+  return feetToFields(feet, scene.grid?.distance);
 }
 
 interface Relation {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean;
@@ -619,7 +618,7 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
       if ( memo ) return memo;
       const to = footprintOf(token);
       const fields = (from && to) ? (footprintDistance as unknown as (a: unknown, b: unknown) => number)(from, to) : NaN;
-      const distance = Number.isFinite(fields) ? fields * fieldDistance : null;
+      const distance = Number.isFinite(fields) ? fieldsToFeet(fields, fieldDistance) : null;
       const sees = tokenSees(scene, token, source, {distance});
       // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
       memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance}),
@@ -654,7 +653,7 @@ export function relationsToArea(scene: SceneLike, event: Data | undefined): Reco
       const own = grid.tokenToFootprint(token);
       const apart = own.ok ? fields.map(to => (footprintDistance as unknown as (a: unknown, b: unknown) => number)(own.footprint, to))
         .filter(Number.isFinite) : [];
-      memo = {distance: apart.length ? Math.min(...apart) * fieldDistance : null};
+      memo = {distance: apart.length ? fieldsToFeet(Math.min(...apart), fieldDistance) : null};
       return memo;
     }});
   }
@@ -689,7 +688,7 @@ export function redirectTokens(scene: SceneLike | null | undefined, {around, vie
   const footprintOf = (token: TokenLike) => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; };
   const origin = footprintOf(from);
   const within = (token: TokenLike) => { const to = origin ? footprintOf(token) : null;
-    return !!to && ((footprintDistance as unknown as (a: unknown, b: unknown) => number)(origin, to) * (Number(scene.grid?.distance) || 5) <= Number(range)); };
+    return !!to && (fieldsToFeet((footprintDistance as unknown as (a: unknown, b: unknown) => number)(origin, to), scene.grid?.distance) <= Number(range)); };
   return tokens.filter(token => token.actor && (token.id !== from.id) && !exclude.includes(token.id) && (token.hidden !== true)
     && !deadCreature(token.actor as never) && !(notHostile && tokensHostile(own, token, null, turns))
     && !(notAllied && alliedTokens(own as never, token as never)) && within(token)

@@ -14,6 +14,7 @@ Characters, monsters and items already in your world keep the rules they were ma
 ## Maps and grids
 
 - **Use feet.** WildPath counts every distance in feet. For a map in metres, set the Scene's grid to 5 ft for each 1.5 m square. You get a message the first time you open a Scene whose grid is in another unit.
+- **Squares larger than 5 feet.** The next square counts as 5 feet away, so melee attacks, touch spells and 5-foot auras reach it. Each square after that adds its full size: on 10-foot squares 15 feet, then 25. Moving one square still costs its full size.
 - **Square or hex.** Both work. On hexes, a 10- or 20-foot cube (Web) is centered on the corner between three hexes, a 5- or 15-foot one (Thunderwave) on a hex.
 - **No grid.** Good for world maps and exploring: Tokens move freely. In combat only you can move them, and areas and Actions used on another creature are refused.
 

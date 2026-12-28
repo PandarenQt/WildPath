@@ -105,7 +105,7 @@ import {signed} from "../helpers/breakdowns.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
-import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {fieldDistance, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
@@ -3215,7 +3215,7 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
   const footprint = source && token?.parent
     ? createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToFootprint(token) : null;
   const fields = footprint?.ok && footprint.footprint ? footprintDistance(source, footprint.footprint) : null;
-  const distance = Number.isFinite(fields) ? fields * spatial.context.gridDistance : null;
+  const distance = Number.isFinite(fields) ? fieldsToFeet(fields, spatial.context.gridDistance) : null;
   return attackFacts({type, attacker, target: entry?.actor ?? null, attackerToken: sourceToken, targetToken: token, distance, game});
 }
 

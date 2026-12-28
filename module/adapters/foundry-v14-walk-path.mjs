@@ -4,7 +4,7 @@
  * answer for each step; terrain, creatures' spaces and what a creature may not walk toward are the authority's
  * (voluntaryMovementPolicies). A creature this user can't see is left out, so the way never bends around one and gives it away.
  */
-import { footprintDistance } from "../helpers/grid-footprints.mjs";
+import { fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { findWalk } from "../helpers/walk-path.mjs";
 import { voluntaryMovementPolicies } from "./foundry-v14-movement-adapter.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -28,7 +28,7 @@ export function walkWithin({ token, target, feet, most, clear = () => true }) {
         if (known !== undefined)
             return known;
         const footprint = footprintAt(document, point);
-        const value = footprint ? footprintDistance(footprint, goal) * grid.distance : Infinity;
+        const value = footprint ? fieldsToFeet(footprintDistance(footprint, goal), grid.distance) : Infinity;
         distances.set(key(point), value);
         return value;
     };

@@ -1,4 +1,5 @@
 import {createFoundryV14TacticalGridAdapter} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {fieldsToFeet} from "../helpers/grid-footprints.mjs";
 import {observersLeftBehind} from "../helpers/movement-transition.mjs";
 import {areaCovers, areaFields, sceneAreas} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {rulesVersion} from "../helpers/rules-version.mjs";
@@ -83,7 +84,7 @@ function hostilesAround(document: TokenDocumentLike) {
   if ( kept?.version === version ) return kept;
   const observers = (globals.game.wildpath?.reactionServices?.({scene: document.parent, token: document})?.movement?.observers ?? [])
     .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor as never, document.actor as never,
-      {distance: observer.reachFields * (Number((document.parent as {grid?: {distance?: number}} | null)?.grid?.distance) || 5),
+      {distance: fieldsToFeet(observer.reachFields, (document.parent as {grid?: {distance?: number}} | null)?.grid?.distance),
         grounded: onGround(document as never)})));
   const adapter = createFoundryV14TacticalGridAdapter({scene: document.parent as never});
   const footprints = new Map<string, MovementObserver>(observers.flatMap(observer => {

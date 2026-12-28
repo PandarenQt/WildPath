@@ -1,6 +1,6 @@
 import { createFoundryV14TacticalGridAdapter, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst, hexCubeCoresAgainst } from "../helpers/tactical-areas.mjs";
-import { GRID_TOPOLOGIES, createReachFootprint, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { GRID_TOPOLOGIES, createReachFootprint, fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { deadCreature } from "./foundry-v14-creature-tokens.mjs";
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
 const radialFootprint = createRadialFootprint;
@@ -33,7 +33,7 @@ export function areaPlacementHint(definition) {
 /** An Action's range in feet (`normal`, else `distance`); NaN without one. */
 const rangeFeet = (definition) => Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
 /** Whether `target` lies beyond the Action's range of its caster; never without a range. */
-const outOfRange = (definition, source, target, gridDistance) => footprintDistance(source, target) * gridDistance > rangeFeet(definition);
+const outOfRange = (definition, source, target, gridDistance) => fieldsToFeet(footprintDistance(source, target), gridDistance) > rangeFeet(definition);
 const OUT_OF_RANGE = { ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin" };
 /** Whether a canvas point's field is within the Action's range of the caster; true when the Action has no range. */
 export function foundryPointInRange({ definition, sourceToken, point }) {

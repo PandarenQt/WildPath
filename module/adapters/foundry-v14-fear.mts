@@ -6,7 +6,7 @@
  */
 
 import {effectsFrom, hostedRules} from "../helpers/effect-sources.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {collectRuleElementContributions} from "../helpers/rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -122,8 +122,8 @@ export function directedMovementPolicy(token: FearToken | null | undefined) {
   return ({fromFootprint, toFootprint, movementKind}: {fromFootprint?: unknown; toFootprint?: unknown; movementKind?: string}) => {
     if ( (movementKind && (movementKind !== "voluntary")) || !fromFootprint || !toFootprint ) return {ok: true};
     for ( const source of placed ) {
-      const before = fields(fromFootprint, source.footprint) * gridFeet;
-      const after = fields(toFootprint, source.footprint) * gridFeet;
+      const before = fieldsToFeet(fields(fromFootprint, source.footprint), gridFeet);
+      const after = fieldsToFeet(fields(toFootprint, source.footprint), gridFeet);
       const feet = source.feet ?? 0;
       const refused = {away: after < before, toward: after > before, within: (after > before) && (after > feet),
         outside: (after < before) && (after <= feet)}[source.rule];

@@ -106,6 +106,10 @@ The current pure foundation lives in `module/helpers/grid-footprints.mjs`. It es
 - boundary fields, boundary edges, and boundary vertices
 - full-footprint range distance
 - reach expansion from the complete occupied footprint
+- feet between two spaces: `fieldsToFeet(fields, gridDistance)`, and its inverse `feetToFields`. The same space is 0 feet,
+  a neighbour at most 5, and each field after it one grid distance (10-foot squares: 5, 15, 25), so a 5-foot reach
+  works on fields larger than 5 feet. Range, reach, auras, Emanations and reactions all read these two; never multiply
+  `footprintDistance()` by the grid distance. Movement, pushes and the sizes of placed areas still count whole fields.
 - debug output for occupied fields and boundaries
 
 The D&D-style default provider includes all standard size categories:
