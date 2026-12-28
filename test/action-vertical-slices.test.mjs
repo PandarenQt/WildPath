@@ -33,7 +33,7 @@ import {
   resumeStagedActionResolution
 } from "../module/resolvers/action-pipeline-resolver.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {
   FOUNDRY_GRID_TYPES,
   createFoundryV14TacticalGridAdapter

@@ -28,10 +28,10 @@ import {
   updateResolutionState,
   validateResolutionStateSerializable
 } from "../module/helpers/resolution-state.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {createFoundryV14PromptAdapter} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {coordinateResolutionPrompt} from "../module/resolvers/choice-coordinator.mjs";
-import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
+import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {resolveAttackTargets} from "../module/resolvers/attack-resolver.mjs";
 import {
   createActionResolutionState,

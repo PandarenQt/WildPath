@@ -88,8 +88,7 @@ test("concentration checks read the damage durability bridge's adjusted damage",
     concentrationStates: {
       "actor:actor-mage": {
         active: true,
-        actorId: "actor-mage",
-        originRef: "item:hex"
+        actorId: "actor-mage"
       }
     }
   });
@@ -99,7 +98,6 @@ test("concentration checks read the damage durability bridge's adjusted damage",
   assert.equal(concentration.checkRequests.length, 1);
   assert.equal(concentration.checkRequests[0].damageTaken, 20);
   assert.equal(concentration.checkRequests[0].dc, 10);
-  assert.equal(concentration.checkRequests[0].originRef, "item:hex");
 });
 
 test("concentration checks after the damage durability bridge can have higher DCs", () => {

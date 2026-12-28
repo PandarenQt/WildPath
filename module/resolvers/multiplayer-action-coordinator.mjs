@@ -1484,11 +1484,7 @@ export async function answerPendingRequestLocally({
   });
   const coordinated = await coordinator.coordinate({
     state: localState,
-    context: {
-      ...context,
-      enforceLocalAuthority: false
-    },
-    queuePrompts: false
+    context
   });
   if ( !coordinated.ok ) return {
     ok: false,

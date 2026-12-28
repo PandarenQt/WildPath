@@ -16,8 +16,8 @@ import {
 } from "../module/helpers/rolls.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
 import {closeFoundryPrompt, createFoundryV14PromptAdapter} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
-import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
+import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {
   createPhysicalDiceProvider,

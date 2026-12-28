@@ -46,7 +46,7 @@ test("under the physical policy the roller is asked for the dice and the digital
 });
 
 test("a chooser whose typed roll the rules reject is told and asked again", async () => {
-  const {createTestResolutionTransportHub} = await import("../module/adapters/test-resolution-transport.mjs");
+  const {createTestResolutionTransportHub} = await import("./fixtures/test-resolution-transport.mjs");
   const {createMultiplayerActionCoordinator} = await import("../module/resolvers/multiplayer-action-coordinator.mjs");
   const {MULTIPLAYER_MESSAGE_TYPES, createResolutionSocketEnvelope} = await import("../module/helpers/multiplayer-authority.mjs");
   const {createDamageRollRequest} = await import("../module/helpers/rolls.mjs");

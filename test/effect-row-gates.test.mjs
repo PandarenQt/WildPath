@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 // Leftover effect-row-gates: an effect row committed only while its Action's damage drops its creature to 0

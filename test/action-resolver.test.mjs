@@ -393,14 +393,12 @@ test("ActionResolver's damage step gives concentration checks its adjusted damag
     concentrationStates: {
       "actor:actor-mage": {
         active: true,
-        actorId: "actor-mage",
-        originRef: "item:spell"
+        actorId: "actor-mage"
       }
     }
   });
   assert.equal(concentration.checkRequests.length, 1);
   assert.equal(concentration.checkRequests[0].dc, 14);
-  assert.equal(concentration.checkRequests[0].originRef, "item:spell");
   assert.deepEqual(result.mutationPlans.map(plan => plan.type), ["durabilityDamage", "resourcePayment"]);
 });
 

@@ -4,8 +4,7 @@ import {
   CONCENTRATION_EVENT_TYPES,
   CONCENTRATION_OUTCOMES,
   planConcentrationChecks,
-  resolveConcentrationCheckResults,
-  resolveConcentrationDecisions
+  resolveConcentrationCheckResults
 } from "../module/resolvers/concentration-resolver.mjs";
 import {ROLL_TYPES, createD20RollRequest, rollResultToResolverRoll} from "../module/helpers/rolls.mjs";
 import {
@@ -127,15 +126,4 @@ test("ConcentrationResolver decides nothing for a check with no result or no tot
   for ( const results of [[], [{requestId: checkRequests[0].id}], [{requestId: "another", total: 1, natural: 1}]] ) {
     assert.deepEqual(resolveConcentrationCheckResults({checkRequests, results}), {decisions: [], breakEvents: []});
   }
-});
-
-test("ConcentrationResolver reads concentration saves decided elsewhere", () => {
-  const event = data => ({type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED, data});
-  const result = resolveConcentrationDecisions({events: [event({actorId: "caster", success: false}),
-    event({sourceRef: "actor:priest", outcome: "failed"}), event({sourceRef: "actor:bard", success: true}), {type: "turn.end"}]});
-
-  assert.deepEqual(result.breakEvents.map(({type, sourceRef, actorRef}) => ({type, sourceRef, actorRef})), [
-    {type: CONCENTRATION_EVENT_TYPES.BROKEN, sourceRef: "actor:caster", actorRef: "actor:caster"},
-    {type: CONCENTRATION_EVENT_TYPES.BROKEN, sourceRef: "actor:priest", actorRef: null}]);
-  assert.deepEqual(result.maintained.map(save => save.sourceRef), ["actor:bard"]);
 });

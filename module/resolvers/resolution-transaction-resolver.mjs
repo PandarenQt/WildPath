@@ -1,4 +1,4 @@
-import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
+import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
 export const RESOLUTION_TRANSACTION_CODES = Object.freeze({
@@ -140,7 +140,7 @@ export async function rollbackActorUpdateOperation(operation) {
 
 async function writeActorUpdates({actor=null, actorRef=null, persistencePort}, updates, options, failed) {
   if ( !Object.keys(updates ?? {}).length ) return true;
-  const result = await (persistencePort ?? createFoundryV14ActorPersistenceAdapter()).updateActor({actor, actorRef, updates, ...options});
+  const result = await (persistencePort ?? createFoundryV14DocumentPersistenceAdapter()).updateActor({actor, actorRef, updates, ...options});
   if ( result === false || result?.ok === false ) throw new Error(result?.reason ?? result?.code ?? failed);
   return true;
 }

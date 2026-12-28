@@ -29,9 +29,6 @@ adjusted damage result
 - compares its total with the check's DC through `SaveResolver`; `maintained` keeps the concentration whatever it rolled
 - returns `{decisions, breakEvents}`: a check without a rolled total gets no decision, never a guess
 
-`resolveConcentrationDecisions({events})` turns `concentration.saveResolved` events (saves decided elsewhere) into break
-events for `EffectLifecycleCommitResolver`. Nothing in WildPath sends one.
-
 ## Live Action integration
 
 The action pipeline's `action.concentration` stage (after effects, before payment) uses this resolver

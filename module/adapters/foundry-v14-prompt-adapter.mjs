@@ -820,7 +820,6 @@ function canAnswerLocally(request, context) {
     return !expectedRefs.length || expectedRefs.some(ref => currentRefs.includes(ref));
   }
   const localKinds = uniqueStrings(context.localAuthorityKinds ?? context.authorityKinds ?? []);
-  if ( context.enforceLocalAuthority === true && !localKinds.length ) return false;
   return !localKinds.length || localKinds.includes(kind);
 }
 

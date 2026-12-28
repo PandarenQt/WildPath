@@ -1,4 +1,4 @@
-import {findNonPlainData, finiteNumber, isPlainObject, stringOrDefault, stringOrNull} from "./values.mjs";
+import {clonePlain, findNonPlainData, finiteNumber, isPlainObject, stringOrDefault, stringOrNull} from "./values.mjs";
 
 export const RESOLUTION_STATE_SCHEMA_VERSION = 1;
 
@@ -1005,10 +1005,22 @@ function cloneSerializable(value, path) {
   return JSON.parse(JSON.stringify(value));
 }
 
+/** clonePlain as a frozen copy, which every state it is put in shares; such a copy is given back as it is. */
+export function sharedPlain(value) {
+  const copy = copyPlainData(value, []);
+  return (copy === NOT_PLAIN_DATA) ? clonePlain(value) : copy;
+}
+
 const NOT_PLAIN_DATA = Symbol("not plain data");
 
-/** The copies made here. They are checked and frozen, so a later state shares them instead of copying them again. */
-const OWN_COPIES = new WeakSet();
+/**
+ * Marks the copies made here with a private field no reader, spread or clone sees. They are checked and frozen, so a later
+ * state shares them instead of copying them again. A WeakSet of them, 100,000s for one Action, took longer than the copying.
+ */
+class OwnCopy extends (function(copy) { return copy; }) {
+  #own;
+  static has(value) { return #own in value; }
+}
 
 /**
  * Checks and copies in one pass, with JSON's results (undefined entries dropped, or null in an array).
@@ -1019,7 +1031,7 @@ function copyPlainData(value, ancestors) {
   if ( value === null || typeof value === "string" || typeof value === "boolean" ) return value;
   if ( typeof value === "number" ) return Number.isFinite(value) ? value + 0 : NOT_PLAIN_DATA;
   if ( typeof value !== "object" ) return NOT_PLAIN_DATA;
-  if ( OWN_COPIES.has(value) ) return value;
+  if ( OwnCopy.has(value) ) return value;
   if ( ancestors.includes(value) ) return NOT_PLAIN_DATA;
 
   const isArray = Array.isArray(value);
@@ -1035,8 +1047,7 @@ function copyPlainData(value, ancestors) {
     else copy[key] = copied;
   }
   ancestors.pop();
-  OWN_COPIES.add(Object.freeze(copy));
-  return copy;
+  return Object.freeze(new OwnCopy(copy));
 }
 
 function normalizeArray(value) {

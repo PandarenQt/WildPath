@@ -15,6 +15,7 @@ import {
   getResolutionResponse,
   resumeResolutionPipeline,
   runResolutionPipeline,
+  sharedPlain,
   updateResolutionState,
   validateResolutionStateSerializable,
   waitResolutionStage
@@ -369,4 +370,24 @@ test("An update reads each value of the state once (a state is large, and every 
 
   assert.equal(updated.results.value, 1);
   assert.equal(reads, 1);
+});
+
+test("A checked copy is frozen and shared by every later state; a changed copy of it is checked again", () => {
+  const source = {list: [{n: 1}], when: undefined};
+  const part = sharedPlain(source);
+  assert.deepEqual(part, {list: [{n: 1}]});
+  assert.ok(Object.isFrozen(part) && Object.isFrozen(part.list[0]) && !Object.isFrozen(source));
+  assert.equal(sharedPlain(part), part);
+  const state = createResolutionState({...baseState(), metadata: part});
+  assert.equal(state.metadata, part);
+  assert.equal(updateResolutionState(state, {status: RESOLUTION_STATE_STATUS.RUNNING}).metadata, part);
+
+  // A spread, a clone or an object someone else froze is no such copy.
+  assert.throws(() => updateResolutionState(state, {metadata: {...part, run() {}}}), /metadata\.run must be/);
+  assert.throws(() => updateResolutionState(state, {metadata: Object.freeze({n: NaN})}), /metadata\.n must be finite/);
+  const clone = structuredClone(part);
+  assert.notEqual(sharedPlain(clone), clone);
+  // What JSON alone can write is written as it does.
+  assert.deepEqual(sharedPlain({n: NaN, when: new Date(0)}), {n: null, when: "1970-01-01T00:00:00.000Z"});
+  assert.equal(sharedPlain(null), null);
 });

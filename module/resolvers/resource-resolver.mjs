@@ -7,7 +7,7 @@ import {
 } from "../helpers/action-economy.mjs";
 import {paymentResourcesSignature} from "../helpers/action-configuration.mjs";
 
-import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
+import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {remainingMovement} from "../helpers/movement-modes.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {clonePlain} from "../helpers/values.mjs";
@@ -279,7 +279,7 @@ function valueAtPath(system, path) {
 export async function commitActorResourceMutationPlan(actor, mutationPlan, {persistencePort=null}={}) {
   if ( !mutationPlan?.ok ) return false;
   if ( !Object.keys(mutationPlan.updates ?? {}).length ) return true;
-  const persistence = persistencePort ?? createFoundryV14ActorPersistenceAdapter();
+  const persistence = persistencePort ?? createFoundryV14DocumentPersistenceAdapter();
   const result = await persistence.updateActor({
     actor,
     actorRef: actor?.uuid ?? (actor?.id ? `actor:${actor.id}` : null),

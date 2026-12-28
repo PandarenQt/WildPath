@@ -1,16 +1,3 @@
-export type EntityRefKind =
-  | "actor"
-  | "token"
-  | "item"
-  | "effect"
-  | "scene"
-  | "scene-level"
-  | "combat"
-  | "combatant"
-  | "user"
-  | "uuid"
-  | "unknown";
-
 export type ActorRef = `actor:${string}`;
 export type TokenRef = `token:${string}`;
 export type ItemRef = `item:${string}`;
@@ -34,16 +21,6 @@ export type EntityRef =
   | UserRef
   | UuidRef;
 
-export interface ParsedEntityRef {
-  readonly ok: boolean;
-  readonly ref: EntityRef | null;
-  readonly kind: EntityRefKind;
-  readonly scope: string | null;
-  readonly id: string | null;
-  readonly key: string | null;
-  readonly reason: string | null;
-}
-
 export interface EntityReference {
   readonly ref: EntityRef | null;
   readonly id: string | null;
@@ -57,10 +34,6 @@ export interface EntityReference {
 }
 
 export type GridTopology = "square" | "hex";
-export type TacticalGridKind = GridTopology | "gridless";
-export type FoundryGridType = 0 | 1 | 2 | 3 | 4 | 5;
-export type FoundryHexOffsetVariant = "odd-r" | "even-r" | "odd-q" | "even-q";
-
 export interface SquareGridField {
   readonly x: number;
   readonly y: number;
@@ -72,12 +45,6 @@ export interface HexGridField {
 }
 
 export type GridField = SquareGridField | HexGridField;
-
-export interface FoundryGridOffset {
-  readonly i: number;
-  readonly j: number;
-  readonly k?: number;
-}
 
 export interface GridVertex {
   readonly id: string;
@@ -110,78 +77,6 @@ export interface TokenGridFootprint {
   readonly boundaryVertices: readonly GridVertex[];
   readonly internalVertices: readonly GridVertex[];
   readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface GridFootprint {
-  readonly type?: "GridFootprint";
-  readonly topology?: GridTopology;
-  readonly shape?: string | null;
-  readonly origin?: unknown;
-  readonly direction?: unknown;
-  readonly fields: readonly GridField[];
-  readonly fieldKeys?: readonly string[];
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-
-export interface TacticalSceneContext {
-  readonly type: "TacticalSceneContext";
-  readonly scene: {
-    readonly id: string | null;
-    readonly ref: SceneRef | string | null;
-    readonly uuid: string | null;
-    readonly name: string | null;
-  };
-  readonly grid: {
-    readonly type: TacticalGridKind;
-    readonly topology: GridTopology | null;
-    readonly gridless: boolean;
-    readonly foundryType: FoundryGridType | number | null;
-    readonly distance: number;
-    readonly units: string;
-    readonly size: number;
-    readonly sizeX: number;
-    readonly sizeY: number;
-    readonly columns: boolean | null;
-    readonly even: boolean | null;
-    readonly orientation: string;
-    readonly offsetVariant: FoundryHexOffsetVariant | null;
-  };
-}
-
-export interface TacticalGridDiagnostic {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly reason?: string | null;
-  readonly expectedFields?: readonly GridField[];
-  readonly representedFields?: readonly GridField[];
-  readonly missingFields?: readonly GridField[];
-  readonly extraFields?: readonly GridField[];
-}
-
-export interface FoundryTokenTargetFootprint {
-  readonly id: TokenRef | string | null;
-  readonly target: EntityReference | Readonly<Record<string, unknown>>;
-  readonly actor: EntityReference | Readonly<Record<string, unknown>> | null;
-  readonly occupiedFields: readonly GridField[];
-  readonly footprint: TokenGridFootprint;
-  readonly kind: string;
-  readonly disposition: unknown;
-  readonly willing: boolean;
-  readonly size: string | null;
-  readonly tags: readonly string[];
-  readonly conditions: readonly string[];
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface TacticalGridPort {
-  getSceneContext(): ResolverResult<string, {readonly context: TacticalSceneContext}> | Readonly<Record<string, unknown>>;
-  fieldToOffset(field: GridField): Readonly<Record<string, unknown>>;
-  pointToField(point: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  fieldToCenterPoint(field: GridField): Readonly<Record<string, unknown>>;
-  pointToVertex(point: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  tokenToFootprint(token: unknown, options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  tokenToTargetFootprint(token: unknown, options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  resolveAreaTargetCandidates(options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
 }
 
 export interface PersistenceOperationResult {
@@ -336,48 +231,6 @@ export type ActionChoiceType =
   | "damage-type"
   | "option";
 
-export interface ActionChoiceOption {
-  readonly id: string;
-  readonly label: string;
-  readonly value?: unknown;
-  readonly paymentOptionId?: string | null;
-  readonly paymentPlan?: PaymentOption | null;
-  readonly resources?: readonly unknown[];
-  readonly source?: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ActionChoiceDependency {
-  readonly choiceId: string;
-  readonly equals?: unknown;
-  readonly selected?: boolean | null;
-}
-
-export interface ActionChoiceRequest {
-  readonly id: string;
-  readonly type: ActionChoiceType;
-  readonly label: string;
-  readonly description: string | null;
-  readonly required: boolean;
-  readonly source: unknown;
-  readonly predicate: Predicate | null;
-  readonly dependsOn: readonly ActionChoiceDependency[];
-  readonly conflictsWith: readonly string[];
-  readonly min: ValueExpression | number | null;
-  readonly max: ValueExpression | number | null;
-  readonly options: readonly ActionChoiceOption[];
-  readonly defaultValue: unknown;
-  readonly payment?: {
-    readonly status: string;
-    readonly code: string;
-    readonly defaultOptionId: string | null;
-    readonly options: readonly unknown[];
-    readonly failures: readonly unknown[];
-  };
-  readonly metadata: Readonly<Record<string, unknown>>;
-  readonly choiceDefinition: Readonly<Record<string, unknown>>;
-}
-
 export interface ActionChoiceSelection {
   readonly id: string;
   readonly type: ActionChoiceType;
@@ -406,14 +259,6 @@ export interface ResolvedActionConfiguration {
   };
   readonly trace: readonly unknown[];
   readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-/** The Action as configured, its damage and healing with their formulas, and what pays for it. */
-export interface ResolvedActionPreview extends Omit<ActionDefinition, "healing" | "costs"> {
-  readonly damageExpressions: readonly {readonly componentId: string; readonly expression: unknown; readonly formula: string | null}[];
-  readonly damageTypes: readonly {readonly componentId: string; readonly damageType: string}[];
-  readonly healing: {readonly components: readonly Readonly<Record<string, unknown>>[]};
-  readonly costs: {readonly payment: {readonly selectedPaymentPlan: PaymentOption | null}};
 }
 
 export type ResolutionStateStatus =
@@ -480,13 +325,6 @@ export interface ResolutionRequestResponse {
   readonly response: ResolutionResponse;
 }
 
-export type PromptPortOutcomeStatus =
-  | "response"
-  | "declined"
-  | "cancelled"
-  | "failure"
-  | "unhandled";
-
 export interface PromptControlViewModel {
   readonly id: string;
   readonly choiceId?: string;
@@ -518,52 +356,6 @@ export interface PromptViewModel {
   readonly controls: readonly PromptControlViewModel[];
   readonly payload: Readonly<Record<string, unknown>>;
   readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface PromptPortResult {
-  readonly ok: boolean;
-  readonly status: PromptPortOutcomeStatus;
-  readonly code: string;
-  readonly reason?: string | null;
-  readonly requestId?: string | null;
-  readonly resolutionId?: string | null;
-  readonly type?: ResolutionRequestType | null;
-  readonly responseType?: string | null;
-  readonly value?: unknown;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-
-export interface PromptPortContext {
-  readonly state?: ResolutionState;
-  readonly viewModel?: PromptViewModel;
-  readonly currentUserId?: string | null;
-  readonly currentUserRef?: string | null;
-  readonly currentUser?: Readonly<Record<string, unknown>>;
-  readonly isGM?: boolean;
-  readonly localAuthorityKinds?: readonly string[];
-  readonly authorityKinds?: readonly string[];
-  readonly remoteAuthorityKinds?: readonly string[];
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-
-export interface PromptPort {
-  readonly id: string;
-  readonly type?: string | null;
-  readonly label?: string | null;
-  canHandle?: (request: ResolutionRequest, context?: PromptPortContext) => boolean | {readonly ok?: boolean; readonly value?: boolean};
-  request(request: ResolutionRequest, context?: PromptPortContext): Promise<PromptPortResult>;
-}
-
-export interface ChoiceCoordinatorResult {
-  readonly ok: boolean;
-  readonly status: PromptPortOutcomeStatus | string;
-  readonly code: string;
-  readonly reason?: string | null;
-  readonly state: ResolutionState | null;
-  readonly request?: ResolutionRequest | null;
-  readonly response?: ResolutionResponse;
-  readonly port?: Readonly<Record<string, unknown>> | null;
-  readonly data?: Readonly<Record<string, unknown>>;
 }
 
 export interface ResolutionTraceEntry {
@@ -644,22 +436,6 @@ export interface ResolutionPipelineStage {
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
-export interface ResolutionPipelineResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly status: ResolutionStateStatus;
-  readonly waiting: boolean;
-  readonly completed: boolean;
-  readonly state: ResolutionState;
-}
-
-export interface ResolutionSerializableValidationResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly path: string | null;
-  readonly reason: string | null;
-}
-
 export type RollRequestId = string;
 
 export type SemanticRollType =
@@ -677,25 +453,6 @@ export type SemanticRollType =
 
 export type RollMode = "normal" | "advantage" | "disadvantage";
 
-export type RollVisibilityPolicy =
-  | "system"
-  | "public"
-  | "private"
-  | "self"
-  | "gm-only"
-  | "blind"
-  | (string & {});
-
-export type RollAuthorityKind =
-  | "source-controller"
-  | "target-controller"
-  | "gm"
-  | "automatic"
-  | "specific"
-  | (string & {});
-
-export type RollInputMode = "natural" | "total" | "structured" | (string & {});
-
 export type RollProvenanceType =
   | "foundry-digital"
   | "manual"
@@ -705,59 +462,11 @@ export type RollProvenanceType =
   | "unknown"
   | (string & {});
 
-export type RollProviderOutcomeStatus = "result" | "pending" | "failure" | "cancelled";
-
-export interface RollDieTermDefinition {
-  readonly id: string;
-  readonly number: number;
-  readonly faces: number;
-  readonly modifiers: readonly string[];
-  readonly purpose: string | null;
-  readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RollDefinition {
-  readonly formula: string | null;
-  readonly expression: ValueExpression | Readonly<Record<string, unknown>> | null;
-  readonly dice: readonly RollDieTermDefinition[];
-  readonly terms: readonly unknown[];
-  readonly modifierTotal: number | null;
-  readonly components: readonly unknown[];
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
 export interface RollModifier {
   readonly id: string;
   readonly value: number;
   readonly label: string | null;
   readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RollDC {
-  readonly value: number | null;
-  readonly slug: string;
-  readonly ability?: string | null;
-  readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RollAuthority {
-  readonly kind?: RollAuthorityKind;
-  readonly providerId?: string | null;
-  readonly userRef?: EntityRef | string | null;
-  readonly actorRef?: EntityRef | string | null;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-
-export interface RollExpectedResult {
-  readonly primaryDieFaces: number | null;
-  readonly requireNatural: boolean;
-  readonly manualInputMode: RollInputMode;
-  readonly validateTotalFromNatural: boolean;
-  readonly modifierTotal: number | null;
-  readonly staleAfterStageId: string | null;
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -768,27 +477,6 @@ export interface RollProvenance {
   readonly userRef: EntityRef | string | null;
   readonly authority: unknown;
   readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RollRequest {
-  readonly schemaVersion: number;
-  readonly id: RollRequestId;
-  readonly resolutionId: string | null;
-  readonly type: SemanticRollType;
-  readonly formula: string | null;
-  readonly data: Readonly<Record<string, unknown>>;
-  readonly definition: RollDefinition;
-  readonly modifiers: readonly RollModifier[];
-  readonly rollMode: RollMode;
-  readonly dc: RollDC | null;
-  readonly visibility: RollVisibilityPolicy;
-  readonly chooser: unknown;
-  readonly authority: RollAuthority | unknown;
-  readonly source: unknown;
-  readonly target: unknown;
-  readonly provenance: RollProvenance;
-  readonly expected: RollExpectedResult;
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -821,15 +509,6 @@ export interface RollProviderReference {
   readonly label: string | null;
 }
 
-export interface RollValidationResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly reason: string | null;
-  readonly path: string | null;
-  readonly request?: RollRequest;
-  readonly result?: RollResult;
-}
-
 export interface RollResult {
   readonly schemaVersion: number;
   readonly requestId: RollRequestId;
@@ -851,61 +530,6 @@ export interface RollResult {
   };
   readonly raw: unknown;
   readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RollProviderContext {
-  readonly providerId?: string | null;
-  readonly preferredProviderId?: string | null;
-  readonly policy?: Readonly<Record<string, unknown>>;
-  readonly manualResults?: unknown;
-  readonly physicalRolls?: unknown;
-  readonly suppliedRolls?: unknown;
-  readonly completedRequestIds?: readonly RollRequestId[];
-  readonly authority?: unknown;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-
-export interface RollProviderPendingResult {
-  readonly ok: false;
-  readonly status: "pending";
-  readonly code: string;
-  readonly reason: string | null;
-  readonly request: RollRequest;
-  readonly provider: RollProviderReference;
-  readonly inputRequest: Readonly<Record<string, unknown>>;
-}
-
-export interface RollProviderFailureResult {
-  readonly ok: false;
-  readonly status: "failure" | "cancelled";
-  readonly code: string;
-  readonly reason: string | null;
-  readonly request?: RollRequest | null;
-  readonly provider?: RollProviderReference | null;
-  readonly validation?: RollValidationResult | null;
-}
-
-export interface RollProviderSuccessResult {
-  readonly ok: true;
-  readonly status: "result";
-  readonly code: "OK" | string;
-  readonly request: RollRequest;
-  readonly provider: RollProviderReference;
-  readonly result: RollResult;
-  readonly validation?: RollValidationResult;
-}
-
-export type RollProviderExecutionResult =
-  | RollProviderSuccessResult
-  | RollProviderPendingResult
-  | RollProviderFailureResult;
-
-export interface RollProvider {
-  readonly id: string;
-  readonly type: RollProvenanceType | string;
-  readonly label?: string | null;
-  canHandle(request: RollRequest, context?: RollProviderContext): boolean;
-  execute(request: RollRequest, context?: RollProviderContext): Promise<RollProviderExecutionResult>;
 }
 
 export interface ActionOriginDefinition {
@@ -1185,62 +809,6 @@ export interface DiceValueExpression {
   readonly mode?: "average";
 }
 
-export interface ValueExpressionResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly value: number;
-  readonly reason?: string;
-}
-
-export interface PredicateResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly reason?: string;
-}
-
-export interface ModifierDefinition {
-  readonly id?: string;
-  readonly slug?: string;
-  readonly label?: string;
-  readonly selector?: string | null;
-  readonly domains?: readonly string[];
-  readonly type?: string;
-  readonly value?: number;
-  readonly valueExpression?: ValueExpression | null;
-  readonly predicate?: Predicate | null;
-  readonly priority?: number;
-  readonly order?: number;
-  readonly source?: unknown;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-  readonly enabled?: boolean;
-  readonly suppressed?: boolean;
-}
-
-export interface ModifierTraceEntry {
-  readonly id: string;
-  readonly slug: string;
-  readonly label: string;
-  readonly selector: string | null;
-  readonly domains: readonly string[];
-  readonly type: string;
-  readonly value: number;
-  readonly valueExpression: ValueExpression;
-  readonly valueResult: ValueExpressionResult;
-  readonly predicate: Predicate | null;
-  readonly predicateResult: PredicateResult;
-  readonly priority: number;
-  readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-  readonly status: string;
-}
-
-export interface ModifierTrace {
-  readonly domain: string;
-  readonly total: number;
-  readonly candidates: readonly ModifierTraceEntry[];
-  readonly applied: readonly ModifierTraceEntry[];
-}
-
 export type RuleElementType =
   | "Modifier"
   | "GrantResource"
@@ -1252,13 +820,6 @@ export type RuleElementType =
   | "GrantLanguage"
   | "Trigger"
   | (string & {});
-
-export type RuleElementTraceStatus =
-  | "contributed"
-  | "disabled"
-  | "suppressed"
-  | "predicate-failed"
-  | "failed";
 
 export interface RuleElementDefinition {
   readonly schemaVersion?: number;
@@ -1279,83 +840,6 @@ export interface RuleElementDefinition {
   readonly suppressed?: boolean;
 }
 
-export interface RuleElementSource {
-  readonly type: string;
-  readonly uuid?: string | null;
-  readonly id?: string | null;
-  readonly name?: string | null;
-  readonly conditionId?: string | null;
-  readonly ruleElementId?: string | null;
-  readonly ruleElementType?: RuleElementType | null;
-  readonly parent?: RuleElementSource | Readonly<Record<string, unknown>> | null;
-}
-
-export interface RuleElementContext {
-  readonly actor?: unknown;
-  readonly actorSystem?: unknown;
-  readonly item?: unknown;
-  readonly effect?: unknown;
-  readonly condition?: unknown;
-  readonly action?: unknown;
-  readonly target?: unknown;
-  readonly event?: unknown;
-  readonly domain?: string | null;
-  readonly ruleElements?: readonly RuleElementDefinition[];
-  readonly [key: string]: unknown;
-}
-
-export interface RuleElementTrace {
-  readonly schemaVersion: number;
-  readonly id: string;
-  readonly type: RuleElementType | null;
-  readonly label: string | null;
-  readonly priority: number;
-  readonly source: unknown;
-  readonly predicate: Predicate | null;
-  readonly predicateResult: PredicateResult | null;
-  readonly status: RuleElementTraceStatus;
-  readonly reason: string | null;
-  readonly contributionCounts: Readonly<Record<string, number>>;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RuleElementResourceContribution {
-  readonly id: string;
-  readonly label: string;
-  readonly current: number;
-  readonly maximum: number;
-  readonly recovery: string;
-  readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface DamageAdjustmentContribution {
-  readonly id?: string;
-  readonly damageTypes?: readonly string[];
-  readonly tags?: readonly string[];
-  readonly multiplier?: number;
-  /** Over the hit's total across types, not each type's (Uncanny Dodge's halving). */
-  readonly wholeHit?: boolean;
-  readonly type?: string;
-  readonly amount?: number | null;
-  readonly scale?: number | null;
-  readonly resourceId?: string;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-
-export interface MovementCapability {
-  readonly mode: string;
-  readonly distance: number;
-  readonly unit: string;
-}
-
-export interface RuleElementMovementContribution {
-  readonly id: string;
-  readonly capability: MovementCapability;
-  readonly source: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
 export interface TriggerDefinition {
   readonly id: string;
   readonly kind: string;
@@ -1370,76 +854,6 @@ export interface TriggerDefinition {
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
-export interface RuleElementContributions {
-  readonly modifiers: readonly ModifierDefinition[];
-  readonly resources: readonly RuleElementResourceContribution[];
-  readonly economyResources: readonly EconomyResource[];
-  readonly damageAdjustments: {
-    readonly immunities: readonly DamageAdjustmentContribution[];
-    readonly resistances: readonly DamageAdjustmentContribution[];
-    readonly vulnerabilities: readonly DamageAdjustmentContribution[];
-    readonly reductions: readonly DamageAdjustmentContribution[];
-    readonly absorptions: readonly DamageAdjustmentContribution[];
-  };
-  readonly movement: readonly RuleElementMovementContribution[];
-  readonly triggers: readonly TriggerDefinition[];
-}
-
-export interface RuleElementCollectionResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly contributions: RuleElementContributions;
-  readonly traces: readonly RuleElementTrace[];
-  readonly failures: readonly unknown[];
-}
-
-export interface RuleElementEvaluationResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly active: boolean;
-  readonly reason?: string | null;
-  readonly ruleElement: RuleElementDefinition;
-  readonly contributions: RuleElementContributions;
-  readonly trace: RuleElementTrace;
-}
-
-export interface RuleElementValidationResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly reason?: string | null;
-  readonly path?: string | null;
-  readonly ruleElement?: RuleElementDefinition | null;
-  readonly failures: readonly unknown[];
-}
-
-export interface SerializedRuleElementResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly reason?: string | null;
-  readonly definition: RuleElementDefinition;
-}
-
-export interface ConditionDurabilityTriggerPayload {
-  readonly type: "durabilityChange";
-  readonly changeType?: "damage" | "healing";
-  readonly resourceId?: string;
-  readonly resource?: string;
-  readonly amount: ValueExpression;
-  readonly damageType?: string | null;
-  readonly tags?: readonly string[];
-}
-
-export interface ConditionTriggerPlanningResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly events: readonly AutomationEvent[];
-  readonly dispatches: readonly unknown[];
-  readonly mutationPlans: readonly MutationPlan[];
-  readonly skipped: readonly unknown[];
-  readonly traces: readonly RuleElementTrace[];
-  readonly failures: readonly unknown[];
-}
-
 export interface ActivationRequirement {
   readonly capability: string;
   readonly amount: number;
@@ -1450,25 +864,6 @@ export interface ActivationCost {
   readonly allOf?: readonly ActivationRequirement[];
   readonly anyOf?: readonly (readonly ActivationRequirement[])[];
   readonly requirements?: readonly ActivationRequirement[];
-}
-
-export interface EconomyResource {
-  readonly id: string;
-  readonly category: string;
-  readonly current: number;
-  readonly maximum: number;
-  readonly unit: string;
-  readonly paymentCapabilities: readonly string[];
-  readonly predicate?: Predicate | null;
-  readonly refreshPolicies: readonly RefreshPolicy[];
-  readonly source: Readonly<Record<string, unknown>> | null;
-  readonly priority: number;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface RefreshPolicy {
-  readonly event: string;
-  readonly [key: string]: unknown;
 }
 
 export interface PaymentPlanResource {
@@ -1503,134 +898,6 @@ export interface MutationPlan {
   readonly [key: string]: unknown;
 }
 
-export interface ResolutionTransactionOperation {
-  readonly id: string | null;
-  readonly type: string;
-  readonly actorRef: string | null;
-  readonly updates: Readonly<Record<string, unknown>>;
-  readonly rollbackUpdates: Readonly<Record<string, unknown>>;
-  readonly rollbackAvailable: boolean;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ResolutionTransactionResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly committed: readonly ResolutionTransactionOperation[];
-  readonly rollbacks: readonly ResolutionTransactionOperation[];
-  readonly failures: readonly unknown[];
-  readonly rolledBack: boolean;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ConditionEffectMutationPlan {
-  readonly type: "conditionEffect";
-  readonly conditionId: string;
-  readonly levels: number;
-  readonly action: "create" | "update" | "delete" | "noop";
-  readonly stacking: boolean;
-  readonly maxLevel: number | null;
-  readonly fromLevel: number | null;
-  readonly toLevel: number | null;
-  readonly existingEffectId: string | null;
-  readonly existingEffectUuid: string | null;
-  readonly target: unknown;
-  readonly definition: Readonly<Record<string, unknown>>;
-  readonly duration: Readonly<Record<string, unknown>> | null;
-  readonly concentration: Readonly<Record<string, unknown>> | null;
-  readonly sourceRef: EntityRef | string | null;
-  readonly originRef: EntityRef | string | null;
-  readonly source: unknown;
-  readonly origin: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ConditionEffectResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly resolver: "EffectResolver";
-  readonly effectType: "condition";
-  readonly conditionId: string | null;
-  readonly action?: ConditionEffectMutationPlan["action"];
-  readonly levels?: number;
-  readonly stacking?: boolean;
-  readonly fromLevel?: number | null;
-  readonly toLevel?: number | null;
-  readonly duration?: Readonly<Record<string, unknown>> | null;
-  readonly concentration?: Readonly<Record<string, unknown>> | null;
-  readonly sourceRef?: EntityRef | string | null;
-  readonly originRef?: EntityRef | string | null;
-  readonly mutationPlan: ConditionEffectMutationPlan | null;
-  readonly committed?: boolean;
-  readonly reason?: string | null;
-}
-
-export interface EffectLifecycleResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly resolver: "EffectLifecycleResolver";
-  readonly conditionPlans: readonly ConditionEffectResult[];
-  readonly mutationPlans: readonly ConditionEffectMutationPlan[];
-  readonly expired: readonly unknown[];
-  readonly concentrationBroken: readonly unknown[];
-  readonly unchanged: readonly unknown[];
-  readonly failures: readonly unknown[];
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ConcentrationDecisionResult {
-  readonly breakEvents: readonly unknown[];
-  readonly maintained: readonly unknown[];
-}
-
-export interface ConcentrationCheckRequest {
-  readonly id: string;
-  readonly type: "damage";
-  readonly actorId: string | null;
-  readonly actorRef: EntityRef | string | null;
-  readonly sourceRef: EntityRef | string | null;
-  readonly originRef: EntityRef | string | null;
-  readonly target: unknown;
-  readonly targetRef: EntityRef | string | null;
-  readonly damageTaken: number;
-  readonly dc: number;
-  readonly saveKey: string;
-  readonly ability: string;
-  readonly saveBonus: number | null;
-  readonly saveDice: readonly unknown[];
-  readonly naturalMinimum?: number;
-  readonly rollMode: string | null;
-}
-
-export interface ConcentrationCheckPlanningResult {
-  readonly checkRequests: readonly ConcentrationCheckRequest[];
-}
-
-export interface ConcentrationCheckResolutionResult {
-  readonly decisions: readonly unknown[];
-  readonly breakEvents: readonly unknown[];
-}
-
-export interface EffectLifecycleCommitResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly resolver: "EffectLifecycleCommitResolver";
-  readonly concentration: ConcentrationDecisionResult | null;
-  readonly lifecycleResults: readonly EffectLifecycleResult[];
-  readonly mutationPlans: readonly ConditionEffectMutationPlan[];
-  readonly failures: readonly unknown[];
-  readonly targetOperations: unknown;
-  readonly transaction: ResolutionTransactionResult | null;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ResolverSuccess<TCode extends string = "OK", TData extends object = Record<string, never>> {
-  readonly ok: true;
-  readonly code: TCode;
-  readonly status?: string;
-  readonly data?: TData;
-}
-
 export interface ResolverFailure<TCode extends string = string> {
   readonly ok: false;
   readonly code: TCode;
@@ -1639,11 +906,6 @@ export interface ResolverFailure<TCode extends string = string> {
   readonly errors?: readonly unknown[];
   readonly warnings?: readonly unknown[];
 }
-
-export type ResolverResult<
-  TCode extends string = string,
-  TData extends object = Record<string, never>
-> = ResolverSuccess<TCode, TData> | ResolverFailure<TCode>;
 
 export interface ActionContext {
   readonly id: string | null;
@@ -1659,28 +921,6 @@ export interface ActionContext {
   readonly rulesVersion: string | null;
   readonly policies: Readonly<Record<string, unknown>>;
   readonly events: readonly AutomationEvent[];
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ActionResolutionStep {
-  readonly stage: string;
-  readonly status: string;
-  readonly code: string;
-  readonly reason?: string | null;
-  readonly data?: unknown;
-}
-
-export interface ActionResult {
-  readonly ok: boolean;
-  readonly status: string;
-  readonly code: string;
-  readonly context: ActionContext | null;
-  readonly steps: readonly ActionResolutionStep[];
-  readonly events: readonly AutomationEvent[];
-  readonly consequences: readonly unknown[];
-  readonly mutationPlans: readonly MutationPlan[];
-  readonly errors: readonly unknown[];
-  readonly warnings: readonly unknown[];
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -1708,105 +948,4 @@ export interface AutomationEvent {
   readonly tags: readonly string[];
   readonly data: Readonly<Record<string, unknown>>;
   readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface ResourceViewModel {
-  readonly id: string;
-  readonly category: string;
-  readonly label: string;
-  readonly current: number;
-  readonly maximum: number;
-  readonly unit: string;
-  readonly depleted: boolean;
-  readonly full: boolean;
-  readonly ratio: number;
-  readonly paymentCapabilities: readonly string[];
-  readonly refreshEvents: readonly string[];
-  readonly source: Readonly<Record<string, unknown>> | null;
-}
-
-export interface ActionBarEntryViewModel {
-  readonly id: string | null;
-  readonly ref: EntityRef | null;
-  readonly label: string;
-  readonly img: string | null;
-  readonly type: string;
-  readonly group: string;
-  readonly tags: readonly string[];
-  readonly enabled: boolean;
-  readonly selected: boolean;
-  readonly state: "ready" | "selected" | "unavailable";
-  readonly disabledCode: string | null;
-  readonly cost: unknown;
-  readonly payment: {
-    readonly status: string;
-    readonly code: string;
-    readonly defaultOptionId: string | null;
-    readonly options: readonly unknown[];
-    readonly failures: readonly unknown[];
-  };
-  readonly command: UICommand | null;
-  readonly previewCommand: UICommand;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface UICommand {
-  readonly type: string;
-  readonly actorRef?: EntityRef | null;
-  readonly tokenRef?: EntityRef | null;
-  readonly actionRef?: EntityRef | null;
-  readonly actionId?: string | null;
-  readonly combatRef?: EntityRef | null;
-  readonly selectedPaymentOptionId?: string | null;
-  readonly requestId?: string | null;
-  readonly requestIds?: readonly string[];
-  readonly actorRefs?: readonly (EntityRef | string)[];
-  readonly sourceRef?: EntityRef | string | null;
-  readonly sourceRefs?: readonly (EntityRef | string)[];
-  readonly targetRef?: EntityRef | string | null;
-  readonly dc?: number | null;
-  readonly ability?: string | null;
-  readonly mode?: string | null;
-}
-
-export interface ActionBarViewModel {
-  readonly actorRef: EntityRef | null;
-  readonly actorName: string | null;
-  readonly resources: readonly ResourceViewModel[];
-  readonly actions: readonly ActionBarEntryViewModel[];
-  readonly groups: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly actions: readonly (EntityRef | null)[];
-  }[];
-  readonly summary: Readonly<Record<string, number>>;
-}
-
-export interface CharacterSheetViewModel {
-  readonly actor: {
-    readonly id: string;
-    readonly ref: EntityRef;
-    readonly uuid: string | null;
-    readonly type: string;
-    readonly name: string;
-    readonly img: string;
-  };
-  readonly header: Readonly<Record<string, unknown>>;
-  readonly sections: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly anchor: string;
-  }[];
-  readonly abilities: readonly unknown[];
-  readonly resources: readonly unknown[];
-  readonly pools: readonly unknown[];
-  readonly actionItems: readonly unknown[];
-  readonly actionGroups: readonly unknown[];
-  readonly featureItems: readonly unknown[];
-  readonly gearItems: readonly unknown[];
-  readonly otherItems: readonly unknown[];
-  readonly effects: readonly unknown[];
-  readonly conditions: readonly unknown[];
-  readonly actionBar: ActionBarViewModel;
-  readonly summary: Readonly<Record<string, number>>;
 }

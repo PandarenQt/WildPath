@@ -41,15 +41,11 @@ Its public factory is `createFoundryV14TacticalGridAdapter()`. The adapter may h
 `Scene`, `BaseGrid`, or `TokenDocument`, but returned tactical data is plain serializable data:
 scene refs, token refs, actor refs, fields, vertices, diagnostics, and target candidate payloads.
 
-The TypeScript-facing contract shapes live in `module/types/contracts.d.ts`:
+The contract shapes TypeScript sources use live in `module/types/contracts.d.ts`:
 
 - `GridField`
 - `GridVertex`
 - `TokenGridFootprint`
-- `GridFootprint`
-- `TacticalSceneContext`
-- `FoundryTokenTargetFootprint`
-- `TacticalGridPort`
 
 ## Verified Foundry V14 APIs
 
