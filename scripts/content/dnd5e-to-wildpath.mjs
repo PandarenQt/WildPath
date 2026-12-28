@@ -1441,14 +1441,18 @@ export function castOnHit(condition) {
  * `weapons` choice), and an effect on the creature gives that weapon's attacks (`weapon:{{weapon}}`) these rules, for
  * its duration.
  * - Magic Weapon (2024): +1 to attack and damage rolls, +2 from a 3rd-level slot, +3 from a 6th.
- * - Sacred Weapon: its Charisma modifier (at least +1) on attack rolls, for 10 minutes, paid from Channel Divinity.
- * - Pact of the Blade: its Charisma in place of Strength or Dexterity on attack and damage rolls, until used again.
- * - Shillelagh: a club or quarterstaff uses its spellcasting ability in place of Strength.
+ * - Sacred Weapon: its Charisma modifier (at least +1) on attack rolls, Radiant damage if that deals more, and light, for
+ *   10 minutes, paid from Channel Divinity.
+ * - Pact of the Blade: proficiency with it, its Charisma in place of Strength or Dexterity on attack and damage rolls, and
+ *   Necrotic, Psychic or Radiant damage if that deals more, until used again.
+ * - Shillelagh: a club or quarterstaff uses its spellcasting ability in place of Strength, a die growing with its caster's
+ *   level, and Force damage if that deals more.
  * shortcut: Magic Weapon's weapon's attacks being magical (its effect's magicWeapon only keeps a nonmagical-only choice
- * from picking it), Sacred Weapon's Radiant option and "when you take the Attack action",
- * Pact of the Blade's proficiency and damage types, and Shillelagh's larger die and Force damage are by hand; one such
- * effect is held at a time.
+ * from picking it) and Sacred Weapon's "when you take the Attack action" are by hand; one such effect is held at a time.
  */
+/** Types the bound weapon's own damage may deal instead of its own (`damage-types`: the one that deals each creature most). */
+const boundTypes = damageTypes => ({type: "RollOutcome", data: {domains: ["damage.weapon"], outcome: "damage-types", damageTypes},
+  predicate: {tagsAny: ["weapon:{{weapon}}"]}});
 const swap = (value, domain) => ["might", "agility"].map(ability => ({type: "Modifier", data: {domains: [domain], modifierType: "untyped",
   valueExpression: {type: "max", terms: [{type: "constant", value: 0}, {type: "subtract", left: value,
     right: {type: "ability-modifier", ability}}]}}, predicate: {tagsAll: ["weapon:{{weapon}}", ability]}}));
@@ -1457,10 +1461,16 @@ const ENCHANTS = Object.freeze({
     modifierType: "untyped", valueExpression: {type: "table", key: {type: "constant", value: "{{spell-slot}}"}, rows: {2: 1, 3: 2, 6: 3}}},
     predicate: {tagsAny: ["weapon:{{weapon}}"]}}))},
   "sacred-weapon": {rules: [{type: "Modifier", data: {domains: ["attack"], modifierType: "untyped", valueExpression: {type: "max",
-    terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "presence"}]}}, predicate: {tagsAny: ["weapon:{{weapon}}"]}}]},
-  "pact-of-the-blade": {melee: true, rules: ["attack", "damage"].flatMap(domain => swap({type: "ability-modifier", ability: "presence"}, domain))},
+    terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "presence"}]}}, predicate: {tagsAny: ["weapon:{{weapon}}"]}},
+  boundTypes(["radiant"]), {type: "GrantLight", data: {bright: 20, dim: 40}}]},
+  "pact-of-the-blade": {melee: true, rules: [...["attack", "damage"].flatMap(domain => swap({type: "ability-modifier", ability: "presence"}, domain)),
+    {type: "Proficiency", data: {domains: ["weapon.{{weapon}}"]}}, boundTypes(["necrotic", "psychic", "radiant"])]},
   shillelagh: {melee: true, bases: ["club", "quarterstaff"],
-    rules: ["attack", "damage"].flatMap(domain => swap({type: "spellcasting-modifier"}, domain))},
+    rules: [...["attack", "damage"].flatMap(domain => swap({type: "spellcasting-modifier"}, domain)),
+      {type: "ExtraDamage", data: {domains: ["damage.weapon"], replacesBase: true, expression: {type: "table", key: {type: "character-level"},
+        rows: {1: {type: "dice", number: 1, faces: 8}, 5: {type: "dice", number: 1, faces: 10}, 11: {type: "dice", number: 1, faces: 12},
+          17: {type: "dice", number: 2, faces: 6}}}}, predicate: {tagsAny: ["weapon:{{weapon}}"]}},
+      boundTypes(["force"])]},
   // 2024 Helm of Brilliance's Fire Opal Flames: the weapon's hits deal an extra 1d6 Fire, and it sheds Bright Light 10 feet
   // and Dim Light 10 more, until its wielder ends it. shortcut: "at least one fire opal" left, putting the flames out with
   // a Bonus Action (ending the effect) and dropping or sheathing the weapon are by hand.
@@ -3199,7 +3209,7 @@ function martialArtsActions(document, img, source, scales) {
  * Martial Arts die in place of the weapon's own when larger, and Dexterity in place of Strength when better.
  */
 /** Features whose passive rules hold only while their creature wears what their 2024 text allows (`wearing`). */
-const WEARING_GATES = Object.freeze({"unarmored-movement": {armor: false, shield: false}, "fast-movement": {heavy: false}});
+const WEARING_GATES = Object.freeze({"unarmored-movement": {armor: false, shield: false}, "fast-movement": {heavy: false}, roving: {heavy: false}});
 /** Actions used only while their creature wears what their 2024 text allows (`requires`). */
 const USED_WHILE_WEARING = Object.freeze({rage: {heavy: false}});
 
@@ -3242,6 +3252,16 @@ function chosenDamageType(name, types, fields) {
       options: types.map(type => ({id: type, label: capitalize(type), value: type})), effects: [{type: "keepEffect", effectIds: types}]}};
 }
 
+/** A feature's options of which one is had at a time, a Short or Long Rest letting it change (its pool): each a lasting effect. */
+const optionChoice = (document, img, options, id, label) => ({pool: document.name,
+  effects: options.map(option => ({id: option.id, type: "effect", name: `${document.name} (${option.label})`, slug: identifierOf(document), img,
+    ruleElements: option.ruleElements})),
+  choice: {id, type: "select-one", label, required: true, options: options.map(option => ({id: option.id, label: option.label, value: option.id})),
+    effects: [{type: "keepEffect", effectIds: options.map(option => option.id)}]}});
+
+/** Whom Hunter's Prey's Colossus Slayer deals more to: a creature missing any Hit Points. */
+const COLOSSUS_TARGET = Object.freeze({equals: {path: "attack.targetDamaged", value: true}});
+
 /** An Action a feature brings beside its own, with no text or notes. */
 const broughtAction = (id, name, img, source, definition, ruleElements=[]) => ({_id: id, _key: `!items!${id}`, name, type: "action", img,
   system: {active: true, description: "", definition, ruleElements}, flags: {wildpath: {source, conversion: {notes: []}}}});
@@ -3280,6 +3300,14 @@ const CHOOSE_ACTIONS = Object.freeze({
   // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
   // other attack rolls against you this turn": a free reaction marking the attacker (`attack.fromTarget`, Bestow Curse's
   // pattern).
+  "hunters-prey": (document, img) => optionChoice(document, img, [
+    {id: "colossus-slayer", label: "Colossus Slayer", ruleElements: [{schemaVersion: 1, id: "colossus-slayer-chosen", type: "ExtraDamage",
+      predicate: structuredClone(COLOSSUS_TARGET), data: {domains: ["damage.weapon"], expression: {type: "dice", number: 1, faces: 8}, once: "turn"}}]},
+    // "Once on each of your turns when you make an attack with a weapon, you can make another attack with the same weapon
+    // against a different creature that is within 5 feet of the original target ... that you haven't attacked this turn."
+    {id: "horde-breaker", label: "Horde Breaker", ruleElements: [{schemaVersion: 1, id: "horde-breaker", type: "AttackOpening", label: "Horde Breaker",
+      data: {opener: {tagsAny: ["melee", "ranged"]}, attack: {tagsAny: ["melee", "ranged"]}, free: {tagsAny: ["melee", "ranged"]}, weapon: "same", near: 5,
+        anyAttack: true, abilityDamage: true}}]}], "option", "Option"),
   "defensive-tactics": (document, img) => {
     const rule = (id, predicate, domains) => ({schemaVersion: 1, id, type: "RollMode", predicate, data: {domains, mode: "disadvantage"}});
     const defended = {id: "effect-1", type: "effect", name: "Multiattack Defense", slug: "multiattack-defended",
@@ -3291,10 +3319,7 @@ const CHOOSE_ACTIONS = Object.freeze({
       {id: "multiattack-defense", label: "Multiattack Defense", ruleElements: [{schemaVersion: 1, id: "multiattack-defense", type: "Trigger",
         data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, policy: "always",
           action: {schemaVersion: 1, id: "action:srd-multiattack-defense", label: "Multiattack Defense", ...structuredClone(RETALIATION_ACTION), effects: [defended]}}}]}];
-    return {pool: "Defensive Tactics", effects: options.map(option => ({id: option.id, type: "effect", name: `${document.name} (${option.label})`,
-      slug: "defensive-tactics", img, ruleElements: option.ruleElements})),
-    choice: {id: "tactic", type: "select-one", label: "Tactic", required: true, options: options.map(({id, label}) => ({id, label, value: id})),
-      effects: [{type: "keepEffect", effectIds: options.map(option => option.id)}]}};
+    return optionChoice(document, img, options, "tactic", "Tactic");
   }
 });
 
@@ -4992,7 +5017,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( ["check", "damage"].includes(activity.type) && ["", "none", "special"].includes(pick(activity, system, "activation").type ?? "")
       && PULLER.test(plainText({system: {description: {value: description}}})) ) continue;
     // Brutal Strike's Actions are its own (brutalStrikeActions), not its dnd5e damage activity.
-    if ( ["brutal-strike", "improved-brutal-strike", "elemental-affinity", "defensive-tactics"].includes(identifierOf(document)) ) continue;
+    if ( ["brutal-strike", "improved-brutal-strike", "elemental-affinity", "defensive-tactics", "hunters-prey"].includes(identifierOf(document)) ) continue;
     // A choice it adds to another feature's Action (Restoring Touch on Lay on Hands) is its flag, not an Action; but the
     // activities it keeps as Actions of its own (`keepsActions`: Rage of the Wilds' Eagle), each carrying that flag.
     if ( CHOICES_FOR[identifierOf(document)] && !CHOICES_FOR[identifierOf(document)].keepsActions?.includes(activity.name) ) continue;
@@ -6299,7 +6324,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // What it gives while it is had (worn, for gear): its passive effects' rules.
   const passive = [...passiveEffects(document).flatMap(effect => effectRules(effect, allNotes, {scales, text: plainText(document)})), ...emptyPassiveRules(document, allNotes)]
     // Only while its creature wears what its text allows (Unarmored Movement: no armor or Shield; Fast Movement: no Heavy armor).
-    .map(rule => (WEARING_GATES[identifierOf(document)] ? {...rule, predicate: rule.predicate
+    // Not the other Speeds it gives beside that (Roving's Climb and Swim Speed).
+    .map(rule => ((WEARING_GATES[identifierOf(document)] && (rule.type !== "GrantMovement")) ? {...rule, predicate: rule.predicate
       ? {all: [rule.predicate, {wearing: WEARING_GATES[identifierOf(document)]}]} : {wearing: WEARING_GATES[identifierOf(document)]}} : rule));
   const addPassive = (...rules) => {
     for ( const rule of rules ) if ( rule && !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
@@ -6959,6 +6985,10 @@ const FEATURE_ACTIONS = Object.freeze({
   // the Action-for-Bonus-Action rule counts too.
   "tactical-shift": {free: true, policy: "always", trigger: ownDeclared("action:srd-second-wind"),
     effects: [{...WITHDRAW, name: "Tactical Shift"}]},
+  // 2024 Remarkable Athlete: "immediately after you score a Critical Hit, you can move up to half your Speed without
+  // provoking Opportunity Attacks" (Withdraw's effect). shortcut: the movement lasts until the turn ends.
+  "remarkable-athlete": {free: true, policy: "always", trigger: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["critical"]}}, effects: [{...WITHDRAW, name: "Remarkable Athlete"}]},
   // 2024 Instinctive Pounce: "As part of the Bonus Action you take to enter your Rage, you can move up to half your Speed"
   // (Withdraw's movement, without Disengage), answering its own Rage.
   "instinctive-pounce": {free: true, policy: "always", trigger: ownDeclared("action:srd-rage-expend-rage"),
@@ -7819,6 +7849,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...rule(NO_BONUS_OR_REACTION, {id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: ["bonus", "reaction"], maximum: 0}}),
     ...rule(ACTION_OR_BONUS, {id: "acted-no-bonus", type: "ResourceCap", predicate: spentAny("action"), data: {resources: ["bonus"], maximum: 0}}),
     ...rule(ACTION_OR_BONUS, {id: "bonus-no-action", type: "ResourceCap", predicate: spentAny("bonus"), data: {resources: ["action"], maximum: 0}}),
+    ...rule(/\bcan make only one attack if it takes the Attack action\b/iu, {id: "one-attack", type: "ResourceCap", data: {resources: ["attacks"], maximum: 1}}),
     ...rule(NO_SPELLS_OR_MAGIC, {id: "no-spells-or-magic", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
@@ -8749,10 +8780,28 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   // Damage in d6s more.
   frenzy: (document, {activities, scales}) => weaponExtra(activities, scales, "Frenzy", {all: [{tagsAll: ["might"]},
     {hasCondition: "raging"}, {hasCondition: "reckless"}]}),
-  // 2024 Hunter's Prey, as Colossus Slayer: once a turn, 1d8 more to a creature hit with a weapon that is missing Hit
-  // Points. shortcut: Horde Breaker, its other option, is by hand.
+  // 2024 Heroic Warrior: Heroic Inspiration as its turn starts without any. shortcut: given without asking.
+  "heroic-warrior": {type: "Trigger", data: {kind: "automation", event: "turn.started", predicate: {poolEmpty: "heroic-inspiration"},
+    action: {schemaVersion: 1, id: "action:srd-heroic-warrior", label: "Heroic Warrior", costs: {allOf: []}, range: {type: "self"},
+      targeting: {type: "self"}, restores: [{resourceId: "heroic-inspiration", amount: 1}]}}},
+  // 2024 Primal Knowledge: while raging, these skills are Strength checks, so with Rage's Advantage too. shortcut: always
+  // taken, a worse Strength included (Rage's Advantage is worth more than the few points between them).
+  "primal-knowledge": () => ({rules: [...Object.entries({acrobatics: "agility", intimidation: "presence", perception: "wits", stealth: "agility",
+    survival: "wits"}).map(([skill, ability]) => ({schemaVersion: 1, id: `primal-${skill}`, type: "Modifier",
+    predicate: {all: [{hasCondition: "raging"}, {tagsAll: [ability]}]}, data: {domains: [`check.${skill}`], modifierType: "untyped",
+      valueExpression: {type: "subtract", left: {type: "ability-modifier", ability: "might"}, right: {type: "ability-modifier", ability}}}})),
+  {schemaVersion: 1, id: "primal-advantage", type: "RollMode", predicate: {hasCondition: "raging"},
+    data: {domains: ["acrobatics", "intimidation", "perception", "stealth", "survival"].map(skill => `check.${skill}`), mode: "advantage"}}],
+  consumes: [], notes: []}),
+  // 2024 Empowered Strikes: every Unarmed Strike's damage may be Force (`damage-types`: the type that deals each creature
+  // most), dnd5e's separate attack dropped.
+  "empowered-strikes": (document, {activities}) => ({rules: [{schemaVersion: 1, id: "empowered-strikes", type: "RollOutcome",
+    predicate: {tagsAny: ["unarmed"]}, data: {domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["force"]}}],
+  consumes: activities.filter(entry => entry.type === "attack"), notes: []}),
+  // 2024 Hunter's Prey: Colossus Slayer (once a turn, 1d8 more to a creature hit with a weapon that is missing Hit Points)
+  // until its choice gives an option (CHOOSE_ACTIONS), so a Hunter that never chose keeps what it had.
   "hunters-prey": (document, {activities, scales}) => weaponExtra(activities, scales, "Colossus Slayer",
-    {equals: {path: "attack.targetDamaged", value: true}}),
+    {all: [{missingCondition: "hunters-prey"}, structuredClone(COLOSSUS_TARGET)]}),
   // 2024 Precise Hunter: Advantage on attack rolls against the creature its own Hunter's Mark marks (the mark's damage
   // reads the same `fromAttacker` flag; another caster's mark does not count).
   "precise-hunter": {type: "RollMode",
@@ -12141,6 +12190,11 @@ const ACTIONS_BY_HAND = Object.freeze({
         around: {radius: 30, affects: "enemies", on: "others"}, action: {schemaVersion: 1, id: `${definition.id}:radiant`, label: "Holy Nimbus",
           costs: {allOf: []}, damage}}},
       {schemaVersion: 1, id: "sunlight", type: "GrantLight", predicate: {missingCondition: "incapacitated"}, data: {bright: 30, dim: 30, sunlight: true}}]}]}), notes: []},
+  // 2024 Investment of the Chain Master, Resistance: "When the familiar takes damage, you can take a Reaction to grant it
+  // Resistance against that damage": the familiar, not the warlock.
+  "investment-of-the-chain-master/Invest with Resistance": {folds: [], definition: definition => ({...definition, range: {type: "special"},
+    targeting: {type: "single", required: true, count: 1}}),
+  notes: ["reaction: offering it when the familiar takes damage, and its type, is by hand"]},
   // 2024 Oathbow: "The target of your attack becomes your sworn enemy until it dies or until dawn seven days later": the
   // creature it is about to shoot, marked for 7 days; sworn once until dawn (its use: ACTIVATIONS_BY_HAND). Its "Attack
   // Sworn Enemy" (a flat 3d6 attack with no bow die) is the Oathbow's own rules on the bow's attacks instead (`drops`).
@@ -15079,7 +15133,6 @@ export function typedSaveModes(text) {
 
 /** What a failed save limits that no rule expresses (Slow), for a by-hand note. */
 const LIMITS_BY_HAND = Object.freeze([
-  [/\bcan make only one attack if it takes the Attack action\b/iu, "its limit of one attack with the Attack action"],
   [/\bcasts a spell with a Somatic component\b[^.]*\bthe spell fails\b/iu, "the chance that its spells with a Somatic component fail"]
 ]);
 
@@ -19674,6 +19727,8 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
   const conditions = immuneConditions(adjustments.ci);
   if ( conditions.length ) rule("ConditionImmunity", {conditions});
   for ( const id of adjustments.ci.filter(id => !IMMUNITY_MAP[id]) ) notes.push(`effect: "${effect.name}" condition immunity ${id} not converted`);
+  // "you can change your size to Large as a Bonus Action" (a Medium Goliath's Large Form), which dnd5e leaves out.
+  if ( rules.length && /\bchange your size to Large\b/iu.test(text) && !rules.some(entry => entry.data.domains?.includes("size")) ) modifier(["size"], {type: "constant", value: 1});
   return rules;
 }
 

@@ -1430,8 +1430,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (Charisma on attack rolls, at least +1, paid from Channel Divinity; no longer passive), Pact of the Blade and Shillelagh
   (Charisma or the spellcasting ability in place of Strength or Dexterity) pick one of the creature's weapons; an effect
   on it gives that weapon's attacks the rules (action-configuration.md). Their dnd5e "Spellcasting Attack" rider Actions
-  are dropped: the weapon's own attack now uses the ability. shortcuts: the magical property, Sacred Weapon's Radiant
-  option, Pact of the Blade's proficiency and damage types, Shillelagh's larger die; one such effect at a time.
+  are dropped: the weapon's own attack now uses the ability. Since 2026-12-28 the same table (`ENCHANTS`) gives Sacred Weapon's
+  light and Radiant option, Pact of the Blade's proficiency (`weapon.{{weapon}}`) and damage types, and Shillelagh's die and
+  Force option. shortcuts: the magical property; one such effect at a time.
 - **Cunning Strike and Reckless Attack (2026-10-19).** Cunning Strike's Poison, Trip and Withdraw are own-hit reactions
   paid with a Sneak Attack die (reactions.md); its "Cunning Sneak Attack" bookkeeping activity stays text. Reckless Attack
   is a free Action with its "reckless" effect. Improved Cunning Strike is its options' `uses` (2 from rogue level 11).
