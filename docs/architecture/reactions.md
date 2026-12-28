@@ -873,10 +873,12 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       the reaction's (`controllerUserIdsByActor`, each Token keyed by its Scene token ref too), and the coordinator's
       `targetControllerUserIdsForRequest` asks a saving throw's roller (its roll's `source`) or any other request's
       target (a Legendary Resistance choice's saver) first, in the Action's target map and then the reaction's, so a
-      reactor that was the Action's target never rolls another's save or spends its Legendary Resistance. shortcut: no
-      cover chip on its card and no test offers on it (Heroic Inspiration, Portent, a roll-mode offer), whose payers the
-      child's commit does not hold; a movement reaction's save (`foundryMovementReactionServices`) is still not
-      prepared; upgrade each when a reaction needs it. Its save is prepared again once its own options are answered
+      reactor that was the Action's target never rolls another's save or spends its Legendary Resistance. Its
+      savers have the offers any save has (Heroic Inspiration, test offers, Portent, a roll-mode offer: `addSaveOffers`),
+      each payer added to the child's `targetActors`; what the Action it answers used up is not offered in it, nor what it
+      used up in that Action afterwards (`metadata.spent`: `usedUp`), as each commits by itself. A movement reaction's save
+      (`foundryMovementReactionServices`) is prepared the same way. shortcut: no cover chip on its card; upgrade when a
+      reaction needs it. Its save is prepared again once its own options are answered
       (`configuredSave`, 2026-12-25: action-configuration.md, "Choices Opened by an Answer").
     - **What a reaction starts (2026-12-25).** An Action it draws (`useAction`) or its `action.completed` Triggers start
       carries its `ancestry`, so an effect they give is spared by `endsWhen: "damaged"` from the damage being answered.

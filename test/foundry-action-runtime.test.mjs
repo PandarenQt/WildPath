@@ -2161,6 +2161,46 @@ for ( const decision of ["use", "decline"] ) test(`an effect's retaliation and t
   assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2, "the attack and its claw's own damage land");
 });
 
+// A Ghoul's Claw: its hit forces a save the creature hit may reroll with Heroic Inspiration, as any other save.
+const clawHit = (t, {points=1, decision, bearer="target", rolls=[2, 18]}) => {
+  const claw = {id: "claw", type: "action", name: "Claw", flags: {wildpath: {reactionPolicy: "always"}}, system: {active: true,
+    definition: {schemaVersion: 1, id: "action:claw", label: "Claw", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
+      damage: [{id: "claw", expression: {type: "constant", value: 5}, damageType: "poison", provenance: "spell-base", saveOutcomePolicy: {success: "none"}}]},
+    ruleElements: [{schemaVersion: 1, id: "claw", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}};
+  const fixture = counterattackFixture(t, {reactor: "source", items: [claw], decision,
+    gmQueue: rolls.map(natural => ({natural, total: natural}))});
+  const {scene, targetActor, targetSource} = fixture;
+  let hero = targetActor;
+  if ( bearer === "ally" ) {
+    hero = withFoundryActorSystem(fakeActor("ally", {system: targetActorSystem(20, 20), owners: []}));
+    const token = fakeTokenDocument({id: "ally-token", actor: hero, scene, offset: {i: 0, j: 1}, disposition: -1});
+    Object.assign(hero, {uuid: `${token.uuid}.Actor.ally`, isToken: true, token, tokens: [token]});
+    hero.items = [{id: "ward", name: "Ward", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["save"], succeed: true, range: 60,
+      pool: "heroic-inspiration"}}}}];
+    scene.tokens.push(token);
+  } else Object.assign(hero, {type: "character", hasPlayerOwner: true});
+  for ( const system of new Set([hero.system, ...(bearer === "ally" ? [] : [targetSource])]) ) {
+    system.pools = [{id: "heroic-inspiration", label: "Heroic Inspiration", base: 4, value: points, max: 4, recovery: "none"}];
+  }
+  return {...fixture, left: () => hero.system.pools[0].value};
+};
+
+test("a save an attack's own hit forces offers Heroic Inspiration: taken, declined, and paid by an ally", async t => {
+  const outcome = async (options, asks=1) => {
+    const {gm, player, intent, offers, targetActor, left} = clawHit(t, options);
+    await completed({player, gm}, intent);
+    const saves = offers.filter(offer => JSON.stringify(offer.payload.label).includes("save") || (options.bearer === "ally"));
+    assert.equal(saves.length, asks, JSON.stringify(offers.map(offer => offer.payload.label)));
+    return [30 - targetActor.system.resources.health.value, left()];
+  };
+  assert.deepEqual(await outcome({decision: "option-1"}), [11, 1], "kept: the failed save's damage, nothing spent");
+  assert.deepEqual(await outcome({decision: "option-0"}, 0), [11, 0], "spent on the attack's own reroll, it is not offered again on the save");
+  assert.deepEqual(await outcome({decision: "option-0", points: 2}), [6, 0], "taken: the reroll succeeds, each roll paid for");
+  assert.deepEqual(await outcome({decision: "option-0", bearer: "ally"}), [6, 0], "the ally pays, and the save succeeds");
+});
+
 test("two creatures' reactions to one hit: once the bard's Cutting Words leaves it a hit, the target is still asked for its own", async t => {
   const words = srdItem("cutting-words-phbbrdCuttingWor.json");
   const {sourceActor, targetActor, holder, gm, player, offers, intent} = counterattackFixture(t, {reactor: "bystander",

@@ -1124,9 +1124,6 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const unaffected = [];
   // Each creature turning this Action on its user (an Unaffected rule's `reflect`), with its chance, for the pipeline.
   const reflected = [];
-  const inspirationByTarget = {};
-  const portentByTarget = {};
-  const rollModeOfferByTarget = {};
   // What keeps each target up at 0 Hit Points, and which are hostile to this creature (Dark One's Blessing).
   const zeroHpByTarget = {};
   const deathWardsByTarget = {};
@@ -1229,15 +1226,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       savers.set(key, saver);
       const {covered, saving} = prepareSaver(saveInput, key, saver);
       if ( covered ) coverCounted = true;
-      const inspiration = saveOffers(targetActor, systemSnapshots.get(targetActor), targetToken, game, {payers, target,
-        context: saving.context, definition, spentTags: chosenTags ?? [], register});
-      if ( inspiration ) inspirationByTarget[key] = inspiration;
-      // Portent: a Diviner who sees it may replace its d20.
-      const portent = portentOffer(targetToken, game, {register});
-      if ( portent ) portentByTarget[key] = portent;
-      // Restore Balance: a creature that sees it may cancel its save's mode before the d20.
-      const modeOffer = withRollModeOffers(targetToken, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register});
-      if ( modeOffer ) rollModeOfferByTarget[key] = modeOffer;
+      addSaveOffers(saveInput, key, {saver: targetActor, system: systemSnapshots.get(targetActor), token: targetToken, target,
+        context: saving.context, definition, spentTags: chosenTags ?? [], payers, register, game});
     }
     // What keeps it from an effect that kills with no damage and from massive damage (Death Ward), and up at 0 Hit
     // Points. A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
@@ -1614,10 +1604,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...attackBonuses}} : {}),
       ...(saveInput.rollModesByTarget ? {save: {...saveInput,
         // Its creature's bonus to its spells' save DC (Innate Sorcery's +1, a Robe of the Archmagi's +2: `dc.spell`).
-        ...(spellDcBonus ? {dcBonus: spellDcBonus} : {}),
-        ...(Object.keys(inspirationByTarget).length ? {inspirationByTarget} : {}),
-        ...(Object.keys(portentByTarget).length ? {portentByTarget} : {}),
-        ...(Object.keys(rollModeOfferByTarget).length ? {rollModeOfferByTarget} : {})}} : {}),
+        ...(spellDcBonus ? {dcBonus: spellDcBonus} : {})}} : {}),
       // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
       ...((spellDcBonus && definition?.effects?.length) ? {effects: {dcBonus: spellDcBonus}} : {}),
       ...(definition?.check ? {check: {...((ownCheck.skills?.length > 1) ? skillChecks(ownCheck.skills, skill => {
@@ -3856,20 +3843,28 @@ const onEveryHit = ({once, metadata={}}) => !once && !metadata.rollModes && !met
  * each saver prepared as the target loop prepares a target (prepareTargetSave), keyed by its Token, with `actor`'s spell
  * save DC bonus: a reaction's child (reaction services: Hellish Rebuke's attacker, the creatures a `targetChoice` may pick),
  * whose savers the runtime's own Action never prepared. Null without a save or a saver.
- * shortcut: no situational rules (`onlyWhen`) are asked, no test offers (Heroic Inspiration, Portent, a roll-mode offer), whose payers the child's commit does not hold,
- * and no cover chip on its card; upgrade when a reaction's save needs them.
+ * With `register`, which keeps a payer for the child's commit, each saver has its offers too (addSaveOffers).
+ * shortcut: no situational rules (`onlyWhen`) are asked, and no cover chip on its card; upgrade when a reaction's save needs them.
  */
-export function preparedSaveInput({definition, actor, item=null, sourceToken=null, savers=[], game=globalThis.game}) {
+export function preparedSaveInput({definition, actor, item=null, sourceToken=null, savers=[], register=null, game=globalThis.game}) {
   if ( !definition?.save ) return null;
   const actorSystem = foundryActorSystemSnapshot(actor);
   const save = {};
+  let monsterPayers = null;
+  const payers = () => (monsterPayers ??= monsterRerollPayers(game, sourceToken?.parent ?? null).map(payer => { register(payer); return payer; }));
   for ( const {actor: saver, token} of savers ) {
     let targetSystem;
     // One that can't be snapshotted is never a candidate either (redirectCandidates).
     try { targetSystem = foundryActorSystemSnapshot(saver); } catch { continue; }
     // Its cover from the user, as a declared Action's target's (no `noCover`: that is a lasting area's or an aura's).
-    prepareTargetSave(save, token?.id ?? saver.id, {definition, targetActor: saver, targetSystem, saverToken: token, actor,
+    const key = token?.id ?? saver.id;
+    const {ability} = prepareTargetSave(save, key, {definition, targetActor: saver, targetSystem, saverToken: token, actor,
       actorSystem, sourceToken, game, cover: actionCover({definition, sourceToken, targetToken: token, item})});
+    if ( !register ) continue;
+    register(saver);
+    addSaveOffers(save, key, {saver, system: targetSystem, token, target: {id: saver.id ?? null, actorId: saver.id ?? null,
+      actorRef: saver.uuid ?? null, uuid: saver.uuid ?? null, tokenId: token?.id ?? null},
+    context: saveContext(definition, ability, token, {saver, source: actor, sourceToken, game}).context, definition, payers, register, game});
   }
   if ( !save.rollModesByTarget ) return null;
   const dcBonus = spellSaveDcBonus(actor, definition, item);
@@ -4786,6 +4781,20 @@ function saveOffers(saver, system, saverToken, game, {payers, target, context, d
   const own = withTestOffers(withAddedDice(inspirationOffer(saver, system, game, {chooser, payers}), saver, game,
     {chooser, target, test, context, tags: spentTags}), saver, system, game, test, {chooser, tags: definition.tags ?? [], context, register});
   return withAllyTestOffers(own, saverToken, definition, game, test, {chooser, register, context});
+}
+
+/**
+ * Adds the offers on one saver's save to `save`, an Action's or a reaction's save input, under its Token `key`: what may
+ * change its result (saveOffers), a Diviner's foretelling die in place of its d20 (Portent), and a creature that sees it
+ * changing its mode before the d20 (Restore Balance). Each paying creature is registered.
+ */
+function addSaveOffers(save, key, {saver, system, token, target, context, definition, spentTags=[], payers, register, game}) {
+  const offers = {
+    inspirationByTarget: saveOffers(saver, system, token, game, {payers, target, context, definition, spentTags, register}),
+    portentByTarget: portentOffer(token, game, {register}),
+    rollModeOfferByTarget: withRollModeOffers(token, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register})
+  };
+  for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }
 
 /** A check its roller makes with one of several skills: what each gives (`numbersOf`) with its label, the largest bonus preselected. */

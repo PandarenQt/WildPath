@@ -1,6 +1,6 @@
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
-import { createActionResolutionState, createActionReactionChildState } from "../resolvers/action-pipeline-resolver.mjs";
+import { createActionResolutionState, createActionReactionChildState, usedUp } from "../resolvers/action-pipeline-resolver.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { hitDieContext } from "../helpers/spellcasting.mjs";
@@ -118,14 +118,19 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const base = args.baseChildState;
     // A once-a-turn reaction (Stunning Strike) records its use when it pays (`metadata.once`).
     const once = args.candidate.payload?.once;
+    // What the Action it answers used up already is offered to nobody here.
+    const spent = usedUp(args.parentState);
     const targetRef = { id: actor.id, actorId: actor.id, actorRef: actor.uuid, tokenId: target.id, defense, ...publicName(target) };
     // A creature its rules leave untouched by this reaction (`Unaffected`; its own on itself excepted) stays targeted, so
     // the reaction is spent, and the pipeline leaves it out of what it does, as for a declared Action.
     const unaffected = (actor !== reactor.actor)
         && !!actor.unaffectingRule?.(definition);
-    // Its save, prepared as an Action's target's is (its bonus, modes, forced outcomes, cover).
+    // Who pays for what is offered in it is committed on beside its targets.
+    const payers = args.services?.targetActors;
+    const register = payers ? (payer) => { payers[payer.uuid] ??= payer; } : null;
+    // Its save, prepared as an Action's target's is (its bonus, modes, forced outcomes, cover, offers).
     const save = definition.save ? prepareSave?.({ definition, actor: reactor.actor, item: reactionItem, sourceToken: reactor,
-        savers: savers.map(token => ({ actor: token.actor, token })) }) ?? null : null;
+        savers: savers.map(token => ({ actor: token.actor, token })), register, game }) ?? null : null;
     // Its damage makes a concentrating creature's Concentration check as an Action's does (its target, or another it moves
     // to), and the effects a broken one ends are committed on their holders.
     const concentration = foundryConcentrationContext({ game: game, scene: reactor.parent, sourceToken: reactor,
@@ -134,9 +139,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
         addConcentrationHolders(args.services.targetActors, concentration);
     // What keeps its target up at 0 Hit Points or from an instant death, and its own reward for dropping a hostile creature
     // (Dark One's Blessing on a Hellish Rebuke), as for a declared Action.
-    const payers = args.services?.targetActors;
-    const { zeroHp, deathWard } = zeroHpAgainst(actor, targetSystem, definition, payer => { if (payers)
-        payers[payer.uuid] ??= payer; });
+    const { zeroHp, deathWard } = zeroHpAgainst(actor, targetSystem, definition, payer => { register?.(payer); });
     const reactorSystem = foundryActorSystemSnapshot(reactor.actor);
     const onReduce = definition.damage?.length ? reducedToZeroFor(reactor.actor, reactorSystem) : null;
     // Every hostile creature's Token, as its target may still be picked or changed (`targetChoice`, `retarget`).
@@ -144,7 +147,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
         .filter(token => tokensHostile(reactor, token, game)).map(token => token.id) : [];
     return createActionResolutionState({ id: base.id, parentId: base.parentId, relationship: base.relationship,
         sourceEvent: base.sourceEvent, depth: base.depth, maxDepth: base.maxDepth, ancestry: base.ancestry,
-        triggerIdentities: base.triggerIdentities, metadata: once ? { ...(base.metadata ?? {}), once } : base.metadata,
+        triggerIdentities: base.triggerIdentities, metadata: { ...(base.metadata ?? {}), ...(once ? { once } : {}), ...(spent.length ? { spent } : {}) },
         actorSystem: reactorSystem,
         // Its Item's identifier, so its own hit answers "with your <Item>" Triggers as a declared attack's does.
         action: { id: definition.id, type: "action", name: definition.label, system: { definition },
