@@ -615,6 +615,9 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                     regain[rest] = expression.type === "constant" ? expression.value : expression;
                 }
                 set("regain", Object.keys(regain).length ? regain : undefined);
+                // A new pool recovers fully on a Long Rest, which would leave the amount unread.
+                if ((regain[rest] !== undefined) && (model.recovery === rest) && !changed("recovery"))
+                    set("recovery", "none");
             }
             break;
         case "extraDamage":
@@ -972,6 +975,20 @@ export function ruleIssues(ruleElements) {
         return (type === "Aura") ? ruleIssues(validation.ruleElement.data.ruleElements).slice(0, 1).map(issue => ({ ...issue, index })) : [];
     });
 }
+/** The kinds read only from what a creature has standing (grantOwners in documents/actor.mjs), never from an Action. */
+const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
+    "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer"]);
+/** And what a bonus on an Action never reaches: no use of the Action asks for these. */
+const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative)(\.|$)/;
+/** The rules of an Action Item, by index, that do nothing there. Not an issue of the list: a save is not refused for it. */
+export function standingRules(ruleElements) {
+    return (Array.isArray(ruleElements) ? ruleElements : []).flatMap((rule, index) => {
+        const kind = KIND_OF_TYPE[normalizeRuleElementType(rule?.type)] ?? "";
+        const data = { ...rule?.data, ...rule };
+        const domains = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
+        return (STANDING_KINDS.has(kind) || ((kind === "bonus") && domains.length && domains.every(domain => STANDING_BONUS.test(domain)))) ? [index] : [];
+    });
+}
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
 const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc)(\.|$)/;
 /** Whether an expression has dice in it that would have to be rolled. */
@@ -989,6 +1006,11 @@ function unreadIssue(rule, { type, data }) {
     if ((data.onlyWhen != null) && !(SITUATIONAL_KINDS.includes(kind)
         && [].concat(data.domains ?? data.domain ?? data.selector ?? []).every(domain => SITUATIONAL_DOMAINS.test(domain)))) {
         return issue("OnlyWhen", "\"Only when\" is asked before a check, a save or Initiative: a bonus, Advantage or a forced outcome on those only.");
+    }
+    // A rest that fills the pool never reads the amount it regains (Actor#rest); a Long Rest fills what a Short Rest does.
+    const filled = { turn: ["shortRest", "longRest"], shortRest: ["shortRest", "longRest"], longRest: ["longRest"] }[data.recovery] ?? [];
+    if ((type === "GrantResource") && filled.some(rest => data.regain?.[rest] != null)) {
+        return issue("Regain", "Its pool already refills on that rest, so the amount it regains is never used. Set \"Recovers\" to never, or clear the amount.");
     }
     const value = data.valueExpression ?? data.expression ?? data.value;
     if ((type === "Modifier") && rollsDice(value)) {

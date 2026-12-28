@@ -1353,6 +1353,8 @@
     },
     "RULES": {
       "Intro": "What this gives its owner while it is active.",
+      "IntroAction": "What this Action adds when it is used, the pools it gives, and when something happens. What its owner always has, such as a resistance or Armor Class, goes on gear or a feature.",
+      "NotOnAction": "this does nothing on an Action. Put it on the gear or feature its owner has.",
       "Add": "Add a rule",
       "KindLabel": "Kind of rule",
       "AppliesTo": "Applies to",
@@ -1686,7 +1688,8 @@
         "DamageDice": "A bonus to damage is a number. For dice, use Extra damage.",
         "MixedDice": "A bonus is dice alone or a number alone. Write \"1d4 + 2\" as two bonuses.",
         "TriggerPredicate": "A Trigger's condition goes in its data (data.predicate), not beside it.",
-        "Aura": "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage."
+        "Aura": "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage.",
+        "Regain": "The pool already refills on that rest, so the amount it regains is never used. Set \"Recovers\" to never, or clear the amount."
       },
       "Refused": "{name} was not changed. {problems}",
       "Locked": "Only the GM can end {name}.",
@@ -1746,7 +1749,8 @@
         "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level.",
         "Toggle": "\"Using it again ends it\" is only for an effect on the user, on an Action with no attack, save, damage or concentration of its own.",
         "NoCreature": "the creature is not a UUID, so nothing is summoned.",
-        "UnknownPool": "this creature has no pool \"{pool}\"."
+        "UnknownPool": "this creature has no pool \"{pool}\".",
+        "ReactionNotOffered": "nothing offers this reaction by itself. Use it by hand, or add \"Something happens when...\" on the Rules tab."
       },
       "Gap": {
         "configuration": "choices",

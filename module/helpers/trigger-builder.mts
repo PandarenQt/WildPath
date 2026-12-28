@@ -307,6 +307,17 @@ export function defaultTriggerData(id: string, {label=null, condition=""}: {labe
 const defaultAction = (id: string, label: string | null): Data => ({schemaVersion: 1, id: `action:${id}`, ...(label ? {label} : {}), costs: {allOf: []},
   damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", provenance: "additional"}]});
 
+/** A rule offering an Action Item as its own reaction when an attack hits its creature, beside `rules`. */
+export const ownReactionRule = (rules: Data[]): Data => ({schemaVersion: 1, id: nextRowId(rules, "rule"), type: "Trigger",
+  data: writeHead({when: "struck", own: true}, {}, null)});
+
+/** Whether a rule offers an Action Item as a reaction, as the reaction provider reads it: its own Item's, or (`actionId`) the Action it names. */
+export function offersReaction(rule: Data | null | undefined, actionId: string | null = null): boolean {
+  const {kind, triggerKind, action, commonAction, eachAction, reaction}: Data = rule?.data ?? {};
+  return (rule?.type === "Trigger") && (rule.enabled !== false) && ((kind ?? triggerKind) === "reaction")
+    && !action && !commonAction && !eachAction && ((actionId === null) || (reaction?.actionId === actionId));
+}
+
 /** A form's list, by posted index. */
 const posted = (rows: unknown, index: number): Data | undefined => (rows as Data | null | undefined)?.[index];
 

@@ -1346,9 +1346,10 @@ const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement"];
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
  * are valid but probably not meant (it deals damage but has no targets). `pools`: the ids of the pools the creature that
- * has it can hold, for an Action on one; a cost or a refill naming another can never be paid.
+ * has it can hold, for an Action on one; a cost or a refill naming another can never be paid. `offered`: whether a rule
+ * offers it as a reaction.
  */
-export function builderIssues(definition: Data, {pools=null}: {pools?: readonly string[] | null}={}): BuilderIssue[] {
+export function builderIssues(definition: Data, {pools=null, offered=true}: {pools?: readonly string[] | null; offered?: boolean}={}): BuilderIssue[] {
   const validation = validateActionDefinition(definition) as {errors?: Array<{path: string; reason: string}>};
   const issues: BuilderIssue[] = (validation.errors ?? []).map(error => ({level: "error", section: SECTION_OF_PATH[error.path.split(".")[0] ?? ""]
     ?? "advanced", path: error.path, ...(/^effects\.\d+\.toggle$/.test(error.path) ? {key: "Toggle"} : {text: error.reason})}));
@@ -1361,6 +1362,10 @@ export function builderIssues(definition: Data, {pools=null}: {pools?: readonly 
   if ( definition.metadata?.spellLists?.length && (definition.metadata.spellLevel == null) ) issues.push({level: "warning", section: "basics", key: "NoSpellLevel"});
   if ( ["single", "multiple"].includes(definition.targeting?.type) && !definition.range ) issues.push({level: "warning", section: "range", key: "NoRange"});
   if ( definition.summon?.actorRef && !/(^|\.)Actor\./.test(definition.summon.actorRef) ) issues.push({level: "warning", section: "summon", key: "NoCreature"});
+  const ways = costGroups(definition.costs);
+  if ( !offered && ways.length && ways.every(way => way.some(cost => cost?.capability === "reaction")) ) {
+    issues.push({level: "warning", section: "costs", key: "ReactionNotOffered"});
+  }
   if ( pools ) {
     const named: Array<[string, unknown[]]> = [["costs", costGroups(definition.costs).flat().map(cost => cost?.capability)],
       ["charges", [chargeChoice(definition.configuration)?.pool]], ["restores", (definition.restores ?? []).map((entry: Data) => entry.resourceId ?? entry.resource)]];
