@@ -1123,6 +1123,9 @@ function repeatSaveFields(document, damage=[]) {
   const onDamage = /\brepeats? the save whenever it takes damage\b[^.]*\bon a success/i.test(text)
     || /\b(?:whenever|each time) (?:the target|it) takes damage, it repeats the save\b[^.]*\bon a success/i.test(text)
     || new RegExp(String.raw`\beach time it takes damage, ${another}`, "i").test(text);
+  // Only out of its giver's sight (Fear).
+  const unseen = /\bIf the creature ends its turn in a space where it doesn[’']t have line of sight to you, the creature makes an? \w+ saving throw\. On a successful save, the spell ends\b/iu.exec(text);
+  if ( !found && unseen ) return {repeatSave: "turnEnd", wording: unseen[0], metadata: {repeatSave: {when: {equals: {path: "sourceOutOfSight", value: true}}}}};
   const qualifier = found && /\bwith (dis)?advantage if ([^,.]+)/i.exec(found[0]);
   const timing = (found ?? (repeatDamage.length ? hurts : null))?.[1].toLowerCase();
   return {...(timing ? {repeatSave: timing === "end" ? "turnEnd" : "turnStart", wording: (found ?? hurts)[0]} : {}),
@@ -11482,6 +11485,15 @@ const turnCap = (id, resources) => ({schemaVersion: 1, id, type: "ResourceCap", 
 const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "Compel", data: {move}});
 
 /**
+ * A Frightened creature that runs: "takes the Dash action and moves away from you ... on each of its turns" (Fear), "For its
+ * action, it can use only the Dash action or try to escape" (Mace of Terror). Its action is held to those; the move itself
+ * is not made for it.
+ */
+const FLEES = /\bA Frightened creature takes the (?:&(?:amp;)?Reference\[)?dash\]? action and moves away from you\b|\bFor its action, it can use only the (?:&(?:amp;)?Reference\[)?Dash\]? action\b/iu;
+const FLEEING = Object.freeze({schemaVersion: 1, id: "fleeing", type: "Forbid", data: {reason: "WILDPATH.REFUSAL.Fleeing",
+  actions: {all: [{tagsAny: ["cost:action"]}, {notTagsAny: ["id:common:dash", "id:common:escape", "id:common:free"]}]}}});
+
+/**
  * Options an Action's effect is chosen from when it is used, by its 2024 text (Command's five commands). Each option is
  * one or more effects; a failed save applies the one chosen:
  * - Approach: it moves toward its commander, and can't move away (its `Compel`) or take an action.
@@ -17388,7 +17400,20 @@ function convertActivity({document, activity, system, spell, level, scales, note
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "No Opportunity Attacks", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg",
       ruleElements: [], saveOutcomePolicy: "failure", ...(unwatchful.duration ? {duration: structuredClone(unwatchful.duration)} : {}),
       metadata: {endsWhen: {when: "statusEnds", status: unwatchful.conditionId}}});
-    if ( /\bFor its action, it can use only the Dash action\b/u.test(plainText(document)) ) notes.push("effect: moving away on its turns, with only Dash or an escape as its action, is by hand");
+  }
+  const flees = definition.save ? effects.find(effect => (effect.conditionId === "frightened") && FLEES.test(plainText(document))) : null;
+  if ( flees ) {
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Fleeing", slug: "fleeing", img: "icons/svg/wingfoot.svg",
+      ruleElements: [structuredClone(FLEEING)], saveOutcomePolicy: "failure", ...(flees.duration ? {duration: structuredClone(flees.duration)} : {}),
+      ...(flees.concentration ? {concentration: true} : {}), metadata: {endsWhen: {when: "statusEnds", status: "frightened"}}});
+    notes.push("effect: the move away on its turns is by hand");
+  }
+  // "must immediately use its Reaction, if available, to move as far away from you as it can" (Dissonant Whispers): the
+  // Reaction is gone until its turn, as one spent is.
+  if ( definition.save && /\bOn a failed save, it [^.]*\bmust immediately use its Reaction, if available, to move\b/u.test(plainText(document)) ) {
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Reaction Used", slug: "reaction-used", img: "icons/svg/wingfoot.svg",
+      ruleElements: [turnCap("no-reaction", ["reaction"])], saveOutcomePolicy: "failure", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}});
+    notes.push("effect: the move away with its Reaction is by hand");
   }
   gateByHitPoints(document, definition, effects, groups, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
@@ -17398,7 +17423,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Rolled without it, the repeat would be too easy, so it is noted (a Tarrasque's Frightful Presence).
   if ( qualifier ) notes.push(`save: its repeat's ${qualifier} is by hand`);
   const repeating = effects.filter(effect => (effect.saveOutcomePolicy === "failure") && !((effect.levels ?? 1) < 0));
-  for ( const effect of repeating ) Object.assign(effect, repeat);
+  for ( const effect of repeating ) Object.assign(effect, structuredClone(repeat), repeat.metadata ? {metadata: {...effect.metadata, ...structuredClone(repeat.metadata)}} : {});
   // A repeated save outlasts the one round dnd5e gives a condition its words give a minute (Intimidating Presence).
   const worded = repeat.repeatSave ? failedSaveOutcome(document).duration : null;
   if ( worded ) for ( const effect of repeating ) {

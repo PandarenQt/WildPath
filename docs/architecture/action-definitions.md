@@ -408,6 +408,9 @@ debuff with its own rules.
   refuses another `dc`. A spell's expression DC gets its caster's `dc.spell` bonus (Innate Sorcery) as the spell's own
   save DC does, even with no save (the runtime's `effects.dcBonus`); a fixed own DC is not raised. Rows of one Action and
   source with different saves repeat as separate saves (`repeatSaveGroups` keys on the save too).
+  **Only while (2026-12-28).** `metadata.repeatSave.when: <predicate>` repeats it only when that holds at that moment. It
+  reads `sourceOutOfSight`: the effect's giver is behind walls or on another Scene (`effectSourceOutOfSight`,
+  foundry-v14-fear.mts). Fear is `{when: {equals: {path: "sourceOutOfSight", value: true}}}` beside `repeatSave: "turnEnd"`.
   **Counted (gap-analysis F5a, 2026-11-29).** `metadata.repeatSave` may also carry `successes: N` (that many
   successes end it; 1 when unsaid), `failures: N` (that many failures end it too) and `failed: [<effect row>, ...]`
   (only beside `failures`: what its creature gets as the last failure ends it, Prismatic Spray's Indigo Petrified).

@@ -106,3 +106,25 @@ test("a grapple's escape DC is its creature's looked-up skill, a save's own DC w
     [effect("eff1", "Grappled", {statuses: ["grappled"]})]));
   assert.equal(shove.effects[0].metadata.escapeDC, "save");
 });
+
+test("Fear holds its creature's action to running and is saved against again only out of its caster's sight", () => {
+  const text = "Each creature must succeed on a Wisdom saving throw or have the Frightened condition for the duration. A Frightened creature takes the Dash "
+    + "action and moves away from you by the safest route on each of its turns unless there is nowhere to move. If the creature ends its turn in a space where "
+    + "it doesn't have line of sight to you, the creature makes a Wisdom saving throw. On a successful save, the spell ends on that creature.";
+  const {items: [item]} = spell("Test Dread", text, {a: spellActivity("act1", "save", {save, effects: [{_id: "eff1"}]})}, [effect("eff1", "Afraid", {statuses: ["frightened"]})]);
+  const {effects} = item.system.definition;
+  assert.deepEqual(effects.map(row => [row.conditionId ?? row.slug, row.repeatSave, row.metadata.repeatSave.when.equals.path]),
+    [["frightened", "turnEnd", "sourceOutOfSight"], ["fleeing", "turnEnd", "sourceOutOfSight"]]);
+  assert.equal(effects[1].ruleElements[0].type, "Forbid");
+  valid(item.system.definition);
+});
+
+test("a failed save that makes its creature use its Reaction to flee takes that Reaction", () => {
+  const definition = definitionOf(spell("Test Whispers", "The target makes a Wisdom saving throw. On a failed save, it takes 3d6 Psychic damage and must "
+    + "immediately use its Reaction, if available, to move as far away from you as it can.",
+  {a: spellActivity("act1", "save", {save, damage: {onSave: "half", parts: [{number: 3, denomination: 6, types: ["psychic"]}]}})}));
+  const [spent] = definition.effects;
+  assert.deepEqual([spent.saveOutcomePolicy, spent.ruleElements[0].type, spent.ruleElements[0].data, spent.duration.expiry],
+    ["failure", "ResourceCap", {resources: ["reaction"], maximum: 0}, "targetTurnStart"]);
+  valid(definition);
+});

@@ -1970,7 +1970,7 @@ test("a follow-up attack of a spell is at the level the spell was cast, answered
 test("a creature its caster must see is only a target when seen, by its own words (Q127)", () => {
   const eligible = file => srdItem(file).system.definition.targeting.eligible;
   const seen = {equals: {path: "seenBySource", value: true}};
-  for ( const file of ["hold-person-phbsplHoldPerson", "eyebite-initial-cast-phbsplEyebite000", "mass-heal-phbsplMassHeal00",
+  for ( const file of ["banishment-phbsplBanishment", "eyebite-initial-cast-phbsplEyebite000", "mass-heal-phbsplMassHeal00",
     "acid-phbagAcid0000000", "channel-divinity-divine-spark-heal-phbclcChannelDiv"] ) assert.deepEqual(eligible(file), seen, file);
   // "you can see or hear"; one detected instead of seen; a chain's later targets; Turn Undead beside Divine Spark.
   for ( const file of ["vicious-mockery-phbsplViciousMoc", "detect-thoughts-probe-deeper-14j4oxk1aj731k00", "chain-lightning-phbsplChainLight"] ) {
