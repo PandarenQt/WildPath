@@ -148,7 +148,7 @@ of the rules layer. It does not introduce a second formula language, arbitrary J
 feature-name branches, or UI-owned legality checks.
 
 See `docs/architecture/action-configuration.md` for the choice lifecycle, payment integration,
-scaling, preview semantics, deltas, provenance, and target-refinement boundary.
+scaling, preview semantics, provenance, and target-refinement boundary.
 
 ## Boundaries
 

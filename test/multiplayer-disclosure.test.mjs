@@ -88,7 +88,7 @@ function fixtureResolver(fixture) {
       actor: fixture.actor, action: fixture.action,
       source: {actorId: fixture.actor.id, actorRef: fixture.actor.uuid},
       targets: [fixture.target], targetActors: fixture.targetActors,
-      attack: {defense: {value: 12}}, durability: true, configurationContributions: [],
+      attack: {defense: {value: 12}}, durability: true,
       persistencePort: fixture.persistencePort
     },
     services: {targetActors: fixture.targetActors},

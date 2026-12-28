@@ -182,7 +182,7 @@ The future gameplay HUD should render `ActionChoiceRequest[]` from
 `ResolvedActionPreview`.
 
 The HUD may display choices such as casting resource, optional modifiers, selected damage type,
-resulting damage expression, costs, and structured deltas. It must not calculate upcast damage,
+resulting damage expression, and costs. It must not calculate upcast damage,
 damage-type substitution, or payment legality itself. Those come from Action Configuration and
 Action Economy so the previewed configuration is the same configuration later consumed by
 `ActionResolver`.

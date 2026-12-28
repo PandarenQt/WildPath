@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {EFFECT_TYPES} from "../module/helpers/action-configuration.mjs";
 import {realGapNotes} from "../module/helpers/conversion-notes.mjs";
 import {applyAuthored, applyEntry, authoredReport, named, problemsOf, readAuthored, textHash, textOf, unnamed} from "../scripts/content/authored.mjs";
 import {checkEntries, checkEntry, knownWords} from "../scripts/content/authored-check.mjs";
@@ -475,9 +476,9 @@ test("the check knows the damage, test, area and economy building blocks, and te
 
 test("the choice effects the check knows are the ones the engine applies, and its reaction events the ones the item sheet offers", () => {
   const engine = readFileSync("module/helpers/action-configuration.mjs", "utf8");
-  const body = name => engine.slice(engine.indexOf(`function ${name}(`)).split("\n}")[0];
-  const handled = ["applyConfigurationEffect", "normalizeEffectType"].flatMap(name => [...body(name).matchAll(/case "([^"]+)"/g)].map(([, type]) => type));
-  assert.deepEqual([...new Set(handled)].sort(), [...CHOICE_EFFECTS].sort());
+  const body = engine.slice(engine.indexOf("function applyConfigurationEffect(")).split("\n}")[0];
+  const handled = [...body.matchAll(/case "([^"]+)"/g)].map(([, type]) => type);
+  assert.deepEqual([...new Set([...handled, ...EFFECT_TYPES.keys()])].sort(), [...CHOICE_EFFECTS].sort());
   for ( const {event, kind} of Object.values(TRIGGER_MOMENTS) ) assert.equal(REACTION_EVENTS.includes(event), kind === "reaction", event);
 });
 

@@ -136,7 +136,6 @@ function createFixtureResolver(fixture, requestContext={}) {
         targetActors: fixture.targetActors,
         attack: fixture.action.system.definition.attack ? {defense: {value: 12}} : null,
         durability: true,
-        configurationContributions: requestContext.configurationContributions ?? [],
         persistencePort: fixture.persistencePort
       },
       services: {targetActors: fixture.targetActors},
@@ -273,14 +272,15 @@ test("authoritative stage failures project a bounded plain reason to the initiat
 test("configured action choice and damage roll are routed to the source controller and spend resources only at authority commit", async () => {
   const sourceSystem = spellcastingActorSystem();
   const fixture = attackFixture({sourceSystem});
-  fixture.action = actionItem(scalingDefinition());
+  const definition = scalingDefinition();
+  fixture.action = actionItem({...definition, configuration: [...definition.configuration, ...conversionChoices()]});
   const choices = {
     "casting-resource": {resourceId: "spell-slot.3"},
     "enable-conversion": true,
     "conversion-type": "lightning"
   };
   const {gm, player} = setupClients({
-    gmResolver: createFixtureResolver(fixture, {configurationContributions: conversionChoices()}),
+    gmResolver: createFixtureResolver(fixture),
     playerPromptPorts: [createTestPromptAdapter({
       queue: [() => {
         assert.equal(sourceSystem.pools.find(pool => pool.id === "spell-slot.3").value, 1);
@@ -301,8 +301,8 @@ test("configured action choice and damage roll are routed to the source controll
   const record = gm.getRecord("resolution:socket-scaling");
 
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
-  assert.equal(record.state.results.preview.damage.components[0].formula, "4d6");
-  assert.equal(record.state.results.preview.damage.components[0].damageType, "lightning");
+  assert.equal(record.state.configuration.effectiveDefinition.damage[0].expression.number, 4);
+  assert.equal(record.state.configuration.effectiveDefinition.damage[0].damageType, "lightning");
   assert.equal(record.state.input.damage.components[0].amount, 14);
   assert.equal(fixture.targetActor.system.resources.health.value, 6);
   assert.equal(sourceSystem.pools.find(pool => pool.id === "spell-slot.3").value, 0);

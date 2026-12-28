@@ -20,7 +20,6 @@ import {
 } from "../helpers/action-definitions.mjs";
 import {
   ACTION_CONFIGURATION_CODES,
-  createPreviewFromConfiguration,
   discoverActionConfigurationChoices,
   resolveActionConfiguration,
   validateResolvedActionConfiguration
@@ -183,7 +182,6 @@ export function createActionResolutionState({
   concentration=null,
   reactions=null,
   configuration=null,
-  configurationContributions=[],
   context={},
   policies={},
   selectedPaymentOptionId=null,
@@ -233,7 +231,6 @@ export function createActionResolutionState({
       concentration,
       reactions,
       configuration,
-      configurationContributions,
       context,
       policies,
       selectedPaymentOptionId,
@@ -928,9 +925,7 @@ function createConfigurationStage() {
 
       const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
       if ( !definition ) return continueResolutionStage({state});
-      if ( !hasConfigurationWork(definition, input.configurationContributions) ) {
-        return continueResolutionStage({state});
-      }
+      if ( !definition.configuration?.length ) return continueResolutionStage({state});
 
       const accepted = getResolutionResponse(state, {
         requestId: requestIdFor(state, "configuration"),
@@ -944,7 +939,6 @@ function createConfigurationStage() {
         const validation = validateResolvedActionConfiguration({
           configuration: suppliedConfiguration,
           actorSystem: input.actorSystem,
-          context: input.context ?? {},
           policies: input.policies ?? {}
         });
         if ( !validation.ok ) return failResolutionStage({
@@ -981,7 +975,6 @@ function createConfigurationStage() {
         definition,
         actorSystem: input.actorSystem,
         choices,
-        configurationContributions: input.configurationContributions ?? [],
         context,
         policies: input.policies ?? {}
       };
@@ -1030,7 +1023,6 @@ function createConfigurationStage() {
         data: {resolved}
       });
 
-      const preview = createPreviewFromConfiguration(resolved.configuration);
       // Its creatures' saves were prepared from the Action as written: again, when its options changed the save.
       const effective = resolved.configuration.effectiveDefinition;
       const save = (input.save && effective.save && (JSON.stringify(effective.save) !== JSON.stringify(discovery.actionDefinition?.save)))
@@ -1044,13 +1036,11 @@ function createConfigurationStage() {
             ...(save ? {save: {...input.save, ...save}} : {}),
             configuration: resolved.configuration,
             selectedPaymentOptionId: input.selectedPaymentOptionId ?? resolved.configuration.selectedPaymentOptionId
-          },
-          results: {...state.results, preview}
+          }
         }),
         data: {
           configurationId: resolved.configuration.id,
-          requestCount: discovery.requests.length,
-          preview
+          requestCount: discovery.requests.length
         },
         trace: resolved.traces.map(trace => ({
           id: `trace:${state.id}:configuration:${trace.choiceId ?? "choice"}`,
@@ -5795,13 +5785,8 @@ function preparedResolverInput(state) {
     source: input.source,
     durability: input.durability,
     configuration: input.configuration,
-    configurationContributions: input.configurationContributions ?? [],
     selectedPaymentOptionId: input.selectedPaymentOptionId ?? null
   }, state.results?.drawResolution, (effective?.configuration ?? []).find(entry => entry?.id === effective?.draw?.choiceId));
-}
-
-function hasConfigurationWork(definition, configurationContributions) {
-  return !!definition?.configuration?.length || normalizeArray(configurationContributions).length > 0;
 }
 
 function configurationWithValidatedPayment(configuration, validation) {

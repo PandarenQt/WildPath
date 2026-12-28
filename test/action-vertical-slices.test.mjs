@@ -551,7 +551,8 @@ test("configured scaling burst preview matches resolved damage and spends resour
   const targetActor = actorDocument("actor-inside-square", {system: targetActorSystem(20, 20)});
   const targetActors = {"actor:actor-inside-square": targetActor};
   const persistencePort = createTestDocumentPersistenceAdapter();
-  const definition = scalingBurstDefinition();
+  const written = scalingBurstDefinition();
+  const definition = {...written, configuration: [...written.configuration, ...conversionChoices()]};
   const choices = {
     "casting-resource": {resourceId: "spell-slot.3"},
     "enable-conversion": true,
@@ -560,7 +561,6 @@ test("configured scaling burst preview matches resolved damage and spends resour
   const preview = createResolvedActionPreview({
     definition,
     actorSystem: system,
-    configurationContributions: conversionChoices(),
     choices
   });
   const waiting = planStagedActionResolution({
@@ -575,7 +575,6 @@ test("configured scaling burst preview matches resolved damage and spends resour
       })
     },
     durability: true,
-    configurationContributions: conversionChoices(),
     targetActors,
     context: spatialContext(fixture.adapter, fixture.sourceFootprint, fixture.candidates)
   });
@@ -601,9 +600,9 @@ test("configured scaling burst preview matches resolved damage and spends resour
   });
 
   assert.equal(preview.ok, true);
-  assert.equal(preview.preview.damage.components[0].formula, "4d6");
-  assert.equal(preview.preview.damage.components[0].damageType, "lightning");
-  assert.equal(configured.state.results.preview.damage.components[0].formula, "4d6");
+  assert.equal(preview.preview.damageExpressions[0].formula, "4d6");
+  assert.equal(preview.preview.damageTypes[0].damageType, "lightning");
+  assert.equal(configured.state.configuration.effectiveDefinition.damage[0].expression.number, 4);
   assert.equal(rolled.resumed.state.input.damage.components[0].damageType, "lightning");
   assert.equal(rolled.resumed.state.input.damage.components[0].amount, 14);
   assert.equal(committed.ok, true);

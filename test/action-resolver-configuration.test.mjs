@@ -74,9 +74,10 @@ function conversionFeature() {
 }
 
 test("ActionResolver consumes configured ActionDefinitions for damage and payment planning", () => {
+  const definition = configurableActionDefinition();
   const result = plan({
     actorSystem: casterSystem(),
-    action: costedActionItem(configurableActionDefinition()),
+    action: costedActionItem({...definition, configuration: [...definition.configuration, ...conversionFeature()]}),
     source: {actorId: "caster"},
     targets: [{id: "orc", actorId: "actor-orc", disposition: "enemy"}],
     configuration: {
@@ -86,7 +87,6 @@ test("ActionResolver consumes configured ActionDefinitions for damage and paymen
         "conversion-type": "lightning"
       }
     },
-    configurationContributions: conversionFeature(),
     damage: {
       components: [{id: "burst", amount: 35}]
     }
@@ -94,9 +94,8 @@ test("ActionResolver consumes configured ActionDefinitions for damage and paymen
 
   assert.equal(result.ok, true);
   assert.equal(result.state.configuration.castingLevel, 5);
-  assert.deepEqual(result.state.configuration.selectedDamageTypes, {
-    "conversion-type": "lightning"
-  });
+  assert.deepEqual(result.state.configuration.choices.filter(choice => choice.type === "damage-type").map(choice => [choice.id, choice.value]),
+    [["conversion-type", "lightning"]]);
   assert.equal(result.context.action.metadata.actionDefinition.id, "action:configured-burst");
   const damage = result.consequences.find(consequence => consequence.type === "damageResolved").damageResolution;
   assert.equal(damage.results[0].components[0].damageType, "lightning");
