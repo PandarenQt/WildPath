@@ -340,7 +340,8 @@ function dealingTags(actor, definition, item) {
  * @param {object|null} definition
  * @param {{item?: object|null, turn?: string|null, context?: object, target?: object|null}} [options] `turn` identifies the current combat turn, for
  *   once-per-turn rules; `context` is what extra damage predicates see of the attack (`attack.rollMode`, `attack.allyNearTarget`).
- *   `target`, an attack's one target: its own extra damage on attacks against it counts too (Hunter's Mark).
+ *   `target`, an attack's one target: its own extra damage on attacks against it counts too (Hunter's Mark). `targets`,
+ *   several: each `{actor, refs, context}`, its own `context` read for its own extra damage.
  */
 export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
   const attackDefinition = definition?.attack ?? null;
@@ -377,7 +378,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // and only a hit rolled with one of them deals it (gateShown, action-resolver.mjs). Its current mode first, so the
   // order of those holding now is kept.
   const currentMode = context?.attack?.rollMode ?? ROLL_MODES.NORMAL;
-  const anyRollMode = read => {
+  const anyRollMode = (read, context) => {
     if ( !context?.attack ) return read(context);
     const modes = [currentMode, ...Object.values(ROLL_MODES).filter(mode => mode !== currentMode)];
     const byKey = new Map();
@@ -387,12 +388,13 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     }
     return [...byKey.values()].map(({rollModes, ...entry}) => ((rollModes.length < modes.length) ? {...entry, rollModes} : entry));
   };
-  const markedOn = creature => ((components.length && attackDefinition && (typeof creature?.getExtraDamage === "function"))
-    ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context, attacker: actor})) : []);
+  // `seen`: what the attack's rules see of this target.
+  const markedOn = (creature, seen) => ((components.length && attackDefinition && (typeof creature?.getExtraDamage === "function"))
+    ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context, attacker: actor}), seen) : []);
   const unused = entry => !((entry.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[onceKey(entry)] === turn));
   const found = [...((components.length && (typeof actor?.getExtraDamage === "function"))
-    ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context})) : []),
-  ...markedOn(target)].filter(unused);
+    ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context}), context) : []),
+  ...markedOn(target, context)].filter(unused);
   const extra = found.filter(entry => !entry.replacesBase);
   // A die rolled in place of the weapon's own when larger (Martial Arts with a Monk weapon): the largest, at its level.
   // shortcut: one gated on the roll mode is settled from the mode now, as baseExpression has no gate; add one when content
@@ -428,7 +430,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const perTarget = (targets ?? []).flatMap((entry, index) => {
     if ( !entry?.actor || seen.has(entry.actor) ) return [];
     seen.add(entry.actor);
-    return markedOn(entry.actor).filter(unused).map(marked => component(marked, `:${index}`, {targetRefs: entry.refs ?? []}));
+    return markedOn(entry.actor, entry.context ?? context).filter(unused).map(marked => component(marked, `:${index}`, {targetRefs: entry.refs ?? []}));
   });
   const extraComponents = [...extra.map(entry => component(entry)), ...perTarget];
   // The least its damage dice count as (Great Weapon Fighting's 3 on a two-handed melee weapon), by damage type.

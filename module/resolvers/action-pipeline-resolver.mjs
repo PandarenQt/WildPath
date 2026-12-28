@@ -99,7 +99,7 @@ import {
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
-import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
+import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
@@ -2918,7 +2918,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       }
       const fixed = withFixedModifier(input[kind]);
       const rolled = rollEachComponent(state, input, {id, kind, rollType, request,
-        values: (kind === "damage") ? withCriticalDice(state, input, fixed) : fixed});
+        values: (kind === "damage") ? withCriticalDice(state, input, onlyForHit(fixed, damagedInstances(state, input)[0])) : fixed});
       if ( rolled.stop ) return rolled.stop;
       let {values, state: current} = rolled;
       // Empowered Spell, Piercer's Puncture: its lowest damage dice are rolled again, once all are rolled.
@@ -3051,25 +3051,43 @@ function ownHealingRolls(state, services, input, id) {
  * shortcut: Empowered Spell and a damage-die reroll (Piercer) reroll only the first hit's; upgrade if one should reach each.
  */
 function instanceHitRolls(state, input, values, {id, rollType}) {
-  // A missed ray whose damage deals some on a miss (Potent Cantrip) rolls its own too, after the hits: the Action's own
-  // roll is the first hit's, or the first miss's when none hit.
-  // shortcut: a missed roll still rolls the extra damage riding a hit, which the miss then leaves out; upgrade if it matters.
-  const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
-    .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
-  const further = [...instanceHits(state), ...missed].slice(1);
+  const further = damagedInstances(state, input).slice(1);
   if ( !further.length ) return null;
   let current = state;
   let byInstance = {...(values.byInstance ?? {})};
   for ( const hit of further ) {
     const instance = hit.targetContext.instance;
     const rolled = rollEachComponent(current, input, {id, kind: "damage", rollType, request: `damage-roll:hit-${instance + 1}`, hit,
-      values: byInstance[instance] ?? withFixedModifier(unrolledDamage(state)),
+      values: byInstance[instance] ?? onlyForHit(withFixedModifier(unrolledDamage(state)), hit),
       store: own => ({damage: {...values, byInstance: {...byInstance, [instance]: own}}})});
     if ( rolled.stop ) return rolled;
     byInstance = {...byInstance, [instance]: lessPenaltyDamage(rolled.values)};
     current = rolled.state;
   }
   return {values: {...values, byInstance}, state: current};
+}
+
+/**
+ * The attacks of a repeatable attack that each roll damage: its hits, then, when its damage deals some on a miss (Potent
+ * Cantrip), its missed ones. The Action's own roll is the first one's.
+ * shortcut: a missed roll still rolls the extra damage riding a hit, which the miss then leaves out; upgrade if it matters.
+ */
+function damagedInstances(state, input) {
+  const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
+    .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
+  return [...instanceHits(state), ...missed];
+}
+
+/**
+ * Its damage as this hit of a repeatable attack rolls it: a part meant for other creatures (`metadata.targetRefs`: another
+ * ray's target's Hex) is 0 and unrolled, kept in its place so each part keeps its request id. As it is without `hit`.
+ */
+function onlyForHit(damage, hit) {
+  if ( !hit ) return damage;
+  const refs = targetLookupRefs(hit.target);
+  return {...damage, components: normalizeArray(damage?.components).map(component => (((component?.amount == null)
+    && Array.isArray(component?.metadata?.targetRefs) && !sameTargetRefs(component.metadata.targetRefs, refs))
+    ? {...component, amount: 0} : component))};
 }
 
 /**
@@ -4162,7 +4180,8 @@ function startingConcentration(state, input) {
 }
 
 /**
- * A creature the damage would drop to 0 Hit Points from above, not by massive damage, with a rule keeping it up
+ * A creature the damage would drop to 0 Hit Points from above, with a rule keeping it up; massive damage only its ward
+ * against instant death answers (`durability.deathWardsByTarget`: Death Ward, not Relentless Endurance)
  * (`durability.zeroHpByTarget`, worked out by the runtime): `set` keeps it at its hit points for a use (Relentless
  * Endurance); `save` asks its controller for a save, as concentration does, so the dice policy prompts or rolls it (DC:
  * its own, or `dcPlusDamage` + the damage: Undead Fortitude, which radiant damage or a critical hit bars). A use it pays
@@ -4172,10 +4191,11 @@ function startingConcentration(state, input) {
  */
 function zeroHpOutcomes(state, input, durabilityResolution) {
   const byTarget = input.durability?.zeroHpByTarget ?? {};
+  const wards = input.durability?.deathWardsByTarget ?? {};
   const onReduce = input.durability?.onReduce ?? null;
   const entries = durabilityResolution?.mutationPlans ?? [];
   const none = {durabilityResolution, plans: [], records: [], state, rolled: null};
-  if ( !entries.length || (!Object.keys(byTarget).length && !onReduce) ) return none;
+  if ( !entries.length || (!Object.keys(byTarget).length && !Object.keys(wards).length && !onReduce) ) return none;
   const critical = new Set((state.results?.attackResolution?.hits ?? []).filter(hit => hit.outcome === "criticalHit")
     .map(hit => rollModeTargetKey(hit.target)));
   const rolled = {...(input.zeroHpRolled ?? {})};
@@ -4192,12 +4212,12 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
     || ((entry.from - (spent.get(spentKey(payment, entry)) ?? 0)) >= (entry.from - entry.to)));
   for ( const entry of entries ) {
     const plan = entry.plan;
-    if ( (entry.type !== "durabilityDamage") || !plan || !dropsToZero(plan) ) {
+    if ( (entry.type !== "durabilityDamage") || !plan || !fallsToZero(plan) ) {
       mutationPlans.push(entry);
       continue;
     }
     const key = rollModeTargetKey(entry.target);
-    const rule = byTarget[key];
+    const rule = (dropsToZero(plan) ? byTarget : wards)[key];
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
     const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
     let kept = false;
@@ -4245,7 +4265,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       continue;
     }
     mutationPlans.push(entry);
-    if ( onReduce && !rewarded && (!onReduce.hostileOnly || (onReduce.hostileKeys ?? []).includes(key)) ) {
+    if ( onReduce && !rewarded && dropsToZero(plan) && (!onReduce.hostileOnly || (onReduce.hostileKeys ?? []).includes(key)) ) {
       rewarded = true;
       const amount = Number(onReduce.temporaryHitPoints) || 0;
       const reward = createActorHealingMutationPlan(input.actorSystem ?? {}, {healingResult: {total: amount,
@@ -5686,7 +5706,8 @@ function withCandidateDurability(options, candidate) {
     targetSystems: {...(options.targetSystems ?? {}), ...Object.fromEntries(keys.map(key => [key, candidate.actorSystem]))},
     ...(candidate.profile ? {adjustmentProfiles: {...(options.adjustmentProfiles ?? {}),
       ...Object.fromEntries(keys.map(key => [key, candidate.profile]))}} : {}),
-    ...(candidate.zeroHp ? {zeroHpByTarget: {...(options.zeroHpByTarget ?? {}), [candidate.target.tokenId]: candidate.zeroHp}} : {})};
+    ...(candidate.zeroHp ? {zeroHpByTarget: {...(options.zeroHpByTarget ?? {}), [candidate.target.tokenId]: candidate.zeroHp}} : {}),
+    ...(candidate.deathWard ? {deathWardsByTarget: {...(options.deathWardsByTarget ?? {}), [candidate.target.tokenId]: candidate.deathWard}} : {})};
 }
 
 /**

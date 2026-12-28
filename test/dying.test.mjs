@@ -386,6 +386,25 @@ test("drop to 0 outside an Action (a condition's damage): Relentless Endurance k
   assert.deepEqual(orc.effects.map(effect => effect.system.type), ["unconscious"], "no use left: it drops");
 });
 
+test("massive damage outside an Action: Relentless Endurance does not answer it, Death Ward keeps 1 Hit Point and ends", async t => {
+  const dying = dyingRules();
+  const hit = async warded => {
+    const mage = creature();
+    const rules = zeroHp => ({active: true, ruleElements: [{type: "Trigger", data: {kind: "zero-hp", event: "health.zero", zeroHp}}]});
+    mage.items = [{name: "Relentless Endurance", system: rules({mode: "set", hitPoints: 1, pool: "relentless-endurance"})}];
+    mage.system.pools = [{id: "relentless-endurance", value: 1, max: 1}];
+    mage.toObject = function () { return {system: structuredClone(this.system)}; };
+    const ward = {uuid: "Actor.hero.ActiveEffect.ward", name: "Death Ward", system: rules({mode: "set", hitPoints: 1, instantDeath: true}),
+      async delete() { mage.effects = mage.effects.filter(effect => effect !== ward); }};
+    if ( warded ) mage.effects.push(ward);
+    setGlobals(t, {fromUuid: async uuid => ((uuid === ward.uuid) ? ward : null)});
+    const died = await dying.afterPlans(mage, [damage(4, 17, 6)], {rescue: true});
+    return [died, mage.system.resources.health.value, mage.effects.map(effect => effect.system.type ?? effect.name), mage.system.pools[0].value];
+  };
+  assert.deepEqual(await hit(true), [false, 1, [], 1], "kept at 1, the ward gone, the other use not spent");
+  assert.deepEqual((await hit(false)).filter((_, index) => index !== 2), [true, 0, 1], "massive damage kills");
+});
+
 test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked) gets its rescue; a planned drop does not", async () => {
   const dying = dyingRules();
   const resolved = async (zeroHpUnchecked, {notOn=[], critical=false, actionDefinition}={}) => {
@@ -417,6 +436,32 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
   const planned = await resolved(false);
   assert.equal(planned.system.resources.health.value, 0, "planning already checked it");
   assert.ok(planned.effects.some(effect => effect.system.type === "dead"), "an NPC at 0 dies");
+});
+
+test("a Death Ward answers one hit of an Action: a second ray that drops its creature again meets its other rule, or none", async t => {
+  const second = async (amount, {kept=true, endurance=false}={}) => {
+    const mage = creature();
+    const rules = zeroHp => ({active: true, ruleElements: [{type: "Trigger", data: {kind: "zero-hp", event: "health.zero", zeroHp}}]});
+    mage.items = endurance ? [{name: "Relentless Endurance", system: rules({mode: "set", hitPoints: 1, pool: "relentless-endurance"})}] : [];
+    mage.system.pools = [{id: "relentless-endurance", value: 1, max: 1}];
+    mage.toObject = function () { return {system: structuredClone(this.system)}; };
+    // Still on it: endEffectsAfterAction ends a used one after this.
+    const ward = {uuid: "Actor.hero.ActiveEffect.ward", name: "Death Ward", system: rules({mode: "set", hitPoints: 1, instantDeath: true}),
+      async delete() { mage.effects = mage.effects.filter(effect => effect !== ward); }};
+    mage.effects.push(ward);
+    setGlobals(t, {fromUuid: async uuid => ((uuid === ward.uuid) ? ward : null)});
+    const target = {actorRef: "Actor.hero", tokenId: "hero-token"};
+    const killed = await dyingRules().afterResolution({options: {targetActors: {"token:hero-token": mage}}, state: {mutationPlans: [
+      {type: "durabilityDamage", target, plan: {...damage(4, 8, 6), ...(kept ? {to: 1} : {})}},
+      {type: "durabilityDamage", target, plan: {...damage(1, amount, 6), zeroHpUnchecked: true}}],
+    results: {zeroHp: [{targetKey: "hero-token", name: "Death Ward", kept, effectUuid: ward.uuid}]}}});
+    return [killed.length, mage.system.resources.health.value, mage.calls.some(call => JSON.stringify(call).includes("pools"))];
+  };
+  assert.deepEqual(await second(10), [1, 0, false], "9 left over against a maximum of 6 kills");
+  assert.deepEqual(await second(3), [0, 0, false], "an ordinary drop: it falls");
+  assert.deepEqual(await second(3, {endurance: true}), [0, 1, true], "its other rule keeps it up, for its use");
+  assert.deepEqual(await second(10, {endurance: true}), [1, 0, false], "but not against massive damage");
+  assert.deepEqual(await second(10, {kept: false}), [0, 1, false], "a ward that kept nothing up still answers");
 });
 
 test("damage.subjected: what a creature was dealt before its defenses, Immune or not, and the hit that made it Bloodied", async t => {

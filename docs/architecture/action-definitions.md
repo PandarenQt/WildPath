@@ -668,7 +668,8 @@ its own result. The first hit's damage is the Action's ordinary damage roll; eac
 damage resolver deals to that hit. Each further roll is the definition's damage unrolled: the creature's damage modifier
 is on every roll (Agonizing Blast, once per beam) but the part of it a Modifier gives to one damage roll only
 (`metadata.oneRoll`, the runtime's transient `damage.modifierOneRoll`: Empowered Evocation, Elemental Affinity), and a
-once-a-turn extra (Sneak Attack) and a reaction rider's added damage are only on the first. An Action of one instance (Eldritch Blast below level 5) keeps the single-roll path. Everything keyed
+once-a-turn extra (Sneak Attack) and a reaction rider's added damage are only on the first. A target's own extra damage
+(Hex, Hunter's Mark) is rolled only for the hits on that target. An Action of one instance (Eldritch Blast below level 5) keeps the single-roll path. Everything keyed
 by creature (forced outcomes, bonuses, the defense Shield raises) applies to each instance at that creature: Shield,
 lasting to its caster's next turn, judges every ray again. An event about the attack, its damage or its push names each
 creature once; its data and the push stay per hit, so Repelling Blast pushes once per beam that hits. Effects an attack

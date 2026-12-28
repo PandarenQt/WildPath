@@ -1237,7 +1237,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       const modeOffer = withRollModeOffers(targetToken, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register});
       if ( modeOffer ) rollModeOfferByTarget[key] = modeOffer;
     }
-    // What keeps it from an effect that kills with no damage (Death Ward), for this Action's Dead rows, and up at 0 Hit
+    // What keeps it from an effect that kills with no damage and from massive damage (Death Ward), and up at 0 Hit
     // Points. A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
     const {zeroHp, deathWard} = zeroHpAgainst(targetActor, systemSnapshots.get(targetActor), definition, register);
     if ( deathWard ) deathWardsByTarget[key] = deathWard;
@@ -1441,7 +1441,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: combatTurnKey(actor, game), context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
-    targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
+    targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index]),
+      context: seenOf(entry)})) : null})
     : combatStatistics;
   if ( untargeted && statistics.damage?.extraComponents ) {
     statistics.damage = {...statistics.damage, extraComponents: statistics.damage.extraComponents.filter(onEveryHit)};
@@ -1736,7 +1737,7 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       // Where it stands, for a reaction that makes it its target (`targetChoice`) to measure its range.
       footprint: clonePlainData(footprintOf(token), "redirect.footprint"),
       profile: clonePlainData(actor.getDamageProfile?.({token}) ?? null, "redirect.damageProfile"), zeroHp: zeroHpFor(actor, actorSystem,
-        {register: payer => { targetActors[payer.uuid] ??= payer; }})}];
+        {register: payer => { targetActors[payer.uuid] ??= payer; }}), deathWard: zeroHpFor(actor, actorSystem, {instantDeath: true})}];
     });
 }
 

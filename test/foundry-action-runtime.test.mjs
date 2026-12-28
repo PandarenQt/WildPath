@@ -38,6 +38,7 @@ import {
   lastingAreaFixture, walled, triggerFeature, afterCastFixture
 } from "./fixtures/action-runtime.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
+import {answer as answerRequest, pendingIds} from "./fixtures/pending-answers.mjs";
 
 /** Two world Actors on neighbouring fields, each with its one Token; `source` and `target` are their fakeActor options. */
 function linkedPair({source={}, target={}}={}) {
@@ -349,6 +350,46 @@ test("rays (repeatable attacks): each creature's roll-mode sources by its Token,
   // An attack with one roll needs none (its `rollMode` is the creature's).
   const single = await plannedWithConditions(meleeStrikeDefinition(), {prepareTarget: guided});
   assert.equal(single.state.input.attack.rollModeSourcesByTarget, undefined);
+});
+
+test("rays: a target's own mark (Hex) adds its die to the hits on it alone, whichever creature is picked first", async t => {
+  const beams = {...meleeStrikeDefinition(), id: "action:runtime-beams", range: {type: "ranged", normal: {value: 120, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 2, repeatable: true, refinementPolicy: {minSelections: 1}},
+    attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "beam", expression: {type: "dice", number: 1, faces: 10}, damageType: "force"}]};
+  const {ruleElements} = srdItem("hex-curse-new-creature-sv2c511z0x3eb000").system.definition.effects.find(effect => effect.slug === "hex");
+  for ( const marked of ["ogre", "goblin"] ) {
+    const {scene, game, intent, sourceActor, targetActor: goblin} = syntheticRuntimeFixture(t, beams);
+    const ogre = withFoundryActorSystem(fakeActor("ogre-model", {system: targetActorSystem(30, 30, {ac: 14})}));
+    const ogreToken = fakeTokenDocument({id: "ogre-token", actor: ogre, scene, offset: {i: 2, j: 0}});
+    Object.assign(ogre, {uuid: `${ogreToken.uuid}.Actor.ogre-model`, isToken: true, token: ogreToken, tokens: [ogreToken]});
+    scene.tokens.push(ogreToken);
+    const find = globalThis.fromUuid;
+    globalThis.fromUuid = async ref => ((ref === ogre.uuid) ? ogre : find(ref));
+    const bearer = (marked === "ogre") ? ogre : goblin;
+    bearer.effects = [{id: "hexed", type: "effect", statuses: new Set(["hex"]), system: {ruleElements},
+      flags: {wildpath: {conditionEffect: {sourceRef: sourceActor.uuid}}}}];
+    for ( const actor of [goblin, ogre] ) {
+      Object.assign(actor, {flags: {}, items: [], statuses: new Set(), auraOwners: () => [], effects: actor.effects ?? []});
+      actor.getExtraDamage = WildPathActor.prototype.getExtraDamage;
+    }
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game,
+      intent: {...intent, targetRefs: [...intent.targetRefs, {actorRef: ogre.uuid, tokenId: ogreToken.id, sceneId: scene.id}]}});
+    assert.equal(resolved.ok, true, resolved.reason);
+    let {state} = planStagedActionResolution(resolved.options);
+    state = answerRequest(state, "attack-roll", {natural: 15, total: 19});
+    state = answerRequest(state, "attack-roll:2", {natural: 15, total: 19});
+    const rolled = [];
+    while ( state.pendingRequests.length ) {
+      const [id] = pendingIds(state);
+      rolled.push(id);
+      state = answerRequest(state, id, {total: id.endsWith(":1") ? 4 : 5});
+    }
+    assert.deepEqual(rolled, (marked === "ogre") ? ["damage-roll", "damage-roll:hit-2", "damage-roll:hit-2:1"]
+      : ["damage-roll", "damage-roll:1", "damage-roll:hit-2"], `${marked}: no die for a hit on the other`);
+    assert.deepEqual(state.mutationPlans.filter(entry => entry.type === "durabilityDamage").map(entry => entry.plan.from - entry.plan.to),
+      (marked === "ogre") ? [5, 9] : [9, 5]);
+  }
 });
 
 test("rays: an Invisible attacker's Advantage is spent by its first ray unless Greater Invisibility gives it too; an ending narrowed to other Actions spends nothing", async () => {
@@ -4723,6 +4764,11 @@ test("a giver-paid zero-HP rule (Gift of the Protectors) registers its giver to 
     data: {event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, instantDeath: true}}}]}});
   const dying = await resolve({effects: [{id: "effect-1", type: "condition", conditionId: "dead"}], label: "Kill", tags: ["spell"]});
   assert.equal(dying.options.durability.deathWardsByTarget?.[allyToken.id]?.effectUuid, `${ally.uuid}.ActiveEffect.ward`);
+  // And massive damage: an Action with damage alone brings it too, and so does a creature the damage may move to.
+  assert.equal((await resolve({})).options.durability.deathWardsByTarget?.[allyToken.id]?.effectUuid, `${ally.uuid}.ActiveEffect.ward`);
+  const {redirectCandidates} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  assert.equal(redirectCandidates(scene, fakeGame({actors: [ally], scenes: [scene]}), {}, {tokenIds: [allyToken.id]})[0]?.deathWard?.effectUuid,
+    `${ally.uuid}.ActiveEffect.ward`);
 });
 
 test("a saver's d20 floor (Trance of Order: minimum-natural on save) rides its save input by Token, beside its bonus", () => {

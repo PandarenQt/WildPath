@@ -1916,6 +1916,12 @@ test("drop to 0: Relentless Endurance keeps 1 HP for a use; a save keeps it up (
   assert.equal(health(endurance.state), 1);
   assert.ok(endurance.state.mutationPlans.some(entry => (entry.type === "resourcePayment") && (entry.payerRef === "Actor.orc")), "its use is paid");
   assert.equal(health(run(blast("slashing", 40), {name: "Relentless Endurance", mode: "set", hitPoints: 1, payment}).state), 0, "massive damage");
+  // Only a ward against instant death answers massive damage (Death Ward), and the other rule's use stays.
+  const ward = {name: "Death Ward", mode: "set", hitPoints: 1, effectUuid: "Actor.orc.ActiveEffect.ward"};
+  const warded = run(blast("slashing", 40), {name: "Relentless Endurance", mode: "set", hitPoints: 1, payment},
+    {deathWardsByTarget: {"token-orc": ward}}).state;
+  assert.deepEqual([health(warded), warded.results.zeroHp.map(record => [record.name, record.kept, record.effectUuid]),
+    warded.mutationPlans.some(entry => entry.payerRef === "Actor.orc")], [1, [["Death Ward", true, ward.effectUuid]], false]);
 
   const fortitude = {name: "Undead Fortitude", mode: "save", ability: "fortitude", saveBonus: 3, dcPlusDamage: 5, hitPoints: 1, notOn: ["radiant", "critical"]};
   const asked = run(blast("slashing", 10), fortitude);

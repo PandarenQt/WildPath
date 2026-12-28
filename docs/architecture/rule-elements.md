@@ -196,7 +196,8 @@ reaction used it up finds none left.
     payer's pools still cover, counting what earlier rescues in it spent (a second ray on one creature too). Gift of
     the Protectors: Write Name gives the named creature this rule, paid from its warlock's once-a-Long-Rest Protect
     use; Erase Name ends it (`ends: {tags, fromSource}`).
-  - `instantDeath: true` (2026-12-27, Death Ward): it also negates an effect that kills its creature with no damage. The
+  - `instantDeath: true` (2026-12-27, Death Ward): it also negates an effect that kills its creature with no damage, and
+    answers massive damage (2026-12-28), which no other rule does: for both the
     runtime gives such rules as `durability.deathWardsByTarget`; the effects stage drops the Dead row on that creature
     (`withDeathWards`) and records the rule as kept, so its effect ends and the card shows it. Not when the Action's own
     damage already used it. shortcut: such a rule with a `pool` or a save is passed over there.
@@ -227,7 +228,8 @@ reaction used it up finds none left.
 **How it runs:**
 - **The runtime** works these out per target (`durability.zeroHpByTarget`: hit points, DC, save bonus, roll mode, the
   use's payment) and for the source (`durability.onReduce`, with the targets hostile to it by Token disposition).
-- **The damage stage** checks each target the damage would take from above 0 to 0, unless massive damage kills it.
+- **The damage stage** checks each target the damage would take from above 0 to 0. Massive damage only a rule with
+    `instantDeath: true` answers (Death Ward); without one it kills.
   - It keeps the target up, asking for the save as concentration does. The world's dice policy decides: a physical
     (manual) policy prompts the target's controller, a digital one rolls.
   - A use is paid on every attempt.
@@ -237,7 +239,7 @@ reaction used it up finds none left.
     from above 0 to 0 (not by massive damage; with `down`, it stays at 0 and planning saw it drop, as a drop only the
     commit makes is rescued after it). One that no longer holds writes nothing and
     is left out of the committed plans; a kept record whose creature no longer drops is corrected to not kept, so no
-    ward ends and the card shows none. A drop only the commit makes is rescued after it (`zeroHpUnchecked`); it gives
+    ward ends and the card shows none. A drop only the commit makes, or that became massive damage since planning, is rescued after it (`zeroHpUnchecked`); it gives
     no reward when none dropped at planning (a shortcut, noted in the code).
   - The card shows "<feature>: stays up", never the DC or roll.
 - **Outside an Action (2026-10-20):** falling, lasting areas and turn triggers run as authority Actions, so the damage
@@ -2102,7 +2104,7 @@ RuleElements never count: they describe that Action.
 
 Resistance and Vulnerability apply over each damage type's total within a hit (Q20). `GrantResistance` with
 `wholeHit: true` (the converter's Uncanny Dodge: no types, halving the attack) applies over the hit's total across
-types instead (Q94 (b) default); one with no types and no mark (Petrified's) is Resistance to each type.
+types instead (Q94 (b) default), before the creature's Resistances and beside them: both halve. One with no types and no mark (Petrified's) is Resistance to each type.
 
 **Condition immunity (2026-10-14).** `ConditionImmunity {conditions: ["charmed", "poisoned"]}` on a creature's
 active features, gear and enabled effects lists the conditions it ignores (`WildPathActor#getConditionImmunities`).
@@ -2350,7 +2352,9 @@ can change it before the d20.
   attacker's" (`getExtraDamage` with `attacker`), so each caster adds only their own die (2026-12-27). Both spells' marks
   have `replacesEarlier`, so the second caster's cast lands beside the first's instead of taking it over (2026-12-28).
 - A save or a damage-only Action does not count: it is attack rolls only.
-- shortcut: an attack on several targets counts no target's mark; upgrade with per-target damage components.
+- An attack on several targets (Eldritch Blast's beams) collects each target's own, read with what the attack sees of that
+  target (`targets[].context`), as a component for it alone (`metadata.targetRefs`). A beam rolls only its own target's
+  (`onlyForHit`), whichever was picked first (2026-12-28).
 
 Live (two browsers, 14.369, 2026-10-19):
 - Player1's QA Caster cast the SRD Hunter's Mark on the Bandit Captain.
