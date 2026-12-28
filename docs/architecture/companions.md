@@ -589,7 +589,7 @@ summon dismissed the first.
   does, unless another Token of it still rides; on the active Scene only its Tokens there count.
 - **To another Scene** (2026-12-28). A mount taken there (a portal, cut and paste) leaves its riders; as its old Token's
   deletion names the new one (`replacements`), the active GM's client takes them after it, onto it, as V14 takes a Token
-  through a portal (one batch: made there with `keepId`, deleted here). The ride, its effect and its control go on, an unlinked
+  through a portal (one batch: made there with `keepId`, deleted here, neither on the GM's undo list). The ride, its effect and its control go on, an unlinked
   rider's renamed to its new Actor. When that fails, the ride ends. shortcut: V14 shows a player the new Scene when they moved
   the mount; a passenger's player is not taken along (the GM pulls them).
 - **Tokens made** (`onTokenCreated`: placed, pasted, a deletion undone). One that names a mount its creature doesn't ride

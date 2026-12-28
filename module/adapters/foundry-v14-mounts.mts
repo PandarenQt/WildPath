@@ -289,7 +289,7 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
 
   /**
    * `riders`, left behind as their mount went to another Scene (`mount`, its Token there), after it and onto it, as V14 takes a
-   * Token there (Region#teleportTokens): made anew and the old one deleted in one batch. Those brought: none when it fails.
+   * Token there (Region#teleportTokens): made anew and the old one deleted in one batch. Those that arrived.
    */
   async function bring(riders: MountToken[], mount: MountToken) {
     const scene = mount.parent as NonNullable<MountToken["parent"]> & {uuid: string};
@@ -302,15 +302,16 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
         flags: {...source.flags, wildpath: {...source.flags.wildpath, mount: mount.id}}};
     });
     try {
-      // `isUndo`: kept off the GM's undo list, whose Ctrl+Z would set a second rider where the mount left.
-      await documents.modifyBatch([{action: "create", documentName: "Token", parent: scene, data, keepId: true},
+      // `isUndo`: kept off the GM's undo list, whose Ctrl+Z would delete the rider here, or set a second where the mount left.
+      await documents.modifyBatch([{action: "create", documentName: "Token", parent: scene, data, keepId: true, isUndo: true, wildpath: OF_RIDE},
         {action: "delete", documentName: "Token", parent: riders[0]!.parent, ids: riders.map(rider => rider.id), isUndo: true,
           replacements: Object.fromEntries(riders.map((rider, index) => [rider.id, `${scene.uuid}.Token.${data[index]!._id}`]))}]);
     } catch ( error ) {
       logger.warn("Wild Path | A mount's riders could not follow it to its new Scene", error);
       return [];
     }
-    return riders;
+    // V14 only notifies of an operation of the batch the server refused.
+    return riders.filter((_rider, index) => scene.tokens.get?.(data[index]!._id));
   }
 
   /** An unlinked rider is another Actor on its new Scene (`was`, now `is`): its ride on `mount`, and its control, name that one. */
@@ -356,8 +357,8 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
    * made along with it in place.
    * shortcut: a pasted linked rider passes for its original; upgrade when a ride names its rider's Token.
    */
-  function onTokenCreated(token: MountToken, {keepId=false, isUndo=false}: {keepId?: boolean; isUndo?: boolean} = {}) {
-    if ( !isActiveGM() || (keepId && !isUndo) ) return Promise.resolve();
+  function onTokenCreated(token: MountToken, {keepId=false, isUndo=false, wildpath}: {keepId?: boolean; isUndo?: boolean; wildpath?: {ofRide?: boolean}} = {}) {
+    if ( !isActiveGM() || (keepId && !isUndo) || wildpath?.ofRide ) return Promise.resolve();
     return tidy(async () => {
       const mount = mountOf(token);
       if ( (token.flags as RiderFlags)?.wildpath?.mount && !(mount && rides(mount, token).length) ) await forgetMount(token);

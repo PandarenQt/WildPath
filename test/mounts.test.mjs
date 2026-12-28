@@ -329,17 +329,20 @@ test("a mount's Token gone: an unlinked one's effects went with it, a world Acto
   assert.deepEqual(both.horse.actor.effects, []);
   // Taken to another Scene, its rider unable to follow (below): its new Token carries its effects.
   t.mock.method(console, "warn", () => {});
-  globalThis.foundry = {utils: {}, documents: {modifyBatch: async () => { throw new Error("refused"); }}};
-  const taken = world();
-  await taken.mount();
-  taken.scene.tokens.splice(1, 1);
-  const deleted = [];
-  const landed = {...taken.horse, id: "horse2", uuid: "Scene.next.Token.horse2", parent: {...taken.scene, id: "next", tokens: Object.assign([], {get: () => undefined})}};
-  taken.hero.clone = () => ({...taken.hero, toObject: () => ({flags: structuredClone(taken.hero.flags)})});
-  landed.actor = {uuid: "Scene.next.Token.horse2.Actor.horse", isToken: true, token: landed, effects: [{flags: taken.ride.flags, async delete() { deleted.push("ride"); }}]};
-  taken.scene.tokens.push(landed);
-  await taken.mounts.onTokenDeleted(taken.horse, {replacements: {horse: landed.uuid}});
-  assert.deepEqual([deleted, taken.hero.flags.wildpath.mount], [["ride"], null]);
+  // V14 throws, or only notifies.
+  for ( const modifyBatch of [async () => { throw new Error("refused"); }, async () => []] ) {
+    globalThis.foundry = {utils: {}, documents: {modifyBatch}};
+    const taken = world();
+    await taken.mount();
+    taken.scene.tokens.splice(1, 1);
+    const deleted = [];
+    const landed = {...taken.horse, id: "horse2", uuid: "Scene.next.Token.horse2", parent: {...taken.scene, id: "next", tokens: Object.assign([], {get: () => undefined})}};
+    taken.hero.clone = () => ({...taken.hero, toObject: () => ({flags: structuredClone(taken.hero.flags)})});
+    landed.actor = {uuid: "Scene.next.Token.horse2.Actor.horse", isToken: true, token: landed, effects: [{flags: taken.ride.flags, async delete() { deleted.push("ride"); }}]};
+    taken.scene.tokens.push(landed);
+    await taken.mounts.onTokenDeleted(taken.horse, {replacements: {horse: landed.uuid}});
+    assert.deepEqual([deleted, taken.hero.flags.wildpath.mount], [["ride"], null]);
+  }
   // The rider taken alone: it forgets its mount, which keeps its id if it follows; a pair taken together rides on.
   for ( const together of [false, true] ) {
     const {scene, hero, horse, mounts, mount} = world();
@@ -372,7 +375,8 @@ test("a mount taken to another Scene has its riders after it, on it, and the rid
     if ( idTaken ) next.tokens.push({id: "hero", flags: {}});
     const land = (token, data) => {
       const made = {...token, ...data, id: data._id, uuid: `Scene.next.Token.${data._id}`, parent: next,
-        getCenterPoint: (point=made) => token.getCenterPoint(point)};
+        getCenterPoint: (point=made) => token.getCenterPoint(point),
+        async update(changes) { made.flags = {wildpath: {mount: changes["flags.wildpath.mount"]}}; }};
       if ( token.actor.isToken ) {
         const actor = {...token.actor, uuid: `${made.uuid}.Actor.${token.id}`, token: made, effects: []};
         actor.system = structuredClone(token.actor.system);
@@ -393,7 +397,11 @@ test("a mount taken to another Scene has its riders after it, on it, and the rid
     globalThis.foundry = {utils: {randomID: () => "fresh"}, documents: {modifyBatch: async ([create, remove]) => {
       batches.push(remove);
       assert.deepEqual([create.parent, create.keepId, remove.parent], [next, true, scene], label);
-      create.data.forEach(data => land(hero, data));
+      assert.equal(create.isUndo, true, "off the undo list");
+      for ( const data of create.data ) {
+        const made = land(hero, data);
+        if ( made.actor.isToken ) hooks.push(mounts.onTokenCreated(made, create));
+      }
       scene.tokens.splice(scene.tokens.indexOf(hero), 1);
       hooks.push(mounts.onTokenDeleted(hero, remove));
     }}};
