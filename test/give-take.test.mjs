@@ -93,6 +93,20 @@ test("the last of a stack that can't leave its giver changes nothing; one with a
   assert.deepEqual([names(ana), names(bo)], [[], ["Arrows 5", "Blue 2", "Blue 1", "Call"]]);
 });
 
+test("the last of a stack keeps what only it has: other effects, or a form's uses", async t => {
+  const {creature, send} = table(t);
+  const made = {flags: {wildpath: {price: 5, source: {id: "whistle", type: "equipment"}}}};
+  const whistle = {...arrows(1), id: "whistle", name: "Whistle", ...made};
+  const blow = {id: "blow", name: "Blow", type: "action", ...made,
+    system: {definition: {}, ruleElements: [{id: "uses", type: "GrantResource", data: {resourceId: "{item}-uses", max: 3}}]}};
+  const cloak = value => ({...arrows(1), id: "cloak", name: "Cloak", effects: [{name: "Warded", system: {modifiers: [{value}]}}]});
+  const [ana, bo] = [creature("Ana", "ana", {items: [whistle, blow, cloak(2)]}), creature("Bo", "bo", {items: [whistle, blow, cloak(1)]})];
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "cloak"}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [["Whistle 1", "Blow"], ["Whistle 1", "Blow", "Cloak 1", "Cloak 1"]]);
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "whistle"}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [[], ["Whistle 1", "Blow", "Cloak 1", "Cloak 1", "Whistle 1", "Blow"]]);
+});
+
 test("part of a stack joins no attuned, enchanted or other stack of its name, and an attuned stack is not split", async t => {
   const {creature, send} = table(t);
   const stone = (id, more={}) => ({...arrows(2), id, name: "Stone", ...more});

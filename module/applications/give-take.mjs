@@ -133,20 +133,20 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
     };
     const formsOf = otherForms;
     const enchanted = (each) => [...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
-    /** What makes two Items the very same thing (as identified, as lasting). */
+    /** What makes two Items the very same thing (as identified, as lasting, with the same effects). */
     const kind = (each) => {
-        const { name, system: { quantity: _quantity, active: _active, ...system }, flags } = each.toObject();
-        return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+        const { name, system: { quantity: _quantity, active: _active, ...system }, flags, effects = [] } = each.toObject();
+        return JSON.stringify([name, system, flags?.wildpath ?? {}, effects.map(effect => [effect.name, effect.disabled, effect.system])]);
     };
     /** The receiver's own stack that `item`, some or all of a stack, can join. */
     const ownStack = (item, to) => {
         const plain = (each) => (each.type === "gear") && (each.system.attunement !== "attuned") && !ownPools(each).length && !enchanted(each);
         return plain(item) ? [...to.items].find(each => plain(each) && (kind(each) === kind(item))) : undefined;
     };
-    /** Whether `own` has all the other forms of `item`, so none is lost when the last of `item` joins it. Gear is no mere form: its number counts. */
+    /** Whether `own` has all the other forms of `item`, so none is lost when the last of `item` joins it. Gear is no mere form (its number counts), nor is one with uses of its own. */
     const hasForms = (own, item) => {
         const has = formsOf(own).map(kind);
-        return formsOf(item).every(form => (form.type !== "gear") && !enchanted(form) && has.includes(kind(form)));
+        return formsOf(item).every(form => (form.type !== "gear") && !ownPools(form).length && !enchanted(form) && has.includes(kind(form)));
     };
     const joined = (own, quantity) => ({ "system.quantity": (Number(own.system.quantity) || 0) + quantity });
     /** Part of a stack: onto the receiver's own, or a new one, with a copy of its other forms (a Silver Raven's summon) first: a write that fails leaves no stack behind. */

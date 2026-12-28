@@ -158,20 +158,21 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
 
   const formsOf = otherForms as (item: Item) => Item[];
   const enchanted = (each: Stack) => [...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
-  /** What makes two Items the very same thing (as identified, as lasting). */
+  /** What makes two Items the very same thing (as identified, as lasting, with the same effects). */
   const kind = (each: Item) => {
-    const {name, system: {quantity: _quantity, active: _active, ...system}, flags} = each.toObject() as Item & {system: {active?: boolean}};
-    return JSON.stringify([name, system, flags?.wildpath ?? {}]);
+    const {name, system: {quantity: _quantity, active: _active, ...system}, flags, effects=[]} = each.toObject() as
+      Item & {system: {active?: boolean}; effects?: Array<{name?: string; disabled?: boolean; system?: object}>};
+    return JSON.stringify([name, system, flags?.wildpath ?? {}, effects.map(effect => [effect.name, effect.disabled, effect.system])]);
   };
   /** The receiver's own stack that `item`, some or all of a stack, can join. */
   const ownStack = (item: Item, to: Actor): Stack | undefined => {
     const plain = (each: Stack) => (each.type === "gear") && (each.system.attunement !== "attuned") && !ownPools(each as never).length && !enchanted(each);
     return plain(item as Stack) ? ([...to.items] as Stack[]).find(each => plain(each) && (kind(each) === kind(item))) : undefined;
   };
-  /** Whether `own` has all the other forms of `item`, so none is lost when the last of `item` joins it. Gear is no mere form: its number counts. */
+  /** Whether `own` has all the other forms of `item`, so none is lost when the last of `item` joins it. Gear is no mere form (its number counts), nor is one with uses of its own. */
   const hasForms = (own: Item, item: Item) => {
     const has = formsOf(own).map(kind);
-    return formsOf(item).every(form => (form.type !== "gear") && !enchanted(form as Stack) && has.includes(kind(form)));
+    return formsOf(item).every(form => (form.type !== "gear") && !ownPools(form as never).length && !enchanted(form as Stack) && has.includes(kind(form)));
   };
   const joined = (own: Item, quantity: number) => ({"system.quantity": (Number(own.system.quantity) || 0) + quantity});
 
