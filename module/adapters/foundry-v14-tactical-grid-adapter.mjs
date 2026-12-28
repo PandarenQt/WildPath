@@ -1,11 +1,9 @@
-import {resolveAreaTargetCandidates, resolveAreaTargetSet} from "../helpers/area-targeting.mjs";
+import {resolveAreaTargetCandidates} from "../helpers/area-targeting.mjs";
 import {createEntityRef, normalizeEntityRef, tokenRef} from "../helpers/entity-refs.mjs";
 import {
   CREATURE_SIZE_ORDER,
   CREATURE_SIZES,
-  DND5E_CREATURE_FOOTPRINT_PROVIDER,
   GRID_TOPOLOGIES,
-  adjacentFields,
   createTokenFootprintDefinition,
   createTokenGridFootprint,
   distanceAdjacentFields,
@@ -45,9 +43,7 @@ export const FOUNDRY_TACTICAL_GRID_CODES = Object.freeze({
   UNRESOLVABLE_TOKEN: "UNRESOLVABLE_TOKEN",
   UNSUPPORTED_FOOTPRINT: "UNSUPPORTED_FOOTPRINT",
   FOUNDRY_OCCUPANCY_UNAVAILABLE: "FOUNDRY_OCCUPANCY_UNAVAILABLE",
-  FOOTPRINT_MISMATCH: "FOOTPRINT_MISMATCH",
-  ADJACENCY_MISMATCH: "ADJACENCY_MISMATCH",
-  UNSUPPORTED_LEVEL_RELATION: "UNSUPPORTED_LEVEL_RELATION"
+  FOOTPRINT_MISMATCH: "FOOTPRINT_MISMATCH"
 });
 
 const HEX_GRID_TYPES = new Set([
@@ -59,164 +55,31 @@ const HEX_GRID_TYPES = new Set([
 
 /* -------------------------------------------- */
 
-/** @param {object} options */
-export function createFoundryV14TacticalGridAdapter({
-  id="foundry-v14-tactical-grid",
-  label="Foundry V14 Tactical Grid Adapter",
-  scene=null,
-  grid=null,
-  tokens=null,
-  footprintProvider=DND5E_CREATURE_FOOTPRINT_PROVIDER,
-  sizeResolver=defaultTokenSizeResolver
-}={}) {
-  const resolvedGrid = grid ?? scene?.grid ?? null;
+/** @param {{scene?: unknown}} options */
+export function createFoundryV14TacticalGridAdapter({scene=null}={}) {
+  const on = {scene, grid: scene?.grid ?? null};
   return {
-    id,
-    type: "foundry-v14-tactical-grid",
-    label,
-    scene,
-    grid: resolvedGrid,
+    getSceneContext: () => createFoundryV14TacticalSceneContext(on),
+    fieldToOffset: field => gridFieldToFoundryOffset(field, on),
+    pointToField: point => foundryPointToGridField(point, on),
+    fieldToCenterPoint: field => gridFieldToFoundryCenterPoint(field, on),
+    pointToVertex: point => foundryPointToGridVertex(point, on),
+    tokenToFootprint: (token, options={}) => foundryTokenToTokenGridFootprint(token, {...on, ...options}),
+    tokenToTargetFootprint: (token, options={}) => foundryTokenToTargetFootprint(token, {...on, ...options}),
 
-    getSceneContext() {
-      return createFoundryV14TacticalSceneContext({scene, grid: resolvedGrid});
-    },
-
-    getCapabilities() {
-      const context = createFoundryV14TacticalSceneContext({scene, grid: resolvedGrid});
-      if ( !context.ok ) return {
-        ok: false,
-        code: context.code,
-        reason: context.reason,
-        gridded: false,
-        fields: false,
-        vertices: false,
-        tokenFootprints: false,
-        gridless: false
-      };
-      return clonePlain(context.context.capabilities);
-    },
-
-    offsetToField(offset) {
-      return foundryOffsetToGridField(offset, {grid: resolvedGrid, scene});
-    },
-
-    fieldToOffset(field) {
-      return gridFieldToFoundryOffset(field, {grid: resolvedGrid, scene});
-    },
-
-    pointToField(point) {
-      return foundryPointToGridField(point, {grid: resolvedGrid, scene});
-    },
-
-    fieldToCenterPoint(field) {
-      return gridFieldToFoundryCenterPoint(field, {grid: resolvedGrid, scene});
-    },
-
-    fieldToVertices(field) {
-      return gridFieldToGridVertices(field, {grid: resolvedGrid, scene});
-    },
-
-    pointToVertex(point) {
-      return foundryPointToGridVertex(point, {grid: resolvedGrid, scene});
-    },
-
-    compareAdjacentOffsets(field) {
-      return compareFoundryAdjacentOffsets(field, {grid: resolvedGrid, scene});
-    },
-
-    distanceToGridFields(distance) {
-      return sceneDistanceToGridFields(distance, {grid: resolvedGrid, scene});
-    },
-
-    tokenToFootprint(token, options={}) {
-      return foundryTokenToTokenGridFootprint(token, {
-        grid: resolvedGrid,
-        scene,
-        footprintProvider,
-        sizeResolver,
-        ...options
-      });
-    },
-
-    tokenToTargetFootprint(token, options={}) {
-      return foundryTokenToTargetFootprint(token, {
-        grid: resolvedGrid,
-        scene,
-        footprintProvider,
-        sizeResolver,
-        ...options
-      });
-    },
-
-    collectTokenTargetFootprints(options={}) {
-      return collectFoundryTokenTargetFootprints({
-        scene,
-        grid: resolvedGrid,
-        tokens: options.tokens ?? tokens,
-        footprintProvider,
-        sizeResolver,
-        ...options
-      });
-    },
-
-    resolveAreaTargetCandidates(options={}) {
-      const collected = collectFoundryTokenTargetFootprints({
-        scene,
-        grid: resolvedGrid,
-        tokens: options.tokens ?? tokens,
-        footprintProvider,
-        sizeResolver,
-        sourceToken: options.sourceToken,
-        excludeUnsupportedLevels: options.excludeUnsupportedLevels
-      });
-      const physical = resolveAreaTargetCandidates({
-        footprint: options.footprint,
-        tokenFootprints: collected.tokenFootprints,
-        metadata: options.metadata ?? {}
-      });
-      return {
-        ...physical,
-        tokenFootprints: collected.tokenFootprints,
-        skipped: collected.skipped,
-        failures: collected.failures
-      };
-    },
-
-    resolveAreaTargetSet(options={}) {
-      const collected = collectFoundryTokenTargetFootprints({
-        scene,
-        grid: resolvedGrid,
-        tokens: options.tokens ?? tokens,
-        footprintProvider,
-        sizeResolver,
-        sourceToken: options.sourceToken,
-        excludeUnsupportedLevels: options.excludeUnsupportedLevels
-      });
-      const targeting = resolveAreaTargetSet({
-        footprint: options.footprint,
-        tokenFootprints: collected.tokenFootprints,
-        eligibilityPolicy: options.eligibilityPolicy ?? {},
-        refinementPolicy: options.refinementPolicy ?? {},
-        decisions: options.decisions ?? [],
-        context: options.context ?? {},
-        metadata: options.metadata ?? {}
-      });
-      return {
-        ...targeting,
-        tokenFootprints: collected.tokenFootprints,
-        skipped: collected.skipped,
-        failures: collected.failures
-      };
-    },
-
-    compareTokenOccupiedSpaces(token, options={}) {
-      const footprint = options.footprint
-        ?? this.tokenToFootprint(token, {...options, strictOccupancy: false}).footprint;
-      return compareFoundryTokenOccupiedSpaces(token, footprint, {grid: resolvedGrid, scene, position: options.position});
-    },
-
-    validateTokenLevelRelation(sourceToken, targetToken, options={}) {
-      return validateFoundryTokenLevelRelation(sourceToken, targetToken, options);
+    /**
+     * The Scene's Tokens `footprint` touches, those on another Level than `sourceToken` aside; an area's own height decides
+     * on elevation.
+     * @param {{footprint?: object, sourceToken?: object|null}} options
+     */
+    resolveAreaTargetCandidates({footprint, sourceToken=null}={}) {
+      const levelOf = token => extractTokenLevelMetadata(token).levelRef;
+      const level = levelOf(resolveTokenDocument(sourceToken));
+      const tokenFootprints = normalizeTokenCollection(scene?.tokens)
+        .filter(token => !level || [null, level].includes(levelOf(token)))
+        .map(token => foundryTokenToTargetFootprint(token, on).tokenFootprint)
+        .filter(Boolean);
+      return resolveAreaTargetCandidates({footprint, tokenFootprints});
     }
   };
 }
@@ -275,38 +138,7 @@ export function createFoundryV14TacticalSceneContext({scene=null, grid=null}={})
       even: gridInfo.even,
       orientation: gridInfo.orientation,
       offsetVariant: gridInfo.offsetVariant
-    },
-    dimensions: plainDimensions(scene?.dimensions),
-    levels: {
-      initialLevelRef: scene?.initialLevel?.id ? createEntityRef("scene-level", scene.initialLevel.id, {scope: sceneId}) : null,
-      availableLevelRefs: Array.from(scene?.availableLevels ?? [])
-        .map(level => level?.id ? createEntityRef("scene-level", level.id, {scope: sceneId}) : null)
-        .filter(Boolean)
-    },
-    capabilities: {
-      ok: true,
-      code: FOUNDRY_TACTICAL_GRID_CODES.OK,
-      gridded: !gridInfo.gridless,
-      fields: !gridInfo.gridless,
-      vertices: !gridInfo.gridless,
-      tokenFootprints: !gridInfo.gridless,
-      gridless: gridInfo.gridless,
-      continuousGeometry: gridInfo.gridless
-    },
-    foundryApisUsed: [
-      "Scene#grid",
-      "Scene#dimensions",
-      "foundry.grid.BaseGrid#isSquare",
-      "foundry.grid.BaseGrid#isHexagonal",
-      "foundry.grid.BaseGrid#isGridless",
-      "foundry.grid.BaseGrid#getOffset",
-      "foundry.grid.BaseGrid#getCenterPoint",
-      "foundry.grid.BaseGrid#getVertices",
-      "foundry.grid.BaseGrid#getAdjacentOffsets",
-      "foundry.grid.HexagonalGrid#offsetToCube",
-      "foundry.grid.HexagonalGrid#cubeToOffset",
-      "TokenDocument#getOccupiedGridSpaceOffsets"
-    ]
+    }
   };
 
   return {ok: true, code: FOUNDRY_TACTICAL_GRID_CODES.OK, context};
@@ -616,70 +448,12 @@ export function foundryPointToGridVertex(point, {scene=null, grid=null}={}) {
 
 /* -------------------------------------------- */
 
-export function compareFoundryAdjacentOffsets(field, {scene=null, grid=null}={}) {
-  const gridInfo = identifyFoundryGrid({scene, grid});
-  if ( !gridInfo.ok ) return gridInfo;
-  if ( gridInfo.gridless ) return failure(FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED, "Gridless scenes do not expose tactical adjacency.");
-
-  const offsetResult = gridFieldToFoundryOffset(field, {scene, grid});
-  if ( !offsetResult.ok ) return offsetResult;
-
-  const foundryAdjacent = typeof grid?.getAdjacentOffsets === "function"
-    ? grid.getAdjacentOffsets(offsetResult.offset)
-      .map(offset => foundryOffsetToGridField(offset, {scene, grid}))
-      .filter(result => result.ok)
-      .map(result => result.field)
-    : [];
-  const wildPathAdjacent = adjacentFields(offsetResult.field, gridInfo.topology);
-  const foundryKeys = foundryAdjacent.map(candidate => fieldKey(candidate, gridInfo.topology)).sort();
-  const wildPathKeys = wildPathAdjacent.map(candidate => fieldKey(candidate, gridInfo.topology)).sort();
-  const matches = foundryAdjacent.length === 0 || sameStringArray(foundryKeys, wildPathKeys);
-
-  return {
-    ok: matches,
-    code: matches ? FOUNDRY_TACTICAL_GRID_CODES.OK : FOUNDRY_TACTICAL_GRID_CODES.ADJACENCY_MISMATCH,
-    topology: gridInfo.topology,
-    field: offsetResult.field,
-    foundryAdjacent: foundryAdjacent.map(clonePlain),
-    wildPathAdjacent: wildPathAdjacent.map(clonePlain),
-    reason: matches ? null : "Foundry adjacent offsets do not match WildPath tactical adjacency for the translated field."
-  };
-}
-
-/* -------------------------------------------- */
-
-export function sceneDistanceToGridFields(distance, {scene=null, grid=null}={}) {
-  const context = createFoundryV14TacticalSceneContext({scene, grid});
-  if ( !context.ok ) return context;
-  if ( !context.context.capabilities.fields ) {
-    return failure(FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED, "Gridless scenes do not convert physical distance into tactical fields.");
-  }
-  const gridDistance = context.context.grid.distance;
-  if ( !(gridDistance > 0) ) return failure(FOUNDRY_TACTICAL_GRID_CODES.INVALID_GRID_SCALE, "Scene grid distance must be positive.");
-  return {
-    ok: true,
-    code: FOUNDRY_TACTICAL_GRID_CODES.OK,
-    distance: Number(distance) || 0,
-    gridDistance,
-    fields: Math.floor(Math.max(Number(distance) || 0, 0) / gridDistance),
-    units: context.context.grid.units
-  };
-}
-
-/* -------------------------------------------- */
-
 export function foundryTokenToTokenGridFootprint(token, {
   scene=null,
   grid=null,
   size=null,
-  effectiveSize=null,
-  definition=null,
-  footprintProvider=DND5E_CREATURE_FOOTPRINT_PROVIDER,
-  sizeResolver=defaultTokenSizeResolver,
-  anchor=null,
   position=null,
-  strictOccupancy=false,
-  metadata={}
+  strictOccupancy=false
 }={}) {
   const tokenDocument = resolveTokenDocument(token);
   if ( !tokenDocument ) return failure(FOUNDRY_TACTICAL_GRID_CODES.UNRESOLVABLE_TOKEN, "A TokenDocument or Token placeable is required.");
@@ -691,9 +465,8 @@ export function foundryTokenToTokenGridFootprint(token, {
   const sceneCheck = validateTokenScene(tokenDocument, scene);
   if ( !sceneCheck.ok ) return sceneCheck;
 
-  const resolvedSize = normalizeCreatureSize(size ?? sizeResolver(tokenDocument, {scene, grid}) ?? CREATURE_SIZES.MEDIUM);
-  const resolvedEffectiveSize = normalizeCreatureSize(effectiveSize ?? resolvedSize);
-  if ( !resolvedSize || !resolvedEffectiveSize ) {
+  const resolvedSize = size == null ? foundryTokenCreatureSize(tokenDocument) : normalizeCreatureSize(size);
+  if ( !resolvedSize ) {
     return failure(FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_FOOTPRINT, "Token creature size is not supported by the configured footprint provider.");
   }
 
@@ -711,30 +484,19 @@ export function foundryTokenToTokenGridFootprint(token, {
     gridInfo,
     representedFields: represented.fields,
     size: resolvedSize,
-    effectiveSize: resolvedEffectiveSize,
-    definition,
-    footprintProvider,
-    explicitAnchor: anchor,
     explicitPosition
   });
   if ( !anchorResult.ok ) return anchorResult;
 
+  const metadata = {
+    scene: plainSceneRef(scene),
+    token: plainTokenRef(tokenDocument, scene),
+    adapter: "foundry-v14-tactical-grid"
+  };
   let footprint;
   try {
-    footprint = createTokenGridFootprint({
-      anchor: anchorResult.anchor,
-      size: resolvedSize,
-      effectiveSize: resolvedEffectiveSize,
-      topology: gridInfo.topology,
-      provider: footprintProvider,
-      definition,
-      metadata: {
-        ...clonePlain(metadata),
-        scene: plainSceneRef(scene),
-        token: plainTokenRef(tokenDocument, scene),
-        adapter: "foundry-v14-tactical-grid"
-      }
-    });
+    footprint = anchorResult.footprint ? {...anchorResult.footprint, metadata}
+      : createTokenGridFootprint({anchor: anchorResult.anchor, size: resolvedSize, topology: gridInfo.topology, metadata});
   } catch (error) {
     return failure(FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_FOOTPRINT, error?.message ?? String(error));
   }
@@ -745,7 +507,6 @@ export function foundryTokenToTokenGridFootprint(token, {
     const elevation = Number.isFinite(Number(position?.elevation)) ? Number(position.elevation) : Number(tokenDocument.elevation);
     footprint = {...footprint, levels: footprintLevels(elevation, (Number(tokenDocument.depth) || 1) * gridDistance, gridDistance)};
   }
-  const occupancy = compareFieldSets(footprint.fields, represented.fields, gridInfo.topology);
   const diagnostics = [];
   if ( !represented.available ) diagnostics.push({
     ok: false,
@@ -753,15 +514,18 @@ export function foundryTokenToTokenGridFootprint(token, {
     reason: represented.reason,
     representedFields: []
   });
-  else if ( !occupancy.matches ) diagnostics.push({
-    ok: false,
-    code: FOUNDRY_TACTICAL_GRID_CODES.FOOTPRINT_MISMATCH,
-    reason: "Foundry represented occupied spaces differ from the WildPath footprint definition.",
-    expectedFields: footprint.fields.map(clonePlain),
-    representedFields: represented.fields.map(clonePlain),
-    missingFields: occupancy.missing.map(clonePlain),
-    extraFields: occupancy.extra.map(clonePlain)
-  });
+  else if ( !anchorResult.footprint ) {
+    const {missing, extra} = compareFieldSets(footprint.fields, represented.fields, gridInfo.topology);
+    diagnostics.push({
+      ok: false,
+      code: FOUNDRY_TACTICAL_GRID_CODES.FOOTPRINT_MISMATCH,
+      reason: "Foundry represented occupied spaces differ from the WildPath footprint definition.",
+      expectedFields: footprint.fields.map(clonePlain),
+      representedFields: represented.fields.map(clonePlain),
+      missingFields: missing.map(clonePlain),
+      extraFields: extra.map(clonePlain)
+    });
+  }
 
   const hasMismatch = diagnostics.some(diagnostic => diagnostic.code === FOUNDRY_TACTICAL_GRID_CODES.FOOTPRINT_MISMATCH);
   return {
@@ -783,42 +547,6 @@ export function foundryTokenToTokenGridFootprint(token, {
 
 /* -------------------------------------------- */
 
-export function compareFoundryTokenOccupiedSpaces(token, footprint, {scene=null, grid=null, position=null}={}) {
-  const tokenDocument = resolveTokenDocument(token);
-  if ( !tokenDocument ) return failure(FOUNDRY_TACTICAL_GRID_CODES.UNRESOLVABLE_TOKEN, "A TokenDocument or Token placeable is required.");
-  const gridInfo = identifyFoundryGrid({scene, grid});
-  if ( !gridInfo.ok ) return gridInfo;
-  if ( gridInfo.gridless ) return failure(FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED, "Gridless scenes do not expose tactical TokenGridFootprints.");
-
-  const explicitPosition = position == null ? null : normalizeTokenFootprintPosition(position);
-  if ( position != null && !explicitPosition ) {
-    return failure(FOUNDRY_TACTICAL_GRID_CODES.UNRESOLVABLE_TOKEN, "Explicit Token occupancy position requires finite x and y coordinates.");
-  }
-
-  const represented = getFoundryTokenOccupiedGridSpaceFields(tokenDocument, {scene, grid, position: explicitPosition});
-  if ( !represented.available ) {
-    return {
-      ok: false,
-      code: FOUNDRY_TACTICAL_GRID_CODES.FOUNDRY_OCCUPANCY_UNAVAILABLE,
-      reason: represented.reason,
-      expectedFields: footprint?.fields?.map(clonePlain) ?? [],
-      representedFields: []
-    };
-  }
-  const comparison = compareFieldSets(footprint?.fields ?? [], represented.fields, gridInfo.topology);
-  return {
-    ok: comparison.matches,
-    code: comparison.matches ? FOUNDRY_TACTICAL_GRID_CODES.OK : FOUNDRY_TACTICAL_GRID_CODES.FOOTPRINT_MISMATCH,
-    reason: comparison.matches ? null : "Foundry represented occupied spaces differ from the WildPath footprint definition.",
-    expectedFields: (footprint?.fields ?? []).map(clonePlain),
-    representedFields: represented.fields.map(clonePlain),
-    missingFields: comparison.missing.map(clonePlain),
-    extraFields: comparison.extra.map(clonePlain)
-  };
-}
-
-/* -------------------------------------------- */
-
 export function foundryTokenToTargetFootprint(token, options={}) {
   const footprintResult = foundryTokenToTokenGridFootprint(token, options);
   if ( !footprintResult.footprint ) return footprintResult;
@@ -834,14 +562,13 @@ export function foundryTokenToTargetFootprint(token, options={}) {
       actor: actorData,
       occupiedFields: footprintResult.footprint.fields.map(clonePlain),
       footprint: footprintResult.footprint,
-      kind: options.kind ?? "creature",
-      disposition: options.disposition ?? options.relationship?.disposition ?? "unknown",
-      willing: options.willing === true,
+      kind: "creature",
+      disposition: options.disposition ?? "unknown",
+      willing: false,
       size: footprintResult.footprint.effectiveSize,
-      tags: [...(options.tags ?? [])],
-      conditions: [...(options.conditions ?? [])],
+      tags: [],
+      conditions: [],
       metadata: {
-        ...clonePlain(options.metadata ?? {}),
         foundry: {
           tokenId: tokenData.id,
           tokenRef: tokenData.ref,
@@ -857,86 +584,6 @@ export function foundryTokenToTargetFootprint(token, options={}) {
     footprint: footprintResult.footprint,
     diagnostics: footprintResult.diagnostics.map(clonePlain),
     representedFields: footprintResult.representedFields.map(clonePlain)
-  };
-}
-
-/* -------------------------------------------- */
-
-export function collectFoundryTokenTargetFootprints({
-  scene=null,
-  grid=null,
-  tokens=null,
-  sourceToken=null,
-  excludeUnsupportedLevels=true,
-  ...options
-}={}) {
-  const sourceDocument = sourceToken ? resolveTokenDocument(sourceToken) : null;
-  const tokenDocuments = normalizeTokenCollection(tokens ?? scene?.tokens ?? []);
-  const tokenFootprints = [];
-  const skipped = [];
-  const failures = [];
-
-  for ( const tokenDocument of tokenDocuments ) {
-    // A different elevation is not excluded: an area's own height decides (foundryAreaTargetTokens).
-    const levelRelation = sourceDocument
-      ? validateFoundryTokenLevelRelation(sourceDocument, tokenDocument, {strictElevation: false})
-      : {ok: true, code: FOUNDRY_TACTICAL_GRID_CODES.OK};
-    if ( !levelRelation.ok && excludeUnsupportedLevels ) {
-      skipped.push({
-        token: plainTokenRef(tokenDocument, scene),
-        code: levelRelation.code,
-        reason: levelRelation.reason,
-        levelRelation
-      });
-      continue;
-    }
-
-    const result = foundryTokenToTargetFootprint(tokenDocument, {scene, grid, ...options});
-    if ( result.tokenFootprint ) tokenFootprints.push(result.tokenFootprint);
-    else failures.push({
-      token: plainTokenRef(tokenDocument, scene),
-      code: result.code,
-      reason: result.reason ?? null
-    });
-  }
-
-  return {
-    ok: failures.length === 0,
-    code: failures.length ? failures[0].code : FOUNDRY_TACTICAL_GRID_CODES.OK,
-    tokenFootprints,
-    skipped,
-    failures
-  };
-}
-
-/* -------------------------------------------- */
-
-export function validateFoundryTokenLevelRelation(sourceToken, targetToken, {strictElevation=true}={}) {
-  const source = extractTokenLevelMetadata(resolveTokenDocument(sourceToken) ?? sourceToken);
-  const target = extractTokenLevelMetadata(resolveTokenDocument(targetToken) ?? targetToken);
-  if ( source.levelRef && target.levelRef && source.levelRef !== target.levelRef ) {
-    return {
-      ok: false,
-      code: FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_LEVEL_RELATION,
-      reason: "Tokens are on different Foundry scene levels; WildPath has no complete vertical tactical model yet.",
-      source,
-      target
-    };
-  }
-  if ( strictElevation && source.elevation != null && target.elevation != null && source.elevation !== target.elevation ) {
-    return {
-      ok: false,
-      code: FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_LEVEL_RELATION,
-      reason: "Tokens have different elevations; WildPath has no complete vertical tactical model yet.",
-      source,
-      target
-    };
-  }
-  return {
-    ok: true,
-    code: FOUNDRY_TACTICAL_GRID_CODES.OK,
-    source,
-    target
   };
 }
 
@@ -1042,6 +689,7 @@ function normalizeCube(cube) {
   return {q, r, s, ...(cube.k != null && cube.s != null ? {k: finiteInteger(cube.k)} : {})};
 }
 
+/** Where a Token's footprint starts, with that `footprint` when its fields are the spaces Foundry says it fills. */
 function resolveTokenAnchor({
   tokenDocument,
   scene,
@@ -1049,14 +697,9 @@ function resolveTokenAnchor({
   gridInfo,
   representedFields,
   size,
-  effectiveSize,
-  definition,
-  footprintProvider,
-  explicitAnchor,
   explicitPosition
 }) {
   const candidates = [];
-  if ( explicitAnchor ) candidates.push({source: "explicit", field: normalizeGridField(explicitAnchor, gridInfo.topology)});
   if ( explicitPosition ) {
     const positionField = foundryPointToGridField(explicitPosition, {scene, grid});
     if ( positionField.ok ) candidates.push({source: "explicit-position", field: positionField.field});
@@ -1082,16 +725,9 @@ function resolveTokenAnchor({
   if ( representedFields?.length ) {
     for ( const candidate of uniqueCandidates ) {
       try {
-        const footprint = createTokenGridFootprint({
-          anchor: candidate.field,
-          size,
-          effectiveSize,
-          topology: gridInfo.topology,
-          provider: footprintProvider,
-          definition
-        });
+        const footprint = createTokenGridFootprint({anchor: candidate.field, size, topology: gridInfo.topology});
         if ( compareFieldSets(footprint.fields, representedFields, gridInfo.topology).matches ) {
-          return {ok: true, code: FOUNDRY_TACTICAL_GRID_CODES.OK, anchor: candidate.field, source: candidate.source};
+          return {ok: true, code: FOUNDRY_TACTICAL_GRID_CODES.OK, anchor: candidate.field, source: candidate.source, footprint};
         }
       } catch {
         continue;
@@ -1155,9 +791,7 @@ function getFoundryTokenOccupiedGridSpaceFields(tokenDocument, {scene=null, grid
   }
 }
 
-function compareFieldSets(expectedFields, representedFields, topology) {
-  const expected = sortGridFields(expectedFields ?? [], topology);
-  const represented = sortGridFields(representedFields ?? [], topology);
+function compareFieldSets(expected, represented, topology) {
   const expectedKeys = new Set(expected.map(field => fieldKey(field, topology)));
   const representedKeys = new Set(represented.map(field => fieldKey(field, topology)));
   const missing = expected.filter(field => !representedKeys.has(fieldKey(field, topology)));
@@ -1367,25 +1001,6 @@ function extractTokenLevelMetadata(tokenDocument) {
   };
 }
 
-function plainDimensions(dimensions) {
-  if ( !dimensions || typeof dimensions !== "object" ) return {};
-  const keys = [
-    "columns",
-    "rows",
-    "distance",
-    "distancePixels",
-    "size",
-    "units",
-    "sceneX",
-    "sceneY",
-    "sceneWidth",
-    "sceneHeight",
-    "width",
-    "height"
-  ];
-  return Object.fromEntries(keys.filter(key => dimensions[key] != null).map(key => [key, dimensions[key]]));
-}
-
 function plainGridInfo(gridInfo) {
   return {
     kind: gridInfo.kind,
@@ -1407,10 +1022,6 @@ function uniqueAnchorCandidates(candidates, topology) {
     if ( !byKey.has(key) ) byKey.set(key, {source: candidate.source, field});
   }
   return [...byKey.values()];
-}
-
-function sameStringArray(a, b) {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 function finiteInteger(value) {

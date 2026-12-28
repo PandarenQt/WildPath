@@ -1,9 +1,7 @@
 import {
   createTargetCandidate,
   createTargetSet,
-  fieldKey,
-  refineTargetSet,
-  resolveTargetEligibility
+  fieldKey
 } from "./targeting.mjs";
 
 export const AREA_TARGETING_CODES = Object.freeze({
@@ -57,42 +55,6 @@ export function resolveAreaTargetCandidates({footprint, tokenFootprints=[], meta
     footprint,
     candidates,
     targetSet: createTargetSet(candidates, {footprint, metadata})
-  };
-}
-
-/* -------------------------------------------- */
-
-/**
- * Run the target pipeline from already-computed area footprint to final target contexts.
- * @param {object} options
- * @returns {object}
- */
-export function resolveAreaTargetSet({
-  footprint,
-  tokenFootprints=[],
-  eligibilityPolicy={},
-  refinementPolicy={},
-  decisions=[],
-  context={},
-  metadata={}
-}={}) {
-  const physical = resolveAreaTargetCandidates({footprint, tokenFootprints, metadata});
-  const eligible = resolveTargetEligibility(physical.targetSet, eligibilityPolicy, context);
-  const refinement = refineTargetSet({
-    targetSet: eligible,
-    policy: refinementPolicy,
-    decisions,
-    context
-  });
-
-  return {
-    ok: physical.ok && refinement.ok,
-    code: !physical.ok ? physical.code : refinement.code,
-    footprint: physical.footprint,
-    physical,
-    eligible,
-    refinement,
-    targetContexts: refinement.targetContexts
   };
 }
 

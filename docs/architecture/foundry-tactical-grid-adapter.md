@@ -141,14 +141,13 @@ canvas geometry as the mechanical footprint.
 
 The default size resolver reads multi-grid-unit Token dimensions first, then explicit
 WildPath/token/actor size, and otherwise defaults to Medium. Small, Tiny, and other house-rule
-effective-size logic should be supplied by rules/application code through the `sizeResolver` option
-or a domain provider.
+effective-size logic belongs in that resolver (`defaultTokenSizeResolver`) or a domain provider.
 
 Tiny shared-field semantics remain in `CreatureFootprintProvider` through `creaturesPerField`; the
 adapter does not force Tiny tokens to be exclusive occupants.
 
-Irregular/custom footprints remain possible by passing a custom footprint `definition` or provider.
-The adapter positions the supplied topology-aware offsets rather than assuming rectangles.
+Irregular/custom footprints remain possible in `createTokenGridFootprint()`, which takes a footprint
+`definition` or provider.
 
 ## Foundry Occupied Spaces
 
@@ -179,44 +178,28 @@ Existing WildPath helpers consume adapter output:
 - `createReachFootprint()` expands from the source footprint by tactical layers.
 - `createRadialFootprint()`, `createLineFootprint()` and `createConeFootprint()` produce authoritative
   `GridFootprint` data.
-- `resolveAreaTargetCandidates()` and `resolveAreaTargetSet()` intersect that `GridFootprint` with
-  adapted token footprints and deduplicate multi-field targets.
+- `resolveAreaTargetCandidates()` intersects that `GridFootprint` with adapted token footprints and
+  deduplicates multi-field targets.
 - Targeting/refinement decides logical eligibility and per-target overrides after physical
   inclusion.
 
-Scene distance conversion is centralized through the tactical scene context and
-`sceneDistanceToGridFields()`, so callers use the scene's configured grid distance and units instead
-of hardcoding `5 ft`.
+Callers read the scene's configured grid distance and units from the tactical scene context instead of
+hardcoding `5 ft`.
 
 ## Gridless
 
 Gridless scenes are detected through `BaseGrid#isGridless` or `CONST.GRID_TYPES.GRIDLESS`.
 
-The adapter returns explicit gridless capabilities:
+The tactical scene context says so with `grid.gridless`.
 
-```text
-fields: false
-vertices: false
-tokenFootprints: false
-continuousGeometry: true
-```
-
-Gridless field, vertex, token-footprint, and physical-distance-to-field requests return
-`GRIDLESS_UNSUPPORTED`. The adapter does not fabricate gridded fields for a gridless scene.
+Gridless field, vertex and token-footprint requests return `GRIDLESS_UNSUPPORTED`. The adapter does not fabricate gridded fields for a gridless scene.
 
 ## Level And Elevation
 
-WildPath does not yet have a full vertical tactical model. The adapter preserves token level and
-elevation metadata and exposes `validateTokenLevelRelation()`.
-
-For now:
-
-- same explicit level and same elevation are supported,
-- different explicit Foundry level refs are rejected with `UNSUPPORTED_LEVEL_RELATION`,
-- different explicit elevations are rejected with `UNSUPPORTED_LEVEL_RELATION`,
-- missing level metadata is treated as unknown rather than invented.
-
-Area candidate collection can skip unsupported cross-level targets when a source token is supplied.
+A token footprint carries the cubes it fills above the ground (`levels`), from its elevation and depth.
+Area candidate collection leaves out Tokens on another Foundry level than the source token; a missing
+level counts as unknown, so that Token stays. A different elevation never leaves one out: the area's own
+height decides.
 
 ## Serialization
 

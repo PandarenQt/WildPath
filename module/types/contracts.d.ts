@@ -85,7 +85,6 @@ export interface GridVertex {
   readonly x?: number;
   readonly y?: number;
   readonly incidentFields: readonly GridField[];
-  readonly occupiedIncidentFields?: readonly GridField[];
   readonly external?: boolean;
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
@@ -96,7 +95,6 @@ export interface TokenFootprintDefinition {
   readonly offsets: readonly GridField[];
   readonly fieldCount: number;
   readonly creaturesPerField: number;
-  readonly minimumFields: number;
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -109,8 +107,6 @@ export interface TokenGridFootprint {
   readonly definition: TokenFootprintDefinition;
   readonly fields: readonly GridField[];
   readonly fieldKeys: readonly string[];
-  readonly boundaryFields: readonly GridField[];
-  readonly boundaryEdges: readonly Readonly<Record<string, unknown>>[];
   readonly boundaryVertices: readonly GridVertex[];
   readonly internalVertices: readonly GridVertex[];
   readonly metadata: Readonly<Record<string, unknown>>;
@@ -150,13 +146,6 @@ export interface TacticalSceneContext {
     readonly orientation: string;
     readonly offsetVariant: FoundryHexOffsetVariant | null;
   };
-  readonly dimensions: Readonly<Record<string, unknown>>;
-  readonly levels: {
-    readonly initialLevelRef: SceneLevelRef | string | null;
-    readonly availableLevelRefs: readonly (SceneLevelRef | string)[];
-  };
-  readonly capabilities: Readonly<Record<string, boolean | string>>;
-  readonly foundryApisUsed: readonly string[];
 }
 
 export interface TacticalGridDiagnostic {
@@ -185,26 +174,14 @@ export interface FoundryTokenTargetFootprint {
 }
 
 export interface TacticalGridPort {
-  readonly id: string;
-  readonly type: string;
-  readonly label: string;
   getSceneContext(): ResolverResult<string, {readonly context: TacticalSceneContext}> | Readonly<Record<string, unknown>>;
-  getCapabilities(): Readonly<Record<string, unknown>>;
-  offsetToField(offset: FoundryGridOffset | Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   fieldToOffset(field: GridField): Readonly<Record<string, unknown>>;
   pointToField(point: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   fieldToCenterPoint(field: GridField): Readonly<Record<string, unknown>>;
-  fieldToVertices(field: GridField): Readonly<Record<string, unknown>>;
   pointToVertex(point: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  compareAdjacentOffsets(field: GridField): Readonly<Record<string, unknown>>;
-  distanceToGridFields(distance: number): Readonly<Record<string, unknown>>;
   tokenToFootprint(token: unknown, options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   tokenToTargetFootprint(token: unknown, options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  collectTokenTargetFootprints(options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   resolveAreaTargetCandidates(options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  resolveAreaTargetSet(options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  compareTokenOccupiedSpaces(token: unknown, options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
-  validateTokenLevelRelation(sourceToken: unknown, targetToken: unknown, options?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
 }
 
 export interface PersistenceOperationResult {
