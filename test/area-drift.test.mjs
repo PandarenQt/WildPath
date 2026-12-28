@@ -169,3 +169,17 @@ test("a lasting area whose Region the GM drags on a hex map covers the hexes now
   assert.deepEqual(area.fields, [{q: 3, r: 3}, {q: 4, r: 3}]);
   assert.deepEqual(ran, ["reached"]);
 });
+
+test("an emanation's own fields are worked out once for all the creatures it may cover", async () => {
+  const scene = world([["caster", 1000, 1000], ...Array.from({length: 8}, (_, i) => [`t${i}`, 1000 + (i * 100), 1200])]);
+  const {region, ran} = driftingArea(scene, [], {distance: 10});
+  const measured = scene.tokens.get("caster").getOccupiedGridSpaceOffsets;
+  let count = 0;
+  scene.tokens.get("caster").getOccupiedGridSpaceOffsets = p => { count++; return measured(p); };
+  const area = region.flags.wildpath.area;
+  Object.assign(area, {attached: true, shape: "emanation", size: 10, anchorTokenId: "caster"});
+  area.persistence = {...area.persistence, clock: null, triggers: [{on: ["turn.started"], turnOf: "source", action: burn}]};
+  await scene.areas.onTurn("turn.started", {combatant: {token: scene.tokens.get("caster"), combat: {id: "combat", round: 1, turn: 0}}, context: {round: 1, turn: 0}});
+  assert.deepEqual(ran, ["t0", "t1", "t2"]);
+  assert.equal(count, 1);
+});

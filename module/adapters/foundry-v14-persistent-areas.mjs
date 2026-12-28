@@ -169,6 +169,9 @@ const radialFootprint = createRadialFootprint;
 const keyOf = fieldKey;
 const distanceOf = fieldDistance;
 const toOffset = gridFieldToFoundryOffset;
+/** The Region shape that draws an area's fields. */
+const gridShapes = (fields, scene) => [{ type: "grid", offsets: fields.map(field => toOffset(field, { grid: scene.grid }).offset)
+            .filter(Boolean) }];
 const laneFields = suggestLanes;
 const toCenter = gridFieldToFoundryCenterPoint;
 /**
@@ -197,7 +200,6 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
     const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
     const clock = !turnBound ? persistence.clock : { at: (lasting.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
         ends: (Number(lasting.value) || 1) + (((lasting.unit === "turnEnd") && (combat?.combatant?.tokenId === sourceToken.id)) ? 1 : 0) };
-    const offsets = placement.footprint.fields.map(field => toOffset(field, { grid: scene.grid }).offset).filter(Boolean);
     const flag = {
         schemaVersion: 1,
         actionDefinitionId: definition.id ?? null, label: definition.label ?? "Area",
@@ -237,7 +239,7 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
     return {
         name: flag.label,
         ...(color === undefined ? {} : { color }),
-        shapes: [{ type: "grid", offsets }],
+        shapes: gridShapes(placement.footprint.fields, scene),
         // Difficult Terrain costs its movement twice over (foundry-v14-terrain.mts); Foundry's ruler shows that too.
         ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior()] } : {}),
         elevation: { bottom: band.bottom, top: band.top },
@@ -281,6 +283,11 @@ export function areaCovers(flag, token, { fields = null, position = null } = {})
     if (!footprint.ok)
         return false;
     return footprintCovered(flag, covered, footprint.footprint?.fields, token, Number(position?.elevation ?? standingAt(token).elevation));
+}
+/** Which of its Scene's Tokens stand in an area (areaCovers): an emanation's fields are worked out once for all of them. */
+function coveredTokens(flag, scene, tokens = scene.tokens) {
+    const fields = areaFields(flag, scene);
+    return [...tokens].filter(token => areaCovers(flag, token, { fields }));
 }
 /** The keys of an area's covered fields: every Token and step of a path asks the same array, which is replaced, never changed. */
 const COVERED_KEYS = new WeakMap();
@@ -434,14 +441,6 @@ export function areaBarsReach(sourceToken, targetToken, definition, { targetFiel
     }
     return null;
 }
-/** Every lasting area on a Scene, with its Region. */
-/** The center of an area's fields, in pixels; null when none resolve. */
-function areaCenter(flag, scene) {
-    const points = flag.fields.map(field => toCenter(field, { scene, grid: scene.grid }).point).filter(Boolean);
-    if (!points.length)
-        return null;
-    return { x: points.reduce((sum, point) => sum + point.x, 0) / points.length, y: points.reduce((sum, point) => sum + point.y, 0) / points.length };
-}
 /** The Token standing on a point (its rectangle holds it), or null. */
 function tokenAt(scene, point) {
     const size = Number(scene.grid.size) || 100;
@@ -479,6 +478,7 @@ function regionVisibility(token) {
     const visibility = globalThis.CONST?.REGION_VISIBILITY;
     return token?.hidden ? (visibility?.GAMEMASTER ?? 1) : (visibility?.ALWAYS ?? 2);
 }
+/** Every lasting area on a Scene, with its Region. */
 export function sceneAreas(scene) {
     return [...(scene.regions ?? [])].flatMap(region => region.flags?.wildpath?.area ? [{ region, flag: region.flags.wildpath.area }] : []);
 }
@@ -523,9 +523,12 @@ export function areaHeading(area, scene) {
     const [from, to] = [field, offsetGridField(field, area.direction, area.topology)].map(at => areaFieldsCenter([at], scene));
     return (from && to) ? { x: to.x - from.x, y: to.y - from.y } : null;
 }
-/** Where a placed area's fields are centered, in canvas coordinates; null with no fields. */
+/** Where a placed area's fields are centered, in canvas coordinates; null when none resolve. */
 export function areaFieldsCenter(fields, scene) {
-    return areaCenter({ fields }, scene);
+    const points = fields.map(field => toCenter(field, { scene, grid: scene.grid }).point).filter(Boolean);
+    if (!points.length)
+        return null;
+    return { x: points.reduce((sum, point) => sum + point.x, 0) / points.length, y: points.reduce((sum, point) => sum + point.y, 0) / points.length };
 }
 /**
  * Whether an area's duration has run out at the start of this combat turn: N rounds after the turn it was
@@ -609,7 +612,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // Cast on an object (Daylight, Darkness): the area surrounds the Token at its center and goes where it goes.
         const chosen = persistence.onObject && (state?.configuration?.choices ?? []).some(choice => (choice.id === persistence.onObject)
             && (choice.value === true));
-        const object = anchor ?? (chosen ? tokenAt(token.parent, areaCenter(flag, token.parent)) : null);
+        const object = anchor ?? (chosen ? tokenAt(token.parent, areaFieldsCenter(flag.fields, token.parent)) : null);
         if (object)
             Object.assign(flag, { attached: true, anchorTokenId: object.id }), data.attachment = { token: object.id };
         if (carriedBy)
@@ -692,7 +695,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     async function holdCovered(region, scene, flag) {
         if (!flag.persistence.triggers.some(trigger => trigger.on.includes(AREA_EVENTS.ENTERED) && heldOnly(trigger.action)))
             return;
-        for (const covered of [...scene.tokens].filter(entry => areaCovers(flag, entry))) {
+        for (const covered of coveredTokens(flag, scene)) {
             await apply(region, region.flags?.wildpath?.area ?? flag, covered, AREA_EVENTS.ENTERED, { key: null, appearing: true });
         }
     }
@@ -708,7 +711,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const scene = region.parent;
         if (!flag || !scene || !answers(flag, event))
             return [];
-        const covered = [...scene.tokens].filter(token => !removedMarker(token) && areaCovers(flag, token));
+        const covered = coveredTokens(flag, scene).filter(token => !removedMarker(token));
         const { runs, spent } = await dueRuns(region, flag, covered, event);
         const states = [];
         for (const [index, trigger] of flag.persistence.triggers.entries()) {
@@ -953,7 +956,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await region.update({ "flags.wildpath.area.lightToken": { id: anchor.id, previous } });
             return;
         }
-        const center = areaCenter(flag, scene);
+        const center = areaFieldsCenter(flag.fields, scene);
         if (!center)
             return;
         const [created] = await scene.createEmbeddedDocuments("AmbientLight", [{ ...center, elevation: flag.band.bottom ?? 0, config,
@@ -1375,7 +1378,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         let made;
         try {
             [made] = await scene.createEmbeddedDocuments("Region", [{ ...data, attachment: { token: anchor.id }, elevation: { ...flag.band },
-                    shapes: [{ type: "grid", offsets: flag.fields.map(field => toOffset(field, { grid: scene.grid }).offset).filter(Boolean) }],
+                    shapes: gridShapes(flag.fields, scene),
                     levels: anchor.level ? [anchor.level] : [], flags: { ...data.flags, wildpath: { area: flag } } }]);
             await marker?.update({ "flags.wildpath.areaRegion": { sceneId: scene.id, regionId: made?.id },
                 ...((flag.persistence.concentration && caster) ? { "flags.wildpath.conditionEffect.concentration.sourceRef": `token:${caster.id}` } : {}) });
@@ -1391,55 +1394,51 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         await holdCovered(made, scene, flag);
     }
     async function onRegionDeleted(region) {
-        if (!isActiveGM())
+        const area = region.flags?.wildpath?.area;
+        if (!area || !isActiveGM())
             return;
+        const scene = region.parent;
         // The walls it raised go with it (raiseWalls); a wall drawn by hand or another area's stays.
-        const walls = region.flags?.wildpath?.area ? [...(region.parent?.walls ?? [])]
-            .filter(wall => wall.flags?.wildpath?.areaRegion === region.id).map(wall => wall.id) : [];
+        const walls = [...(scene?.walls ?? [])].filter(wall => wall.flags?.wildpath?.areaRegion === region.id).map(wall => wall.id);
         if (walls.length)
-            await region.parent?.deleteEmbeddedDocuments?.("Wall", walls);
+            await scene?.deleteEmbeddedDocuments?.("Wall", walls);
         // Its sections' Tokens still standing, then the Actor they stood for (raiseSections).
-        const sectionTokens = region.flags?.wildpath?.area ? [...(region.parent?.tokens ?? [])]
-            .filter(token => token.flags?.wildpath?.section?.regionId === region.id).map(token => token.id) : [];
+        const sectionTokens = [...(scene?.tokens ?? [])].filter(token => token.flags?.wildpath?.section?.regionId === region.id).map(token => token.id);
         if (sectionTokens.length)
-            await region.parent?.deleteEmbeddedDocuments?.("Token", sectionTokens);
-        const sectionActorId = region.flags?.wildpath?.area?.sectionActorId;
-        if (sectionActorId)
-            await game.actors?.get(sectionActorId)?.delete();
+            await scene?.deleteEmbeddedDocuments?.("Token", sectionTokens);
+        if (area.sectionActorId)
+            await game.actors?.get(area.sectionActorId)?.delete();
         // What its opened sections left (leaveBehind) goes with it; each child's own deletion hook releases what it held.
-        const children = region.flags?.wildpath?.area ? [...(region.parent?.regions ?? [])]
-            .filter(child => child.flags?.wildpath?.area?.parentRegionId === region.id).map(child => child.id) : [];
+        const children = [...(scene?.regions ?? [])].filter(child => child.flags?.wildpath?.area?.parentRegionId === region.id).map(child => child.id);
         if (children.length)
-            await region.parent?.deleteEmbeddedDocuments?.("Region", children);
+            await scene?.deleteEmbeddedDocuments?.("Region", children);
         // The walls it opened stand again, but where another opening area still lies (syncOpenedWalls).
-        if (region.flags?.wildpath?.area?.persistence.walls === "open")
+        if (area.persistence.walls === "open")
             await syncOpenedWalls(region, { ended: true });
         // Its light goes with it; a Token whose light it was gets its own back.
-        const lightId = region.flags?.wildpath?.area?.lightId;
-        if (lightId)
-            await region.parent?.lights?.get(lightId)?.delete();
-        const lightToken = region.flags?.wildpath?.area?.lightToken;
-        const holder = lightToken ? region.parent?.tokens.get(lightToken.id) : null;
+        if (area.lightId)
+            await scene?.lights?.get(area.lightId)?.delete();
+        const { lightToken } = area;
+        const holder = lightToken ? scene?.tokens.get(lightToken.id) : null;
         if (lightToken && holder?.update) {
             await holder.update({ light: lightToken.previous.light ?? { bright: 0, dim: 0, negative: false },
                 "flags.wildpath.sunlight": lightToken.previous.sunlight });
         }
         // What it held only while in it ends with it (Web's Restrained once the webs are gone).
-        if (region.flags?.wildpath?.area && releases(region.flags.wildpath.area)) {
-            for (const token of region.parent?.tokens ?? [])
+        if (releases(area)) {
+            for (const token of scene?.tokens ?? [])
                 await release(region, token);
         }
         // It goes on around its Token on another Scene.
         if (followed.delete(region.id))
             return;
-        const uuid = region.flags?.wildpath?.area?.concentrationEffect;
-        const effect = uuid ? await fromUuid?.(uuid) : null;
+        const effect = area.concentrationEffect ? await fromUuid?.(area.concentrationEffect) : null;
         await effect?.delete();
         // Last, once nothing of it stands, its `area.ended` triggers (a bead's explosion), whatever ended it: concentration, its
         // duration, a spent budget, Dispel Magic or a light, its caster's death, a parent's end or a GM's delete (Q150 (a)
         // default). Their saves may wait on players, so nothing above waits with them. Not for a Region whose Scene is going
         // (guard: whether V14 fires this hook on a Scene's deletion is unverified).
-        if (game.scenes?.get?.(String(region.parent?.id)))
+        if (game.scenes?.get?.(String(scene?.id)))
             await answerOnce(region, AREA_EVENTS.ENDED);
     }
     /**
@@ -1499,7 +1498,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!flag || !scene || ![...(scene.regions ?? [])].some(entry => entry.id === region.id))
             return [];
         // Where it stood, read before its end takes an emanation's carrier along.
-        const center = areaCenter({ ...flag, fields: areaFields(flag, scene) }, scene);
+        const center = areaFieldsCenter(areaFields(flag, scene), scene);
         await end(region);
         const leaves = flag.persistence.budget?.leaves;
         if (!leaves)
@@ -1630,6 +1629,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const staged = ({ ticks: stage }) => !stage || ((ticks >= (stage.from ?? 0)) && (ticks <= (stage.to ?? Infinity)));
         // Whose step it answers (`mover`): its anchor's only, the creature's own only, or either.
         const stepped = ({ mover }) => ((mover === "anchor") ? swept : ((mover !== "creature") || !(swept || appearing)));
+        let fields = null;
         for (const token of tokens) {
             if (!key && (event === AREA_EVENTS.EXITED))
                 for (const [slot, value] of Object.entries(flag.applied)) {
@@ -1641,7 +1641,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             // On its caster's turn a self-targeted trigger acts on its caster, wherever it stands, as the area's own act.
             const self = (trigger) => sourceTurn && selfTargeted(trigger.action ?? {});
             const whose = (trigger) => !TURN_EVENTS.includes(event) || ((trigger.turnOf === "source") === sourceTurn);
-            const here = (trigger) => !sourceTurn || (self(trigger) ? (token.id === flag.sourceTokenId) : areaCovers(flag, token));
+            const here = (trigger) => !sourceTurn || (self(trigger) ? (token.id === flag.sourceTokenId)
+                : areaCovers(flag, token, { fields: fields ??= areaFields(flag, token.parent) }));
             const triggers = flag.persistence.triggers.map((trigger, index) => ({ trigger, index }))
                 .filter(({ trigger }) => trigger.on.includes(event) && whose(trigger) && (!creating || (trigger.once === "area"))
                 && (self(trigger) || !spares(flag, token)) && reaches(flag, trigger, token) && staged(trigger) && stepped(trigger)
@@ -1697,15 +1698,19 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             // Widened to what playerOf reads (its testUserPermission); this file types an Actor's effects narrower than it does.
             ? playerOf(game, caster) : null;
     }
-    /** One trigger's Action on one creature, with the caster as source. */
-    function runOne(region, flag, { token, action, count }) {
+    /** A trigger's `definition` run on its runs' creatures, with the caster as source; `name` tells its resolution from others. */
+    function runArea(region, flag, runs, name, action, definition) {
+        const scene = runs[0].token.parent;
         return runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
-            resolutionId: `area:${region.id}:${token.id}:${++sequence}`,
-            definition: repeatedDamage(stamped(aged(action, flag), region, token.actor), count), label: flag.label,
-            actorRef: flag.sourceActorRef, source: flag.sourceTokenId ? { tokenId: flag.sourceTokenId, sceneId: token.parent.id } : {},
+            resolutionId: `area:${region.id}:${name}:${++sequence}`, definition, label: flag.label,
+            actorRef: flag.sourceActorRef, source: flag.sourceTokenId ? { tokenId: flag.sourceTokenId, sceneId: scene.id } : {},
             // A lasting area's own trigger (placed, carried or an emanation): no cover against it (Q37); the area is its parent.
-            target: { actorRef: token.actor.uuid, tokenId: token.id, sceneId: token.parent.id }, noCover: true,
-            parentArea: { sceneId: token.parent.id, regionId: region.id }, initiatorUserId: refiner(flag, token.parent, action) });
+            targets: runs.map(({ token }) => ({ actorRef: token.actor.uuid, tokenId: token.id, sceneId: scene.id })), noCover: true,
+            parentArea: { sceneId: scene.id, regionId: region.id }, initiatorUserId: refiner(flag, scene, action) });
+    }
+    /** One trigger's Action on one creature. */
+    function runOne(region, flag, run) {
+        return runArea(region, flag, [run], run.token.id, run.action, repeatedDamage(stamped(aged(run.action, flag), region, run.token.actor), run.count));
     }
     /**
      * One trigger's runs on several creatures: one Action for all of them (an aura's: one damage roll), or one per creature
@@ -1720,12 +1725,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 states.push(await runOne(region, flag, run));
             return states;
         }
-        const scene = group[0].token.parent;
-        return [await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
-                resolutionId: `area:${region.id}:${kind}-${index}:${++sequence}`, definition: aged(action, flag), label: flag.label,
-                actorRef: flag.sourceActorRef, source: flag.sourceTokenId ? { tokenId: flag.sourceTokenId, sceneId: scene.id } : {},
-                targets: group.map(({ token }) => ({ actorRef: token.actor.uuid, tokenId: token.id, sceneId: scene.id })), noCover: true,
-                parentArea: { sceneId: scene.id, regionId: region.id }, initiatorUserId: refiner(flag, scene, action) })];
+        return [await runArea(region, flag, group, `${kind}-${index}`, action, aged(action, flag))];
     }
     /** A budget's area adds what its runs dealt (spend). */
     async function charge(region, flag, results) {
@@ -1864,10 +1864,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return null;
         }
         const resized = { ...flag, size, band: { ...flag.band, top } };
-        const before = new Set([...scene.tokens].filter(token => areaCovers(flag, token)).map(token => token.id));
-        const offsets = areaFields(resized, scene).map(field => toOffset(field, { grid: scene.grid }).offset).filter(Boolean);
+        const before = new Set(coveredTokens(flag, scene).map(token => token.id));
         await region.update({ "flags.wildpath.area.size": size, "flags.wildpath.area.band.top": top, "elevation.top": top,
-            ...((size === flag.size) ? {} : { shapes: [{ type: "grid", offsets }] }) }, { wildpath: { areaMove: true } });
+            ...((size === flag.size) ? {} : { shapes: gridShapes(areaFields(resized, scene), scene) }) }, { wildpath: { areaMove: true } });
         const live = region.flags?.wildpath?.area ?? resized;
         await rehome(region, before, live);
         return live;
@@ -1886,7 +1885,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const drift = flag.persistence.clock?.drift;
         const scene = region.parent;
         const caster = scene?.tokens.get(flag.sourceTokenId ?? "");
-        const center = scene ? areaCenter(flag, scene) : null;
+        const center = scene ? areaFieldsCenter(flag.fields, scene) : null;
         if (!drift || !scene || flag.attached || !caster || !center)
             return flag;
         const from = caster.getCenterPoint();
@@ -1909,7 +1908,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return flag;
         const offset = Object.fromEntries(Object.keys(to.field).map(key => [key, Number(to.field[key]) - Number(at.field[key])]));
         const fields = flag.fields.map(field => offsetGridField(field, offset, flag.topology));
-        const before = new Set([...scene.tokens].filter(token => areaCovers(flag, token)).map(token => token.id));
+        const before = new Set(coveredTokens(flag, scene).map(token => token.id));
         if (drift.carries) {
             const shift = { x: finish.x - start.x, y: finish.y - start.y };
             const along = (token) => (token.getCenterPoint().x * shift.x) + (token.getCenterPoint().y * shift.y);
@@ -2129,9 +2128,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!flag || flag.attached || !scene)
             return [];
         // `before`: whom it covered before its creatures moved along with it (driftArea), else whom it covers now.
-        before ??= new Set([...scene.tokens].filter(token => areaCovers(flag, token)).map(token => token.id));
-        const offsets = fields.map(field => toOffset(field, { grid: scene.grid }).offset).filter(Boolean);
-        await region.update({ ...(drawn ? {} : { shapes: [{ type: "grid", offsets }] }), "flags.wildpath.area.fields": fields,
+        before ??= new Set(coveredTokens(flag, scene).map(token => token.id));
+        await region.update({ ...(drawn ? {} : { shapes: gridShapes(fields, scene) }), "flags.wildpath.area.fields": fields,
             ...(direction ? { "flags.wildpath.area.direction": direction } : {}) }, { wildpath: { areaMove: true } });
         if (flag.persistence.walls === "open")
             await syncOpenedWalls(region);
@@ -2145,14 +2143,19 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * it); a creature it no longer covers loses what it held only while in it. The entering states.
      */
     async function rehome(region, before, flag) {
-        const tokens = [...(region.parent?.tokens ?? [])];
         const applied = [];
-        for (const token of tokens.filter(token => !before.has(token.id) && !removedMarker(token) && areaCovers(flag, token))) {
+        const scene = region.parent;
+        if (!scene)
+            return applied;
+        const tokens = [...scene.tokens];
+        for (const token of coveredTokens(flag, scene, tokens).filter(token => !before.has(token.id) && !removedMarker(token))) {
             if (answers(flag, AREA_EVENTS.ENTERED))
                 applied.push(...await apply(region, flag, token, AREA_EVENTS.ENTERED));
         }
         if (releases(flag)) {
-            for (const token of tokens.filter(token => before.has(token.id) && !areaCovers(flag, token)))
+            // Read again: an entering Action may have moved a creature, or the Token an emanation surrounds.
+            const covered = new Set(coveredTokens(flag, scene, tokens));
+            for (const token of tokens.filter(token => before.has(token.id) && !covered.has(token)))
                 await release(region, token);
         }
         return applied;
@@ -2182,8 +2185,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return [];
         const flag = region.flags?.wildpath?.area;
         if (flag?.persistence.blocks) {
-            const offsets = flag.fields.map(field => toOffset(field, { grid: region.parent.grid }).offset).filter(Boolean);
-            await region.update({ shapes: [{ type: "grid", offsets }] }, { wildpath: { areaMove: true } });
+            await region.update({ shapes: gridShapes(flag.fields, region.parent) }, { wildpath: { areaMove: true } });
             gmNotice("WILDPATH.NOTICE.AreaFixed", { name: flag.label }, undefined, { game, logger });
             return [];
         }

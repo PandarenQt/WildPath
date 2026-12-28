@@ -81,6 +81,8 @@ export function coverBetween({source = null, origin = null, target, collides}: {
   let best = {share: Infinity, from: from[0]!, corners: spaces[0]!};
   for ( const a of from ) {
     for ( const corners of spaces ) {
+      // Nothing beats a corner that sees a whole space.
+      if ( !best.share ) break;
       const share = corners.filter(corner => blocked(a, corner)).length / corners.length;
       if ( share < best.share ) best = {share, from: a, corners};
     }
