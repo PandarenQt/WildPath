@@ -1038,14 +1038,29 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     return states;
   }
 
-  /** From any client: the active GM dispatches at once, another client reports the event to it. */
+  /**
+   * From any client: the active GM dispatches at once, another client reports the event to it. With no GM to hear it, the
+   * user is told which of the creature's automatic Actions did not run; nothing is said when it has none for the event.
+   */
   async function report(type: string, {actor, data={}}: {actor: AutomationActor; data?: Data}) {
-    if ( isActiveGM() ) return dispatch(type, {actor, token: creatureToken(actor as never) as AutomationToken | null, data});
+    const token = creatureToken(actor as never) as AutomationToken | null;
+    if ( isActiveGM() ) return dispatch(type, {actor, token, data});
+    const activeGM = game.users?.activeGM;
     try {
-      await game.users?.activeGM?.query?.(AUTOMATION_QUERY, {type, actorUuid: actor.uuid, data}, {timeout: 15000});
+      if ( activeGM?.query ) {
+        await activeGM.query(AUTOMATION_QUERY, {type, actorUuid: actor.uuid, data}, {timeout: 15000});
+        return [];
+      }
     } catch (error) {
       logger.warn(`Wild Path | The GM could not be told about ${type}`, error);
     }
+    const event = automationEvent({id: `${type}:${actor.uuid}:unheard`, type, actorId: actor.id, tokenId: token?.id ?? null, data});
+    const names = automationTriggers(actor, event, {conditions: [...((actor as {statuses?: Iterable<string>}).statuses ?? [])]}, null, token as Placed | null)
+      .map(entry => String(entry.label ?? "")).filter(Boolean);
+    const {ui} = globalThis as unknown as {ui?: {notifications?: {warn(text: string): void}}};
+    const {i18n} = game as {i18n?: {format?(key: string, data: Data): string}};
+    if ( names.length ) ui?.notifications?.warn(i18n?.format?.("WILDPATH.NOTIFY.AutomationNoGM",
+      {name: String((actor as {name?: string}).name ?? ""), actions: [...new Set(names)].join(", ")}) ?? names.join(", "));
     return [];
   }
 
