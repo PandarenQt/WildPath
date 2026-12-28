@@ -156,7 +156,8 @@
                 "feet": 60
               }
             ]
-          }
+          },
+          "replacesEarlier": true
         }
       ],
       "configuration": [

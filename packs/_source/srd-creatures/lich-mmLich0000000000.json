@@ -3387,6 +3387,9 @@
                   "schemaVersion": 1,
                   "id": "fleeing",
                   "type": "Forbid",
+                  "predicate": {
+                    "hasCondition": "frightened"
+                  },
                   "data": {
                     "reason": "WILDPATH.REFUSAL.Fleeing",
                     "actions": {
