@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {clearForeignFolder, packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
+import {clearForeignFolder, packItemFor, REFRESHED_SYSTEM_FIELDS, refreshChanges} from "../module/helpers/pack-refresh.mjs";
 import {readFile} from "node:fs/promises";
 import {addParts, announceStale, onRefreshCardRender, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
@@ -278,7 +278,7 @@ test("Refresh items refreshes only the checked Items, and none when none is chec
   await click([]);
   assert.deepEqual([updates, noted], [[], []]);
   await click(["1"]);
-  assert.deepEqual([updates, noted], [[["bow"]], ["WILDPATH.REFRESH.Done 1"]]);
+  assert.deepEqual([updates, noted], [[["bow"]], ["WILDPATH.REFRESH.DoneOne 1"]]);
 
   // A renamed pool another Item still spends: a warning names the creature, the pool and that Item.
   const pool = resourceId => ({...oldSystem, ruleElements: [{type: "GrantResource", data: {resourceId}}]});
@@ -291,6 +291,19 @@ test("Refresh items refreshes only the checked Items, and none when none is chec
   await app._prepareContext();
   await click(["0"]);
   assert.deepEqual(noted.slice(1), ["WILDPATH.REFRESH.Done 0", "WILDPATH.REFRESH.Held Cleric Shared Strike"]);
+});
+
+test("Refresh items names what an item would take in words, each once", async t => {
+  restoreGlobals(t, "foundry", "game");
+  const lang = JSON.parse(await readFile(new URL("../lang/en.json", import.meta.url), "utf8")).WILDPATH.REFRESH;
+  const word = key => key.replace("WILDPATH.REFRESH.", "").split(".").reduce((node, part) => node[part], lang);
+  globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}}};
+  globalThis.game = {i18n: {localize: word, format: (key, data) => word(key).replace(/\{(\w+)\}/gu, (_, name) => data[name])}};
+  const {refreshParts} = await import("../module/applications/refresh-items.mjs");
+  const all = [...REFRESHED_SYSTEM_FIELDS, "spellcasting.cantrips", "spellcasting.spellbook", "spellcasting.swaps.cantrips", "spellcasting.swaps.spells"];
+  assert.equal(refreshParts({system: Object.fromEntries(all.map(key => [key, 1])), flags: {price: 1, conversion: 1, castOption: 1}}),
+    "Changes: Action, rules, description, cost, what each level gives, spells by level, price, conversion notes");
+  assert.equal(refreshParts({system: {}, flags: {source: 1}}), "Changes: source");
 });
 
 test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists shift", async t => {
