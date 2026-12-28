@@ -28,6 +28,9 @@ const blade = (name="Test Blade") => [source("blade", name, "weapon", "required"
 const dice = (number, faces) => ({type: "dice", number, faces});
 const notes = item => item.flags.wildpath.conversion.notes;
 
+/** Read once: every check only looks words up in it. */
+const known = knownWords();
+
 test("an item's text is read without its flavour, links or rolls, and its hash is the text's alone", () => {
   assert.equal(textOf(source("a", "A")), "This lamp hums. As an action, you can shake it: 2d6 sparks. Its holder is Blinded.");
   const moved = source("b", "B");
@@ -242,7 +245,6 @@ test("authored files are read from a folder outside the repository, by id and te
 });
 
 test("the check tells what does nothing, what is there twice and what is still by hand", () => {
-  const known = knownWords();
   const checks = entry => checkEntry(...lamp(), entry, known).checks.join("\n");
   const ward = {save: {ability: "wits", dc: {value: 12}}, targeting: {type: "single", count: 1}, range: {type: "touch"}};
   assert.equal(checks({add: [{name: "Ward", definition: {...ward, effects: [{type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}}]}), "");
@@ -390,7 +392,6 @@ test("the check tells what does nothing, what is there twice and what is still b
 });
 
 test("the check knows the damage, test, area and economy building blocks, and tells where one does nothing", () => {
-  const known = knownWords();
   const told = (entry, change=document => document) => { const [document, result] = lamp(), {errors, checks} = checkEntry(change(document), result, entry, known); return [...errors, ...checks].join("\n"); };
   const self = {range: {type: "self"}, targeting: {type: "self"}}, heal = {...self, healing: [{expression: {type: "constant", value: 3}}]};
   const is = (path, value) => ({equals: {path, value}}), least = (path, value) => ({atLeast: {path, value}}), context = path => ({type: "context", path});
@@ -505,7 +506,7 @@ test("the SRD packs have next to none of the shapes that do nothing", () => {
 });
 
 test("the check names the traps that do nothing, and is silent on what the engine reads", () => {
-  const known = knownWords(), self = {range: {type: "self"}, targeting: {type: "self"}}, heal = {...self, healing: [{expression: dice(1, 4)}]};
+  const self = {range: {type: "self"}, targeting: {type: "self"}}, heal = {...self, healing: [{expression: dice(1, 4)}]};
   const lines = (entry, [document, result]=lamp()) => { const {errors, checks} = checkEntry(document, result, entry, known); return [...errors, ...checks].join("\n"); };
   const is = (path, value) => ({equals: {path, value}});
   const rule = (type, data, predicate) => ({ruleElements: [{type, data, ...(predicate ? {predicate} : {})}]});
@@ -563,7 +564,7 @@ test("the check names the traps that do nothing, and is silent on what the engin
 });
 
 test("another item's name and pool are known by the items file", () => {
-  const known = knownWords(), [document, result] = lamp(), [other, theirs] = lamp("Dented Bell", "bell");
+  const [document, result] = lamp(), [other, theirs] = lamp("Dented Bell", "bell");
   const pay = pools => ({ids: ["lamp"], textHash: textHash(document), pools: [{maximum: 2}], add: [{name: "Ring", definition: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}],
     costs: {anyOf: ["@{item}", ...pools].map(capability => [{capability, amount: 1}])}}}], ruleElements: [{type: "Modifier", data: {domains: ["save"], value: 1}, predicate: {hasFeature: "dented-bell"}}]});
   const dump = [[document, result], [other, theirs]].map(([own, {items, notes}]) => ({document: {...own, textHash: textHash(own)}, items, notes}));
@@ -594,7 +595,7 @@ test("a weapon's gear and new Actions are its own, not those of the spell it cas
   assert.deepEqual(sources([cast, ...result.items]), own);
   assert.deepEqual(sources([cast]), own, "with nothing but its spell");
 
-  const known = knownWords(), [potion, brewed] = lamp();
+  const [potion, brewed] = lamp();
   potion.type = "consumable";
   brewed.items.shift();
   const refused = applyEntry(potion, brewed, {ruleElements: [who]}).problems.join("\n");
