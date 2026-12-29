@@ -4,6 +4,7 @@ import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
 import {evaluateValueExpression, fillContextPaths, selectTableRows} from "./value-expressions.mjs";
 import {RELATED_CREATURES} from "./related-creatures.mjs";
 import {
+  ATTUNEMENT_STATES,
   DEFAULT_RULE_ELEMENT_REGISTRY,
   RULE_ELEMENT_CODES,
   actionTags,
@@ -266,6 +267,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // What its creature must be for it to be used: a predicate on `{actorSystem, tags}` (Steady Aim: it has not moved
     // this turn). The authority refuses it otherwise, and the action bar greys it.
     ...(raw.requires ? {requires: clonePlain(raw.requires)} : {}),
+    // When gear that needs attunement lets it be used: `any` or `unattuned`, instead of only once attuned (attunementLets).
+    ...(raw.attunement ? {attunement: raw.attunement} : {}),
     // How long using it takes when that is a minute or more (`{value, units}`, LONG_USE_UNITS): refused in a started combat.
     ...(raw.longUse ? {longUse: normalizePlainComponent(raw.longUse)} : {}),
     // Not an attack, but it takes the place of one of its Attack action's (withExtraAttacks pays it as one).
@@ -331,6 +334,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   const {longUse} = definition;
   if ( longUse && (!Number.isInteger(longUse.value) || (longUse.value < 1) || !LONG_USE_UNITS.includes(longUse.units)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "longUse", `A long use is a whole number of ${LONG_USE_UNITS.join(", ")}.`));
+  }
+  if ( definition.attunement && !ATTUNEMENT_STATES.includes(definition.attunement) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "attunement", `attunement is ${ATTUNEMENT_STATES.join(" or ")}.`));
   }
   if ( definition.replacesAttack && !((definition.replacesAttack === true) && costsOneAction(definition.costs)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, "replacesAttack", "replacesAttack is true, on an Action that costs one Action (costs.allOf)."));

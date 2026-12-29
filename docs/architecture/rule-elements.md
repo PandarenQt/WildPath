@@ -99,6 +99,13 @@ future importers can adapt external data before persistence.
 should use this field to upgrade RuleElement definitions deterministically instead of inferring
 version from an opaque payload.
 
+`data.attunement` (2026-12-29, optional, any type) says when a rule of gear that needs attunement counts: `"any"`, attuned
+or not, or `"unattuned"`, only before (a crown whose curse ends as its wearer attunes). Without it a rule counts once
+attuned, except a `Trigger`, which never waits (below) and so only uses `"unattuned"`. `attunementLets` in
+effect-sources.mjs decides, for every reader. An Action the gear brings has its own `attunement` (action-definitions.md).
+It does not reach effects on the Item (`itemEffectSuppressed`), cast options or an Item's plain `system.modifiers`: those
+still wait. The rule rows offer it on gear that needs attunement.
+
 ## Evaluation
 
 RuleElements use the shared Predicate and ValueExpression evaluators. They do not evaluate

@@ -15,7 +15,7 @@ import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
@@ -310,7 +310,7 @@ export default class WildPathActor extends Actor {
       if ( !contributes(owner, untrained, this) ) continue;
       if ( (owner.type === "action") && (owner.id !== item?.id) ) continue;
       if ( transformation && !contributesWhileTransformed(owner, transformation) ) continue;
-      for ( const m of owner.system?.modifiers ?? [] ) {
+      for ( const m of (attunementLets(owner) ? owner.system?.modifiers : null) ?? [] ) {
         if ( !targetsAny(m, domains) ) continue;
         modifiers.push(new WildPathModifier({...m, source: owner.uuid}));
       }
@@ -467,7 +467,7 @@ export default class WildPathActor extends Actor {
   suppressingRules() {
     return cachedRules(this, "suppressors", () => {
       const items = [...(this.items ?? [])].filter(item => (item.type !== "action") && (item.system?.active !== false)
-        && (item.system?.attunement !== "required") && carriesSuppress(item))
+        && (attunementLets(item) || givesUnattuned(item)) && carriesSuppress(item))
         .map(item => ({ruleElements: itemRules(item), source: documentRuleElementSource(item, "item")}));
       const effects = [...(this.allApplicableEffects?.() ?? this.effects ?? [])].filter(effect => !effect.disabled
         && !((effect.parent?.documentName === "Item") && itemEffectSuppressed(effect)) && carriesSuppress(effect))
@@ -1766,7 +1766,7 @@ function grantOwners(actor, untrained=untrainedArmor(actor)) {
   const items = [...(actor.items ?? [])].filter(item => contributes(item, untrained, actor) && (item.type !== "action")
     && (!transformation || contributesWhileTransformed(item, transformation)))
     // Its recorded training's damage and condition traits too (a Dwarf's Resistance to Poison, from its species).
-    .map(item => ({ruleElements: [...itemRules(item), ...trainingRuleElements(item.flags?.wildpath?.training ?? [])],
+    .map(item => ({ruleElements: [...itemRules(item), ...trainingRuleElements((attunementLets(item) && item.flags?.wildpath?.training) || [])],
       source: documentRuleElementSource(item, "item")}));
   const effects = [...(actor.allApplicableEffects?.() ?? actor.effects)].filter(effect => !effect.disabled && !effect.isSuppressed)
     .map(effect => ({ruleElements: hostedRules(effect), source: documentRuleElementSource(effect, "effect")}));
@@ -1915,12 +1915,12 @@ export function untrainedArmor(actor) {
 }
 
 /**
- * An Item's rules count while it is active (gear: equipped) and, when it needs attunement (2024), attuned, and not
- * suppressed by a `Suppress` rule of its creature (`actor`: sourceSuppressed). A Shield worn without training gives no AC
+ * An Item's rules count while it is active (gear: equipped) and, when it needs attunement (2024), attuned (or for those of
+ * its rules that say so, before: itemRules leaves the others out), and not suppressed by a `Suppress` rule of its creature (`actor`: sourceSuppressed). A Shield worn without training gives no AC
  * (`untrained`: the creature's untrained armor).
  */
 function contributes(item, untrained=[], actor=undefined) {
-  return (item.system?.active !== false) && (item.system?.attunement !== "required")
+  return (item.system?.active !== false) && (attunementLets(item) || givesUnattuned(item))
     && !((item.system?.armor === "shield") && untrained.includes(item)) && !sourceSuppressed(item, actor);
 }
 

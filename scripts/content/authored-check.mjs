@@ -292,7 +292,7 @@ export function checkEntry(document, source, entry, known, others={}) {
   checks.push(...lintsOf(items).filter(text => !silent.has(text)));
   if ( (document.type === "consumable") && some(items, ({endsWhen}) => [endsWhen].flat().some(ending => String(ending?.when ?? ending).startsWith("item"))) ) checks.push("an effect that ends with its item (itemGone, itemLost) ends as the last of a consumable is used up");
   // Every rule's own predicate is read.
-  for ( const word of fresh("shape") ) if ( !shapes.has(sameArea(word)) && !ALSO_READ.has(sameArea(word)) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
+  for ( const word of fresh("shape") ) if ( !shapes.has(sameArea(word)) && !ALSO_READ.has(sameArea(word)) && !/^\w+:(predicate|attunement)$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
   for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word.replace(/\{\{[\w-]+\}\}/g, "x")) ) checks.push(`no SRD rule reads the fact "${word}"`);
   const tags = new Set([...have("tag"), ...have("given"), ...(said.given ?? [])]);
   for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);

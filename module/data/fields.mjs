@@ -236,6 +236,8 @@ export function actionDefinitionField() {
     targetChoice: new ObjectField({nullable: true, initial: null}),
     // What its creature must be for it to be used, a predicate (Steady Aim: it hasn't moved this turn).
     requires: new ObjectField({nullable: true, initial: null}),
+    // When the gear that brought it lets it be used: "any" or "unattuned"; "" is only once attuned, when it needs that.
+    attunement: new StringField({required: false, blank: true, initial: ""}),
     // How long using it takes when that is a minute or more: {value, units}; refused in a started combat.
     longUse: new ObjectField({nullable: true, initial: null}),
     // Not an attack, but used in place of one attack of the Attack action (action-definitions.md "Replacing an attack").

@@ -7,7 +7,7 @@ import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
 import { summonTokenOf } from "../helpers/related-creatures.mjs";
 import { summonEnded } from "./foundry-v14-summons.mjs";
-import { effectsFrom, endsOn, itemCounts, summonedOwners } from "../helpers/effect-sources.mjs";
+import { effectsFrom, endsOn, itemCounts, ruleAttuned, summonedOwners } from "../helpers/effect-sources.mjs";
 import { isObject } from "../helpers/crafting.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
 import { damageFacts } from "../helpers/damage-facts.mjs";
@@ -98,7 +98,7 @@ const endsWithSource = (effect) => endsOn(effect, "sourceDies") !== null;
  * `stoppedBy` too (a Hydra's regrowing heads). Not a suppressed one (itemCounts).
  */
 const regenerationsOf = (actor) => [...(actor.items ?? [])].filter(item => itemCounts(item, actor))
-    .flatMap(item => item.system?.ruleElements ?? [])
+    .flatMap(item => (item.system?.ruleElements ?? []).filter(rule => ruleAttuned(rule, item)))
     .filter(rule => (rule.type === "Trigger") && (rule.enabled !== false) && (rule.data?.stoppedBy?.length || rule.data?.deferDeath));
 const hasCondition = (actor, id) => [...actor.effects].some(effect => effect.system?.type === id);
 /** Exhaustion's sixth level is death. */

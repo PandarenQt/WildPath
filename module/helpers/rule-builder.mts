@@ -248,6 +248,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     ? listText(data.actions.tagsAny) : null;
   return {
     kind,
+    attunement: data.attunement ?? "",
     type: normalized.type ?? String(rule.type ?? ""),
     appliesTo: (tool !== null) ? "tool" : known ? domains[0] : "",
     appliesToText: known ? "" : domains.join(", "),
@@ -394,7 +395,7 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       if ( (row.kind === "testOffer") && (rule.data?.reaction === "others") ) gaps.add(`${name}.reaction`);
       if ( row.forbidReadOnly ) gaps.add(`${name}.actions`);
       const data = {...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {})};
-      for ( const key of Object.keys(data) ) if ( !ROW_DATA[row.kind]!.includes(key) && (key !== "label") ) gaps.add(`${name}.${key}`);
+      for ( const key of Object.keys(data) ) if ( !ROW_DATA[row.kind]!.includes(key) && !["label", "attunement"].includes(key) ) gaps.add(`${name}.${key}`);
       if ( row.kind === "aura" ) visit(rule.data?.ruleElements);
     }
   };
@@ -766,7 +767,15 @@ function foldRows(submitted: unknown, stored: Data[], model: Data[], field: stri
   for ( let index = 0; index < count; index++ ) {
     const row = posted(index);
     const kept = stored[index];
-    if ( row ) written.push(writeRule(kept, row, model[index], field, errors, options, index, [...stored, ...written]));
+    if ( row ) {
+      const rule = writeRule(kept, row, model[index], field, errors, options, index, [...stored, ...written]);
+      // When gear that needs attunement lets it count, whatever its kind.
+      const attunement = (row.attunement ?? model[index]?.attunement) || null;
+      if ( attunement !== (rule.data?.attunement ?? null) ) {
+        const {attunement: _was, ...data} = rule.data ?? {};
+        written.push({...rule, data: attunement ? {...data, attunement} : data});
+      } else written.push(rule);
+    }
     else if ( kept ) written.push(kept);
   }
   return written;

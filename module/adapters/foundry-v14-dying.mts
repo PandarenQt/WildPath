@@ -7,7 +7,7 @@ import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mj
 import {creatureToken, creatureTokens} from "./foundry-v14-creature-tokens.mjs";
 import {summonTokenOf} from "../helpers/related-creatures.mjs";
 import {summonEnded} from "./foundry-v14-summons.mjs";
-import {effectsFrom, endsOn, itemCounts, summonedOwners} from "../helpers/effect-sources.mjs";
+import {effectsFrom, endsOn, itemCounts, ruleAttuned, summonedOwners} from "../helpers/effect-sources.mjs";
 import {isObject} from "../helpers/crafting.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
@@ -158,7 +158,7 @@ interface Combatant {actor?: DyingActor | null; token?: DyingToken | null; token
  * `stoppedBy` too (a Hydra's regrowing heads). Not a suppressed one (itemCounts).
  */
 const regenerationsOf = (actor: DyingActor) => [...(actor.items ?? [])].filter(item => itemCounts(item, actor))
-  .flatMap(item => item.system?.ruleElements ?? [])
+  .flatMap(item => (item.system?.ruleElements ?? []).filter(rule => ruleAttuned(rule, item)))
   .filter(rule => (rule.type === "Trigger") && (rule.enabled !== false) && (rule.data?.stoppedBy?.length || rule.data?.deferDeath));
 
 const hasCondition = (actor: DyingActor, id: string) => [...actor.effects].some(effect => effect.system?.type === id);

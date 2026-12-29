@@ -117,7 +117,7 @@ import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {AREA_ENDS_WHEN, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -1090,7 +1090,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const off = authorityAction ? null : switchedOffReason(action);
   if ( off ) return refused(off, {name: shownName(action)});
   const grantedBy = action.flags?.wildpath?.grantedBy ? actor.items?.get?.(action.flags.wildpath.grantedBy) : null;
-  if ( !unchecked && grantedBy && ((grantedBy.system?.active === false) || (grantedBy.system?.attunement === "required")) ) return refused(grantedBy.system?.attunement ? "WILDPATH.REFUSAL.EquipAttune" : "WILDPATH.REFUSAL.Equip", {name: shownName(grantedBy)});
+  const attunement = action.system?.definition?.attunement;
+  if ( !unchecked && grantedBy && ((grantedBy.system?.active === false) || !attunementLets(grantedBy, attunement)) ) return refused((attunement === "unattuned")
+    ? "WILDPATH.REFUSAL.EquipUnattuned" : (grantedBy.system?.attunement && (attunement !== "any")) ? "WILDPATH.REFUSAL.EquipAttune" : "WILDPATH.REFUSAL.Equip", {name: shownName(grantedBy)});
   const defenseKey = combatStatistics.defenseKey;
   if ( !sourceTokenResolution.ok ) return {
     ok: false,

@@ -2973,6 +2973,23 @@ test("an Action that takes a minute or longer is refused in a started combat, as
   }
 });
 
+test("the authority uses unattuned gear's Action only when the Action says so", async t => {
+  const staged = async (attunement, state, active=true) => {
+    const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), ...(attunement ? {attunement} : {})});
+    fixture.action.flags = {wildpath: {grantedBy: "crown"}};
+    const crown = {id: "crown", type: "gear", name: "Crown", system: {active, attunement: state, ruleElements: [], modifiers: []}, effects: [], flags: {}};
+    const items = fixture.sourceActor.items, own = [...items, crown];
+    fixture.sourceActor.items = Object.assign(own, {get: id => own.find(item => item.id === id)});
+    const result = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
+    return result.ok || /REFUSAL\.(\w+)|before|(attuned)/.exec(result.reason)?.[0];
+  };
+  assert.equal(await staged("any", "required"), true);
+  assert.equal(await staged("unattuned", "required"), true);
+  for ( const [asked, state, active] of [[null, "required"], ["unattuned", "attuned"], ["any", "required", false]] ) {
+    assert.notEqual(await staged(asked, state, active), true, `${asked} ${state}`);
+  }
+});
+
 test("a player's Action is refused on another creature's turn; a GM's, and one a rule runs, are not", async t => {
   const staged = async (own, options={}) => {
     const fixture = syntheticRuntimeFixture(t);

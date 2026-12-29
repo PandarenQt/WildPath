@@ -124,3 +124,24 @@ test("a CreatureType names a type; its row writes a type and a subtype", () => {
   assert.deepEqual(made.data, {creatureType: "fiend", subtype: "devil"});
   assert.deepEqual([ruleIssues([made]), ruleGaps([made], {abilities})], [[], []]);
 });
+
+test("gear that needs attunement gives its rules once attuned; one says it counts either way, one only before", () => {
+  const rules = [bonus("save", 1), rule("Modifier", {domains: ["save"], modifierType: "untyped", value: 10, attunement: "any"}, {id: "b"}),
+    rule("Modifier", {domains: ["save"], modifierType: "untyped", value: 100, attunement: "unattuned"}, {id: "c"})];
+  const saves = (attunement, ruleElements=rules, more={}) => creature({items: [gear("crown", {attunement, ruleElements,
+    modifiers: [{id: "plain", label: "", type: "untyped", value: 1000, domains: ["save"]}], ...more})]}).getStatistic("save").totalModifier;
+  assert.deepEqual([saves("required"), saves("attuned"), saves(""), saves("required", rules.slice(0, 1)), saves("required", rules, {active: false})],
+    [110, 1011, 1011, 0, 0]);
+  assert.equal(ruleIssues([rule("Modifier", {domains: ["save"], value: 1, attunement: "attuned"})]).length, 1);
+});
+
+test("its row says when it counts, a Trigger's too, and keeps it as the rest of the row changes", () => {
+  const [made] = edit([bonus("save", 1)], {0: {attunement: "any"}});
+  assert.equal(made.data.attunement, "any");
+  assert.deepEqual([ruleIssues([made]), ruleGaps([made], {abilities})], [[], []]);
+  assert.equal(edit([made], {0: {kind: "rollMode"}})[0].data.attunement, "any");
+  assert.equal("attunement" in edit([made], {0: {attunement: ""}})[0].data, false);
+  const [trigger] = edit([defaultRule("trigger", "t")], {0: {attunement: "unattuned"}});
+  assert.deepEqual([trigger.data.attunement, ruleGaps([trigger], {abilities})], ["unattuned", []]);
+  assert.equal(edit([trigger], {0: {when: "killed"}})[0].data.attunement, "unattuned");
+});

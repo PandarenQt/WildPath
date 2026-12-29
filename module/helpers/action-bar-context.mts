@@ -1,5 +1,6 @@
 import {createActionBarViewModel} from "./ui-view-models.mjs";
 import {reactionPolicyOf} from "./automation-events.mjs";
+import {attunementLets} from "./effect-sources.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
 import {discoverActionConfigurationChoices, withoutComponents, withReplacedCosts} from "./action-configuration.mjs";
 import {actionDefinitionFromAction, actionDefinitionActivationCost} from "./action-definitions.mjs";
@@ -202,9 +203,10 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   const commonById = new Map(common.map(action => [action.id, action]));
   // A magic item's Action needs its item equipped and, when it needs attunement, attuned (as the authority checks).
   const sourceItem = (action: ActionView) => items.get(String((items.get(action.id ?? "")?.flags?.wildpath as Data | undefined)?.grantedBy ?? ""));
+  const attunementAsked = (action: ActionView) => (items.get(action.id ?? "") as {system?: {definition?: {attunement?: string}}} | undefined)?.system?.definition?.attunement;
   const itemReady = (action: ActionView) => {
     const source = sourceItem(action);
-    return !source || ((source.system?.active !== false) && (source.system?.attunement !== "required"));
+    return !source || ((source.system?.active !== false) && attunementLets(source, attunementAsked(action)));
   };
   // What its definition requires of the creature (`requires`: Steady Aim, not moved this turn), as the authority checks.
   // A vehicle's Actions shown for a creature aboard (`controller`): what they require of its role (`aboard.crew`).
@@ -250,7 +252,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   const resourceLabels = new Map(bar.resources.map(resource => [resource.id, resource.label]));
   // Why it is not available, in words: its item is not ready, or what has run out ("no 3rd-level slot left").
   const reason = (action: ActionView) => {
-    if ( !itemReady(action) ) return {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: sourceItem(action)?.name ?? ""};
+    if ( !itemReady(action) ) return {key: attunementAsked(action) === "unattuned" ? "WILDPATH.REFUSAL.EquipUnattuned" : "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: sourceItem(action)?.name ?? ""};
     const forbid = forbidden(action);
     if ( forbid ) return {key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? ""};
     if ( tooLongForCombat(rawDefinition(action), actor) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};

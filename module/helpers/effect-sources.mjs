@@ -159,7 +159,25 @@ export async function createEffectGrantedItems(effect, holder) {
 }
 
 /**
- * An Item's own rules less those its working bindings drop (`flags.wildpath.enchantment.dropsRules`: `[{type, domain}]`,
+ * Whether `item` (gear) lets something of it count by its attunement: `attunement` (a rule's `data.attunement`, an Action's own)
+ * is `any`, attuned or not, or `unattuned`, only while it still needs attuning; without one, only once attuned (or needing none).
+ * @param {{system?: {attunement?: string}}|null|undefined} item
+ * @param {string|null} [attunement]
+ */
+export function attunementLets(item, attunement=null) {
+  const waiting = item?.system?.attunement === "required";
+  return (attunement === "any") || ((attunement === "unattuned") === waiting);
+}
+
+/** Whether gear a creature has yet to attune to gives it some of its rules anyway (`attunement`: attunementLets). */
+export const givesUnattuned = item => (item?.system?.ruleElements ?? []).some(rule => attunementOf(rule));
+const attunementOf = rule => rule?.data?.attunement ?? rule?.attunement ?? null;
+
+/** Whether a rule counts for a reader that does not itself wait for attunement (Triggers, a Phase): not one for the other state. */
+export const ruleAttuned = (rule, item) => attunementLets(item, attunementOf(rule) ?? "any");
+
+/**
+ * An Item's own rules, by its attunement (attunementLets), less those its working bindings drop (`flags.wildpath.enchantment.dropsRules`: `[{type, domain}]`,
  * each dropping the Item's rules of that type whose `data.domains` holds that domain): Mithral Armor's `{type:
  * "Modifier", domain: "speed"}` (the armor's Strength speed penalty) and `{type: "RollMode", domain: "check.stealth"}`.
  * A binding works while not disabled and not itemEffectSuppressed (flag reads only, so reading it cannot recurse
@@ -169,7 +187,8 @@ export async function createEffectGrantedItems(effect, holder) {
  * data preparation) drops its `speed` Modifiers that are not a fixed bonus: the Strength penalty, not a magic +10.
  */
 export function keptItemRules(item) {
-  const rules = item?.system?.ruleElements ?? [];
+  const own = item?.system?.ruleElements ?? [];
+  const rules = givesUnattuned(item) ? own.filter(rule => attunementLets(item, attunementOf(rule))) : own;
   const drops = [...(item?.effects ?? [])].filter(effect => !effect.disabled && !itemEffectSuppressed(effect))
     .flatMap(effect => effect.flags?.wildpath?.enchantment?.dropsRules ?? []);
   const unhindered = (item?.system?.armor === "heavy") && (item.actor?.system?.armorUnhindered === true);

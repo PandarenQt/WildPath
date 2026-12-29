@@ -61,6 +61,9 @@ export const RULE_ELEMENT_CODES = Object.freeze({
 
 export const RULE_ELEMENT_SCHEMA_VERSION = 1;
 
+/** When a rule or Action of gear that needs attunement counts, instead of only once attuned (attunementLets). */
+export const ATTUNEMENT_STATES = Object.freeze(["any", "unattuned"]);
+
 export const RULE_ELEMENT_TRACE_STATUS = Object.freeze({
   CONTRIBUTED: "contributed",
   DISABLED: "disabled",
@@ -214,6 +217,11 @@ function validateDefinition(definition, source, normalize) {
   if ( !ruleElement.type ) return validationFailure("RuleElement requires a type.", "type", ruleElement);
   if ( normalizeSchemaVersion(ruleElement.schemaVersion) == null ) {
     return validationFailure("RuleElement schemaVersion must be a positive integer.", "schemaVersion", ruleElement);
+  }
+
+  const {attunement} = ruleElement.data;
+  if ( (attunement != null) && !ATTUNEMENT_STATES.includes(attunement) ) {
+    return validationFailure(`RuleElement attunement must be ${ATTUNEMENT_STATES.join(" or ")}.`, "data.attunement", ruleElement);
   }
 
   for ( const candidate of predicateCandidates(ruleElement) ) {

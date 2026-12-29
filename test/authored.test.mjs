@@ -162,6 +162,8 @@ test("a weapon gets a gear for its rules, its hits a tag, and its Triggers wait 
   assert.deepEqual(attack.system.ruleElements.map(rule => rule.type), ["Modifier"]);
   const [hit, turn] = gear.system.ruleElements;
   assert.deepEqual(turn.data.predicate, {all: [{bloodied: true}, {not: {equals: {path: "owner.system.attunement", value: "required"}}}]});
+  const {result: early} = applyEntry(...blade(), {ruleElements: [trigger("automation", "turn.started", {}, {attunement: "any"})]});
+  assert.equal(early.items[0].system.ruleElements[0].data.predicate, undefined, "one that says when it counts is left as written");
   assert.equal(hit.data.whileFeature, gear.flags.wildpath.source.identifier);
   assert.equal(new Set(gear.system.ruleElements.map(rule => rule.id)).size, 2);
   assert.deepEqual(problemsOf(made.items), []);

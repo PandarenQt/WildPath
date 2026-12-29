@@ -66,9 +66,9 @@ const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: val
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
  * found under `<field>.<index>.<field>`, and the shared choices. `list` tells the add and remove buttons which list
  * they edit; `draft` holds rows typed but not saved. `ownAction`: they are an Action Item's, which a reaction can use.
- * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with.
+ * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with. `attunes`: gear's that needs attunement.
  */
-export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false}) {
+export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false, attunes=false}) {
   const abilities = Object.keys(CONFIG.WILDPATH.ABILITIES);
   const rows = rulesToRows(ruleElements, {abilities});
   if ( draft ) overlay(rows, draft);
@@ -134,6 +134,10 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         noAttack: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       isAttunement: row.kind === "attunement",
+      // A Trigger does not wait for attunement by itself, unlike every other rule.
+      attunements: ((attunes && (at.length === 1) && (row.kind !== "attunement")) || row.attunement)
+        ? keep({"": `WILDPATH.RULES.Attunement.${row.kind === "trigger" ? "any" : "attuned"}`,
+          ...((row.kind === "trigger") ? {} : {any: "WILDPATH.RULES.Attunement.any"}), unattuned: "WILDPATH.RULES.Attunement.unattuned"}, row.attunement) : null,
       creatureTypes: (row.kind === "creatureType") ? keep(Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, creatureTypeKey(type)])), row.creatureType) : null,
       scoreAdds: row.scoreMode === "add",
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",

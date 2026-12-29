@@ -157,7 +157,7 @@ export function problemsOf(items) {
 const ATTUNED = {not: {equals: {path: "owner.system.attunement", value: "required"}}};
 /** Neither dispatcher waits for attunement on a gear Item's own Trigger, as the actor's other rules do: say it in the rule. */
 function whenAttuned(rule, gear) {
-  if ( (rule.type !== "Trigger") || (gear.system.attunement !== "required") ) return rule;
+  if ( (rule.type !== "Trigger") || (gear.system.attunement !== "required") || rule.data.attunement ) return rule;
   const {data} = rule, identifier = gear.flags.wildpath.source?.identifier;
   if ( data.kind === "reaction" ) return (identifier && !data.whileFeature) ? {...rule, data: {...data, whileFeature: identifier}} : rule;
   if ( ((data.kind ?? "automation") !== "automation") || JSON.stringify(data).includes(ATTUNED.not.equals.path) ) return rule;

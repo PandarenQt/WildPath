@@ -76,7 +76,7 @@ const isAsk = (choice) => (choice?.id === "use") && listOf(choice.effects).some(
 /** A Trigger's timing as row fields, with what of it the row cannot show (`gaps`, data keys); null when it is no moment it knows. */
 function readHead(rule) {
     const data = rule.data ?? {};
-    const { kind = data.triggerKind ?? "automation", event = data.eventType, match = {}, action = null, triggerKind: _kind, eventType: _type, ...rest } = data;
+    const { kind = data.triggerKind ?? "automation", event = data.eventType, match = {}, action = null, triggerKind: _kind, eventType: _type, attunement: _attunement, ...rest } = data;
     // A reaction without one is a use of its Action Item (the reaction provider); any other running its Item is Advanced's.
     const own = !action;
     if (own ? (kind !== "reaction") : (typeof action !== "object"))

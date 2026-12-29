@@ -1591,6 +1591,12 @@
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",
       "Score": "Score",
+      "Attunement": {
+        "Label": "Works",
+        "attuned": "Only once attuned",
+        "any": "Attuned or not",
+        "unattuned": "Only before attunement"
+      },
       "Attune": {
         "Label": "Who, in words",
         "LabelHint": "Shown on the item and when attuning is refused, such as: a druid. With nothing else set, only the GM can attune a creature.",
@@ -1860,6 +1866,7 @@
         "Label": "Replaces one attack of the Attack action",
         "Hint": "A creature with Extra Attack pays with one attack, not all of them. It must cost one Action."
       },
+      "AttunementHint": "For an Action a magic item gives. It matters only when the item needs attunement.",
       "Concentration": "Needs concentration",
       "Section": {
         "basics": "Basics",
@@ -2652,6 +2659,7 @@
       "CompelledNearest": "{name} must attack the nearest creature it can see.",
       "Equip": "{name} must be equipped to use this.",
       "EquipAttune": "{name} must be equipped and attuned to use this.",
+      "EquipUnattuned": "{name} must be equipped, and not yet attuned, to use this.",
       "Charmed": "A charmed creature can't harm its charmer.",
       "NoArea": "There is no area of yours to move.",
       "AreaAttached": "That area moves with its creature.",

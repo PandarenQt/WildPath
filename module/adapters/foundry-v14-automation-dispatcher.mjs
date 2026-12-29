@@ -12,7 +12,7 @@ import { namedValues } from "../helpers/modifiers.mjs";
 import { alliedTokens, enemiesWithin, tokenDistance, tokensAround } from "./foundry-v14-auras.mjs";
 import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-area-placement.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
-import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
+import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, ruleAttuned, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice, noticeText } from "../helpers/gm-notice.mjs";
@@ -435,7 +435,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
     const answered = new Set();
     return answering.flatMap(owner => (owner.system?.ruleElements ?? []).flatMap((element, index) => {
         const data = element.data ?? {};
-        if ((element.type !== "Trigger") || (element.enabled === false)
+        if ((element.type !== "Trigger") || (element.enabled === false) || !ruleAttuned(element, owner)
             || ((data.kind ?? data.triggerKind ?? "automation") !== "automation"))
             return [];
         const type = triggerEvent(data);
