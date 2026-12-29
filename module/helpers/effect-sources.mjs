@@ -435,10 +435,14 @@ export function hiddenBy(item) {
     ["gear", "action"].includes(each?.type) && (each._source?.system?.identified === false)) ?? null;
 }
 
-/** What players see an unidentified magic item, or what it granted, called (as WildPathItem names it to them); null for any other. */
+/**
+ * What players see an unidentified magic item, or what it granted, called (as WildPathItem names it to them); null for any other.
+ * An aura's rules (summonedOwners) are called as the Item giving the aura is.
+ */
 export function unidentifiedName(item) {
   const hidden = hiddenBy(item);
-  return hidden && (hidden._source.system.unidentified?.name || (globalThis.game?.i18n?.localize?.("WILDPATH.ITEM.Unidentified") ?? ""));
+  if ( !hidden ) return ((item?.type === "aura-rules") && item.source?.parent?.shownName) || null;
+  return (hidden._source.system.unidentified?.name || (globalThis.game?.i18n?.localize?.("WILDPATH.ITEM.Unidentified") ?? ""));
 }
 
 /** An Item's name in what everyone reads (a card, a refusal), also when the GM's client writes it. */

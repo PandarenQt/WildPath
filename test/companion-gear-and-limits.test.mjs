@@ -160,6 +160,23 @@ test("worn gear gives control of the creature with its link, and takes only that
   assert.deepEqual(owl.system.companion.controllers, [wearer.uuid]);
 });
 
+test("a stat block in a compendium takes no control; gear taken off while no GM was there is followed as one comes", async t => {
+  const {runtimeHooks} = await import("./fixtures/runtime-hooks.mjs");
+  const packed = creature("packed", {pack: "world.creatures", controlLinks: () => ["iron"]});
+  const wearer = creature("mira", {controlLinks: () => [], flags: {wildpath: {gearControls: ["Actor.golem"]}}});
+  const golem = creature("golem", {flags: {wildpath: {controlLink: "iron"}}});
+  const companions = world(t, wearer, golem);
+  restoreGlobals(t, "fromUuid", "foundry");
+  golem.system.companion.controllers = [wearer.uuid];
+  await companions.onGearChanged(packed);
+  assert.deepEqual([golem.system.companion.controllers, packed.flags], [[wearer.uuid], {}]);
+  globalThis.fromUuid = globalThis.fromUuidSync;
+  globalThis.foundry = {...globalThis.foundry, data: {operators: {ForcedReplacement: {create: value => value}}}};
+  await runtimeHooks({...globalThis.game, socket: {on() {}, emit() {}}});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual([golem.system.companion.controllers, wearer.flags.wildpath.gearControls], [[], []]);
+});
+
 test("the Companion window shows each limit, tells the GM what goes over it and keeps the gear link", async t => {
   const {askCompanion} = await import("../module/applications/companion-control.mjs");
   const master = Object.assign(creature("mira", {companionLimits: () => [{challenge: 1}]}), {type: "character", hasPlayerOwner: true});

@@ -497,6 +497,8 @@ export function registerFoundryV14MultiplayerResolution({
     globalThis.Hooks?.on?.(hook, ({parent}) => void companions.onGearChanged(parent?.controlLinks ? parent : parent?.parent).catch(stepFailed("Control")));
   }
   globalThis.Hooks?.on?.("updateActor", (_actor, changed) => void companions.onLinkChanged(changed).catch(stepFailed("Control")));
+  // Gear put on or taken off while no GM was there.
+  for ( const actor of collectionContents(game?.actors) ) void companions.onGearChanged(actor).catch(stepFailed("Control"));
   // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or their time.
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
   let dismissed;

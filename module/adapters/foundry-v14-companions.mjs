@@ -183,7 +183,7 @@ export function createFoundryCompanions({ game, fromUuid, replace = value => fou
     let queue = Promise.resolve();
     /** Follow `wearer`'s gear, attunement or effects having changed (active GM). */
     function onGearChanged(wearer) {
-        if (!wearer?.controlLinks || !isActiveGM())
+        if (!wearer?.controlLinks || wearer.pack || !isActiveGM())
             return Promise.resolve(null);
         const done = queue.then(() => syncGear(wearer));
         queue = done.catch(() => { });

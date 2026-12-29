@@ -14,6 +14,8 @@ type OwnershipRecord = Record<string, number | null>;
 interface User {id: string; isGM?: boolean}
 interface CompanionActor {
   uuid: string;
+  /** The compendium it is in: no creature of the world. */
+  pack?: string | null;
   ownership?: Record<string, number>;
   system?: {companion?: {kind?: string; controllers?: string[]}};
   flags?: {wildpath?: {ownershipBefore?: OwnershipRecord; controlLink?: string | null; gearControls?: string[]}};
@@ -198,7 +200,7 @@ export function createFoundryCompanions({game, fromUuid, replace=value => foundr
   let queue: Promise<unknown> = Promise.resolve();
   /** Follow `wearer`'s gear, attunement or effects having changed (active GM). */
   function onGearChanged(wearer: CompanionActor | null | undefined): Promise<unknown> {
-    if ( !wearer?.controlLinks || !isActiveGM() ) return Promise.resolve(null);
+    if ( !wearer?.controlLinks || wearer.pack || !isActiveGM() ) return Promise.resolve(null);
     const done = queue.then(() => syncGear(wearer));
     queue = done.catch(() => {});
     return done;

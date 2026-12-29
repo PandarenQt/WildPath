@@ -223,6 +223,8 @@ test("what is harvested is listed once its creature is dead, and taken by a chec
   assert.deepEqual(await Promise.all([take(["Gland", "Heart", "Horn"]), take(["Gland"])]), [{ok: true}, {ok: false, reason: "Harvesting"}]);
   assert.deepEqual([rolls, names(ana), names(beast)], [["nature", "might"], ["Gland 1", "Horn 1"], ["Arrows 3"]], "the Heart is ruined");
   assert.deepEqual(posts, ["Ana|Beast|Gland, Horn", "Ana|Beast|Heart"]);
+  const chest = creature("Chest", null, {type: "npc", items: ana.items.map(item => item.toObject())});
+  assert.deepEqual(objectsOf(chest).map(item => item.name), ["Gland", "Horn"], "harvested, it is an object like any other");
   beast.createEmbeddedDocuments("Item", [piece("Tail", check)]);
   assert.equal((await take(["Tail"])).reason, "NotRolled");
   assert.deepEqual(names(beast), ["Arrows 3", "Tail 1"]);

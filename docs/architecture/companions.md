@@ -83,6 +83,7 @@ its uuid and works from a compendium and for unlinked Tokens.
 - The active GM follows the bearer's Items and effects, and a creature given another link (`onGearChanged`, `onLinkChanged` in
   `foundry-v14-companions.mts`). The creatures the gear gave are noted on its bearer (`flags.wildpath.gearControls`), so putting
   it away takes only that control: never one the bearer had before, nor one an effect of its own holds (`metadata.control`).
+- Gear put on or taken off while no GM was connected is followed as the active GM's client starts. A stat block in a compendium takes no control.
 - One the GM frees while the gear is worn stays free until it is put on again.
 - Death saves are any Player companion's (dying-and-death.md; the owner, 2026-12-06).
 - shortcut: a bearer that is an unlinked Token follows a changed link only with its next change of gear or effects. A

@@ -90,6 +90,15 @@ test("a Trigger in an aura is the creature's in it, with its bearer to read; two
   assert.equal(automationTriggers(plain, {type: "turn.started"}, {}).length, 1, "one copy of the same aura");
 });
 
+test("a Trigger of an unidentified Item's aura runs under the name players may read", () => {
+  globalThis.game = {i18n: {localize: key => key}};
+  const [banner] = aura([pulse({}, {label: "Banner of Storms: Pulse"})]);
+  const hidden = {...banner, name: "Banner of Storms", type: "gear", documentName: "Item", _source: {name: "Banner of Storms", system: {identified: false, unidentified: {name: "Old cloth"}}}};
+  const {ally} = world({bard: [0, {items: [hidden]}], ally: [1]}).actors;
+  const [ran] = automationTriggers(ally, {type: "turn.started"}, {});
+  assert.deepEqual([ran.label, ran.definition.label], ["Old cloth", "Old cloth"]);
+});
+
 test("an aura reaches only whom its eligible admits, its bearer too: by status, by a bond, by who controls them", () => {
   const bond = {id: "tie", flags: {wildpath: {conditionEffect: {sourceRef: "Actor.hero", metadata: {bond: true}}}}, system: {ruleElements: []}};
   const reached = eligible => Object.entries(world({hero: [0, {items: aura([save, speed(5)], {radius: 60, ...(eligible ? {eligible} : {})})}], wolf: [1, {controllers: ["Actor.hero"]}],

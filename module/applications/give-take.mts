@@ -159,6 +159,8 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
     const {created} = await (receiveItem as unknown as (actor: Actor, item: Item, create: (item: Item) => Promise<Item | null>) =>
       Promise<{created: Item | null}>)(to, item, each => createItem(each, to));
     if ( !created ) throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
+    // Out of its creature it is an object like any other: in a chest it is listed, and taken without a check.
+    if ( created.system.harvest ) await (created as Stack).update({"system.harvest": null});
   };
 
   const formsOf = otherForms as (item: Item) => Item[];

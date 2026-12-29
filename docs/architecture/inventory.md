@@ -178,7 +178,7 @@ Live (14.369): a character with 30 GP crafted the SRD Longbow: 5 days, 25 GP; it
   rarity gives for crafting, never what it is sold at. A Bastion's facility takes the components when its work is done, waits
   while they are missing, and rolls no check: shortcut, its hirelings are skilled; upgrade when a table wants theirs rolled.
 - `system.harvest: {ability?, skill?, tool?, dc}` on gear a stat block carries: part of the creature while it lives, then listed
-  by Search with its check but not its DC. The GM's client rolls for the taker, once for each different check; what fails is ruined.
+  by Search with its check but not its DC. The GM's client rolls for the taker, once for each different check; what fails is ruined, and what is taken loses its `harvest`: it is an object like any other.
 
 Beside it, "Buy for a character" (2026-12-27) spends the item's price and gives it. An item with no price costs twice what
 crafting it takes (`buyPrice`: 2024 Common 100 GP to Legendary 200,000, half for a consumable); one with no rarity
