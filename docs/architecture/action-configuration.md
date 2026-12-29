@@ -560,6 +560,13 @@ its pool so: options valued at the spell's level and up, each above the first ad
   chosen: `configuration: [{id: "glow", type: "select-one", required: true, options: [{id: "20", label: "20 feet",
   value: "20"}, {id: "40", label: "40 feet", value: "40"}], effects: [{type: "bindChoice"}]}]` with the effect's rule
   `{type: "GrantLight", data: {bright: "{{glow}}", dim: "{{glow}}"}}`.
+- **`optionsFrom: {type: "pools", amount?, amountExpression?, items?}`** (2026-12-29) on a `select-one` choice lists the
+  Items of its creature with a spent pool (one a `GrantResource` rule of the Item, or of an Action it brought, gives),
+  worked out whenever the Action is read (`withSpentPools`); the picked one regains `amount` (1 by default) or
+  `amountExpression` (dice are rolled) of that pool, as a `restore` effect. `items` keeps it to the Items a predicate over
+  `type`, `identifier`, `rarity` and `pool` holds for: `{"id": "refill", "type": "select-one", "label": "Item", "required": true,
+  "options": [], "optionsFrom": {"type": "pools", "amount": 1, "items": {"equals": {"path": "type", "value": "gear"}}}}`.
+  shortcut: its user's own Items only; a target's pools need a restore on the target.
 - **`optionsFrom: {type: "spells", slotChoice?, actions?}`** (wave D A10) on a `select-one` choice lists its creature's
   own spells whenever the Action is read (`withOwnSpells`), by Item id, so a forged id is refused as the weapons choice
   refuses one. A spell is listed when it is an active Action Item tagged `spell`, not unprepared (`isUnprepared`), not

@@ -431,6 +431,13 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
+    if ( choice?.optionsFrom?.type === "pools" ) {
+      const {amount, amountExpression, items} = choice.optionsFrom;
+      const path = `configuration.${index}.optionsFrom`;
+      if ( (amount != null) && !(Number.isInteger(amount) && (amount > 0)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `${path}.amount`, "amount is a whole number of at least 1."));
+      if ( amountExpression != null ) validateValueExpressionShape(amountExpression, `${path}.amountExpression`, errors);
+      if ( items != null ) validatePredicate(items, `${path}.items`, errors);
+    }
     // A weapons choice's `bases` (weapon kinds) is its own.
     for ( const key of (choice?.optionsFrom?.type === "weapons") ? ["notBases"] : ["notBases", "bases"] ) {
       const bases = choice?.optionsFrom?.[key];
@@ -502,7 +509,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const mastered = withWeaponMastery(withAttackLimit(withExtraAttacks(stored, item), actor), actor);
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
-  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(attacking, actor), item), item), actor), actor);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withSpentPools(withOwnSpells(withOwnWeapons(attacking, actor), item), actor), item), actor), actor);
   // A held spell's slot was paid as it was readied: it is cast free at that level, whatever other ways it has.
   const held = (stored !== bound) ? readiedCast(actor) : null;
   const free = definition => (held ? atCastLevel(definition, held.level) : definition);
@@ -724,6 +731,32 @@ function withOwnSpells(raw, item) {
       return [{id: spell.id, value: spell.id, label: spell.name,
         ...(slotChoice ? {effects: [{type: "require-level", levelChoiceId: slotChoice, ...level}]} : {})}];
     })};
+  })};
+}
+
+/**
+ * A choice of an Item whose uses to give back (`optionsFrom: {type: "pools", amount?, amountExpression?, items?}`): its
+ * options are its creature's spent pools an Item of it grants (`GrantResource`), by pool id and named as the Item, each
+ * restoring `amount` (1 by default) or `amountExpression` of it when picked. An Action Item's pool is that of the gear or
+ * feature that brought it. `items` is a predicate over that Item: its `type`, `identifier`, `rarity` and `pool`.
+ */
+function withSpentPools(raw, actor) {
+  const choices = raw?.configuration;
+  if ( !Array.isArray(choices) || !choices.some(choice => choice?.optionsFrom?.type === "pools") ) return raw;
+  const items = [...(actor?.items ?? [])];
+  const spent = new Map();
+  for ( const item of items ) for ( const rule of item.system?.ruleElements ?? [] ) {
+    const pool = (rule?.type === "GrantResource") ? (actor.system?.pools ?? []).find(entry => entry.id === rule.data?.resourceId) : null;
+    if ( !pool || spent.has(pool.id) || !((Number(pool.value) || 0) < (Number(pool.max) || 0)) ) continue;
+    spent.set(pool.id, items.find(entry => entry.id === item.flags?.wildpath?.grantedBy) ?? item);
+  }
+  return {...raw, configuration: choices.map(choice => {
+    if ( choice?.optionsFrom?.type !== "pools" ) return choice;
+    const {amount=1, amountExpression=null, items: wanted=null} = choice.optionsFrom;
+    return {...choice, options: [...spent].filter(([pool, item]) => !wanted || evaluatePredicate(wanted, {type: item.type, pool,
+      identifier: item.flags?.wildpath?.source?.identifier ?? null, rarity: item.system?.rarity || null}).ok)
+      .map(([pool, item]) => ({id: pool, value: pool, label: shownName(item),
+        effects: [{type: "restore", resourceId: pool, amount, ...(amountExpression ? {amountExpression} : {})}]}))};
   })};
 }
 

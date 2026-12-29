@@ -1285,7 +1285,7 @@ function restorablePool(pools, resourceId) {
 }
 
 /**
- * A pool of its creature the Action refills when used (`restores`): `{type: "restore", resourceId, amount?}`, its amount
+ * A pool of its creature the Action refills when used (`restores`): `{type: "restore", resourceId, amount?, amountExpression?}`, its amount
  * by default the level its choice selected (Font of Magic: a spent slot's level in Sorcery Points). Refused when its
  * creature lacks the pool or it is full (Font of Magic: a slot level it has none of).
  */
@@ -1294,7 +1294,8 @@ function applyRestoreEffect({definition, effect, selection, selectionsById, cont
   const pool = restorablePool(context?.actorSystem?.pools, effect.resourceId);
   if ( context?.actorSystem && (!pool || ((Number(pool.value) || 0) >= (Number(pool.max) || 0))) ) return {ok: false, trace: [],
     errors: [choiceError(ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE, selection.id, `${effect.resourceId} is missing or full.`)]};
-  definition.restores = [...(definition.restores ?? []), {resourceId: effect.resourceId, amount}];
+  definition.restores = [...(definition.restores ?? []), {resourceId: effect.resourceId, amount,
+    ...(effect.amountExpression ? {amountExpression: clonePlain(effect.amountExpression)} : {})}];
   return {ok: true, trace: [appliedTrace(selection, "restore", {resourceId: effect.resourceId, amount})], errors: []};
 }
 

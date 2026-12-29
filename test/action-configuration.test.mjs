@@ -1167,6 +1167,37 @@ test("a payment sees the tags a Forbid tests an Action by, so a Dash is paid fro
   assert.deepEqual(result.configuration.selectedPaymentPlan.resources.map(entry => entry.resourceId), ["haste-extra-action"]);
 });
 
+test("a choice of its creature's Items with a spent pool gives the picked one's pool back", async () => {
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const grants = resourceId => [{type: "GrantResource", data: {resourceId, maximum: 3}}];
+  const recharge = optionsFrom => ({id: "recharge", type: "action", name: "Recharge", system: {definition: {schemaVersion: 1, id: "action:recharge",
+    label: "Recharge", costs: {allOf: []}, targeting: {type: "self"}, configuration: [{id: "item", type: "select-one", label: "Item", required: true,
+      options: [], optionsFrom: {type: "pools", ...optionsFrom}}]}}});
+  const read = optionsFrom => {
+    const own = recharge(optionsFrom);
+    const items = [own, {id: "rod", type: "gear", name: "Humming Rod", system: {ruleElements: grants("rod")}},
+      {id: "full", type: "gear", name: "Full Rod", system: {ruleElements: grants("full")}},
+      {id: "bell", type: "gear", name: "Bell", system: {rarity: "rare"}},
+      {id: "ring-it", type: "action", name: "Ring It", flags: {wildpath: {grantedBy: "bell"}}, system: {ruleElements: grants("bell")}},
+      {id: "knack", type: "feature", name: "Knack", system: {ruleElements: grants("knack")}}];
+    const pools = [["rod", 1], ["full", 3], ["bell", 0], ["knack", 2]].map(([id, value]) => ({id, value, max: 3}));
+    own.actor = {items, system: {pools}};
+    return {...actionDefinitionFromItem(own), pools};
+  };
+  const {definition, validation, pools} = read({amount: 2, items: {equals: {path: "type", value: "gear"}}});
+  assert.equal(validation?.ok ?? true, true);
+  assert.deepEqual(definition.configuration[0].options.map(option => [option.value, option.label]), [["rod", "Humming Rod"], ["bell", "Bell"]]);
+  const chosen = item => resolveActionConfiguration({definition, actorSystem: actorSystem({pools}), choices: {item}});
+  assert.deepEqual(chosen("bell").configuration.effectiveDefinition.restores, [{resourceId: "bell", amount: 2}]);
+  assert.equal(chosen("full").ok, false, "nothing spent: never an option");
+  const d3 = {type: "dice", number: 1, faces: 3};
+  const rolled = read({amountExpression: d3, items: {equals: {path: "rarity", value: "rare"}}}).definition;
+  assert.deepEqual(resolveActionConfiguration({definition: rolled, actorSystem: actorSystem({pools}), choices: {item: "bell"}})
+    .configuration.effectiveDefinition.restores, [{resourceId: "bell", amount: 1, amountExpression: d3}]);
+  const invalid = optionsFrom => validateActionDefinition(recharge(optionsFrom).system.definition).ok;
+  assert.deepEqual([{amount: 1}, {amount: 0}, {items: {nope: 1}}].map(invalid), [true, false, false]);
+});
+
 test("a choice of its creature's own spells (optionsFrom spells): its castings that pass the predicate, each holding the slot choice to its level", async () => {
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const levels = [1, 2, 3, 4, 5, 6, 7, 8, 9];
