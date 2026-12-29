@@ -14,7 +14,7 @@ import { AUTOMATION_EVENT_TYPES } from "../helpers/automation-events.mjs";
 import { parseEntityRef } from "../helpers/entity-refs.mjs";
 import { sharingSpace } from "./foundry-v14-occupancy.mjs";
 import { brokenConcentrationTargets, outcomeTargets, rolledTargets } from "../helpers/forced-movement.mjs";
-import { areaWallData, cellPolygons, outlineEdges, sceneCollision, sectionWallData, segmentOutside, wallSenses } from "./foundry-v14-walls.mjs";
+import { cellPolygons, outlineWallData, sceneCollision, segmentOutside, wallSenses } from "./foundry-v14-walls.mjs";
 import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./foundry-v14-forced-movement.mjs";
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
@@ -1054,8 +1054,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     /**
      * An area that walls off its fields (`persistence.blocks`: Wall of Ice's `["move", "sight"]`): each creature in them first
      * steps out to the nearest free space beside them, as forced movement (before any wall could stop it), then its outline
-     * becomes two-way Wall documents on its caster's Level, flagged with its Region (`areaRegion`), which onRegionDeleted
-     * removes. Foundry's movement, vision and WildPath's cover, pushes and sight read them as any wall.
+     * becomes Wall documents (`outlineWallData`) on its caster's Level, flagged with its Region (`areaRegion`), which
+     * onRegionDeleted removes; one that also stops movement marks them `solid`, or its sight walls would read as a curtain's. Foundry's movement, vision and WildPath's cover, pushes and sight read them as any wall.
      */
     async function raiseWalls(region, caster, flag, definition) {
         const scene = caster.parent;
@@ -1073,8 +1073,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 await stepOut(covered, flag.fields, "forced");
         if (flag.persistence.sections)
             return raiseSections(region, caster, flag, flag.persistence.sections);
-        const walls = areaWallData(outlineEdges(cellPolygons(scene, flag.fields)), { blocks: flag.persistence.blocks ?? [],
-            level: caster.level ?? null, flags: { wildpath: { areaRegion: region.id } } });
+        const walls = outlineWallData(cellPolygons(scene, flag.fields), { blocks: flag.persistence.blocks ?? [], level: caster.level ?? null,
+            flags: { wildpath: { areaRegion: region.id, ...(flag.persistence.blocks?.includes("move") ? { solid: true } : {}) } } });
         if (walls.length)
             await scene.createEmbeddedDocuments("Wall", walls);
     }
@@ -1083,7 +1083,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * fields split in order from the wall's start (`wallSections`), one world Actor for them (`objectActorData`, its id in
      * the flag's `sectionActorId`), and per section an unlinked Token over its fields, neutral, flagged with its section
      * (`section: {regionId, index}`) and `leavesAtDeath` (so it leaves when brought to 0), and its own walls
-     * (`sectionWallData`, flagged `{areaRegion, section: index}`), so each section can open alone. onRegionDeleted removes
+     * (`outlineWallData`, flagged `{areaRegion, section: index}`), so each section can open alone. onRegionDeleted removes
      * them all. Walls stand even if the Actor could not be made.
      */
     async function raiseSections(region, caster, flag, sections) {
@@ -1103,7 +1103,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         }
         else
             logger.warn("Wild Path | An area's sections could not be made", flag.label);
-        const walls = groups.flatMap((fields, index) => sectionWallData(cellPolygons(scene, fields), { blocks: flag.persistence.blocks ?? [],
+        const walls = groups.flatMap((fields, index) => outlineWallData(cellPolygons(scene, fields), { blocks: flag.persistence.blocks ?? [],
             level: caster.level ?? null, flags: { wildpath: { areaRegion: region.id, section: index } } }));
         if (walls.length)
             await scene.createEmbeddedDocuments("Wall", walls);

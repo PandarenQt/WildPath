@@ -3442,8 +3442,9 @@ function chooseAction(document, img, source, {pool, effects, choice}) {
  * 2024 Arcane Recovery and Natural Recovery: "When you finish a Short Rest, you can choose expended spell slots to recover.
  * The spell slots can have a combined level equal to no more than half your [class] level (round up), and none of the
  * slots can be level 6 or higher", once per Long Rest (`poolId`; one of its own unless `ownPool`): a rest Trigger asking
- * which slots, each pick a slot of its level, their levels limited by a `budget`. shortcut: every pick up to level 10 is
- * listed; a pick of a level with none expended is refused, and "use" with nothing picked spends the use.
+ * which slots, each pick a slot of its level, their levels limited by a `budget`; not asked with none expended. Every pick up
+ * to level 10 is listed, and the choice offers those expended and within the budget. shortcut: "use" with nothing picked
+ * spends the use.
  */
 function slotRecovery({id, poolId, label, classId, ownPool=false}) {
   const picks = [1, 2, 3, 4, 5].flatMap(level => Array.from({length: Math.floor(10 / level)}, (_, index) => ({id: `level-${level}-${index + 1}`,
@@ -3452,7 +3453,8 @@ function slotRecovery({id, poolId, label, classId, ownPool=false}) {
     ...(ownPool ? [] : [{schemaVersion: 1, id: `${id}-uses`, type: "GrantResource", data: {resourceId: poolId, label, maximum: 1,
       recovery: "longRest"}}]),
     {schemaVersion: 1, id, type: "Trigger", data: {kind: "automation", event: "rest.completed",
-      predicate: {all: [{equals: {path: "event.data.restType", value: "shortRest"}}, {not: {poolEmpty: poolId}}]},
+      predicate: {all: [{equals: {path: "event.data.restType", value: "shortRest"}}, {not: {poolEmpty: poolId}},
+        {any: [1, 2, 3, 4, 5].map(level => ({poolBelowMax: `spell-slot.${level}`}))}]},
       action: {schemaVersion: 1, id: `action:srd-${id}`, label, costs: {allOf: [{capability: poolId, amount: 1}]}, range: {type: "self"},
         targeting: {type: "self"}, configuration: [
           {id: "use", type: "option", label, required: true, defaultValue: "use",

@@ -11,6 +11,7 @@ import {
 } from "../module/helpers/action-configuration.mjs";
 import {actionDefinitionFromAction, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixtures/action-pipeline.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
 const actorSystem = ({resources, pools=[...slotPools(), {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1}]}={}) => baseSystem({resources, pools});
@@ -1071,6 +1072,42 @@ test("Arcane Recovery: after a Short Rest, slots whose levels add up to half its
   assert.equal(pick("level-3-1", "level-1-1").ok, false, "4 is over half of 6");
   assert.equal(resolveActionConfiguration({definition, actorSystem: {...actorSystem, classes: []}, choices: {use: "use",
     slots: {values: ["level-1-1"]}}}).ok, false, "no wizard levels: a budget it can't work out allows nothing");
+});
+
+test("Arcane and Natural Recovery offer only expended slots within the allowance, as a number for each level", async () => {
+  const {createFoundryV14PromptAdapter, limitTicks} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  for ( const [prefix, id] of [["arcane-recovery-phbwzdArcaneReco", "wizard"], ["natural-recovery-phbdrdNaturalRec", "druid"]] ) {
+    const {data} = srdItem(prefix).system.ruleElements.find(rule => (rule.type === "Trigger") && rule.data.event === "rest.completed" && rule.data.action.id.endsWith("-slots"));
+    // Level 5: half of it rounded up is 3. One of 4 first-level, two of 3 second-level and no third-level slot expended.
+    const actorSystem = {classes: [{id, level: 5}], resources: {}, pools: [{id: data.action.costs.allOf[0].capability, value: 1, max: 1},
+      {id: "spell-slot.1", value: 3, max: 4}, {id: "spell-slot.2", value: 1, max: 3}, {id: "spell-slot.3", value: 2, max: 2}, {id: "spell-slot.4", value: 0, max: 1}]};
+    const {requests} = discoverActionConfigurationChoices({definition: data.action, actorSystem});
+    const slots = requests.find(request => request.id === "slots");
+    assert.deepEqual([slots.options.map(option => option.id), slots.budgetTotal], [["level-1-1", "level-2-1", "level-2-2"], 3], prefix);
+    const asks = pools => evaluatePredicate(data.predicate, {event: {data: {restType: "shortRest"}}, actorSystem: {...actorSystem, pools}}).ok;
+    assert.deepEqual([asks(actorSystem.pools), asks(actorSystem.pools.map(pool => ({...pool, value: pool.max})))], [true, false], "not asked with none expended");
+
+    let shown = "";
+    const prompt = createFoundryV14PromptAdapter({DialogV2: {input: async ({content}) => {
+      shown = content;
+      return {"choice:use": "use", "choice:slots:level-1-1": 1, "choice:slots:level-2-1": 1};
+    }}});
+    const answer = await prompt.request({id: "r", resolutionId: "s", type: "action-configuration", payload: {requests}}, {isGM: true});
+    assert.equal((shown.match(/type="checkbox"/gu) ?? []).length, 0);
+    assert.deepEqual([...shown.matchAll(/name="choice:slots:([^"]+)" type="number" min="0" max="(\d)"[^>]*data-worth="(\d)"/gu)].map(match => match.slice(1)),
+      [["level-1-1", "1", "1"], ["level-2-1", "1", "2"]], "one number a level, up to what fits");
+    assert.deepEqual(answer.value.choices.slots, {values: ["level-1-1", "level-2-1"]});
+    assert.equal(resolveActionConfiguration({definition: data.action, actorSystem, choices: answer.value.choices}).ok, true);
+  }
+  // Confirm waits while the numbers add up to more than the total.
+  const inputs = [{value: "1", dataset: {worth: "1"}}, {value: "2", dataset: {worth: "2"}}];
+  const output = {textContent: ""}, shut = [];
+  let typed = null;
+  const list = {dataset: {total: "3"}, querySelectorAll: () => inputs, querySelector: () => output, addEventListener: (_type, listener) => { typed = listener; }};
+  limitTicks({querySelectorAll: () => [list], querySelector: () => ({toggleAttribute: (_name, on) => shut.push([on, output.textContent])})});
+  inputs[1].value = "1";
+  typed();
+  assert.deepEqual(shut, [[true, "5"], [false, "3"]]);
 });
 
 test("Overchannel (synthetic feat) on a wizard spell: maximum damage; its first use free, then 2d12, 3d12... per slot level", async () => {

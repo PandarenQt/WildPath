@@ -194,6 +194,40 @@ test("on a player's client: only a GM opens the window, it follows the slots lef
   assert.equal(told.length, 3, "closed by the GM: nothing to tell");
 });
 
+test("a spell still being aimed or configured keeps the rest open, as one being resolved does", async t => {
+  const ana = player("ana", {isSelf: true, setFlag: async () => {}});
+  const {windows, warned} = world(t, {users: [ana], me: ana});
+  setGlobals(t, {Item: class { constructor(data) { Object.assign(this, data); } }});
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const log = [];
+  const actor = caster("Ana", {log});
+  Object.assign(actor, {getActiveTokens: () => [], toObject: () => ({system: structuredClone(actor.system)})});
+  Object.assign(globalThis.game, {wildpath: {executeActionIntent: async () => ({ok: true})}, actors: new Map()});
+  // The spell's own window: it stays open until its user cancels it.
+  let cancel = null;
+  globalThis.foundry.applications.api.DialogV2.input = () => new Promise(resolve => { cancel = () => resolve(null); });
+  const spell = Object.assign(actor.items[0], {actor});
+  const use = () => WildPathItem.prototype.use.call(spell);
+  const resting = restActor("longRest", actor);
+  await settle();
+  const casting = use();
+  await settle();
+  assert.ok(cancel, "it asks for its slot");
+  windows[0].press();
+  await settle();
+  assert.deepEqual([log, warned, windows.length], [[], ["WILDPATH.REST.CastRunning:Ana"], 2], "warned, and the window is back");
+  cancel();
+  assert.equal(await casting, false);
+  windows[1].press();
+  assert.equal(await resting, true);
+  // Cancelled, it holds the next rest no longer.
+  const again = restActor("longRest", actor);
+  await settle();
+  windows[2].press();
+  assert.equal(await again, true);
+  assert.equal(warned.length, 1);
+});
+
 test("the casting windows of one player's two characters don't hide each other", async t => {
   const [ana, gm] = [player("ana"), master({isSelf: false})];
   const {windows} = world(t, {users: [ana, gm], me: ana});

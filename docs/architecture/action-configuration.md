@@ -388,7 +388,10 @@ its pool so: options valued at the spell's level and up, each above the first ad
 - **A `select-many` budget** (2026-10-31): `budget` (a ValueExpression read with its creature) caps the sum of the picked
   options' values; one it can't work out allows nothing. Arcane Recovery and Natural Recovery pick slots (value: their
   level) up to half the class level, rounded up, after a Short Rest (a `rest.completed` Trigger with a use/decline
-  option, once per Long Rest).
+  option, once per Long Rest), asked only with a slot of level 1 to 5 expended. The request offers no option worth more than
+  the budget (`budgetTotal`, when it can be worked out), and its dialog shows a number for each kind of option instead of a
+  box for each, with Confirm held back while they add up to more.
+- **A `select-many`'s restoring options** are offered only as often as the pool has expended uses (`pickable`).
 - **`{type: "add-effects", effects}`** appends effects to what the Action does (Restoring Touch: each condition picked is
   one more removal, `levels: -1`, beside its `add-cost` of 5 Lay on Hands points).
 - **A choice from another feature** (2026-10-31): an active feature's `flags.wildpath.choiceFor: {identifier, choice}`

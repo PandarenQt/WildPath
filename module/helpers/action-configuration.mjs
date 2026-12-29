@@ -491,7 +491,28 @@ function createChoiceRequest({
     choices: Object.fromEntries(responses.entries())});
   const options = (choiceDefinition.maxValue == null) ? choiceDefinition.options
     : choiceDefinition.options.filter(option => (most != null) && !(finiteNumber(option.value) > most));
-  return {...base, options: options.map(clonePlain)};
+  if ( choiceDefinition.type !== ACTION_CHOICE_TYPES.SELECT_MANY ) return {...base, options: options.map(clonePlain)};
+  const budgetTotal = evaluateMaybeExpression(choiceDefinition.budget, {...context, choice: choiceDefinition, actorSystem,
+    choices: Object.fromEntries(responses.entries())});
+  return {...base, ...((budgetTotal != null) ? {budgetTotal} : {}), options: pickable(options, {budgetTotal, actorSystem}).map(clonePlain)};
+}
+
+/**
+ * The options of a select-many that can be picked: none worth more than its whole budget, and of those that restore a pool
+ * only as many as it has expended (a pool its creature lacks: none).
+ */
+function pickable(options, {budgetTotal, actorSystem}) {
+  const restoring = new Map();
+  return options.filter(option => {
+    if ( (budgetTotal != null) && (finiteNumber(option.value) > budgetTotal) ) return false;
+    const {resourceId, amount} = option.effects?.find(effect => effect?.type === "restore") ?? {};
+    if ( !resourceId || !actorSystem ) return true;
+    const pool = (actorSystem.pools ?? []).find(entry => entry.id === resourceId);
+    const before = restoring.get(resourceId) ?? 0;
+    if ( before >= ((Number(pool?.max) || 0) - (Number(pool?.value) || 0)) ) return false;
+    restoring.set(resourceId, before + (finiteNumber(amount) ?? 1));
+    return true;
+  });
 }
 
 function createPaymentChoiceOption(option, choiceDefinition, resourceById) {

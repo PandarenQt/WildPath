@@ -310,6 +310,7 @@ async function askChoices({definition, actorSystem, name, concentration, request
         refresh(form);
       });
       refresh(form);
+      limitTicks(dialog.element);
     },
     rejectClose: false,
     modal: true
@@ -602,7 +603,46 @@ function renderSelectOneControl(control) {
   `;
 }
 
+/** A budgeted choice's options that are alike (three Level 1 slots), as one row each: `{label, value, ids}`. */
+function pickRows({options}) {
+  const rows = new Map();
+  for ( const {id, label, value} of options ) {
+    const key = JSON.stringify([label, value]);
+    if ( rows.has(key) ) rows.get(key).ids.push(id);
+    else rows.set(key, {label, value, ids: [id]});
+  }
+  return [...rows.values()];
+}
+
+/** The form field of a row's number. */
+const pickField = (control, row) => `choice:${control.choiceId ?? control.id}:${row.ids[0]}`;
+
+/** A choice whose picks share a budget (Arcane Recovery's slots): a number for each kind, as shares are, not a box for each. */
+function renderBudgetControl(control) {
+  const ticked = new Set((Array.isArray(control.defaultValue) ? control.defaultValue : []).map(String));
+  const rows = pickRows(control).map(row => {
+    const worth = finiteNumber(row.value) ?? 0;
+    const most = (worth > 0) ? Math.min(row.ids.length, Math.floor(control.budgetTotal / worth)) : row.ids.length;
+    const name = escapeHtml(pickField(control, row));
+    return `
+      <div class="form-group">
+        <label for="wildpath-${name}">${escapeHtml(localize("WILDPATH.PROMPT.PickUpTo", {label: row.label, count: most}))}</label>
+        <input id="wildpath-${name}" name="${name}" type="number" min="0" max="${most}" step="1" value="${row.ids.filter(id => ticked.has(id)).length}" data-worth="${worth}">
+      </div>`;
+  }).join("");
+  const hint = rows ? `${escapeHtml(localize("WILDPATH.PROMPT.PickTotal", {total: control.budgetTotal}))} <output>0</output>`
+    : escapeHtml(localize("WILDPATH.PROMPT.PickNone"));
+  return `
+    <fieldset class="form-group" data-total="${control.budgetTotal}">
+      <legend>${escapeHtml(control.label)}</legend>
+      ${rows}
+      <p class="hint">${hint}</p>
+    </fieldset>
+  `;
+}
+
 function renderSelectManyControl(control) {
+  if ( control.budgetTotal != null ) return renderBudgetControl(control);
   // Its defaults ticked (Careful Spell's allies).
   const ticked = new Set((Array.isArray(control.defaultValue) ? control.defaultValue : []).map(String));
   const options = control.options.map(option => `
@@ -619,16 +659,22 @@ function renderSelectManyControl(control) {
   `;
 }
 
-/** Confirm waits while more boxes are ticked than a list's limit (Slow's "up to six"), rather than losing the Action to a refusal. */
+/**
+ * Confirm waits while more boxes are ticked than a list's limit (Slow's "up to six"), or a budget's numbers add up to more
+ * than its total (shown as they change), rather than losing the Action to a refusal.
+ */
 export function limitTicks(root) {
-  for ( const list of root?.querySelectorAll?.("fieldset[data-max]") ?? [] ) {
-    const apply = () => {
-      const over = list.querySelectorAll("input:checked").length > Number(list.dataset.max);
-      root.querySelector('button[data-action="ok"]')?.toggleAttribute("disabled", over);
-    };
-    list.addEventListener("change", apply);
-    apply();
-  }
+  const lists = [...(root?.querySelectorAll?.("fieldset[data-max], fieldset[data-total]") ?? [])];
+  const over = list => {
+    if ( list.dataset.total == null ) return list.querySelectorAll("input:checked").length > Number(list.dataset.max);
+    const spent = [...list.querySelectorAll("input[data-worth]")].reduce((sum, input) => sum + ((Number(input.value) || 0) * Number(input.dataset.worth)), 0);
+    const shown = list.querySelector("output");
+    if ( shown ) shown.textContent = String(spent);
+    return spent > Number(list.dataset.total);
+  };
+  const apply = () => root.querySelector('button[data-action="ok"]')?.toggleAttribute("disabled", lists.map(over).includes(true));
+  for ( const list of lists ) list.addEventListener("input", apply);
+  if ( lists.length ) apply();
 }
 
 function renderBooleanControl(control) {
@@ -766,7 +812,8 @@ function actionConfigurationChoicesFromForm(viewModel, response) {
         if ( finiteNumber(formValue(response, name)) !== null ) choices[control.choiceId] = finiteNumber(formValue(response, name));
         break;
       case ACTION_CHOICE_TYPES.SELECT_MANY:
-        choices[control.choiceId] = {values: formValues(response, name)};
+        choices[control.choiceId] = {values: (control.budgetTotal == null) ? formValues(response, name)
+          : pickRows(control).flatMap(row => row.ids.slice(0, Math.max(0, Number(formValue(response, pickField(control, row))) || 0)))};
         break;
       case ACTION_CHOICE_TYPES.RESOURCE:
         choices[control.choiceId] = {paymentOptionId: formValue(response, name)};

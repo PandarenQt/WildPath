@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {areaWallData, cellPolygons, outlineEdges, sceneCollision, sectionWallData, segmentOutside, wallsBlock} from "../module/adapters/foundry-v14-walls.mjs";
+import {areaWallData, cellPolygons, outline, outlineWallData, sceneCollision, segmentOutside, wallsBlock} from "../module/adapters/foundry-v14-walls.mjs";
 
 // A vertical wall at x = 100 from y = 0 to 200; lines cross it from (0, 100) to (200, 100) and back.
 const wall = (data={}) => ({c: [100, 0, 100, 200], move: 20, sight: 20, light: 20, sound: 20, dir: 0, door: 0, ds: 0, ...data});
@@ -66,10 +66,10 @@ const sorted = edges => edges.map(c => c.join(",")).sort();
 test("an area's outline: the cell edges its fields do not share, each a whole-pixel Wall c", () => {
   const polygons = cellPolygons({grid}, [{x: 0, y: 0}, {x: 0, y: 1}]);
   assert.equal(polygons.length, 2);
-  const edges = outlineEdges(polygons);
+  const edges = outline(polygons).map(edge => edge.c);
   assert.equal(edges.length, 6, "two fields side by side: six unit edges, the shared one left out");
   assert.ok(!sorted(edges).some(c => ["100,0,100,100", "100,100,100,0"].includes(c)), "not the edge between them");
-  assert.deepEqual(outlineEdges([[{x: 0.4, y: 0}, {x: 10.6, y: 0}, {x: 10.6, y: 10}]])[0], [0, 0, 11, 0], "rounded to whole pixels");
+  assert.deepEqual(outline([[{x: 0.4, y: 0}, {x: 10.6, y: 0}, {x: 10.6, y: 10}]])[0].c, [0, 0, 11, 0], "rounded to whole pixels");
 });
 
 test("areaWallData stops only the senses listed, both ways, on its caster's Level, flagged with its area", () => {
@@ -90,7 +90,7 @@ test("areaWallData stops only the senses listed, both ways, on its caster's Leve
 });
 
 test("an area's walls stop a line through its fields and one into them, for the senses they block", () => {
-  const walls = areaWallData(outlineEdges(cellPolygons({grid}, [{x: 0, y: 1}, {x: 1, y: 1}])), {blocks: ["move"]});
+  const walls = outlineWallData(cellPolygons({grid}, [{x: 0, y: 1}, {x: 1, y: 1}]), {blocks: ["move"]});
   const across = [{x: 50, y: 100}, {x: 250, y: 100}];
   assert.equal(block(walls, across), true, "across the two fields");
   assert.equal(block(walls, [{x: 50, y: 100}, {x: 150, y: 100}]), true, "into them");
@@ -100,7 +100,7 @@ test("an area's walls stop a line through its fields and one into them, for the 
 
 test("a section's walls: movement both ways, sight one way facing out, so its own cells are seen and nothing past them", () => {
   // Two cells side by side, pixels 0-200 by 0-100.
-  const walls = sectionWallData(cellPolygons({grid}, [{x: 0, y: 0}, {x: 0, y: 1}]), {blocks: ["move", "sight"], level: "level-1",
+  const walls = outlineWallData(cellPolygons({grid}, [{x: 0, y: 0}, {x: 0, y: 1}]), {blocks: ["move", "sight"], level: "level-1",
     flags: {wildpath: {areaRegion: "region-1", section: 0}}});
   assert.equal(walls.length, 12, "two documents for each of its six outline edges");
   assert.deepEqual([...new Set(walls.map(wall => [wall.move, wall.sight, wall.light, wall.sound, wall.dir === 0].join()))].sort(),
@@ -114,8 +114,26 @@ test("a section's walls: movement both ways, sight one way facing out, so its ow
   assert.equal(block(walls, [above, below], {type: "sight"}), true, "a line through it is");
   assert.equal(block(walls, [below, above], {type: "sight"}), true, "either way");
   assert.equal(block(walls, [above, {x: 50, y: 50}], {type: "move"}), true, "nothing moves into it");
-  assert.deepEqual(sectionWallData(cellPolygons({grid}, [{x: 0, y: 0}]), {blocks: ["move"]}).map(wall => wall.dir), [0, 0, 0, 0],
+  assert.deepEqual(outlineWallData(cellPolygons({grid}, [{x: 0, y: 0}]), {blocks: ["move"]}).map(wall => wall.dir), [0, 0, 0, 0],
     "blocking movement only: one two-way wall per edge");
+});
+
+test("a ring's or a slanted wall's own cells are seen from every side, and nothing past them", () => {
+  // Cells are {x: row, y: column}: a 3x3 ring round (1, 1), and three cells touching at their corners only.
+  const ring = [0, 1, 2].flatMap(x => [0, 1, 2].map(y => ({x, y}))).filter(({x, y}) => (x !== 1) || (y !== 1));
+  for ( const [fields, outside, hidden] of [[ring, [{x: -150, y: 150}, {x: 150, y: 450}], {x: 150, y: 150}],
+    [[{x: 0, y: 0}, {x: 1, y: 1}, {x: 2, y: 2}], [{x: 350, y: -60}], {x: -60, y: 350}]] ) {
+    const polygons = cellPolygons({grid}, fields);
+    const walls = outlineWallData(polygons, {blocks: ["sight"]});
+    const sees = (from, to) => !block(walls, [from, to], {type: "sight"});
+    for ( const from of outside ) {
+      const near = polygons.map(cell => ({x: (cell[0].x + cell[2].x) / 2, y: (cell[0].y + cell[2].y) / 2}))
+        .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+      assert.equal(sees(from, near), true, "its nearest cell");
+      assert.equal(sees(from, hidden), false, "not what it hides");
+      assert.equal(sees(hidden, from), false, "nor the other way");
+    }
+  }
 });
 
 test("segmentOutside: a wall's pieces outside the cells; itself when no cell cuts it, none when they cover it", () => {

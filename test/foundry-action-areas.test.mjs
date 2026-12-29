@@ -28,6 +28,8 @@ import {
   syntheticRuntimeFixture, fortitudeBlast, settled, counterattackFixture, packCreatureItem, areaFixture, SPELL_A_IMMUNITY, declaredRecord,
   BURNING, lastingAreaFixture, walled, triggerFeature
 } from "./fixtures/action-runtime.mjs";
+import {coverBetween, foundrySightCollision} from "../module/adapters/foundry-v14-cover.mjs";
+import {wallsBlock} from "../module/adapters/foundry-v14-walls.mjs";
 import {withFloors} from "./fixtures/foundry-grids.mjs";
 
 test("an area Action hits the creatures in its fields, recomputed by the authority from the placement clicks", async t => {
@@ -1322,10 +1324,12 @@ test("a blocking area (persistence.blocks) pushes the creatures in it aside, the
   assert.deepEqual(targetToken.updates.map(update => [update.data, update.operation.wildpath.movementKind]), [[{x: 100, y: 100}, "forced"]],
     "to the nearest free space beside the wall (field 2, 2: not one of its own), as forced movement");
   const own = scene.walls.filter(wall => wall.flags?.wildpath?.areaRegion === region.id);
-  assert.equal(own.length, 8, "three fields in a column: eight outline edges");
-  assert.deepEqual([...new Set(own.map(wall => [wall.move, wall.sight, wall.light, wall.sound, wall.dir, wall.levels.join()].join()))],
-    ["20,20,0,0,0,level-1"], "two-way, the listed senses only, on the caster's Level");
-  assert.equal(scene.walls.length, 10);
+  assert.equal(own.length, 16, "three fields in a column: eight outline edges, a movement wall and a sight wall on each");
+  assert.deepEqual([...new Set(own.map(wall => [wall.move, wall.sight, wall.light, wall.sound, wall.dir === 0, wall.levels.join()].join()))].sort(),
+    ["0,20,0,0,false,level-1", "20,0,0,0,true,level-1"], "movement both ways, sight only out of it, on the caster's Level");
+  assert.equal(coverBetween({source: {...sourceToken, x: 0, y: 150}, target: {...targetToken, x: 250, y: 150},
+    collides: foundrySightCollision(scene)}), "total", "its sight walls are cover, no curtain's");
+  assert.equal(scene.walls.length, 18);
   await areas.onRegionDeleted(region);
   assert.deepEqual(scene.walls.map(wall => wall.id), ["hand-drawn", "other-area"], "a hand-drawn wall and another area's stay");
 });
@@ -4267,6 +4271,9 @@ test("walls that stop only sight (Wall of Fire) leave the creatures in them wher
     sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
   assert.deepEqual([targetToken.x, targetToken.y, fixture.log], [150, 150, ["walls"]]);
   assert.ok(scene.walls.length && scene.walls.every(wall => (wall.move === 0) && (wall.sight === 20)));
+  // Its own cells are seen from both sides (Foundry draws a Region only where a player has vision), and nothing past them.
+  const sees = (from, to) => !wallsBlock(scene, {x: from, y: 175}, {x: to, y: 175}, {type: "sight"});
+  assert.deepEqual([sees(25, 175), sees(325, 175), sees(25, 325), sees(325, 25)], [true, true, false, false]);
   for ( const prefix of ["wall-of-fire-create-wall", "wall-of-fire-create-ring", "wall-of-thorns-create-wall"] ) {
     assert.deepEqual(srdItem(prefix).system.definition.area.persistence.blocks, ["sight"], prefix);
   }

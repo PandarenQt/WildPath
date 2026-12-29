@@ -127,11 +127,11 @@ export function heldCover(target: HoldingToken, source: HoldingToken | null = nu
   return status ? HELD[status]! : "none";
 }
 
-interface CurtainWall {move?: number; sight?: number; flags?: {wildpath?: {areaRegion?: string; section?: number}}}
+interface CurtainWall {move?: number; sight?: number; flags?: {wildpath?: {areaRegion?: string; section?: number; solid?: boolean}}}
 interface WalledScene {walls?: Iterable<CurtainWall> | null}
-/** Whether a wall is a curtain: one an area raised that stops sight but nobody's way (Wall of Fire), no object's section. */
+/** Whether a wall is a curtain: one an area raised that stops sight but nobody's way (Wall of Fire), no object's section nor a solid area's. */
 const isCurtain = (wall: CurtainWall) => Boolean(wall.flags?.wildpath?.areaRegion) && (wall.flags?.wildpath?.section === undefined)
-  && !Number(wall.move) && (Number(wall.sight) > 0);
+  && !wall.flags?.wildpath?.solid && !Number(wall.move) && (Number(wall.sight) > 0);
 const curtainsOf = (scene: unknown) => [...((scene as WalledScene | null | undefined)?.walls ?? [])].filter(isCurtain);
 
 /**

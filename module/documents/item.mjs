@@ -26,6 +26,7 @@ import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/e
 import {otherForms} from "../helpers/crafting.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {usingAction} from "../helpers/actions-in-use.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
 async function chooseTestSkill(actor, skills, name) {
@@ -274,7 +275,13 @@ export default class WildPathItem extends Item {
    * `configuration` (`{choices}`) is given; the authority checks them like everything else. `controllerRef` names the
    * creature paying its controller costs (a vehicle's crew member, from its own action bar).
    */
-  async use({configuration=null, controllerRef=null, aim=false, knockOut=false}={}) {
+  async use(options={}) {
+    // Also called on an Action that is no Item (the Unarmed Strike), so the method is read from the prototype.
+    return usingAction(this.actor, () => WildPathItem.prototype._use.call(this, options));
+  }
+
+  /** What `use` does, counted as in use until it is declared or cancelled. */
+  async _use({configuration=null, controllerRef=null, aim=false, knockOut=false}={}) {
     if ( (this.type !== "action") || !this.actor ) return false;
     const runtime = globalThis.game?.wildpath;
     if ( typeof runtime?.executeActionIntent !== "function" ) {

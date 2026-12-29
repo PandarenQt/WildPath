@@ -111,6 +111,7 @@ function actionConfigurationControls(requests) {
     required: choice.required === true,
     min: clonePromptData(choice.min ?? null, "choice.min"),
     max: clonePromptData(choice.max ?? null, "choice.max"),
+    ...((choice.budgetTotal != null) ? {budgetTotal: finiteNumber(choice.budgetTotal)} : {}),
     defaultValue: clonePromptData(choice.defaultValue ?? null, "choice.defaultValue"),
     options: choiceOptions(choice.options ?? []),
     payment: clonePromptData(choice.payment ?? null, "choice.payment"),

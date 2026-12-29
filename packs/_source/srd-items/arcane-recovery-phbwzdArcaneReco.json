@@ -41,6 +41,25 @@
                 "not": {
                   "poolEmpty": "arcane-recovery"
                 }
+              },
+              {
+                "any": [
+                  {
+                    "poolBelowMax": "spell-slot.1"
+                  },
+                  {
+                    "poolBelowMax": "spell-slot.2"
+                  },
+                  {
+                    "poolBelowMax": "spell-slot.3"
+                  },
+                  {
+                    "poolBelowMax": "spell-slot.4"
+                  },
+                  {
+                    "poolBelowMax": "spell-slot.5"
+                  }
+                ]
               }
             ]
           },

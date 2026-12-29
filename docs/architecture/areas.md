@@ -1109,7 +1109,8 @@ went with it, and the Dagger was back to 75%.
     from "opaque" or "blocks line of sight") it moves nobody out and gives no cover (`foundrySightCollision` leaves such
     walls, `isCurtain`, out). An attack through it has Disadvantage, its target being unseen (`curtainBetween`); that the
     target doesn't see its attacker gives no Advantage to cancel it, but an attacker that sees past it has that Advantage. "Can see", fear and Hide's cover read it as any wall
-    blocking sight. Blindsight reaching past it perceives.
+    blocking sight. Blindsight reaching past it perceives. Its own cells are seen from outside (its walls face out, below),
+    so a creature standing in it is attacked from outside without that Disadvantage; from inside it, nothing outside is seen.
   - On creation (active GM, `create`, after the Region), when it blocks `move`: each creature on the caster's Level and plane (`planeOf`:
     an Ethereal creature, or a Trapped one's hidden Token, is left where it is) over the fields
     (`areaCovers` without the band: a V14 Wall has no elevation bounds, only `levels`, so it stands the Level's whole
@@ -1119,9 +1120,13 @@ went with it, and the Dagger was back to 75%.
     with none it stays and the GM is told (`WILDPATH.NOTICE.AreaNoRoom`). Then the walls go up, after the moves, so no
     wall stands in a creature's way out.
   - The walls (`foundry-v14-walls.mts`): `cellPolygons` gives each field's cell corners (V14 `grid.getVertices`, in
-    perimeter order on square and hex grids), `outlineEdges` keeps the cell edges no two fields share (bastion-map's
-    rule) as whole-pixel `c`, and `areaWallData` writes one two-way document per edge (`dir` `EDGE_DIRECTIONS.BOTH`),
-    each listed sense NORMAL and every other one NONE (`EDGE_SENSE_TYPES`, `WALL_MOVEMENT_TYPES` for `move`), since a
+    perimeter order on square and hex grids), and `outlineWallData` takes the cell edges no two fields share (bastion-map's
+    rule) as whole-pixel `c` and writes up to two documents per edge: `move`, when listed, two-way (`dir`
+    `EDGE_DIRECTIONS.BOTH`), and every other listed sense one-way, facing out (`dir` the side away from the edge's cell). So a
+    line of sight from outside passes the near edge and stops at the far one: players see the area itself, as V14 masks a
+    Region's highlight by their vision (`RegionLayer#_highlights`, `VisionMaskFilter`), and nothing behind it. An area that
+    lists `move` flags its walls `solid: true`, as its sight walls alone would read as a curtain's (`isCurtain`). Each
+    listed sense is NORMAL and every other one NONE (`EDGE_SENSE_TYPES`, `WALL_MOVEMENT_TYPES` for `move`), since a
     WallDocument starts every sense at NORMAL; `levels: [the caster's Level]` when it has one, and
     `flags.wildpath.areaRegion: <Region id>`. One `createEmbeddedDocuments("Wall")` call. Foundry's movement and vision,
     and WildPath's cover, pushes, summon placement and sunlight, read them as any wall.
@@ -1162,9 +1167,7 @@ went with it, and the Dagger was back to 75%.
       (`sectionTokenPlacement`); on the caster's Level, named `WILDPATH.AREA.Section`, flagged
       `flags.wildpath.section: {regionId, index}` and `flags.wildpath.leavesAtDeath: true`, so at 0 Hit Points it
       dies as any npc and the death settle step removes it (dying-and-death.md).
-    - Its walls are each section's own outline instead of the area's (`sectionWallData`), two documents per edge:
-      `move` two-way, and every other listed sense one-way facing out (`dir` the side away from the section's cell),
-      so a line from outside passes the near edge and stops at the far one. The Token is seen and attacked without
+    - Its walls are each section's own outline instead of the area's (`outlineWallData`, as above). The Token is seen and attacked without
       cover from its walls, nothing behind it is seen, and nothing enters it. Each wall is flagged
       `{areaRegion, section: <index>}`, a shared edge getting one pair per section, so each section can open alone.
     - The object rule (rule-elements.md, Unaffected; Q141's default) passes a section by for every Action but an attack

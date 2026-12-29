@@ -7,6 +7,7 @@
  */
 import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {actionBarContext} from "../helpers/action-bar-context.mjs";
+import {isUsingAction} from "../helpers/actions-in-use.mjs";
 import {restTags} from "../helpers/combat.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
@@ -89,8 +90,8 @@ const casting = new Map();
 
 /**
  * The window that holds a creature's Long Rest open while its user casts, from the sheet or the action bar, with the slots
- * left. Closing it finishes the rest too. A spell still being cast keeps it open once, as its slot would be spent after the
- * rest gave it back. False when it was closed from elsewhere (`casting`).
+ * left. Closing it finishes the rest too. A spell still being cast, aimed or configured keeps it open once, as its slot would
+ * be spent after the rest gave it back. False when it was closed from elsewhere (`casting`).
  */
 async function castingWindow(actor) {
   const {Hooks, ui, game} = globalThis;
@@ -110,7 +111,7 @@ async function castingWindow(actor) {
         content: `<p>${localize("WILDPATH.REST.CastHint")}</p><ul role="status"></ul>`,
         buttons: [{action: "finish", label: localize("WILDPATH.REST.CastFinish")}],
         render: (_event, shown) => { dialog = shown; if ( over ) void shown.close(); else draw(); }});
-      if ( over || warned || !game.wildpath?.multiplayer?.coordinator?.isActing?.(actor) ) return !over;
+      if ( over || warned || !(isUsingAction(actor) || game.wildpath?.multiplayer?.coordinator?.isActing?.(actor)) ) return !over;
       warned = true;
       ui.notifications.warn(noticeText(format("WILDPATH.REST.CastRunning", {name: actor.name})));
     }

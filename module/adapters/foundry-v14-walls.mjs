@@ -4,8 +4,8 @@
  * wall only from its side, an open door not at all, Limited walls only two at once (sight and light).
  * shortcut: off the rendered Scene a Proximity or Distance wall blocks at any distance; upgrade if a threshold matters.
  *
- * It also derives Wall documents from an area's fields (areas.md "Walls from an area"): `cellPolygons`, `outlineEdges`
- * and `areaWallData` raise walls on its outline, and `segmentOutside` clips a wall to what lies outside its cells (an area
+ * It also derives Wall documents from an area's fields (areas.md "Walls from an area"): `cellPolygons` and
+ * `outlineWallData` raise walls on its outline, and `segmentOutside` clips a wall to what lies outside its cells (an area
  * that opens the walls under it).
  */
 import { gridFieldToFoundryOffset } from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -84,13 +84,10 @@ export function cellPolygons(scene, fields) {
 }
 /**
  * The edges of `polygons` that no two of them share: the outline of the cells they make up, as `c` (whole pixels, as a
- * Wall's `c` must be). Each keeps its own cell's winding, so a square grid's outline is bastion-map's.
+ * Wall's `c` must be), each with the center of the cell it bounds (`inside`), so its side is known. Each keeps its own
+ * cell's winding, so a square grid's outline is bastion-map's.
  */
-export function outlineEdges(polygons) {
-    return outline(polygons).map(entry => entry.c);
-}
-/** The outline's edges, each with the center of the cell it bounds (`inside`), so its side is known. */
-function outline(polygons) {
+export function outline(polygons) {
     const edges = new Map();
     for (const polygon of polygons)
         polygon.forEach((point, index) => {
@@ -117,7 +114,7 @@ export function wallSenses(blocks) {
     return { move: stops("move", movement), sight: stops("sight", sense), light: stops("light", sense), sound: stops("sound", sense) };
 }
 /**
- * One two-way Wall document's data for each edge, stopping the senses `blocks` lists and nothing else: a WallDocument
+ * One two-way Wall document's data for each edge (outlineWallData's movement walls, and its sight ones before they are turned out), stopping the senses `blocks` lists and nothing else: a WallDocument
  * starts every sense at NORMAL, so an unlisted one is written NONE. On the caster's Level (`level`) when it has one.
  */
 export function areaWallData(edges, { blocks, level = null, flags = {} }) {
@@ -125,12 +122,13 @@ export function areaWallData(edges, { blocks, level = null, flags = {} }) {
     return edges.map(c => ({ c: [...c], ...wallSenses(blocks), dir: direction, ...(level ? { levels: [level] } : {}), flags }));
 }
 /**
- * The walls of one object section (an area's `persistence.sections`) on the outline of its cells, two documents per edge:
- * `move`, when listed, two-way, so nothing enters or crosses it; every other listed sense one-way, facing out (`dir` the
- * side away from its cell), so a line from outside passes the near edge and stops at the far one. Its Token is then
- * seen and attacked without cover, and nothing behind it is seen.
+ * The walls of an area, or of one of its object sections (`persistence.sections`), on the outline of its cells, up to two
+ * documents per edge: `move`, when listed, two-way, so nothing enters or crosses it; every other listed sense one-way,
+ * facing out (`dir` the side away from its cell), so a line from outside passes the near edge and stops at the far one. The
+ * area itself is then seen (Foundry shows players its Region only where they have vision), as is a section's Token,
+ * attacked without cover, and nothing behind it is.
  */
-export function sectionWallData(polygons, { blocks, level = null, flags = {} }) {
+export function outlineWallData(polygons, { blocks, level = null, flags = {} }) {
     const directions = globalThis.CONST?.EDGE_DIRECTIONS ?? { LEFT: 1, RIGHT: 2 };
     const senses = blocks.filter(sense => sense !== "move");
     const edges = outline(polygons);

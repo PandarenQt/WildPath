@@ -8,6 +8,7 @@ import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {attackSight, coverFromFoes, tokenSees, placeContext, closeCombatContext, enemyNear} from "../module/adapters/foundry-v14-senses.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {outlineWallData} from "../module/adapters/foundry-v14-walls.mjs";
 import {withFloors} from "./fixtures/foundry-grids.mjs";
 
 // A square grid of 100 px; walls are segments a line must cross to be blocked.
@@ -275,6 +276,14 @@ test("a wall that only hides (Wall of Fire, Q168): no cover, but its target unse
   assert.deepEqual(between(CURTAIN), {cover: "none", sight: "total", seesTarget: false, targetHidden: true, attackerHidden: false, sees: false});
   assert.deepEqual(between(CURTAIN, {blindsight: 30}), {cover: "none", sight: "total", seesTarget: true, targetHidden: false, attackerHidden: true, sees: true});
   assert.equal(between(CURTAIN, {blindsight: 10}).seesTarget, false, "out of its reach");
+  // Its own cells are seen from outside, so a creature standing in it is attacked as any other; from in it, nothing is seen.
+  const inside = Object.assign(scene(outlineWallData([[{x: 400, y: -5000}, {x: 500, y: -5000}, {x: 500, y: 5000}, {x: 400, y: 5000}]],
+    {blocks: ["sight"], flags: {wildpath: {areaRegion: "fire"}}})), {tokenVision: false});
+  const stands = (id, j) => ({...token(inside, id, 0, j), x: j * 100, y: 0, actor: {uuid: id, ...creature({})}});
+  const [near, burning, far] = [stands("near", 0), stands("burning", 4), stands("far", 7)];
+  inside.tokens.push(near, burning, far);
+  assert.deepEqual([[near, burning], [far, burning], [burning, near], [near, far]].map(([a, b]) => tokenSees(inside, a, b, {distance: 20})),
+    [true, true, false, false]);
   // Beside a stone wall, each cutting some of the lines: together they hide it.
   const s = Object.assign(scene([{c: [300, -5000, 300, 0], move: 20, sight: 20, flags: {}}, {...CURTAIN, c: [300, 0, 300, 5000]}]), {tokenVision: false});
   const at = (id, x, y) => ({...token(s, id, y / 100, x / 100), x, y, actor: {uuid: id, ...creature({})}});
@@ -283,7 +292,8 @@ test("a wall that only hides (Wall of Fire, Q168): no cover, but its target unse
   assert.equal(coverBetween({source, target, collides: foundrySightCollision(s)}), "half");
   assert.deepEqual([tokenSees(s, source, target, {distance: 15}), tokenSees(s, target, source, {distance: 15})], [false, false]);
   // A wall nobody passes, a hand-drawn one that stops only sight and an object's section are cover, as before.
-  for ( const wall of [{...CURTAIN, move: 20}, {...CURTAIN, flags: {}}, {...CURTAIN, flags: {wildpath: {areaRegion: "ice", section: 0}}}] ) {
+  for ( const wall of [{...CURTAIN, move: 20}, {...CURTAIN, flags: {}}, {...CURTAIN, flags: {wildpath: {areaRegion: "ice", section: 0}}},
+    {...CURTAIN, flags: {wildpath: {areaRegion: "stone", solid: true}}}] ) {
     assert.deepEqual([between(wall).cover, between(wall).targetHidden], ["total", false]);
   }
 });

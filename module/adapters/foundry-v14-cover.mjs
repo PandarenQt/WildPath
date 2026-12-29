@@ -97,9 +97,9 @@ export function heldCover(target, source = null) {
     const status = Object.keys(HELD).find(id => target.actor?.statuses?.has?.(id) && !given[id]);
     return status ? HELD[status] : "none";
 }
-/** Whether a wall is a curtain: one an area raised that stops sight but nobody's way (Wall of Fire), no object's section. */
+/** Whether a wall is a curtain: one an area raised that stops sight but nobody's way (Wall of Fire), no object's section nor a solid area's. */
 const isCurtain = (wall) => Boolean(wall.flags?.wildpath?.areaRegion) && (wall.flags?.wildpath?.section === undefined)
-    && !Number(wall.move) && (Number(wall.sight) > 0);
+    && !wall.flags?.wildpath?.solid && !Number(wall.move) && (Number(wall.sight) > 0);
 const curtainsOf = (scene) => [...(scene?.walls ?? [])].filter(isCurtain);
 /**
  * What blocks sight between two points on `scene`, for `coverBetween`: a floor (foundryFloorCollision) or a wall, whether
