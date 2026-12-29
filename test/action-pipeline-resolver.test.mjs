@@ -1782,6 +1782,10 @@ test("a restore's dice are rolled once it is paid for, physical or digital, and 
     assert.deepEqual(sanitizeResolutionResultForTransport({state: done.state}).rolls.map(roll => [roll.formula, roll.rollResult?.total, roll.label]),
       [["1d4", 3, {key: "WILDPATH.CHAT.Roll.Restored"}]]);
   }
+  // Its dice of any size: rolled once, then spread over what is spent.
+  const rested = use("resolution:embers-hit-dice", d4, {resourceId: "hit-die",
+    pools: [{id: "hit-die.d6", value: 0, max: 4}, {id: "hit-die.d10", value: 2, max: 3}]});
+  assert.deepEqual([0, 1].map(index => paidUpdates(answerPlan(rested, {total: 3}).state)[`system.pools.${index}.value`]), [2, 3]);
   // Two dice terms and a flat part, the first with its own bonus: 2 + 1, then 4, then 1.
   const mixed = use("resolution:embers-mixed", {type: "add", terms: [{...d4, bonus: 1}, {type: "dice", number: 1, faces: 6}, {type: "constant", value: 1}]});
   assert.equal(paidUpdates(answerPlan(answerPlan(mixed, {total: 2}), {total: 4}).state)["system.pools.0.value"], 9);

@@ -795,6 +795,16 @@ test("a declined \"you can\" does nothing: every part that acts is dropped, a la
   ["wisdom", "Actor.wolf", "Actor.wolf", 10, ["charmed"], "creatures", ["spell-slot.3"], ["reaction"]], "not declined: unchanged");
 });
 
+test("a choice of how many Hit Dice to regain restores them of any size, and is refused with none spent", () => {
+  const definition = {schemaVersion: 1, id: "action:rest", label: "Rest", costs: {allOf: []}, targeting: {type: "self"},
+    configuration: [{id: "dice", type: "option", label: "Dice", required: true, options: [1, 2].map(amount => ({id: `${amount}`, label: `${amount}`,
+      value: amount, effects: [{type: "restore", resourceId: "hit-die", amount}]}))}]};
+  const chosen = value => resolveActionConfiguration({definition, choices: {dice: 2},
+    actorSystem: actorSystem({pools: [{id: "hit-die.d8", value, max: 5}, {id: "hit-die.d6", value: 1, max: 1}]})});
+  assert.deepEqual(chosen(3).configuration?.effectiveDefinition.restores, [{resourceId: "hit-die", amount: 2}]);
+  assert.equal(chosen(5).ok, false, "none spent");
+});
+
 test("a declined \"you can\" area Action keeps its area's shape (still valid and placeable) but not the lasting area it would leave", async () => {
   const {startsConcentration} = await import("../module/helpers/action-definitions.mjs");
   const definition = {schemaVersion: 1, id: "action:cloud", label: "Cloud", costs: {allOf: []}, targeting: {type: "area", required: true},

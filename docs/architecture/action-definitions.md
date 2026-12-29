@@ -617,6 +617,11 @@ back. Multiattack uses it: it costs the Action and restores its "Multiattack" po
 A payment never refills a pool it drew from. Extra Attack depends on this: an attack paid from its pool must not
 refill it (rule-elements.md, "Extra Attack").
 
+`resourceId: "hit-die"` is the creature's Hit Dice of any size: the amount goes to its spent dice, the largest first,
+never past what was spent, and `refuseWhenFull` refuses it only with none spent. Name one size with `hit-die.d8`. A
+creature picks how many with a choice whose options each carry `{type: "restore", resourceId: "hit-die", amount: 1}` (2, 3...).
+shortcut: it is not asked which size; offer `hit-die.d<faces>` options where that matters.
+
 Two optional fields (2026-10-19):
 - `refuseWhenFull: true` refuses the Action (`RESOURCE_FULL`, at payment) while that pool is full. Dragon Wings'
   Restore Use is refused when its use is already there.

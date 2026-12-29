@@ -2032,7 +2032,7 @@
       },
       "Restores": {
         "Legend": "What does it refill when used?",
-        "Pool": "Pool",
+        "Pool": "Pool (hit-die: Hit Dice of any size)",
         "None": "Nothing",
         "Add": "Add a pool to refill",
         "RefuseWhenFull": "Not usable while it is full"

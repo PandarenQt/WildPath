@@ -1406,7 +1406,7 @@ export function builderIssues(definition: Data, {pools=null, offered=true}: {poo
     const named: Array<[string, unknown[]]> = [["costs", costGroups(definition.costs).flat().map(cost => cost?.capability)],
       ["charges", [chargeChoice(definition.configuration)?.pool]], ["restores", (definition.restores ?? []).map((entry: Data) => entry.resourceId ?? entry.resource)]];
     for ( const [section, ids] of named ) for ( const pool of new Set(ids) ) {
-      if ( pool && !EVERY_CREATURE_PAYS.includes(String(pool)) && !String(pool).startsWith("spell-slot.") && !pools.includes(String(pool)) ) {
+      if ( pool && !EVERY_CREATURE_PAYS.includes(String(pool)) && !String(pool).startsWith("spell-slot.") && (pool !== "hit-die") && !pools.includes(String(pool)) ) {
         issues.push({level: "warning", section, key: "UnknownPool", data: {pool: String(pool)}});
       }
     }

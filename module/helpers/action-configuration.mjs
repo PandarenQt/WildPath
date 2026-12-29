@@ -507,7 +507,7 @@ function pickable(options, {budgetTotal, actorSystem}) {
     if ( (budgetTotal != null) && (finiteNumber(option.value) > budgetTotal) ) return false;
     const {resourceId, amount} = option.effects?.find(effect => effect?.type === "restore") ?? {};
     if ( !resourceId || !actorSystem ) return true;
-    const pool = (actorSystem.pools ?? []).find(entry => entry.id === resourceId);
+    const pool = restorablePool(actorSystem.pools, resourceId);
     const before = restoring.get(resourceId) ?? 0;
     if ( before >= ((Number(pool?.max) || 0) - (Number(pool?.value) || 0)) ) return false;
     restoring.set(resourceId, before + (finiteNumber(amount) ?? 1));
@@ -1267,6 +1267,23 @@ function applySpendPoolsEffect({definition, effect, selection, context, amount, 
   return {ok: true, trace, errors: []};
 }
 
+/** A restore's `resourceId` for a creature's Hit Dice of any size, the family its pools (`hit-die.d10`) share. */
+export const ANY_HIT_DIE = "hit-die";
+
+/** A creature's Hit Dice pools, the largest dice first (what heals most later). */
+export function hitDicePools(pools) {
+  const size = pool => Number(/^hit-die\.d(\d+)$/.exec(pool?.id)?.[1]) || 0;
+  return (pools ?? []).filter(size).sort((a, b) => size(b) - size(a));
+}
+
+/** `{value, max}` of the pool a restore names (`hit-die`: all its Hit Dice together), or undefined where its creature lacks it. */
+function restorablePool(pools, resourceId) {
+  const own = (pools ?? []).find(entry => entry.id === resourceId);
+  const dice = (own || (resourceId !== ANY_HIT_DIE)) ? [] : hitDicePools(pools);
+  const total = key => dice.reduce((sum, pool) => sum + (Number(pool[key]) || 0), 0);
+  return own ?? (dice.length ? {value: total("value"), max: total("max")} : undefined);
+}
+
 /**
  * A pool of its creature the Action refills when used (`restores`): `{type: "restore", resourceId, amount?}`, its amount
  * by default the level its choice selected (Font of Magic: a spent slot's level in Sorcery Points). Refused when its
@@ -1274,7 +1291,7 @@ function applySpendPoolsEffect({definition, effect, selection, context, amount, 
  */
 function applyRestoreEffect({definition, effect, selection, selectionsById, context}) {
   const amount = Math.trunc(finiteNumber(effect.amount) ?? scalingLevel(effect, selection, selectionsById) ?? 1);
-  const pool = (context?.actorSystem?.pools ?? []).find(entry => entry.id === effect.resourceId);
+  const pool = restorablePool(context?.actorSystem?.pools, effect.resourceId);
   if ( context?.actorSystem && (!pool || ((Number(pool.value) || 0) >= (Number(pool.max) || 0))) ) return {ok: false, trace: [],
     errors: [choiceError(ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE, selection.id, `${effect.resourceId} is missing or full.`)]};
   definition.restores = [...(definition.restores ?? []), {resourceId: effect.resourceId, amount}];

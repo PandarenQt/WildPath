@@ -5621,7 +5621,7 @@ function slotRecallRoll(state, input, paymentPlan) {
  * the dice as 0) refills: a refused or skipped restore rolls nothing.
  */
 function rolledRestores(state, input, restores, planned) {
-  const applied = new Set(planned?.ok ? (planned.restores ?? []).map(restore => restore.resourceId) : []);
+  const applied = new Set(planned?.ok ? (planned.restores ?? []).map(restore => restore.restore ?? restore.resourceId) : []);
   const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null};
   const rolls = [];
   let stop = null;

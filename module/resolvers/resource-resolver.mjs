@@ -5,7 +5,7 @@ import {
   resolvePaymentOptions,
   selectDefaultPaymentOption
 } from "../helpers/action-economy.mjs";
-import {paymentResourcesSignature} from "../helpers/action-configuration.mjs";
+import {ANY_HIT_DIE, hitDicePools, paymentResourcesSignature} from "../helpers/action-configuration.mjs";
 
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {remainingMovement} from "../helpers/movement-modes.mjs";
@@ -139,6 +139,7 @@ export function actorSystemAfterPayments(actorSystem, payments=[]) {
  * back), each up to its maximum, after what the payment itself spends. A pool the creature lacks is skipped. A restore
  * with `refuseWhenFull` makes the plan fail (`RESOURCE_FULL`) while its pool is full; `amountExpression` is its amount
  * worked out for the creature, or from the event it answers (`event`: a Staff of the Magi gains the absorbed spell's level).
+ * `hit-die` is its spent Hit Dice of any size, the largest first: one restore each, each marked `restore: "hit-die"`.
  */
 export function withResourceRestores(actorSystem, mutationPlan, restores=[], costs=null, {event=null}={}) {
   if ( !mutationPlan?.ok || !restores.length ) return mutationPlan;
@@ -156,9 +157,25 @@ export function withResourceRestores(actorSystem, mutationPlan, restores=[], cos
   // Each restore is recorded with what the pool held before, so the transaction can roll it back.
   const payments = (mutationPlan.payments ?? []).map(payment => ({...payment}));
   const restored = [];
-  for ( const {resourceId, amount: fixed, amountExpression, refuseWhenFull} of restores ) {
-    const amountOf = () => (amountExpression
-      ? Math.max(Math.trunc(Number(evaluateValueExpression(amountExpression, {actorSystem, event}).value) || 0), 0) : fixed);
+  const amountFor = ({amount: fixed, amountExpression}) => (amountExpression
+    ? Math.max(Math.trunc(Number(evaluateValueExpression(amountExpression, {actorSystem, event}).value) || 0), 0) : fixed);
+  const pools = actorSystem?.pools ?? [];
+  // Read as each comes up, so a second restore of Hit Dice starts from what the first gave back.
+  const sizes = restore => {
+    const dice = ((restore.resourceId === ANY_HIT_DIE) && !pools.some(pool => pool.id === ANY_HIT_DIE)) ? hitDicePools(pools) : [];
+    if ( !dice.length ) return [restore];
+    const missing = pool => (Number(pool.max) || 0) - (Number(updates[`system.pools.${pools.indexOf(pool)}.value`] ?? pool.value) || 0);
+    const spent = dice.filter(pool => missing(pool) > 0);
+    let left = amountFor(restore);
+    return (spent.length ? spent : dice.slice(0, 1)).flatMap((pool, index) => {
+      const amount = Math.min(left, Math.max(missing(pool), 0));
+      left -= amount;
+      return (amount || !index) ? [{...restore, resourceId: pool.id, amount, amountExpression: null, from: ANY_HIT_DIE}] : [];
+    });
+  };
+  for ( const restore of restores ) for ( const one of sizes(restore) ) {
+    const {resourceId, refuseWhenFull} = one;
+    const amountOf = () => amountFor(one);
     // A counted built-in resource (movement: Pounce's "moves up to half its Speed") gives back what was spent.
     const counted = actorSystem?.resources?.[resourceId];
     if ( counted && Number.isFinite(Number(counted.spent)) ) {
@@ -184,7 +201,8 @@ export function withResourceRestores(actorSystem, mutationPlan, restores=[], cos
     const paid = payments.find(payment => payment.path === path);
     if ( paid ) paid.to = updates[path];
     else payments.push({resourceId, actorResourceId: resourceId, path, from: Number(pool.value ?? 0) || 0, to: updates[path], amount: 0});
-    restored.push({resourceId, path, from, to: updates[path], amount, ...(refuseWhenFull ? {refuseWhenFull} : {})});
+    restored.push({resourceId, path, from, to: updates[path], amount, ...(refuseWhenFull ? {refuseWhenFull} : {}),
+      ...(one.from ? {restore: one.from} : {})});
   }
   return {...mutationPlan, updates, payments, restores: restored};
 }
