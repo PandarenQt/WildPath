@@ -54,6 +54,17 @@ test("the action bar shows Hit Points, Temporary Hit Points, and at 0 the death 
   }
 });
 
+test("a summoning spell with only slots too low to summon anything is greyed out, saying so", () => {
+  const entry = level => {
+    const actor = creature();
+    actor.items = [{...srdItem("find-steed-summon-flying-steed"), id: "steed"}];
+    actor.system.pools = [2, level].map(slot => ({id: `spell-slot.${slot}`, label: `Level ${slot} spell slots`, value: 1, max: 1}));
+    return actionBarContext({actor, conditions}).groups.flatMap(group => group.actions).find(action => action.id === "steed");
+  };
+  assert.deepEqual([entry(3).enabled, entry(3).reason.key], [false, "WILDPATH.REFUSAL.SummonsNothing"]);
+  assert.deepEqual([entry(4).enabled, entry(4).spends], [true, "spell-slot.4"], "the slot it would spend, not the level 2 one");
+});
+
 test("a spent Action greys out its Actions with the reason, and the bar shows active conditions with levels", () => {
   const bar = actionBarContext({actor: creature({action: 0}), conditions});
   const strike = bar.groups.find(group => group.id === "action").actions[0];

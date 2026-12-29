@@ -25,7 +25,8 @@ const ACTION_PATTERNS = Object.freeze([
   [/^Areas need a square or hex grid/, "WILDPATH.AREA.NoGrid"],
   [/^Dependency .* was not satisfied|is required\.?$|choice was not supplied/i, "WILDPATH.REFUSAL.ChoiceMissing"],
   [/^Choice value is (?:below|above) /, "WILDPATH.REFUSAL.InvalidChoice"],
-  [/^Not at level /, "WILDPATH.REFUSAL.SlotLevel"]
+  [/^Not at level /, "WILDPATH.REFUSAL.SlotLevel"],
+  [/^SUMMONS_NOTHING$/, "WILDPATH.REFUSAL.SummonsNothing"]
 ]);
 
 /**

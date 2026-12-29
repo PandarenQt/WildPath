@@ -3648,7 +3648,7 @@ function smiteDefinition(definition, {highest=9}={}) {
 
 /** Paladin's Smite's 2014 Divine Smites (and the one against an Undead or a Fiend), as Actions its feature brings. */
 function paladinsSmiteActions(document, img, source) {
-  return [["", 2], [" (Undead or Fiend)", 3]].map(([suffix, dice]) => {
+  return [["", 2, {not: UNHOLY}], [" (Undead or Fiend)", 3, UNHOLY]].map(([suffix, dice, triggerPredicate]) => {
     const id = stableId(`${document._id}:smite${suffix}`);
     const damage = [{id: "damage-1", expression: {type: "dice", number: dice, faces: 8}, damageType: "radiant", provenance: "spell-base"}];
     const definition = smiteDefinition({schemaVersion: 1, id: `action:srd-paladins-smite${suffix ? "-undead-or-fiend" : ""}`,
@@ -3656,7 +3656,7 @@ function paladinsSmiteActions(document, img, source) {
       damage, configuration: slotConfiguration(1, [{id: "damage-1", scaleDice: {number: 1, faces: 8}}]), metadata: {spellLevel: 1}},
       {highest: 4});
     return broughtAction(id, definition.label, img, source, definition, [{schemaVersion: 1, id: "reaction", type: "Trigger",
-      data: {kind: "reaction", ...SMITE_TRIGGER, onlyWithoutOtherSlotSpell: true}}]);
+      data: {kind: "reaction", ...SMITE_TRIGGER, triggerPredicate: structuredClone(triggerPredicate), onlyWithoutOtherSlotSpell: true}}]);
   });
 }
 

@@ -282,20 +282,29 @@ export async function payFacility(facility, {cost=0, days=0}={}) {
   await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Built", {name: actor.name, facility: name, cost, days}))});
 }
 
-/** Enlarge a basic facility one space, paid from its character's coins (Cramped to Roomy, Roomy to Vast). */
+/** Enlarge a basic facility one space, once its user agrees, paid from its character's coins (Cramped to Roomy, Roomy to Vast). */
 export async function enlargeFacility(facility) {
   const actor = facility.actor;
   const step = ENLARGE_COST[facility.system?.size];
   if ( !actor || (facility.system?.kind !== "basic") || !step ) return false;
   const [cost, days, size] = step;
-  const coins = spendGold(actor.system?.currency ?? {}, cost);
-  if ( !coins ) {
-    globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
-    return false;
-  }
+  const payment = () => {
+    const coins = spendGold(actor.system?.currency ?? {}, cost);
+    if ( !coins ) globalThis.ui?.notifications?.warn?.(noticeText(format("WILDPATH.BASTION.CantBuild", {name: actor.name, cost})));
+    return coins;
+  };
+  if ( !payment() ) return false;
+  const {applications: {api: {DialogV2}}, utils: {escapeHTML}} = globalThis.foundry;
+  const names = {facility: facility.name, size: localize(`WILDPATH.BASTION.Sizes.${size}`), cost, days};
+  const agreed = await DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"], window: {title: format("WILDPATH.BASTION.EnlargeTitle", names)},
+    content: `<p>${escapeHTML(format("WILDPATH.BASTION.EnlargeAsk", names))}</p>`, rejectClose: false});
+  // While it was open, the facility may have been enlarged (a second window) or removed, and the coins spent.
+  if ( !agreed || (ENLARGE_COST[facility.system?.size] !== step) || (actor.items?.has(facility.id) === false) ) return false;
+  const coins = payment();
+  if ( !coins ) return false;
   await writeInOrder([[actor, {"system.currency": coins}], [facility, {"system.size": size}]]);
   await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: globalThis.foundry.utils.escapeHTML(format("WILDPATH.BASTION.Enlarged",
-    {name: actor.name, facility: facility.name, size: localize(`WILDPATH.BASTION.Sizes.${size}`), cost, days}))});
+    {name: actor.name, ...names}))});
   return true;
 }
 

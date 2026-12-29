@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {srdItem} from "./fixtures/packed.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {castsAsOwn} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {WILDPATH} from "../module/config.mjs";
@@ -121,21 +122,22 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
   const said = [];
   globalThis.ui = {notifications: {warn: text => said.push(text)}};
-  const read = async ({roll=null, ability="reason", slots=[2]}={}) => {
+  const read = async ({roll=null, ability="reason", slots=[2], spell=null, configuration=null}={}) => {
     const [declared, gone, asked] = [[], [], []];
     said.length = 0;
     globalThis.game = {user: {}, users: {}, i18n: {localize: key => key, format: key => key},
       wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}};
     const gear = {id: "gear", system: {quantity: 1}, delete: async () => gone.push("gear")};
-    const definition = {schemaVersion: 1, id: "action:fly:scroll", label: "Fly", scroll: true, costs: {allOf: []}, metadata: {spellLevel: 3},
+    const definition = spell ?? {schemaVersion: 1, id: "action:fly:scroll", label: "Fly", scroll: true, costs: {allOf: []}, metadata: {spellLevel: 3},
       range: {type: "self"}, targeting: {type: "self"}};
-    const actor = {id: "a", uuid: "Actor.a", name: "Ana", type: "character", isOwner: true, effects: [], items: Object.assign([], {get: id => (id === "gear") ? gear : null}),
+    const actor = {id: "a", uuid: "Actor.a", name: "Ana", type: spell ? "npc" : "character", isOwner: true, effects: [], items: Object.assign([], {get: id => (id === "gear") ? gear : null}),
       statuses: new Set(), system: {spellcasting: {ability, slots}, resources: {}, pools: []},
       rollTest: async options => { asked.push(options); return (roll === null) ? null : {total: roll}; }};
+    actor.toObject = () => ({system: structuredClone(actor.system)});
     const item = new WildPathItem({id: "s", uuid: "Actor.a.Item.s", type: "action", name: "Fly (Scroll)", actor,
       flags: {wildpath: {grantedBy: "gear"}}, system: {active: true, definition, ruleElements: []}});
     actor.items.push(item);
-    await item.use();
+    await item.use({configuration});
     return {cast: declared.length, gone: gone.length, asked, said: [...said]};
   };
   const passed = await read({roll: 13});
@@ -148,4 +150,12 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
   assert.deepEqual([able.cast, able.gone, able.asked], [1, 0, []], "a spell of its own level needs no check");
   const unable = await read({ability: ""});
   assert.deepEqual([unable.cast, unable.gone, unable.said], [0, 0, ["WILDPATH.SCROLL.CannotRead"]]);
+  // Create Undead's level 6 scroll brings Ghouls but no Mummy, which is refused before the check that could lose it.
+  const spell = scrollDefinition(srdItem("create-undead-animate-corpses").system.definition);
+  const raise = creature => read({roll: 1, spell, configuration: {choices: {
+    "summon-creature": spell.configuration[0].options.find(option => option.label.includes(creature)).id}}});
+  const mummy = await raise("Mummy");
+  assert.deepEqual([mummy.cast, mummy.gone, mummy.asked, mummy.said], [0, 0, [], ["WILDPATH.REFUSAL.SummonsNothing"]]);
+  const ghoul = await raise("Ghoul");
+  assert.deepEqual([ghoul.asked.length, ghoul.gone], [1, 1], "one that comes is read as ever");
 });

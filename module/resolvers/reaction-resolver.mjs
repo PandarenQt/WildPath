@@ -959,6 +959,8 @@ function createReactionChoiceRequest({parentState, window, stageId=null, candida
   const offerSequence = Math.max(1, window.trace.filter(entry => {
     return Array.isArray(entry?.offeredCandidateIds) && entry.offeredCandidateIds.length > 0;
   }).length);
+  // Only what costs a Reaction is one; anything else is a choice (Divine Smite), as the prompt's title says.
+  const reacts = candidates.some(candidate => (candidate.selectedPaymentOption?.resources ?? []).some(({resourceId}) => resourceId === "economy.reaction"));
   return createResolutionRequest({
     id: `request:${parentState.id}:reaction:${window.id}:offer:${offerSequence}`,
     resolutionId: parentState.id,
@@ -1001,7 +1003,7 @@ function createReactionChoiceRequest({parentState, window, stageId=null, candida
         }))),
         {
           id: "decline",
-          label: "WILDPATH.REACTIONS.Decline",
+          label: reacts ? "WILDPATH.REACTIONS.Decline" : "WILDPATH.REACTIONS.DontUse",
           value: {
             decision: REACTION_CHOICE_DECISIONS.DECLINE
           },
@@ -1231,7 +1233,8 @@ function initiativeIndex(actorId, ordering) {
 
 /**
  * The event a reaction answers, in one line (lang REACTIONS.Event): its source's public name (else "A creature") and its
- * one target's (else none named), on an attack about to be rolled (Q50), a hit or miss, a hit's damage about to land
+ * one target's (else none named), on a spell about to be cast, by its name (one its unnamed caster casts reads as any other
+ * Action), an attack about to be rolled (Q50), a hit or miss, a hit's damage about to land
  * (Q48: the hit), damage dealt or coming (or reduced: its hit, else its damage), a successful check, a push or pull, a
  * move. Any other event asks plainly.
  */
@@ -1239,8 +1242,10 @@ export function reactionEventLine(event) {
   const type = event?.type;
   const tags = event?.tags ?? [];
   const before = event?.phase === "before";
+  const source = stringOrNull(event?.source?.name);
+  const action = event?.data?.action?.name;
   const kind = {
-    "action.declared": event?.data?.attacks ? "Attack" : (event?.data?.action?.name ? "Use" : null),
+    "action.declared": (action && source && tags.includes("spell")) ? "Cast" : event?.data?.attacks ? "Attack" : (action ? "Use" : null),
     "attack.hit": "Hit",
     "attack.miss": "Miss",
     "check.succeeded": "Check",
@@ -1253,10 +1258,10 @@ export function reactionEventLine(event) {
   if ( !kind ) return {label: "WILDPATH.REACTIONS.Event.Default"};
   const targets = event.targets ?? [];
   const target = (targets.length === 1) ? stringOrNull(targets[0]?.name) : null;
-  const named = target && !["Check", "Move", "Use"].includes(kind);
+  const named = target && !["Check", "Move", "Use"].includes(kind) && ((kind !== "Cast") || event.data.attacks);
   return {label: `WILDPATH.REACTIONS.Event.${kind}${named ? "To" : ""}`,
-    labelData: {name: stringOrNull(event.source?.name) ?? "WILDPATH.REACTIONS.Event.Someone",
-      ...(named ? {target} : {}), ...(kind === "Use" ? {action: event.data.action.name} : {})}};
+    labelData: {name: source ?? "WILDPATH.REACTIONS.Event.Someone",
+      ...(named ? {target} : {}), ...(["Cast", "Use"].includes(kind) ? {action} : {})}};
 }
 
 function publicEventSnapshot(event) {

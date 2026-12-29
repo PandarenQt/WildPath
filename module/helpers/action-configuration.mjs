@@ -41,7 +41,8 @@ export const ACTION_CONFIGURATION_CODES = Object.freeze({
   CONFLICTING_SELECTIONS: "CONFLICTING_SELECTIONS",
   EXCEEDED_CHOICE_LIMIT: "EXCEEDED_CHOICE_LIMIT",
   STALE_CONFIGURATION_STATE: "STALE_CONFIGURATION_STATE",
-  INVALID_CONFIGURATION: "INVALID_CONFIGURATION"
+  INVALID_CONFIGURATION: "INVALID_CONFIGURATION",
+  SUMMONS_NOTHING: "SUMMONS_NOTHING"
 });
 
 const DAMAGE_TYPE_PATTERN = /^[a-z][a-z0-9-]*$/i;
@@ -186,6 +187,17 @@ export function resolveActionConfiguration({definition=null, actorSystem=null, r
     errors: effectiveValidation.errors
   });
 
+  // A creature its slot is too low for (Create Undead's Mummy below level 9) is refused before anything is spent.
+  const {summon} = effectiveValidation.definition;
+  const picked = selections.find(selection => summon?.choiceId && (selection.id === summon.choiceId));
+  if ( summonsNothing(summon, summon?.actorRef ?? picked?.value ?? picked?.optionId, castingLevelOf(selections)) ) {
+    return configurationFailure({
+      code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING,
+      discovery,
+      errors: [choiceError(ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING, summon.choiceId ?? "summon", ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING)]
+    });
+  }
+
   const payment = resolveConfiguredPayment({
     definition: effectiveValidation.definition,
     resources: discovery.resources,
@@ -280,6 +292,25 @@ export function createResolvedActionPreview(options) {
 }
 
 /* -------------------------------------------- */
+
+/**
+ * Whether a summon brings no `creature` (its reference) when cast at `level`, null for the spell's own: its count for that
+ * creature (`counts`), worked out as the summons adapter does, is below 1. A count that reads its caster is left to that
+ * adapter, which knows its prepared numbers.
+ */
+function summonsNothing(summon, creature, level) {
+  const count = summon?.counts?.find(entry => entry.actorRef === creature)?.count;
+  if ( count == null ) return false;
+  const result = evaluateValueExpression(count, {castLevel: Number(level ?? summon.spellLevel) || 0});
+  return result.ok && (Math.floor(result.value) < 1);
+}
+
+/** The creatures a summon may bring: its own, or its choice's options. */
+function summonCreatures({summon, configuration}) {
+  if ( !summon?.counts ) return [];
+  return summon.actorRef ? [summon.actorRef]
+    : normalizeChoiceOptions((configuration ?? []).find(choice => choice.id === summon.choiceId)?.options).map(option => option.value ?? option.id);
+}
 
 function collectChoiceDefinitions(actionDefinition) {
   // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked; one
@@ -399,14 +430,19 @@ function createChoiceRequest({
       action: actionForPayment(actionDefinition),
       policies
     });
-    const options = discovery.options.map(option => createPaymentChoiceOption(option, choiceDefinition, resourceById));
+    // A slot too low for every creature the Action may summon is not offered (Summon Flying Steed below level 4).
+    const creatures = summonCreatures(actionDefinition);
+    const options = discovery.options.map(option => createPaymentChoiceOption(option, choiceDefinition, resourceById))
+      .filter(option => !creatures.length || !creatures.every(creature => summonsNothing(actionDefinition.summon, creature, option.metadata.castingLevel)));
+    if ( discovery.options.length && !options.length ) Object.assign(discovery, {status: "unavailable", code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING,
+      failures: [{code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING}]});
     return {
       ...base,
       options,
       payment: {
         status: discovery.status,
         code: discovery.code,
-        defaultOptionId: options.find(option => option.paymentOptionId === selectDefaultPaymentOption(discovery.options)?.id)?.id ?? null,
+        defaultOptionId: options.find(option => option.paymentOptionId === selectDefaultPaymentOption(options.map(entry => entry.paymentPlan))?.id)?.id ?? null,
         options: options.map(option => ({
           id: option.id,
           paymentOptionId: option.paymentOptionId,
@@ -1650,8 +1686,11 @@ export const castsWithSlot = (plan, tags) => spendsSpellSlot(plan) && (tags ?? [
 /** The level of the spell slot a resolved configuration spends, or null: a cast paid with an item's charges, or free, has a `castingLevel` but no slot. */
 export const spentSlotLevel = configuration => (spendsSpellSlot(configuration?.selectedPaymentPlan) ? configuration.castingLevel ?? null : null);
 
+/** The level a cast's choices make it: its slot's, or a fixed one's. */
+const castingLevelOf = selections => firstDefined(selections.map(selection => finiteNumber(selection.metadata?.castingLevel)));
+
 function createResolvedConfiguration({baseDefinition, effectiveDefinition, discovery, selections, applied, payment}) {
-  const castingLevel = firstDefined(selections.map(selection => finiteNumber(selection.metadata?.castingLevel)));
+  const castingLevel = castingLevelOf(selections);
 
   return {
     id: `configuration:${effectiveDefinition.id}`,

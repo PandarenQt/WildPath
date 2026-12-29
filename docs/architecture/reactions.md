@@ -64,14 +64,15 @@ This is intentionally simple until the combat/timeline layer provides richer ord
 - closes immediately when no candidates are eligible, or
 - creates one `reaction-choice` pending request for the next reactor's candidate group.
 
-Multiple options for the same reactor are presented in one request with a Decline option (one option for each
+Multiple options for the same reactor are presented in one request with a Decline option ("No reaction", or "Don't use" when
+none of them costs a Reaction: Divine Smite) (one option for each
 slot of a reaction spell whose only choice is its slot: `slotOptions`, see `prompts.md`). Multiple
 reactors are offered in deterministic order; declining the current group advances to the next group.
 
 **What happened, in one line (2026-11-16).** The request's question (`payload.label`, `labelData`, lang
 `REACTIONS.Event.*`) is the event it answers, built from the window's event alone (`reactionEventLine`): on
-`action.declared` the source "is about to attack" (an Action with an attack roll, `data.attacks`; Q50) or "is about to
-use" its Action; on a hit or miss, and on a hit's damage about to land (Q48: Arrow-Catching Shield), its attack "hit" or
+`action.declared` the source "is about to cast" a spell by name (at its target, for an attack roll; Q171 (d)), "is about to
+attack" (any other Action with an attack roll, `data.attacks`; Q50, and an unnamed caster's) or "is about to use" its Action; on a hit or miss, and on a hit's damage about to land (Q48: Arrow-Catching Shield), its attack "hit" or
 "missed"; damage coming or dealt, a successful check, a push or pull, a move. Names are each entity ref's public `name`
 (`normalizeEntityRef` keeps one when given: the runtime's Action source and targets, a reaction's own source and target,
 a moving Token on a drag or staged move), from one part, `publicName(token)` in `entity-refs.mjs`, never a hidden Token's: an unnamed source is "A creature", and a target is named only when it is the event's one target.
@@ -990,7 +991,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - **Creature types (2026-10-21).** An NPC carries its creature type (`details.type`, `details.subtype`, converted from
     dnd5e; a custom one is its label), a character `humanoid`. A reaction's predicates see the first target's
     (`targetType`), as an attack's do (`attack.targetType`), and the event source's (`sourceType`: Holy Aura's Fiend or
-    Undead attacker). Divine Smite's Undead or Fiend version is offered only on
+    Undead attacker). Divine Smite's Undead or Fiend version, and Paladin's Smite's, is offered only on
     such a creature, the plain one only on any other: live, on a Zombie only the first, on a Bandit Captain only the
     second. World migration 4 gives an NPC converted earlier the type of its compendium creature.
 

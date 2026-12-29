@@ -4743,6 +4743,8 @@ test("Divine Smite: the 2024 spell on its own melee hit; Paladin's Smite brings 
   assert.deepEqual([free.system.definition.costs, free.system.definition.tags], [{allOf: []}, ["spell", "spell:divine-smite", "smite"]]);
   assert.deepEqual(Object.values(free.system.definition.configuration[0].levelByResourceId), [1, 2, 3, 4, 1], "5d8 at most");
   assert.equal(free.system.ruleElements[0].data.onlyWithoutOtherSlotSpell, true);
+  assert.deepEqual([free, freeUnholy].map(item => item.system.ruleElements[0].data.triggerPredicate), [{not: unholyType}, unholyType],
+    "each only on its kind of creature, as the 2024 spell's");
   assert.equal(free.system.ruleElements[0].data.ownTurn, undefined, "it takes no action, so on any turn");
   assert.equal(freeUnholy.system.definition.damage[0].expression.number, 3);
   assert.equal(validateActionDefinition(free.system.definition).ok, true);

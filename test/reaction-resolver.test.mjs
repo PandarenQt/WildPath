@@ -49,6 +49,7 @@ import {
   createReactionWindowStage,
   discoverReactionCandidates,
   planReactionWindow,
+  reactionEventLine,
   resolveReactionChoiceResponse
 } from "../module/resolvers/reaction-resolver.mjs";
 import {actorSystem as baseSystem, actionItem} from "./fixtures/action-pipeline.mjs";
@@ -823,4 +824,25 @@ test("a knocking-out attack passes that on to what its own creature adds on the 
   };
   assert.deepEqual([knocksOut(), knocksOut({reactor: "goblin"}), knocksOut({attack: {type: "melee"}}), knocksOut({knockOut: false})],
     [true, false, false, false]);
+});
+
+test("a reaction prompt names the spell being cast, an attack roll's too, and its target; a caster not named to the table keeps the plain line", () => {
+  const line = ({name="Mage", tags=["spell"], attacks=false, action="Fire Bolt", targets=[{name: "Ward"}]}={}) => {
+    const {label, labelData} = reactionEventLine({type: "action.declared", source: {name}, targets, tags, data: {attacks, action: {name: action}}});
+    return [label.split(".").at(-1), labelData];
+  };
+  assert.deepEqual(line({attacks: true}), ["CastTo", {name: "Mage", target: "Ward", action: "Fire Bolt"}]);
+  assert.deepEqual(line({attacks: true, targets: [{}]}), ["Cast", {name: "Mage", action: "Fire Bolt"}], "a hidden target is not named");
+  assert.deepEqual(line({action: "Fireball"}), ["Cast", {name: "Mage", action: "Fireball"}]);
+  assert.deepEqual(line({name: null, attacks: true}), ["AttackTo", {name: "WILDPATH.REACTIONS.Event.Someone", target: "Ward"}]);
+  assert.deepEqual(line({tags: ["melee"], attacks: true}), ["AttackTo", {name: "Mage", target: "Ward"}]);
+  assert.deepEqual(line({tags: []}), ["Use", {name: "Mage", action: "Fire Bolt"}]);
+});
+
+test("declining what costs no Reaction (Divine Smite) says so plainly; a reaction keeps No reaction", () => {
+  const trigger = reactionTrigger();
+  const declines = (capability, resourceId) => planReactionWindow({parentState: parentState(), event: hitEvent(),
+    triggers: [{...trigger, reaction: {...trigger.reaction, cost: {allOf: [{capability, amount: 1}]}}}],
+    resourcesByActor: {defender: [createBuiltinEconomyResource(resourceId, {current: 1, maximum: 1})]}}).request.payload.options.at(-1).label;
+  assert.deepEqual([declines(ECONOMY_CAPABILITIES.BONUS_ACTION, "economy.bonus-action"), declines(ECONOMY_CAPABILITIES.REACTION, "economy.reaction")], ["WILDPATH.REACTIONS.DontUse", "WILDPATH.REACTIONS.Decline"]);
 });

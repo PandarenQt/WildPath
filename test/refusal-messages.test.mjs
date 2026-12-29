@@ -76,6 +76,7 @@ test("a save with no DC (a caster with no spellcasting ability) says so instead 
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "MISSING_DC"}, gm), lang.WILDPATH.REFUSAL.NoSaveDC);
   assert.equal(refusalMessage({code: "MISSING_DC"}, {...gm, user: {isGM: false}}), lang.WILDPATH.REFUSAL.NoSaveDC);
   // A reason that is no code, even one named like an Object method, still reaches the GM as it is.
+  assert.equal(refusalMessage({code: "ACTION_CONFIGURATION_INVALID", reason: "SUMMONS_NOTHING"}, {...gm, user: {isGM: false}}), lang.WILDPATH.REFUSAL.SummonsNothing);
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "toString"}, gm), "RAW toString");
 });
 
