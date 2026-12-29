@@ -135,6 +135,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 
 **For GMs and module makers**
 
+- Homebrew reactions can do more: answer damage that would drop a creature and leave it at 1 Hit Point, take only part of another's damage or take it as another type, make a hit a Critical Hit, and multiply the number they roll.
 - When control of a creature ends, a player gets back the ownership they had before.
 - Older worlds are cleaned once of an ownership setting that shut players out of creatures they had controlled. Nobody gets more access by it.
 - Passing time and resting no longer load every unlinked creature on every map.

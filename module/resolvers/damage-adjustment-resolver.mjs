@@ -75,14 +75,16 @@ export function adjustDamageResult(damageResult, profile={}) {
       adjustedAmount: component.amount * times}]));
   const immune = applyImmunities(dealt, normalizedProfile);
   // An `attackOnly` reduction (Heavy Armor Master's "hit by an attack") only on damage an attack's hit dealt.
-  const reduced = applyReductions(immune.components, {...normalizedProfile,
-    reductions: normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true))});
+  const counted = normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true));
+  const reduced = applyReductions(immune.components, {...normalizedProfile, reductions: counted.filter(reduction => !reduction.afterResistance)});
   // A `wholeHit` halving (Uncanny Dodge) is no Resistance, so it comes first and a Resistance halves what it leaves.
   const {resistances} = normalizedProfile;
   const halved = applyMultipliers(reduced.components, {...normalizedProfile, vulnerabilities: [],
     resistances: resistances.filter(adjustment => adjustment.wholeHit)});
   const typed = applyMultipliers(halved.components, {...normalizedProfile, resistances: resistances.filter(adjustment => !adjustment.wholeHit)});
-  const absorbed = applyAbsorptions(typed.components, normalizedProfile);
+  // One that says it comes off what is left after Resistance and Vulnerability (a rider's `reduceDamage.afterResistance`).
+  const lessened = applyReductions(typed.components, {...normalizedProfile, reductions: counted.filter(reduction => reduction.afterResistance)});
+  const absorbed = applyAbsorptions(lessened.components, normalizedProfile);
   absorbed.absorptionResults.push(...immune.absorptionResults);
   const held = applyDamageThreshold(absorbed.components, normalizedProfile);
   const adjustedComponents = held.components.map(component => ({
@@ -94,7 +96,7 @@ export function adjustDamageResult(damageResult, profile={}) {
   })).map(({adjustments, ...component}) => component);
   const originalTotal = originalComponents.reduce((sum, component) => sum + component.amount, 0);
   const adjustedTotal = adjustedComponents.reduce((sum, component) => sum + component.amount, 0);
-  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...halved.applications, ...typed.applications, ...absorbed.applications,
+  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...halved.applications, ...typed.applications, ...lessened.applications, ...absorbed.applications,
     ...held.applications];
 
   return {
@@ -181,7 +183,8 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
     absorptions: normalizeAmountAdjustments(profile.absorptions ?? profile.damageAbsorptions ?? profile.absorption, "absorption",
       entry => ({resourceId: String(entry.resourceId ?? entry.resource ?? entry.targetResourceId ?? "health")})),
     reductions: normalizeAmountAdjustments(profile.reductions ?? profile.damageReductions ?? profile.reduction, "reduction",
-      entry => ({...(entry.attackOnly === true ? {attackOnly: true} : {}), ...causesOf(entry)})),
+      entry => ({...(entry.attackOnly === true ? {attackOnly: true} : {}),
+        ...(entry.afterResistance === true ? {afterResistance: true} : {}), ...causesOf(entry)})),
     // Damage types whose Resistance the damage ignores (its attacker's: Boon of Irresistible Offense).
     ignoresResistance: [...new Set((profile.ignoresResistance ?? []).map(String))],
     // ... and whose Immunity it ignores (`ignore-immunity`); absent for almost all damage.
@@ -301,7 +304,7 @@ function applyMultipliers(components, profile) {
 }
 
 /** `total` split over parts in proportion to `amounts`, whole shares going to the largest remainders first. */
-function splitTotal(total, amounts) {
+export function splitTotal(total, amounts) {
   const sum = amounts.reduce((value, amount) => value + amount, 0);
   if ( !(sum > 0) ) return amounts.map(() => 0);
   const exact = amounts.map(amount => (total * amount) / sum);
@@ -556,7 +559,7 @@ function normalizeDamageComponentForAdjustment(component={}) {
   };
 }
 
-function groupByDamageType(components) {
+export function groupByDamageType(components) {
   const groups = {};
   for ( const component of components ) {
     groups[component.damageType] = (groups[component.damageType] ?? 0) + component.amount;

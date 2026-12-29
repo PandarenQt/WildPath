@@ -61,7 +61,8 @@ const ALSO_READ_AT = {
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
-  "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
+  "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all reduceDamage.afterResistance leaveAt critical redirectDamage.share redirectDamage.damageType "
+    + ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"].map(key => `${key}.multiply`).join(" "),
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   "Action:area.persistence": "replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
@@ -116,7 +117,7 @@ const ALSO_FACTS = anyOf([
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
   "event.data.attackResolution.(hits|misses).length", "event.data.attackResults.0.(margin|outcome)", "event.data.attackResults.0.roll.(mode|total|die)",
   "event.data.(test|ability|skill|success|natural|total|margin|concentration|successes|failures|stable|died)",
-  "event.data.(|relations.{self}.)damage", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
+  "event.data.(|relations.{self}.)(damage|wouldDrop|saveSuccess)", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
   "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)"

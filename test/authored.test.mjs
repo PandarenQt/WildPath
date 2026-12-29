@@ -279,6 +279,8 @@ test("the check tells what does nothing, what is there twice and what is still b
   const use = definition => ({add: [{name: "Use", definition}]});
   const near = {atMost: {path: "toSource.{self}.distance", value: 5}}, poisoned = {hasCondition: "poisoned"};
   const reduce = match => reaction("damage.applied", {match, action: {range: {type: "self"}, targeting: {type: "self"}, rider: {reduceDamage: {dice: dice(1, 6)}}}});
+  const rider = (event, match, own, triggerPredicate) => reaction(event, {match, ...(triggerPredicate ? {triggerPredicate} : {}), action: {range: {type: "self"}, targeting: {type: "self"}, rider: own}});
+  const drops = {equals: {path: "event.data.relations.{self}.wouldDrop", value: true}};
   const others = ["acid", "bludgeoning", "cold", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"].map(type => `damage:${type}`);
   const summons = (range, targeting) => use({range, targeting, ends: {summons: true, fromSource: true}});
   const spend = (requires, min=1) => ({pools: [{maximum: 5}], ...use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "healing-1", expression: {type: "constant", value: 1}}], ...(requires ? {requires} : {}),
@@ -321,6 +323,9 @@ test("the check tells what does nothing, what is there twice and what is still b
     [bound({save: {ability: "wits", dc: {value: "{{charges}}"}}}), /here its \{\{/, bound({})],
     [spend(), /poolLeft/, spend(null, 0)],
     [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})],
+    [rider("damage.applied", {phase: "interrupt"}, {leaveAt: 1}), /rider\.leaveAt/, rider("damage.applied", {phase: "before"}, {leaveAt: 1})],
+    [rider("damage.applied", {phase: "before"}, {critical: true}), /rider\.critical/, rider("attack.hit", {phase: "interrupt"}, {critical: true})],
+    [rider("damage.applied", {phase: "interrupt"}, {tags: ["ward"]}, drops), /wouldDrop/, rider("damage.applied", {phase: "before"}, {leaveAt: 1}, drops)],
     [use({...ward, sourceDamage: [{expression: dice(1, 4), damageType: "fire", predicate: poisoned}]}), /row's predicate is never read/, use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", predicate: poisoned, ignoreResistance: true, ignoreImmunity: true}]})],
     [optioned([{type: "add-healing", healing: [{expression: dice(1, 4), predicate: poisoned}]}]), /row's predicate is never read/, optioned([{type: "add-healing", healing: [{id: "more", expression: dice(1, 4), healingType: "temporary"}]}])],
     [reaction("attack.hit", {match: {notTargetTokenId: "{self}"}}), /match reads only/, reaction("attack.hit", {predicate: {not: {equals: {path: "toTarget.{self}.self", value: true}}}})],

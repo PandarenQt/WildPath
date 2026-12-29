@@ -443,6 +443,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.otherFalls", "otherFalls names how many more falls it spares and within how many feet."));
   }
   if ( definition.rider?.reduceDamage != null ) validateReduceDamage(definition.rider.reduceDamage, errors);
+  if ( definition.rider != null ) validateRiderNumbers(definition, errors);
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
@@ -2834,13 +2835,40 @@ function validateRerollDamage(definition, errors) {
  * the damage of those types in a mixed hit, `all` takes all of it.
  */
 function validateReduceDamage(reduceDamage, errors) {
-  const {types, all, every, dice, bonus} = reduceDamage;
+  const {types, all, every, dice, bonus, afterResistance} = reduceDamage;
   const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.reduceDamage.${key}`, reason));
   if ( (types != null) && !(Array.isArray(types) && types.length && types.every(isValidDamageType)) ) fail("types", "reduceDamage's types is a list of damage types.");
   if ( (all != null) && (typeof all !== "boolean") ) fail("all", "reduceDamage's all is true or false.");
   if ( (every != null) && ((typeof every !== "boolean") || (every && !all)) ) fail("every", "reduceDamage's every is true or false, beside all: true.");
   if ( (all === true) && ((dice != null) || (bonus != null)) ) fail("all", "reduceDamage takes all of the damage or an amount of it (dice, bonus), not both.");
+  if ( (afterResistance != null) && ((typeof afterResistance !== "boolean") || (afterResistance && all)) ) {
+    fail("afterResistance", "reduceDamage's afterResistance is true or false, beside an amount (dice).");
+  }
   if ( isPlainObject(reduceDamage) && !all && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
+}
+
+/**
+ * A rider's numbers: `multiply` on each amount it rolls (above 0, or a value expression), `leaveAt` (Hit Points, from 1),
+ * `reducePush` (feet), a redirect's `share` (above 0, below 1) and `damageType`, and `critical` (true or false).
+ */
+function validateRiderNumbers(definition, errors) {
+  const {rider} = definition;
+  const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.${key}`, reason));
+  const number = (value, key, ok, reason) => {
+    if ( value == null ) return;
+    if ( isPlainObject(value) ) return validateValueExpressionShape(value, `rider.${key}`, errors);
+    const token = (typeof value === "string") ? /^\{\{([\w-]+)\}\}$/u.exec(value)?.[1] : null;
+    if ( !(token ? boundTokens(definition).has(token) : ok(value)) ) fail(key, reason);
+  };
+  for ( const key of ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"] ) {
+    number(rider[key]?.multiply, `${key}.multiply`, value => Number.isFinite(value) && (value > 0), "multiply is a number above 0 or a value expression.");
+  }
+  number(rider.leaveAt, "leaveAt", value => Number.isInteger(value) && (value >= 1), "leaveAt is a whole number of Hit Points from 1, or a value expression.");
+  number(rider.reducePush, "reducePush", value => Number.isFinite(Number(value)), "reducePush is a number of feet or a value expression.");
+  if ( (rider.critical != null) && (typeof rider.critical !== "boolean") ) fail("critical", "critical is true or false.");
+  const {share, damageType} = rider.redirectDamage ?? {};
+  if ( (share != null) && !(Number.isFinite(share) && (share > 0) && (share < 1)) ) fail("redirectDamage.share", "share is the part of the damage that moves, above 0 and below 1.");
+  if ( (damageType != null) && !isValidDamageType(damageType) ) fail("redirectDamage.damageType", "damageType is a damage type.");
 }
 
 /**

@@ -632,7 +632,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     each (2026-12-28: every dart of a Magic Missile, for Shield). `all` beside `dice` or
     `bonus`, a `types` that is no list of damage types, or one with neither `dice` nor `all` is refused
     (`rider.reduceDamage.<key>`). Without either field it takes from the whole hit, as before. `dice` may also be an
-    amount without dice, rounded down: half its fire is a `divide` of `event.data.damageByType.fire` by 2 with `types: ["fire"]`.
+    amount without dice, rounded down (`afterResistance: true`: off what is left after Resistance and Vulnerability, not before): half its fire is a `divide` of `event.data.damageByType.fire` by 2 with `types: ["fire"]`.
   - **Countercharm** (bard): a test offer with a `range` (30 ft), the conditions it answers (`against`: Charmed,
     Frightened), its `pool` (its Reaction) and a `rollMode` (Advantage). When a creature fails a save against an effect
     giving one of them, it or an ally within range that has it may reroll that save (`withAllyTestOffers`): the reroll
@@ -680,6 +680,15 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   its targets the creatures it will damage (an attack, a save, an area, a fall, a condition's damage at turn start), with
   their sizes and distances. Hellish Rebuke and Retaliation keep answering the `interrupt` phase, after damage. A
   creature's own Action that damages itself (a fall, its Bleeding) offers its own reactions on itself.
+  - **What the damage will do (2026-12-29).** The event also tells, for its first creature (`event.data.<fact>`) and for each
+    in its relation (`event.data.relations.{self}.<fact>`): `health` (`{from, to, max}`, after its Resistances and what
+    earlier reactions changed), `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it up does; a save
+    against dropping counts as a drop, not yet rolled) and `saveSuccess` when it saved against the Action. They are planned
+    and written nowhere (`comingOutcomes`). A creature about to drop still has its Reaction here; after the damage it has
+    not (`actionReactionDiscoveryOptions`).
+  - **`rider.leaveAt`**: Hit Points from 1, a number or a value expression of the reacting creature. Damage that would drop
+    the reactor (with `protects: "target"` the first creature damaged) leaves it at that many, massive damage too, before
+    any rule of its own is spent (`durability.leftAtByTarget`, `zeroHpOutcomes`). Homebrew: an oath that holds an ally up.
 
   Live (two browsers, 14.369): the Bandit Captain with Stone's Endurance saved against Player1's Hellish Rebuke (10,
   halved) and took 4; fell 20 ft for 7 and took 1; and at the start of its turn absorbed all of its Bleeding.
@@ -690,7 +699,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   its failed saves or hits, not its source, none above its `maxSize`. Not named `movement.*`, which Action reaction
   services drop.
   - **Dwarven Plate** (SRD): its rider `reducePush: 10` takes 10 feet off the push on its own creature
-    (`input.pushReduction`, feet by Token id). shortcut: always the full 10 feet, and "along the ground" isn't checked.
+    (`input.pushReduction`, feet by Token id). It may be a value expression of the reactor. shortcut: always the full 10
+    feet, and "along the ground" isn't checked.
   - A magic item's reaction is offered only while its item is equipped and, when it needs attunement, attuned (as using
     it is), so an unattuned Cube of Force or Helm of Brilliance no longer offers its reaction.
 - **After a reduction (wave E B10).** Once an Action's damage is planned, after the after-damage window, a fourth
@@ -788,6 +798,12 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       2024 Goblin Boss's "a Small or Medium ally" is `{oneOf: {path: "size", values: ["small", "medium"]}}`; the same
       key fits any redirect with a size, type or sight limit, and so do `retarget.eligible` and `targetChoice.eligible`,
       which go through the same pick (`redirectChoice`).
+      `share` (above 0, below 1) moves only that part of the hit, rounded down over its total and split over its types, the
+      rest staying where it was; `damageType` is the type the moved damage is dealt as. The Resistances of each creature
+      then apply to its own part.
+    - `critical: true` (on `attack.hit`) makes the hit a Critical Hit before its damage is rolled, beside the rest of the
+      rider; a hit made a normal one, or a creature no attack is critical on, stays so. shortcut: each of several hits on
+      that creature.
     - **Offered only while someone qualifies (Q47).** A reaction that picks a creature around it gets one more term on
       its Trigger's predicate, `redirectable.<key>`, which the reaction services work out when read with
       `redirectTokens` and the exclusions `redirectChoice` uses, so the prompt and the pick agree: a redirect to a
@@ -1014,7 +1030,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - **On a damage roll (2026-10-20):** "Cutting Words (Damage)", an Action the main one grants. It reacts to
     `damage.applied` before the damage is planned. Its rider `damagePenalty` takes its die off the rolled damage
     components in order, before any target's share (half on a save) is worked out.
-  - A rider's die may also be a flat amount (`{type: "constant"}`), for homebrew.
+  - A rider's die may also be a flat amount (`{type: "constant"}`), for homebrew. `multiply` beside `dice` (on
+    `attackPenalty`, `reduceDamage`, `damagePenalty`, `missChance`; a number above 0 or a value expression) multiplies the
+    dice and `bonus` together, rounded down.
   - Live (two browsers, 14.369): the Bandit Captain's Scimitar rolled 5 against QA Ally. Player1's QA Caster (bard 10)
     used Cutting Words (Damage), rolled a 1 on its d10, and QA Ally took 4. Live: the Bandit Captain's Scimitar (16)
   hit QA Caster as a level-10 bard; Player1 used Cutting Words, and the attack missed. A Reaction and a Bardic

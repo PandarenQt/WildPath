@@ -110,6 +110,7 @@ import {resolveDamageTargets} from "./damage-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {ATTACK_DEFAULT_POLICY, isNaturalCriticalHit, resolveAttackTargets} from "./attack-resolver.mjs";
+import {groupByDamageType, splitTotal} from "./damage-adjustment-resolver.mjs";
 import {SAVE_OUTCOMES, resolveSaveAgainstDC, succeedInstead, resolveSaveTargets} from "./save-resolver.mjs";
 import {CONCENTRATION_OUTCOMES, planConcentrationChecks, resolveConcentrationCheckResults} from "./concentration-resolver.mjs";
 import {planEffectLifecycle} from "./effect-lifecycle-resolver.mjs";
@@ -660,6 +661,12 @@ function damageComingReactionEvent(state, services={}) {
   // As rolled: no Resistance or reduction has changed it yet.
   const related = withDamage(targetRelations(input, damaged), damaged, target => dealt
     .filter(result => sameTargetRefs(targetLookupRefs(result.target), targetLookupRefs(target))));
+  // What it will leave each creature with (`health`, `wouldDrop`) and how its save went (`saveSuccess`), its own in its relation.
+  const comingFacts = comingOutcomes(state, input, services, damageResolution);
+  for ( const target of damaged ) {
+    const entry = related.relations?.[target?.tokenId ?? target?.id];
+    if ( entry ) Object.assign(entry, comingFacts(target));
+  }
   return createAutomationEvent({
     id: `event:${state.id}:damage-coming`,
     type: AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED,
@@ -672,10 +679,33 @@ function damageComingReactionEvent(state, services={}) {
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       ...related,
+      ...comingFacts(damaged[0]),
       damageTypes,
       timing: REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE
     }
   });
+}
+
+/**
+ * What the coming damage would do to a creature, planned now and written nowhere: `health` `{from, to, max}` after its
+ * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
+ * up does: a save against dropping is not known yet), and `saveSuccess` when it saved against the Action.
+ */
+function comingOutcomes(state, input, services, damageResolution) {
+  const durability = zeroHpRulesNow(preparePlanningDurabilityOptions(input.durability, services.targetActors, services.snapshotActor,
+    services.damageProfileOf), state.actionDefinition, services.zeroHpOf);
+  const planned = durability ? resolveDamageDurability({damage: input.damage, durability, damageResolution,
+    actionContext: {action: null, source: state.source ?? null}}) : null;
+  const sure = Object.fromEntries(Object.entries(durability?.zeroHpByTarget ?? {}).filter(([, rule]) => rule?.mode !== "save"));
+  const plans = planned ? zeroHpOutcomes(state, {...input, durability: {...durability, zeroHpByTarget: sure, onReduce: null}}, planned)
+    .durabilityResolution.mutationPlans : [];
+  const {successes=[], failures=[]} = state.results?.saveResolution ?? {};
+  const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
+  return target => {
+    const health = damagedHealth({mutationPlans: plans}, target);
+    return {...(health ? {health, wouldDrop: (health.from > 0) && !(health.to > 0)} : {}),
+      ...(among(successes, target) ? {saveSuccess: true} : among(failures, target) ? {saveSuccess: false} : {})};
+  };
 }
 
 /**
@@ -2308,7 +2338,8 @@ function withOutcomeOverrides(entries, outcomesByTarget) {
   if ( !outcomesByTarget ) return entries;
   return normalizeArray(entries).map(entry => {
     const outcome = outcomesByTarget[rollModeTargetKey(entry?.target ?? entry)];
-    return outcome ? {...entry, overrides: [...(entry?.overrides ?? []), (typeof outcome === "object") ? outcome : {type: outcome}]} : entry;
+    return outcome ? {...entry, overrides: [...(entry?.overrides ?? []),
+      ...[outcome].flat().map(each => ((typeof each === "object") ? each : {type: each}))]} : entry;
   });
 }
 
@@ -4267,10 +4298,12 @@ function startingConcentration(state, input) {
 function zeroHpOutcomes(state, input, durabilityResolution) {
   const byTarget = input.durability?.zeroHpByTarget ?? {};
   const wards = input.durability?.deathWardsByTarget ?? {};
+  // A reaction's own (`rider.leaveAt`), already paid for: it answers first, massive damage too, and spends no rule of the creature's.
+  const leftAt = input.durability?.leftAtByTarget ?? {};
   const onReduce = input.durability?.onReduce ?? null;
   const entries = durabilityResolution?.mutationPlans ?? [];
   const none = {durabilityResolution, plans: [], records: [], state, rolled: null};
-  if ( !entries.length || (!Object.keys(byTarget).length && !Object.keys(wards).length && !onReduce) ) return none;
+  if ( !entries.length || (!onReduce && ![byTarget, wards, leftAt].some(rules => Object.keys(rules).length)) ) return none;
   const critical = new Set((state.results?.attackResolution?.hits ?? []).filter(hit => hit.outcome === "criticalHit")
     .map(hit => rollModeTargetKey(hit.target)));
   const rolled = {...(input.zeroHpRolled ?? {})};
@@ -4292,7 +4325,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       continue;
     }
     const key = rollModeTargetKey(entry.target);
-    const rule = (dropsToZero(plan) ? byTarget : wards)[key];
+    const rule = leftAt[key] ?? (dropsToZero(plan) ? byTarget : wards)[key];
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
     const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
     let kept = false;
@@ -4652,8 +4685,13 @@ function createPaymentStage() {
       const rider = own
         ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
           ...(ward?.candidate ? {absorbFromPool: {...clonePlain(own.absorbFromPool), payer: ward.candidate}} : {}),
-          ...(reduction ? {reduceDamage: own.reduceDamage.types ? {amount: reduction.total, types: own.reduceDamage.types} : reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
+          ...(reduction ? {reduceDamage: (own.reduceDamage.types || own.reduceDamage.afterResistance) ? {amount: reduction.total,
+            ...(own.reduceDamage.types ? {types: own.reduceDamage.types} : {}), ...(own.reduceDamage.afterResistance ? {afterResistance: true} : {})}
+            : reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
+          // Numbers its own creature's data decides, worked out as it pays.
+          ...Object.fromEntries(["leaveAt", "reducePush"].filter(key => own[key] && (typeof own[key] === "object"))
+            .map(key => [key, riderNumber(own[key], input)])),
           // How many dice it rolls again, by its own creature's numbers (Empowered Spell's kind, bought with charges).
           ...(own.rerollDamage ? {rerollDamage: {...clonePlain(own.rerollDamage), count: Math.trunc(Number((typeof own.rerollDamage.count === "object")
             ? evaluateValueExpression(own.rerollDamage.count, {actorSystem: input.actorSystem ?? null}).value : own.rerollDamage.count) || 0)}} : {}),
@@ -5451,6 +5489,7 @@ function actorSystemForReactionCandidate(candidate, actorSystemsByActor) {
 
 function reevaluateParentAfterReaction({parentState, childState, window, services={}}) {
   let state = createResolutionState(parentState);
+  let patch = null;
   const directive = childState?.results?.parentDirective;
   // A rider lowering its attack roll (Cutting Words) is checked again against its targets, as a Parry's AC is.
   const penalty = Number(directive?.data?.attackPenalty);
@@ -5469,7 +5508,16 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
     // Mirror Image: its creature's hit lands on a duplicate, so the attack is judged again with that hit a miss.
     state = updateResolutionState(state, {input: {...state.input, attack: {...state.input.attack,
       outcomesByTarget: {...(state.input.attack.outcomesByTarget ?? {}), [decoy.targetKey]: {type: "decoy", from: decoy.from ?? null}}}}});
-  } else if ( directive?.type === "augment" ) return riderPatch(state, directive.data ?? {}, {window, childState});
+  } else if ( directive?.type === "augment" ) {
+    patch = riderPatch(state, directive.data ?? {}, {window, childState});
+    // `critical`: the hit it answers is a Critical Hit, so the attack is judged again with the rest of the rider in it.
+    // shortcut: each of several hits on that creature (rays) is one then; upgrade with an override for one hit.
+    const struck = rollModeTargetKey(state.results?.attackResolution?.hits?.[0]?.target);
+    if ( (directive.data?.critical !== true) || !struck || (window?.timing !== REACTION_WINDOW_TIMINGS.AFTER_OUTCOME) ) return patch;
+    const attack = patch.inputPatch.attack ?? state.input.attack;
+    state = updateResolutionState(state, {input: {...state.input, ...patch.inputPatch, attack: {...attack, outcomesByTarget:
+      {...(attack.outcomesByTarget ?? {}), [struck]: [attack.outcomesByTarget?.[struck] ?? [], "critical-on-hit"].flat()}}}});
+  }
   if ( window?.timing !== REACTION_WINDOW_TIMINGS.AFTER_OUTCOME && window?.timing !== REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE ) {
     return null;
   }
@@ -5524,7 +5572,7 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
     childResolutionId: childState?.id ?? null,
     before: summarizeAttackOutcome(before),
     after: summarizeAttackOutcome(after),
-    inputPatch: {attack},
+    inputPatch: {...patch?.inputPatch, attack},
     results: {
       attackResolution: after,
       ...(actionResult ? {actionResult} : {})
@@ -5556,10 +5604,12 @@ function riderRoll(state, input, spec, key) {
     dice = (row === undefined) ? null : dice.rows[String(row)] ?? dice.rows[row];
   }
   const bonusOf = () => (spec.bonus ? (Number(evaluateValueExpression(spec.bonus, context).value) || 0) : 0);
+  // Its dice and bonus together, times `multiply` ("five times the number rolled", "half"), rounded down.
+  const amountOf = total => Math.max((spec.multiply == null) ? total + bonusOf() : Math.floor((total + bonusOf()) * riderNumber(spec.multiply, input)), 0);
   // An amount without dice (a homebrew rider: a number, half the damage coming) needs no roll.
   if ( dice?.type !== "dice" ) {
     const flat = (dice == null) ? null : evaluateValueExpression(dice, context);
-    return flat?.ok ? {total: Math.max(Math.floor(flat.value) + bonusOf(), 0)} : null;
+    return flat?.ok ? {total: amountOf((spec.multiply == null) ? Math.floor(flat.value) : flat.value)} : null;
   }
   if ( !(Number(dice.faces) > 0) ) return null;
   const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll,
@@ -5570,7 +5620,12 @@ function riderRoll(state, input, spec, key) {
     targets: [], original: {total: 0}});
   if ( rolled.wait ) return {wait: rolled.wait};
   if ( rolled.fail ) return null;
-  return {total: Math.max((Number(rolled.roll?.total) || 0) + bonusOf(), 0), rollResult: rolled.rollResult ?? null};
+  return {total: amountOf(Number(rolled.roll?.total) || 0), rollResult: rolled.rollResult ?? null};
+}
+
+/** A rider's number, its creature's when it is a value expression; 0 when it can't be worked out. */
+function riderNumber(value, input) {
+  return Number((value && (typeof value === "object")) ? evaluateValueExpression(value, {actorSystem: input.actorSystem ?? null}).value : value) || 0;
 }
 
 /**
@@ -5819,13 +5874,17 @@ function riderDurability(input, rider, childState) {
   const protectedId = (rider.protects === "target") ? protectedTokenId(childState) : null;
   // Its reactor and Action (`by`, `actionId`) name it in damage.reduced (damageReducedReactionEvent); planning ignores them.
   // Off the damage of some types only (`types`), or all of it (`all`); off each of the Action's hits on it (`every`), not one.
-  const {amount=rider.reduceDamage, types=null, all=false, every=false} = rider.reduceDamage ?? {};
+  const {amount=rider.reduceDamage, types=null, all=false, every=false, afterResistance=false} = rider.reduceDamage ?? {};
   if ( all || (Number(amount) > 0) ) durability = withDamageReduction(durability,
     protectedId ?? childState?.source?.tokenId ?? childState?.source?.actorId ?? null,
     {id: `rider:${childState?.id ?? "rider"}`, ...(all ? {type: "scaled", scale: 1} : {type: "flat", amount: Number(amount)}), ...(types ? {damageTypes: types} : {}), ...(every ? {every: true} : {}),
-      by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
+      ...(afterResistance ? {afterResistance: true} : {}), by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
   if ( rider.redirectTo?.target ) durability = withRedirect(durability, protectedId ?? protectedTokenId(childState), rider.redirectTo,
     rider.redirectDamage);
+  // It is left at that many Hit Points if the damage would drop it (zeroHpOutcomes).
+  const saved = protectedId ?? rollModeTargetKey(childState?.source);
+  if ( (Number(rider.leaveAt) >= 1) && saved ) durability = {...durability, leftAtByTarget: {...(durability.leftAtByTarget ?? {}),
+    [saved]: {mode: "set", name: childState?.actionDefinition?.label ?? "", hitPoints: Math.trunc(Number(rider.leaveAt))}}};
   // Projected Ward: its creature's pool takes the damage (after Resistance, before Temporary Hit Points), spent on that
   // creature by what it took (its `payer`, found at payment).
   const payer = rider.absorbFromPool?.payer;
@@ -5855,8 +5914,9 @@ function withRedirect(durability, fromKey, candidate, spec=null) {
   const options = (durability && (typeof durability === "object")) ? durability : {};
   if ( !fromKey || !candidate?.target ) return options;
   // The attack becomes the new creature's, with the same roll (Cloud Rune): against its AC.
-  const to = (spec?.sameRoll && Number.isFinite(Number(candidate.ac))) ? {...candidate.target, sameRollAgainst: Number(candidate.ac)}
-    : candidate.target;
+  const to = {...candidate.target, ...((spec?.sameRoll && Number.isFinite(Number(candidate.ac))) ? {sameRollAgainst: Number(candidate.ac)} : {}),
+    // Only a share of it, or as another type.
+    ...((Number(spec?.share) > 0) ? {share: Number(spec.share)} : {}), ...(spec?.damageType ? {asType: spec.damageType} : {})};
   return {...withCandidateDurability(options, candidate), redirectsByTarget: {...(options.redirectsByTarget ?? {}), [fromKey]: to}};
 }
 
@@ -5878,6 +5938,7 @@ function withCandidateDurability(options, candidate) {
  * `sameRollAgainst`, its AC with its cover) misses it when that roll is lower, unless its d20 is a natural 20 (the
  * attack's `policy` critical range): no damage. One Reaction moves one hit: only the creature's first damage result
  * moves (Magic Missile's other darts on it stay).
+ * Of a `share` of it, rounded down over the hit's total, the rest stays on the first creature; `asType` is the type it is dealt as.
  * shortcut: the attack's other effects (a rider, a condition) stay with the first target; upgrade by retargeting them.
  * shortcut: a critical from an override (an Unconscious first target within 5 ft) keeps its doubled dice on the new
  * creature, though only a natural 20 should stay critical (Q114); its damage is rolled before the move, so un-doubling
@@ -5891,12 +5952,12 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
   const rollAgainst = tokenId => normalizeArray(attackResolution?.hits ?? attackResolution?.results)
     .find(entry => String(entry?.target?.tokenId ?? "") === tokenId);
   const moved = new Set();
-  return {...damageResolution, results: normalizeArray(damageResolution.results).map(result => {
+  return {...damageResolution, results: normalizeArray(damageResolution.results).flatMap(result => {
     const from = String(result?.target?.tokenId ?? "");
     const redirect = redirectsByTarget[from];
     if ( !redirect || moved.has(from) ) return result;
     moved.add(from);
-    const {sameRollAgainst, ...to} = redirect;
+    const {sameRollAgainst, share=1, asType=null, ...to} = redirect;
     const hit = rollAgainst(from);
     // The roll without the first target's own roll bonuses (high ground, its `attacked` Modifiers); cover is never in the
     // roll (it raises the target's AC), so the new creature's cover is in its AC alone.
@@ -5906,9 +5967,24 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
     // A natural 20 (its critical range) hits the new creature too (Q48); an override's critical hits only by its total.
     const natural = isNaturalCriticalHit(hit?.roll?.die, {...ATTACK_DEFAULT_POLICY, ...policy});
     const missed = !natural && Number.isFinite(sameRollAgainst) && Number.isFinite(total) && (total < sameRollAgainst);
-    return {...result, target: clonePlain(to), redirectedFrom: clonePlain(result.target),
-      ...(missed ? {total: 0, components: [], byDamageType: {}, missed: true} : {})};
+    if ( missed ) return {...result, target: clonePlain(to), redirectedFrom: clonePlain(result.target), total: 0, components: [], byDamageType: {},
+      missed: true};
+    const amounts = normalizeArray(result.components).map(component => Number(component.amount) || 0);
+    const taken = (share < 1) ? splitTotal(Math.floor(amounts.reduce((sum, amount) => sum + amount, 0) * share), amounts) : amounts;
+    const part = (share < 1) ? withComponents(result, result.components.map((component, index) => ({...component, amount: taken[index]}))) : result;
+    const retyped = asType ? withComponents(part, normalizeArray(part.components).map(({metadata, ...component}) => {
+      const {damageTypeOptions: _options, ...kept} = metadata ?? {};
+      return {...component, damageType: asType, metadata: kept};
+    })) : part;
+    return [...((share < 1) ? [withComponents(result, result.components.map((component, index) => ({...component, amount: amounts[index] - taken[index]})))] : []),
+      {...retyped, target: clonePlain(to), redirectedFrom: clonePlain(result.target)}];
   })};
+}
+
+/** A damage result of these components, its totals theirs. */
+function withComponents(result, components) {
+  return {...result, components, total: components.reduce((sum, component) => sum + (Number(component.amount) || 0), 0),
+    byDamageType: groupByDamageType(components)};
 }
 
 /**
