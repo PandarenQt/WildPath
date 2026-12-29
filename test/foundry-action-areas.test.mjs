@@ -1755,6 +1755,10 @@ test("a lasting area's sections: {size, ac, hp, ruleElements?} on a wall whose b
   }
   assert.deepEqual(reasons({blocks: ["sight"], sections: ICE_SECTIONS}), ["area.persistence.sections"], "its walls must stop movement");
   assert.deepEqual(reasons({sections: ICE_SECTIONS}), ["area.persistence.sections"], "nor without walls");
+  const ring = width => validateActionDefinition({schemaVersion: 1, id: "action:ring", label: "Ring", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 20, unit: "ft"}, ...(width ? {width: {value: width, unit: "ft"}} : {}),
+      persistence: {blocks: ["move"], sections: ICE_SECTIONS}}}).errors.map(error => error.path);
+  assert.deepEqual([ring(5), ring(null)], [[], ["area.persistence.sections"]], "a ring is a wall too, a full circle is not");
   assert.deepEqual(reasons({blocks: ["move"], sections: ICE_SECTIONS}, "line"), ["area.persistence.sections"], "only a wall");
   const nonsense = area({blocks: ["move"], sections: {...ICE_SECTIONS, ruleElements: [{schemaVersion: 1, id: "x", type: "Nonsense", data: {}}]}});
   assert.deepEqual(validateActionDefinition(nonsense).errors.map(error => [error.path, error.code]),

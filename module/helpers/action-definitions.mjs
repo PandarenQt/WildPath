@@ -2417,7 +2417,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
- * `sections` makes a wall whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
+ * `sections` makes a wall or a ring whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
  * emanation (or an area cast on an object) surrounds inside it; `includesSpace` covers that Token's own cells instead, so a creature
@@ -2578,8 +2578,8 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       || ((sections.ruleElements != null) && !Array.isArray(sections.ruleElements))
       || ((sections.img != null) && !((typeof sections.img === "string") && IMAGE_PATH.test(sections.img))) ) {
       fail(".sections", "A wall's sections are {size: feet, ac and hp: positive whole numbers, ruleElements?: [...], img?: an image path}.");
-    } else if ( (shape !== "wall") || !(Array.isArray(blocks) && blocks.includes("move")) ) {
-      fail(".sections", "Only a wall whose blocks stop movement (\"move\") has sections.");
+    } else if ( !["wall", "ring"].includes(shape) || !(Array.isArray(blocks) && blocks.includes("move")) ) {
+      fail(".sections", "Only a wall or a ring (a radial area with a width) whose blocks stop movement (\"move\") has sections.");
     }
     if ( isPlainObject(sections) && Array.isArray(sections.ruleElements) ) {
       validateRuleElementList(sections.ruleElements, `${path}.sections.ruleElements`, errors);

@@ -20,6 +20,7 @@ import {
   cubeCornersAgainst,
   hexCubeCoresAgainst,
   suggestLanes,
+  ringSections,
   wallSections
 } from "../module/helpers/tactical-areas.mjs";
 
@@ -224,6 +225,22 @@ test("a wall's sections: its fields in order from its start, so many to a sectio
   const thick = createWallFootprint({start: {x: 0, y: 0}, end: {x: 5, y: 0}, length: 4, thickness: 3}).fields;
   assert.deepEqual(wallSections(thick, 2).map(section => [...new Set(section.map(field => field.x))]), [[0, 1], [2, 3]]);
   assert.deepEqual(wallSections(thick, 2).map(section => section.length), [6, 6]);
+});
+
+test("a ring's sections: arcs of about the size asked for, each in one piece, every field in one", () => {
+  const near = (a, b) => ("q" in a) ? Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.q + a.r - b.q - b.r)) === 1
+    : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) === 1;
+  for ( const [topology, origin, widthDistance, count] of [["square", {x: 9, y: 9}, 5, 16], ["square", {x: 9, y: 9}, 10, 14], ["hex", {q: 4, r: 4}, 5, 12]] ) {
+    const {fields} = createRadialFootprint({topology, origin, radiusDistance: 20, gridDistance: 5, widthDistance});
+    const sections = ringSections(fields, 2, widthDistance / 5);
+    assert.equal(sections.length, count, `${topology} ${widthDistance}`);
+    assert.equal(new Set(sections.flat()).size, fields.length);
+    for ( const section of sections ) {
+      const joined = [section[0]];
+      for ( const field of joined ) joined.push(...section.filter(other => !joined.includes(other) && near(field, other)));
+      assert.equal(joined.length, section.length, "one piece");
+    }
+  }
 });
 
 /** A disc of square fields `radius` fields around 0,0; a hex one `radius` steps around 0,0. */

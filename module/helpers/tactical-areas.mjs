@@ -171,6 +171,21 @@ export function wallSections(fields, perSection) {
 }
 
 /**
+ * A ring's fields (createRadialFootprint's with a width), in order round its middle, split into sections of about
+ * `perSection` fields of arc, `thickness` fields thick; as equal as they come, so none is a sliver.
+ */
+export function ringSections(fields, perSection, thickness=1) {
+  const points = fields.map(field => (("q" in field) ? {x: field.q + (field.r / 2), y: field.r * Math.sqrt(3) / 2} : field));
+  const middle = axis => points.reduce((sum, point) => sum + point[axis], 0) / (points.length || 1);
+  const [x, y] = [middle("x"), middle("y")];
+  const round = fields.map((field, index) => ({field, angle: Math.atan2(points[index].y - y, points[index].x - x)}))
+    .sort((a, b) => a.angle - b.angle).map(({field}) => field);
+  const count = Math.ceil(fields.length / (Math.max(1, Math.trunc(thickness) || 1) * Math.max(1, Math.trunc(perSection) || 1)));
+  const cut = index => Math.round((index * round.length) / count);
+  return Array.from({length: count}, (_, index) => round.slice(cut(index), cut(index + 1)));
+}
+
+/**
  * Whether `point` is on the same side of an area as `of` is (`other`: on the other), by points on the Scene, `area` the
  * centers of its fields: of a `ring`, inside or outside it; else of the line the area runs along (a wall's, thick or
  * slanted). A point the line runs through has no side: it is on neither, and an `of` with none has both.

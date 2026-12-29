@@ -144,6 +144,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Homebrew pushes can go a different distance on a successful save or a badly failed one, throw a creature up so that it falls, and give a condition to one that is stopped by a wall or another creature. The Builder has fields for the distances and the height.
 - A lasting area can act on the spaces near it (`area.persistence.margin`): within some feet all round, or only on one side of a wall or ring, the side its caster picks if you like.
 - A rule may cap what standing up, or mounting and dismounting, costs in feet, and take away the extra foot of crawling (Cap rule: "Feet standing up costs" and its neighbours).
+- A ring-shaped wall (a radial area with a width that blocks movement) can stand in sections with their own AC and Hit Points, as a straight wall can.
 
 ## 0.11.1 (2026-12-28)
 

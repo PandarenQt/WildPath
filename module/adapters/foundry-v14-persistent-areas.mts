@@ -1,7 +1,7 @@
 import {createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFieldToFoundryCenterPoint, gridFieldToFoundryOffset, standingAt}
   from "./foundry-v14-tactical-grid-adapter.mjs";
 import {createReachFootprint, fieldDistance, fieldKey, fieldsToFeet, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
-import {AREA_SHAPES, createRadialFootprint, onSideOf, suggestLanes, wallSections} from "../helpers/tactical-areas.mjs";
+import {AREA_SHAPES, createRadialFootprint, onSideOf, ringSections, suggestLanes, wallSections} from "../helpers/tactical-areas.mjs";
 import {areaPointHeight} from "./foundry-v14-area-placement.mjs";
 import {foundryFloorCollision} from "./foundry-v14-cover.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
@@ -261,9 +261,13 @@ export function sectionTokenPlacement(scene: {grid: {getTopLeftPoint(offset: unk
     ? {x: Math.min(...xs), y: Math.min(...ys), width: xs.length, height: ys.length}
     : {...points[0]!, width: 1, height: 1};
 }
-/** A sectioned area's fields, section by section (`ceil(size / grid distance)` fields each, wallSections). */
-const sectionFields = (flag: AreaFlag, sections: Sections, scene: AreaScene) => wallSections(flag.fields,
-  Math.ceil(Number(sections.size) / (Number(scene.grid.distance) || 5))) as Field[][];
+/** A sectioned area's fields, section by section (`ceil(size / grid distance)` fields each: wallSections, a ring's ringSections). */
+const sectionFields = (flag: AreaFlag, sections: Sections, scene: AreaScene) => {
+  const distance = Number(scene.grid.distance) || 5;
+  const size = Math.ceil(Number(sections.size) / distance);
+  return ((flag.shape === AREA_SHAPES.RADIAL) ? ringSections(flag.fields, size, Number(flag.width) / distance)
+    : wallSections(flag.fields, size)) as Field[][];
+};
 /**
  * The light a lasting area sheds from its center, in the Scene's units: Daylight's is bright 60, dim 120, sunlight;
  * Darkness's is darkness. `dispels` ends overlapping areas of the opposite kind cast at that level or lower;
@@ -1333,7 +1337,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
 
   /**
    * A blocking area in object sections (`persistence.sections`: Wall of Ice's 10-foot sections of AC 12 and 30 HP): its
-   * fields split in order from the wall's start (`wallSections`), one world Actor for them (`objectActorData`, its id in
+   * fields split in order along it (`sectionFields`), one world Actor for them (`objectActorData`, its id in
    * the flag's `sectionActorId`), and per section an unlinked Token over its fields, neutral, flagged with its section
    * (`section: {regionId, index}`) and `leavesAtDeath` (so it leaves when brought to 0), and its own walls
    * (`outlineWallData`, flagged `{areaRegion, section: index}`), so each section can open alone. onRegionDeleted removes

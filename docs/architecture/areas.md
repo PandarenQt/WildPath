@@ -1160,7 +1160,8 @@ went with it, and the Dagger was back to 75%.
     per section (a positive number), `ac` and `hp` positive whole numbers, `ruleElements` any rule elements, `img` an
     image path for the Actor and its Tokens (default `OBJECT_IMG`, Foundry's obelisk icon, so a section never shows the
     creature silhouette; live round 10).
-    Validation accepts it only on `shape: "wall"` whose `blocks` lists `move`. It is copied into
+    Validation accepts it only on `shape: "wall"`, or a ring (2026-12-29: `shape: "radial"` with a `width`), whose `blocks`
+    lists `move`. A ring's fields go in order round its middle into arcs of about that size (`ringSections`). It is copied into
     `flags.wildpath.area.persistence.sections`.
     - On creation, after the creatures step out (`raiseSections`): the fields, put in order along the wall's longer
       axis (a footprint's are sorted by string key), split into sections of `ceil(size / grid distance)` steps (every
