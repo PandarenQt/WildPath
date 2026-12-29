@@ -486,6 +486,13 @@
     <label>{{localize "WILDPATH.BUILDER.Ends.OwnAreaTags"}}
       <input type="text" name="wildpath.builder.ends.ownAreaTags" value="{{b.values.ends.ownAreaTags}}"></label>
     {{> checkbox name="wildpath.builder.ends.fromSource" on=b.values.ends.fromSource label="WILDPATH.BUILDER.Ends.FromSource"}}
+    {{> choice name="wildpath.builder.ends.instead" from=b.choices.endsInstead selected=b.values.ends.instead label="WILDPATH.BUILDER.Ends.Instead"}}
+    {{#if b.endsLengthens}}
+    <label>{{localize "WILDPATH.BUILDER.Ends.AddTime"}}
+      <input type="number" name="wildpath.builder.ends.addTime" value="{{b.values.ends.addTime}}" min="1" step="1"></label>
+    <select name="wildpath.builder.ends.addTimeUnits" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+      {{selectOptions b.choices.addTimeUnits selected=b.values.ends.addTimeUnits localize=true}}</select>
+    {{/if}}
     {{#if b.rollIsSave}}
     {{> choice name="wildpath.builder.ends.on" from=b.choices.endsOn selected=b.values.ends.on label="WILDPATH.BUILDER.Ends.On"}}
     {{/if}}

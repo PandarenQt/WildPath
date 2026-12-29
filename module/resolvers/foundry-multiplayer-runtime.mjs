@@ -6,6 +6,7 @@ import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
+import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
@@ -202,7 +203,9 @@ export function registerFoundryV14MultiplayerResolution({
   const endings = {fromUuid: uuid => globalThis.fromUuid?.(uuid) ?? null, endArea: region => areas.end(region),
     endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds),
     dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
-    turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds)};
+    turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds),
+    repeatSaves: (actor, token, effectIds) => automation.repeatSaves(actor, token, effectIds)
+      .catch(error => logger.warn("Wild Path | A repeated save failed", error))};
   // Read as an Action completes: the adapters below are built after the coordinator.
   const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
@@ -1808,10 +1811,12 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * `control: "hostile"` leaves those same creatures where they stand, no one's and turned on their summoner (`turnSummons`).
  * `ownAreas` ends its user's own lasting areas, whatever it targets (all with true, else those of the Actions with one of
  * its tags), through `endOwnAreas`; with `on`, only when some target's save had that outcome.
+ * `instead` leaves the effects it picks: they repeat their own save now, through `repeatSaves` (not awaited: it may wait
+ * on a prompt), or last longer (`addTime`).
  * `summonedBy` keeps either to the creatures an Action with one of those tags summoned (the summon flag's `tags`: `id:<action id>`).
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
-  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null, turnSummons=null}={}) {
+  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null, turnSummons=null, repeatSaves=null}={}) {
   const ends = state?.actionDefinition?.ends;
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
@@ -1900,6 +1905,13 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     for ( const effect of actor.effects ) if ( groups.has(effectGroupKey(effect)) && !ids.includes(effect.id) ) ids.push(effect.id);
     // Above the level it was cast at: its caster's check for each.
     for ( const entry of beyond.filter(entry => entry.actor === actor) ) if ( await check(entry) ) ids.push(entry.effect.id);
+    if ( ends.instead ) {
+      if ( !ids.length ) continue;
+      const updates = ends.instead.addTime ? ids.map(id => lengthened([...actor.effects].find(effect => effect.id === id), ends.instead.addTime)).filter(Boolean) : [];
+      if ( updates.length ) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
+      if ( ends.instead.repeatSave ) void repeatSaves?.(actor, token, ids);
+      continue;
+    }
     for ( const effect of actor.effects ) if ( ids.includes(effect.id) ) endedNames.push(token?.hidden ? effect.name : `${effect.name} (${token?.name ?? actor.name})`);
     if ( ids.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
     ended[actor.uuid] = ids;
@@ -1943,6 +1955,18 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
   if ( beyond.length ) await globalThis.ChatMessage?.create?.({content: beyond.map(entry => `<p>${escape(line(entry))}</p>`).join(""),
     whisper: game?.users?.filter?.(user => user.isGM)?.map?.(user => user.id) ?? []});
   return ended;
+}
+
+/**
+ * The update that makes an effect last `time` longer from when it began, or null for one with no counted length (or one
+ * counted in single turns). In its own unit where that stays whole, else in seconds.
+ */
+function lengthened(effect, time) {
+  const {value, units} = effect._source?.duration ?? effect.duration ?? {};
+  const unit = (units === "turns") ? 0 : durationSeconds({value: 1, units});
+  if ( !unit || !Number.isFinite(value) ) return null;
+  const more = durationSeconds(time) / unit;
+  return {_id: effect.id, duration: Number.isInteger(more) ? {value: value + more, units} : {value: (value + more) * unit, units: "seconds"}};
 }
 
 /** Text as it reads in a chat card's HTML. */

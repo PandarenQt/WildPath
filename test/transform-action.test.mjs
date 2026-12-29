@@ -314,6 +314,20 @@ test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its 
   assert.deepEqual(deleted, ["pattern-charmed", "pattern-incapacitated", "pattern-hypnotized", "frightened"]);
   actor.effects.splice(0, Infinity, ...saved);
 
+  // `instead`: what it picks stays, and repeats its save now or lasts longer.
+  const repeated = [];
+  const updates = [];
+  actor.updateEmbeddedDocuments = async (_type, changes) => updates.push(...changes);
+  actor.effects.push({...effect("rounds", {tags: ["glow"]}), duration: {value: 3, units: "rounds"}},
+    {...effect("hour", {tags: ["glow"]}), duration: {value: 1, units: "hours"}}, {...effect("endless", {tags: ["glow"]}), duration: {value: null, units: "seconds"}});
+  deleted.length = 0;
+  const instead = (what, deps={}) => endEffectsOnTargets({state: state({tags: ["glow"], instead: what})}, {fromUuid, game: {}, ...deps});
+  await instead({addTime: {value: 1, units: "minutes"}});
+  assert.deepEqual(updates, [{_id: "rounds", duration: {value: 13, units: "rounds"}}, {_id: "hour", duration: {value: 3660, units: "seconds"}}]);
+  await instead({repeatSave: true}, {repeatSaves: (who, _token, ids) => repeated.push([who.uuid, ids])});
+  assert.deepEqual([repeated, deleted], [[["Actor.orc", ["rounds", "hour", "endless"]]], []]);
+  actor.effects.splice(-3);
+
   // `on` (Earthquake): only on the targets whose save had that outcome; a save it does not gate without `on`.
   const saving = (success, ends) => ({...state(ends), actionDefinition: {ends, save: {ability: "dexterity"}},
     results: {saveResolution: {results: [{ok: true, success, target: {tokenId: "orc"}}]}}});

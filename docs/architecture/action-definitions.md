@@ -1885,6 +1885,12 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   refuses any other `on` and a `concentration` that is not a boolean.
 
   Earthquake's save, as data: `{"save": {...}, "effects": [prone], "ends": {"concentration": true, "on": "failure"}}`.
+- `instead` (2026-12-29): the effects `tags`, `statuses`, `spells` or `contagions` pick stay, and `{repeatSave: true}` makes
+  the creature repeat their own save at once, whatever its timing (one save for the effects of one use, as at a turn's
+  end: `repeatSaveGroups`; an effect with no repeated save is left alone), or `{addTime: {value: 1, units: "hours"}}`
+  makes them last that much longer (an effect with no counted length, or counted in single turns, is left alone). A
+  status may be the giving Action's id, so one named effect can be picked. shortcut: the caster's own concentration
+  marker keeps its length, and ends the spell when it runs out; lengthen that too when an Action needs it.
 - `fromSource: true` (2026-11-23, wave E B16): limits each part above that reads its targets' effects (`tags`,
   `contagions`, `spells`, `statuses`) to the effects the Action's own user gave them (`effectsFrom`, by its source
   ref), disabled ones included. A `statuses` match still ends its whole effect group. With `spells`, a summoned

@@ -247,7 +247,7 @@ function emptiedPools(items) {
 function lostMarks(items) {
   const ended = new Set(), found = [];
   const known = row => [row.slug, row.conditionId, ...listed(row.statuses)].filter(Boolean);
-  some(items, entry => { for ( const status of listed(entry.ends?.statuses) ) ended.add(status); return false; });
+  some(items, entry => { if ( !entry.ends?.instead ) for ( const status of listed(entry.ends?.statuses) ) ended.add(status); return false; });
   if ( ended.size ) some(items, entry => {
     const rows = listed(entry.effects).filter(isObject), hit = rows.find(row => known(row).some(status => ended.has(status)));
     const mark = hit && rows.find(row => (row !== hit) && (row.type === "effect") && !listed(row.ruleElements).length && !listed(row.grantedActions).length

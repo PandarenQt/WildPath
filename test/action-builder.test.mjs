@@ -763,6 +763,12 @@ test("what it ends on its targets, healing its user, and targets that teleport a
   assert.equal(submit(cleanse, {ends: {spells: "", tags: "", statuses: "", areas: false}}).definition.ends, null, "whose effects says nothing alone");
   assert.deepEqual(builderGaps(invented({ends: {contagions: true}})), ["ends.contagions"]);
 
+  const again = built(invented(), {ends: {statuses: "frightened", instead: "repeatSave"}});
+  assert.deepEqual([again.ends, builderGaps(again)], [{statuses: ["frightened"], instead: {repeatSave: true}}, []]);
+  const longer = built(again, {ends: {instead: "addTime", addTime: "2", addTimeUnits: "hours"}});
+  assert.deepEqual(longer.ends.instead, {addTime: {value: 2, units: "hours"}});
+  assert.deepEqual(built(longer, {ends: {instead: ""}}).ends, {statuses: ["frightened"]});
+
   const drain = invented({healing: [{id: "healing-1", expression: {type: "constant", value: 5}, healingType: "healing"}], teleport: {distance: 30}});
   const both = built(drain, {healing: {0: {onUser: true}}, teleport: {withTargets: true}});
   assert.deepEqual([both.healing[0].appliesTo, both.teleport], ["source", {distance: 30, withTargets: true}]);

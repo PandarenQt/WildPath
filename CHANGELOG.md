@@ -144,6 +144,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Effects have three more endings: the giver attacks another creature, the giver ends a turn without attacking its creature (both in the Builder's list), and its creature ends a turn too far from the giver.
 - An effect or a damage part can ask how many of an Action's attacks hit its target: "if at least two rays hit the same creature", "if every attack hit".
 - An Action or a choice can give back Hit Dice of any size: a refill of `hit-die` gives back the largest spent dice first, never more than were spent.
+- An Action can make its targets repeat an effect's own save at once, or make an effect last longer: "What happens to those effects" under what it ends on its targets.
 
 ## 0.11.1 (2026-12-28)
 

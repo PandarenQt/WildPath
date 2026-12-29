@@ -2310,6 +2310,13 @@
         "OwnAreas": "The user's own lasting areas",
         "OwnAreaTags": "Only those of Actions tagged",
         "FromSource": "Only effects from the user",
+        "Instead": "What happens to those effects",
+        "InsteadIs": {
+          "NotSet": "They end",
+          "repeatSave": "Their save is repeated now",
+          "addTime": "They last longer"
+        },
+        "AddTime": "Longer by",
         "On": "When",
         "Outcome": {
           "NotSet": "Always",

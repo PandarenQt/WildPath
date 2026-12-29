@@ -386,6 +386,19 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.ends?.summons != null) && (typeof definition.ends.summons !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summons", "summons is true or false."));
   }
+  // `ends.instead`: what it picks stays, and repeats its save now or lasts longer.
+  const instead = definition.ends?.instead;
+  if ( instead != null ) {
+    const {repeatSave, addTime} = isPlainObject(instead) ? instead : {};
+    const one = (Object.keys(instead).length === 1) && ((repeatSave === true) || (Number.isInteger(addTime?.value) && (addTime.value > 0)
+      && (addTime.units !== "turns") && (durationSeconds(addTime) > 0)));
+    if ( !one ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.instead",
+      "instead is {repeatSave: true} or {addTime: {value, units}}, a whole number of seconds, rounds, minutes, hours or days."));
+    if ( !["tags", "statuses", "spells", "contagions"].some(key => definition.ends[key])
+      || ["concentration", "summons", "control", "areas", "ownAreas", "enchantments"].some(key => definition.ends[key]) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.instead", "instead is for the effects tags, statuses, spells or contagions pick, and nothing else."));
+    }
+  }
   // `ends.summonedBy`: of those, only the creatures an Action with one of these tags summoned.
   if ( (definition.ends?.summonedBy != null) && !(((definition.ends.summons === true) || definition.ends.control) && Array.isArray(definition.ends.summonedBy)
     && definition.ends.summonedBy.length && definition.ends.summonedBy.every(tag => (typeof tag === "string") && tag)) ) {
