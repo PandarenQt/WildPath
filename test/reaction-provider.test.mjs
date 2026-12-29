@@ -589,7 +589,7 @@ test("each reactor's own effects on the first creature an event names (targetFro
   assert.deepEqual(services.reactions.context({event: {targets: []}}).targetFrom.ranger, {}, "no creature named: nothing from anyone");
 });
 
-test("the creature type of an event's source (sourceType): Holy Aura's ward answers a Fiend's or an Undead's hit", () => {
+test("the creature type of an event's source (sourceType): Holy Aura's ward answers a Fiend's or an Undead's hit", t => {
   const ward = {id: "ward", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:ward", label: "Ward",
     costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}},
   ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
@@ -602,6 +602,15 @@ test("the creature type of an event's source (sourceType): Holy Aura's ward answ
   assert.equal(services.reactions.context({event: {source: {tokenId: "cleric"}, targets: [{tokenId: "fiend"}]}}).sourceType, null,
     "a creature of no type");
   assert.equal(services.reactions.context({event: {targets: []}}).sourceType, null, "no source");
+  // Whether it is its source's own turn (`sourceTurn`), null outside a started fight.
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  const turnOf = (tokenId, started=true) => {
+    const combatants = ["fiend", "cleric"].map(id => ({id: `c-${id}`, tokenId: id}));
+    globalThis.game = {combats: [{id: "c", started, round: 1, turn: 0, combatants, combatant: combatants.find(entry => entry.tokenId === tokenId)}]};
+    return services.reactions.context({event: {source: {tokenId: "fiend"}, targets: [{tokenId: "cleric"}]}}).sourceTurn;
+  };
+  assert.deepEqual([turnOf("fiend"), turnOf("cleric"), turnOf("fiend", false)], [true, false, null]);
 });
 
 test("a reaction reads data.predicate as its condition too, its own creature's part judged on that creature", () => {

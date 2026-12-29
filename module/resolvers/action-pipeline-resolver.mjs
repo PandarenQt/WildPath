@@ -111,6 +111,7 @@ import {resolveDamageTargets} from "./damage-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {ATTACK_DEFAULT_POLICY, isNaturalCriticalHit, resolveAttackTargets} from "./attack-resolver.mjs";
+import {groupByDamageType, splitTotal} from "./damage-adjustment-resolver.mjs";
 import {SAVE_OUTCOMES, resolveSaveAgainstDC, succeedInstead, resolveSaveTargets} from "./save-resolver.mjs";
 import {CONCENTRATION_OUTCOMES, planConcentrationChecks, resolveConcentrationCheckResults} from "./concentration-resolver.mjs";
 import {planEffectLifecycle} from "./effect-lifecycle-resolver.mjs";
@@ -558,7 +559,7 @@ export function completeStagedReactionChildResolution({
 const REACTION_STAGE_BY_TIMING = Object.freeze({
   [REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED, actionDeclaredReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ATTACK_OUTCOME, attackOutcomeReactionEvent],
-  [REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME, checkSucceededReactionEvent],
+  [REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME, checkOutcomeReactionEvent],
   [REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE]: [ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_DAMAGE, damageComingReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_DAMAGE]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE, damageTakenReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE_REDUCED, damageReducedReactionEvent],
@@ -606,25 +607,28 @@ function siblingReoffer(state, window, services) {
 /**
  * `check.succeeded`: the Action's own ability check succeeded (an escape from a grapple), or the opponent's held in a
  * contest, before that counts. A reaction may lower it (Cutting Words), and it is judged again. Its source is the creature
- * that rolled it.
+ * that rolled it. `check.failed`: its own check failed, against its DC, with `margin` the points it missed by (below 0).
  */
-function checkSucceededReactionEvent(state) {
+function checkOutcomeReactionEvent(state) {
   const input = preparedResolverInput(state);
   const result = state.results?.checkResolution;
   const opponent = contestHeld(input.check, result) ? input.check.opponent : null;
-  if ( !input.check || !(result?.success || opponent) ) return null;
+  if ( !input.check || !result?.ok ) return null;
+  const failed = !result.success && !opponent;
+  // Everyone it was aimed at is untouched by it: nobody contested it, so nothing was tried or failed.
+  if ( failed && input.check.contest && !input.check.contest.by && targetedNobody(state) ) return null;
   const own = state.actionContext?.source ?? input.source ?? state.source ?? null;
   const check = opponent ?? input.check;
   return createAutomationEvent({
-    id: `event:${state.id}:check-succeeded`,
-    type: AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED,
+    id: `event:${state.id}:check-${failed ? "failed" : "succeeded"}`,
+    type: failed ? AUTOMATION_EVENT_TYPES.CHECK_FAILED : AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED,
     phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
     source: opponent ? opponent.roller : own,
     targets: opponent ? [own].filter(Boolean) : (input.targets ?? []),
     tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), check.ability, check.skill].filter(Boolean)),
     data: {action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       total: Number(check.roll?.total) || 0, dc: opponent ? {value: result.total} : (input.check.dc ?? null),
-      timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
+      ...(failed ? {margin: result.margin ?? null} : {}), timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
   });
 }
 
@@ -661,6 +665,12 @@ function damageComingReactionEvent(state, services={}) {
   // As rolled: no Resistance or reduction has changed it yet.
   const related = withDamage(targetRelations(input, damaged), damaged, target => dealt
     .filter(result => sameTargetRefs(targetLookupRefs(result.target), targetLookupRefs(target))));
+  // What it will leave each creature with (`healthComing`, `wouldDrop`) and how its save went (`saveSuccess`), its own in its relation.
+  const comingFacts = comingOutcomes(state, input, services, damageResolution);
+  for ( const target of damaged ) {
+    const entry = related.relations?.[target?.tokenId ?? target?.id];
+    if ( entry ) Object.assign(entry, comingFacts(target));
+  }
   return createAutomationEvent({
     id: `event:${state.id}:damage-coming`,
     type: AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED,
@@ -673,10 +683,33 @@ function damageComingReactionEvent(state, services={}) {
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       ...related,
+      ...comingFacts(damaged[0]),
       damageTypes,
       timing: REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE
     }
   });
+}
+
+/**
+ * What the coming damage would do to a creature, planned now and written nowhere: `healthComing` `{from, to, max}` after its
+ * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
+ * up does: a save against dropping is not known yet), and `saveSuccess` when it saved against the Action.
+ */
+function comingOutcomes(state, input, services, damageResolution) {
+  const durability = zeroHpRulesNow(preparePlanningDurabilityOptions(input.durability, services.targetActors, services.snapshotActor,
+    services.damageProfileOf), state.actionDefinition, services.zeroHpOf);
+  const planned = durability ? resolveDamageDurability({damage: input.damage, durability, damageResolution,
+    actionContext: {action: null, source: state.source ?? null}}) : null;
+  const sure = Object.fromEntries(Object.entries(durability?.zeroHpByTarget ?? {}).filter(([, rule]) => rule?.mode !== "save"));
+  const plans = planned ? zeroHpOutcomes(state, {...input, durability: {...durability, zeroHpByTarget: sure, onReduce: null}}, planned)
+    .durabilityResolution.mutationPlans : [];
+  const {successes=[], failures=[]} = state.results?.saveResolution ?? {};
+  const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
+  return target => {
+    const health = damagedHealth({mutationPlans: plans}, target);
+    return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0)} : {}),
+      ...(among(successes, target) ? {saveSuccess: true} : among(failures, target) ? {saveSuccess: false} : {})};
+  };
 }
 
 /**
@@ -2318,7 +2351,8 @@ function withOutcomeOverrides(entries, outcomesByTarget) {
   if ( !outcomesByTarget ) return entries;
   return normalizeArray(entries).map(entry => {
     const outcome = outcomesByTarget[rollModeTargetKey(entry?.target ?? entry)];
-    return outcome ? {...entry, overrides: [...(entry?.overrides ?? []), (typeof outcome === "object") ? outcome : {type: outcome}]} : entry;
+    return outcome ? {...entry, overrides: [...(entry?.overrides ?? []),
+      ...[outcome].flat().map(each => ((typeof each === "object") ? each : {type: each}))]} : entry;
   });
 }
 
@@ -2393,8 +2427,11 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   // Only its highest die counts (`keep: "highest"`: Mirror Image's d6 for each duplicate).
   const highest = option.addDice.keep === "highest";
   const modifiers = [...diceRerollModifiers(option.addDice), ...(highest ? ["kh"] : [])];
+  // A number added with its dice (`plus`), one amount on the card.
+  const plus = Number(option.addDice.plus) || 0;
   const rollRequest = createDamageRollRequest({id: base.id, resolutionId: state.id, type: ROLL_TYPES.CUSTOM,
-    formula: `${number}d${faces}${modifiers.join("")}`, definition: {dice: [{number, faces, ...(modifiers.length ? {modifiers} : {})}]}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
+    formula: `${number}d${faces}${modifiers.join("")}${plus ? `+${plus}` : ""}`,
+    definition: {dice: [{number, faces, ...(modifiers.length ? {modifiers} : {})}], ...(plus ? {modifierTotal: plus} : {})}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
     metadata: {...(base.metadata ?? {}), rollKind: `${rollKind}-added-die`}});
   const accepted = getResolutionResponse(state, {requestId: rollRequest.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
   if ( !accepted ) return {wait: waitResolutionStage({
@@ -2415,12 +2452,16 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-added-die`, roll, reroll: true, targetKey: key, ...addedByOf(option),
       ...(subtract ? {subtracted: true} : {})}),
-    payment: option.payment ?? optionPayment(option),
+    payment: option.payment ?? optionPayment(option, rollKind, (Number(result.total) || 0) - plus),
     refundOnFail: option.refundOnFail === true};
 }
 
-/** What an option taken costs its payer. */
-const optionPayment = option => (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null);
+/**
+ * What an option taken costs its payer. A test offer's plan says what test it changed and what its own dice rolled
+ * (`offer: {test, rolled}`), which its payer's `pool.changed` tells.
+ */
+const optionPayment = (option, test=null, rolled=null) => (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver",
+  plan: (test && option.offer) ? {...option.plan, offer: {test, rolled}} : option.plan, payerRef: option.payerRef} : null);
 
 /** The offer that added a die or a number to a test (`addedBy`: Precision Attack), so its card row is named by it. */
 const addedByOf = option => ((typeof option?.name === "string") && option.name.trim() ? {addedBy: option.name} : {});
@@ -2544,7 +2585,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( !option ) return {};
   // Ring of Evasion: the failed save succeeds instead (`succeed`), with no roll; the save stage keeps it as an override.
   if ( option.succeed ) return {succeed: true, name: option.name ?? null,
-    payment: optionPayment(option)};
+    payment: optionPayment(option, rollKind)};
   // Bardic Inspiration adds a die to the roll instead of rolling it again.
   if ( option.addDice ) return addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest, targets, original});
   // Flash of Genius adds a number to the roll (`addFlat`): its natural stays, so it is no critical.
@@ -2554,14 +2595,14 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
       modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
       ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
-      payment: optionPayment(option)};
+      payment: optionPayment(option, rollKind)};
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
   // Guardian Emblem: a critical hit is a normal hit instead (`uncritical`), its d20 kept.
   if ( option.forceHit || option.uncritical ) {
     const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...(option.forceHit ? {forcedHit: true} : {notCritical: true})}};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : "uncritical"}`, roll, reroll: true, targetKey: key},
-      payment: optionPayment(option)};
+      payment: optionPayment(option, rollKind)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
@@ -2575,7 +2616,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
-      payment: optionPayment(option)};
+      payment: optionPayment(option, rollKind)};
   }
   // A reroll may add a bonus (Indomitable: its fighter level), or have its own roll mode (Countercharm: Advantage).
   const rollRequest = makeRollRequest(`${rollKind}-roll:reroll:${key}`, Number(option.bonus) || 0, option.rollMode ?? null);
@@ -2591,7 +2632,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
-    payment: optionPayment(option)};
+    payment: optionPayment(option, rollKind)};
 }
 
 /**
@@ -4281,10 +4322,12 @@ function startingConcentration(state, input) {
 function zeroHpOutcomes(state, input, durabilityResolution) {
   const byTarget = input.durability?.zeroHpByTarget ?? {};
   const wards = input.durability?.deathWardsByTarget ?? {};
+  // A reaction's own (`rider.leaveAt`), already paid for: it answers first, massive damage too, and spends no rule of the creature's.
+  const leftAt = input.durability?.leftAtByTarget ?? {};
   const onReduce = input.durability?.onReduce ?? null;
   const entries = durabilityResolution?.mutationPlans ?? [];
   const none = {durabilityResolution, plans: [], records: [], state, rolled: null};
-  if ( !entries.length || (!Object.keys(byTarget).length && !Object.keys(wards).length && !onReduce) ) return none;
+  if ( !entries.length || (!onReduce && ![byTarget, wards, leftAt].some(rules => Object.keys(rules).length)) ) return none;
   const critical = new Set((state.results?.attackResolution?.hits ?? []).filter(hit => hit.outcome === "criticalHit")
     .map(hit => rollModeTargetKey(hit.target)));
   const rolled = {...(input.zeroHpRolled ?? {})};
@@ -4306,7 +4349,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       continue;
     }
     const key = rollModeTargetKey(entry.target);
-    const rule = (dropsToZero(plan) ? byTarget : wards)[key];
+    const rule = leftAt[key] ?? (dropsToZero(plan) ? byTarget : wards)[key];
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
     const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
     let kept = false;
@@ -4666,8 +4709,13 @@ function createPaymentStage() {
       const rider = own
         ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
           ...(ward?.candidate ? {absorbFromPool: {...clonePlain(own.absorbFromPool), payer: ward.candidate}} : {}),
-          ...(reduction ? {reduceDamage: own.reduceDamage.types ? {amount: reduction.total, types: own.reduceDamage.types} : reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
+          ...(reduction ? {reduceDamage: (own.reduceDamage.types || own.reduceDamage.afterResistance) ? {amount: reduction.total,
+            ...(own.reduceDamage.types ? {types: own.reduceDamage.types} : {}), ...(own.reduceDamage.afterResistance ? {afterResistance: true} : {})}
+            : reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
+          // Numbers its own creature's data decides, worked out as it pays.
+          ...Object.fromEntries(["leaveAt", "reducePush"].filter(key => own[key] && (typeof own[key] === "object"))
+            .map(key => [key, riderNumber(own[key], input)])),
           // How many dice it rolls again, by its own creature's numbers (Empowered Spell's kind, bought with charges).
           ...(own.rerollDamage ? {rerollDamage: {...clonePlain(own.rerollDamage), count: Math.trunc(Number((typeof own.rerollDamage.count === "object")
             ? evaluateValueExpression(own.rerollDamage.count, {actorSystem: input.actorSystem ?? null}).value : own.rerollDamage.count) || 0)}} : {}),
@@ -5465,6 +5513,7 @@ function actorSystemForReactionCandidate(candidate, actorSystemsByActor) {
 
 function reevaluateParentAfterReaction({parentState, childState, window, services={}}) {
   let state = createResolutionState(parentState);
+  let patch = null;
   const directive = childState?.results?.parentDirective;
   // A rider lowering its attack roll (Cutting Words) is checked again against its targets, as a Parry's AC is.
   const penalty = Number(directive?.data?.attackPenalty);
@@ -5483,7 +5532,16 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
     // Mirror Image: its creature's hit lands on a duplicate, so the attack is judged again with that hit a miss.
     state = updateResolutionState(state, {input: {...state.input, attack: {...state.input.attack,
       outcomesByTarget: {...(state.input.attack.outcomesByTarget ?? {}), [decoy.targetKey]: {type: "decoy", from: decoy.from ?? null}}}}});
-  } else if ( directive?.type === "augment" ) return riderPatch(state, directive.data ?? {}, {window, childState});
+  } else if ( directive?.type === "augment" ) {
+    patch = riderPatch(state, directive.data ?? {}, {window, childState});
+    // `critical`: the hit it answers is a Critical Hit, so the attack is judged again with the rest of the rider in it.
+    // shortcut: each of several hits on that creature (rays) is one then; upgrade with an override for one hit.
+    const struck = rollModeTargetKey(state.results?.attackResolution?.hits?.[0]?.target);
+    if ( (directive.data?.critical !== true) || !struck || (window?.timing !== REACTION_WINDOW_TIMINGS.AFTER_OUTCOME) ) return patch;
+    const attack = patch.inputPatch.attack ?? state.input.attack;
+    state = updateResolutionState(state, {input: {...state.input, ...patch.inputPatch, attack: {...attack, outcomesByTarget:
+      {...(attack.outcomesByTarget ?? {}), [struck]: [attack.outcomesByTarget?.[struck] ?? [], "critical-on-hit"].flat()}}}});
+  }
   if ( window?.timing !== REACTION_WINDOW_TIMINGS.AFTER_OUTCOME && window?.timing !== REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE ) {
     return null;
   }
@@ -5538,7 +5596,7 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
     childResolutionId: childState?.id ?? null,
     before: summarizeAttackOutcome(before),
     after: summarizeAttackOutcome(after),
-    inputPatch: {attack},
+    inputPatch: {...patch?.inputPatch, attack},
     results: {
       attackResolution: after,
       ...(actionResult ? {actionResult} : {})
@@ -5570,10 +5628,12 @@ function riderRoll(state, input, spec, key) {
     dice = (row === undefined) ? null : dice.rows[String(row)] ?? dice.rows[row];
   }
   const bonusOf = () => (spec.bonus ? (Number(evaluateValueExpression(spec.bonus, context).value) || 0) : 0);
+  // Its dice and bonus together, times `multiply` ("five times the number rolled", "half"), rounded down.
+  const amountOf = total => Math.max((spec.multiply == null) ? total + bonusOf() : Math.floor((total + bonusOf()) * riderNumber(spec.multiply, input)), 0);
   // An amount without dice (a homebrew rider: a number, half the damage coming) needs no roll.
   if ( dice?.type !== "dice" ) {
     const flat = (dice == null) ? null : evaluateValueExpression(dice, context);
-    return flat?.ok ? {total: Math.max(Math.floor(flat.value) + bonusOf(), 0)} : null;
+    return flat?.ok ? {total: amountOf((spec.multiply == null) ? Math.floor(flat.value) : flat.value)} : null;
   }
   if ( !(Number(dice.faces) > 0) ) return null;
   const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll,
@@ -5584,7 +5644,12 @@ function riderRoll(state, input, spec, key) {
     targets: [], original: {total: 0}});
   if ( rolled.wait ) return {wait: rolled.wait};
   if ( rolled.fail ) return null;
-  return {total: Math.max((Number(rolled.roll?.total) || 0) + bonusOf(), 0), rollResult: rolled.rollResult ?? null};
+  return {total: amountOf(Number(rolled.roll?.total) || 0), rollResult: rolled.rollResult ?? null};
+}
+
+/** A rider's number, its creature's when it is a value expression; 0 when it can't be worked out. */
+function riderNumber(value, input) {
+  return Number((value && (typeof value === "object")) ? evaluateValueExpression(value, {actorSystem: input.actorSystem ?? null}).value : value) || 0;
 }
 
 /**
@@ -5833,13 +5898,17 @@ function riderDurability(input, rider, childState) {
   const protectedId = (rider.protects === "target") ? protectedTokenId(childState) : null;
   // Its reactor and Action (`by`, `actionId`) name it in damage.reduced (damageReducedReactionEvent); planning ignores them.
   // Off the damage of some types only (`types`), or all of it (`all`); off each of the Action's hits on it (`every`), not one.
-  const {amount=rider.reduceDamage, types=null, all=false, every=false} = rider.reduceDamage ?? {};
+  const {amount=rider.reduceDamage, types=null, all=false, every=false, afterResistance=false} = rider.reduceDamage ?? {};
   if ( all || (Number(amount) > 0) ) durability = withDamageReduction(durability,
     protectedId ?? childState?.source?.tokenId ?? childState?.source?.actorId ?? null,
     {id: `rider:${childState?.id ?? "rider"}`, ...(all ? {type: "scaled", scale: 1} : {type: "flat", amount: Number(amount)}), ...(types ? {damageTypes: types} : {}), ...(every ? {every: true} : {}),
-      by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
+      ...(afterResistance ? {afterResistance: true} : {}), by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
   if ( rider.redirectTo?.target ) durability = withRedirect(durability, protectedId ?? protectedTokenId(childState), rider.redirectTo,
     rider.redirectDamage);
+  // It is left at that many Hit Points if the damage would drop it (zeroHpOutcomes).
+  const saved = protectedId ?? rollModeTargetKey(childState?.source);
+  if ( (Number(rider.leaveAt) >= 1) && saved ) durability = {...durability, leftAtByTarget: {...(durability.leftAtByTarget ?? {}),
+    [saved]: {mode: "set", name: childState?.actionDefinition?.label ?? "", hitPoints: Math.trunc(Number(rider.leaveAt))}}};
   // Projected Ward: its creature's pool takes the damage (after Resistance, before Temporary Hit Points), spent on that
   // creature by what it took (its `payer`, found at payment).
   const payer = rider.absorbFromPool?.payer;
@@ -5869,8 +5938,9 @@ function withRedirect(durability, fromKey, candidate, spec=null) {
   const options = (durability && (typeof durability === "object")) ? durability : {};
   if ( !fromKey || !candidate?.target ) return options;
   // The attack becomes the new creature's, with the same roll (Cloud Rune): against its AC.
-  const to = (spec?.sameRoll && Number.isFinite(Number(candidate.ac))) ? {...candidate.target, sameRollAgainst: Number(candidate.ac)}
-    : candidate.target;
+  const to = {...candidate.target, ...((spec?.sameRoll && Number.isFinite(Number(candidate.ac))) ? {sameRollAgainst: Number(candidate.ac)} : {}),
+    // Only a share of it, or as another type.
+    ...((Number(spec?.share) > 0) ? {share: Number(spec.share)} : {}), ...(spec?.damageType ? {asType: spec.damageType} : {})};
   return {...withCandidateDurability(options, candidate), redirectsByTarget: {...(options.redirectsByTarget ?? {}), [fromKey]: to}};
 }
 
@@ -5892,6 +5962,7 @@ function withCandidateDurability(options, candidate) {
  * `sameRollAgainst`, its AC with its cover) misses it when that roll is lower, unless its d20 is a natural 20 (the
  * attack's `policy` critical range): no damage. One Reaction moves one hit: only the creature's first damage result
  * moves (Magic Missile's other darts on it stay).
+ * Of a `share` of it, rounded down over the hit's total, the rest stays on the first creature; `asType` is the type it is dealt as.
  * shortcut: the attack's other effects (a rider, a condition) stay with the first target; upgrade by retargeting them.
  * shortcut: a critical from an override (an Unconscious first target within 5 ft) keeps its doubled dice on the new
  * creature, though only a natural 20 should stay critical (Q114); its damage is rolled before the move, so un-doubling
@@ -5905,12 +5976,12 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
   const rollAgainst = tokenId => normalizeArray(attackResolution?.hits ?? attackResolution?.results)
     .find(entry => String(entry?.target?.tokenId ?? "") === tokenId);
   const moved = new Set();
-  return {...damageResolution, results: normalizeArray(damageResolution.results).map(result => {
+  return {...damageResolution, results: normalizeArray(damageResolution.results).flatMap(result => {
     const from = String(result?.target?.tokenId ?? "");
     const redirect = redirectsByTarget[from];
     if ( !redirect || moved.has(from) ) return result;
     moved.add(from);
-    const {sameRollAgainst, ...to} = redirect;
+    const {sameRollAgainst, share=1, asType=null, ...to} = redirect;
     const hit = rollAgainst(from);
     // The roll without the first target's own roll bonuses (high ground, its `attacked` Modifiers); cover is never in the
     // roll (it raises the target's AC), so the new creature's cover is in its AC alone.
@@ -5920,9 +5991,23 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
     // A natural 20 (its critical range) hits the new creature too (Q48); an override's critical hits only by its total.
     const natural = isNaturalCriticalHit(hit?.roll?.die, {...ATTACK_DEFAULT_POLICY, ...policy});
     const missed = !natural && Number.isFinite(sameRollAgainst) && Number.isFinite(total) && (total < sameRollAgainst);
-    return {...result, target: clonePlain(to), redirectedFrom: clonePlain(result.target),
-      ...(missed ? {total: 0, components: [], byDamageType: {}, missed: true} : {})};
+    const amounts = normalizeArray(result.components).map(component => Number(component.amount) || 0);
+    const taken = (share < 1) ? splitTotal(Math.floor(amounts.reduce((sum, amount) => sum + amount, 0) * share), amounts) : amounts;
+    const part = (share < 1) ? withComponents(result, result.components.map((component, index) => ({...component, amount: taken[index]}))) : result;
+    const retyped = asType ? withComponents(part, normalizeArray(part.components).map(({metadata, ...component}) => {
+      const {damageTypeOptions: _options, ...kept} = metadata ?? {};
+      return {...component, damageType: asType, metadata: kept};
+    })) : part;
+    return [...((share < 1) ? [withComponents(result, result.components.map((component, index) => ({...component, amount: amounts[index] - taken[index]})))] : []),
+      {...retyped, target: clonePlain(to), redirectedFrom: clonePlain(result.target),
+        ...(missed ? {total: 0, components: [], byDamageType: {}, missed: true} : {})}];
   })};
+}
+
+/** A damage result of these components, its totals theirs. */
+function withComponents(result, components) {
+  return {...result, components, total: components.reduce((sum, component) => sum + (Number(component.amount) || 0), 0),
+    byDamageType: groupByDamageType(components)};
 }
 
 /**
@@ -5934,7 +6019,8 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
  * Action's "pick", Q148 default); `eligible`, only those its predicate admits,
  * judged from its creature (ineligibleTarget's facts: the 2024 Goblin Boss's "a Small or Medium ally", Q47; a `retarget`'s
  * or `targetChoice`'s own `eligible` too). `prompt` names the request and its text.
- * `tokenIds` offers only those Tokens (the creatures an automatic Trigger prepared). `{candidate}`, `{wait}`, or null.
+ * `tokenIds` offers only those Tokens (the creatures an automatic Trigger prepared). `count` over 1 picks up to that many
+ * (`{candidates}`, a `targetChoice`'s). `{candidate}`, `{wait}`, or null.
  */
 function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS.PAYMENT, prompt=REDIRECT_PROMPT) {
   if ( !spec || (typeof services?.redirectCandidates !== "function") ) return null;
@@ -5948,14 +6034,17 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
     ...normalizeArray(services.redirectCandidates({...cover, around: spec.around ?? reactor, viewer: reactor, range: Number(spec.range) || 5,
       notHostile: spec.notHostile === true, ...(spec.notAllied ? {notAllied: true} : {}), ...(spec.eligible ? {eligible: spec.eligible} : {}), exclude: spec.exclude ?? [event.source?.tokenId, normalizeArray(event.targets)[0]?.tokenId, reactor].filter(Boolean)}))])
     .filter(candidate => !spec.only || spec.only.includes(candidate.target.tokenId));
-  if ( candidates.length < 2 ) return candidates.length ? {candidate: candidates[0]} : null;
+  if ( candidates.length < 2 ) return candidates.length ? {candidate: candidates[0], candidates} : null;
+  const several = Number(spec.count) > 1;
+  const first = candidates.slice(0, several ? spec.count : 1).map(candidate => candidate.target.tokenId);
   const requestId = requestIdFor(state, prompt.id);
   const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
   if ( !answer ) return {wait: waitResolutionStage({state, request: choiceRequest(state, {id: requestId, stageId,
     chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, title: prompt.title,
-    payload: {id: prompt.id, type: "select-one", required: true, label: prompt.label,
+    payload: {id: prompt.id, type: several ? "select-many" : "select-one", required: true, label: prompt.label, ...(several ? {min: 1, max: spec.count} : {}),
       options: candidates.map(candidate => ({value: candidate.target.tokenId, label: candidate.target.name ?? candidate.target.tokenId})),
-      defaultValue: candidates[0].target.tokenId}}), reason: prompt.reason})};
+      defaultValue: several ? first : first[0]}}), reason: prompt.reason})};
+  if ( several ) return {candidates: candidates.filter(candidate => pickedTokens(answer, prompt.id, spec.count).includes(candidate.target.tokenId))};
   const value = choiceAnswer(answer, prompt.id);
   return {candidate: candidates.find(candidate => candidate.target.tokenId === value) ?? candidates[0]};
 }
@@ -5963,6 +6052,12 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
 /** The Token id a `select-one` answer names. */
 function choiceAnswer(answer, id) {
   return String(answer.response?.value?.choices?.[id] ?? answer.response?.value ?? "");
+}
+
+/** The Token ids a `select-many` answer names, at most `count`, each once. */
+function pickedTokens(answer, id, count) {
+  const value = answer.response?.value?.choices?.[id] ?? answer.response?.value;
+  return uniqueStrings(normalizeArray(value).map(String)).slice(0, count);
 }
 
 const REDIRECT_PROMPT = Object.freeze({id: "redirect", label: "WILDPATH.REDIRECT.Choose", title: "WILDPATH.REDIRECT.Title",
@@ -5979,8 +6074,8 @@ const HEALING_CHOICE_PROMPT = Object.freeze({...TARGET_CHOICE_PROMPT, id: "heali
  * its allies with `notAllied` (a used Action's "pick"), its controller's pick when there are several (`redirectChoice`'s
  * prompt). The fixed ones ("self", "trigger-source", "trigger-target") are the runtime's, when it builds the reaction's child. `from: "around"`: one of the creatures its
  * automatic Trigger prepared as targets (those its `around` reaches: "one enemy within 5 feet of it"; an Action the
- * authority runs picks its "creatures" so too: runAuthorityAction). `{state}` with that
- * creature its one target, `{stop}` (a choice to wait for, or failing when nobody is in range), or null.
+ * authority runs picks its "creatures" so too: runAuthorityAction). With `count`, up to that many of them, for its one
+ * cost. `{state}` with those its targets, `{stop}` (a choice to wait for, or failing when nobody is in range), or null.
  */
 function chosenTarget(state, services) {
   const spec = state.actionDefinition?.targetChoice;
@@ -5992,25 +6087,33 @@ function chosenTarget(state, services) {
     ? {tokenIds: normalizeArray(state.input?.targets).map(target => target?.tokenId).filter(Boolean)}
     : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: pickEligible(state.actionDefinition),
       ownEligible: state.actionDefinition.targeting?.eligible ?? null, notAllied: spec.notAllied};
-  const choice = redirectChoice(state, services, {...where, ...(prepared ? {only: Object.keys(prepared)} : {})},
-    ACTION_PIPELINE_STAGE_IDS.TARGETING, TARGET_CHOICE_PROMPT);
+  const count = Number(spec.count) || 1;
+  const prompt = (count > 1) ? {...TARGET_CHOICE_PROMPT, label: "WILDPATH.TARGET_CHOICE.ChooseSeveral", title: "WILDPATH.TARGET_CHOICE.TitleSeveral"} : TARGET_CHOICE_PROMPT;
+  const choice = redirectChoice(state, services, {...where, count, ...(prepared ? {only: Object.keys(prepared)} : {})},
+    ACTION_PIPELINE_STAGE_IDS.TARGETING, prompt);
   if ( choice?.wait ) return {stop: choice.wait};
   const fail = reason => ({stop: failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING,
     code: ACTION_RESOLVER_CODES.TARGETING_FAILED, reason})});
-  if ( !choice?.candidate ) return fail("No creature within range.");
+  const chosen = choice?.candidates ?? [choice?.candidate].filter(Boolean);
+  if ( !choice ) return fail("No creature within range.");
   // The candidates are found again on the resume: a pick that has since left range, hidden or died isn't swapped for another.
   const answer = getResolutionResponse(state, {requestId: requestIdFor(state, TARGET_CHOICE_PROMPT.id), type: RESOLUTION_REQUEST_TYPES.CHOICE});
-  if ( answer && (choiceAnswer(answer, TARGET_CHOICE_PROMPT.id) !== choice.candidate.target.tokenId) ) {
+  const picks = !answer ? null : (count > 1) ? pickedTokens(answer, prompt.id, count) : [choiceAnswer(answer, prompt.id)];
+  if ( !chosen.length || (picks && (picks.length !== chosen.length || chosen.some(({target}) => !picks.includes(target.tokenId)))) ) {
     return fail("The chosen creature can no longer be targeted.");
   }
-  const {target, footprint} = choice.candidate;
   const context = state.input?.context ?? {};
+  const targets = () => chosen.map(({target}) => clonePlain(target));
   // In place of the creature its child was built on: its candidates, and its footprint for the range stage to measure.
-  return {state: updateResolutionState(state, {targets: [clonePlain(target)], input: {...state.input, targets: [clonePlain(target)],
-    targeting: {...(state.input?.targeting ?? {}), candidates: [], targets: [clonePlain(target)]},
+  const {actionDefinition} = state;
+  return {state: updateResolutionState(state, {targets: targets(),
+    // Fewer picked than it may pick are all its targets.
+    ...((count > 1) ? {actionDefinition: {...actionDefinition, targeting: {...actionDefinition.targeting, count: chosen.length}}} : {}),
+    input: {...state.input, targets: targets(),
+    targeting: {...(state.input?.targeting ?? {}), candidates: [], targets: targets()},
     ...(context.spatial ? {context: {...context, spatial: {...context.spatial,
-      targetFootprints: footprint ? [{...clonePlain(target), footprint: clonePlain(footprint)}] : []}}} : {}),
-    durability: withCandidateDurability(state.input?.durability ?? {}, choice.candidate)}})};
+      targetFootprints: chosen.filter(({footprint}) => footprint).map(({target, footprint}) => ({...clonePlain(target), footprint: clonePlain(footprint)}))}}} : {}),
+    durability: chosen.reduce(withCandidateDurability, state.input?.durability ?? {})}})};
 }
 
 /**

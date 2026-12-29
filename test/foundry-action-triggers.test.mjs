@@ -15,7 +15,7 @@ import {
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {damageProfileFromRuleElements, rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {damageProfileFromRuleElements, rollOutcomesFromRuleElements, testOffersFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {projectResolutionResultForCard, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
@@ -980,7 +980,28 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mod
     [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, "advantage"], ["roll-mode-offer:Actor.lucky-foe:rune:1:disadvantage", "disadvantage"]],
     "its own Advantage and the attacked foe's Disadvantage; an ally that is not its target gets none");
   assert.deepEqual(roll("save", foeLucky).options.map(option => option.payerRef), [targetActor.uuid], "targeted: an attack roll only");
+  // The same from a TestOffer rule (`before`), on an effect: its own rolls alone without a range or a side, its predicate over the roll.
+  clear();
   targetActor.items = [];
+  const rules = (id, data, predicate=null) => context => testOffersFromRuleElements([{source: {id, name: "Glow"}, ruleElements: [{schemaVersion: 1, id: "ward",
+    type: "TestOffer", data, ...(predicate ? {predicate} : {})}]}], context);
+  const values = (test, against, context={}) => (withRollModeOffers(targetToken, game, test, {chooser: "target-controller", targetToken: against, context})
+    ?.options ?? []).map(option => option.value);
+  targetActor.getTestOffers = rules("glow", {tests: ["save"], before: "advantage", pool: "lucky"}, {equals: {path: "save.ability", value: "wits"}});
+  assert.deepEqual(values("save", null, {save: {ability: "wits"}}), [`roll-mode-offer:${targetActor.uuid}:glow.ward:advantage`]);
+  assert.deepEqual([values("save", null, {save: {ability: "might"}}), values("check")], [[], []]);
+  const near = bearerAt("rule-foe", 8, {offer: [], statuses: []});
+  near.actor.getTestOffers = rules("shine", {tests: ["save"], before: "advantage", pool: "lucky"});
+  assert.deepEqual(values("save"), [], "another's rolls need a range or a side");
+  near.actor.getTestOffers = rules("shine", {tests: ["attack"], before: ["advantage", "disadvantage"], range: 60, side: "foes", reaction: true});
+  assert.deepEqual(values("attack"), ["advantage", "disadvantage"].map(mode => `roll-mode-offer:Actor.rule-foe:shine.ward:${mode}`));
+  near.actor.getTestOffers = rules("shine", {tests: ["attack"], before: "normal", range: 60, side: "foes", reaction: true});
+  assert.deepEqual(values("attack"), ["roll-mode-offer:Actor.rule-foe:shine.ward"], "a cancel");
+  // Never asked after the roll too.
+  const {withAllyTestOffers, withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  assert.equal(withAllyTestOffers(null, targetToken, {}, game, "attack", {chooser: "target-controller"}), null);
+  assert.equal(withTestOffers(null, targetActor, targetActor.system, game, "save", {chooser: "target-controller", context: {save: {ability: "wits"}}}), null);
+  delete targetActor.getTestOffers;
   targetActor.statuses = new Set();
 });
 
@@ -1645,6 +1666,7 @@ async function potentSpellcastingFixture(t, {option=true, cantrip=true, others={
       ...(option ? [potent] : [])]});
   if ( cantrip ) fixture.action.system.definition.tags = ["spell", "cantrip"];
   if ( targetChoice ) improved.system.ruleElements[0].data.action.targetChoice = targetChoice;
+  if ( targetChoice?.count ) improved.system.ruleElements[0].data.action.targeting = {type: "multiple", required: true, count: targetChoice.count};
   fixture.sourceActor.system.abilities = {wits: {value: 16}};
   const creatures = Object.fromEntries(Object.entries(others).map(([id, rows]) => {
     const actor = withFoundryActorSystem(fakeActor(id, {system: {...targetActorSystem(), resources: {health: {value: 20, max: 20}}}}));
@@ -1698,6 +1720,26 @@ test("Potent Spellcasting's pick: one candidate is taken unasked; with none it i
   assert.equal((stale.record.state.results.reactions ?? []).some(entry => entry.childFailed), true, "it fails");
   assert.deepEqual([stale.sourceActor, stale.targetActor, stale.creatures.ally].map(actor => actor.system.resources.health.temp ?? 0),
     [0, 0, 0], "not the first candidate in its place");
+});
+
+test("a reaction picks up to `count` creatures in range for its one payment; a pick gone since fails it whole", async t => {
+  const targetChoice = {from: "creatures", range: 60, includeSelf: true, count: 2};
+  const temp = ({sourceActor, targetActor, creatures}) => [sourceActor, targetActor, creatures.ally, creatures.far].map(actor => actor.system.resources.health.temp ?? 0);
+  const two = await potentSpellcastingFixture(t, {targetChoice, choose: ["source-token", "ally-token"]});
+  assert.equal(two.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(two.record.state.errors).slice(0, 1500));
+  assert.deepEqual([two.asked.length, two.asked[0].payload.type, two.asked[0].payload.max], [1, "select-many", 2]);
+  assert.deepEqual(temp(two), [6, 0, 6, 0]);
+  assert.deepEqual(temp(await potentSpellcastingFixture(t, {targetChoice, choose: ["ally-token"]})), [0, 0, 6, 0], "fewer is fine");
+  assert.deepEqual(temp(await potentSpellcastingFixture(t, {targetChoice, choose: ["source-token", "target-token", "ally-token"]})), [6, 6, 0, 0], "never more");
+  const stale = await potentSpellcastingFixture(t, {targetChoice, choose: (request, scene) => {
+    scene.tokens.find(token => token.id === "ally-token").hidden = true;
+    return ["source-token", "ally-token"];
+  }});
+  assert.deepEqual(temp(stale), [0, 0, 0, 0]);
+  const paths = (choice, type="multiple") => validateActionDefinition({schemaVersion: 1, id: "action:x", label: "X", targeting: {type, required: true, count: 2},
+    range: {type: "special"}, targetChoice: choice}).errors.map(entry => entry.path);
+  assert.deepEqual([paths(targetChoice), paths({...targetChoice, count: 1}), paths(targetChoice, "single"), paths({from: "self", count: 2})],
+    [[], ["targetChoice.count"], ["targetChoice.count"], ["targetChoice.count"]]);
 });
 
 test("a reaction's fixed target (targetChoice.from): itself, or the creature its event names, unasked; a malformed one is refused", async t => {
@@ -2054,6 +2096,15 @@ test("reportReactionCompleted: a use with when \"missed\" runs only once the att
   assert.equal(answeredMissed(rays, both([ray(ally, 1)], [ray(ally, 0)])), false, "its ray still hits");
   // An Action that answers nothing never runs it.
   assert.deepEqual(usedDefinitionActions(child).map(use => use.actionId), ["action:shout"]);
+  // "answered": the Action its own creature had made (a missed attack made again), at another creature than the missed one.
+  const again = {source: attacker, targets: [attacker], actionDefinition: {id: "action:again", uses: [{action: "answered", target: "other"}]},
+    sourceEvent: {source: attacker, targets: [ally], data: {action: {id: "spear"}}}};
+  assert.deepEqual(usedDefinitionActions(again).map(use => [use.actionId, use.targets.map(target => target.tokenId)]), [["spear", ["orc-token", "ally-token"]]]);
+  // Two weapons of one kind share a definition id: the very Item that missed is used.
+  const second = {...again, sourceEvent: {...again.sourceEvent, data: {action: {id: "spear", uuid: "Scene.s.Token.orc-token.Actor.orc.Item.second"}}}};
+  assert.equal(usedDefinitionActions(second)[0].actionId, "second");
+  assert.deepEqual([{...again, sourceEvent: {...again.sourceEvent, source: ally}}, {...again, sourceEvent: null}].map(state => usedDefinitionActions(state)),
+    [[], []], "never another's Action, nor without an event");
 });
 
 test("the coordinator hands a completed reaction's creature and its reactor's user to afterChildCompleted; the runtime reports its cast there", async t => {
@@ -2581,6 +2632,11 @@ test("uses: \"same\" never turns on its own creature, \"pick\" offers creatures 
     picked.ally.system.resources.health.value], [13, 30, 20]);
   // Run as part of its creature's own Action (ownUse): its acts endings read it as used (endEffectsOnActing).
   assert.deepEqual(picked.completed.map(event => [event.used, Boolean(event.ownUse)]), [[true, false], [false, true]]);
+  // "other": a pick that leaves out the creature its Action completed on, so the lone one left is taken unasked.
+  const other = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap", target: "other"}]),
+    actions: structuredClone(RAYS), prepare: sides()});
+  assert.deepEqual([other.asked.some(request => request.payload?.id === "target-choice"), other.far.system.resources.health.value,
+    other.targetActor.system.resources.health.value], [false, 13, 29], "the target took its Action's own 1 alone");
   // A creature on another plane than its own (an Ethereal `far`) is left out by the authority, so never offered.
   const ethereal = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap", target: "pick"}], ONLY_USES),
     actions: structuredClone(RAYS), prepare: sides(({far}) => { far.statuses = new Set(["ethereal"]); })});

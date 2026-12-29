@@ -1568,7 +1568,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Restore Balance: a creature that sees it may cancel its attack's or check's mode before the d20, each its own test;
   // Lucky's Disadvantage answers an attack on its bearer (`targeted`, its one target, as rangeTo above).
   const ownModeOffer = test => withRollModeOffers(sourceToken, game, test, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, turns,
-    register, targetToken: (test === "attack") ? onlyTarget : null});
+    register, targetToken: (test === "attack") ? onlyTarget : null, context: ownTestContext});
   const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
   const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
   // The number of its one target the check must meet (`dc.against`, an expression about its `target`).
@@ -2280,13 +2280,21 @@ export function usedOptionActions(state) {
  * dispatcher builds the used Action from through usedDefinition), its place (`index`) and the creatures it completed on
  * (`targets`, for a "same" use). Read from the definition as configured, so a `{{weapon}}` is the attack picked (checked
  * against its options), and a declined one (its "Not now") uses nothing. A use with `when: "missed"` only for a reaction
- * whose answered Action missed (`answered.missed`, reportReactionCompleted), never for an Action that answers nothing.
+ * whose answered Action missed (`answered.missed`, reportReactionCompleted), never for an Action that answers nothing. One
+ * whose `action` is "answered" uses the very Action its creature had made, for a reaction to its own creature's alone; one
+ * at another creature (`target: "other"`) leaves out those that Action was made at too.
  */
 export function usedDefinitionActions(state, answered=null) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const targets = completedTargetRefs(state).map(idsOf);
-  return (definition?.uses ?? []).map((use, index) => ({actionId: String(use?.action ?? ""), use, index, targets}))
-    .filter(({use}) => (use?.when !== "missed") || (answered?.missed === true));
+  const event = state?.sourceEvent ?? null;
+  const own = event?.source?.tokenId && (event.source.tokenId === state.source?.tokenId);
+  // By its own Item: two weapons of one kind may share a definition id.
+  const made = own && (/\.Item\.([^.]+)$/u.exec(String(event.data?.action?.uuid ?? ""))?.[1] ?? event.data?.action?.id);
+  return (definition?.uses ?? []).map((use, index) => ({use, index,
+    actionId: String(((use?.action === "answered") ? made : use?.action) || ""),
+    targets: (use?.target === "other") ? [...targets, ...normalizeArray(event?.targets).map(idsOf)] : targets}))
+    .filter(({use, actionId}) => actionId && ((use?.when !== "missed") || (answered?.missed === true)));
 }
 
 /** The steps after a completed Action or reaction that no adapter holds; a test gives recording ones in their place. */
@@ -3607,7 +3615,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
   }
   for ( const {name, spec, bearer, system, value: offerValue} of [...entries, ...givers.values()] ) {
     // One with a range or a side is offered to its allies or foes too (withAllyTestOffers).
-    if ( !spec.tests?.includes(test) || spec.range || spec.side ) continue;
+    if ( !spec.tests?.includes(test) || spec.range || spec.side || spec.before ) continue;
     // Its bearer's own while it has one from itself, or (`heldUntilGiven`: the talisman) while it has given none.
     if ( spec.givenStatus && (bearer === roller) ) {
       const holders = givenEffects(roller, new Set([spec.givenStatus]), game).map(({holder}) => holder.uuid);
@@ -3626,7 +3634,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
       // Only when the d20 shows this number (Halfling Luck's 1), whatever it changes.
       const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
       // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
-      const push = option => options.push({value, payerRef: bearer.uuid, ...option,
+      const push = option => options.push({value, payerRef: bearer.uuid, offer: true, ...option,
         label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label: option.label, uses}) : option.label,
         ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
       // The failed save or check succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic
@@ -3651,15 +3659,17 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
         continue;
       }
       // Stroke of Luck: the roll becomes a 20 (`setNatural`), with no die of its own.
-      if ( Number(spec.setNatural) > 0 ) {
-        push({setNatural: Number(spec.setNatural), plan,
-          label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: Number(spec.setNatural)})});
+      if ( spec.setNatural ) {
+        const setNatural = offerNatural(spec, bearer, system);
+        if ( setNatural ) push({setNatural, plan, label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: setNatural})});
         continue;
       }
       const adds = offerAdds(spec, times, bearer, system);
       if ( !adds ) continue;
       const {added, faces, number} = adds;
-      if ( added !== null ) push({addFlat: added, name, plan, label: format("WILDPATH.INSPIRATION.AddFlat", {name, value: added})});
+      if ( (added !== null) && (faces > 0) ) push({addDice: {number, faces, plus: added}, name, plan, ...(spec.refundOnFail ? {refundOnFail: true} : {}),
+        label: format(spec.refundOnFail ? "WILDPATH.INSPIRATION.AddDicePlusKept" : "WILDPATH.INSPIRATION.AddDicePlus", {name, number, faces, value: added})});
+      else if ( added !== null ) push({addFlat: added, name, plan, label: format("WILDPATH.INSPIRATION.AddFlat", {name, value: added})});
       else if ( faces > 0 ) push({addDice: {number, faces}, name, plan, ...(spec.refundOnFail ? {refundOnFail: true} : {}),
         label: (number > 1) ? format("WILDPATH.INSPIRATION.AddDice", {name, number, faces})
           : format(spec.refundOnFail ? "WILDPATH.INSPIRATION.AddDieKept" : "WILDPATH.INSPIRATION.AddDie", {name, faces})});
@@ -3705,17 +3715,28 @@ function offerPayments(spec, system, reacts) {
 }
 
 /**
+ * The number a test offer turns the d20 into (`setNatural`: a number, or a value expression, such as one stored earlier),
+ * null when that is no face of a d20: it is not offered then.
+ */
+function offerNatural(spec, bearer, system) {
+  const natural = Number((typeof spec.setNatural === "object") ? evaluateValueExpression(spec.setNatural, {actor: bearer, actorSystem: system}).value
+    : spec.setNatural);
+  return (Number.isInteger(natural) && (natural >= 1) && (natural <= 20)) ? natural : null;
+}
+
+/**
  * What a test offer adds, `times` over: `added`, a number (`addAbility`'s modifier, or `add`, a number or a value
- * expression; 1 for a `spend` naming neither), else null; and its dice, `number` of `faces` (0 without any). Null when
- * what it adds comes to nothing or can't be worked out: it is not offered, so nothing is paid for it.
+ * expression; 1 for a `spend` naming neither), else null; and its dice, `number` of `faces` (0 without any), or both. Null
+ * when what it adds comes to nothing or can't be worked out: it is not offered, so nothing is paid for it. Beside dice, a
+ * number that comes to nothing leaves the dice alone.
  */
 function offerAdds(spec, times, bearer, system) {
   const worth = expression => Math.trunc(Number(evaluateValueExpression((typeof expression === "object") ? expression
     : {type: "constant", value: Number(expression)}, {actor: bearer, actorSystem: system}).value) || 0);
   const adds = spec.addAbility ? {type: "ability-modifier", ability: spec.addAbility} : (spec.add ?? ((spec.spend && !spec.faces) ? 1 : null));
   const [add, faces] = [adds, spec.faces ?? null].map(value => ((value === null) ? null : worth(value)));
-  if ( ((add ?? 1) < 1) || ((faces ?? 1) < 1) ) return null;
-  return {added: (add === null) ? null : add * times, faces: faces ?? 0,
+  if ( ((faces === null) && ((add ?? 1) < 1)) || ((faces ?? 1) < 1) ) return null;
+  return {added: ((add === null) || (add < 1)) ? null : add * times, faces: faces ?? 0,
     number: Math.max(1, Math.trunc(Number(spec.number) || 1)) * times};
 }
 
@@ -3777,7 +3798,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
     // A bearer on another plane than the roller (planeOf: an Ethereal one, a Banished one's hidden Token) can't help or hinder it.
     if ( (token.id !== saverToken.id) && (planeOf(bearer) !== planeOf(saverToken.actor)) ) continue;
     for ( const {id, name, spec} of testOffersOf(bearer, context) ) {
-      if ( !(spec.range || spec.side) || !spec.tests?.includes(test) ) continue;
+      if ( !(spec.range || spec.side) || !spec.tests?.includes(test) || spec.before ) continue;
       // Its allies' failures (no `side`), a foe's success too ("both") or only ("foes"); a critical hit is made normal only
       // on a foe's.
       const foe = (token.id !== saverToken.id) && tokensHostile(token, saverToken, game, turns);
@@ -3812,7 +3833,8 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       // creature's roll (`reaction: "others"`: Guided Strike).
       const reacts = (spec.reaction === "others") ? (token.id !== saverToken.id) : Boolean(spec.reaction);
       const payments = offerPayments(spec, system, reacts);
-      if ( !payments.length ) continue;
+      const setNatural = spec.setNatural ? offerNatural(spec, bearer, system) : null;
+      if ( !payments.length || (spec.setNatural && !setNatural) ) continue;
       register(bearer);
       // Its bearer decides (its player, else the GM): its resource and Reaction (owner's decision, 2026-10-30).
       const deciders = (token.id !== saverToken.id) ? controllerAuthority(bearer, game) : null;
@@ -3825,18 +3847,21 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         const {added, faces, number} = adds;
         const push = (kind, key, option) => {
           const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces});
-          options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, plan, ...authority, ...option,
+          options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
         // Only when the d20 shows this number (Bountiful Luck's 1), and whatever the roll shows (`anyResult`).
         const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
         const any = {...natural, ...(spec.anyResult ? {anyResult: true} : {})};
+        // A number beside its dice counts with them.
+        const both = (added !== null) && (faces > 0);
+        const dice = {number, faces, ...(both ? {plus: added} : {})};
         // A foe's success (`succeededOnly`), asked of its bearer in its own words: its dice or number subtracted, its
         // critical hit made normal (`criticalOnly`), else its roller rolls the d20 again.
         if ( foe ) {
-          const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : (faces > 0) ? {addDice: {number, faces, subtract: true}}
+          const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : (faces > 0) ? {addDice: {...dice, subtract: true}}
             : (added !== null) ? {addFlat: -added} : {};
-          push("foe-offer", spec.uncritical ? "FoeUncritical" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
+          push("foe-offer", spec.uncritical ? "FoeUncritical" : both ? "FoeDicePlus" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
             succeededOnly: true, offerLabel: format((test === "save") ? "WILDPATH.INSPIRATION.FoeSave" : "WILDPATH.INSPIRATION.FoeTest",
               {name: saverToken.name ?? saverToken.actor?.name ?? ""})});
           continue;
@@ -3844,15 +3869,14 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         // Its bearer's own words for these name its feature alone, as on its own roll.
         const instead = spec.succeed ? {succeed: true, label: format("WILDPATH.INSPIRATION.SucceedInstead", {name})}
           : spec.forceHit ? {forceHit: true, label: format("WILDPATH.INSPIRATION.ForceHit", {name})}
-            : (Number(spec.setNatural) > 0) ? {setNatural: Number(spec.setNatural),
-              label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: Number(spec.setNatural)})} : null;
+            : setNatural ? {setNatural, label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: setNatural})} : null;
         if ( instead ) {
-          options.push({value: `ally-offer:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, plan, ...authority, ...any, ...instead});
+          options.push({value: `ally-offer:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...any, ...instead});
           continue;
         }
-        push("ally-offer", (faces > 0) ? "AllyDice" : (added !== null) ? "AllyAdd" : spec.rollMode ? "AllyReroll" : "AllyRerollPlain", {...any,
-          ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...((added !== null) ? {addFlat: added} : {}),
-          ...((faces > 0) ? {addDice: {number, faces}} : {})});
+        push("ally-offer", both ? "AllyDicePlus" : (faces > 0) ? "AllyDice" : (added !== null) ? "AllyAdd" : spec.rollMode ? "AllyReroll" : "AllyRerollPlain", {...any,
+          ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...(((added !== null) && !both) ? {addFlat: added} : {}),
+          ...((faces > 0) ? {addDice: dice} : {})});
       }
     }
   }
@@ -3880,8 +3904,11 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
  * instead of cancelling, one option per mode, asked whenever it would change the roll's mode. `side: "self"` answers
  * only its own roll; `others: true` only another creature's, as on a test offer; `targeted: true` only an attack roll
  * whose one target (`targetToken`) is its bearer. The flag may be a list of these, each its own option.
+ * A test offer made `before` the roll ("advantage", "disadvantage", a list of both, or "normal": the cancel) is one of
+ * these too, reaching whom a test offer reaches (without a `range` or a `side`, its own rolls), its predicate judged over
+ * the roll's `context`.
  */
-export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null}={}) {
+export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}}={}) {
   if ( !rollerToken?.parent ) return null;
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
@@ -3890,8 +3917,13 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
     const bearer = token.actor;
     const items = [...(bearer?.items ?? [])];
     // One option per spec, the flag a spec or a list of them.
-    for ( const item of items ) for ( const [index, spec] of [item?.flags?.wildpath?.rollModeOffer ?? []].flat().entries() ) {
-      if ( !spec?.tests?.includes(test) || !offerItemCounts(item, items, bearer) ) continue;
+    const flagged = items.flatMap(item => [item?.flags?.wildpath?.rollModeOffer ?? []].flat().map((spec, index) => ({
+      id: Array.isArray(item.flags.wildpath.rollModeOffer) ? `${item.id}:${index}` : item.id, name: item.name ?? "", spec, item})));
+    const before = testOffersOf(bearer, context).filter(({spec}) => spec.before).map(({id, name, spec}) => ({id, name,
+      spec: {...spec, side: spec.side ?? (spec.range ? null : "self"), add: (spec.before === "normal") ? null : spec.before}}));
+    for ( const {id, name, spec, item=null} of [...flagged, ...before] ) {
+      if ( !spec?.tests?.includes(test) || (item && !offerItemCounts(item, items, bearer)) ) continue;
+      if ( !item && spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
       const own = token.id === rollerToken.id;
       if ( own ? spec.others : (spec.side === "self") ) continue;
       if ( spec.targeted && (targetToken?.id !== token.id) ) continue;
@@ -3911,12 +3943,11 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       const deciders = own ? null : controllerAuthority(bearer, game);
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
-        const listed = Array.isArray(item.flags.wildpath.rollModeOffer) ? `:${index}` : "";
-        options.push({value: `roll-mode-offer:${bearer.uuid}:${item.id}${listed}${add ? `:${add}` : ""}`,
-          name: item.name ?? "", payerRef: bearer.uuid, ...(add ? {add} : {}),
+        options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
+          name, payerRef: bearer.uuid, ...(add ? {add} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
-          label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: item.name ?? ""})});
+          label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});
       }
     }
   }
@@ -4992,7 +5023,7 @@ function addSaveOffers(save, key, {saver, system, token, target, context, defini
   const offers = {
     inspirationByTarget: saveOffers(saver, system, token, game, {payers, target, context, definition, spentTags, register}),
     portentByTarget: portentOffer(token, game, {register}),
-    rollModeOfferByTarget: withRollModeOffers(token, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register})
+    rollModeOfferByTarget: withRollModeOffers(token, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register, context})
   };
   for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }
@@ -5039,7 +5070,9 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
   register(actor);
   const system = foundryActorSystemSnapshot(actor);
   const portent = portentOffer(token, game, {register});
-  const modeOffer = withRollModeOffers(token, game, "check", {chooser: authority.kind, register});
+  // Asked before its skill is picked: a predicate sees the skill only when there is but one.
+  const modeOffer = withRollModeOffers(token, game, "check", {chooser: authority.kind, register,
+    context: {tags: [], check: checkContext(actor, {skill: (contest.skills.length === 1) ? contest.skills[0] : null})}});
   const lost = contest.incapacitatedFails && INCAPACITATING.some(status => actor.statuses?.has(status));
   return {roller, chooser: authority.kind, authority, labelKey: "WILDPATH.CHAT.Roll.Opposed",
     ...(portent ? {portent} : {}), ...(modeOffer ? {rollModeOffer: {...modeOffer, authority}} : {}),

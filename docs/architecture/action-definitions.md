@@ -872,8 +872,8 @@ none, kept as written by the normalizer):
 
 ```json
 "uses": [{
-  "action": "<definition or Item id> | common:<id> | {{<weapons choice id>}}",
-  "target": "same | pick",
+  "action": "<definition or Item id> | common:<id> | {{<weapons choice id>}} | answered",
+  "target": "same | pick | other",
   "when": "missed",
   "with": {"attack": {"ability": "spellcasting | might | agility | ..."}, "damage": [], "effects": [], "configuration": []}
 }]
@@ -882,9 +882,13 @@ none, kept as written by the normalizer):
 - `action`: never the Action's own id. `{{x}}` names a `weapons` choice of the same Action with `each: "attack"`
   (action-configuration.md) and a `bindChoice` effect binding `x` (its `token`, else the choice's id), which reaches
   `uses` and writes the chosen attack's own Action Item id there.
+  `"answered"` (2026-12-29) is the Action a reaction answers, when its own creature made it: a reaction to its own
+  `attack.miss` with `uses: [{action: "answered", target: "other"}]` makes that attack again at another creature. It runs
+  that same Item's Action as it is written, paying nothing for its turn, not with the choices the missed one was made with.
 - `target` (default `same`): its completed targets; `pick`: one creature within the used Action's reach (5 ft unless it
   says more), else its long range, else its normal range, that is not on its creature's side (`targetChoice: {from:
-  "creatures", range, notAllied: true}`; `notAllied` is a validated boolean).
+  "creatures", range, notAllied: true}`; `notAllied` is a validated boolean). `other` (2026-12-29): a pick that leaves out the
+  creatures the Action completed on and those the event it answers names.
 - `when` (optional, 2026-12-06): `"missed"` runs it only for a reaction whose answered attack missed the creature its
   event names, checked once that attack is judged again and its reaction window closed (`answeredMissed`, reactions.md "A reaction completes as an
   Action": Glorious Defense); an Action that answers nothing never runs it. Any other value is refused.

@@ -431,7 +431,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     }
   });
   validateUses(definition, errors, options);
-  validateTargetChoice(definition.targetChoice, errors);
+  validateTargetChoice(definition.targetChoice, definition.targeting, errors);
   if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "swap", "A swap trades places with one target."));
   }
@@ -449,6 +449,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.otherFalls", "otherFalls names how many more falls it spares and within how many feet."));
   }
   if ( definition.rider?.reduceDamage != null ) validateReduceDamage(definition.rider.reduceDamage, errors);
+  if ( definition.rider != null ) validateRiderNumbers(definition, errors);
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
@@ -2000,7 +2001,9 @@ function validateUseAction(definition, errors) {
 /**
  * Other Actions it uses once it completes (`uses: [{action, target?, with?}]`, read through usedDefinition): `action` names
  * another Action of its creature, never this one, or `{{<choice id>}}`, a `weapons` choice of this Action listing each
- * attack (`each: "attack"`, so the bound value is an attack's own Action Item); `target` is "same" or "pick"; `when`, if
+ * attack (`each: "attack"`, so the bound value is an attack's own Action Item), or "answered", the Action a reaction to its
+ * own creature's Action answers (a missed attack made again); `target` is "same", "pick" or "other" (a pick leaving out the
+ * creatures this Action completed on, and those the answered one was made at); `when`, if
  * given, is "missed" (only once the attack a reaction answers missed: reportReactionCompleted); `with` holds
  * only `attack` ({ability}), `damage`, `effects` and `configuration`, the last three checked as an Action's own.
  */
@@ -2016,7 +2019,7 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
       && normalizeArray(choice.effects).some(effect => (effect?.type === "bindChoice") && ((effect.token ?? choice.id) === token))) ) {
       fail("action", `{{${token}}} names a weapons choice of this Action listing each attack (each: "attack") that binds it (bindChoice).`);
     }
-    if ( (use.target != null) && !["same", "pick"].includes(use.target) ) fail("target", "A use's target is \"same\" or \"pick\".");
+    if ( (use.target != null) && !["same", "pick", "other"].includes(use.target) ) fail("target", "A use's target is \"same\", \"pick\" or \"other\".");
     if ( (use.when != null) && (use.when !== "missed") ) fail("when", "A use's when is \"missed\" (a reaction's attack it answers missed).");
     if ( use.with == null ) return;
     if ( !isPlainObject(use.with) ) return fail("with", "A use's with is an object.");
@@ -2038,7 +2041,7 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
  * economy costs are dropped (a limited pool's charge stays), its controllerCosts dropped and each restore of a pool its
  * costs could pay from dropped (a free attack must not refill Extra Attack's pool; a Multiattack's own pool restore stays). `with` sets its attack's ability, appends damage (provenance
  * "additional", untyped parts taking its first part's type) and effects, and prepends choices its user answers as it runs.
- * "pick" aims it at one creature within its reach (5 ft unless it says more), else its long range, else its normal range,
+ * "pick" (and "other") aims it at one creature within its reach (5 ft unless it says more), else its long range, else its normal range,
  * not an ally (`targetChoice.notAllied`); one targeting only itself or none stays on its own creature.
  */
 export function usedDefinition(own, use={}) {
@@ -2060,7 +2063,7 @@ export function usedDefinition(own, use={}) {
     effects: [...normalizeArray(own.effects), ...normalizeArray(changes.effects).map(clonePlain)],
     configuration: [...normalizeArray(changes.configuration).map(clonePlain), ...normalizeArray(own.configuration)]};
   // One acting only on its own creature (a Dodge) has nobody to pick.
-  if ( (use.target === "pick") && !["self", "none"].includes(own.targeting?.type) ) {
+  if ( ["pick", "other"].includes(use.target) && !["self", "none"].includes(own.targeting?.type) ) {
     const range = own.range ?? {};
     const reach = (range.type === "reach") ? (range.distance ?? range.normal) : (range.long ?? range.normal ?? range.distance);
     definition.targetChoice = {from: "creatures", range: finiteNumber(reach?.value) ?? 5, notAllied: true};
@@ -2189,13 +2192,20 @@ function validatePushImpact({impact, toward, choose}, errors) {
   validateValueExpressionShape(dc?.valueExpression, "push.impact.struck.save.dc.valueExpression", errors);
 }
 
-function validateTargetChoice(choice, errors) {
+function validateTargetChoice(choice, targeting, errors) {
   if ( !choice ) return;
   if ( !["self", "trigger-source", "trigger-target", "creatures", "around"].includes(choice.from) ) errors.push(error(
     ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targetChoice.from", `Unknown reaction target: ${choice.from}`));
   // Its creatures are the ones within `range`: no default distance stands in for a missing one.
   if ( (choice.from === "creatures") && !(Number(choice.range) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "targetChoice.range", "A reaction picking its creature names a positive number of feet."));
+  // Up to that many creatures for its one cost, on an Action with several targets.
+  if ( choice.count != null ) {
+    if ( !["creatures", "around"].includes(choice.from) || !Number.isInteger(choice.count) || (choice.count < 2) ) errors.push(error(
+      ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targetChoice.count", "A pick of several creatures is a whole number from 2."));
+    else if ( targeting?.type !== ACTION_TARGETING_TYPES.MULTIPLE ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+      "targetChoice.count", "A pick of several creatures needs targeting of type multiple."));
+  }
   // Leaves out a creature on its creature's side (a used Action's "pick", usedDefinition).
   if ( (choice.notAllied != null) && (typeof choice.notAllied !== "boolean") ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "targetChoice.notAllied", "notAllied is true or false."));
@@ -2853,13 +2863,40 @@ function validateRerollDamage(definition, errors) {
  * the damage of those types in a mixed hit, `all` takes all of it.
  */
 function validateReduceDamage(reduceDamage, errors) {
-  const {types, all, every, dice, bonus} = reduceDamage;
+  const {types, all, every, dice, bonus, afterResistance} = reduceDamage;
   const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.reduceDamage.${key}`, reason));
   if ( (types != null) && !(Array.isArray(types) && types.length && types.every(isValidDamageType)) ) fail("types", "reduceDamage's types is a list of damage types.");
   if ( (all != null) && (typeof all !== "boolean") ) fail("all", "reduceDamage's all is true or false.");
   if ( (every != null) && ((typeof every !== "boolean") || (every && !all)) ) fail("every", "reduceDamage's every is true or false, beside all: true.");
   if ( (all === true) && ((dice != null) || (bonus != null)) ) fail("all", "reduceDamage takes all of the damage or an amount of it (dice, bonus), not both.");
+  if ( (afterResistance != null) && ((typeof afterResistance !== "boolean") || (afterResistance && all)) ) {
+    fail("afterResistance", "reduceDamage's afterResistance is true or false, beside an amount (dice).");
+  }
   if ( isPlainObject(reduceDamage) && !all && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
+}
+
+/**
+ * A rider's numbers: `multiply` on each amount it rolls (above 0, or a value expression), `leaveAt` (Hit Points, from 1),
+ * `reducePush` (feet), a redirect's `share` (above 0, below 1) and `damageType`, and `critical` (true or false).
+ */
+function validateRiderNumbers(definition, errors) {
+  const {rider} = definition;
+  const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.${key}`, reason));
+  const number = (value, key, ok, reason) => {
+    if ( value == null ) return;
+    if ( isPlainObject(value) ) return validateValueExpressionShape(value, `rider.${key}`, errors);
+    const token = (typeof value === "string") ? /^\{\{([\w-]+)\}\}$/u.exec(value)?.[1] : null;
+    if ( !(token ? boundTokens(definition).has(token) : ok(value)) ) fail(key, reason);
+  };
+  for ( const key of ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"] ) {
+    number(rider[key]?.multiply, `${key}.multiply`, value => Number.isFinite(value) && (value > 0), "multiply is a number above 0 or a value expression.");
+  }
+  number(rider.leaveAt, "leaveAt", value => Number.isInteger(value) && (value >= 1), "leaveAt is a whole number of Hit Points from 1, or a value expression.");
+  number(rider.reducePush, "reducePush", value => Number.isFinite(Number(value)), "reducePush is a number of feet or a value expression.");
+  if ( (rider.critical != null) && (typeof rider.critical !== "boolean") ) fail("critical", "critical is true or false.");
+  const {share, damageType} = rider.redirectDamage ?? {};
+  if ( (share != null) && !(Number.isFinite(share) && (share > 0) && (share < 1)) ) fail("redirectDamage.share", "share is the part of the damage that moves, above 0 and below 1.");
+  if ( (damageType != null) && !isValidDamageType(damageType) ) fail("redirectDamage.damageType", "damageType is a damage type.");
 }
 
 /**

@@ -562,7 +562,7 @@ legacy dot data is ignored to avoid double application.
 (`module/adapters/foundry-v14-reaction-provider.mts`, installed as `game.wildpath.reactionServices`)
 turns `Trigger` RuleElements of `kind: "reaction"` on active Items into reaction triggers for any event:
 movement steps, staged and native (`event: "movement.transition-proposed"`, phase `interrupt`), and
-ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeeded`, `damage.applied`, `damage.reduced`,
+ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeeded`, `check.failed`, `damage.applied`, `damage.reduced`,
 `push.applied`; `damage.reduced`'s `data.reducers` and the `damageTypeFrom` key are in reactions.md, "After a reduction"):
 
 - The reaction's Action is the trigger's inline `data.action` (its setting `data.policy`, else its Item's), the Item itself (an Action
@@ -2990,9 +2990,11 @@ A change to an attack roll, check or save its creature may pay for once it sees 
 
 - `tests`: one or more of `attack`, `check`, `save`.
 - One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
-  `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
+  `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only), or `before` (below). `add` is above 0 and has no
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
-  comes to less than 1 for its creature, or can't be worked out, is not offered.
+  comes to less than 1 for its creature, or can't be worked out, is not offered. Dice and a number may go together
+  (`faces: 6, add: 2`, or `addAbility`): one offer, one roll of 1d6 + 2; a number that comes to nothing leaves the dice.
+  `setNatural` is 1 to 20, or a value expression (a number stored earlier); one that comes to no face of a d20 is not offered.
 - `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free. One the Action's own creature
   pays is made only when its pool also covers the Action's cost (`paysBesideAction`: Quickened Spell and Seeking Spell need 3),
   as must its Reaction when both cost one.
@@ -3000,6 +3002,11 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   can pay. Each use gives `add` (1 when nothing says how much) or its dice, `per` times. It needs a `pool`.
 - `range` offers it to allies within that many feet too; `side: "both"` or `"foes"` offers it against a hostile
   creature's success, where a number or dice are subtracted. `anyResult` offers it on a success as well.
+- What follows it is a Trigger on `pool.changed` beside it: spent by an offer, its event also tells `test` (the test it
+  changed) and `rolled` (what the offer's own dice came to, null without any), so `{equals: {path: "event.data.test", value:
+  "save"}}` answers only the offer, and an amount `{type: "context", path: "event.data.rolled"}` is its die. It runs once,
+  on the active GM, once the roll's Action has completed, never for one not taken or whose use was kept. An offer paid
+  only with a Reaction, or free, changes no pool and tells nothing.
 - The rule's `predicate` sees the roll's context (`save.ability`, `tags`, ...). The flag's other keys (`whileStatus`,
   `against`, `seen`, `others`, ...) work the same.
 
@@ -3010,8 +3017,20 @@ rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and
 
 `succeed` on a check (2026-12-25) turns a failed check an Action asked for, whose DC is known, into a success with no roll,
 as it does a save, and a reaction lowering that check later doesn't undo it. A sheet check's card offers it as a sheet
-save's does: its roller first says that it failed. An initiative roll never offers it. To pay **before** the roll for Advantage, use
-the Item flag `rollModeOffer` with `add: "advantage"` and `side: "self"` (classes-and-spellcasting.md); it is no rule row.
+save's does: its roller first says that it failed. An initiative roll never offers it.
+
+`before` (2026-12-29) is paid **before** the roll: `"advantage"`, `"disadvantage"`, `["advantage", "disadvantage"]` (one
+option each) or `"normal"` (its Advantage or Disadvantage taken away). It is asked in the step the Item flag
+`rollModeOffer` is (`withRollModeOffers`, classes-and-spellcasting.md, "A roll's mode cancelled before its d20"), and only when it would change the
+roll's mode. It reaches whom any test offer reaches: its own rolls; with a `range` its allies' too; with `side: "both"` or
+`"foes"` an enemy's (never one its bearer can't see). `others: true` leaves out its own rolls, and `targeted: true` (attacks
+only) answers an attack whose one target is its bearer. `natural`, `against`, `tagsAll`, `givenStatus`, `rangeTo`,
+`unseen` and `refundOnFail` are refused beside it, and its pool's `pool.changed` tells no `test`. The predicate sees the roll's context; in a contest where the
+other side picks a skill, no skill yet. Limit: only an Action's rolls ask it, not a roll from the sheet or Initiative.
+
+```js
+{schemaVersion: 1, id: "ward", type: "TestOffer", data: {tests: ["attack"], before: "disadvantage", range: 30, side: "foes", reaction: true}}
+```
 
 ## Situational rules: `onlyWhen` (2026-12-25)
 

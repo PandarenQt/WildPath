@@ -80,11 +80,16 @@ test("a TestOffer that could not work is refused", () => {
   const refused = data => evaluateRuleElement(offerRule(data), {}).ok === false;
   for ( const data of [{pool: "embers", add: 1}, {tests: ["damage"], add: 1}, {tests: ["save"]}, {tests: ["save"], add: 1, reroll: true},
     {tests: ["save", "attack"], succeed: true}, {tests: ["check"], setNatural: 21}, {tests: ["save"], add: 1, spend: {max: 3}},
+    {tests: ["save"], faces: 6, reroll: true}, {tests: ["save"], add: 1, addAbility: "wits"}, {tests: ["save"], faces: 6, add: 1, addAbility: "wits"},
     {tests: ["save"], pool: "embers", reroll: true, spend: {max: 3}}, {tests: ["save"], pool: "embers", add: 1, spend: {max: 0}},
+    {tests: ["save"], before: "later"}, {tests: ["save"], before: []}, {tests: ["save"], before: "advantage", add: 1}, {tests: ["save"], before: ["normal", "advantage"]},
+    {tests: ["save"], before: "disadvantage", targeted: true}, {tests: ["attack"], reroll: true, targeted: true},
+    {tests: ["save"], before: "advantage", against: ["frightened"]}, {tests: ["attack"], before: "advantage", tagsAll: ["spell"]},
     {tests: ["save"], add: 1, side: "friends"}, {tests: ["save"], succeed: true, side: "foes"}, {tests: ["save"], add: 1, amount: 0}] ) {
     assert.ok(refused(data), JSON.stringify(data));
   }
   assert.equal(refused({tests: ["save"], pool: "embers", spend: {max: 3}}), false);
+  assert.equal(refused({tests: ["attack"], before: ["advantage", "disadvantage"], targeted: true, side: "foes"}), false);
   // Amounts nobody could work out, or that add nothing.
   const die = {type: "dice", number: 1, faces: 6};
   for ( const change of [{add: die}, {add: {type: "add", terms: [2, die]}}, {add: "two"}, {add: 0}, {add: {type: "nonsense"}}, {addAbility: "nonsense"},
@@ -115,4 +120,52 @@ test("an offer from an unidentified magic item is asked under the name its playe
   assert.equal(names(gear(""))[0][1], false, "without a name for it either");
   const flagged = {id: "charm", ...gear("Plain Charm"), system: {active: true}, flags: {wildpath: {testOffer: spec}}};
   assert.deepEqual(own({uuid: "Actor.hero", name: "Hero", items: [flagged]}, "save").map(option => option.name), ["Plain Charm"]);
+});
+
+test("dice and a number together: one offer, one roll, and its pool.changed tells the die", async () => {
+  const both = hero([offerRule({tests: ["save"], pool: "embers", faces: 6, add: 2})]);
+  const [option, ...others] = own(both, "save");
+  assert.deepEqual([others.length, option.addDice, option.addFlat], [0, {number: 1, faces: 6, plus: 2}, undefined]);
+  assert.match(option.label, /AddDicePlus:Charm,1,6,2/);
+  assert.deepEqual(own(hero([offerRule({tests: ["save"], pool: "embers", faces: 6, add: {type: "constant", value: 0}})]), "save")[0].addDice,
+    {number: 1, faces: 6}, "a number that comes to nothing leaves the die");
+  const trip = {schemaVersion: 1, id: "action:trip", label: "Trip", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "might", dc: {value: 14}}, effects: [{id: "effect-1", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]};
+  let {state} = planStagedActionResolution({id: "resolution:both", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {id: trip.id, type: "action", name: trip.label, system: {definition: trip}}, source: {actorId: "actor-source"},
+    targets: [{id: "hero", actorId: "actor-hero", tokenId: "token-hero", disposition: "enemy"}],
+    save: {inspirationByTarget: {"token-hero": withTestOffers(null, both, system(5), game, "save", {chooser: "target-controller"})}}});
+  const answer = value => { ({state} = answerRoll(state, value(state.pendingRequests[0]))); };
+  answer(({payload: {rollRequest}}) => ({requestId: rollRequest.id, resolutionId: state.id, type: rollRequest.type, natural: 9, total: 9}));
+  answer(({payload}) => ({choices: {[payload.id]: payload.options[0].value}}));
+  const {rollRequest} = state.pendingRequests[0].payload;
+  assert.deepEqual([rollRequest.formula, rollRequest.definition.modifierTotal], ["1d6+2", 2]);
+  answer(() => ({requestId: rollRequest.id, resolutionId: state.id, type: rollRequest.type, total: 5}));
+  assert.equal(state.results.saveResolution.results[0].success, true, "9 and 5");
+  const {plan} = state.mutationPlans.find(entry => entry.type === "resourcePayment");
+  assert.deepEqual(plan.offer, {test: "save", rolled: 3});
+  // The Trigger beside it answers that offer alone, and its amount is the die.
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const ran = [];
+  const follow = {schemaVersion: 1, id: "follow", type: "Trigger", data: {event: "pool.changed", triggerPredicate: {equals: {path: "event.data.test", value: "save"}},
+    action: {schemaVersion: 1, id: "action:follow", label: "Follow", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      healing: [{id: "heal", temporary: true, amount: {type: "context", path: "event.data.rolled"}}]}}};
+  const bearer = {id: "hero", uuid: "Actor.hero", name: "Hero", statuses: new Set(), effects: [], getDependentTokens: () => [],
+    items: [{id: "charm", type: "feature", name: "Charm", system: {active: true, ruleElements: [follow]}}], system: {pools: [{id: "embers", value: 4, max: 5}]}};
+  const gm = {id: "gm", isGM: true};
+  const dispatcher = createFoundryAutomationDispatcher({game: {user: gm, users: Object.assign([gm], {activeGM: gm}), scenes: []},
+    resolveAction: async () => ({ok: true}), coordinator: {resolveAuthorityAction: async ({resolved}) => { ran.push(resolved.options.sourceEvent.data); return {}; }}});
+  await dispatcher.raisePoolChanges({actor: bearer, plans: [plan], key: "one"});
+  await dispatcher.raisePoolChanges({actor: bearer, plans: [{...plan, offer: undefined}], key: "two"});
+  assert.deepEqual(ran, [{resourceId: "embers", from: 5, to: 4, past: 0, test: "save", rolled: 3}]);
+});
+
+test("a set natural may be a formula: a number stored earlier, not offered while it is no face of a d20", () => {
+  const stored = value => {
+    const actor = hero([offerRule({tests: ["save"], anyResult: true, pool: "embers", setNatural: {type: "context", path: "actorSystem.pools.1.value"}})]);
+    const sheet = system(5);
+    sheet.pools.push({id: "foretold", value, max: 20});
+    return (withTestOffers(null, actor, sheet, game, "save", {chooser: "target-controller"})?.options ?? []).map(option => [option.setNatural, option.anyResult]);
+  };
+  assert.deepEqual([stored(17), stored(0), stored(21)], [[[17, true]], [], []]);
 });

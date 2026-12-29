@@ -103,9 +103,9 @@ async function applyClaimed(message, data, user, game) {
     if (!option || !deciderOf(option, card.actor)?.testUserPermission?.(user, "OWNER"))
         return { ok: false };
     const kind = kindOf(option);
-    const { number = 1, faces = 0 } = option.addDice ?? {};
+    const { number = 1, faces = 0, plus = 0 } = option.addDice ?? {};
     const rolled = Math.trunc(Number(data.rolled));
-    if ((kind === "dice") && !((rolled >= number) && (rolled <= number * faces)))
+    if ((kind === "dice") && !((rolled >= (number + plus)) && (rolled <= ((number * faces) + plus))))
         return { ok: false };
     const added = (kind === "dice") ? rolled : (kind === "flat") ? Number(option.addFlat) : 0;
     const total = (kind === "natural") ? replacedTotal(message.rolls?.[0], Number(option.setNatural), Number(message.flags?.wildpath?.rollTest?.totalMinimum) || null) : ["dice", "flat"].includes(kind) ? addedTotal(message, added) : null;
@@ -130,7 +130,8 @@ async function applyClaimed(message, data, user, game) {
                 if (fresh?.plan) {
                     if (!(await commitActorResourceMutationPlan(payer, fresh.plan)))
                         throw new Error(`${payer.name}'s ${option.name} could not be paid.`);
-                    paid = fresh.plan;
+                    // What its pool.changed tells, as an Action's own offer does (the pipeline's optionPayment).
+                    paid = { ...fresh.plan, offer: { test: card.test, rolled: (kind === "dice") ? rolled - plus : null } };
                 }
                 else if (fresh?.payment?.existingEffectId)
                     await card.actor.effects?.get(fresh.payment.existingEffectId)?.delete();
@@ -179,7 +180,8 @@ export async function useCardOffer(message, card, option, game) {
     let rolled = null;
     let pay = true;
     if (option.addDice) {
-        const shown = await requestShownDice(`${Number(option.addDice.number) || 1}d${Number(option.addDice.faces)}`, { title: option.label, game });
+        const { number, faces, plus } = option.addDice;
+        const shown = await requestShownDice(`${Number(number) || 1}d${Number(faces)}${plus ? `+${plus}` : ""}`, { title: option.label, game });
         if (!shown)
             return false;
         rolled = Number(shown.result.total);

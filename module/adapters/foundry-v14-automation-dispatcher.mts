@@ -268,7 +268,9 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   const written = (definition.targeting ?? {}) as Data & {count?: unknown; refinementPolicy?: Data};
   const refining = written.refinementPolicy;
   const most = written.count || targetRefs.length;
-  const count = one ? 1 : !refining ? targetRefs.length : (typeof most === "number") ? Math.min(most, targetRefs.length) : most;
+  // Up to so many of the creatures it picks from (`targetChoice.count`).
+  const picks = one ? Math.max(1, Math.min(Number((definition.targetChoice as {count?: number} | undefined)?.count) || 1, targetRefs.length)) : 1;
+  const count = one ? picks : !refining ? targetRefs.length : (typeof most === "number") ? Math.min(most, targetRefs.length) : most;
   const cap = (typeof count === "number") ? count : targetRefs.length;
   const least = refining?.minSelections ?? count;
   const minimum = (typeof least === "number") ? Math.min(least, cap) : {type: "min", terms: [least, cap]};
@@ -289,7 +291,7 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
       ...(parentArea ? {metadata: {...(definition.metadata as Data | undefined), fromArea: true}} : {}),
       ...((choice?.from === "creatures") ? {targetChoice: {...choice, from: "around"}} : {}),
       targeting: {...(limits ? Object.fromEntries(TARGET_LIMITS.filter(key => key in written).map(key => [key, written[key]])) : {}),
-      type: one ? "single" : "multiple", required: !(asks && (minimum === 0)), count,
+      type: (one && (picks === 1)) ? "single" : "multiple", required: !(asks && (minimum === 0)), count,
       ...(asks ? {refinementPolicy: {...refining, minSelections: minimum}} : {})}},
     ...(own ? {ruleElements: item?.system?.ruleElements ?? []} : {})},
     ...(Object.keys(marks).length ? {flags: {wildpath: marks}} : {})};
@@ -948,7 +950,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * id, Item id or `common:<id>` (a common action: commonAction) and runs it as usedDefinition gives it (its economy free,
    * a limited pool's charge paid), keyed `<key>:use:<index>:<id>`, answering the completed Action's `event` (`sourceEvent`):
    * "same" at the creatures that Action completed on other than its own creature (never on it unless the used Action
-   * targets only itself or none); "pick" at one creature its user picks in range (creaturesInRange, chosenTarget), one its
+   * targets only itself or none); "pick" at one creature its user picks in range (creaturesInRange, chosenTarget; "other", none of `targets`), one its
    * limits bar left out of the pick (foundryActionIntentToStagedOptions). One with nobody to act on,
    * and one its own use refuses (Forbid, its gear, ammunition, Charmed), is told to the GM and, for its creature's own use,
    * to its user (`coordinator.tellUser`).
@@ -1007,7 +1009,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const placed = onSelf ? [] : measured?.ok
         ? placedTargets((foundryAreaTargetTokens({sourceToken: token as never, footprint: measured.footprint, definition: own as never}) as unknown as Placed[])
           .filter(actsOn(own ?? {}, token as Placed | null)), token?.parent?.id)
-        : (use?.target === "pick") ? placedTargets(creaturesInRange(token as Placed | null, own ?? {}), token?.parent?.id)
+        : ["pick", "other"].includes(String(use?.target)) ? placedTargets(creaturesInRange(token as Placed | null, own ?? {})
+          .filter(other => (use?.target === "pick") || !ids.includes(other.id)), token?.parent?.id)
           : placedTargets(sceneTokens.filter(other => ids.includes(other.id) && other.actor && !(use && (other.id === token?.id))), token?.parent?.id);
       // A measured Emanation with nobody in it does nothing, so there is nothing to tell.
       if ( measured?.ok && !placed.length ) continue;
@@ -1046,6 +1049,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * `pool.changed` on `actor` (the active GM only) for each pool the resource mutation plans it has committed changed or
    * overfilled (poolChanges), its data `{resourceId, from, to, past}`: `to` the pool's value now, `from` that less the
    * plans' own change (the plans as committed; the value read live in case a later write landed), `past` what restores lost to its maximum.
+   * One a test offer spent also tells `test` (the d20 test it changed) and `rolled` (what its own dice came to, null without any).
    * Keyed `<key>:pool:<actor uuid>:<pool id>`, so a repeated raise of one commit runs no Trigger twice. Raised by its
    * committers on the authority (a completed Action and a reaction child, a counter that wastes, a test offer's or a
    * Heroic Inspiration's card, a drop-to-0 rule, a healing bonus's pool), never for a sheet edit, a rest or a rollback.
@@ -1053,19 +1057,20 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
   async function raisePoolChanges({actor, token=null, plans=[], key, initiatorUserId=null}: {actor: AutomationActor | null;
     token?: AutomationToken | null; plans?: unknown[]; key: string; initiatorUserId?: string | null}) {
     if ( !actor || !isActiveGM() ) return [];
-    const changes = new Map<string, {change: number; past: number}>();
+    const changes = new Map<string, {change: number; past: number; offer?: {test: string; rolled: number | null}}>();
     for ( const plan of plans ) for ( const {resourceId, change, past} of poolChanges(plan) as Array<{resourceId: string; change: number; past: number}> ) {
       const entry = changes.get(resourceId) ?? {change: 0, past: 0};
-      changes.set(resourceId, {change: entry.change + change, past: entry.past + past});
+      const offer = (plan as {offer?: {test: string; rolled: number | null}}).offer ?? entry.offer;
+      changes.set(resourceId, {change: entry.change + change, past: entry.past + past, ...(offer ? {offer} : {})});
     }
     const pools = (actor as {system?: {pools?: Array<{id?: string; value?: number}>}}).system?.pools ?? [];
     const states = [];
-    for ( const [resourceId, {change, past}] of changes ) {
+    for ( const [resourceId, {change, past, offer}] of changes ) {
       const pool = pools.find(entry => entry.id === resourceId);
       if ( !pool || (!change && !past) ) continue;
       const to = Number(pool.value) || 0;
       states.push(...await dispatch(POOL_CHANGED, {actor, token: token ?? creatureToken(actor as never) as AutomationToken | null, initiatorUserId,
-        data: {resourceId, from: to - change, to, past}, key: `${key}:pool:${actor.uuid}:${resourceId}`}));
+        data: {resourceId, from: to - change, to, past, ...(offer ? {test: offer.test, rolled: offer.rolled} : {})}, key: `${key}:pool:${actor.uuid}:${resourceId}`}));
     }
     return states;
   }

@@ -32,6 +32,8 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   ATTACK_MISS: "attack.miss",
   // An Action's ability check that succeeded, before its outcome counts (Cutting Words may still turn it).
   CHECK_SUCCEEDED: "check.succeeded",
+  // The same for one that failed (a contest whose other side held tells of that side's success instead).
+  CHECK_FAILED: "check.failed",
   SAVE_ROLL: "save.roll",
   SAVE_SUCCESS: "save.success",
   SAVE_FAILURE: "save.failure",

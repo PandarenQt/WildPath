@@ -1676,7 +1676,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }
 
-const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical"];
+const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical", "before"];
 
 /**
  * Spending something to change a d20 test once it is seen: the keys of an Item's `flags.wildpath.testOffer`
@@ -1691,7 +1691,9 @@ function testOfferRuleElement(ruleElement, context) {
   const tests = normalizeArray(spec.tests);
   if ( !tests.length || tests.some(test => !["attack", "check", "save"].includes(test)) ) return invalid("needs tests: attack, check or save.");
   const changes = TEST_OFFER_CHANGES.filter(key => (spec[key] != null) && (spec[key] !== false));
-  if ( (changes.length > 1) || (!changes.length && !spec.spend) ) return invalid(`makes one change: ${TEST_OFFER_CHANGES.join(", ")}.`);
+  // Dice and a number together are one change.
+  const both = (changes.length === 2) && (changes[0] === "faces") && ["add", "addAbility"].includes(changes[1]);
+  if ( ((changes.length > 1) && !both) || (!changes.length && !spec.spend) ) return invalid(`makes one change: ${TEST_OFFER_CHANGES.join(", ")} (faces beside add or addAbility is one).`);
   const [change="add"] = changes;
   // A number or a formula, not dice: a formula this creature can't work out now is no mistake, one nobody could is (a
   // table without a row for its key may have one later).
@@ -1704,9 +1706,17 @@ function testOfferRuleElement(ruleElement, context) {
   if ( (spec.bonus != null) && !amount(spec.bonus) ) return invalid("has a bonus that is a number or a formula.");
   if ( (change === "succeed") && tests.includes("attack") ) return invalid("that succeeds instead is for saves and checks only.");
   if ( ["forceHit", "uncritical"].includes(change) && tests.some(test => test !== "attack") ) return invalid(`with ${change} is for attacks only.`);
-  if ( (change === "setNatural") && !whole(spec.setNatural, 20) ) return invalid("sets a natural from 1 to 20.");
+  if ( (change === "setNatural") && !(isPlainObject(spec.setNatural) ? amount(spec.setNatural) : whole(spec.setNatural, 20)) ) {
+    return invalid("sets a natural from 1 to 20, or a formula.");
+  }
   if ( (spec.side != null) && !["both", "foes"].includes(spec.side) ) return invalid("side is both or foes.");
   if ( spec.side && ["setNatural", "succeed", "forceHit"].includes(change) ) return invalid(`with ${change} has no foe's side.`);
+  if ( (change === "before") && !((spec.before === "normal") || (normalizeArray(spec.before).length && normalizeArray(spec.before).every(mode => ["advantage", "disadvantage"].includes(mode)))) ) {
+    return invalid("made before the roll gives advantage, disadvantage or a choice of both, or makes the roll normal.");
+  }
+  const unread = (change === "before") && ["natural", "against", "tagsAll", "givenStatus", "rangeTo", "unseen", "refundOnFail"].find(key => spec[key] != null);
+  if ( unread ) return invalid(`made before the roll does not know ${unread}: narrow it with a predicate.`);
+  if ( (spec.targeted != null) && !((change === "before") && (tests.length === 1) && (tests[0] === "attack")) ) return invalid("with targeted is made before an attack roll against its bearer.");
   if ( (change === "uncritical") && !spec.side ) return invalid("with uncritical answers a foe: it needs a side.");
   if ( (spec.amount != null) && !whole(spec.amount) ) return invalid("amount is a whole number from 1.");
   if ( (spec.range != null) && !(Number(spec.range) > 0) ) return invalid("range is a positive number of feet.");
