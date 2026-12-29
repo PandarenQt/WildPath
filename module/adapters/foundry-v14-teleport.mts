@@ -189,6 +189,7 @@ export async function swapTokens(a: TeleportToken | null | undefined, b: Telepor
 }
 
 type TargetRef = {tokenId?: string | null} | null | undefined;
+type SceneRef = {tokenId?: string | null; sceneId?: string | null} | null | undefined;
 
 const nameOf = (mark: unknown) => String(mark ?? "").trim().toLowerCase();
 
@@ -258,6 +259,14 @@ export function createFoundryTeleports({game, logger=globalThis.console, random=
   /** Where each Token a mark took in stands since: a lasting area it arrived in doesn't send it on until it has moved. */
   const arrivals = new Map<string, Point>();
   const arrivalKey = (token: TeleportToken) => `${token.parent?.id}.${token.id}`;
+  const standsWhereItArrived = (token: TeleportToken) => {
+    const at = arrivals.get(arrivalKey(token));
+    return Boolean(at) && (at!.x === token.x) && (at!.y === token.y);
+  };
+  /** A Token was updated: once it left the place it arrived at, coming back there is a new entering. */
+  function onTokenUpdated(token: TeleportToken, changed: object = {}) {
+    if ( (("x" in changed) || ("y" in changed)) && !standsWhereItArrived(token) ) arrivals.delete(arrivalKey(token));
+  }
 
   /** Takes `token` to the first of `regions` with a place for it, in the same Scene as a move, else to that Scene; where it stands now. */
   async function send(token: Landed, regions: MarkedRegion[], along: TeleportToken[]) {
@@ -293,16 +302,16 @@ export function createFoundryTeleports({game, logger=globalThis.console, random=
     const definition = state?.actionDefinition as {teleport?: {to?: MarkedPlace; who?: string; withTargets?: boolean}; check?: unknown} | null | undefined;
     const {to, who, withTargets} = definition?.teleport ?? {};
     if ( !to || !isActiveGM() ) return [];
-    const source = state!.source as {tokenId?: string | null} | undefined;
+    const source = state!.source as SceneRef | undefined;
     const results = state!.results as {checkResolution?: {success?: boolean}} | undefined;
-    const goes = (who === "targets") || (results?.checkResolution?.success === false) ? [] : [source?.tokenId];
-    const taken = ((who === "targets") || withTargets) ? (rolledTargets(state!, definition as Data, undefined) as TargetRef[]).map(target => target?.tokenId) : [];
-    const everyone = [...new Set([...goes, ...taken])].flatMap(id => sceneOf(id)?.tokens.get?.(String(id)) ?? []);
+    const goes = (who === "targets") || (results?.checkResolution?.success === false) ? [] : [source];
+    const taken = ((who === "targets") || withTargets) ? (rolledTargets(state!, definition as Data, undefined) as SceneRef[]) : [];
+    // On its own Scene first: a duplicated Scene's Tokens have the same ids.
+    const everyone = [...new Set([...goes, ...taken].flatMap(ref => (ref?.tokenId && (game.scenes?.get(String(ref.sceneId ?? source?.sceneId))?.tokens.get?.(ref.tokenId)
+      ?? sceneOf(ref.tokenId)?.tokens.get?.(ref.tokenId))) || []))];
     const byArea = Boolean(options?.parentArea);
-    const movers = everyone.filter(token => {
-      const at = arrivals.get(arrivalKey(token));
-      return !everyone.includes(mountOf(token) as TeleportToken) && !(byArea && at && (at.x === token.x) && (at.y === token.y));
-    });
+    // A rider enters by itself as it follows its mount: one whose mount was just sent stays in the saddle.
+    const movers = everyone.filter(token => !everyone.includes(mountOf(token) as TeleportToken) && !(byArea && standsWhereItArrived(mountOf(token) ?? token)));
     const drawn = (scene: TeleportScene | null) => {
       const regions = markedRegions(to.marks, scene, collectionContents(game.scenes) as TeleportScene[]);
       return to.random ? regions.map(region => ({region, at: random()})).sort((a, b) => a.at - b.at).map(({region}) => region) : regions;
@@ -364,5 +373,5 @@ export function createFoundryTeleports({game, logger=globalThis.console, random=
     }
     return token;
   }
-  return {afterResolution, toMarks};
+  return {afterResolution, toMarks, onTokenUpdated};
 }

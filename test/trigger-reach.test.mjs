@@ -129,6 +129,12 @@ test("an answer to another's death is not awaited, and one spent by an earlier d
   release();
   await settled();
   assert.equal(ran.length, 1, "nothing left to pay the second");
+  bearer.system.pools[0].value = 9;
+  const again = automation.dispatch("creature.died", {actor: token.actor, token, key: "blow:2"});
+  bearer.statuses = new Set(["dead"]);
+  await again;
+  await settled();
+  assert.equal(ran.length, 2, "its creature died meanwhile: the second answer is not given");
 });
 
 test("a round Trigger answers from its round on, every so many, for each living creature in the fight once", async () => {

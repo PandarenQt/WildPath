@@ -356,6 +356,7 @@ test("what stays is listed", () => {
     [[], ["area"], ["items"]]);
   assert.deepEqual([left({ammunition: "arrow"}, {}, {actor: {type: "character"}}), left({ammunition: "arrow"}, {}, {actor: {type: "npc"}})], [["items"], []]);
   assert.deepEqual(left({}, {}, {action: {uuid: "common:picklock"}}), ["lock"]);
+  assert.deepEqual(leftInPlace({actionDefinition: {}, results: {checkResolution: {success: false}}}, {action: {uuid: "common:picklock"}}), [], "a failed try opened nothing");
 });
 
 test("the active GM's newest card has the button, which asks first; a taken-back card says so to everyone", async t => {

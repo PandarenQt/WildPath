@@ -506,6 +506,7 @@ export function registerFoundryV14MultiplayerResolution({
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
   const teleports = createFoundryTeleports({game, logger});
+  globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
     settled: () => carry.settled(), onDismounted: endEffectsOffMount});

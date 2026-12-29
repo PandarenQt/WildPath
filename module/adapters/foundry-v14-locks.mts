@@ -14,12 +14,13 @@
 import {commonActionId} from "../helpers/common-actions.mjs";
 import {tokenDistance} from "./foundry-v14-auras.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
+import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 
 type Data = Record<string, unknown>;
 export interface Lock {pickDC?: number; forceDC?: number; key?: string; seal?: {bonus?: number} | null; open?: boolean}
 interface LockActor {statuses?: Iterable<string>; flags?: {wildpath?: {lock?: Lock}}; items?: Iterable<{name?: string}>;
   effects?: Iterable<{disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {metadata?: Data}}}}>; update?(data: Data): Promise<unknown>}
-interface LockScene {tokens?: Iterable<LockToken> & {get?(id: string): LockToken | undefined}; walls?: Iterable<DrawnWall>;
+interface LockScene {id?: string; tokens?: Iterable<LockToken> & {get?(id: string): LockToken | undefined}; walls?: Iterable<DrawnWall>;
   updateEmbeddedDocuments?(type: "Wall", updates: Data[]): Promise<unknown>}
 interface DrawnWall {id: string; c: number[]; door?: number; ds?: number; levels?: Iterable<string> | null}
 interface LockToken {id: string; name?: string; x: number; y: number; hidden?: boolean; level?: string | null; parent?: LockScene | null; actor?: LockActor | null;
@@ -84,7 +85,8 @@ export async function openLock({options, state}: {options?: {action?: {uuid?: st
   if ( (way !== "opens") && (results?.checkResolution?.success !== true) ) return null;
   const source = state?.source as {tokenId?: string; sceneId?: string} | undefined;
   const scenes = [...(game.scenes?.values() ?? [])];
-  const opener = scenes.map(scene => scene.tokens?.get?.(String(source?.tokenId))).find(Boolean);
+  // On its own Scene first: a duplicated Scene's Tokens have the same ids.
+  const opener = scenes.sort((a, b) => Number(b.id === source?.sceneId) - Number(a.id === source?.sceneId)).map(scene => scene.tokens?.get?.(String(source?.tokenId))).find(Boolean);
   const lock = lockBeside(opener);
   if ( !lock || (lock[way] === null) || (lock[way] === false) ) return null;
   const {token} = lock;
@@ -93,9 +95,11 @@ export async function openLock({options, state}: {options?: {action?: {uuid?: st
   if ( doors.length ) await token.parent!.updateEmbeddedDocuments?.("Wall", doors.map(({id}) => ({_id: id, ds: OPEN})));
   const {ChatMessage, foundry} = globalThis as unknown as {ChatMessage?: {create(data: Data): Promise<unknown>; getSpeaker(data: Data): unknown};
     foundry: {utils: {escapeHTML(text: string): string}}};
-  await ChatMessage?.create({speaker: ChatMessage.getSpeaker({token: opener}),
-    content: `<p>${foundry.utils.escapeHTML(game.i18n?.format("WILDPATH.LOCK.Opened", {name: opener!.name ?? "", lock: token.name ?? ""}) ?? "")}</p>`});
+  // A creature the GM hides is named to nobody.
+  const hidden = hiddenSpeaker(opener, game.i18n?.localize("WILDPATH.REACTIONS.Event.Someone") ?? "");
+  await ChatMessage?.create({speaker: hidden ?? ChatMessage.getSpeaker({token: opener}),
+    content: `<p>${foundry.utils.escapeHTML(game.i18n?.format("WILDPATH.LOCK.Opened", {name: hidden?.alias ?? opener!.name ?? "", lock: token.name ?? ""}) ?? "")}</p>`});
   return token;
 }
 interface LockGame {user?: {id?: string}; users?: {activeGM?: {id?: string} | null}; scenes?: {values(): Iterable<LockScene>};
-  i18n?: {format(key: string, data: Record<string, string>): string}}
+  i18n?: {localize(key: string): string; format(key: string, data: Record<string, string>): string}}

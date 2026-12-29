@@ -66,7 +66,7 @@ test("once one succeeds the active GM opens the lock and the drawn doors in its 
     {id: "ajar", c: [100, 100, 200, 100], door: 1, ds: 1}, {id: "far", c: [500, 0, 500, 100], door: 1, ds: 2}];
   const where = scene([{at: [100, 0], lock: {pickDC: 15}}], {walls});
   const run = (id, success, user="gm") => openLock({options: {action: {uuid: `common:${id}`}}, state: {source: {tokenId: "thief"}, results: {checkResolution: {success}}}},
-    {game: {user: {id: user}, users: {activeGM: {id: "gm"}}, scenes: new Map([["scene", where]]), i18n: {format: (key, data) => `${key} ${data.name} ${data.lock}`}}});
+    {game: {user: {id: user}, users: {activeGM: {id: "gm"}}, scenes: new Map([["scene", where]]), i18n: {localize: key => key, format: (key, data) => `${key} ${data.name} ${data.lock}`}}});
   assert.deepEqual([await run("picklock", false), await run("forcelock", true), await run("openlock"), await run("disarm", true), await run("picklock", true, "player")],
     [null, null, null, null, null]);
   assert.deepEqual([where.opened, said], [[], []]);
@@ -74,6 +74,14 @@ test("once one succeeds the active GM opens the lock and the drawn doors in its 
   assert.deepEqual([where.tokens[1].actor.flags.wildpath.lock, where.opened, said],
     [{pickDC: 15, open: true}, [["Wall", {_id: "door", ds: 1}]], ["<p>WILDPATH.LOCK.Opened thief object0</p>"]]);
   assert.equal(await run("picklock", true), null, "open already");
+  // Its duplicated Scene has the same Token ids; a hidden creature is not named.
+  const copy = scene([{at: [100, 0], lock: {pickDC: 15}}]);
+  copy.id = "copy";
+  copy.tokens[0].hidden = true;
+  where.tokens[1].actor.flags.wildpath.lock.open = false;
+  await openLock({options: {action: {uuid: "common:picklock"}}, state: {source: {tokenId: "thief", sceneId: "copy"}, results: {checkResolution: {success: true}}}},
+    {game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: new Map([["scene", where], ["copy", copy]]), i18n: {localize: () => "Someone", format: (key, data) => `${data.name} ${data.lock}`}}});
+  assert.deepEqual([where.tokens[1].actor.flags.wildpath.lock.open, copy.tokens[1].actor.flags.wildpath.lock.open, said.at(-1)], [false, true, "<p>Someone object0</p>"]);
 });
 
 test("the GM's tool gives a placed object the lock typed, and none when nothing is", () => {

@@ -14,6 +14,7 @@
 import { commonActionId } from "../helpers/common-actions.mjs";
 import { tokenDistance } from "./foundry-v14-auras.mjs";
 import { deadCreature } from "./foundry-v14-creature-tokens.mjs";
+import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 /** V14's CONST.WALL_DOOR_STATES.OPEN. */
 const OPEN = 1;
 /** Each lock Action's way in. */
@@ -68,7 +69,8 @@ export async function openLock({ options, state }, { game = globalThis.game } = 
         return null;
     const source = state?.source;
     const scenes = [...(game.scenes?.values() ?? [])];
-    const opener = scenes.map(scene => scene.tokens?.get?.(String(source?.tokenId))).find(Boolean);
+    // On its own Scene first: a duplicated Scene's Tokens have the same ids.
+    const opener = scenes.sort((a, b) => Number(b.id === source?.sceneId) - Number(a.id === source?.sceneId)).map(scene => scene.tokens?.get?.(String(source?.tokenId))).find(Boolean);
     const lock = lockBeside(opener);
     if (!lock || (lock[way] === null) || (lock[way] === false))
         return null;
@@ -78,7 +80,9 @@ export async function openLock({ options, state }, { game = globalThis.game } = 
     if (doors.length)
         await token.parent.updateEmbeddedDocuments?.("Wall", doors.map(({ id }) => ({ _id: id, ds: OPEN })));
     const { ChatMessage, foundry } = globalThis;
-    await ChatMessage?.create({ speaker: ChatMessage.getSpeaker({ token: opener }),
-        content: `<p>${foundry.utils.escapeHTML(game.i18n?.format("WILDPATH.LOCK.Opened", { name: opener.name ?? "", lock: token.name ?? "" }) ?? "")}</p>` });
+    // A creature the GM hides is named to nobody.
+    const hidden = hiddenSpeaker(opener, game.i18n?.localize("WILDPATH.REACTIONS.Event.Someone") ?? "");
+    await ChatMessage?.create({ speaker: hidden ?? ChatMessage.getSpeaker({ token: opener }),
+        content: `<p>${foundry.utils.escapeHTML(game.i18n?.format("WILDPATH.LOCK.Opened", { name: hidden?.alias ?? opener.name ?? "", lock: token.name ?? "" }) ?? "")}</p>` });
     return token;
 }

@@ -85,7 +85,7 @@ export function leftInPlace(state: Data, options: Data = {}): LeftPart[] {
     items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
       || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))
       || (definition.ammunition && (at(options, "actor.type") === "character")),
-    lock: isLockAction(at(options, "action.uuid"))
+    lock: isLockAction(at(options, "action.uuid")) && (at(state, "results.checkResolution.success") !== false)
   };
   return (Object.keys(parts) as Array<keyof typeof parts>).filter(part => parts[part]);
 }

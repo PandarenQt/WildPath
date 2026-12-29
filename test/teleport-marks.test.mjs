@@ -99,6 +99,37 @@ test("a lasting area it arrived in does not send it on until it has moved; its o
   assert.equal(hero.updates.length, 3);
 });
 
+test("back at the place it arrived at after moving off, a lasting area sends it on again", async () => {
+  const where = scene("here", {hero: [0, 0]}, [{mark: "a", places: [[1000, 0], [1100, 0]]}]);
+  const {go, teleports} = run([where], {to: {marks: ["a"]}, who: "targets"}, {state: {targets: [{tokenId: "hero"}]}, options: {parentArea: {}}});
+  const hero = where.tokens.get("hero");
+  await go();
+  teleports.onTokenUpdated(hero, {x: 1000});
+  await go();
+  assert.deepEqual(at(hero), [1000, 0], "its own arrival is no new entering");
+  for ( const x of [900, 1000] ) teleports.onTokenUpdated(Object.assign(hero, {x}), {x});
+  await go();
+  assert.deepEqual(at(hero), [1100, 0]);
+});
+
+test("a rider that followed its mount into a lasting area is not taken off it", async () => {
+  const where = scene("here", {steed: [0, 0], hero: [0, 0]}, [{mark: "a", places: [[1000, 0], [1100, 0]]}]);
+  const [steed, hero] = where.tokens;
+  hero.flags = {wildpath: {mount: "steed"}};
+  const {teleports} = run([where], {});
+  const enters = tokenId => teleports.toMarks({state: {actionDefinition: {teleport: {to: {marks: ["a"]}, who: "targets"}}, source: {}, targets: [{tokenId}]}, options: {parentArea: {}}});
+  await enters("steed");
+  Object.assign(hero, {x: steed.x, y: steed.y});
+  await enters("hero");
+  assert.deepEqual([at(steed), at(hero)], [[1000, 0], [1000, 0]]);
+});
+
+test("in a duplicated Scene, whose Tokens have the same ids, it moves the one there", async () => {
+  const [first, copy] = ["first", "copy"].map(id => scene(id, {hero: [0, 0], orc: [100, 0]}, [{mark: "a", places: [[1000, 0], [1100, 0]]}]));
+  await run([first, copy], {to: {marks: ["a"]}, withTargets: true}, {state: {source: {tokenId: "hero", sceneId: "copy"}, targets: [{tokenId: "orc"}]}}).go();
+  assert.deepEqual([first.tokens.map(at), copy.tokens.map(at)], [[[0, 0], [100, 0]], [[1000, 0], [1100, 0]]]);
+});
+
 test("a lasting area's teleport bar keeps creatures out of a marked Region", async () => {
   const ward = {area: {schemaVersion: 1, label: "Ward", topology: "square", fields: [{x: 0, y: 10}], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null},
     sourceTokenId: null, sourceActorRef: null, persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [], bars: {moves: ["teleport"], way: "in"}}}};

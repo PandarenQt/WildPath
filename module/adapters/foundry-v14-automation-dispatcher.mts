@@ -940,8 +940,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       // as ever, on the creature whose turn it is.
       const onItself = !turn && ((definition.targeting as Data | undefined)?.type === "self");
       return [async () => {
-        // An answer before it may have spent what this one costs.
-        if ( (turn && !reached()) || !affordable(own, definition, event) ) return null;
+        // An answer before it may have spent what this one costs, and its creature may have died since.
+        if ( (turn ? !reached() : deadCreature(own)) || !affordable(own, definition, event) ) return null;
         return runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
           resolutionId: `${id}:${sequence}:${bearer.id}:${placed.id}`, definition, label, actorRef: own.uuid,
           source: at, target: onItself ? {actorRef: own.uuid, ...at} : self, initiatorUserId: playerOf(game, own),

@@ -61,7 +61,7 @@ test("a summon's rounds may be a formula or dice, worked out once as they appear
   assert.equal(unread.flag().rounds, null, "one that can't be read: until dismissed");
   const checked = rounds => validateActionDefinition({schemaVersion: 1, id: "action:call", label: "Call", costs: {allOf: []}, targeting: {type: "none"},
     summon: {actorRef: "Actor.steed", rounds}}).ok;
-  assert.deepEqual([10, null, {type: "dice", number: 1, faces: 4}, "1d4", {}, [2]].map(checked), [true, true, true, false, false, false]);
+  assert.deepEqual([10, null, {type: "dice", number: 1, faces: 4}, "1d4", {}, [2], {type: "moon"}, {type: "add", terms: ["x"]}].map(checked), [true, true, true, false, false, false, false, false]);
 });
 
 test("one with no duration (a familiar, a steed) never leaves by time; a dead one leaves when its spell's time is up", async () => {
