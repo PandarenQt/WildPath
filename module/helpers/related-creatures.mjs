@@ -4,13 +4,17 @@ import {ENTITY_REF_KINDS, parseEntityRef} from "./entity-refs.mjs";
 /**
  * A rule's related creatures (docs/architecture/rule-elements.md "Related creatures"): the creature that gave the effect
  * carrying the rule (`giver`), the creature that summoned the rule's own creature (`summoner`), the one it rides (`mount`)
- * and, in an attack's context only, the creature it attacks (`target`) and the one attacking (`attacker`). Predicates (`related`) and ValueExpressions (`type: "related"`) read
- * them in every rule, so a rule can depend on another creature's features, statuses, pools or statistics without a lookup
- * of its own. This module imports no rules code: predicates.mjs reads it.
+ * and, in an attack's context only, the creature it attacks (`target`) and the one attacking (`attacker`). The other way
+ * round: those that ride it (`rider`), that it summoned (`summon`) and that it controls (`companion`, never a summon); the
+ * ones that control it (`controller`); those a bond ties to it (`bonded`); and the one whose aura gives it the rule (`bearer`).
+ * Predicates (`related`) and ValueExpressions (`type: "related"`) read them in every rule, so a rule can depend on another
+ * creature's features, statuses, pools or statistics without a lookup of its own. Of several (two summons) a predicate asks
+ * for any one, and a value reads the first. This module imports no rules code: predicates.mjs reads it.
  */
-export const RELATED_CREATURES = Object.freeze(["giver", "summoner", "mount", "target", "attacker"]);
+export const RELATED_CREATURES = Object.freeze(["giver", "summoner", "mount", "target", "attacker", "rider", "summon", "controller", "companion",
+  "bonded", "bearer"]);
 /** The related creatures an automatic Trigger can act as (`actsFor`): a mount and an attack's creatures are no rule's own. */
-export const ACTING_CREATURES = Object.freeze(["giver", "summoner"]);
+export const ACTING_CREATURES = Object.freeze(["giver", "summoner", "bearer"]);
 
 /**
  * What an effect's source ref names, or null: an Actor for a WildPath creature ref (`actor:<id>`, or `token:<id>` /
@@ -111,6 +115,74 @@ function carryingEffect(context, fromUuidSync) {
   return isEffect(document) ? document : null;
 }
 
+/** The creatures riding `actor` (their Tokens' `flags.wildpath.mount` names one of its own), on any Scene. */
+const ridersOf = (actor, game) => tokensOf(actor, game).flatMap(token => collectionContents(token.parent?.tokens)
+  .filter(other => token.id && (other.flags?.wildpath?.mount === token.id)).map(other => other.actor));
+
+/** The creatures `actor` summoned: those whose Token's summon link names it, or a Token of it. */
+function summonsOf(actor, game) {
+  const own = new Set([actor.uuid, ...tokensOf(actor, game).map(token => token.uuid)].filter(Boolean));
+  return collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
+    .filter(token => own.has(summonerUuid(token))).map(token => token.actor);
+}
+
+/**
+ * The creatures `actor` controls that are no summons (`system.companion`): unlinked Tokens as themselves, and the world's
+ * Actors, but one whose unlinked Tokens are such copies of it.
+ */
+export function companionsOf(actor, game=globalThis.game) {
+  if ( !actor?.uuid ) return [];
+  const placed = collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
+    .filter(token => !token.actorLink && controllersOfToken(token).includes(actor.uuid)).map(token => token.actor);
+  const copied = new Set(placed.map(creature => creature?.token?.actorId));
+  return [...placed, ...collectionContents(game?.actors).filter(creature => !copied.has(creature.id)
+    && creature.system?.companion?.controllers?.includes(actor.uuid))].filter(creature => creature && (creature.system?.companion?.kind !== "summon"));
+}
+
+/** Whether an effect is a bond (`metadata.bond`) between its creature and the one that gave it. */
+const isBond = effect => !effect?.disabled && (effect?.flags?.wildpath?.conditionEffect?.metadata?.bond === true);
+
+/** The creatures a bond ties to `actor`: those that gave it one, and those that bear one from it. */
+function bondedTo(actor, {fromUuidSync, game}) {
+  const givers = collectionContents(actor.effects).filter(isBond).map(effect => effectGiverActor(effect, fromUuidSync, game));
+  const gives = effect => isBond(effect) && (effectGiverActor(effect, fromUuidSync, game)?.uuid === actor.uuid);
+  // One V14 has not built yet (`isLazyDelta`) is judged on its stored effects.
+  const effectsOn = token => (token.isLazyDelta ? [token._source?.delta?.effects, token.baseActor?.effects].flatMap(collectionContents)
+    : collectionContents(token.actor?.effects));
+  return [...givers, ...collectionContents(game?.actors).filter(creature => collectionContents(creature.effects).some(gives)),
+    ...collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens)).filter(token => !token.actorLink && effectsOn(token).some(gives))
+      .map(token => token.actor)].filter(creature => creature && (creature.uuid !== actor.uuid));
+}
+
+/** The creature whose aura gives a rule (its source's `bearer`, the Token's uuid; its own creature's without one), or null. */
+function auraBearer(context, fromUuidSync) {
+  const sources = [context?.owner?.source, context?.source, context?.ruleElement?.source].flatMap(source => [source, source?.parent]);
+  const source = sources.find(entry => entry?.aura);
+  if ( !source ) return null;
+  return source.bearer ? (fromUuidSync?.(source.bearer)?.actor ?? null) : context.actor ?? null;
+}
+
+const SEVERAL = Object.freeze({rider: (actor, {game}) => ridersOf(actor, game), summon: (actor, {game}) => summonsOf(actor, game),
+  companion: (actor, {game}) => companionsOf(actor, game), bonded: bondedTo,
+  controller: (actor, {fromUuidSync}) => (actor.system?.companion?.controllers ?? []).map(uuid => fromUuidSync?.(uuid) ?? null)});
+/** Whether creatures are being looked for: V14 builds a Token's Actor as it is asked for, whose own rules then find none. */
+let looking = false;
+
+/**
+ * The related creatures `creature` (one of RELATED_CREATURES) of a rule's context: one at most, but for the `SEVERAL`.
+ * `context.related` wins, as for relatedCreature.
+ */
+export function relatedCreatures(creature, context={}, options={}) {
+  if ( !(creature in SEVERAL) || (context?.related?.[creature] !== undefined) ) return [relatedCreature(creature, context, options)].filter(Boolean);
+  if ( !context?.actor || looking ) return [];
+  looking = true;
+  try {
+    return [...new Set(SEVERAL[creature](context.actor, {fromUuidSync: options.fromUuidSync ?? globalThis.fromUuidSync, game: options.game ?? globalThis.game}))].filter(Boolean);
+  } finally {
+    looking = false;
+  }
+}
+
 /**
  * The related creature `creature` (one of RELATED_CREATURES) of a rule's predicate or expression context, or null. A
  * caller that knows it better passes `context.related.<creature>`: an Actor, null, or a function giving one when first
@@ -126,7 +198,8 @@ export function relatedCreature(creature, context={}, {fromUuidSync=globalThis.f
   }
   if ( creature === "summoner" ) return summonerOf(context?.actor, {fromUuidSync, game});
   if ( creature === "mount" ) return context?.actor ? mountedOn(context.actor, game) : null;
-  return null;
+  if ( creature === "bearer" ) return auraBearer(context, fromUuidSync);
+  return (creature in SEVERAL) ? (relatedCreatures(creature, context, {fromUuidSync, game})[0] ?? null) : null;
 }
 
 /**

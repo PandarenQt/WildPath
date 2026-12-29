@@ -5,7 +5,7 @@
  * early target and inventory foundations while keeping future Predicate/RuleElement work aligned
  * around one representation.
  */
-import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
+import {RELATED_CREATURES, relatedContext, relatedCreatures} from "./related-creatures.mjs";
 import {VALUE_EXPRESSION_CODES, activeIdentifiers, creaturesCounted, evaluateValueExpression, readsUnknownPath} from "./value-expressions.mjs";
 import {knowsLanguage} from "./languages.mjs";
 import {WEAPONS, toolKey} from "./level-up.mjs";
@@ -138,16 +138,17 @@ function evaluateAny(predicates, context) {
 /**
  * `related: {creature, predicate}`: `predicate` holds for a related creature of the rule (related-creatures.mjs: `giver`, the
  * creature that gave its effect; `summoner`, the one that summoned its creature), judged with that creature as `actor`
- * (its features, pools, statistics, and its statuses as conditions). It fails when there is none; an unknown creature or
+ * (its features, pools, statistics, and its statuses as conditions). Of several (its summons) any one is enough. It fails when there is none; an unknown creature or
  * a malformed inner predicate is invalid either way. Like `all`, `any` and `not`, it stands alone in its object.
  */
 function evaluateRelated(related, context) {
   if ( !isPlainObject(related) || !RELATED_CREATURES.includes(related.creature) || !isPlainObject(related.predicate) ) {
     return invalid(`Predicate 'related' must name a creature (${RELATED_CREATURES.join(", ")}) and a structured predicate.`);
   }
-  const actor = relatedCreature(related.creature, context);
-  const result = evaluatePredicate(related.predicate, actor ? relatedContext(actor, context) : {});
-  return (actor || (result.code === PREDICATE_CODES.INVALID)) ? result : fail(`no ${related.creature}`);
+  const actors = relatedCreatures(related.creature, context);
+  const results = (actors.length ? actors : [null]).map(actor => evaluatePredicate(related.predicate, actor ? relatedContext(actor, context) : {}));
+  const result = results.find(entry => entry.ok) ?? results[0];
+  return (actors.length || (result.code === PREDICATE_CODES.INVALID)) ? result : fail(`no ${related.creature}`);
 }
 
 /** A predicate that stays unknown wherever it is judged: it asks for an alignment where there is none. */

@@ -347,6 +347,13 @@ through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) ins
 - `attacker` (2026-12-29): the creature making that attack, so a rule on attacks against its bearer (`attacked`) reads it;
 - `mount` (2026-12-29): the creature the rule's own creature rides (its Token's `flags.wildpath.mount`). `{related: {creature:
   "mount", predicate: {}}}` is "while mounted", also inside another `related`. Read as a roll is made; mounting prepares nothing again.
+- 2026-12-29, the other way round and beside it: `rider` (those riding it), `summon` (those it summoned, by their Tokens'
+  summon links), `companion` (those it controls that are no summons: `system.companion`), `controller` (those that control
+  it), and `bonded` (the other creature of an effect with `metadata.bond: true`, for its giver and its bearer alike). There
+  can be several: a predicate asks for any one of them (`not` around it: none), a value reads the first. A dead creature still
+  counts; ask for `missingCondition: "dead"`. Read as a roll is made, too. shortcut: each read looks through the world's
+  creatures; keep them by `rulesVersion` if a world with many such rules shows it.
+- `bearer` (2026-12-29): the creature whose aura gives the rule ("Aura" below); none outside an aura.
 
 Two parts read them, in every rule whose context names its creature (`actor`) and its carrier (a Trigger's `owner`, or
 the rule's `source`, the uuid of its Item or effect, as an Actor's rules and Modifiers carry it, or a rule element's
@@ -354,7 +361,7 @@ emitted Modifier through its source's `parent`): Modifiers, roll modes, extra da
 values (an ArmorClass value, a GrantResource maximum: `evaluateRuleElement` gives its handler the rule's `source` as it
 gives its predicate) and the rest. A caller that knows them better passes `related: {giver?, summoner?}` (an Actor,
 null, or a function giving one when first read).
-- The predicate `{related: {creature: "giver" | "summoner" | "mount" | "target" | "attacker", predicate}}` holds when `predicate` holds for that creature,
+- The predicate `{related: {creature: "giver" | "summoner" | "mount" | "rider" | ..., predicate}}` (one of `RELATED_CREATURES`) holds when `predicate` holds for that creature,
   judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
   `actor.system.*`; its statuses as `hasCondition`; `distance`, below). It fails with no such creature; an unknown
   creature or a malformed inner predicate is invalid. Like `all`, it stands alone in its object.
@@ -1088,7 +1095,7 @@ An Item's Trigger, or an effect with no giver, has no `giver`. Pipes of the Sewe
 reads it (companions.md, "Control by an effect").
 
 **Acting for a related creature (2026-12-05, gap framework 6, `p-death-for-giver`).** An automatic Trigger's
-`data.actsFor: "giver" | "summoner"` (one of `ACTING_CREATURES`; validation refuses another, `target` included) runs its Action as that
+`data.actsFor: "giver" | "summoner" | "bearer"` (one of `ACTING_CREATURES`; validation refuses another, `target` included) runs its Action as that
 related creature instead of its own: the dispatcher resolves it (`relatedCreature`, with the Trigger's `owner` and
 creature), and its cost, range, `around` Emanation, `targetChoice` and `self` are that creature's, from its Token
 (`creatureToken`), its choices going to that creature's player. Its event and predicate stay its own creature's. With

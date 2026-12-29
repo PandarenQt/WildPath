@@ -1528,6 +1528,9 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     source was magical. The book reconvert still needs its read: the premium texts are not here to fixture.
 - **Attached to its bearer: `carriesGiver` (2026-12-29).** `metadata.carriesGiver: true` on a hold says the creature that gave it
   clings to the one that has it, and moves with it (movement-paths.md, "A creature attached to another").
+- **A bond: `bond` (2026-12-29).** `metadata.bond: true` on an effect row says the effect ties its creature and the one that gave
+  it together while it lasts: each is the other's `bonded` creature (rule-elements.md, "Related creatures"), and an aura can
+  be for those bonded to its bearer alone (`bondedToSource`, "Aura").
 - **A hold's body: `holder` (2026-11-23, wave E B16; read since wave E A17).** The optional
   `metadata.holder: {name?, ac, hp, img?, ruleElements?}` is a body that holds its creature: a Net (AC 10, 5 HP,
   immune to bludgeoning, poison and psychic). It has a wall section's keys without `size`: `ac` and `hp` are positive

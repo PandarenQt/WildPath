@@ -3324,6 +3324,7 @@ function validateItemRow(effect, path, errors) {
  *   movement (Slip; Wormlike Movement);
  * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
  * - `carriesGiver: true`, the creature that gave it is attached to the bearer and moves with it (foundry-v14-carry);
+ * - `bond: true`, the effect ties its creature and the one that gave it together while it lasts (related-creatures `bonded`);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `affliction`, a disease, contagion or curse that runs for days (helpers/contagions.mjs);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
@@ -3379,6 +3380,9 @@ function validateHoldMetadata(metadata, path, errors, options) {
   }
   if ( (metadata?.carriesGiver != null) && (typeof metadata.carriesGiver !== "boolean") ) {
     fail("carriesGiver", "carriesGiver is true or false: whether the creature that gave the hold moves with its bearer.");
+  }
+  if ( (metadata?.bond != null) && (typeof metadata.bond !== "boolean") ) {
+    fail("bond", "bond is true or false: whether the effect ties its creature and the one that gave it together.");
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");
