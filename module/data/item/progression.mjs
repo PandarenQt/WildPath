@@ -47,13 +47,15 @@ export class WildPathClass extends WildPathBaseItem {
 }
 
 /**
- * A subclass of one class (`classIdentifier`), and what each of that class's levels gives through it. A third caster's
- * spellcasting is its subclass's (Eldritch Knight, Arcane Trickster); for any other it stays "none".
+ * A subclass of one class (`classIdentifier`), and what each of that class's levels gives through it. One that several
+ * classes may take names them in `classIdentifiers`; on a creature `classIdentifier` is the one it was taken with
+ * (`subclassFollowing`). A third caster's spellcasting is its subclass's (Eldritch Knight, Arcane Trickster); for any other it stays "none".
  */
 export class WildPathSubclass extends WildPathBaseItem {
   /** @inheritDoc */
   static defineSchema() {
-    return {...super.defineSchema(), identifier: identifierField(), classIdentifier: identifierField(), advancement: advancementField(),
+    return {...super.defineSchema(), identifier: identifierField(), classIdentifier: identifierField(),
+      classIdentifiers: new ArrayField(new StringField({required: true, blank: false})), advancement: advancementField(),
       spellcasting: spellcastingField()};
   }
 }

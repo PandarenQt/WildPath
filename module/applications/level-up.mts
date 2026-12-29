@@ -3,7 +3,7 @@
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
 import {choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey,
-  stepsForLevel, undoableLevel, unmetPrerequisites, WEAPONS} from "../helpers/level-up.mjs";
+  stepsForLevel, subclassClasses, subclassFollowing, undoableLevel, unmetPrerequisites, WEAPONS} from "../helpers/level-up.mjs";
 import type {AdvancementEntry, OwnSpell, LevelRecord, LevelStep, PrerequisiteFacts, Prerequisites} from "../helpers/level-up.mjs";
 import {hitDiePoolId, preparedSpellCount, preparedSpellLimit} from "../helpers/spellcasting.mjs";
 import {actorAbilityModifier, attackProficient} from "../helpers/combat-statistics.mjs";
@@ -38,7 +38,7 @@ export interface LevelActor {
   getActiveTokens(linked?: boolean, document?: boolean): Array<{update(data: Data): Promise<unknown>}>;
 }
 interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: string;
-  system?: {classIdentifier?: string; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
+  system?: {classIdentifier?: string; classIdentifiers?: string[]; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
   system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string; type?: string}; prerequisites?: Prerequisites}}}
 interface Globals {
   foundry: {applications: {ux: {TextEditor: {implementation: {enrichHTML(html: string, options: Data): Promise<string>}}}; instances: Map<string, {close(): Promise<unknown>; position: {top: number}; setPosition(position: {top: number}): unknown}>; api: {DialogV2: {confirm(config: Data): Promise<unknown>}}};
@@ -418,7 +418,7 @@ async function offeredEntries(): Promise<Array<{entry: IndexEntry; offered: bool
   const all: Array<{entry: IndexEntry; offered: boolean}> = [];
   for ( const pack of game.packs ) {
     if ( pack.documentName !== "Item" ) continue;
-    for ( const entry of await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier",
+    for ( const entry of await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier", "system.classIdentifiers",
       "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"]}) ) {
       const gate = sourceGate(entry.flags?.wildpath?.source, pack.metadata?.packageName ?? "");
       all.push({entry, offered: game.settings.get("wildpath", `source${gate.replace(/^./, letter => letter.toUpperCase())}`) !== false});
@@ -483,8 +483,11 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
       else if ( known.flags?.wildpath?.source?.id && (known.flags.wildpath.source.id === entry.flags?.wildpath?.source?.id)
         && (known.uuid.split(".Item.")[0] === entry.uuid.split(".Item.")[0]) ) known.uuids!.push(entry.uuid);
     }
-    if ( (entry.type === "subclass") && item.system.identifier && (entry.system?.classIdentifier === item.system.identifier)
-      && !subclasses.has(entry.name) ) subclasses.set(entry.name, entry);
+    // One several classes may take is taken once: not again with another of its creature's classes.
+    const taken = !!entry.system?.classIdentifiers?.length && held.some(other => (other.type === "subclass") && (other.name === entry.name)
+      && ((other.system as {classIdentifier?: string}).classIdentifier !== item.system.identifier));
+    if ( (entry.type === "subclass") && item.system.identifier && subclassClasses(entry.system).includes(item.system.identifier)
+      && !taken && !subclasses.has(entry.name) ) subclasses.set(entry.name, entry);
   }
   facts = prerequisiteFacts(actor, [...held, ...given as unknown as LevelItem[]]);
   const byName = (a: IndexEntry, b: IndexEntry) => a.name.localeCompare(b.name);
@@ -556,8 +559,15 @@ async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, {ch
     if ( levelUps.length ) await entry.update({"flags.wildpath.levelUps": levelUps});
   }
   if ( !documents.length ) return [];
+  // A subclass several classes may take follows the class it is taken with.
+  const followed = ({type, system}: {type?: string; system?: unknown}): Data => {
+    const {classIdentifiers} = system as {classIdentifiers?: string[]};
+    if ( (type !== "subclass") || !classIdentifiers?.length || (item.type !== "class") || !item.system.identifier ) return {};
+    const own = subclassFollowing(system as {classIdentifiers?: string[]}, item.system.identifier);
+    return {"system.classIdentifier": own.classIdentifier, "system.classIdentifiers": own.classIdentifiers};
+  };
   return await actor.createEmbeddedDocuments("Item", documents.map(({document, _id}) => ({...utils.mergeObject(game.items.fromCompendium(document),
-    {...(changes ?? given)}), _id})), {keepId: true});
+    {...(changes ?? given), ...followed(document)}), _id})), {keepId: true});
 }
 
 /**

@@ -305,6 +305,9 @@ test("a subclass is refused without its class or a second time, and taken otherw
   assert.deepEqual(await drop(fighter), [1, []]);
   assert.deepEqual(await drop({name: "Fighter", type: "class", system: {}}), [1, []], "a class without an identifier goes by its name");
   assert.deepEqual(await drop(fighter, {...champion}), [0, ["WILDPATH.LEVELUP.SubclassTwice"]]);
+  champion.system = {identifier: "champion", classIdentifier: "", classIdentifiers: ["bard", "fighter"]};
+  assert.deepEqual(await drop(), [0, ["WILDPATH.LEVELUP.SubclassNoClass"]], "one of several classes, none of them there");
+  assert.deepEqual(await drop(fighter), [1, []], "one of its classes is there");
   champion.system = {identifier: "champion", classIdentifier: ""};
   assert.deepEqual(await drop(), [1, []], "a subclass that names no class");
 });

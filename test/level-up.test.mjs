@@ -609,6 +609,33 @@ test("a spell the subclass chosen in the same window always gives can't be picke
   assert.deepEqual([aidBox.disabled, bless.disabled, told.textContent], [true, false, "WILDPATH.LEVELUP.SubclassGives:Aid"]);
 });
 
+test("a subclass several classes may take is offered to each of them, follows the one it is taken with, and is not offered again", async () => {
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 3});
+  const shared = {uuid: "Compendium.home.items.Item.shared", _id: "shared", name: "Order of Two Schools", type: "subclass", flags: {wildpath: {}},
+    system: {identifier: "two-schools", classIdentifier: "", classIdentifiers: ["bard", "wizard"], advancement: [{type: "grant", level: 3, items: [uuidOf("Aid")]}]}};
+  const other = {...shared, uuid: "Compendium.home.items.Item.other", _id: "other", name: "Order of Song", system: {...shared.system, classIdentifiers: ["bard"]}};
+  const {fromUuid} = globalThis;
+  globalThis.game.packs.push({documentName: "Item", metadata: {packageName: "home"}, getIndex: async () => [shared, other]});
+  globalThis.fromUuid = async uuid => [shared, other].find(entry => entry.uuid === uuid) ?? fromUuid(uuid);
+  const shown = [];
+  const form = new FormData();
+  form.append(`s${stepsForLevel(classItem, 3).findIndex(step => step.kind === "subclass")}`, shared.uuid);
+  globalThis.foundry.applications.api.DialogV2.wait = async ({content}) => { shown.push(content); return (shown.length === 1) ? form : new FormData(); };
+  globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+  assert.equal(await levelUp(actor, classItem, {level: 3}), true);
+  assert.deepEqual([shown[0].includes(shared.name), shown[0].includes(other.name)], [true, false]);
+  const {system} = items.find(item => item.name === shared.name);
+  assert.deepEqual([system.classIdentifier, system.classIdentifiers], ["wizard", ["bard", "wizard"]]);
+  assert.ok(items.some(item => item.name === "Aid"), "and gives what the level gives");
+  // Its second class: the other is offered, not the one it has.
+  const bard = await actor.createEmbeddedDocuments("Item", [{id: "bard", type: "class", name: "Bard",
+    system: {...structuredClone(classItem.system), identifier: "bard", levels: 2, original: false}, flags: {wildpath: {}}}]);
+  shown.length = 1;
+  await levelUp(actor, bard[0], {level: 3});
+  assert.deepEqual([shown[1].includes(shared.name), shown[1].includes(other.name)], [false, true]);
+});
+
 /** The window after a Long Rest for a level `level` caster holding `held` (`unprepared` some of them): what it shows, and what its answer (`change`) leaves. */
 async function restSpells(name, {level, held, unprepared=[], change=null}) {
   const {actor, classItem, items, uuidOf} = await srdCreature(name, {level: level + 1, held});

@@ -96,3 +96,6 @@ export function clonePlainData(value, path="value") {
   };
   return copy(value);
 }
+
+/** An Item's identifier, else its name as one ("Fighter" is "fighter"). */
+export const identifierOf = item => item.system?.identifier || String(item.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

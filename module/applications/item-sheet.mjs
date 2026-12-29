@@ -228,6 +228,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       {...this.#builderOptions, skills: Object.keys(CONFIG.WILDPATH.SKILLS), ruleElements: ruleElements ?? this.item.toObject(true).system.ruleElements})
       .map(({key, data}) => game.i18n.format(`WILDPATH.ITEMSHEET.Advancement.${key}`, data)));
     if ( advancement ) foundry.utils.setProperty(submitData, "system.advancement", advancement);
+    if ( typeof drafts.classIdentifiers === "string" ) foundry.utils.setProperty(submitData, "system.classIdentifiers",
+      drafts.classIdentifiers.split(",").map(entry => entry.trim()).filter(Boolean));
     for ( const key of SPELL_TABLES[this.item.type] ?? [] ) {
       const table = this.#tableFromText(key, drafts.tables?.[key]);
       if ( table ) foundry.utils.setProperty(submitData, `system.spellcasting.${key}`, table);
@@ -589,7 +591,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.undoLevel = undoable ? game.i18n.format("WILDPATH.LEVELUP.Undo", {name: this.item.name, level: undoable.level}) : null;
     // A class, subclass, species or background (G8): its own fields, and what each level gives.
     context.progression = ["class", "subclass", "species", "background"].includes(this.item.type) ? {
-      casts: ["class", "subclass"].includes(this.item.type), isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", isSpecies: this.item.type === "species",
+      casts: ["class", "subclass"].includes(this.item.type), isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", classIdentifiers: (source.classIdentifiers ?? []).join(", "), isSpecies: this.item.type === "species",
       hitDice: {6: "d6", 8: "d8", 10: "d10", 12: "d12"},
       progressions: {none: "WILDPATH.ITEMSHEET.Progression.none", full: "WILDPATH.ITEMSHEET.Progression.full",
         half: "WILDPATH.ITEMSHEET.Progression.half", "half-down": "WILDPATH.ITEMSHEET.Progression.half-down", third: "WILDPATH.ITEMSHEET.Progression.third", pact: "WILDPATH.ITEMSHEET.Progression.pact"},

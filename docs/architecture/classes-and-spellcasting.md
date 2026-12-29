@@ -99,6 +99,12 @@ an `identifier` and `advancement`, its by-level entries for the level-up dialog.
 records are rebuilt from its class and subclass Items whenever one is added, changed or removed
 (`syncClassRecords`, `classRecordsFromItems`), so levels, slots and Hit Dice follow them. A creature with no such
 Items keeps the records it was given. Their sheet shows their fields and what each level gives.
+A subclass several classes may take (2026-12-29) lists them in `classIdentifiers: ["bard", "wizard"]`, an optional field
+beside the single one, which stays valid alone; the sheet's header has it as "Classes that may take it". The level-up dialog
+offers it to each of them, once per creature. On its creature it follows one class: `classIdentifier` of that copy is the
+class it was taken with (`subclassFollowing`), or, dropped or copied there, the first of its creature's with no subclass yet
+(`classToFollow`, in `WildPathItem#_preCreate`). Everything else reads that single field. Its rules that count a class's
+levels name each class (`level(bard) + level(wizard)`, which counts both on a creature with both).
 A GM edits `advancement` as JSON on the Advanced tab (2026-12-27), a feature's too: `advancementProblems`
 (`helpers/level-up.mts`) checks the levels, the types the dialog has a step for (`ADVANCEMENT_TYPES`), the lists it
 reads, what each type needs (`ADVANCEMENT_NEEDS`) and the ability and trait keys, and a list with problems stays on the

@@ -40,6 +40,7 @@ import {executeConditionEffect} from "../resolvers/effect-resolver.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 import {planConditionTriggerConsequences} from "../resolvers/condition-trigger-resolver.mjs";
 import {resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
+import {identifierOf} from "../helpers/values.mjs";
 import {
   TURN_RECOVERY_CODES,
   getRestLifecycleEvents,
@@ -49,9 +50,6 @@ import {
 /** The stored pool a grant (`GrantResource`) backs, starting at `value` (at most its maximum). */
 const grantedPool = ({id, label, maximum, recovery}, value) => ({id, label: label || id, base: 0, bonus: 0, max: maximum,
   value: Math.min(value, maximum), recovery: ["turn", "shortRest", "longRest"].includes(recovery) ? recovery : "none"});
-
-/** An Item's identifier, else its name as one ("Fighter" is "fighter"). */
-export const identifierOf = item => item.system?.identifier || String(item.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /**
  * Class records from class and subclass Items: each class with its levels, Hit Die, spellcasting and the subclasses

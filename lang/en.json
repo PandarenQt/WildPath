@@ -1452,6 +1452,8 @@
       },
       "OriginalClass": "Original class (level 1)",
       "OfClass": "Class",
+      "OfClasses": "Classes that may take it",
+      "OfClassesHint": "For a subclass that several classes may take: their identifiers, with commas. On a creature, it follows the class it was taken with.",
       "Size": "Size",
       "Level": "Level {level}",
       "Definition": "Action Definition",

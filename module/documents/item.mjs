@@ -10,7 +10,8 @@ import {promptActionConfiguration} from "../adapters/foundry-v14-prompt-adapter.
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {barredUnprepared, switchedOffReason} from "../helpers/cast-options.mjs";
 import {resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
-import {traitUpdates} from "../helpers/level-up.mjs";
+import {classToFollow, subclassFollowing, traitUpdates} from "../helpers/level-up.mjs";
+import {identifierOf} from "../helpers/values.mjs";
 import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics, refuseRemoval} from "../helpers/rule-guard.mjs";
 import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLevelOf} from "../helpers/spell-scrolls.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
@@ -146,6 +147,13 @@ export default class WildPathItem extends Item {
     clearForeignFolder(this);
     // What it added to another creature is not this one's to lose, when it is deleted or its level undone.
     for ( const key of ["increases", "levelUps"] ) if ( this.flags?.wildpath?.[key] ) this.updateSource({[`flags.wildpath.${key}`]: null});
+    // A subclass several classes may take follows one of its new creature's.
+    if ( (this.type === "subclass") && this.actor ) {
+      const items = [...this.actor.items];
+      const follows = classToFollow(this.system, items.filter(item => item.type === "class").map(identifierOf),
+        items.filter(item => item.type === "subclass").map(item => item.system.classIdentifier));
+      if ( follows ) this.updateSource({system: subclassFollowing(this.system, follows)});
+    }
     if ( (this.type === "facility") && this.actor && !options?.wildpath?.free && (user?.id === globalThis.game?.user?.id) ) {
       // One batch shares its options: what it admitted before this one counts toward the slots and the gold.
       options.wildpath ??= {};

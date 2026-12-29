@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, subclassClasses, subclassFollowing, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
@@ -369,7 +369,7 @@ async function offeredEntries() {
     for (const pack of game.packs) {
         if (pack.documentName !== "Item")
             continue;
-        for (const entry of await pack.getIndex({ fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier",
+        for (const entry of await pack.getIndex({ fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier", "system.classIdentifiers",
                 "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"] })) {
             const gate = sourceGate(entry.flags?.wildpath?.source, pack.metadata?.packageName ?? "");
             all.push({ entry, offered: game.settings.get("wildpath", `source${gate.replace(/^./, letter => letter.toUpperCase())}`) !== false });
@@ -432,8 +432,11 @@ async function compendiumOptions(item, totalLevel, actor, held, granted) {
                 && (known.uuid.split(".Item.")[0] === entry.uuid.split(".Item.")[0]))
                 known.uuids.push(entry.uuid);
         }
-        if ((entry.type === "subclass") && item.system.identifier && (entry.system?.classIdentifier === item.system.identifier)
-            && !subclasses.has(entry.name))
+        // One several classes may take is taken once: not again with another of its creature's classes.
+        const taken = !!entry.system?.classIdentifiers?.length && held.some(other => (other.type === "subclass") && (other.name === entry.name)
+            && (other.system.classIdentifier !== item.system.identifier));
+        if ((entry.type === "subclass") && item.system.identifier && subclassClasses(entry.system).includes(item.system.identifier)
+            && !taken && !subclasses.has(entry.name))
             subclasses.set(entry.name, entry);
     }
     facts = prerequisiteFacts(actor, [...held, ...given]);
@@ -507,7 +510,15 @@ async function addItems(actor, uuids, item, { changes, record = null } = {}) {
         }
     if (!documents.length)
         return [];
-    return await actor.createEmbeddedDocuments("Item", documents.map(({ document, _id }) => ({ ...utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) }), _id })), { keepId: true });
+    // A subclass several classes may take follows the class it is taken with.
+    const followed = ({ type, system }) => {
+        const { classIdentifiers } = system;
+        if ((type !== "subclass") || !classIdentifiers?.length || (item.type !== "class") || !item.system.identifier)
+            return {};
+        const own = subclassFollowing(system, item.system.identifier);
+        return { "system.classIdentifier": own.classIdentifier, "system.classIdentifiers": own.classIdentifiers };
+    };
+    return await actor.createEmbeddedDocuments("Item", documents.map(({ document, _id }) => ({ ...utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given), ...followed(document) }), _id })), { keepId: true });
 }
 /**
  * Apply `level` of a class (with its subclass's steps), or a species or background (level 0), to a creature: ask what
