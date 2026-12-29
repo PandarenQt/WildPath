@@ -1701,6 +1701,7 @@
           "checkMade": "you succeed on an ability check",
           "natural1": "you roll a 1 on the d20",
           "natural20": "you roll a 20 on the d20",
+          "doubles": "both your d20s show the same number",
           "deathSaveFailed": "you fail a death save",
           "deathSaveMade": "you succeed on a death save",
           "ended": "this effect ends",

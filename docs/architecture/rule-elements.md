@@ -892,7 +892,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   so with every reroll and offer settled: its own check and attack rolls, each target's save, and a save to keep
   Concentration. `event.data` is `{test: "check"|"save"|"attack", ability, skill, success, natural, total, margin}`, with
   `concentration: true` on the last. `natural` is the d20 as rolled (a floor does not change it), null for a save that
-  failed or succeeded without a roll. One attack roll against several creatures is one test: a success when it hit any, its
+  failed or succeeded without a roll. A roll with Advantage or Disadvantage also has `dropped`, the d20 it left out, and
+  `doubles`, whether both showed the same number (neither for a typed die, whose other nobody told): "either die shows a 1" is
+  `{any: [{equals: {path: "event.data.natural", value: 1}}, {equals: {path: "event.data.dropped", value: 1}}]}`. One attack roll against several creatures is one test: a success when it hit any, its
   `margin` null. Its tags are the Action's; its targets are the Action's for its own tests, the Action's creature for a
   save (`trigger-target` answers whoever forced it). `reportTests` dispatches on the active GM, not awaited, keyed
   `<resolution id>:test:<test>:<place>`, and only for a creature with a Trigger on it. Example, "when you roll a 1 on a

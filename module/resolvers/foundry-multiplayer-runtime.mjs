@@ -116,7 +116,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
-import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
+import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
@@ -2563,7 +2563,7 @@ const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? []
 /**
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
  * `target` the creature that rolled (null: the Action's own). `data` is what `test.resolved` tells: `{test, ability, skill,
- * success, natural, total, margin}`, plus `concentration` on a save to keep it. `natural` is the d20 as rolled, null for a
+ * success, natural, total, margin}`, plus `concentration` on a save to keep it, and `dropped` and `doubles` of a roll with two d20s (droppedD20). `natural` is the d20 as rolled, null for a
  * save that failed or succeeded without one. Never a creature the Action left out (`TARGET_SKIPPED`), nor a death save, whose
  * outcome is not applied yet (the dying adapter's). An attack roll shared by several creatures is one test, a success when it hit
  * any, its margin told only against one.
@@ -2571,19 +2571,19 @@ const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? []
 export function resolvedTests(state) {
   const {checkResolution: check, saveResolution, attackResolution, concentrationResolution} = state?.results ?? {};
   const source = {actorId: state?.source?.actorId ?? null, tokenId: state?.source?.tokenId ?? null};
-  const facts = (test, {ability=null, skill=null, success, natural=null, total=null, margin=null}) =>
-    ({test, ability, skill, success, natural, total, margin});
+  const facts = (test, {ability=null, skill=null, success, natural=null, total=null, margin=null, roll=null}) =>
+    ({test, ability, skill, success, natural, total, margin, ...droppedD20(roll)});
   const tests = [];
   const rolledBy = result => result.ok && (result.code !== "TARGET_SKIPPED");
   const {ability: checked, skill} = state?.input?.check ?? {};
   if ( check?.ok ) tests.push({test: "check", target: null, targets: normalizeArray(state.targets).map(idsOf), data: facts("check", {
     ability: checked ?? WILDPATH.SKILLS[skill]?.ability, skill, success: check.success,
-    natural: check.roll?.die, total: check.total, margin: check.margin})});
+    natural: check.roll?.die, total: check.total, margin: check.margin, roll: check.roll})});
   // A contest is its opponent's test too.
   const other = check?.ok ? check.contest : null;
   if ( other?.target ) tests.push({test: "check", target: other.target, targets: [source], data: facts("check", {
     ability: other.ability ?? WILDPATH.SKILLS[other.skill]?.ability, skill: other.skill, success: other.success, natural: other.natural, total: other.total,
-    margin: (other.total == null) ? null : other.total - check.total})});
+    margin: (other.total == null) ? null : other.total - check.total, roll: state.input?.check?.opponent?.roll})});
   const attacks = new Map();
   for ( const result of normalizeArray(attackResolution?.results) ) {
     if ( !rolledBy(result) ) continue;
@@ -2592,16 +2592,16 @@ export function resolvedTests(state) {
   }
   for ( const results of attacks.values() ) tests.push({test: "attack", target: null, targets: results.map(result => idsOf(result.target)),
     data: facts("attack", {ability: state.input?.attack?.statistic?.ability ?? state.input?.attack?.ability, success: results.some(result => result.hit),
-      natural: results[0].roll?.die, total: results[0].roll?.total, margin: results.length === 1 ? results[0].margin : null})});
+      natural: results[0].roll?.die, total: results[0].roll?.total, margin: results.length === 1 ? results[0].margin : null, roll: results[0].roll})});
   const save = state?.input?.save;
   const saves = (save?.ability === "death") ? [] : normalizeArray(saveResolution?.results).filter(rolledBy);
   for ( const result of saves ) tests.push({test: "save", target: result.target, targets: [source],
     data: facts("save", {ability: save?.abilityByTarget?.[result.target?.tokenId] ?? save?.ability ?? save?.saveKey, success: result.success,
-      natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin})});
+      natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin, roll: result.roll})});
   for ( const {checkRequest, success, total, margin} of normalizeArray(concentrationResolution?.checks?.decisions) ) if ( checkRequest ) tests.push({
     test: "save", target: {...checkRequest.target, uuid: checkRequest.target?.uuid ?? checkRequest.target?.actorRef ?? checkRequest.targetRef}, targets: [source],
     data: {...facts("save", {ability: checkRequest.ability, success, total, margin,
-      natural: state.input?.concentration?.rolled?.[checkRequest.id]?.natural}), concentration: true}});
+      natural: state.input?.concentration?.rolled?.[checkRequest.id]?.natural}), ...(state.input?.concentration?.rolled?.[checkRequest.id]?.shown), concentration: true}});
   return tests;
 }
 

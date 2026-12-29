@@ -70,6 +70,7 @@ import {
   rollResultToDamageComponents,
   compoundFormula,
   isCompoundRoll,
+  droppedD20,
   rollResultToResolverRoll,
   combineRollModes,
   diceRerollModifiers,
@@ -4189,7 +4190,7 @@ function createConcentrationStage() {
         // (`refundOnFail`), as on a save.
         const final = reroll.roll ?? roll;
         const pays = reroll.payment && !(reroll.refundOnFail && !reroll.succeed && concentrationBroken(check, final));
-        rolled[check.id] = {total: final.total, natural: final.natural, ...(reroll.succeed ? {maintained: true} : {}),
+        rolled[check.id] = {total: final.total, natural: final.natural, shown: droppedD20(final), ...(reroll.succeed ? {maintained: true} : {}),
           ...(pays ? {payment: reroll.payment} : {})};
         current = updateResolutionState(current, rollRecorded(current, rollRequest, result,
           {type: "concentration-roll", roll, targetKey: check.targetRef}));
