@@ -253,3 +253,25 @@ test("damage dealt doubled (`damageMultiplier`) is doubled before the creature's
   assert.equal(both.damageResult.total, 7);
   assert.ok(both.applications.some(application => application.kind === "multiplier"));
 });
+
+test("a part that can't be reduced skips Resistance, Immunity, reductions, a threshold and a ceiling; wards take it, and Vulnerability doubles it", () => {
+  const hit = (...parts) => ({ok: true, components: parts.map(([id, amount, damageType, more={}]) => ({id, amount, damageType, ...more})),
+    total: parts.reduce((sum, [, amount]) => sum + amount, 0)});
+  const amounts = (result, profile) => adjustDamageResult(result, profile).damageResult.components.map(component => component.amount);
+  const bane = ["bane", 10, "fire", {unreducible: true}], flame = ["flame", 10, "fire"];
+  for ( const [profile, other, name] of [[{resistances: ["fire"]}, 5, "Resistance"], [{immunities: ["fire"]}, 0, "Immunity"],
+    [{immunities: ["fire"], lowersImmunity: ["fire"]}, 5, "a lowered Immunity"], [{resistances: [{id: "dodge", wholeHit: true}]}, 5, "a halving of the hit"],
+    [{reductions: [{amount: 4}]}, 6, "a reduction"], [{reductions: [{amount: 4, reaction: true}]}, 6, "a reaction's"],
+    [{reductions: [{amount: 4, afterResistance: true}]}, 6, "one after Resistance"], [{reductions: [{amount: 3, limit: "ceiling"}]}, 3, "a ceiling"],
+    [{damageThreshold: 11}, 0, "the creature's threshold"], [{reductions: [{amount: 11, limit: "threshold"}]}, 0, "a rule's threshold"]] ) {
+    assert.deepEqual([amounts(hit(bane), profile), amounts(hit(flame), profile)], [[10], [other]], name);
+  }
+  assert.deepEqual(amounts(hit(bane, flame), {resistances: ["fire"]}), [10, 5], "the hit's other part is halved alone");
+  assert.deepEqual(amounts(hit(bane, flame), {reductions: [{amount: 4}]}), [10, 6]);
+  assert.deepEqual(amounts(hit(bane, flame), {damageThreshold: 15}), [10, 10], "it counts toward the threshold");
+  const stopped = adjustDamageResult(hit(bane, flame), {damageThreshold: 25});
+  assert.deepEqual([stopped.damageResult.total, stopped.applications.at(-1).prevented], [10, 10]);
+  assert.deepEqual(amounts(hit(bane), {vulnerabilities: ["fire"]}), [20]);
+  assert.deepEqual(amounts(hit(bane), {absorptions: [{amount: 4}]}), [6], "a ward first");
+  assert.deepEqual(adjustDamageResult(hit(bane), {immunities: [{damageTypes: ["fire"], heals: true}]}).absorptionResults, [], "an Immunity that heals gives nothing back");
+});

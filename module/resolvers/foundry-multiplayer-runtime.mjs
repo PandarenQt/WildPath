@@ -89,9 +89,10 @@ import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scro
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
-import {TIME_WORK_QUERY, partyMembers} from "../applications/party-rest.mjs";
+import {TIME_WORK_QUERY, grantRests, partyMembers} from "../applications/party-rest.mjs";
 import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
+import {endOwedLevels} from "../helpers/owed-levels.mjs";
 import {createFoundryContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {
   buildFoundryMovementCompletion,
@@ -417,6 +418,8 @@ export function registerFoundryV14MultiplayerResolution({
   }
   // Breathing again gives back the Exhaustion suffocating cost (active GM).
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void ((game.users?.activeGM?.id === game.user?.id) ? breatheAgain(effect) : null));
+  // Levels an effect owes go when it ends (active GM).
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void takeBack.follow(() => endOwedLevels(effect, options, {game})).catch(stepFailed("EffectEnded")));
   // A possession whose deleting client could not give the body back its Hit Points (it doesn't own it) leaves them in
   // the operation; the active GM gives them (WildPathActiveEffect._preDeleteOperation).
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
@@ -2352,7 +2355,7 @@ export const COMPLETION_STEPS = Object.freeze({
   afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
   endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
-  markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
+  markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, grantRests, reportDropped,
   reportTests, reportHealed, actionCompletedFollowUps, raiseActionPoolChanges
 });
 
@@ -2385,6 +2388,7 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
   const recharged = [];
   await steps.applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid, game, recharged});
+  await steps.grantRests({options: {actor}, state}, {game, fromUuid});
   // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
   // goes on meanwhile.
   const poolFailed = error => logger.warn("Wild Path | A pool trigger failed", error);
@@ -2472,6 +2476,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Triggers below start.
   event.recharged = [];
   await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged});
+  // Whom it gives a rest's benefits.
+  await steps.grantRests(event, {game, fromUuid});
   // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.
   await teleports.toMarks(event);
   // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.

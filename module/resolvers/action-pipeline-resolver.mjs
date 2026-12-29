@@ -5791,7 +5791,7 @@ function lessRolledDamage(components, penalty) {
   let left = Math.max(Number(penalty) || 0, 0);
   return normalizeArray(components).map(component => {
     const amount = Number(component?.amount);
-    if ( !left || !Number.isFinite(amount) ) return component;
+    if ( !left || !Number.isFinite(amount) || component.unreducible ) return component;
     const taken = Math.min(amount, left);
     left -= taken;
     return {...component, amount: amount - taken};

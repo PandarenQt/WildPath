@@ -4776,6 +4776,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const img = kept(document.img, images) ?? "icons/svg/item-bag.svg";
   document = {...document, ...(document.img ? {img} : {}),
     ...(document.effects ? {effects: document.effects.map(effect => (effect.img ? {...effect, img: kept(effect.img, images) ?? img} : effect))} : {})};
+  // Food and water are things carried and counted: eating them, an activity that does nothing, is the journey's.
+  if ( SUPPLIES[document.system?.identifier] ) document = {...document, system: {...document.system, activities: {}, uses: {}}};
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
@@ -6923,6 +6925,9 @@ function ownAttack(document, {id, beside, img, description, source, options}) {
   });
 }
 
+/** The day's food and water (`system.supply`, helpers/supplies.mjs) by their identifier: a gallon of water, 8 pints, a day. */
+const SUPPLIES = {rations: {supply: "food"}, "water-pint": {supply: "water", supplyPerDay: 8}, "water-fresh-pint": {supply: "water", supplyPerDay: 8}};
+
 /** The gear Item a dnd5e document becomes: what its owner equips, with its rules and the Actions (`grants`, ids) it brings. */
 export function gearOf(document, {id, img, description, source, notes=[], ruleElements=[], grants=[]}) {
   const {system} = document;
@@ -6931,7 +6936,7 @@ export function gearOf(document, {id, img, description, source, notes=[], ruleEl
       weight: number(system.weight?.value ?? system.weight) ?? 0, slot: "", ruleElements,
       attunement: (system.attunement === "required") ? "required" : "", armor: (document.type === "equipment" ? armorKind(system) : null) ?? "",
       // Its price in gold, and its rarity (crafting it).
-      price: priceInGold(system.price), ...(system.rarity ? {rarity: system.rarity} : {}),
+      price: priceInGold(system.price), ...(SUPPLIES[system.identifier] ?? {}), ...(system.rarity ? {rarity: system.rarity} : {}),
       // What it looks like before it is identified (dnd5e's own), for its GM to hand out unidentified.
       ...(system.unidentified?.name ? {unidentified: {name: system.unidentified.name, description: system.unidentified.description ?? ""}} : {})},
     flags: {wildpath: {source, conversion: {notes: [...new Set(notes)]}, ...(grants.length ? {grants} : {}),

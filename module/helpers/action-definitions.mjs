@@ -249,6 +249,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Failures or successes it adds to or sets on its dying targets (`{failures?, successes?: {add} | {set}, on?}`); the
     // dying adapter reads it.
     ...(raw.deathSaves != null ? {deathSaves: normalizePlainComponent(raw.deathSaves)} : {}),
+    // The rest whose benefits it gives ("shortRest" | "longRest"): what recovers, with no hours passed (party-rest grantRests).
+    ...(raw.rest ? {rest: raw.rest} : {}),
     // Its damage kills a creature it leaves at 0 Hit Points outright, no death saves (`true`: Disintegrate), or only one of
     // these creature types (`{types}`: a Shadow Dragon's breath and a Humanoid); the dying adapter reads it.
     ...(raw.killsAtZero != null ? {killsAtZero: normalizePlainComponent(raw.killsAtZero)} : {}),
@@ -435,6 +437,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "stableAtZero", "stableAtZero is true."));
   }
   validateDeathSaves(definition, errors);
+  if ( (definition.rest != null) && !["shortRest", "longRest"].includes(definition.rest) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rest", "rest is \"shortRest\" or \"longRest\"."));
+  }
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
@@ -777,7 +782,7 @@ function withSpentPools(raw, actor) {
  * A ranged Action's range (10 feet or more) made longer by its creature's `range` Modifiers, and a spell's by `range.spell`
  * ones, as its tags select (2024 Eldritch Spear: a damaging cantrip's range + 30 feet per warlock level), worked out
  * whenever the Action is read. `range.normal` and `range.long` change one of its two ranges alone, then `range.multiplier`
- * (and `range.<normal|long>.multiplier`) multiplies them; none comes below 5 feet, nor long below normal. A `reach` range
+ * (and `range.<normal|long>.multiplier`) multiplies them. A negative total shortens it; none comes below 5 feet, nor long below normal. A `reach` range
  * grows by its `reach` Modifiers, and a `touch` one by `reach.touch` alone; all see the tags a
  * Forbid does (actionTags: `id:`, `cost:`). A reach is marked, so a weapon's Action read again (the common Opportunity Attack) grows once.
  */
@@ -800,7 +805,7 @@ function withRangeBonus(raw, item) {
   const bonus = Number(item.actor.getStatistic(both, {item, tags})?.totalModifier) || 0;
   const changed = band => {
     const own = Number(item.actor.getStatistic([`range.${band}`], {item, tags})?.totalModifier) || 0;
-    const feet = Number(range[band].value) + Math.max(bonus, 0) + own;
+    const feet = Number(range[band].value) + bonus + own;
     return Math.max(Math.floor(feet * rangeFactor(item.actor, ["range.multiplier", `range.${band}.multiplier`], {item, tags})), 5);
   };
   const normal = changed("normal");
@@ -1008,14 +1013,22 @@ function withFreeCasts(raw, item) {
     levelByResourceId: {...(entry.levelByResourceId ?? {}), ...Object.fromEntries(capabilities.map(capability => [capability, level]))}}))};
 }
 
+/** The ability of a Spell Scroll's reader that casts no spells, where the table lets anybody read one (`scrollReaders`). */
+export const SCROLL_ABILITY = "intellect";
+
+/** A creature's spellcasting ability: its class's, else an NPC's own; "" or null without one. */
+export const spellcastingAbilityOf = actor => actor?.system?.spellcasting?.ability || actor?.system?.details?.spellcastingAbility || null;
+
 /**
  * A spell a feature gave its creature, cast with the feature's own ability (`flags.wildpath.castingAbilities` on the
  * granting feature: Magic Initiate's Intelligence, Wisdom or Charisma): the best of them, for its spell attack, its save DC
- * and every spellcasting modifier in it that names no ability or class of its own, and every `ability: "spellcasting"`.
+ * and every spellcasting modifier in it that names no ability or class of its own, and every `ability: "spellcasting"`. A
+ * Spell Scroll read by a creature with no spellcasting ability is cast with Intellect (SCROLL_ABILITY).
  */
 export function withGrantedCastingAbility(raw, item) {
   const grantedBy = item?.flags?.wildpath?.grantedBy;
-  const abilities = grantedBy ? [...(item.actor?.items ?? [])].find(entry => entry?.id === grantedBy)?.flags?.wildpath?.castingAbilities : null;
+  const given = grantedBy ? [...(item.actor?.items ?? [])].find(entry => entry?.id === grantedBy)?.flags?.wildpath?.castingAbilities : null;
+  const abilities = given ?? ((raw?.scroll && item?.actor && !spellcastingAbilityOf(item.actor)) ? [SCROLL_ABILITY] : null);
   if ( !raw || !Array.isArray(abilities) || !abilities.length || !(raw.tags ?? []).includes("spell") ) return raw;
   const score = ability => Number(item.actor?.system?.abilities?.[ability]?.value) || 0;
   const ability = abilities.reduce((best, entry) => ((score(entry) > score(best)) ? entry : best));
@@ -1656,6 +1669,7 @@ function damageComponentForResolver(read) {
     weaponSizeScalable: component.weaponSizeScalable,
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
+    ...(component.unreducible ? {unreducible: true} : {}),
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
     ...(component.predicate ? {predicate: clonePlain(component.predicate)} : {}),
     // Its most extra dice worked out for this creature (a spellcasting modifier), as the damage roll stage reads it.
@@ -2985,6 +2999,9 @@ function validateDamage(components, errors, prefix="damage") {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE_TYPE, `${path}.damageTypeFrom`,
         "damageTypeFrom is \"event\", on an Action's own damage."));
     }
+    if ( (component.unreducible != null) && (typeof component.unreducible !== "boolean") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.unreducible`, "unreducible is true or false."));
+    }
     const miss = component.missOutcomePolicy;
     if ( (miss != null) && !["half", "none", "full"].includes(miss) && !(Number.isFinite(miss) && (miss >= 0)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.missOutcomePolicy`,
@@ -3156,6 +3173,13 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     const holds = effect.metadata?.holdsRests;
     if ( (holds != null) && !(Array.isArray(holds) && holds.length && holds.every(domain => typeof domain === "string" && domain)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.holdsRests`, "holdsRests is a list of domains."));
+    }
+    // The effect that owes its levels (owed-levels.mjs).
+    const owedTo = effect.metadata?.owedTo;
+    if ( (owedTo != null) && !((typeof owedTo === "string") && owedTo && effect.conditionId
+      && (!conditionDefinitions || (conditionDefinitions[effect.conditionId]?.stacking === true))
+      && !((effect.levels ?? 1) < 1)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.owedTo`, "owedTo is the slug or condition id of an effect, on a row that gives levels of a condition."));
     }
     validateEndsWhen(effect.metadata?.endsWhen, `${path}.metadata.endsWhen`, errors);
     // The damage a failed repeat of its save deals (Phantasmal Killer): only beside a save repeated at a turn boundary (one
@@ -3776,6 +3800,8 @@ function normalizeDamageDefinition(component={}, index=0) {
     ...((component.damageTypeFrom != null) ? {damageTypeFrom: component.damageTypeFrom} : {}),
     ...(component.ignoreResistance === true ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {}),
+    // Nothing its target has takes from it but its Temporary Hit Points and wards; kept only when written.
+    ...((component.unreducible != null) ? {unreducible: component.unreducible} : {}),
     // What a creature its attack missed takes of it ("half": Acid Arrow's splash); kept only when written.
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
     // Each die showing `on` rolls one more, up to `max` more (Sorcerous Burst's 8s); kept only when written.

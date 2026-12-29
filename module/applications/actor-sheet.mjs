@@ -13,13 +13,13 @@ import {HOTBAR_DRAG} from "./item-macro.mjs";
 import {changeRestPicks, levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
 import {announceRest, earlyRestText, freeToRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
-import {identifierOf} from "../documents/actor.mjs";
-import {movementTracked, payDonning, restTags} from "../helpers/combat.mjs";
+import {identifierOf} from "../helpers/values.mjs";
+import {movementTracked, payDonning, noRestReason, restTags} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRefusal, effectGiverActor, sourceRefDocument, unmetAttunement, unremovable} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
-import {LANGUAGES, ORIGIN_TYPES, raisedPools, restSwapsOf, spellSwapsOf, TOOLS, toolKey} from "../helpers/level-up.mjs";
+import {LANGUAGES, ORIGIN_TYPES, raisedPools, restSwapsOf, spellSwapsOf, subclassClasses, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {keepEdited, KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
@@ -37,14 +37,14 @@ import {noticeText} from "../helpers/gm-notice.mjs";
 const LEVELLED = new Set(["class", "species", "background"]);
 
 /**
- * Why a subclass dropped on a creature is refused (a `WILDPATH.LEVELUP` key), or null: its class is not there, or it is
+ * Why a subclass dropped on a creature is refused (a `WILDPATH.LEVELUP` key), or null: none of its classes is there, or it is
  * there already. One that names no class (homebrew not finished) is let through.
  */
 function subclassProblem(actor, subclass) {
   const items = [...actor.items];
   if ( items.some(item => (item.type === "subclass") && (identifierOf(item) === identifierOf(subclass))) ) return "SubclassTwice";
-  const of = subclass.system?.classIdentifier;
-  return (of && !items.some(item => (item.type === "class") && (identifierOf(item) === of))) ? "SubclassNoClass" : null;
+  const of = subclassClasses(subclass.system);
+  return (of.length && !items.some(item => (item.type === "class") && of.includes(identifierOf(item)))) ? "SubclassNoClass" : null;
 }
 
 /** The pools of Hit Dice a creature has left to spend. */
@@ -523,7 +523,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
     const problem = (!moved && (item.type === "subclass")) ? subclassProblem(this.actor, item) : null;
     if ( problem ) {
-      ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.LEVELUP.${problem}`, {name: item.name, actor: this.actor.name, class: item.system.classIdentifier})));
+      ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.LEVELUP.${problem}`, {name: item.name, actor: this.actor.name, class: subclassClasses(item.system).join(", ")})));
       return null;
     }
     // A feat's own choices (the ability it increases) are asked as when a level gives it.
@@ -642,8 +642,8 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   /** @this {WildPathActorSheet} Hit Dice for a Short Rest already taken (the GM's Party Rest): no second rest. */
   static async #onSpendHitDice() {
     if ( this.actor.forbidsActivity(restTags("shortRest")) ) return;
-    if ( !this.actor.restBenefits("shortRest") ) {
-      ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.REST.NoBenefit", {name: this.actor.name})));
+    if ( !this.actor.restBenefits("shortRest", {taken: true}) ) {
+      ui.notifications.warn(noticeText(game.i18n.format(noRestReason(this.actor, "shortRest"), {name: this.actor.name})));
       return;
     }
     const dice = await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.SpendHitDice");

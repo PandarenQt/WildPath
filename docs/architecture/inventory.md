@@ -152,7 +152,8 @@ Live (14.369): a Might 10 character carried up to 150 lb; a 200 lb anvil made it
 
 A character has coins (`system.currency`: pp, gp, ep, sp, cp; shown with its gear), and gear a price in gold and a
 rarity (`system.price`, `system.rarity`; the converter's from dnd5e, also kept in the flags of an Action standing for an
-item with no gear, as an SRD Longbow or a Potion of Healing does). The GM's "Share Coins" tool among the Token controls
+item with no gear, as an SRD Longbow or a Potion of Healing does). Gear may be a day's food or water for a journey
+(`system.supply` "food" or "water", `system.supplyPerDay`, 2026-12-29: combat-timeline.md, "Supplies"). The GM's "Share Coins" tool among the Token controls
 (`applications/share-coins.mjs`, 2026-12-27) splits a find among the player characters ticked (`splitCoins`: each kind
 evenly, the rest carried down as smaller coins) and adds it to each purse, all or none (`writeInOrder`).
 `helpers/crafting.mjs` holds the 2024 rules:
@@ -241,6 +242,12 @@ book's own pages); a spell on no list (homebrew) any spellcaster reads. A third 
 Trickster: a subclass whose spellcasting progression is `third`) reads from the Wizard's list. A creature that is not a
 character is not checked (a stat block's spellcasting has no class). A check closed unrolled (physical dice) keeps the
 scroll, unread (2026-10-23).
+
+**Who reads one (2026-12-29).** The `scrollReaders` world setting: `classList` (the default, the rule above), `caster` (any
+creature with a spellcasting ability, whatever its lists) or `anyone`. The check for a spell above its reader's own stays in
+all three. With `anyone`, a creature with no spellcasting ability has no spells of its own, so it checks for every scroll but
+a cantrip's, with Intellect (`SCROLL_ABILITY`), and casts with it too (`withGrantedCastingAbility`): a spellcasting modifier
+in the spell reads it.
 
 Live (14.369): a non-caster couldn't read a Guiding Bolt scroll; a 1st-level Wizard read it (1d20 + 5) and it crumbled;
 a Hold Person scroll's DC 12 check failed (8), and the scroll was gone.

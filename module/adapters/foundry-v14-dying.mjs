@@ -63,12 +63,12 @@ export function stableRecovered(since, worldTime) {
     const waited = ((Number(worldTime) || 0) - (Number(since.worldTime) || 0)) + ((Number(since.restHours) || 0) * 3600);
     return waited >= (Math.max(1, Number(since.hours) || 1) * 3600);
 }
-/** A death save: 10 or higher succeeds; a natural 1 is two failures; a natural 20 brings the creature back with 1. */
-export function deathSaveResult({ natural, total, deathSaves = RESET }) {
+/** A death save: 10 or higher (`dc`: what the world's setting asks) succeeds; a natural 1 is two failures; a natural 20 brings the creature back with 1. */
+export function deathSaveResult({ natural, total, deathSaves = RESET, dc = DEATH_SAVE_DC }) {
     if (natural === 20)
         return { heal: 1, wake: true, deathSaves: { ...RESET } };
     // The third success makes the creature stable (successes 3), and its failures reset (2024).
-    if ((natural !== 1) && (total >= DEATH_SAVE_DC))
+    if ((natural !== 1) && (total >= dc))
         return { deathSaves: deathSaves.successes >= 2 ? { ...STABLE }
                 : { ...deathSaves, successes: deathSaves.successes + 1 } };
     const failures = deathSaves.failures + (natural === 1 ? 2 : 1);
@@ -137,6 +137,17 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         || ((deathSavesOf(actor).failures >= 3) && (hitPoints(actor) === 0));
     const worldTime = () => Number(game.time?.worldTime) || 0;
     const legacyRules = () => game.settings?.get("wildpath", "rulesVersion") === "2014";
+    /** What a death save must reach, a world setting (deathSaveDC). */
+    const deathSaveDC = () => {
+        const dc = game.settings?.get("wildpath", "deathSaveDC");
+        return (Number.isInteger(dc) && (Number(dc) > 0)) ? Number(dc) : DEATH_SAVE_DC;
+    };
+    /** A world setting (exhaustionAtZero): dropping to 0 Hit Points gives a level of Exhaustion. */
+    const exhaust = async (actor) => {
+        if ((game.settings?.get("wildpath", "exhaustionAtZero") === true)
+            && !actor.getConditionImmunities?.().includes("exhaustion"))
+            await actor.toggleCondition("exhaustion");
+    };
     /** A creature just became stable: it starts waiting 1d4 hours to regain 1 health. */
     async function markStable(actor, atZero = false) {
         if (actor.flags?.wildpath?.stableSince)
@@ -300,6 +311,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             await clearStable(actor);
         if (consequence.unconscious && !hasCondition(actor, "unconscious"))
             await actor.toggleCondition("unconscious");
+        if (consequence.unconscious)
+            await exhaust(actor);
         if (consequence.wake && hasCondition(actor, "unconscious"))
             await actor.toggleCondition("unconscious", { levels: -1 });
         return false;
@@ -763,13 +776,14 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (actor.system.resourceCaps?.deathSaves === 0)
             return null;
         const token = combatant?.token ?? null;
+        const dc = deathSaveDC();
         const label = game.i18n?.localize("WILDPATH.DYING.DeathSave") ?? "Death Saving Throw";
         const self = { actorRef: actor.uuid, ...tokenSource(token) };
         const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
             resolutionId: `death-save:${actor.uuid}:${++sequence}`, label, actorRef: actor.uuid,
             source: tokenSource(token), target: self,
             definition: { schemaVersion: 1, id: "action:death-saving-throw", label, costs: { allOf: [] }, tags: ["death-save"],
-                save: { ability: "death", dc: { value: DEATH_SAVE_DC } } } });
+                save: { ability: "death", dc: { value: dc } } } });
         const result = state?.results?.saveResolution?.results?.[0];
         const roll = Number.isFinite(Number(result?.roll?.total ?? NaN)) ? result.roll : null;
         // Made to succeed (a test offer) or decided without a roll (a rule's automatic outcome): one plain success or failure.
@@ -781,8 +795,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         // One in its `critical-range` on death saves counts as a 20 (a Champion's Defy Death: 18).
         const natural = ((rolled !== null) && (rolled >= deathSaveCritical(actor))) ? 20 : rolled;
         const total = roll ? Number(roll.total) : null;
-        const success = decided ? result.success === true : (natural === 20) || ((natural !== 1) && (total >= DEATH_SAVE_DC));
-        const consequence = deathSaveResult({ ...(decided ? { natural: 0, total: success ? DEATH_SAVE_DC : 0 } : { natural: natural, total: total }),
+        const success = decided ? result.success === true : (natural === 20) || ((natural !== 1) && (total >= dc));
+        const consequence = deathSaveResult({ dc, ...(decided ? { natural: 0, total: success ? dc : 0 } : { natural: natural, total: total }),
             deathSaves: deathSavesOf(actor) });
         // The save's own card is out by now, and reads "Failed save" for the third as for the first.
         if (await apply(actor, consequence))
@@ -790,7 +804,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         // Its own Triggers on the save, once its outcome counts: what it rolled, and where that leaves it.
         const { successes, failures } = deathSavesOf(actor);
         await raise("deathSave.resolved", actor, { success,
-            natural: roll ? Number(roll.die ?? roll.natural) : null, total, margin: (total === null) ? null : total - DEATH_SAVE_DC,
+            natural: roll ? Number(roll.die ?? roll.natural) : null, total, margin: (total === null) ? null : total - dc,
             successes, failures, stable: successes >= 3, died: consequence.die === true }, "Wild Path | A death save trigger failed");
         return consequence;
     }

@@ -2655,3 +2655,24 @@ test("an option its Action's own creature pays with a counted Reaction is offere
   assert.equal(offered(1), RESOLUTION_REQUEST_TYPES.ROLL, "its one Reaction pays for the Action");
   assert.equal(offered(2), RESOLUTION_REQUEST_TYPES.CHOICE, "a second one pays for the option");
 });
+
+test("unreducible is true or false", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const check = unreducible => validateActionDefinition({schemaVersion: 1, id: "action:toll", label: "Toll", costs: {allOf: []},
+    damage: [{expression: {type: "constant", value: 1}, damageType: "fire", unreducible}]}).errors.map(({path}) => path);
+  assert.deepEqual([check(true), check(false), check(undefined), check("yes")], [[], [], [], ["damage.0.unreducible"]]);
+});
+
+test("damage that can't be reduced, an Action's and its user's own, reaches Hit Points whole but for Temporary Hit Points", () => {
+  const part = {expression: {type: "constant", value: 10}, damageType: "necrotic", unreducible: true};
+  const warded = value => ({resources: {health: {value, max: 40, temp: 4}}});
+  const {ok, state} = planStagedActionResolution({id: "resolution:unreducible", actorSystem: actorSystem(1),
+    action: actionItem({schemaVersion: 1, id: "action:toll", label: "Toll", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      damage: [{id: "toll", ...part}], sourceDamage: [{id: "price", ...part}]}),
+    source: {actorId: "actor-caster", tokenId: "token-caster"}, targets: [target("orc")],
+    durability: {targetSystems: {"token-orc": warded(30), "token-caster": warded(40)},
+      adjustmentProfiles: {"token-orc": {immunities: ["necrotic"]}, "token-caster": {resistances: ["necrotic"], reductions: [3]}}}});
+  assert.equal(ok, true, JSON.stringify(state.errors));
+  assert.deepEqual(state.mutationPlans.filter(entry => entry.type === "durabilityDamage").map(entry => entry.plan.updates),
+    [30, 40].map(value => ({"system.resources.health.temp": 0, "system.resources.health.value": value - 6})));
+});

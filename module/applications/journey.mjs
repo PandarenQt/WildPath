@@ -1,5 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
+import {eatAndDrink} from "../helpers/supplies.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {gmTool, keepOnScreen} from "./gm-tool.mjs";
@@ -19,7 +20,9 @@ import {gmTool, keepOnScreen} from "./gm-tool.mjs";
  *   Speed in place of the pace's (Speed / 10 miles an hour at a normal pace), a save each hour or once against 1 Exhaustion
  *   level (`trial`), a foraging check (`forage`), and an encounter roll every so many hours (`encounter`). The last three
  *   count aboard a vehicle too.
- * shortcut: navigation, and how much a forager finds, are the GM's; upgrade with a route, and with a rule for supplies.
+ * - With the world setting `travelSupplies` each traveler uses a day's food and water (helpers/supplies.mjs), unless the GM
+ *   clears the checkbox; one that finds something by foraging needs none.
+ * shortcut: navigation, and what else a forager finds, are the GM's; upgrade with a route.
  */
 
 export const PACES = Object.freeze({
@@ -100,10 +103,11 @@ async function exhaustingSaves(actor, save, dcs) {
 /**
  * What a journey of `hours` asks of each of `actors` besides a forced march: `trial` (`{ability, dc, each: "hour"|"journey",
  * rises}`), a save each hour or once, its DC 1 higher each time when it `rises`; and `forage` (`{skill, dc}`), one check, with the
- * pace's own roll mode. Returns the names of those worn out and of those who found something.
+ * pace's own roll mode; and `supplies`, the day's food and water, `now` the world time it starts. Returns the names of those
+ * worn out, of those who found something and, with `supplies`, of those without enough (`unfed`).
  */
-export async function hardships({actors, hours, pace=null, trial=null, forage=null}) {
-  const [worn, foraged] = [[], []];
+export async function hardships({actors, hours, pace=null, trial=null, forage=null, supplies=false, now=0}) {
+  const [worn, foraged, fed] = [[], [], []];
   const {mode, domains=[]} = PACES[pace] ?? {};
   for ( const actor of actors ) {
     const saves = !trial ? [] : Array.from({length: (trial.each === "hour") ? wholeHours(hours) : 1}, (_, index) => trial.dc + (trial.rises ? index : 0));
@@ -111,9 +115,12 @@ export async function hardships({actors, hours, pace=null, trial=null, forage=nu
     if ( !forage ) continue;
     const total = countedRollTotal(await actor.rollTest?.({skill: forage.skill, judged: true,
       ...(domains.includes(`check.${forage.skill}`) ? {rollMode: mode} : {})}));
-    if ( (total != null) && (total >= forage.dc) ) foraged.push(actor.name);
+    if ( (total != null) && (total >= forage.dc) ) {
+      foraged.push(actor.name);
+      fed.push(actor);
+    }
   }
-  return {worn, foraged};
+  return {worn, foraged, ...(supplies ? {unfed: await eatAndDrink({actors, now, until: now + (wholeHours(hours) * 3600), foraged: fed})} : {})};
 }
 
 /**
@@ -134,9 +141,9 @@ export async function encounterRolls({hours, every, from=null, table=null}, {gam
 }
 
 /** A journey aboard `vehicle`: time moves on, and those of `actors` aboard go that far. Returns the miles, who went and who stayed. */
-export async function sail({vehicle, hours, actors, trial=null, forage=null, time=globalThis.game?.time}) {
+export async function sail({vehicle, hours, actors, trial=null, forage=null, supplies=false, time=globalThis.game?.time}) {
   const travelers = actors.filter(actor => isAboard(vehicle, actor));
-  const met = await hardships({actors: travelers, hours, trial, forage});
+  const met = await hardships({actors: travelers, hours, trial, forage, supplies, now: Number(time?.worldTime) || 0});
   for ( const actor of travelers ) await endPace(actor);
   await time?.advance?.(wholeHours(hours) * 3600);
   // Rounded: a Rowboat goes 1.5 miles an hour, and other fractions don't multiply cleanly.
@@ -150,7 +157,7 @@ export async function sail({vehicle, hours, actors, trial=null, forage=null, tim
  * the slowest member's Speed sets it; `trial` and `forage` are hardships'. Returns what happened, those the forced march
  * wore out (`exhausted`) apart from those the trial did (`worn`).
  */
-export async function travel({pace, hours, actors, already=null, terrain=1, slowest=false, trial=null, forage=null, time=globalThis.game?.time, i18n=globalThis.game?.i18n}) {
+export async function travel({pace, hours, actors, already=null, terrain=1, slowest=false, trial=null, forage=null, supplies=false, time=globalThis.game?.time, i18n=globalThis.game?.i18n}) {
   const {miles} = journeyPlan(pace, hours, 0, {factor: terrain * (slowest ? slowestFactor(actors) : 1)});
   const now = Number(time?.worldTime) || 0;
   const before = new Map(actors.map(actor => [actor, already ?? travelledToday(actor, now)]));
@@ -161,7 +168,7 @@ export async function travel({pace, hours, actors, already=null, terrain=1, slow
     await endPace(actor);
     if ( await exhaustingSaves(actor, "fortitude", journeyPlan(pace, hours, before.get(actor)).forcedMarch) ) exhausted.push(actor.name);
   }
-  const {worn, foraged} = await hardships({actors, hours, pace, trial, forage});
+  const met = await hardships({actors, hours, pace, trial, forage, supplies, now});
   const seconds = wholeHours(hours) * 3600;
   await time?.advance?.(seconds);
   // Only now: made before, it would run out as the clock moves.
@@ -169,7 +176,7 @@ export async function travel({pace, hours, actors, already=null, terrain=1, slow
     await actor.createEmbeddedDocuments("ActiveEffect", [{...effect, flags: {wildpath: {journeyPace: pace}}}]);
     await actor.setFlag("wildpath", "travelled", {hours: wholeHours(before.get(actor)) + wholeHours(hours), at: now + seconds});
   }
-  return {miles, exhausted, worn, foraged};
+  return {miles, exhausted, ...met};
 }
 
 /** How far in how long, counted in words ("3 miles", "1 hour"). */
@@ -182,6 +189,7 @@ export function journeyOptions(answer) {
   return {terrain: (Number(answer.terrain) > 0) ? Number(answer.terrain) / 100 : 1, slowest: Boolean(answer.slowest),
     trial: (dc > 0) ? {ability: answer.trialAbility, dc, each: (answer.trialEach === "hour") ? "hour" : "journey", rises: Boolean(answer.trialRises)} : null,
     forage: (forage > 0) ? {skill: answer.forageSkill, dc: forage} : null,
+    ...(answer.supplies ? {supplies: true} : {}),
     encounter: (wholeHours(answer.encounterEvery) > 0)
       ? {every: wholeHours(answer.encounterEvery), from: wholeHours(answer.encounterFrom) || null, table: answer.encounterTable || null} : null};
 }
@@ -230,14 +238,17 @@ async function askAndTravel() {
       ${row("pace", "WILDPATH.JOURNEY.PaceLabel", `<select id="wildpath-journey-pace" name="pace">${Object.keys(PACES).map(pace).join("")}${aboard}</select>`)}
       ${row("hours", "WILDPATH.JOURNEY.Hours", number("hours", 8, 'min="1" max="24"'))}
       ${row("already", "WILDPATH.JOURNEY.Already", number("already", travelled, 'min="0"'))}
+      ${(game.settings?.get("wildpath", "travelSupplies") === true)
+    ? row("supplies", "WILDPATH.JOURNEY.Supplies", '<input id="wildpath-journey-supplies" type="checkbox" name="supplies" checked>') : ""}
       ${optionRows(row)}`,
     render: keepOnScreen, rejectClose: false});
   if ( !answer?.pace || !(Number(answer.hours) > 0) ) return;
   const {encounter, ...options} = journeyOptions(answer);
   const names = list => list.map(actor => actor.name ?? actor).join(", ");
   // What the journey did besides its distance, each told only when it was asked for.
-  const more = ({worn, foraged}) => [worn.length ? ["Worn", worn] : null,
-    options.forage ? (foraged.length ? ["Foraged", foraged] : ["ForagedNone", []]) : null].filter(Boolean)
+  const more = ({worn, foraged, unfed}) => [worn.length ? ["Worn", worn] : null,
+    options.forage ? (foraged.length ? ["Foraged", foraged] : ["ForagedNone", []]) : null,
+    unfed ? (unfed.length ? ["Unfed", unfed] : ["Fed", []]) : null].filter(Boolean)
     .map(([key, list]) => ` ${game.i18n.format(`WILDPATH.JOURNEY.${key}`, {names: names(list)})}`).join("");
   const encounters = async () => encounter && encounterRolls({...encounter, hours: Number(answer.hours),
     table: encounter.table ? await globalThis.fromUuid(encounter.table) : null});

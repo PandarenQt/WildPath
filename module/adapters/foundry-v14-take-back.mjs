@@ -55,6 +55,7 @@ export function leftInPlace(state, options = {}) {
         concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
         moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
         form: definition.transform,
+        rest: definition.rest,
         items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
             || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))
             || (definition.ammunition && (at(options, "actor.type") === "character")),
@@ -237,6 +238,9 @@ export function createTakeBack({ isActiveGM, records, combats = () => [], fromUu
             }
             else if ((group.ends.has(actor.uuid) || concerns(group, data)) && !same(old, data)) {
                 const { _id, ...values } = old;
+                // An update merges into the flags, so levels owed since would stay owed (owed-levels.mjs).
+                if (at(data, "flags.wildpath.owedLevels") && !at(old, "flags.wildpath.owedLevels"))
+                    values["flags.wildpath.owedLevels"] = [];
                 await effect.update(values, { ...UNDO });
             }
         }

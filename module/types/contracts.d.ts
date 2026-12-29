@@ -644,6 +644,8 @@ export interface DamageDefinition {
   /** It ignores its target's Resistance, or Immunity, to its type (Overchannel's backlash). */
   readonly ignoreResistance?: boolean;
   readonly ignoreImmunity?: boolean;
+  /** Its target's Resistance, Immunity, reductions, Damage Thresholds and ceilings leave it alone; Temporary Hit Points and wards take it. */
+  readonly unreducible?: boolean;
   /** Its type is the first damage type of the event its reaction answers, `damageType` without one (Deflect Attacks' Redirect). */
   readonly damageTypeFrom?: "event";
   /** What a creature its attack missed takes of it, rounded down (Acid Arrow's splash: "half"); absent, nothing. */

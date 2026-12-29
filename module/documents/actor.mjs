@@ -9,7 +9,7 @@ import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
-import {requiresContext, restTags} from "../helpers/combat.mjs";
+import {requiresContext, noRestReason, restTags} from "../helpers/combat.mjs";
 import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
@@ -36,10 +36,12 @@ import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longR
 import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, keptRollModes, resolveActorCheckStatistic, resolveActorSaveStatistic}
   from "../helpers/combat-statistics.mjs";
 import {ROLL_TYPES, bonusDiceRequest, combineRollModes, countedRollTotal, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
+import {owedLevels, owedSettled} from "../helpers/owed-levels.mjs";
 import {executeConditionEffect} from "../resolvers/effect-resolver.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 import {planConditionTriggerConsequences} from "../resolvers/condition-trigger-resolver.mjs";
 import {resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
+import {identifierOf} from "../helpers/values.mjs";
 import {
   TURN_RECOVERY_CODES,
   getRestLifecycleEvents,
@@ -49,9 +51,6 @@ import {
 /** The stored pool a grant (`GrantResource`) backs, starting at `value` (at most its maximum). */
 const grantedPool = ({id, label, maximum, recovery}, value) => ({id, label: label || id, base: 0, bonus: 0, max: maximum,
   value: Math.min(value, maximum), recovery: ["turn", "shortRest", "longRest"].includes(recovery) ? recovery : "none"});
-
-/** An Item's identifier, else its name as one ("Fighter" is "fighter"). */
-export const identifierOf = item => item.system?.identifier || String(item.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /**
  * Class records from class and subclass Items: each class with its levels, Hit Die, spellcasting and the subclasses
@@ -1534,10 +1533,22 @@ export default class WildPathActor extends Actor {
   }
 
   /**
-   * Whether a rest does this creature any good (Hit Dice included): 2024, it needs at least 1 Hit Point to start one; 2014,
-   * only a Long Rest does.
+   * Whether its Short Rests since its last Long Rest are used up, by the world's limit (setting shortRestLimit; 0: none).
+   * `taken`: whether the last it took was past the limit.
    */
-  restBenefits(recovery) {
+  shortRestsSpent({taken=false}={}) {
+    const limit = shortRestLimit();
+    const had = this.flags?.wildpath?.shortRests ?? 0;
+    return (limit > 0) && (taken ? (had > limit) : (had >= limit));
+  }
+
+  /**
+   * Whether a rest does this creature any good (Hit Dice included): 2024, it needs at least 1 Hit Point to start one; 2014,
+   * only a Long Rest does. A Short Rest past the world's limit gives none either (shortRestsSpent), but for benefits an
+   * Action gives (`limited: false`), and `taken`: for a Short Rest already taken.
+   */
+  restBenefits(recovery, {limited=true, taken=false}={}) {
+    if ( limited && (recovery === "shortRest") && this.shortRestsSpent({taken}) ) return false;
     const health = this.system.resources?.health;
     if ( !health || ((Number(health.value) || 0) >= 1) ) return true;
     return (recovery === "shortRest") && (globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014");
@@ -1548,17 +1559,23 @@ export default class WildPathActor extends Actor {
    * toward a stable creature's wait: 0 when the caller moves the world's time on by them. `before`: a Long Rest whose
    * creature could cast at its end (party-rest.mjs): its effects before that, by id, with when each was last written; its
    * Temporary Hit Points ended then. What came since is not this rest's to end, and that it may rest, with a benefit, was judged as the rest began.
+   * `granted`: an Action gives the rest's benefits (`rest`), and names the pools that paid for it, which stay spent: only what
+   * recovers comes back (Hit Points, a lowered Hit Point maximum, resources and pools), as no rest was finished. Its
+   * Exhaustion, Temporary Hit Points and effects lasting until a rest stay, and no Trigger on a rest runs.
    */
-  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null}={}) {
+  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null, granted=null}={}) {
     if ( !before && this.forbidsActivity(restTags(recovery)) ) return false;
     // Read first: the rest writes to effects itself.
     const cast = new Set(before ? [...this.effects].filter(({id, _stats}) => !before.effects.has(id) || (before.effects.get(id) !== _stats?.modifiedTime)) : []);
     const justCast = effect => cast.has(effect);
     const long = recovery === "longRest";
     // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
-    const benefits = Boolean(before) || this.restBenefits(recovery);
-    if ( !benefits ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name})));
-    await globalThis.game?.wildpath?.dying?.restHours?.(this, hours);
+    const benefits = Boolean(before) || this.restBenefits(recovery, {limited: !granted});
+    if ( !benefits ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format(noRestReason(this, recovery), {name: this.name})));
+    // Short Rests are counted only while the world limits them; one past the limit, once.
+    if ( !granted && (recovery === "shortRest") && (shortRestLimit() > 0)
+      && this.restBenefits(recovery, {taken: true}) ) await this.setFlag("wildpath", "shortRests", (this.flags?.wildpath?.shortRests ?? 0) + 1);
+    if ( !granted ) await globalThis.game?.wildpath?.dying?.restHours?.(this, hours);
     if ( !benefits ) return true;
     // An effect that lasts some Long Rests (Resurrection Sickness, a Hit Point drain): one fewer, and it ends at none.
     // First, so the health refilled below reaches the maximum such an effect no longer lowers.
@@ -1570,7 +1587,7 @@ export default class WildPathActor extends Actor {
       .flatMap(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.holdsRests ?? []) : []);
     if ( long ) for ( const effect of [...this.effects] ) {
       const left = effect.flags?.wildpath?.restsLeft ?? effect.flags?.wildpath?.conditionEffect?.definition?.restsLeft;
-      if ( !left || justCast(effect) ) continue;
+      if ( !left || justCast(effect) || (granted && !this.#lowersHealth(effect)) ) continue;
       if ( held.size && (effect.flags?.wildpath?.conditionEffect?.definition?.ruleElements ?? [])
         .some(rule => (rule?.data?.domains ?? []).some(domain => held.has(domain))) ) continue;
       if ( left <= 1 ) await effect.delete();
@@ -1578,8 +1595,10 @@ export default class WildPathActor extends Actor {
     }
     const health = this.system.resources?.health;
     // 2024: a long rest also restores what a short rest does, and all health. A turn's Actions are long back after either.
-    const recovers = value => (value === recovery) || (value === "turn") || (long && (value === "shortRest"));
+    // A granted one in a fight gives none of the turn back.
+    const recovers = value => (value === recovery) || ((value === "turn") && !granted) || (long && (value === "shortRest"));
     const updates = {};
+    if ( long && !granted && this.flags?.wildpath?.shortRests ) updates["flags.wildpath.shortRests"] = 0;
     // A contagion may hold its Exhaustion through a Long Rest, or its Hit Points too (Sewer Plague's Restlessness).
     const contagions = long ? startedContagions(this) : [];
     const exhausted = this.statuses?.has?.("exhaustion");
@@ -1588,9 +1607,9 @@ export default class WildPathActor extends Actor {
     // One that dropped to 0 since its rest began (`before`) wakes.
     const wakes = Boolean(before) && (health?.value === 0) && !restless && this.statuses?.has?.("unconscious");
     // 2024: Temporary Hit Points last until a Long Rest.
-    if ( long && health?.temp && !before ) updates["system.resources.health.temp"] = 0;
+    if ( long && health?.temp && !before && !granted ) updates["system.resources.health.temp"] = 0;
     for ( const [id, resource] of Object.entries(this.system.resources) ) {
-      if ( recovers(resource.recovery) ) updates[`system.resources.${id}.value`] = resource.max;
+      if ( recovers(resource.recovery) && !granted?.includes(id) ) updates[`system.resources.${id}.value`] = resource.max;
     }
     const values = {};
     const grants = new Map(this.getGrantedResources().map(grant => [grant.id, grant]));
@@ -1604,7 +1623,7 @@ export default class WildPathActor extends Actor {
       }
     }
     for ( const resource of this.system.pools ) {
-      if ( legacy && long && String(resource.id).startsWith("hit-die.") ) continue;
+      if ( (legacy && long && String(resource.id).startsWith("hit-die.")) || granted?.includes(resource.id) ) continue;
       // Its grant's recovery when one grants it (a stored pool keeps the recovery it was created with).
       if ( recovers(grants.get(resource.id)?.recovery ?? resource.recovery) ) {
         values[resource.id] = resource.max;
@@ -1630,8 +1649,14 @@ export default class WildPathActor extends Actor {
     if ( long && this.items?.some?.(item => item.flags?.wildpath?.portentDice) ) {
       await (await import("../adapters/foundry-v14-portent.mjs")).rollPortentDice(this, globalThis.game);
     }
-    // 2024: a long rest removes one level of Exhaustion, unless a contagion holds it (Cackle Fever, Sewer Plague).
-    if ( long && exhausted && !contagions.some(contagion => contagion.holdsExhaustion) ) await this.toggleCondition("exhaustion", {levels: -1});
+    if ( granted ) return true;
+    await owedSettled();
+    // 2024: a long rest removes one level of Exhaustion, unless a contagion holds it (Cackle Fever, Sewer Plague) or every
+    // level left is one an effect owes (owed-levels.mjs).
+    const exhaustion = [...this.effects].find(effect => effect.system?.type === "exhaustion");
+    const owed = exhaustion ? owedLevels(exhaustion, this.effects) : 0;
+    if ( long && exhausted && !contagions.some(contagion => contagion.holdsExhaustion) && !(owed && ((exhaustion.system.level ?? 1) <= owed)) )
+      await this.toggleCondition("exhaustion", {levels: -1});
     // Then its save against each contagion it suffers.
     if ( long ) await globalThis.game?.wildpath?.contagions?.afterLongRest?.(this);
     // The creature's own automatic triggers on a rest (the GM runs them; a Player's client reports the rest).
@@ -1653,6 +1678,12 @@ export default class WildPathActor extends Actor {
       console.warn("Wild Path | Rest lifecycle commit failed", lifecycle);
     }
     return true;
+  }
+
+  /** Whether an effect lowers its creature's Hit Point maximum (a drain), which a granted rest gives back too. */
+  #lowersHealth(effect) {
+    return (effect.system?.ruleElements ?? []).some(({type, data}) => (type === "Modifier") && data?.domains?.includes("resources.health.max")
+      && (evaluateValueExpression(data.valueExpression ?? data.value, {actor: this, actorSystem: this.system, effect}).value < 0));
   }
 
   /* -------------------------------------------- */
@@ -1760,6 +1791,12 @@ function collectRuleElementModifiers(ruleElements, {actor, domains, source, cont
   });
   if ( !result.ok ) brokenRules(actor, source, result);
   return result.modifiers.map(modifier => new WildPathModifier(bindings ? {...modifier, bindings} : modifier, bindings ?? {}));
+}
+
+/** The world's limit on Short Rests between two Long Rests; 0 is none. */
+function shortRestLimit() {
+  const limit = globalThis.game?.settings?.get?.("wildpath", "shortRestLimit");
+  return Number.isInteger(limit) ? limit : 0;
 }
 
 /** Whether a stored modifier is on any of `domains`, or on them all. */

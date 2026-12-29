@@ -7,6 +7,7 @@ import {collectionContents} from "../helpers/collections.mjs";
 import {startedCombats} from "../helpers/combat.mjs";
 import {effectGiverActor, needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
+import {withOwed} from "../helpers/owed-levels.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
 /**
@@ -186,7 +187,7 @@ async function applyStackingConditionDelta(actor, plan, existingEffect, levels, 
     }
 
     const level = clampLevel(rawLevel, plan.maxLevel);
-    await updateConditionEffect(existingEffect, conditionEffectUpdates(plan, level, actor), persistence);
+    await updateConditionEffect(existingEffect, conditionEffectUpdates(plan, level, actor, existingEffect), persistence);
     return existingEffect;
   }
 
@@ -274,7 +275,10 @@ async function restoreConditionEffectSnapshot(actor, snapshot, persistence) {
   // By its own id only: another source's instance of that condition is not the one to restore (Q19).
   const existing = findConditionEffect(actor, {id: snapshot.id, uuid: snapshot.uuid});
   if ( existing ) {
-    await updateConditionEffect(existing, restoreUpdatesFromSnapshot(snapshot), persistence);
+    const updates = restoreUpdatesFromSnapshot(snapshot);
+    // An update merges into the flags, so levels owed since would stay owed.
+    if ( existing.flags?.wildpath?.owedLevels && !updates.flags?.wildpath?.owedLevels ) updates["flags.wildpath.owedLevels"] = [];
+    await updateConditionEffect(existing, updates, persistence);
     return true;
   }
 
@@ -399,8 +403,11 @@ function placeInFight(source) {
   return controllers.length ? (places.find(({combatant}) => controllers.includes(combatant.actor?.uuid)) ?? null) : null;
 }
 
-function conditionEffectUpdates(plan, level, actor) {
+function conditionEffectUpdates(plan, level, actor, existing=null) {
+  // Levels it owes to another effect (owed-levels.mjs): those it really gained.
+  const gained = level - (existing ? normalizeExistingLevel(existing.system?.level ?? existing.level ?? 1) : 0);
   return {
+    ...((plan.stacking && plan.metadata?.owedTo && (gained > 0)) ? {"flags.wildpath.owedLevels": withOwed(existing, plan.metadata.owedTo, gained)} : {}),
     ...(plan.stacking ? {
       "system.level": level,
       name: conditionDisplayName(plan, level)

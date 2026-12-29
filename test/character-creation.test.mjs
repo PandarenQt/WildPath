@@ -380,6 +380,24 @@ test("an Item copied to another creature forgets what it added to the first one'
   assert.deepEqual(changes, [{"flags.wildpath.levelUps": null}], "nor can its levels be undone there");
 });
 
+test("a subclass several classes may take follows one of its new creature's classes; one of a single class is left as it is", async () => {
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const join = async (system, ...items) => {
+    const changes = [];
+    const copy = Object.create(WildPathItem.prototype, {actor: {value: {items}}, type: {value: "subclass"}, flags: {value: {}},
+      system: {value: system}, updateSource: {value: data => changes.push(data)}});
+    await copy._preCreate({}, {}, {id: "user"});
+    return changes.map(({system: {classIdentifier, classIdentifiers}}) => [classIdentifier, classIdentifiers]);
+  };
+  const [bard, wizard] = ["bard", "wizard"].map(identifier => ({type: "class", name: identifier, system: {identifier}}));
+  const both = {classIdentifier: "", classIdentifiers: ["bard", "wizard"]};
+  assert.deepEqual(await join(both, wizard), [["wizard", ["bard", "wizard"]]]);
+  assert.deepEqual(await join(both, bard, wizard, {type: "subclass", system: {classIdentifier: "bard"}}), [["wizard", ["bard", "wizard"]]], "the one with no subclass yet");
+  assert.deepEqual(await join({...both, classIdentifier: "wizard"}, bard, wizard), [["wizard", ["bard", "wizard"]]], "the one it was taken with");
+  assert.deepEqual(await join({classIdentifier: "sorcerer", classIdentifiers: ["bard"]}, bard), [["bard", ["bard", "sorcerer"]]], "its own class is kept in the list");
+  assert.deepEqual([await join(both), await join({classIdentifier: "bard", classIdentifiers: []}, wizard), await join({classIdentifier: "bard"}, bard)], [[], [], []]);
+});
+
 test("ability scores generated after an Item raised one keep what it added", async t => {
   setGlobals(t, {game: {...game, user: {id: "user"}}});
   const {actor, sheet, scores, drop, remove} = deletingCharacter();

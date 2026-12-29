@@ -28,6 +28,28 @@ export interface AdvancementEntry {
   options?: Array<{items: Array<{uuids: string[]; count?: number}>; coins?: Record<string, number>}>;
 }
 
+/** The classes a subclass belongs to: the one it names, and those of a subclass several may take (`classIdentifiers`). */
+export function subclassClasses(system?: {classIdentifier?: string; classIdentifiers?: readonly string[]} | null): string[] {
+  return [...new Set([...(system?.classIdentifiers ?? []), system?.classIdentifier].filter((id): id is string => !!id))];
+}
+
+/** What a creature's copy of a subclass keeps as it follows the class `identifier`: that one, and every class it may be taken with. */
+export function subclassFollowing(system: Parameters<typeof subclassClasses>[0], identifier: string) {
+  return {classIdentifier: identifier, classIdentifiers: subclassClasses(system)};
+}
+
+/**
+ * Which of a creature's classes (`classes`, their identifiers) a subclass several may take follows as it joins it: the one
+ * it names when that is there, else its first with no subclass yet (`taken`: the classes others follow), else its first.
+ * Null for a subclass of one class, and with none of them there.
+ */
+export function classToFollow(system: Parameters<typeof subclassClasses>[0], classes: readonly string[], taken: readonly string[]=[]): string | null {
+  if ( !system?.classIdentifiers?.length ) return null;
+  const theirs = subclassClasses(system).filter(id => classes.includes(id));
+  if ( system.classIdentifier && theirs.includes(system.classIdentifier) ) return system.classIdentifier;
+  return theirs.find(id => !taken.includes(id)) ?? theirs[0] ?? null;
+}
+
 /** The entry types the level-up dialog has a step for (applications/level-up.mts, `stepHtml`). */
 export const ADVANCEMENT_TYPES = Object.freeze(["grant", "choice", "trait", "improvement", "subclass", "size", "equipment", "cantrips", "spells"] as const);
 
