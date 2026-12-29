@@ -89,6 +89,7 @@ ActionDefinition
 |- deathSaves?      ({failures?, successes?: {add} or {set}, on?}: its dying targets' death saves; dying-and-death.md)
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
+|- rest?            ("shortRest" | "longRest": "Giving a rest's benefits")
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
 |- ruleElements[]
 |- policies
@@ -267,6 +268,12 @@ debuff with its own rules.
   one of them, and the first Long Rest after the holder ends counts them down again. A Mummy's curse holds
   `resources.health.max` ("its Hit Point maximum doesn't return to normal when finishing a Long Rest"), so a Wraith's
   drain on the same creature waits too. Validation wants a non-empty list of strings.
+- **Levels an effect owes (2026-12-29).** A row that gives levels of a leveled condition may name the effect that owes them:
+  `{type: "condition", conditionId: "exhaustion", levels: 1, metadata: {owedTo: "dust-curse"}}`, the slug of a custom effect
+  (or a condition's id) on the same creature. The levels really gained are kept on the condition's effect,
+  `flags.wildpath.owedLevels: [{to, levels}]` (`module/helpers/owed-levels.mjs`). A Long Rest does not lower the condition
+  while every level left is owed to an effect still there, and when that effect ends the active GM takes its levels off.
+  shortcut: a level something else cures counts as none of the owed ones.
 - **More statuses (2026-11-21).** A custom effect's `statuses: [<status id>...]` (not built-in conditions) are on it
   beside its own status while it lasts, so a predicate's `hasCondition` sees them. Applied again with other statuses,
   as with other rules, it replaces the old copy. A choice adds them with `add-to-effect` (action-configuration.md):
@@ -498,6 +505,18 @@ advances it. The conversion writes it from an activation in minutes, hours or da
 are used in combat too: a cast an item or stat block pays with an Action; a spell's attack or damage Action beside a long
 one with neither (the cast), which happens later; and a spell's follow-up with only its cast's own time (Instant Summons'
 Recall Object, Control Weather's Change Conditions).
+
+## Giving a rest's benefits (2026-12-29)
+
+`rest: "shortRest"` or `"longRest"`, on any Action (a Trigger's too), gives each creature it acts on (those that failed its
+save or were hit, when it has one) what that rest gives back, when the Action completes, on the active GM (`grantRests`,
+party-rest.mjs; `WildPathActor#rest` with `granted`): Hit Points and an effect's lowered Hit Point maximum (a Long Rest),
+resources, pools and Hit Dice by their recovery. It is no rest taken: no hours pass, it is not the day's Long Rest, nothing
+lasting until a rest ends, no Trigger on a rest runs, and Temporary Hit Points stay. In a fight it gives no turn's Action
+back, and the pools its user paid with stay spent, so it never refills itself. It removes no Exhaustion: an Action that does
+says so with a row of its own (`{type: "condition", conditionId: "exhaustion", levels: -1}`). A creature a `Forbid` on
+`rest:longRest` or `rest` bars gets nothing, as one at 0 Hit Points does by the rules of a rest. The other way about, that
+`Forbid` is how an effect makes a rest give nothing.
 
 ## Requires (2026-10-20)
 

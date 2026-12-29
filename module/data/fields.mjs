@@ -209,6 +209,8 @@ export function actionDefinitionField() {
     stabilize: new BooleanField({required: true, initial: false}),
     // Failures or successes it adds to or sets on its dying targets (dying-and-death.md): {failures?, successes?, on?}.
     deathSaves: new ObjectField({nullable: true, initial: null}),
+    // The rest whose benefits it gives, "shortRest" or "longRest" (action-definitions.md, "Giving a rest's benefits").
+    rest: new StringField({required: false, blank: true, initial: ""}),
     // What its damage does at 0 Hit Points: kills outright (true, or {types}), or leaves Stable. A key without a field here
     // is pruned from a stored Item.
     killsAtZero: new AnyField({required: false, nullable: true, initial: null, serializable: true}),

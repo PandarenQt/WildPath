@@ -41,6 +41,21 @@ for ( const [had, total] of [[0, 2], [1, 3]] ) test(`two Actions giving a stacki
   assert.deepEqual(actor.effects.map(effect => effect.system.level ?? effect.system.levels), [total]);
 });
 
+test("levels an effect owes are noted on the condition, only those really gained, and a rollback takes the note off", async () => {
+  const actor = actorWithEffects([{id: "tired", system: {type: "exhaustion", level: 5}}]);
+  const plan = {type: "conditionEffect", conditionId: "exhaustion", stacking: true, maxLevel: 6, levels: 2, action: "update",
+    definition: {name: "Exhaustion"}, metadata: {owedTo: "dust-curse"}};
+  const given = await commitConditionEffectMutationPlan(actor, plan);
+  assert.equal(given.ok, true);
+  assert.deepEqual(actor.effects[0].flags["wildpath"]?.owedLevels, [{to: "dust-curse", levels: 1}]);
+  await rollbackConditionEffectMutationPlan(actor, plan, null, given);
+  assert.deepEqual([actor.effects[0].system.level, actor.effects[0].flags.wildpath.owedLevels], [5, []]);
+  // One it had none of before.
+  const fresh = actorWithEffects();
+  await commitConditionEffectMutationPlan(fresh, plan);
+  assert.deepEqual([fresh.effects[0].system.level, fresh.effects[0].flags.wildpath.owedLevels], [2, [{to: "dust-curse", levels: 2}]]);
+});
+
 function actorWithEffects(effects=[]) {
   const actor = {
     effects: [],

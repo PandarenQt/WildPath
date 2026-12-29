@@ -410,6 +410,7 @@
       {{/each}}
     </ol>
     {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="healing">{{localize "WILDPATH.BUILDER.Healing.Add"}}</button>{{/if}}
+    <div data-tooltip="WILDPATH.BUILDER.Rest.Hint">{{> choice name="wildpath.builder.basics.rest" from=b.choices.rests selected=b.values.basics.rest label="WILDPATH.BUILDER.Rest.Label"}}</div>
   </fieldset>
 
   <fieldset>
@@ -425,7 +426,9 @@
           <select name="wildpath.builder.effects.{{@index}}.conditionId" aria-label="{{localize "WILDPATH.BUILDER.Effects.Condition"}}">
             {{selectOptions ../b.choices.conditions selected=row.conditionId localize=true}}</select>
           {{#if row.stacks}}<label>{{localize "WILDPATH.BUILDER.Effects.Levels"}}
-            <input type="number" name="wildpath.builder.effects.{{@index}}.levels" value="{{row.levels}}" min="1" step="1"></label>{{/if}}
+            <input type="number" name="wildpath.builder.effects.{{@index}}.levels" value="{{row.levels}}" min="1" step="1"></label>
+            {{#unless row.removes}}<input type="text" name="wildpath.builder.effects.{{@index}}.owedTo" value="{{row.owedTo}}" placeholder="{{localize "WILDPATH.BUILDER.Effects.OwedTo"}}"
+                   aria-label="{{localize "WILDPATH.BUILDER.Effects.OwedTo"}}" data-tooltip="WILDPATH.BUILDER.Effects.OwedToHint">{{/unless}}{{/if}}
           {{> checkbox name=(concat "wildpath.builder.effects." @index ".removes") on=row.removes label="WILDPATH.BUILDER.Effects.Removes"}}
         {{else}}
           <input type="text" name="wildpath.builder.effects.{{@index}}.name" value="{{row.name}}" aria-label="{{localize "WILDPATH.BUILDER.Effects.Name"}}">

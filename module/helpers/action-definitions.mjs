@@ -249,6 +249,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Failures or successes it adds to or sets on its dying targets (`{failures?, successes?: {add} | {set}, on?}`); the
     // dying adapter reads it.
     ...(raw.deathSaves != null ? {deathSaves: normalizePlainComponent(raw.deathSaves)} : {}),
+    // The rest whose benefits it gives ("shortRest" | "longRest"): what recovers, with no hours passed (party-rest grantRests).
+    ...(raw.rest ? {rest: raw.rest} : {}),
     // Its damage kills a creature it leaves at 0 Hit Points outright, no death saves (`true`: Disintegrate), or only one of
     // these creature types (`{types}`: a Shadow Dragon's breath and a Humanoid); the dying adapter reads it.
     ...(raw.killsAtZero != null ? {killsAtZero: normalizePlainComponent(raw.killsAtZero)} : {}),
@@ -435,6 +437,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "stableAtZero", "stableAtZero is true."));
   }
   validateDeathSaves(definition, errors);
+  if ( (definition.rest != null) && !["shortRest", "longRest"].includes(definition.rest) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rest", "rest is \"shortRest\" or \"longRest\"."));
+  }
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
@@ -3168,6 +3173,13 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     const holds = effect.metadata?.holdsRests;
     if ( (holds != null) && !(Array.isArray(holds) && holds.length && holds.every(domain => typeof domain === "string" && domain)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.holdsRests`, "holdsRests is a list of domains."));
+    }
+    // The effect that owes its levels (owed-levels.mjs).
+    const owedTo = effect.metadata?.owedTo;
+    if ( (owedTo != null) && !((typeof owedTo === "string") && owedTo && effect.conditionId
+      && (!conditionDefinitions || (conditionDefinitions[effect.conditionId]?.stacking === true))
+      && !((effect.levels ?? 1) < 1)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.owedTo`, "owedTo is the slug or condition id of an effect, on a row that gives levels of a condition."));
     }
     validateEndsWhen(effect.metadata?.endsWhen, `${path}.metadata.endsWhen`, errors);
     // The damage a failed repeat of its save deals (Phantasmal Killer): only beside a save repeated at a turn boundary (one

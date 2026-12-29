@@ -378,7 +378,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
   return {
     basics: {spell: tags.includes("spell"), magical: tags.includes("magical"), verbal: tags.includes("component:verbal"),
       somatic: tags.includes("component:somatic"), material: tags.includes("component:material"), ritual: tags.includes("ritual"),
-      cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag)),
+      rest: d.rest ?? "", cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag)),
       // The classes (by identifier) that can learn it: the level-up dialog and a Spell Scroll's reader look here.
       spellLists: textOf(d.metadata?.spellLists)},
     // Its user concentrates on it, though nothing it sustains is automated (an effect or area has its own concentration).
@@ -518,6 +518,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       kind: effect.type === "effect" ? "effect" : (effect.type === "condition" || effect.conditionId ? "condition" : String(effect.type ?? "")),
       conditionId: effect.conditionId ?? "",
       levels: Math.abs(effect.levels ?? 1),
+      // The effect whose end takes these levels with it, and which a rest leaves them to.
+      owedTo: effect.metadata?.owedTo ?? "",
       // Ends the condition rather than applying it (Lesser Restoration); Exhaustion loses `levels` levels.
       removes: (effect.levels ?? 1) < 0,
       // Any condition or custom effect with an escape DC is a hold (the common Escape action rolls against it). The save's
@@ -611,6 +613,10 @@ const WRITERS = {
       next.metadata = {...metadata, ...(lists.length ? {spellLists: lists} : {})};
     }
     writeSpellLevel(next, view.slot.level, changed("cantrip"));
+    if ( changed("rest") ) {
+      if ( value("rest") ) next.rest = value("rest");
+      else delete next.rest;
+    }
   },
 
   sustain({next, submitted, model}: WriteContext) {
@@ -1215,10 +1221,12 @@ const WRITERS = {
         if ( Object.keys(metadata).length ) effect.metadata = metadata;
         else delete effect.metadata;
       };
+      const removesNow = (effect.type !== "condition") || ((effect.levels ?? 1) < 0);
       if ( changed("escapeDC") ) {
         const dc = number(row.escapeDC);
         setMetadata("escapeDC", (dc != null) && (dc > 0) && Math.trunc(dc));
       }
+      if ( changed("owedTo") || (removesNow && effect.metadata?.owedTo) ) setMetadata("owedTo", !removesNow && String(row.owedTo ?? "").trim());
       if ( changed("tags") ) setMetadata("tags", listOf(row.tags).length && listOf(row.tags));
       for ( const [field, outcome] of [["onFailedSave", "failure"], ["onSuccessfulSave", "success"]] as const ) if ( changed(field) ) {
         if ( row[field] ) effect.saveOutcomePolicy = outcome;
@@ -1431,7 +1439,7 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
 }
 
 const SECTION_OF_PATH: Record<string, string> = {costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
-  save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll"};
+  save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll"};
 /** What every creature can pay with; anything else is a pool it must have. */
 const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "temporary-hit-points"];
 
@@ -1516,6 +1524,7 @@ const GAP_SPEC: GapSpec = {
   costs: {allOf: [{capability: true, amount: true, unit: true}], anyOf: [[{capability: true, amount: true, unit: true}]]},
   longUse: {value: true, units: true},
   replacesAttack: true,
+  rest: true,
   attunement: true,
   restores: [{resourceId: true, resource: true, amount: true, amountExpression: formulaSpec, refuseWhenFull: true}],
   range: {type: true, distance, normal: distance, long: distance},
@@ -1539,7 +1548,7 @@ const GAP_SPEC: GapSpec = {
   healing: [{id: true, expression: formulaSpec, healingType: true, appliesTo: (who: unknown) => gapIf(who !== "source")}],
   effects: [{id: true, type: (type: string) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,
     saveOutcomePolicy: (policy: unknown) => gapIf(!isFailureOnly(policy) && !isSuccessOnly(policy)), name: true, slug: true, img: true,
-    duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(["save", "none"].includes(dc as string)), tags: true, endsWhen: endingGap}, repeatSave: true,
+    duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(["save", "none"].includes(dc as string)), tags: true, owedTo: true, endsWhen: endingGap}, repeatSave: true,
     appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, endsWhen: endingGap,
     ruleElements: (rules: unknown, {abilities}: BuilderOptions) => ruleGaps(rules, {abilities: abilities ?? null}).map(gap => `.${gap}`)}],
   // The spell slot choice, and a draw, are checked whole, below.

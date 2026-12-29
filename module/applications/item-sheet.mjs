@@ -749,6 +749,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       advancedOnly: advancedOnly.join(", "),
       choices: {
         schools: keep(choices(["", ...SPELL_SCHOOLS], "WILDPATH.BUILDER.School."), basics.school),
+        rests: keep(choices(["", "shortRest", "longRest"], "WILDPATH.BUILDER.Rest."), basics.rest),
         sustainUnits: choices(CUSTOM_EFFECT_DURATION_UNITS, "WILDPATH.BUILDER.Units."),
         longUseUnits: choices(LONG_USE_UNITS, "WILDPATH.BUILDER.Units."),
         attunements: choices(["attuned", ...ATTUNEMENT_STATES], "WILDPATH.RULES.Attunement."),

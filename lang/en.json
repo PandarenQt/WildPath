@@ -599,6 +599,7 @@
       "Changed": "{name} has changed since this Action, so it can't be taken back.",
       "Failed": "Part of {name} could not be taken back. Check the creatures it changed.",
       "Part": {
+        "rest": "what a rest gave back",
         "area": "lasting areas",
         "summon": "summoned creatures",
         "concentration": "concentration it ended",
@@ -1533,6 +1534,7 @@
       "Short": "Short Rest",
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}.",
+      "Granted": "The benefits of a {rest}: {names}.",
       "Swap": "Choose {count}. You may change {swaps}.",
       "SwapSpells": "Tick up to {count}. New ones among them: at most {swaps}.",
       "SwapStale": "{name}'s choices were already changed in another window. This answer was not used.",
@@ -2398,6 +2400,13 @@
         "Add": "Add healing",
         "Temporary": "Temporary Hit Points"
       },
+      "Rest": {
+        "Label": "Gives the benefits of",
+        "Hint": "Its creatures get back what this rest gives back, at once. It takes no time, does not count as the day's Long Rest, and removes no Exhaustion.",
+        "NotSet": "No rest",
+        "shortRest": "A Short Rest",
+        "longRest": "A Long Rest"
+      },
       "Effects": {
         "Legend": "What effects does it apply?",
         "Kind": "Kind",
@@ -2405,6 +2414,8 @@
         "effect": "A custom effect",
         "Condition": "Condition",
         "Levels": "Levels",
+        "OwedTo": "Held by the effect",
+        "OwedToHint": "The slug of an effect on the same creature. A rest does not remove these levels while that effect lasts, and they go when it ends.",
         "Name": "Effect name",
         "Duration": "Lasts",
         "Units": "Units",

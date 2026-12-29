@@ -9,6 +9,7 @@ import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {actionBarContext} from "../helpers/action-bar-context.mjs";
 import {isUsingAction} from "../helpers/actions-in-use.mjs";
 import {restTags} from "../helpers/combat.mjs";
+import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {partyMembers} from "../helpers/related-creatures.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
@@ -283,12 +284,33 @@ export async function restParty(kind, {actors: asked=partyMembers(globalThis.gam
 }
 
 /** Say in the chat who rested, one alone as its speaker; of creatures no player owns, only the GMs read it. */
-export async function announceRest(kind, actors) {
+export async function announceRest(kind, actors, key="WILDPATH.REST.PartyRested") {
   const ChatMessage = globalThis.ChatMessage;
   await ChatMessage?.create?.({...((actors.length === 1) ? {speaker: ChatMessage.getSpeaker({actor: actors[0]})} : {}),
-    content: globalThis.foundry.utils.escapeHTML(globalThis.game.i18n.format("WILDPATH.REST.PartyRested",
+    content: globalThis.foundry.utils.escapeHTML(globalThis.game.i18n.format(key,
     {rest: localize(kind === "longRest" ? "WILDPATH.REST.Long" : "WILDPATH.REST.Short"), names: actors.map(actor => actor.name).join(", ")})),
   whisper: actors.some(actor => actor.hasPlayerOwner) ? [] : ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
+}
+
+/**
+ * After an Action that gives a rest's benefits (`rest`), on the active GM: each creature it acts on (rolledTargets) gets
+ * back what recovers (Actor#rest `granted`), but not the pools that paid for the Action. It is no rest taken: no hours pass,
+ * and it is not the day's Long Rest.
+ */
+export async function grantRests({options, state}, {game=globalThis.game, fromUuid=globalThis.fromUuid}={}) {
+  const definition = state?.actionDefinition;
+  if ( !definition?.rest || !game?.user?.id || (game.users?.activeGM?.id !== game.user.id) ) return [];
+  const targets = [...new Set(rolledTargets(state, definition).map(target => target?.actorRef).filter(Boolean))];
+  const paid = (state.mutationPlans ?? []).filter(plan => plan?.type === "resourcePayment");
+  const rested = [];
+  for ( const uuid of targets ) {
+    const actor = await fromUuid(uuid);
+    const spent = paid.filter(plan => (plan.payerRef ?? options?.actor?.uuid ?? state.source?.actorRef) === uuid)
+      .flatMap(({plan}) => (plan?.payments ?? []).map(({resourceId}) => resourceId));
+    if ( actor?.restBenefits?.(definition.rest) && await actor.rest(definition.rest, {granted: spent}) ) rested.push(actor);
+  }
+  if ( rested.length ) await announceRest(definition.rest, rested, "WILDPATH.REST.Granted");
+  return rested;
 }
 
 /** Ask the GM which rest, then take it, and say so in the chat. */

@@ -37,7 +37,7 @@ interface Pending {record: ResolutionRecord; root: string; operations: readonly 
 /** `records`: each resolution that is part of it, with the creatures it wrote to. */
 interface Group {root: string; name: string; records: Map<ResolutionRecord, Set<string>>; operations: Operation[]; before: Map<string, Before>;
   after: Map<string, string>; given: Set<string>; removed: Set<string>; ends: Set<string>; hostility: Map<FlagDocument, unknown>; left: Set<LeftPart>}
-type LeftPart = "area" | "summon" | "concentration" | "moved" | "form" | "items" | "lock" | "effects";
+type LeftPart = "rest" | "area" | "summon" | "concentration" | "moved" | "form" | "items" | "lock" | "effects";
 interface Card {id: string; flags?: {wildpath?: {resolutionId?: string; takenBack?: LeftPart[]}}; update(data: Data): Promise<unknown>}
 
 const HEALTH = "system.resources.health.value";
@@ -82,6 +82,7 @@ export function leftInPlace(state: Data, options: Data = {}): LeftPart[] {
     concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
     moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
     form: definition.transform,
+    rest: definition.rest,
     items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
       || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))
       || (definition.ammunition && (at(options, "actor.type") === "character")),
@@ -255,6 +256,8 @@ export function createTakeBack({isActiveGM, records, combats=() => [], fromUuidS
       // What its `ends.instead` lengthened too.
       } else if ( (group.ends.has(actor.uuid) || concerns(group, data)) && !same(old, data) ) {
         const {_id, ...values} = old;
+        // An update merges into the flags, so levels owed since would stay owed (owed-levels.mjs).
+        if ( at(data, "flags.wildpath.owedLevels") && !at(old, "flags.wildpath.owedLevels") ) values["flags.wildpath.owedLevels"] = [];
         await effect.update(values, {...UNDO});
       }
     }

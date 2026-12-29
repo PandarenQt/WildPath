@@ -41,7 +41,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "areas.carry", "areas.create", "areas.move", "areas.reach", "consumeScrollOf", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
   "enchantments.afterResolution", "endBrokenConcentration", "endEarlierConcentration", "endEffectsAfterAction", "endEffectsOnTargets",
   "endEffectsWhenChecked", "endEffectsWhenEscaped", "endFailedConcentration", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
-  "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
+  "gmPrompts.afterResolution", "grantChosenItems", "grantRests", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportHealed", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
   "summons.onDamaged", "teleports.afterResolution", "teleports.toMarks"];
@@ -63,7 +63,7 @@ test("a completed Action runs every step once, each finished before the next", a
   for ( const made of ["areas.create", "summons.afterResolution", "enchantments.afterResolution"] ) run.inOrder(made, "endLostConcentration");
   run.inOrder("markCasterConcentration", "endBrokenConcentration", "dying.settleDeaths");
   run.inOrder("endLostConcentration", "dying.settleDeaths", "gmPrompts.afterResolution", "applyItemOutcomes", "reportDropped");
-  run.inOrder("applyItemOutcomes", "teleports.toMarks", "reportTests", "actionCompletedFollowUps");
+  run.inOrder("applyItemOutcomes", "grantRests", "teleports.toMarks", "reportTests", "actionCompletedFollowUps");
 
   assert.deepEqual(run.argsOf("dying.settleDeaths"), [["Actor.killed"]]);
   assert.deepEqual(run.argsOf("summons.afterResolution")[0].killed, ["Actor.killed"]);
@@ -86,7 +86,7 @@ test("a completed reaction runs every step of its own once, each finished before
   const state = {sourceEvent, actionDefinition: {tags: ["spell"]}};
   await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
   assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
-    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "pushes.afterResolution",
+    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "grantRests", "pushes.afterResolution",
     "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportHealed", "reportTests", "summons.onDamaged"]);
   assert.deepEqual(run.early, []);
   assert.deepEqual(run.warned.sort(), [...REPORTS].sort());
