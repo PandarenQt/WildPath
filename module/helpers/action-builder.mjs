@@ -410,8 +410,10 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             obscures: persistence?.obscures ?? "",
             affects: persistence?.affects ?? "",
             difficult: Boolean(persistence?.difficultTerrain),
+            difficultCost: persistence?.difficultTerrain ? persistence.difficultTerrain.cost ?? 2 : null,
             replaces: persistence?.replacesEarlier === true,
             beyond: persistence?.endsBeyond ?? null,
+            ends: [persistence?.endsWhen ?? []].flat(),
             blocks: AREA_WALL_SENSES.filter((sense) => (persistence?.blocks ?? []).includes(sense)),
             // Not for players until it goes off (a glyph).
             hidden: persistence?.hidden === true,
@@ -469,7 +471,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             ownAreas: Boolean(d.ends?.ownAreas), ownAreaTags: textOf(d.ends?.ownAreas), on: d.ends?.on ?? "" },
         // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
         push: { distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
-            onSuccess: d.push?.on === "success", fromArea: Boolean(d.push?.from), half: d.push?.half === true, self: d.push?.self === true },
+            onSuccess: d.push?.on === "success", fromArea: Boolean(d.push?.from), half: d.push?.half === true,
+            success: d.push?.success ?? null, failedBy: d.push?.failedBy?.by ?? null, failedDistance: d.push?.failedBy?.distance ?? null, up: d.push?.up ?? null, self: d.push?.self === true },
         // A reaction's damage dice rolled again: how many, or (`spent`) as many as the charges its user spends.
         reroll: { count: rerollCount ?? "", countReadOnly: rerollCount === null, spent: rerollSpent, damageTypes: textOf(d.rider?.rerollDamage?.damageTypes) },
         // Its own level (the slot it needs, or what a fixed level grows from), and the level it is cast at with no slot (`fixed`).
@@ -706,11 +709,14 @@ const WRITERS = {
         const { value } = fields(submitted, model);
         const distance = number(value("distance"));
         // A push out of an area (`out`, a Builder gap) has no distance: it is kept, with the fields the Builder edits.
-        if (!distance && !next.push?.out) {
+        const [success, by, further, up] = ["success", "failedBy", "failedDistance", "up"].map(field => number(value(field)));
+        if (!distance && !next.push?.out && !(success || up || (by && further))) {
             next.push = null;
             return;
         }
         const push = { ...(next.push ?? {}), ...(distance ? { distance } : {}) };
+        if (!distance)
+            delete push.distance;
         if (value("toward"))
             push.toward = true;
         else
@@ -727,15 +733,29 @@ const WRITERS = {
             push.from ??= "area";
         else
             delete push.from;
+        // Without a save nobody succeeds or fails by a number.
+        const saved = Boolean(next.save) && !push.choose && (push.on !== "success");
+        if (saved && !push.on && success)
+            push.success = success;
+        else
+            delete push.success;
+        if (saved && by && further)
+            push.failedBy = { by, distance: further };
+        else
+            delete push.failedBy;
+        if (up && !["choose", "out"].some(key => push[key]))
+            push.up = up;
+        else
+            delete push.up;
         // Half as far on a success only when a failure is what pushes.
-        if (value("half") && !push.on)
+        if (value("half") && !push.on && !push.success)
             push.half = true;
         else
             delete push.half;
         // Its own user moves, whatever its size and wherever the area is.
         if (value("self") && !["choose", "thrown", "out"].some(key => push[key])) {
             push.self = true;
-            for (const key of ["maxSize", "from", "half"])
+            for (const key of ["maxSize", "from", "half", "success", "failedBy", "up"])
                 delete push[key];
         }
         else
@@ -873,7 +893,8 @@ const WRITERS = {
             unit: area.size?.unit ?? "ft" };
         if (area.shape === "line")
             area.width = { ...(area.width ?? {}), value: number(value("width")) ?? 5, unit: area.width?.unit ?? "ft" };
-        else
+        // A ring's or a wall's width has no field: it stays while its shape does.
+        else if (changed("shape"))
             delete area.width;
         // A cylinder's or a wall's height (negative: it reaches down).
         const height = number(value("height"));
@@ -902,10 +923,20 @@ const WRITERS = {
                     set(field, value(field));
             if (changed("difficult"))
                 set("difficultTerrain", value("difficult") && { types: [] });
+            // Each foot costs that many; the usual 2 is not stored.
+            if (area.persistence.difficultTerrain && changed("difficultCost")) {
+                const { cost: _cost, ...terrain } = area.persistence.difficultTerrain;
+                const cost = Math.trunc(number(value("difficultCost")) ?? 2);
+                area.persistence.difficultTerrain = { ...terrain, ...((cost > 2) ? { cost } : {}) };
+            }
             if (changed("replaces"))
                 set("replacesEarlier", Boolean(value("replaces")));
             if (changed("beyond"))
                 set("endsBeyond", Math.max(0, number(value("beyond")) ?? 0));
+            if (changed("ends")) {
+                const ends = rowsOf(value("ends"));
+                set("endsWhen", (ends.length > 1) ? [...ends] : ends[0]);
+            }
             if (changed("blocks"))
                 set("blocks", rowsOf(value("blocks")).length && [...rowsOf(value("blocks"))]);
             if (changed("endedBy") && !view.endedByReadOnly) {
@@ -1605,14 +1636,14 @@ const GAP_SPEC = {
     targeting: { type: true, required: true, count: (count) => gapIf(typeof count !== "number"), refinementPolicy: { minSelections: true, requiresSelection: true },
         notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
         eligible: (predicate) => gapIf(eligibility(predicate) === null) },
-    push: { distance: true, toward: true, maxSize: true, from: (from) => gapIf(from !== "area"), half: true, self: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
+    push: { distance: true, toward: true, maxSize: true, from: (from) => gapIf(from !== "area"), half: true, success: true, failedBy: { by: true, distance: true }, up: true, self: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
     teleport: { distance: true, withTargets: true },
     rider: (rider) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
     // `spellLevel` is the cast level its bonuses read when no slot is chosen.
     summon: { actorRef: true, count: (count) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true },
     area: { shape: (shape) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
         persistence: { oncePerTurn: true, duration: { value: true, unit: true }, concentration: true,
-            obscures: true, affects: true, difficultTerrain: {}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
+            obscures: true, affects: true, difficultTerrain: { cost: true }, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
             triggers: [{ on: true, once: true, per: true, action: triggerGaps }] } },
     attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: (ability) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: { category: true, base: true, mastery: true, melee: true },
         properties: (properties) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property))) },

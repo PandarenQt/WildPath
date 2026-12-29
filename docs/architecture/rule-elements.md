@@ -1536,6 +1536,9 @@ Modifiers").
 - `{resources: ["attacks"], maximum: 1}` (2026-12-28) is Slow's "can't make more than one attack": its Extra Attack gives
   nothing, no attack opens another, and once it has attacked this turn what its Multiattack's pools have left pays for no
   more (`withAttackLimit`). shortcut: only a maximum of 1 does anything.
+- `{resources: ["standing"], maximum: 5}` and `["mounting"]` (2026-12-29): standing up, or mounting and dismounting, costs at
+  most that many feet instead of half its Speed (0: nothing); a Speed of 0 still allows neither. `["crawling"], maximum: 0`:
+  a crawled foot costs no extra foot. A cap only makes these cheaper. A cheaper climb or swim is a `GrantMovement`.
 
 **Forced outcomes.** A `RollOutcome` RuleElement forces a roll's outcome:
 - `automatic-failure` on the creature's saves in its domains (`save.might`). No roll is requested, and the
@@ -2091,7 +2094,9 @@ added 3d6 Sneak Attack. The third was refused.
 
 **Avoiding Opportunity Attacks (2026-10-14, G5).** `AvoidOpportunityAttacks {movementModes: ["fly"]}` on a creature's
 active features, gear and effects: its movement in those modes provokes no common Opportunity Attack (Flyby). With no
-modes it provokes none at all, like Disengage (`WildPathActor#getOpportunityAttackAvoidance`). A creature's own
+modes it provokes none at all, like Disengage (`WildPathActor#getOpportunityAttackAvoidance`). `{from: ["marked"]}`
+(2026-12-29) is only from the creatures it gave one of those conditions or effects ("the creature you hit can't make
+Opportunity Attacks against you": the hit gives a custom effect; `from` names its id, or the id of the Action that gave it). A creature's own
 movement reactions keep their own predicates.
 
 **Free movement (2026-12-25).** "Move up to N feet at once, as part of this Action or reaction" is an effect on the mover

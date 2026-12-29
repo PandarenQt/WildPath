@@ -1,6 +1,6 @@
 import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFieldToFoundryCenterPoint, gridFieldToFoundryOffset, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { createReachFootprint, fieldDistance, fieldKey, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
-import { AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
+import { AREA_SHAPES, createRadialFootprint, onSideOf, ringSections, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
 import { areaPointHeight } from "./foundry-v14-area-placement.mjs";
 import { foundryFloorCollision } from "./foundry-v14-cover.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
@@ -19,7 +19,7 @@ import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./fou
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRuleElementType } from "../helpers/rule-elements.mjs";
-import { attunementLets, endsOn, hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
+import { attunementLets, endsOn, hostedRules, itemCounts, itemEndings } from "../helpers/effect-sources.mjs";
 import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
@@ -60,8 +60,13 @@ export function sectionTokenPlacement(scene, fields) {
         ? { x: Math.min(...xs), y: Math.min(...ys), width: xs.length, height: ys.length }
         : { ...points[0], width: 1, height: 1 };
 }
-/** A sectioned area's fields, section by section (`ceil(size / grid distance)` fields each, wallSections). */
-const sectionFields = (flag, sections, scene) => wallSections(flag.fields, Math.ceil(Number(sections.size) / (Number(scene.grid.distance) || 5)));
+/** A sectioned area's fields, section by section (`ceil(size / grid distance)` fields each: wallSections, a ring's ringSections). */
+const sectionFields = (flag, sections, scene) => {
+    const distance = Number(scene.grid.distance) || 5;
+    const size = Math.ceil(Number(sections.size) / distance);
+    return ((flag.shape === AREA_SHAPES.RADIAL) ? ringSections(flag.fields, size, Number(flag.width) / distance)
+        : wallSections(flag.fields, size));
+};
 const ROUND = Object.freeze({ value: 1, units: "rounds" });
 /** A clock's tick length in seconds (a round by default). */
 const tickSeconds = (clock) => durationSeconds(clock.every ?? ROUND) || 6;
@@ -219,8 +224,7 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
             ...(persistence.budget ? { budget: { damage: Number(persistence.budget.damage) || 0,
                     ...((Number(persistence.budget.springs) > 0) ? { springs: Number(persistence.budget.springs) } : {}),
                     ...(persistence.budget.leaves ? { leaves: structuredClone(persistence.budget.leaves) } : {}) } } : {}),
-            ...(AREA_ENDS_WHEN.includes(persistence.endsWhen)
-                ? { endsWhen: persistence.endsWhen } : {}),
+            ...([persistence.endsWhen ?? []].flat().some(ending => AREA_ENDS_WHEN.includes(ending)) ? { endsWhen: persistence.endsWhen } : {}),
             ...((Number(persistence.endsBeyond) > 0) ? { endsBeyond: Number(persistence.endsBeyond) } : {}),
             ...((persistence.hidden === true) ? { hidden: true } : {}),
             ...(Number.isFinite(persistence.foundDC) ? { foundDC: Number(persistence.foundDC) } : {}),
@@ -234,7 +238,9 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
             ...(persistence.bars ? { bars: structuredClone(persistence.bars) } : {}),
             ...(clock ? { clock: structuredClone(clock) } : {}),
             ...(persistence.sourceRules?.length ? { sourceRules: structuredClone(persistence.sourceRules) } : {}),
-            ...(persistence.endsWhenReached?.length ? { endsWhenReached: structuredClone(persistence.endsWhenReached) } : {}) },
+            ...(persistence.endsWhenReached?.length ? { endsWhenReached: structuredClone(persistence.endsWhenReached) } : {}),
+            ...((persistence.margin && !attached) ? { margin: structuredClone(persistence.margin) } : {}) },
+        ...(persistence.metadata?.fromItem ? { fromItem: persistence.metadata.fromItem } : {}),
         ...(persistence.bars ? { tags: actionTags(definition) } : {}),
         ...(definition.tags?.length ? { actionTags: actionTags(definition) } : {}),
         // A fight not begun yet counts nothing: it takes the area up at its first turn (joinFight).
@@ -242,14 +248,15 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
         applied: {},
         // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
         ...((Number(persistence.depth) > 0) ? { depth: Number(persistence.depth) } : {}),
-        ...(persistence.difficultTerrain ? { difficultTerrain: { types: [...(persistence.difficultTerrain.types ?? [])] } } : {})
+        ...(persistence.difficultTerrain ? { difficultTerrain: { types: [...(persistence.difficultTerrain.types ?? [])],
+                ...(persistence.difficultTerrain.cost ? { cost: Number(persistence.difficultTerrain.cost) } : {}) } } : {})
     };
     return {
         name: flag.label,
         ...(color === undefined ? {} : { color }),
         shapes: gridShapes(placement.footprint.fields, scene),
-        // Difficult Terrain costs its movement twice over (foundry-v14-terrain.mts); Foundry's ruler shows that too.
-        ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior()] } : {}),
+        // Difficult Terrain costs its movement twice over, or its `cost` times (foundry-v14-terrain.mts); Foundry's ruler shows that too.
+        ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost)] } : {}),
         elevation: { bottom: band.bottom, top: band.top },
         ...(sourceToken.level ? { levels: [sourceToken.level] } : {}),
         attachment: { token: attached ? sourceToken.id : null },
@@ -333,6 +340,16 @@ export function areaCovers(flag, token, { fields = null, position = null } = {})
 function coveredTokens(flag, scene, tokens = scene.tokens) {
     const fields = areaFields(flag, scene);
     return [...tokens].filter(token => areaCovers(flag, token, { fields }));
+}
+/** A placed area's fields `rows` rows wider all round, or narrower when below 0 (none left once it is too narrow). */
+function grown({ topology, fields }, rows) {
+    const near = (around) => reachFootprint({ source: { topology, fields: around }, reachDistance: Math.abs(rows), gridDistance: 1,
+        includeOccupied: true }).fields;
+    if (rows >= 0)
+        return near(fields);
+    const own = coveredKeys(fields, topology);
+    const lost = coveredKeys(near(near(fields).filter(field => !own.has(keyOf(field, topology)))), topology);
+    return fields.filter(field => !lost.has(keyOf(field, topology)));
 }
 /** The keys of an area's covered fields: every Token and step of a path asks the same array, which is replaced, never changed. */
 const COVERED_KEYS = new WeakMap();
@@ -756,6 +773,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // What it holds while in it whatever the save is on each creature it appears around (heldOnly: Spirit Guardians' Half Speed).
         await holdCovered(region, token.parent, flag);
         created.push(...(await answerOnce(region, AREA_EVENTS.CREATED)).filter(Boolean));
+        await layMargin(region, created);
         // A caster with no combat turn to wait for (outside combat, or no Combatant): what its area does once on that turn
         // (`once: "area"`) it does now; a repeating caster-turn trigger waits for combat, as other turn triggers do.
         if (!combatOf(token, game) && flag.persistence.triggers.some(trigger => (trigger.turnOf === "source") && (trigger.once === "area"))) {
@@ -1075,7 +1093,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     /**
      * A blocking area in object sections (`persistence.sections`: Wall of Ice's 10-foot sections of AC 12 and 30 HP): its
-     * fields split in order from the wall's start (`wallSections`), one world Actor for them (`objectActorData`, its id in
+     * fields split in order along it (`sectionFields`), one world Actor for them (`objectActorData`, its id in
      * the flag's `sectionActorId`), and per section an unlinked Token over its fields, neutral, flagged with its section
      * (`section: {regionId, index}`) and `leavesAtDeath` (so it leaves when brought to 0), and its own walls
      * (`outlineWallData`, flagged `{areaRegion, section: index}`), so each section can open alone. onRegionDeleted removes
@@ -1300,20 +1318,31 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await region.delete();
     }
     /**
-     * A creature died (`ending` `"sourceDies"`) or was Incapacitated (`"sourceIncapacitated"`): each lasting area of its own
-     * on any Scene whose `persistence.endsWhen` is that ending ends through `end`. Called by the death settle step (plan S2),
+     * A creature died (`endings` `"sourceDies"`, or none), was Incapacitated (`"sourceIncapacitated"`) or fell Unconscious or died
+     * (`"sourceUnconscious"`): each lasting area of its own
+     * on any Scene whose `persistence.endsWhen` is one of them ends through `end`. Called by the death settle step (plan S2),
      * before its effects go, so nobody is saved against again, and by the runtime's endConcentrationOnIncapacitation; Dead
      * ends concentration, so a death ends a `sourceIncapacitated` area there.
      */
-    async function endWithSource(actor, ending = "sourceDies") {
-        if (!actor?.uuid || !isActiveGM())
+    async function endWithSource(actor, ...endings) {
+        if (actor?.uuid)
+            await endWhere(flag => (flag.sourceActorRef === actor.uuid)
+                && (endings.length ? endings : ["sourceDies"]).some(ending => endsOn(flag.persistence, ending)));
+    }
+    /** Gear put away, unattuned or `gone` ends each lasting area made with it that lasts only with it (`itemGone`, `itemLost`). */
+    async function endWithItem(item, { gone = false } = {}) {
+        const endings = itemEndings(item, gone);
+        if (item.uuid && endings.length)
+            await endWhere(flag => (flag.fromItem === item.uuid) && endings.some(ending => endsOn(flag.persistence, ending)));
+    }
+    /** Ends, on the active GM, each lasting area on any Scene whose flag is `ending`. */
+    async function endWhere(ending) {
+        if (!isActiveGM())
             return;
-        for (const scene of game.scenes ?? []) {
-            for (const { region, flag } of sceneAreas(scene)) {
-                if ((flag.sourceActorRef === actor.uuid) && (flag.persistence.endsWhen === ending))
+        for (const scene of game.scenes ?? [])
+            for (const { region, flag } of sceneAreas(scene))
+                if (ending(flag))
                     await end(region);
-            }
-        }
     }
     /**
      * `ends.ownAreas`: each lasting area `actor` left with an Action ends (`end`), on any Scene, or with `tags` only those
@@ -1571,6 +1600,32 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         await deriveArea(parent, flag, caster, fields, { shape: AREA_SHAPES.WALL, persistence: sections.leaves }, { parentRegionId: parent.id });
     }
     /**
+     * The spaces near an area (`persistence.margin`), laid as it appears and again where it is moved: a child area of its own
+     * over them, as an opened section's is (leaveBehind), so it ends with the area and ending it ends the area. Its side is
+     * its caster's as it is laid. Gone already (the area's own `area.created` ended it), or with no caster's Token left: nothing.
+     * shortcut: a sinking area (`clock.resize`) does not take its margin's height along; upgrade when one needs it.
+     */
+    async function layMargin(region, created = []) {
+        const flag = region.flags?.wildpath?.area;
+        const scene = region.parent;
+        const margin = flag?.persistence.margin;
+        const caster = scene?.tokens.get(flag?.sourceTokenId ?? "");
+        if (!flag || !margin || flag.attached || !scene || !caster || ![...(scene.regions ?? [])].some(entry => entry.id === region.id))
+            return;
+        const near = reachFootprint({ source: { topology: flag.topology, fields: flag.fields }, reachDistance: Number(margin.distance),
+            gridDistance: scene.grid.distance, includeOccupied: true }).fields;
+        const own = coveredKeys(flag.fields, flag.topology);
+        const centers = (fields) => fields.map(field => toCenter(field, { scene, grid: scene.grid }).point);
+        const fields = margin.side ? near.filter(field => own.has(keyOf(field, flag.topology))
+            || onSideOf({ area: centers(flag.fields), ring: flag.shape === AREA_SHAPES.RADIAL, of: caster.getCenterPoint(),
+                other: margin.side === "other" }, centers([field])[0])) : near;
+        const laid = [...(scene.regions ?? [])].find(({ flags }) => flags?.wildpath?.area?.margin && (flags.wildpath.area.parentRegionId === region.id));
+        if (laid)
+            created.push(...await relocate(laid, fields));
+        else
+            await deriveArea(region, flag, caster, fields, { shape: AREA_SHAPES.WALL, persistence: margin.persistence }, { parentRegionId: region.id, created, margin: true });
+    }
+    /**
      * Its springs used up (dueRuns), after the runs that used them: the area ends as any end does (its `area.ended`
      * triggers answer), then what its budget leaves (`budget.leaves`: Symbol's sphere) comes into effect, a radial area of
      * `leaves.size` around its center field, standing alone (no parent), its rounds counted in its caster's combat as a
@@ -1609,14 +1664,14 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * same caster over `fields`, with the other's band, Level and cast level, named after its first trigger's Action.
      * `combat`: where its rounds count (null: they never pass, for one that lasts as its parent does).
      */
-    async function deriveArea(other, flag, caster, fields, area, { combat = null, parentRegionId = null, created = [], floor = floorOf(flag, other.parent) }) {
+    async function deriveArea(other, flag, caster, fields, area, { combat = null, parentRegionId = null, created = [], floor = floorOf(flag, other.parent), margin = false }) {
         const triggers = area.persistence?.triggers;
         const definition = { id: `${flag.actionDefinitionId}:leaves`, label: triggers?.[0]?.action?.label ?? flag.label, area };
         const data = persistentAreaRegionData({ placement: { footprint: { topology: flag.topology, fields }, sceneId: caster.parent.id,
                 sourceTokenId: caster.id, definition }, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived });
         // Where the other lay, not where its caster stands by now.
         Object.assign(data.flags.wildpath.area, { band: flag.band, floor: floor ?? null, castLevel: flag.castLevel ?? null,
-            ...(flag.actionTags ? { actionTags: flag.actionTags } : {}), ...(parentRegionId ? { parentRegionId } : {}) });
+            ...(flag.actionTags ? { actionTags: flag.actionTags } : {}), ...(parentRegionId ? { parentRegionId } : {}), ...(margin ? { margin: true } : {}) });
         await workDuration(data.flags.wildpath.area, caster, flag.castLevel ?? null);
         Object.assign(data, { elevation: { ...flag.band }, ...(other.levels ? { levels: [...other.levels] } : {}) });
         return createRegion(caster, data, definition, created);
@@ -1927,20 +1982,19 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         return resized && driftArea(region, resized, ticks - before);
     }
     /**
-     * `gained` ticks of its clock's `resize`: an attached area's size changes by `size` a tick, kept within `min` (0 by
-     * default) and `max`, its Region redrawn around its anchor (Eversmoking Bottle's smoke growing to 120 feet), and its
+     * `gained` ticks of its clock's `resize`: an attached or placed radial area's size changes by `size` a tick, kept within `min` (0 by
+     * default) and `max`, its Region redrawn around its anchor (Eversmoking Bottle's smoke growing to 120 feet) or a row
+     * of fields wider or narrower all round for each grid distance (grown), and its
      * band's top by `top` a tick, its Region's with it (Tsunami's falling wall). At a size of 0, or a top at or below its
      * bottom, it ends (end); else each creature it now covers is entered and what each it left held while in it ends
      * (rehome). Its flag as it stands after, or null once it has ended.
-     * shortcut: a placed area (an onObject area cast without its object) keeps its size, as it would not grow from its
-     * center; upgrade by storing its origin field when a homebrew needs it.
      */
     async function resizeArea(region, flag, gained) {
         const resize = flag.persistence.clock?.resize;
         const scene = region.parent;
         if (!resize || !scene)
             return flag;
-        const size = (resize.size && flag.attached)
+        const size = (resize.size && (flag.attached || (flag.shape === AREA_SHAPES.RADIAL)))
             ? Math.min(Math.max(flag.size + (resize.size * gained), Number(resize.min) || 0), resize.max ?? Infinity) : flag.size;
         const top = (resize.top && (flag.band.top !== null)) ? flag.band.top + (resize.top * gained) : flag.band.top;
         if ((size === flag.size) && (top === flag.band.top))
@@ -1951,12 +2005,24 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await end(region);
             return null;
         }
-        const resized = { ...flag, size, band: { ...flag.band, top } };
+        const fields = (flag.attached || (size === flag.size)) ? flag.fields
+            : grown(flag, Math.floor(size / scene.grid.distance) - Math.floor(flag.size / scene.grid.distance));
+        if (!fields.length) {
+            await end(region);
+            return null;
+        }
+        const resized = { ...flag, size, fields, band: { ...flag.band, top } };
         const before = new Set(coveredTokens(flag, scene).map(token => token.id));
         await region.update({ "flags.wildpath.area.size": size, "flags.wildpath.area.band.top": top, "elevation.top": top,
+            ...((fields === flag.fields) ? {} : { "flags.wildpath.area.fields": fields }),
             ...((size === flag.size) ? {} : { shapes: gridShapes(areaFields(resized, scene), scene) }) }, { wildpath: { areaMove: true } });
         const live = region.flags?.wildpath?.area ?? resized;
         await rehome(region, before, live);
+        if (fields !== flag.fields) {
+            if (live.persistence.walls === "open")
+                await syncOpenedWalls(region);
+            await layMargin(region);
+        }
         return live;
     }
     /**
@@ -2294,6 +2360,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (flag.persistence.walls === "open")
             await syncOpenedWalls(region);
         const states = await rehome(region, before, { ...flag, fields, band, ...(floor ? { floor } : {}) });
+        await layMargin(region, states);
         await endBeyond(scene);
         return states;
     }
@@ -2341,14 +2408,14 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         return states;
     }
     /**
-     * The GM dragged a lasting area's Region: its fields follow the cells now drawn. A blocking area (`persistence.blocks`)
-     * is drawn back where it was instead, so its walls never drift from its fields, and the GM is told.
+     * The GM dragged a lasting area's Region: its fields follow the cells now drawn. A blocking area (`persistence.blocks`),
+     * or a margin, which goes with its area (layMargin), is drawn back where it was instead, so its walls never drift from its fields, and the GM is told.
      */
     async function onRegionUpdated(region, changed, operation = {}) {
         if (!isActiveGM() || operation?.wildpath?.areaMove || !changed?.shapes || !region.parent)
             return [];
         const flag = region.flags?.wildpath?.area;
-        if (flag?.persistence.blocks) {
+        if (flag && (flag.persistence.blocks || flag.margin)) {
             await region.update({ shapes: gridShapes(flag.fields, region.parent) }, { wildpath: { areaMove: true } });
             gmNotice("WILDPATH.NOTICE.AreaFixed", { name: flag.label }, undefined, { game, logger });
             return [];
@@ -2357,7 +2424,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const fields = offsets.map(offset => foundryOffsetToGridField(offset, { scene: region.parent }).field).filter((field) => !!field);
         return fields.length ? relocate(region, fields, { drawn: true }) : [];
     }
-    return { create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+    return { create, carry, end, endOwn, endWithSource, endWithItem, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
         hasCrossingAreas, onEffectDeleted,
         onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, onCombatEnded, ownAreas, endBeyond };
 }

@@ -18,18 +18,20 @@ type Data = Record<string, unknown>;
  * free space beside it (stepOut). `from: "area"`: the way is measured from the centre of the Action's area (or of the
  * lasting area whose trigger runs it), not from its source. `half`: a creature that succeeds on its save moves too, half
  * as far. `from: "nearest"`: from the part of that area nearest the creature (a wall, a line). `random`: a direction rolled
- * for each creature, a d8 on squares and a d6 on hexes. `impact`: what stops it short hurts it (PushImpact).
+ * for each creature, a d8 on squares and a d6 on hexes. `impact`: what stops it short hurts it (PushImpact). `success`: the
+ * feet a creature that succeeds on its save moves; `failedBy`: those one that fails by `by` or more does (pushFeet).
+ * `up`: the feet it is then lifted, from where one that can't fly falls.
  */
 export interface PushSpec {distance?: number; distanceExpression?: unknown; toward?: boolean; maxSize?: string; on?: string;
   choose?: "space" | "line"; inRange?: boolean; thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest" | "line";
-  half?: boolean; self?: boolean; random?: boolean; impact?: PushImpact}
+  half?: boolean; success?: number; failedBy?: {by: number; distance: number}; up?: number; self?: boolean; random?: boolean; impact?: PushImpact}
 
 /**
  * What a pushed creature takes when a wall or another creature stops it: `expression` of `damageType` for each `per` feet
  * of the push left (once, without `per`). `struck`: the creature in the way takes it too; with `struck.save`, unless it
- * succeeds on that save.
+ * succeeds on that save. `effects`: what those hurt so also get, as an Action's.
  */
-export interface PushImpact {expression: unknown; damageType: string; per?: number; struck?: true | {save: {ability: string; dc: unknown}}}
+export interface PushImpact {expression?: unknown; damageType?: string; effects?: Data[]; per?: number; struck?: true | {save: {ability: string; dc: unknown}}}
 
 /**
  * The feet a push moves its creature: its `distanceExpression` (a ValueExpression) worked out for its user when it has
@@ -42,6 +44,15 @@ export function pushDistance(push: PushSpec | null | undefined, context: Data = 
     if ( worked.ok ) return Math.max(Number(worked.value) || 0, 0);
   }
   return Number(push?.distance) || 0;
+}
+
+/** The feet a push of `feet` (pushDistance) moves `tokenId`, by how its save went: `success`, `half` or `failedBy`, else all. */
+export function pushFeet(push: PushSpec, feet: number, state: Data, tokenId: string | null | undefined): number {
+  if ( (push.success == null) && !push.half && !push.failedBy ) return feet;
+  const results = (state.results ?? {}) as {saveResolution?: {results?: Array<{ok?: boolean; code?: string; success?: boolean; margin?: number | null; target?: Data}>}};
+  const entry = (results.saveResolution?.results ?? []).find(each => each.ok && (each.code !== "TARGET_SKIPPED") && (each.target?.tokenId === tokenId));
+  if ( entry?.success ) return push.success ?? (push.half ? feet / 2 : feet);
+  return (entry && push.failedBy && ((entry.margin ?? 0) <= -push.failedBy.by)) ? push.failedBy.distance : feet;
 }
 
 /**
@@ -91,9 +102,9 @@ export function rolledTargets(state: Data, definition: {save?: unknown; attack?:
   return completedTargetRefs(state) as Data[];
 }
 
-/** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw without `on`, its one target whatever it rolled (Q42). */
+/** Who an Action pushes (rolledTargets with `push.on`; with `half` or `success`, those that saved too); a throw without `on`, its one target whatever it rolled (Q42). */
 export function pushedTargets(state: Data, definition: {save?: unknown; attack?: unknown; push?: PushSpec}) {
   if ( definition.push?.thrown && !definition.push.on ) return (completedTargetRefs(state) as Data[]).slice(0, 1);
   const pushed = rolledTargets(state, definition, definition.push?.on);
-  return (definition.push?.half && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
+  return ((definition.push?.half || (definition.push?.success != null)) && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
 }

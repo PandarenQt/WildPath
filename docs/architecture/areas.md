@@ -598,13 +598,14 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     before that tick's triggers; a `turn.ended` clock's last tick ends it once that turn's end has been answered. Uses: Eversmoking Bottle's smoke dispersing 10 minutes after it is closed, a homebrew
     fuse of 3 turn ends (`at: "turn.ended", ends: 3`) with an `area.ended` blast.
   - **`resize: {size?, top?, min?, max?}`** (feet a tick, at least one of `size` and `top`, neither 0): each tick
-    changes an attached area's size (an emanation, an `onObject` area or a summon's carried area) by `size`, kept
-    within `min` (0 by default) and `max`, its Region redrawn around its anchor (`resizeArea`); and its band's top by
+    changes an attached area's size (an emanation, an `onObject` area or a summon's carried area), or since 2026-12-29 a placed
+    full radial area's, by `size`, kept within `min` (0 by default) and `max`, its Region redrawn around its anchor (`resizeArea`); and its band's top by
     `top`, the Region's `elevation.top` with it. A change that brings its size to 0, or its top to or below its bottom,
     ends it; otherwise each creature it now covers is entered and what each it left held while in it ends (`rehome`,
-    shared with a moved area's `relocate`). Validation wants `size` only on an area that surrounds a Token and `top`
-    only under an `elevation.top`; shortcut: an `onObject` area cast without its object is placed and keeps its size,
-    as a placed area would not grow from its center. Uses: Eversmoking Bottle's smoke (`{size: 10, max: 120}` with a
+    shared with a moved area's `relocate`). Validation wants `size` only on an area that surrounds a Token or a full
+    radial one without `blocks`, and `top` only under an `elevation.top`. A placed one is a row of fields wider or narrower all
+    round for each grid distance (`grown`), so it needs no center, and one moved or burnt in part grows from what it covers;
+    so does an `onObject` area cast without its object. Uses: Eversmoking Bottle's smoke (`{size: 10, max: 120}` with a
     minute clock), Tsunami's falling wall (`{top: -50}`), a homebrew Gathering Storm (`{size: 5, max: 30}` and a
     caster-turn trigger of 1d6 + `area.ticks`d6).
   - **`drift: {distance, carries?}`** (wave E A11; feet a tick above 0): after any resize, each tick moves a placed
@@ -1077,9 +1078,18 @@ went with it, and the Dagger was back to 75%.
     `wind` needs an area. A miss burns nothing.
   - shortcut: a lasting area's own later triggers and its moves do not reach, and its band of height is not compared. Not yet built (gap
     framework 7's rest): an area chosen as a single target (Disintegrate ending Wall of Force; the Dispel Magic path
-    with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), the margin
-    zone (`margin`, A18: Prismatic Wall's blinding zone, Wall of Fire's burning side), closing an emanation in place
+    with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), closing an emanation in place
     (`moveArea.detach`, A19: Eversmoking Bottle), and hazards that grow or are doused (Brown Mold, Inferno, Webs).
+- **What is near an area, or on one side of it (2026-12-29).** `persistence.margin: {distance: feet, side?: "caster" | "other",
+  persistence: <lasting area>}` on a placed area: every space within `distance` feet of it, its own among them, holds the
+  lasting area `persistence` (its own triggers, Difficult Terrain, obscuring), laid as the area appears (`layMargin`) as a child
+  area (`parentRegionId`, as a section's leftover), so everything reads it as any area; laid again where the area moves; either
+  one's end ends both, and a GM's drag of the margin alone is put back. `side`, for a wall or a ring (a radial area with a
+  `width`) only: the side its caster stands on as it is laid, or the other; or a `{{choice}}` of the two (`onSideOf`, by field
+  centers: a wall's line, a ring's inside and outside; a caster standing in line with the wall has both). Refused: an emanation
+  or one cast on an object (make it larger), a hidden area (its margin would show where it is), and in its own persistence what would end or move it alone. What a creature in the
+  wall and near it takes once goes in the margin's triggers alone, as the margin covers the wall too. Shortcut: a wall that sinks
+  (`clock.resize.top`) does not take its margin's height along.
 - **Ending with its caster (2026-11-21, wave D S2).** `persistence.endsWhen: "sourceDies"` (or `"sourceIncapacitated"`, below; absent, the
   area outlives its caster, as before) is copied into `flags.wildpath.area.persistence.endsWhen`. The areas adapter's
   `endWithSource(actor)` ends, through `end`, every Region on every Scene whose flag has that key and whose
@@ -1100,6 +1110,10 @@ went with it, and the Dagger was back to 75%.
   whose marker already ends it then (the two endings would race to delete one Region). The converter reads "until you have
   the Incapacitated condition (or die)" on a non-concentration lasting area (`sourceIncapacitatedEnding`): SRD Nature's
   Sanctuary; Wrath of the Sea (PHB) on the book reconvert if its wording matches.
+- **Ending with its gear, or as its caster falls Unconscious (2026-12-29).** `persistence.endsWhen` also takes
+  `"sourceUnconscious"` (its caster gets Unconscious or Dead), `"itemGone"` (the gear its Action came from is put away or
+  gone) and `"itemLost"` (unattuned or gone), or a list of these with one of its caster's at most (two would race). The gear
+  is named as an effect's is (`withCarrier`), kept as the flag's `fromItem`; the Item hooks call `endWithItem`.
 - **Walls from an area (2026-11-21, wave D S3).** `persistence.blocks: ["move", "sight", "light", "sound"]` (a non-empty
   list of those Wall senses) raises Wall documents on the area's outline that stop exactly those senses: Wall of Ice
   `["move", "sight"]`, Wall of Force `["move"]`, a homebrew portcullis. It is copied into
@@ -1151,7 +1165,8 @@ went with it, and the Dagger was back to 75%.
     per section (a positive number), `ac` and `hp` positive whole numbers, `ruleElements` any rule elements, `img` an
     image path for the Actor and its Tokens (default `OBJECT_IMG`, Foundry's obelisk icon, so a section never shows the
     creature silhouette; live round 10).
-    Validation accepts it only on `shape: "wall"` whose `blocks` lists `move`. It is copied into
+    Validation accepts it only on `shape: "wall"`, or a ring (2026-12-29: `shape: "radial"` with a `width`), whose `blocks`
+    lists `move`. A ring's fields go in order round its middle into arcs of about that size (`ringSections`). It is copied into
     `flags.wildpath.area.persistence.sections`.
     - On creation, after the creatures step out (`raiseSections`): the fields, put in order along the wall's longer
       axis (a footprint's are sorted by string key), split into sections of `ceil(size / grid distance)` steps (every
@@ -1719,6 +1734,15 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   `{"save": {"ability": "agility"}, "push": {"out": true, "on": "success"}}`; 2024 Wall of Force's and Wall of Stone's
   "pushed to one side" are `{"push": {"out": true}}` with no save. Validation refuses `out` beside `distance`, `toward`,
   `choose` or `thrown`, and an `out` that is not a boolean; no before-push window opens for it (it has no distance).
+- **By how the save went, and up (2026-12-29).** With a save, `push: {distance: 10, success: 5, failedBy: {by: 5, distance: 20}}`
+  moves a creature that succeeds 5 feet and one that fails by 5 or more 20 (`pushFeet`, read by the before-push window
+  and the adapter); `distance` may be absent, so only a success or a bad failure moves anyone. `up: 10` lifts each creature it
+  acts on (not one that succeeded) 10 feet once it is pushed, or where it stands with no `distance`; one with no Fly
+  Speed it can use falls from there and takes the fall (`falling.fall`); a rider goes up only with its mount. None goes with `choose`, `out` or `self`.
+  An `impact` may carry `effects`, beside its damage or alone: an Action's effects on the creatures it hurts, on a failed
+  save for one struck that saves. shortcut: no ceiling stops a lift.
+  Toward a creature it hit (a grapnel) is `{self: true, toward: true}`; from a burst's centre `{from: "area"}`; sideways
+  `{choose: "space"}`.
 - **Worked-out distance (2026-12-06, SRD gap push-distance-expression).** `push.distanceExpression` (a ValueExpression)
   gives the feet for its user in place of `distance`, never below 0 (`pushDistance` in `module/helpers/forced-movement.mts`),
   read alike by the before-push window (its event's `distance`) and the adapter; `distance` stays required, the fallback when

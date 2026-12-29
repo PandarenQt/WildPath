@@ -1946,7 +1946,7 @@ export const isKeepEffect = effect => ["keepEffect", "keep-effect"].includes(eff
  */
 export const configuredAreaPersistences = definition => {
   const own = definition?.area?.persistence;
-  return [own, own?.sections?.leaves, own?.budget?.leaves?.persistence, ...(Array.isArray(own?.endsWhenReached) ? own.endsWhenReached : []).map(entry => entry?.leaves),
+  return [own, own?.margin?.persistence, own?.sections?.leaves, own?.budget?.leaves?.persistence, ...(Array.isArray(own?.endsWhenReached) ? own.endsWhenReached : []).map(entry => entry?.leaves),
     definition?.summon?.area?.persistence]
     .filter(persistence => Array.isArray(persistence?.triggers));
 };
@@ -2152,13 +2152,13 @@ function validatePush(push, errors, targeting, targetChoice) {
   if ( !push ) return;
   // `out` steps its creature out of the area to the nearest free space beside it: no distance, direction or landing.
   if ( push.out ) {
-    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half", "random", "impact"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half", "random", "impact", "success", "failedBy", "up"] ) if ( (push[key] != null) && (push[key] !== false) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push out of an area has no ${key}.`));
     }
-  } else if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
+  } else if ( !(Number(push.distance) > 0) && !((push.distance == null) && [push.up, push.success, push.failedBy].some(value => value != null)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
     "A push moves its creature a positive number of feet."));
   // `self`: its own user moves instead, away from (or toward) the nearest creature it would have pushed.
-  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "out", "half"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "out", "half", "success", "failedBy", "up"] ) if ( (push[key] != null) && (push[key] !== false) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push that moves its own user has no ${key}.`));
   }
   if ( (push.maxSize != null) && !CREATURE_SIZE_ORDER.includes(push.maxSize) ) {
@@ -2176,6 +2176,17 @@ function validatePush(push, errors, targeting, targetChoice) {
   }
   if ( push.random ) for ( const key of ["toward", "from", "choose"] ) if ( push[key] ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push in a random direction has no ${key}.`));
+  }
+  // By how its save went (pushFeet): the feet on a success, and those on a failure by `by` or more.
+  if ( (push.success != null) && (!(Number.isFinite(push.success) && (push.success > 0)) || push.half || push.choose || (push.on != null)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.success", "A push's success is a positive number of feet, without half, on or choose."));
+  }
+  if ( (push.failedBy != null) && (!isPlainObject(push.failedBy) || push.choose || (push.on === "success")
+    || ![push.failedBy.by, push.failedBy.distance].every(value => Number.isFinite(value) && (value > 0))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.failedBy", "A push's failedBy is {by, distance}, numbers above 0, without choose."));
+  }
+  if ( (push.up != null) && (!(Number.isFinite(push.up) && (push.up > 0)) || push.choose) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.up", "A push's up is a positive number of feet, without choose."));
   }
   validatePushImpact(push, errors);
   if ( push.half && ((push.on != null) || push.choose) ) {
@@ -2205,15 +2216,19 @@ function validatePush(push, errors, targeting, targetChoice) {
   }
 }
 
-// What a push's `impact` deals: `{expression, damageType, per?, struck?}`, only where the push goes straight on (away, or
+// What a push's `impact` does: `{expression, damageType, per?, struck?, effects?}` (effects may stand alone), only where the push goes straight on (away, or
 // a random way), so nothing it was drawn or aimed to is run into.
 function validatePushImpact({impact, toward, choose}, errors) {
   if ( impact == null ) return;
   const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.impact${key}`, reason));
-  if ( !isPlainObject(impact) || toward || choose ) return fail("", "An impact is {expression, damageType, per?, struck?}, on a push away or in a random direction.");
-  if ( impact.expression == null ) fail(".expression", "An impact needs a ValueExpression.");
+  if ( !isPlainObject(impact) || toward || choose ) return fail("", "An impact is {expression, damageType, per?, struck?, effects?}, on a push away or in a random direction.");
+  if ( (impact.effects != null) && !(Array.isArray(impact.effects) && impact.effects.length && impact.effects.every(isPlainObject)) ) {
+    fail(".effects", "An impact's effects are a list of effects.");
+  } else if ( impact.effects ) validateEffects(impact.effects, errors, {prefix: "push.impact.effects"});
+  const harmless = (impact.effects?.length > 0) && (impact.expression == null) && (impact.damageType == null);
+  if ( (impact.expression == null) && !harmless ) fail(".expression", "An impact needs a ValueExpression.");
   validateValueExpressionShape(impact.expression, "push.impact.expression", errors);
-  if ( !isValidDamageType(impact.damageType) ) fail(".damageType", "Damage type must be a stable slug.");
+  if ( !harmless && !isValidDamageType(impact.damageType) ) fail(".damageType", "Damage type must be a stable slug.");
   if ( (impact.per != null) && !(Number(impact.per) > 0) ) fail(".per", "An impact is per a positive number of feet left.");
   const {struck} = impact;
   const dc = struck?.save?.dc;
@@ -2358,7 +2373,8 @@ function validateArea(area, errors, bound=null) {
   const surrounds = (area.shape === "emanation") || (area.persistence?.onObject != null);
   const issue = areaCountIssue(area.count, bound) ?? ((area.count != null) && surrounds ? "an emanation, or one cast on an object, comes once." : null);
   if ( issue ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.count", `An area's count: ${issue}`));
-  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence", area.shape, bound);
+  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence",
+    ((area.shape === "radial") && (Number(area.width?.value) > 0)) ? "ring" : area.shape, bound);
 }
 
 /** Why `count` can't say how many areas one use places (areas.md "Several from one use"), or null. */
@@ -2416,7 +2432,9 @@ export const AREA_PERSISTENCE_EVENTS = Object.freeze(["area.created", "area.ente
  * concentration (`sourceIncapacitated`: Incapacitated, Stunned, Paralyzed, Petrified, Unconscious or Dead), concentration or not.
  * An effect's own such ending is `incapacitated` (EFFECT_ENDS_WHEN).
  */
-export const AREA_ENDS_WHEN = Object.freeze(["sourceDies", "sourceIncapacitated"]);
+export const AREA_SOURCE_ENDINGS = Object.freeze(["sourceDies", "sourceIncapacitated", "sourceUnconscious"]);
+/** Every early ending of one: its caster's, or the gear it was made with put away (`itemGone`), unattuned or gone (`itemLost`). */
+export const AREA_ENDS_WHEN = Object.freeze([...AREA_SOURCE_ENDINGS, "itemGone", "itemLost"]);
 
 /** The senses walls raised on a lasting area's outline can stop (`persistence.blocks`), as a Wall document's fields. */
 /** A path with one of Foundry V14's image extensions (CONST.IMAGE_FILE_EXTENSIONS, tested as its hasFileExtension does). */
@@ -2443,12 +2461,13 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
- * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
+ * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
- * `sections` makes a wall whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
+ * `sections` makes a wall or a ring whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
  * emanation (or an area cast on an object) surrounds inside it; `includesSpace` covers that Token's own cells instead, so a creature
@@ -2540,10 +2559,13 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   if ( (persistence.depth != null) && !(Number.isFinite(persistence.depth) && (persistence.depth > 0)) ) {
     fail(".depth", "A lasting area's depth is a positive number of feet.");
   }
-  // It ends when its caster dies or is Incapacitated (the areas adapter's endWithSource).
-  if ( (persistence.endsWhen != null) && !AREA_ENDS_WHEN.includes(persistence.endsWhen) ) {
-    fail(".endsWhen", `A lasting area ends with one of ${AREA_ENDS_WHEN.join(", ")} or not at all.`);
-  } else if ( (persistence.endsWhen === "sourceIncapacitated") && (persistence.concentration === true) ) {
+  // It ends when its caster dies, is Incapacitated or falls Unconscious (the areas adapter's endWithSource), or when its gear
+  // is put away or gone (endWithItem). One of its caster's at most: the later ones have a death in them, and two would race.
+  const endings = [persistence.endsWhen ?? []].flat();
+  if ( (persistence.endsWhen != null) && !(endings.length && endings.every(ending => AREA_ENDS_WHEN.includes(ending))
+    && (endings.filter(ending => AREA_SOURCE_ENDINGS.includes(ending)).length < 2)) ) {
+    fail(".endsWhen", `A lasting area ends with one of ${AREA_ENDS_WHEN.join(", ")}, a list of them with one of its caster's at most, or not at all.`);
+  } else if ( ["sourceIncapacitated", "sourceUnconscious"].some(ending => endings.includes(ending)) && (persistence.concentration === true) ) {
     // Its concentration ending would end it a second time, racing endWithSource for the same Region.
     fail(".endsWhen", "A concentration area already ends when its caster is Incapacitated.");
   }
@@ -2609,8 +2631,8 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       || ((sections.ruleElements != null) && !Array.isArray(sections.ruleElements))
       || ((sections.img != null) && !((typeof sections.img === "string") && IMAGE_PATH.test(sections.img))) ) {
       fail(".sections", "A wall's sections are {size: feet, ac and hp: positive whole numbers, ruleElements?: [...], img?: an image path}.");
-    } else if ( (shape !== "wall") || !(Array.isArray(blocks) && blocks.includes("move")) ) {
-      fail(".sections", "Only a wall whose blocks stop movement (\"move\") has sections.");
+    } else if ( !["wall", "ring"].includes(shape) || !(Array.isArray(blocks) && blocks.includes("move")) ) {
+      fail(".sections", "Only a wall or a ring (a radial area with a width) whose blocks stop movement (\"move\") has sections.");
     }
     if ( isPlainObject(sections) && Array.isArray(sections.ruleElements) ) {
       validateRuleElementList(sections.ruleElements, `${path}.sections.ruleElements`, errors);
@@ -2625,6 +2647,23 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       if ( isPlainObject(sections.leaves?.clock) && (sections.leaves.clock.ends != null) ) own.push("clock.ends");
       if ( isPlainObject(sections.leaves?.clock) && (sections.leaves.clock.drift != null) ) own.push("clock.drift");
       if ( own.length ) fail(".sections.leaves", `What a section leaves lasts and stands as its wall does, so it has no ${own.join(", ")}.`);
+    }
+  }
+  // The spaces near it (the areas adapter's layMargin), one side's or all, a lasting area of their own that lasts as it does.
+  const margin = persistence.margin;
+  if ( margin != null ) {
+    if ( !isPlainObject(margin) || !Object.keys(margin).every(key => ["distance", "side", "persistence"].includes(key))
+      || !(Number.isFinite(margin.distance) && (margin.distance > 0)) || !isPlainObject(margin.persistence)
+      || ((margin.side != null) && !["caster", "other"].includes(margin.side) && !bound?.has(/^\{\{([\w-]+)\}\}$/u.exec(margin.side)?.[1])) ) {
+      fail(".margin", "A lasting area's margin is {distance: feet, side?: \"caster\", \"other\" or a {{choice}} of them, persistence: <lasting area>}.");
+    } else if ( surrounds ) fail(".margin", "Only a placed area has a margin: an emanation, or one cast on an object, is made larger instead.");
+    else if ( persistence.hidden ) fail(".margin", "A hidden area has no margin, which everyone would see.");
+    else if ( (margin.side != null) && !["wall", "ring"].includes(shape) ) fail(".margin.side", "Only a wall or a ring (a radial area with a width) has sides.");
+    else {
+      validateAreaPersistence(margin.persistence, errors, `${path}.margin.persistence`, null, bound);
+      const own = [...standaloneKeys(margin.persistence), ...["duration", "margin"].filter(key => margin.persistence[key] != null),
+        ...["ends", "drift"].filter(key => margin.persistence.clock?.[key] != null).map(key => `clock.${key}`)];
+      if ( own.length ) fail(".margin.persistence", `A margin lasts and moves as its area does, so it has no ${own.join(", ")}.`);
     }
   }
   // "open": the walls under it are hidden while it lasts (the areas adapter's syncOpenedWalls), re-cut when it is moved.
@@ -2659,7 +2698,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Its clock (the areas adapter's tickClock, and onWorldTime for a minute or more outside its caster's combat): one tick
   // every `every` (a round by default) of its caster's turns, at `at`; never less than a round, as each caster turn counts
   // a round and a shorter one would skip a single-tick stage. `ends`: it ends at that many ticks. `resize`: each tick an
-  // attached area's size changes by `size` feet (within `min`, 0 by default, and `max`) and its band's top by `top` feet.
+  // attached or radial area's size changes by `size` feet (within `min`, 0 by default, and `max`) and its band's top by `top` feet.
   // `drift`: each tick a placed area moves `distance` feet straight away from its caster, `carries` taking the creatures in
   // it along (driftArea); not a wall that blocks (it stays where it was made), nor one barring the creatures it carries.
   const clock = persistence.clock;
@@ -2684,15 +2723,16 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     && ((resize.min == null) || (resize.max == null) || (resize.min <= resize.max))) ) {
     fail(".clock.resize", "An area's resize is {size?, top?: feet a tick other than 0, one at least; min?, max?: feet of 0 or more, "
       + "only with size, min not above max}.");
-  } else if ( (resize?.size != null) && !surrounds ) {
-    fail(".clock.resize.size", "Only an area that surrounds a creature or object grows or shrinks: an emanation, or one cast on an object.");
+  } else if ( (resize?.size != null) && !surrounds && ((shape !== "radial") || (blocks != null)) ) {
+    fail(".clock.resize.size", "Only an emanation, an area cast on an object or a full radial area without walls grows or shrinks.");
   } else if ( (resize?.top != null) && (persistence.elevation?.top == null) ) {
     fail(".clock.resize.top", "Only an area whose band has a top (elevation.top) rises or sinks.");
   }
-  // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named.
+  // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named; `cost`: each foot costs that many (2 when absent).
   const terrain = persistence.difficultTerrain;
-  if ( (terrain != null) && (!isPlainObject(terrain) || ((terrain.types != null) && !Array.isArray(terrain.types))) ) {
-    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds]}.");
+  if ( (terrain != null) && (!isPlainObject(terrain) || ((terrain.types != null) && !Array.isArray(terrain.types))
+    || ((terrain.cost != null) && !(Number.isInteger(terrain.cost) && (terrain.cost > 1)))) ) {
+    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds], cost?: feet each foot costs, a whole number above 1}.");
   }
   const light = persistence.light;
   if ( (light != null) && (!isPlainObject(light) || ["bright", "dim"].some(key => (light[key] != null)

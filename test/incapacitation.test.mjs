@@ -56,12 +56,13 @@ test("a caster who becomes Incapacitated ends every effect it sustains, wherever
 test("an Incapacitated creature's lasting areas that end so end with it, on the active GM only (persistence.endsWhen)", async () => {
   const caster = holder("caster");
   const calls = [];
-  const areas = {endWithSource: async (actor, ending) => { calls.push([actor.uuid, ending]); }};
+  const areas = {endWithSource: async (actor, ...endings) => { calls.push([actor.uuid, ...endings]); }};
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [caster], scenes: []};
   await endConcentrationOnIncapacitation({system: {type: "unconscious"}, parent: caster}, game, areas);
   await endConcentrationOnIncapacitation({system: {type: "prone"}, parent: caster}, game, areas);
   await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: caster}, {...game, user: {id: "player"}}, areas);
-  assert.deepEqual(calls, [["Actor.caster", "sourceIncapacitated"]], "Unconscious ends them; Prone, or another client, does not");
+  await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: caster}, game, areas);
+  assert.deepEqual(calls, [["Actor.caster", "sourceIncapacitated", "sourceUnconscious"], ["Actor.caster", "sourceIncapacitated"]], "Unconscious ends them; Prone, or another client, does not");
 });
 
 test("an effect ends once its creature, or its giver, is Incapacitated or dies (endsWhen: incapacitated)", async () => {

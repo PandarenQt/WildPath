@@ -56,10 +56,10 @@ const ALSO_READ_AT = {
   Proficiency: "domains level",
   Forbid: "reason",
   SummonRules: "rules",
-  AvoidOpportunityAttacks: "feet",
+  AvoidOpportunityAttacks: "feet from",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
   Action: "targetChoice.count longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
-    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression ends.ownAreas ends.summonedBy ends.control "
+    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control "
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
@@ -68,7 +68,7 @@ const ALSO_READ_AT = {
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   CreatureType: "creatureType subtype",
-  "Action:area.persistence": "replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
+  "Action:area.persistence": "difficultTerrain.cost replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves margin margin.distance margin.side margin.persistence",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
   ...Object.fromEntries(DAMAGE_ROWS.map(rows => [`Action:${rows}`, "ignoreResistance ignoreImmunity"]))
@@ -77,7 +77,7 @@ const ALSO_READ = new Set(Object.entries(ALSO_READ_AT).flatMap(([at, keys]) => k
 /** What an effect of a choice or an option brings, by its key, and the part of its Action that then reads it. */
 const CHOICE_PARTS = {effects: "effects", damage: "damage", healing: "healing", check: "check", range: "range", duration: "effects.duration"};
 /** An area is read alike wherever it is carried: by a creature, by what an Action summons, as what another leaves. */
-const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.budget\.leaves)\./, "Action:area.");
+const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.(?:budget\.leaves|margin))\./, "Action:area.");
 /**
  * Any of the words in `list`, as one expression. Each stands for itself but `(one|other)`, either or nothing (`(|.spell)`), and
  * `<id>`: letters, digits and hyphens; `<path>`: those and dots; `<word>`, `<number>`, `<digit>`, `<type>`: a damage type; `*` at its end: anything more.
@@ -89,7 +89,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
+  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
@@ -340,7 +340,7 @@ export function checkEntry(document, source, entry, known, others={}) {
     if ( ![...CREATURE_TYPE_IDS, "object"].includes(data?.creatureType) ) checks.push(`"${data?.creatureType}" is no creature type (${CREATURE_TYPE_IDS.join(", ")})`);
   }
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
-  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves"]);
+  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves", "attacks", "standing", "mounting", "crawling"]);
   for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|temporary-hit-points|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);

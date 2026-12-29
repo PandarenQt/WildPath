@@ -20,8 +20,9 @@ import {ACTION_DEFINITION_CODES, validateActionDefinition, validateCarriedArea} 
 import {damageProfileFromRuleElements, OBJECT_RULE, unaffectingRule} from "../module/helpers/rule-elements.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {
-  actionCompletedEvent, actionCover, buildFoundryActionUseIntent, conditionsFrom, foundryActionIntentToStagedOptions
+  actionCompletedEvent, actionCover, buildFoundryActionUseIntent, conditionsFrom, foundryActionIntentToStagedOptions, endConcentrationOnIncapacitation
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {withCarrier} from "../module/helpers/effect-sources.mjs";
 import {createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {
   fakeTokenDocument, runtimeStatistic, fakeActor, actorSystem, targetActorSystem, setGlobal, runtimeClients, actionItem, meleeStrikeDefinition,
@@ -431,7 +432,11 @@ test("a lasting area's persistence is validated: rounds, an elevation band, and 
   assert.deepEqual([reasons({endsWhen: "sourceDies"}), reasons({endsWhen: "sourceIncapacitated"}), reasons({endsWhen: "leavesArea"}),
     reasons({endsWhen: "sourceIncapacitated", concentration: true})],
   [[], [], ["area.persistence.endsWhen"], ["area.persistence.endsWhen"]],
-  "a lasting area ends early only with its caster's death or Incapacitation, the latter not on a concentration area");
+  "a lasting area ends early only as listed, its caster's Incapacitation not on a concentration area");
+  assert.deepEqual([reasons({endsWhen: ["sourceUnconscious", "itemGone"]}), reasons({endsWhen: []}), reasons({endsWhen: ["sourceDies", "sourceUnconscious"]}),
+    reasons({endsWhen: "sourceUnconscious", concentration: true})],
+  [[], ["area.persistence.endsWhen"], ["area.persistence.endsWhen"], ["area.persistence.endsWhen"]],
+  "several endings, one of its caster's at most");
   assert.deepEqual([reasons({affects: "enemies"}), reasons({affects: "allies"}), reasons({affects: "friends"})],
     [[], [], ["area.persistence.affects"]], "a lasting area affects everyone, its caster's enemies or its caster's allies");
 });
@@ -1761,6 +1766,10 @@ test("a lasting area's sections: {size, ac, hp, ruleElements?} on a wall whose b
   }
   assert.deepEqual(reasons({blocks: ["sight"], sections: ICE_SECTIONS}), ["area.persistence.sections"], "its walls must stop movement");
   assert.deepEqual(reasons({sections: ICE_SECTIONS}), ["area.persistence.sections"], "nor without walls");
+  const ring = width => validateActionDefinition({schemaVersion: 1, id: "action:ring", label: "Ring", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 20, unit: "ft"}, ...(width ? {width: {value: width, unit: "ft"}} : {}),
+      persistence: {blocks: ["move"], sections: ICE_SECTIONS}}}).errors.map(error => error.path);
+  assert.deepEqual([ring(5), ring(null)], [[], ["area.persistence.sections"]], "a ring is a wall too, a full circle is not");
   assert.deepEqual(reasons({blocks: ["move"], sections: ICE_SECTIONS}, "line"), ["area.persistence.sections"], "only a wall");
   const nonsense = area({blocks: ["move"], sections: {...ICE_SECTIONS, ruleElements: [{schemaVersion: 1, id: "x", type: "Nonsense", data: {}}]}});
   assert.deepEqual(validateActionDefinition(nonsense).errors.map(error => [error.path, error.code]),
@@ -2329,6 +2338,31 @@ test("endWithSource with \"sourceIncapacitated\" ends only its creature's areas 
   assert.deepEqual(scene.regions, [grove, theirs], "a death ends its sourceDies area alone (Dead's own condition ends the other)");
   await areas.endWithSource(sourceActor, "sourceIncapacitated");
   assert.deepEqual(scene.regions, [theirs], "its Incapacitation ends its own keyed area; another creature's stays");
+});
+
+test("a lasting area ends as its user falls Unconscious, or with the gear it was made with", async t => {
+  const {scene, sourceToken, sourceActor, game, areas} = lastingAreaFixture(t);
+  const cast = (label, persistence) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: withCarrier({id: `action:${label}`, label, area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence}}, {uuid: "Item.orb"}), sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {}});
+  const names = () => scene.regions.map(region => region.name);
+  await cast("Sleepless", {endsWhen: ["sourceUnconscious", "itemLost"]});
+  await cast("Worn", {endsWhen: "itemGone"});
+  await cast("Attuned", {endsWhen: "itemLost"});
+  await cast("Lasting", {});
+  const falls = type => endConcentrationOnIncapacitation({system: {type}, parent: sourceActor}, game, areas);
+  await falls("stunned");
+  assert.equal(names().length, 4, "Incapacitated is not enough");
+  await falls("unconscious");
+  assert.deepEqual(names(), ["Worn", "Attuned", "Lasting"]);
+  const worn = {uuid: "Item.orb", system: {active: true, attunement: "attuned"}};
+  await areas.endWithItem(worn);
+  await areas.endWithItem({...worn, uuid: "Item.other"}, {gone: true});
+  assert.equal(names().length, 3, "worn still, or another's gear");
+  await areas.endWithItem({...worn, system: {...worn.system, active: false}});
+  assert.deepEqual(names(), ["Attuned", "Lasting"], "put away");
+  await areas.endWithItem(worn, {gone: true});
+  assert.deepEqual(names(), ["Lasting"]);
 });
 
 test("endWithSource dismisses a summoned cast once and leaves its other Tokens' Regions to Foundry, then ends the rest (S2)", async t => {

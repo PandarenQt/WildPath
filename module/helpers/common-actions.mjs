@@ -349,18 +349,22 @@ function slippable(actor) {
     return { feet: held.feet, endsEffects: [held.effect.id, ...endsWithHold(effects, held.effect)],
         adds: held.effect.flags?.wildpath?.conditionEffect?.metadata?.escapeAdds?.slip };
 }
-/** Half a creature's Speed, rounded down; null while its Speed is 0. */
-function halfSpeed(actor) {
-    const speed = Number(actor.system?.walkingSpeed) || 0;
-    return (speed > 0) ? Math.floor(speed / 2) : null;
-}
 /**
- * What standing up takes of a Prone creature: half its Speed, rounded down (`system.walkingSpeed`, no Dash's extra), ending
+ * Half a creature's Speed, rounded down, at most the feet its rules cap `cost` at (`ResourceCap` on `standing` or `mounting`);
+ * null while its Speed is 0.
+ */
+function halfSpeed(actor, cost) {
+    const speed = Number(actor.system?.walkingSpeed) || 0;
+    return (speed > 0) ? Math.floor(Math.min(speed / 2, actor.system?.resourceCaps?.[cost] ?? Infinity)) : null;
+}
+const movementCosts = (feet) => ({ allOf: feet ? [{ capability: "movement", amount: feet }] : [] });
+/**
+ * What standing up takes of a Prone creature: half its Speed (halfSpeed; `system.walkingSpeed`, no Dash's extra), ending
  * every source's Prone. Null while its Speed is 0, or while one is locked (Hideous Laughter's: it can't end that itself).
  */
 function standing(actor) {
     const prone = [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id && (effect.system?.type === "prone"));
-    const feet = halfSpeed(actor);
+    const feet = halfSpeed(actor, "standing");
     if (!prone.length || (feet === null) || prone.some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.locked === true))
         return null;
     return { feet, endsEffects: prone.map(effect => effect.id), adds: undefined };
@@ -417,8 +421,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         return null;
     if ((id === "disarm") && !disarms)
         return null;
-    const crossing = ["mount", "dismount"].includes(id) ? halfSpeed(creature) : 0;
-    if ((crossing === null) || ((id === "mount") && (riding || !mountable || (other?.type === "vehicle"))) || ((id === "dismount") && !riding))
+    const crossing = ["mount", "dismount"].includes(id) ? halfSpeed(creature, "mounting") : null;
+    if ((["mount", "dismount"].includes(id) && (crossing === null)) || ((id === "mount") && (riding || !mountable || (other?.type === "vehicle"))) || ((id === "dismount") && !riding))
         return null;
     // Both end what they name for feet of movement.
     const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
@@ -443,8 +447,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         for (const effect of (definition.effects ?? []))
             delete effect.saveOutcomePolicy;
     }
-    if (crossing)
-        definition.costs = { allOf: [{ capability: "movement", amount: crossing }] };
+    if (crossing !== null)
+        definition.costs = movementCosts(crossing);
     if (id === "mount") {
         // A character carries its rider as it likes, and one that another rider controls takes only a passenger.
         const led = [...(other?.effects ?? [])].some(effect => {
@@ -541,7 +545,7 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     // Slip and Stand: their feet of movement, no check; the runtime deletes what it ends (endEffectsWhenEscaped), and its
     // `escapeAdds.slip` rows apply (a corpse's exit, Prone).
     if (slipped) {
-        definition.costs = { allOf: [{ capability: "movement", amount: slipped.feet }] };
+        definition.costs = movementCosts(slipped.feet);
         definition.metadata = { ...definition.metadata, endsEffects: slipped.endsEffects };
         definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects) : [];
         if (Array.isArray(slipped.adds?.sourceDamage))

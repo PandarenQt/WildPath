@@ -177,6 +177,14 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A rule that answers a reaction's damage reduction can read how much it took off, to deal it back or heal it.
 - Homebrew rules can have each Hit Point Die rolled twice for the higher, or count a low one as a higher number, on a rest and when an Action spends them.
 - A homebrew Action can cost Temporary Hit Points (`temporary-hit-points` in its costs).
+- Homebrew areas can make each foot cost more than 2 (Builder: Each foot in it costs), and a creature can have a rule that makes Difficult Terrain cheaper or dearer for it. The ruler shows what the creature really pays, also for one the area spares.
+- Homebrew pushes can go a different distance on a successful save or a badly failed one, throw a creature up so that it falls, and give a condition to one that is stopped by a wall or another creature. The Builder has fields for the distances and the height.
+- A lasting area can act on the spaces near it (`area.persistence.margin`): within some feet all round, or only on one side of a wall or ring, the side its caster picks if you like.
+- A rule may cap what standing up, or mounting and dismounting, costs in feet, and take away the extra foot of crawling (Cap rule: "Feet standing up costs" and its neighbours).
+- A ring-shaped wall (a radial area with a width that blocks movement) can stand in sections with their own AC and Hit Points, as a straight wall can.
+- A lasting area can also end when its user falls Unconscious, or when the item it came from is put away, unattuned or gone; the Builder offers these ("Ends early when").
+- A rule may spare its creature the Opportunity Attacks of only those creatures it marked with an effect (`AvoidOpportunityAttacks {from: [...]}`).
+- A placed radial area can grow or shrink with its clock (`clock.resize.size`), as an emanation could.
 
 ## 0.11.1 (2026-12-28)
 

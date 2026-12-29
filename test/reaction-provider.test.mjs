@@ -157,6 +157,23 @@ test("AvoidOpportunityAttacks feet: only the first feet of a move provoke nothin
   assert.deepEqual([0, 1, 2].map(leaving), [false, false, true], "the third 5-foot step provokes");
 });
 
+test("AvoidOpportunityAttacks from: only the creatures its bearer marked can't strike as it leaves", () => {
+  const rule = data => ({schemaVersion: 1, id: "slip", type: "AvoidOpportunityAttacks", data});
+  const avoidance = opportunityAttackAvoidanceFromRuleElements([{ruleElements: [rule({from: ["marked"]})]}]);
+  assert.deepEqual(avoidance, {always: false, movementModes: [], from: ["marked"]});
+  for ( const bad of [{from: []}, {from: ["marked"], feet: 5}] ) assert.equal(evaluateRuleElement(rule(bad)).ok, false);
+  const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set(),
+    getOpportunityAttackAvoidance: () => avoidance}};
+  const bearing = (id, sourceRef) => {
+    const bearer = token(id, -1, []);
+    bearer.actor.effects = [{statuses: new Set(["marked"]), system: {type: "marked"}, flags: {wildpath: {conditionEffect: {sourceRef}}}}];
+    return bearer;
+  };
+  const scene = {grid: {distance: 5}, tokens: [mover, bearing("ogre", "Actor.mover"), bearing("troll", "Actor.other"), token("orc", -1, [])]};
+  assert.deepEqual(createFoundryReactionProvider({resolve: () => null})({scene, token: mover}).reactions.triggers.map(({id}) => id),
+    ["reaction:troll:common-opportunity", "reaction:orc:common-opportunity"], "marked by another, or not at all: it may");
+});
+
 test("a move a feature grants (movement.free) provokes Opportunity Attacks unless its text says otherwise", async () => {
   const free = {schemaVersion: 1, id: "free-move", type: "Modifier", data: {domains: ["movement.free"], value: 15}};
   const without = {schemaVersion: 1, id: "slip", type: "AvoidOpportunityAttacks", data: {feet: 15}};

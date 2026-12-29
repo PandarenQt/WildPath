@@ -79,7 +79,8 @@ test("a clock's ends and resize are validated: size only on an area that surroun
     {size: 10, grow: 2}, 10] ) {
     assert.deepEqual(surrounding({...BAND, clock: {resize}}), ["area.persistence.clock.resize"], JSON.stringify(resize));
   }
-  assert.deepEqual(reasons({clock: {resize: {size: 10}}}), ["area.persistence.clock.resize.size"], "a placed area keeps its size");
+  assert.deepEqual(reasons({clock: {resize: {size: 10}}}), [], "a placed radial area");
+  assert.deepEqual(reasons({clock: {resize: {size: 10}}, blocks: ["move"]}), ["area.persistence.clock.resize.size"], "its walls stay where they were raised");
   assert.deepEqual(surrounding({clock: {resize: {top: -10}}}), ["area.persistence.clock.resize.top"], "no top to its band");
   // What a wall's opened section leaves ends with the wall: its own end would climb to the wall and end it all.
   const wall = leaves => validateActionDefinition(definition(null, {area: {shape: "wall", size: {value: 100, unit: "ft"},

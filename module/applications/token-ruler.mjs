@@ -7,6 +7,7 @@ import { economyResourcesFromActorResources, resolvePaymentOptions } from "../he
 import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
 import { foundryOffsetToGridField } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { jumpCheck } from "../adapters/foundry-v14-jump.mjs";
+import { difficultTerrainPolicy } from "../adapters/foundry-v14-terrain.mjs";
 import { freeMovementFeet, willingCostMultiplier } from "../helpers/movement-modes.mjs";
 import { movementTracked, movementTurn } from "../helpers/combat.mjs";
 import { onGround, perceives } from "../helpers/senses.mjs";
@@ -155,10 +156,21 @@ export function registerTokenRuler() {
                     const { field } = foundryOffsetToGridField(to, { scene: token.parent });
                     return Boolean(field && drags?.([field]));
                 };
-                return (cost, _from, to, distance) => {
+                const terrain = difficultTerrainPolicy(token);
+                // Where the core counts terrain (its cost is not the distance), what that space costs this creature instead.
+                const own = (cost, from, to, distance) => {
+                    if (!token.parent?.regions || !Number.isFinite(cost) || (cost === distance))
+                        return cost;
+                    const { field } = foundryOffsetToGridField(to, { scene: token.parent });
+                    // Without fields an offset is a pixel: the middle of a step the core cuts at each terrain's edge.
+                    const [a, b] = [from, to];
+                    const place = field ? { toFootprint: { fields: [field] } } : { points: [{ x: (a.j + b.j) / 2, y: (a.i + b.i) / 2 }] };
+                    return terrain?.({ ...place, defaultAmount: distance, movementMode: mode })?.amount ?? distance;
+                };
+                return (cost, from, to, distance) => {
                     const pulled = (drags && dragged(to)) ? distance : 0;
                     drag.set(to, pulled); // `to` is the aggregator's own entry
-                    return cost + (distance * extra) + pulled;
+                    return own(cost, from, to, distance) + (distance * extra) + pulled;
                 };
             };
     }

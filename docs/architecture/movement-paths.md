@@ -767,15 +767,17 @@ wall between them its attacks had no Disadvantage.
   `ignoredDifficultTerrain` "all" (Freedom of Movement, Ring of Free Action). `terrain.ignore.<kind>` ignores only a
   lasting area's terrain of that kind (`flags.wildpath.area.difficultTerrain.types`: Boots of the Winterlands' ice and
   snow against Sleet Storm's ice). Terrain the GM paints has no kind, so only "all" ignores it.
+- **Another cost (2026-12-29).** `persistence.difficultTerrain: {types, cost: 4}` makes each foot in a lasting area cost 4 (a
+  whole number above 1; 2 when absent). A `terrain.cost` Modifier adds to how many times as much every such space costs its
+  creature, never below 1: -1 makes triple double and double normal, 1 makes double triple; `terrain.cost.<kind>` only
+  terrain of that kind, `occupancy.difficult`'s creature spaces only the plain one (`terrainCost`).
 - **One side only (2026-11-22).** A lasting area's terrain slows only the creatures its `persistence.affects` acts on
   (areas.md; `areaSpares` with the area's caster, `sourceTokenId`, found on the mover's Scene): `"enemies"` terrain
-  (Conjure Minor Elementals) lets its caster's side walk, `"allies"` terrain slows only them. shortcut: Foundry's core
-  ruler still shows the doubled cost to a spared creature (the core behavior has no Token filter, unverified in V14);
-  the authority charges it nothing. Upgrade if V14 can filter a Modify Movement Cost behavior by Token.
+  (Conjure Minor Elementals) lets its caster's side walk, `"allies"` terrain slows only them. Foundry's core
+  behavior has no Token filter, so the Token ruler puts this policy's cost in place of the core one (`token-ruler.mts`).
 - **Not its own carrier (2026-11-28, wave E A15).** An attached area's terrain never slows the Token it is attached to
   (`anchorTokenId`, else `sourceTokenId`), which is not inside its own area unless it `includesAnchor`: a gibbering
-  mouther crosses its own Aberrant Ground (a `CarriedArea`, areas.md) at single cost. The same shortcut on Foundry's
-  ruler applies.
+  mouther crosses its own Aberrant Ground (a `CarriedArea`, areas.md) at single cost.
 - **Which areas.** The converter reads dnd5e's `difficultTerrain` region behavior on an activity (Web's `web`, Entangle
   and Spike Growth's `plants`, Sleet Storm's `ice`), else 2024 text such as "its space is Difficult Terrain" (Grease,
   Blade Barrier, Earthquake), but not one its caster only may make ("you can turn": Speak with Plants). Such an area

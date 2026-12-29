@@ -473,13 +473,15 @@ export function conditionImmunitiesFromRuleElements(owners=[], context={}, {byGi
 
 /**
  * Whether a creature's movement provokes Opportunity Attacks (`AvoidOpportunityAttacks`): `always` when one of its rules
- * names no movement mode, else the modes in which it does not (`["fly"]`: Flyby); `feet` when only a move's first feet don't.
+ * names no movement mode, else the modes in which it does not (`["fly"]`: Flyby); `feet` when only a move's first feet don't;
+ * `from` when only those of creatures it gave one of these conditions or effects.
  */
 export function opportunityAttackAvoidanceFromRuleElements(owners=[], context={}) {
   const entries = contributionsOf(owners, [RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS], "opportunityAttackAvoidance", context);
   const feet = Math.max(0, ...entries.map(entry => entry.feet ?? 0));
-  return {always: entries.some(entry => !entry.movementModes.length && !entry.feet),
-    movementModes: [...new Set(entries.flatMap(entry => entry.movementModes))], ...(feet ? {feet} : {})};
+  const from = [...new Set(entries.flatMap(entry => entry.from ?? []))];
+  return {always: entries.some(entry => !entry.movementModes.length && !entry.feet && !entry.from),
+    movementModes: [...new Set(entries.flatMap(entry => entry.movementModes))], ...(feet ? {feet} : {}), ...(from.length ? {from} : {})};
 }
 
 /** The pools a creature's further attacks of an Attack action are paid from (`ExtraAttack`), as resource ids. */
@@ -948,10 +950,17 @@ function armorClassRuleElement(ruleElement, context) {
 
 /**
  * The creature provokes no Opportunity Attacks: when it moves in one of `movementModes`, or always when none is named; with
- * `feet`, only over the first `feet` of each of its moves.
+ * `feet`, only over the first `feet` of each of its moves; with `from` (condition or effect ids), only from the creatures it
+ * gave one of them ("the creature you hit can't make Opportunity Attacks against you").
  */
 function avoidOpportunityAttacksRuleElement(ruleElement) {
-  const {feet, movementModes} = ruleElement.data;
+  const {feet, from, movementModes} = ruleElement.data;
+  if ( from != null ) {
+    const ids = normalizeStrings(from);
+    if ( !ids.length || (feet != null) || normalizeStrings(movementModes).length ) return handlerFailure(
+      "AvoidOpportunityAttacks from is a list of condition or effect ids, without feet or movementModes.");
+    return success({opportunityAttackAvoidance: [{movementModes: [], from: ids}]});
+  }
   if ( feet != null ) {
     if ( !(Number.isFinite(feet) && (feet > 0)) || normalizeStrings(movementModes).length ) return handlerFailure(
       "AvoidOpportunityAttacks feet is a number above 0, without movementModes.");

@@ -247,9 +247,13 @@
     {{> choice name="wildpath.builder.area.affects" from=b.choices.areaAffects selected=b.values.area.affects label="WILDPATH.BUILDER.Area.Affects"}}
     {{> choice name="wildpath.builder.area.obscures" from=b.choices.obscures selected=b.values.area.obscures label="WILDPATH.BUILDER.Area.Obscures"}}
     {{> checkbox name="wildpath.builder.area.difficult" on=b.values.area.difficult label="WILDPATH.BUILDER.Area.Difficult"}}
+    {{#if b.values.area.difficult}}<label>{{localize "WILDPATH.BUILDER.Area.DifficultCost"}}
+      <input type="number" name="wildpath.builder.area.difficultCost" value="{{b.values.area.difficultCost}}" min="2" step="1"></label>{{/if}}
     {{> checkbox name="wildpath.builder.area.replaces" on=b.values.area.replaces label="WILDPATH.BUILDER.Area.Replaces"}}
     <label>{{localize "WILDPATH.BUILDER.Area.Beyond"}}
       <input type="number" name="wildpath.builder.area.beyond" value="{{b.values.area.beyond}}" min="5" step="5"></label>
+    <label class="multi">{{localize "WILDPATH.BUILDER.Area.Ends"}}
+      <multi-select name="wildpath.builder.area.ends" aria-label="{{localize "WILDPATH.BUILDER.Area.Ends"}}">{{selectOptions b.choices.areaEnds selected=b.values.area.ends localize=true}}</multi-select></label>
     <label class="multi">{{localize "WILDPATH.BUILDER.Area.Blocks"}}
       <multi-select name="wildpath.builder.area.blocks" aria-label="{{localize "WILDPATH.BUILDER.Area.Blocks"}}">{{selectOptions b.choices.areaBlocks selected=b.values.area.blocks localize=true}}</multi-select></label>
     {{#if b.areaIsPlaced}}
@@ -532,6 +536,16 @@
     <legend>{{localize "WILDPATH.BUILDER.Push.Legend"}}</legend>
     <label>{{localize "WILDPATH.BUILDER.Push.Distance"}}
       <input type="number" name="wildpath.builder.push.distance" value="{{b.values.push.distance}}" min="0" step="5"></label>
+    <label>{{localize "WILDPATH.BUILDER.Push.Up"}}
+      <input type="number" name="wildpath.builder.push.up" value="{{b.values.push.up}}" min="0" step="5"></label>
+    {{#if b.rollIsSave}}{{#unless b.values.push.onSuccess}}
+    <label>{{localize "WILDPATH.BUILDER.Push.Success"}}
+      <input type="number" name="wildpath.builder.push.success" value="{{b.values.push.success}}" min="0" step="5"></label>
+    <label>{{localize "WILDPATH.BUILDER.Push.FailedBy"}}
+      <input type="number" name="wildpath.builder.push.failedBy" value="{{b.values.push.failedBy}}" min="0" step="1"></label>
+    <label>{{localize "WILDPATH.BUILDER.Push.FailedDistance"}}
+      <input type="number" name="wildpath.builder.push.failedDistance" value="{{b.values.push.failedDistance}}" min="0" step="5"></label>
+    {{/unless}}{{/if}}
     {{#if b.values.push.distance}}
     {{> checkbox name="wildpath.builder.push.toward" on=b.values.push.toward label="WILDPATH.BUILDER.Push.Toward"}}
     {{> checkbox name="wildpath.builder.push.self" on=b.values.push.self label="WILDPATH.BUILDER.Push.Self"}}

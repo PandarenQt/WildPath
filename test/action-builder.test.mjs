@@ -361,7 +361,7 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
     push: {distance: 25, toward: true, maxSize: "huge"}};
   assert.deepEqual(builderGaps(harpoon), []);
   const view = definitionToBuilder(harpoon);
-  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false, self: false}]);
+  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false, self: false, success: null, failedBy: null, failedDistance: null, up: null}]);
   assert.equal(submit(harpoon, {}).changed, false);
   const changed = submit(harpoon, {push: {toward: false, maxSize: "", onSuccess: true}, area: {height: ""}, targets: {atLeast: ""}});
   assert.deepEqual(changed.definition.push, {distance: 25, on: "success"});
@@ -712,9 +712,16 @@ test("a spell cast at a fixed level with no slot, and slots that add healing, ta
 test("a lasting area: what it does to creatures in it, hides, slows, blocks, and what ends it", () => {
   const cloud = invented({tags: ["spell", "school:conjuration"], targeting: {type: "area"}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
     area: {shape: "radial", size: {value: 20, unit: "ft"}, persistence: {duration: {unit: "round", value: 10}, triggers: []}}});
-  const thick = built(cloud, {area: {obscures: "heavily", affects: "enemies", difficult: true, blocks: ["sight", "move"], endedBy: "wind, tide"}});
+  const thick = built(cloud, {area: {obscures: "heavily", affects: "enemies", difficult: true, difficultCost: 3, blocks: ["sight", "move"], endedBy: "wind, tide"}});
   assert.deepEqual(thick.area.persistence, {oncePerTurn: true, duration: {unit: "round", value: 10}, triggers: [], concentration: false, obscures: "heavily",
-    affects: "enemies", difficultTerrain: {types: []}, blocks: ["sight", "move"], endsWhenReached: [{actions: {tagsAny: ["wind", "tide"]}}]});
+    affects: "enemies", difficultTerrain: {types: [], cost: 3}, blocks: ["sight", "move"], endsWhenReached: [{actions: {tagsAny: ["wind", "tide"]}}]});
+  assert.equal(built(cloud, {area: {ends: ["itemGone"]}}).area.persistence.endsWhen, "itemGone");
+  const both = built(cloud, {area: {ends: ["sourceUnconscious", "itemLost"]}});
+  assert.deepEqual([both.area.persistence.endsWhen, builderGaps(both)], [["sourceUnconscious", "itemLost"], []]);
+  assert.equal("endsWhen" in built(both, {area: {ends: []}}).area.persistence, false);
+  const ring = {...cloud, area: {...cloud.area, width: {value: 5, unit: "ft"}}};
+  assert.deepEqual([built(ring, {area: {ends: ["itemGone"]}}).area.width, "width" in built(ring, {area: {shape: "cube"}}).area],
+    [{value: 5, unit: "ft"}, false], "a ring stays a ring");
   const added = addBuilderRow(cloud, "triggers");
   assert.equal(validateActionDefinition(added).ok, true);
   assert.deepEqual(builderGaps(added), []);
@@ -828,6 +835,11 @@ test("a push from the middle of the area, half as far on a success, growing with
   assert.deepEqual(made.configuration[0].effects.at(-1), {type: "scalePush", levelChoiceId: made.configuration[0].id, baseLevel: 1, perLevel: 5});
   assert.deepEqual([validateActionDefinition(made).ok, builderGaps(made)], [true, []]);
   assert.deepEqual(built(made, {push: {onSuccess: true}}).push, {distance: 10, from: "area", on: "success"}, "on a success instead: not half");
+  const graded = built(start, {push: {distance: 10, success: 5, failedBy: 5, failedDistance: 20, up: 10}});
+  assert.deepEqual(graded.push, {distance: 10, success: 5, failedBy: {by: 5, distance: 20}, up: 10});
+  assert.deepEqual([validateActionDefinition(graded).ok, builderGaps(graded), built(graded, {push: {up: 5}}).push.success], [true, [], 5]);
+  assert.deepEqual(built(start, {push: {up: 15}}).push, {up: 15}, "straight up");
+  assert.equal(built(built(start, {push: {up: 15}}), {push: {up: ""}}).push, null);
 });
 
 test("own areas ended, an area counted in turns and a push of the user are Builder fields, kept unchanged", () => {

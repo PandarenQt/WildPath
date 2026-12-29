@@ -14,7 +14,7 @@ import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
-import { attunementLets, carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, ruleAttuned, shownName, speciesFacts, summonedOwners } from "../helpers/effect-sources.mjs";
+import { attunementLets, carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, ruleAttuned, markedBy, shownName, speciesFacts, summonedOwners } from "../helpers/effect-sources.mjs";
 import { bindOwn, bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { withReplacedCosts } from "../helpers/action-configuration.mjs";
@@ -77,10 +77,11 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
         const observers = [];
         const gates = [];
         // 2024 Disengage: the mover's movement provokes no Opportunity Attacks this turn; Flyby: none while it flies.
-        const avoided = mover.actor?.getOpportunityAttackAvoidance?.() ?? { always: false, movementModes: [] };
+        const avoided = mover.actor?.getOpportunityAttackAvoidance?.()
+            ?? { always: false, movementModes: [] };
         // Its first `feet` of each move, as whole steps of the grid.
         const avoidance = { ...avoided, steps: Math.floor((avoided.feet ?? 0) / (Number(scene.grid?.distance) || 5)) };
-        const disengaged = (mover.actor?.statuses?.has("disengaged") === true) || avoidance.always;
+        const free = (mover.actor?.statuses?.has("disengaged") === true) || avoidance.always;
         // Outside a started encounter movement is not tracked, and provokes nothing (no Opportunity Attacks).
         const tracked = movementTracked(mover.actor);
         for (const token of scene.tokens) {
@@ -99,6 +100,7 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
             // nothing it does, as neither can target the other.
             if (planeOf(token.actor) !== planeOf(mover.actor))
                 continue;
+            const disengaged = free || Boolean(avoided.from?.some(id => markedBy(token.actor, mover.actor, id)));
             // A creature that can't make Opportunity Attacks (Staggering Blow) reacts to no movement.
             const staggered = token.actor.statuses?.has("no-opportunity-attacks") === true;
             // One made as an Opportunity Attack (`asOpportunity`: War Caster's spell) is gated as the common one, Disengage too.
