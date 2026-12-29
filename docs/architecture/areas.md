@@ -1087,7 +1087,7 @@ went with it, and the Dagger was back to 75%.
   one's end ends both, and a GM's drag of the margin alone is put back. `side`, for a wall or a ring (a radial area with a
   `width`) only: the side its caster stands on as it is laid, or the other; or a `{{choice}}` of the two (`onSideOf`, by field
   centers: a wall's line, a ring's inside and outside; a caster standing in line with the wall has both). Refused: an emanation
-  or one cast on an object (make it larger), and in its own persistence what would end or move it alone. What a creature in the
+  or one cast on an object (make it larger), a hidden area (its margin would show where it is), and in its own persistence what would end or move it alone. What a creature in the
   wall and near it takes once goes in the margin's triggers alone, as the margin covers the wall too. Shortcut: a wall that sinks
   (`clock.resize.top`) does not take its margin's height along.
 - **Ending with its caster (2026-11-21, wave D S2).** `persistence.endsWhen: "sourceDies"` (or `"sourceIncapacitated"`, below; absent, the
@@ -1743,7 +1743,7 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   save for one struck that saves. shortcut: no ceiling stops a lift.
   Toward a creature it hit (a grapnel) is `{self: true, toward: true}`; from a burst's centre `{from: "area"}`; sideways
   `{choose: "space"}`.
-- **Worked-out distance (2026-12-06, SRD gap push-distance-expression). `push.distanceExpression` (a ValueExpression)
+- **Worked-out distance (2026-12-06, SRD gap push-distance-expression).** `push.distanceExpression` (a ValueExpression)
   gives the feet for its user in place of `distance`, never below 0 (`pushDistance` in `module/helpers/forced-movement.mts`),
   read alike by the before-push window (its event's `distance`) and the adapter; `distance` stays required, the fallback when
   the expression cannot be read. Arcane Hand's Forceful Hand is `{distance: 5, distanceExpression: 5 + 5 x summon.mod,

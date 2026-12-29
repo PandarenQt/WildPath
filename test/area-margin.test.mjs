@@ -26,6 +26,7 @@ test("a margin is validated: a placed area's, a side only for a wall or a ring, 
     assert.deepEqual(reasons(bad), [at], JSON.stringify(bad));
   }
   assert.deepEqual(reasons({distance: 10, persistence: near}, {shape: "emanation"}), [at]);
+  assert.deepEqual(reasons({distance: 10, persistence: near}, {}, {hidden: true}), [at], "it would show where a trap lies");
   for ( const own of [{concentration: true}, {duration: {unit: "round", value: 1}}, {margin: {distance: 5, persistence: near}}, {clock: {ends: 2}}] ) {
     assert.deepEqual(reasons({distance: 10, persistence: {...near, ...own}}), [`${at}.persistence`], JSON.stringify(own));
   }

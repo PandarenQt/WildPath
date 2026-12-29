@@ -700,6 +700,9 @@ test("a lasting area: what it does to creatures in it, hides, slows, blocks, and
   const both = built(cloud, {area: {ends: ["sourceUnconscious", "itemLost"]}});
   assert.deepEqual([both.area.persistence.endsWhen, builderGaps(both)], [["sourceUnconscious", "itemLost"], []]);
   assert.equal("endsWhen" in built(both, {area: {ends: []}}).area.persistence, false);
+  const ring = {...cloud, area: {...cloud.area, width: {value: 5, unit: "ft"}}};
+  assert.deepEqual([built(ring, {area: {ends: ["itemGone"]}}).area.width, "width" in built(ring, {area: {shape: "cube"}}).area],
+    [{value: 5, unit: "ft"}, false], "a ring stays a ring");
   const added = addBuilderRow(cloud, "triggers");
   assert.equal(validateActionDefinition(added).ok, true);
   assert.deepEqual(builderGaps(added), []);

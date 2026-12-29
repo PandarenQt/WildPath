@@ -2609,6 +2609,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       || ((margin.side != null) && !["caster", "other"].includes(margin.side) && !bound?.has(/^\{\{([\w-]+)\}\}$/u.exec(margin.side)?.[1])) ) {
       fail(".margin", "A lasting area's margin is {distance: feet, side?: \"caster\", \"other\" or a {{choice}} of them, persistence: <lasting area>}.");
     } else if ( surrounds ) fail(".margin", "Only a placed area has a margin: an emanation, or one cast on an object, is made larger instead.");
+    else if ( persistence.hidden ) fail(".margin", "A hidden area has no margin, which everyone would see.");
     else if ( (margin.side != null) && !["wall", "ring"].includes(shape) ) fail(".margin.side", "Only a wall or a ring (a radial area with a width) has sides.");
     else {
       validateAreaPersistence(margin.persistence, errors, `${path}.margin.persistence`, null, bound);

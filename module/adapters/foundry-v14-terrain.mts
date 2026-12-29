@@ -41,8 +41,8 @@ export function regionDifficulty(region: TerrainRegion, action="walk") {
 /** How many times as much a space of `difficulty` (above 1) with terrain of `types` costs `actor`, by its `terrain.cost` Modifiers. */
 export function terrainCost(actor: TerrainToken["actor"], difficulty: number, types: readonly string[] = []) {
   if ( !(difficulty > 1) ) return difficulty;
-  return Math.max(1, ["terrain.cost", ...types.map(type => `terrain.cost.${type}`)]
-    .reduce((sum, domain) => sum + (Number(actor?.getStatistic?.([domain])?.totalModifier) || 0), difficulty));
+  // Asked for together, so one Modifier naming several of these counts once.
+  return Math.max(1, difficulty + (Number(actor?.getStatistic?.(["terrain.cost", ...types.map(type => `terrain.cost.${type}`)])?.totalModifier) || 0));
 }
 
 /**

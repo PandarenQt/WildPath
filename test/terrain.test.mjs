@@ -91,11 +91,14 @@ test("an attached area's Difficult Terrain never slows the creature it is attach
 test("terrain of another cost, and a creature's terrain.cost rules, make one number", () => {
   assert.deepEqual(difficultTerrainBehavior(4).system, {difficulties: {walk: 4}});
   const mire = region({difficulties: {walk: 4}, types: ["mud"]});
-  const wader = (mods, regions=[mire]) => ({...hero(regions), actor: {getStatistic: ([domain]) => ({totalModifier: mods[domain] ?? 0})}});
+  const wader = (mods, regions=[mire]) => ({...hero(regions), actor: {getStatistic: domains => ({totalModifier: Object.entries(mods)
+    .reduce((sum, [named, value]) => sum + (named.split(" ").some(domain => domains.includes(domain)) ? value : 0), 0)})}});
   const pays = (mods, regions) => difficultTerrainPolicy(wader(mods, regions))(step(11))?.amount ?? 5;
   assert.deepEqual([pays({}), pays({"terrain.cost": -1}), pays({"terrain.cost.mud": -2}), pays({"terrain.cost.ice": -2}), pays({"terrain.cost": 1})],
     [20, 15, 10, 20, 25]);
   assert.deepEqual([pays({"terrain.cost": -1}, [region()]), pays({"terrain.cost": -9}, [region()])], [5, 5], "never below its distance");
+  const sleet = region({difficulties: {walk: 4}, types: ["ice", "snow"]});
+  assert.equal(pays({"terrain.cost.ice terrain.cost.snow": -1}, [sleet]), 15, "one rule for both kinds counts once");
   assert.equal(creatureSpaceTerrainPolicy(null, null), null);
   const reasons = difficultTerrain => validateActionDefinition({schemaVersion: 1, id: "a", label: "A", targeting: {type: "area"},
     area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value: 1}, triggers: [], difficultTerrain}}}).ok;

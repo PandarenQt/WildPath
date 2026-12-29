@@ -722,7 +722,6 @@ const WRITERS = {
             push.from ??= "area";
         else
             delete push.from;
-        // Half as far on a success only when a failure is what pushes.
         // Without a save nobody succeeds or fails by a number.
         const saved = Boolean(next.save) && !push.choose && (push.on !== "success");
         if (saved && !push.on && success)
@@ -737,6 +736,7 @@ const WRITERS = {
             push.up = up;
         else
             delete push.up;
+        // Half as far on a success only when a failure is what pushes.
         if (value("half") && !push.on && !push.success)
             push.half = true;
         else
@@ -882,7 +882,8 @@ const WRITERS = {
             unit: area.size?.unit ?? "ft" };
         if (area.shape === "line")
             area.width = { ...(area.width ?? {}), value: number(value("width")) ?? 5, unit: area.width?.unit ?? "ft" };
-        else
+        // A ring's or a wall's width has no field: it stays while its shape does.
+        else if (changed("shape"))
             delete area.width;
         // A cylinder's or a wall's height (negative: it reaches down).
         const height = number(value("height"));

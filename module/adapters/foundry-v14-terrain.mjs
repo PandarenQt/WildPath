@@ -19,8 +19,8 @@ export function regionDifficulty(region, action = "walk") {
 export function terrainCost(actor, difficulty, types = []) {
     if (!(difficulty > 1))
         return difficulty;
-    return Math.max(1, ["terrain.cost", ...types.map(type => `terrain.cost.${type}`)]
-        .reduce((sum, domain) => sum + (Number(actor?.getStatistic?.([domain])?.totalModifier) || 0), difficulty));
+    // Asked for together, so one Modifier naming several of these counts once.
+    return Math.max(1, difficulty + (Number(actor?.getStatistic?.(["terrain.cost", ...types.map(type => `terrain.cost.${type}`)])?.totalModifier) || 0));
 }
 /**
  * The step cost policy (movement-paths.mjs) of `token`'s voluntary moves through Difficult Terrain; null when its Scene
