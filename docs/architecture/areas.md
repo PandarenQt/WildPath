@@ -1885,6 +1885,26 @@ Region sheet. `environmentContext` tests only tagged Regions, by the Token's cen
 tags as `environment.<tag>` (rule-elements.md, "Water and other environment tags"). A lasting area's own Region is not
 tagged and is never tested.
 
+## Rules of a place or a fight (2026-12-29)
+
+A Scene, a Region or a combat may carry rule elements and Triggers of its own, which count for every creature there:
+
+```json
+"flags.wildpath.rules": {
+  "name": "Holy ground",
+  "ruleElements": [{"schemaVersion": 1, "id": "font", "type": "Modifier", "data": {"domains": ["save"], "value": 2}}],
+  "except": {"equals": {"path": "actor.system.details.type", "value": "undead"}}
+}
+```
+
+`except` is a Predicate over the creature; one it holds for is left out. Only the GM edits the flag, from the Region or Scene
+configuration ("Edit Rules") or the combat tracker's menu ("Rules of This Fight"); `readPlaceRules` checks what is typed and
+`placeRuleProblem` (rule-elements.mjs) refuses parts that need an owning Item, effect or creature. `placeRules(actor)` finds the
+places a creature is in: its Token's Scene, the Regions its center and elevation are in, and its combat (also with no map).
+Each is one more owner in `grantOwners`, `getStatistic` and the automation dispatcher, never stored on the creature.
+The runtime prepares a creature again on every client when it enters or leaves, or when the rules or their place change.
+A Trigger runs for each creature there, on the active GM like any other; its Action is written in it, as a place owns no Actions.
+
 ## Auras and Emanations
 
 Future auras and emanations should derive from token footprints and grid-native radial expansion.

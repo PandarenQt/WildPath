@@ -783,6 +783,25 @@
       "LightlyObscured": "Lightly obscured",
       "LightlyObscuredHint": "Creatures standing here are lightly obscured, such as by fog or foliage, even in bright light."
     },
+    "PLACE": {
+      "Title": "Rules of This Place",
+      "Fight": "Rules of This Fight",
+      "Edit": "Edit Rules",
+      "Save": "Save Rules",
+      "Intro": "These rules count for every creature here, for as long as it is here. Leave them empty for none.",
+      "Name": "Name",
+      "NameHint": "Shown where a roll's bonuses are listed.",
+      "DefaultName": "Rules of this place",
+      "Rules": "Rules",
+      "RulesHint": "Build the rules on an item, then drop the item here to add them. Or write them as on an item's Advanced tab.",
+      "Except": "Not for creatures that match",
+      "ExceptHint": "A condition as on an item's Advanced tab, for example {\"equals\": {\"path\": \"actor.system.details.type\", \"value\": \"undead\"}}. Empty: everyone.",
+      "BadJson": "{field}: this is not valid JSON. {reason}",
+      "BadExcept": "Not for creatures that match: this condition can't be read.",
+      "OwnOnly": "This kind of rule works only on an item or effect of the creature's own.",
+      "OwnTrigger": "This Trigger works only on an item or effect of the creature's own.",
+      "NoAction": "This Trigger needs an Action written in it (action)."
+    },
     "WILLING": {
       "Title": "Willing target",
       "Prompt": "Is {name} willing to be the target of {action}?",

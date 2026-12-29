@@ -393,13 +393,15 @@ export function itemEndings(item, gone=false) {
 }
 
 /**
- * What a creature's summoner's `SummonRules` give it (Actor#summonOwners) as rule owners like its Items, whose Triggers the
- * automation and reaction adapters read: `summon-<id of the summoner's Item or effect>-<place>` (one Item
- * may give several), no document of its creature's.
+ * What a creature's summoner's `SummonRules` give it (Actor#summonOwners) and what the place it stands in and its fight do
+ * (Actor#placeOwners), as rule owners like its Items, whose Triggers the automation and reaction adapters read:
+ * `summon-<id of the summoner's Item or effect>-<place>` (one Item may give several) and `place-<id of the Scene, Region
+ * or combat>`, no document of its creature's.
  */
 export function summonedOwners(actor) {
-  return (actor?.summonOwners?.() ?? []).map(({ruleElements=[], source}, index) => ({id: `summon-${source?.id ?? "rules"}-${index}`, type: "summon-rules",
-    name: source?.name ?? "", system: {ruleElements}}));
+  return [...(actor?.summonOwners?.() ?? []).map(({ruleElements=[], source}, index) => ({id: `summon-${source?.id ?? "rules"}-${index}`, type: "summon-rules",
+    name: source?.name ?? "", system: {ruleElements}})),
+  ...(actor?.placeOwners?.() ?? []).map(({ruleElements, source}) => ({id: `place-${source.id}`, type: "place-rules", name: source.name, system: {ruleElements}}))];
 }
 
 /** The Item a rule owner is or, for an effect on an Item, is on; null for an effect on a creature. */

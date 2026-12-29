@@ -4,6 +4,7 @@ import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
 import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
@@ -91,6 +92,10 @@ const CLEAVE_ATTACK = Object.freeze({schemaVersion: 1, id: "cleave", type: "Atta
 const RULES_CACHE = new WeakMap();
 /** Creatures whose condition immunities are being worked out: their own conditions are not suppressed meanwhile. */
 const READING_IMMUNITIES = new WeakSet();
+/** Creatures whose place's rules are being worked out: what an exemption asks of them is read without those. */
+const READING_PLACE = new WeakSet();
+/** The place rules each creature was last prepared with, as text (`placeChanged`). */
+const PREPARED_PLACE = new WeakMap();
 /** Creatures being prepared: the auras around them are left out (a Token being made would build its Actor again). */
 const PREPARING = new WeakSet();
 export {invalidateRules};
@@ -363,9 +368,9 @@ export default class WildPathActor extends Actor {
     modifiers.push(...collectRuleElementModifiers(carryingRules(this.system?.carrying), {actor: this, domains, source: null, context: seen}));
     // What its own data gives it (a vehicle's deck: `occupancy.share`).
     modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this, domains, source: null, context: seen}));
-    // What its summoner's features give it (summonOwners), and the auras around it (game.wildpath.auras) when a roll or
-    // defense is read; data preparation leaves those out.
-    for ( const {ruleElements, source} of [...this.summonOwners(), ...(auras ? this.auraOwners() : [])] ) {
+    // What its summoner's features give it (summonOwners), what the place it stands in does (placeOwners), and the auras
+    // around it (game.wildpath.auras) when a roll or defense is read; data preparation leaves those out.
+    for ( const {ruleElements, source} of [...this.summonOwners(), ...this.placeOwners(), ...(auras ? this.auraOwners() : [])] ) {
       modifiers.push(...collectRuleElementModifiers(ruleElements, {actor: this, domains, source, context: seen}));
     }
 
@@ -544,6 +549,25 @@ export default class WildPathActor extends Actor {
       return (summoner.getSummonRules?.(token.flags.wildpath.summon.tags ?? []) ?? [])
         .map(entry => ({ruleElements: entry.rules, source: entry.source?.parent ?? entry.source}));
     });
+  }
+
+  /**
+   * The rule owners (`{ruleElements, source}`) the Scene and Regions it stands in and the fight it is in give it
+   * (adapters/foundry-v14-place-rules.mts). Every rule read includes them (grantOwners), preparing too.
+   */
+  placeOwners() {
+    if ( READING_PLACE.has(this) ) return [];
+    const owners = cachedRules(this, "placeOwners", () => {
+      READING_PLACE.add(this);
+      try { return placeRules(this); } finally { READING_PLACE.delete(this); }
+    });
+    if ( PREPARING.has(this) ) PREPARED_PLACE.set(this, JSON.stringify(owners));
+    return owners;
+  }
+
+  /** Whether it was last prepared under other place rules than it stands under now (refreshPlaceRules prepares it again). */
+  placeChanged() {
+    return JSON.stringify(this.placeOwners()) !== (PREPARED_PLACE.get(this) ?? "[]");
   }
 
   /**
@@ -1844,6 +1868,7 @@ function grantOwners(actor, untrained=untrainedArmor(actor)) {
     // What its own data gives it (a vehicle's immunities).
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
     ...(actor.summonOwners?.() ?? []),
+    ...(actor.placeOwners?.() ?? []),
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
     {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}},
     {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}},

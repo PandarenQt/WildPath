@@ -5,6 +5,7 @@ import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mj
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
+import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -327,6 +328,7 @@ export function registerFoundryV14MultiplayerResolution({
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createItem", "updateItem", "deleteItem"] ) {
     globalThis.Hooks?.on?.(hook, document => refreshSummonsOf(document, {game}));
   }
+  followPlaceRules(game);
   // An effect whose duration runs out is deleted by V14 itself (CONFIG.ActiveEffect.expiryAction "delete", wildpath.mjs).
   globalThis.Hooks?.on?.("deleteRegion", region => areas.onRegionDeleted(region));
   // A Token taken to another Scene (a portal, cut and paste) is made there and deleted here, `replacements` naming the new
@@ -4800,7 +4802,9 @@ export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
   // One V14 has not built yet (`isLazyDelta`) is prepared with this hour once something asks for it.
   const scenes = collectionContents(game.scenes).map(scene => ({tokens: collectionContents(scene.tokens).filter(token => !token.isLazyDelta)}));
   const reading = worldCreatures({actors: game.actors, scenes}).filter(actor => collectionContents(actor.items)
-    .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads));
+    .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads)
+    // Those of the place it stands in too.
+    || (actor.placeOwners?.() ?? []).some(system => reads({system})));
   // Its summons read its `SummonRules`, so they are prepared after it.
   const [prepared, summoners] = [new Set(reading), new Set(reading.map(actor => actor.uuid))];
   if ( summoners.size ) for ( const scene of scenes ) for ( const token of scene.tokens ) {
@@ -4826,6 +4830,35 @@ export function refreshSummonsOf(document, {game=globalThis.game}={}) {
   const summons = collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
     .filter(token => summonerFromToken(token)?.uuid === summoner.uuid).map(token => token.actor).filter(Boolean);
   return prepareAgain([...new Set(summons)], game);
+}
+
+/**
+ * Of `actors`, those now under other rules of a place or a fight than they were prepared with (Actor#placeChanged) are
+ * prepared again on this client: one came into a ruled Region or left it, or the GM changed its rules. Nothing is written.
+ */
+export function refreshPlaceRules(actors, {game=globalThis.game}={}) {
+  const changed = [...new Set(actors)].filter(actor => actor?.placeChanged?.());
+  return changed.length ? prepareAgain(changed, game) : [];
+}
+
+/** Runs refreshPlaceRules when a Token, a Region, a Scene's flags or a fight may have changed whose rules hold for whom. */
+function followPlaceRules(game) {
+  // One V14 has not built yet (`isLazyDelta`) is prepared where it stands once something asks for it.
+  const creaturesOf = tokens => collectionContents(tokens).filter(token => !token.isLazyDelta).map(token => token.actor);
+  const follow = (hooks, actorsOf) => {
+    for ( const hook of hooks ) globalThis.Hooks?.on?.(hook, (...args) => refreshPlaceRules(actorsOf(...args), {game}));
+  };
+  follow(["createToken", "updateToken"], token => creaturesOf([token]));
+  // An unlinked one's creature goes with it.
+  follow(["deleteToken"], token => (token.actorLink ? creaturesOf([token]) : []));
+  // Lasting areas come and move all the time: only a Region with rules, or whose flags changed, is looked at.
+  follow(["createRegion", "updateRegion", "deleteRegion"], (region, changed) => ((carriesRules(region) || changed?.flags?.wildpath)
+    ? creaturesOf(region.parent?.tokens) : []));
+  follow(["updateScene", "deleteScene"], scene => creaturesOf(scene.tokens));
+  follow(["createCombat", "updateCombat", "deleteCombat"], combat => collectionContents(combat.combatants).map(combatant => combatant.actor));
+  follow(["createCombatant", "deleteCombatant"], combatant => [combatant.actor]);
+  // The world's Actors were prepared before its Scenes were there.
+  refreshPlaceRules([...collectionContents(game.actors), ...collectionContents(game.scenes).flatMap(scene => creaturesOf(scene.tokens))], {game});
 }
 
 /** Prepares `changed` again on this client, their sheets and their Tokens' vision and light with them; nothing is written. */
