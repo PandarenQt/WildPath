@@ -31,6 +31,8 @@ export const TRIGGER_MOMENTS = Object.freeze({
     bloodied: { event: "damage.subjected", kind: "automation", fixed: { becameBloodied: true }, who: AROUND },
     // Hit Points it got back, whoever healed it; never Temporary Hit Points.
     healed: { event: "healing.received", kind: "automation", match: {}, who: AROUND },
+    // Another creature's Action that had it as a target; its tags narrow it, "spell" being any spell here too.
+    reached: { event: "action.received", kind: "automation", match: {}, attack: true, fixed: { self: false }, who: AROUND },
     turnStart: { event: "turn.started", kind: "automation", who: AROUND },
     turnEnd: { event: "turn.ended", kind: "automation", who: AROUND },
     roundStart: { event: "round.started", kind: "automation", rounds: true, who: AROUND },

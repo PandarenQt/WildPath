@@ -980,6 +980,16 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   that heals never loops. `overheal` counts what the healing was to give, not what the creature's own `healing.received`
   Modifiers would add or scale it by (halved healing tells too much), and is 0 outside an Action. (`healing.applied` is another name: only a `kind: "healer"` or
   `"shared-healing"` rule reads it.) The Trigger row offers it.
+- `action.received` (2026-12-29) is raised on each living creature an Action reached, once that Action has completed: hit or
+  missed, saved or not, and once however many of its attacks were made at it (`reportReached`). Its tags are the Action's and
+  its attack's (`spell`, `cast`, `melee`, `attack:weapon`, `weapon:<id>`; `hit` and `critical` only where that creature was
+  hit), so `match: {tagsAll: ["spell"]}` is "when a spell reaches you". `event.data` is `{self, actionDefinitionId, castLevel,
+  resolutionId}`, and `hitsOnTarget` and `missesOnTarget` of an attack; `self` is true for its own Action. The Action's creature
+  is the target (`trigger-target`). Example, "after a creature's spell reaches you, it takes 5 force damage": `{event:
+  "action.received", match: {tagsAll: ["spell"]}, predicate: {equals: {path: "event.data.self", value: false}}, action:
+  {targetChoice: {from: "trigger-target"}, damage: [...]}}`. It answers after the Action, so it changes nothing of it (a
+  reaction does). Not raised for a creature the Action left out, one it killed, a countered Action, nor for what a Trigger or a lasting
+  area runs, so a spell's lasting area tells it as it is cast alone. The Trigger row offers it.
 - `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
   has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
   as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die

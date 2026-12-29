@@ -1895,6 +1895,7 @@
           "damaged": "you take damage",
           "bloodied": "damage makes you Bloodied (half your Hit Points or fewer)",
           "healed": "you regain Hit Points",
+          "reached": "another creature's Action reaches you",
           "turnStart": "your turn starts",
           "turnEnd": "your turn ends",
           "roundStart": "a combat round starts",
@@ -1927,6 +1928,8 @@
         "AttackLabel": "Kind of attack",
         "Attack": {
           "Any": "any attack",
+          "AnyAction": "any Action",
+          "AnySpell": "any spell",
           "melee": "a melee attack",
           "ranged": "a ranged attack",
           "weapon": "a weapon attack",

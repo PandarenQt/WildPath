@@ -4,7 +4,7 @@ import test from "node:test";
 import {createResolutionState} from "../module/helpers/resolution-state.mjs";
 import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
-const REPORTS = ["reportDropped", "reportTests", "reportHealed", "raiseActionPoolChanges"];
+const REPORTS = ["reportDropped", "reportTests", "reportHealed", "reportReached", "raiseActionPoolChanges"];
 const ADAPTERS = {areas: ["reach", "create", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
   falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution", "onDamaged"], enchantments: ["afterResolution"],
   teleports: ["afterResolution", "toMarks"], mounts: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
@@ -43,7 +43,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "endEffectsWhenChecked", "endEffectsWhenEscaped", "endFailedConcentration", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
   "gmPrompts.afterResolution", "grantChosenItems", "grantRests", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
-  "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportHealed", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
+  "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportHealed", "reportReached", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
   "summons.onDamaged", "teleports.afterResolution", "teleports.toMarks"];
 
 test("a completed Action runs every step once, each finished before the next", async () => {
@@ -54,7 +54,7 @@ test("a completed Action runs every step once, each finished before the next", a
   assert.deepEqual(run.names(), ACTION_STEPS);
   assert.deepEqual(run.early, []);
   assert.deepEqual(result, {reported: true}, "its follow-ups hold its creature");
-  assert.deepEqual(run.warned.sort(), ["reportDropped", "reportHealed", "reportTests"], "a failed Trigger is told, and stops nothing");
+  assert.deepEqual(run.warned.sort(), ["reportDropped", "reportHealed", "reportReached", "reportTests"], "a failed Trigger is told, and stops nothing");
 
   assert.equal(run.calls[0][0], "endEarlierConcentration", "so what the Action leaves is not among what it ends");
   run.inOrder("areas.reach", "areas.create", "endFailedConcentration", "dying.afterResolution");
@@ -87,7 +87,7 @@ test("a completed reaction runs every step of its own once, each finished before
   await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
   assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
     "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "grantRests", "pushes.afterResolution",
-    "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportHealed", "reportTests", "summons.onDamaged"]);
+    "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportHealed", "reportReached", "reportTests", "summons.onDamaged"]);
   assert.deepEqual(run.early, []);
   assert.deepEqual(run.warned.sort(), [...REPORTS].sort());
 

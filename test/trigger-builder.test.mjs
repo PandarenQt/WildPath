@@ -167,7 +167,7 @@ test("the other moments run through the automation dispatcher, only on their own
   const raised = {damaged: ["damage.taken", {damageTaken: {fire: true}}], turnStart: ["turn.started"], turnEnd: ["turn.ended"],
     bloodied: ["damage.subjected", {damage: 6, becameBloodied: true}], initiative: ["initiative.rolled"], shortRest: ["rest.completed", {restType: "shortRest"}], longRest: ["rest.completed", {restType: "longRest"}],
     anyRest: ["rest.completed", {restType: "longRest"}], poolEmpty: ["pool.changed", {resourceId: "embers", from: 1, to: 0}],
-    drops: ["creature.dropped", {killed: true}], healed: ["healing.received", {amount: 4, overheal: 0}],
+    drops: ["creature.dropped", {killed: true}], healed: ["healing.received", {amount: 4, overheal: 0}], reached: ["action.received", {self: false}],
     saveFailed: ["test.resolved", {test: "save", success: false}], saveMade: ["test.resolved", {test: "save", success: true}],
     checkFailed: ["test.resolved", {test: "check", success: false}], checkMade: ["test.resolved", {test: "check", success: true}],
     natural1: ["test.resolved", {test: "attack", natural: 1}], natural20: ["test.resolved", {test: "save", natural: 20}], doubles: ["test.resolved", {test: "attack", doubles: true}],

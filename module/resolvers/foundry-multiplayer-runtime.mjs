@@ -3,7 +3,7 @@ import {eligibilityRefusal, movementMessage, refusalMessage} from "../helpers/re
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatOf, combatTurnContext, creatureToken, creatureTokens, deadCreature, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -2382,7 +2382,7 @@ export const COMPLETION_STEPS = Object.freeze({
   endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
   markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, grantRests, reportDropped,
-  reportTests, reportHealed, actionCompletedFollowUps, raiseActionPoolChanges
+  reportTests, reportHealed, reportReached, actionCompletedFollowUps, raiseActionPoolChanges
 });
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
@@ -2429,6 +2429,9 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   // Nor the `healing.received` Triggers of those it healed.
   steps.reportHealed({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A healing trigger failed", error));
+  // Nor the `action.received` Triggers of those it reached.
+  steps.reportReached({resolutionId, options: {actor}, state, initiatorUserId, used: reactionUsed(state)}, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | An Action's target's trigger failed", error));
   // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
   await steps.releaseHeldSpell({options: {actor}, state});
 }
@@ -2515,6 +2518,9 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Each creature's `healing.received` Triggers, for the Hit Points it regained here.
   steps.reportHealed(event, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A healing trigger failed", error));
+  // Each creature's `action.received` Triggers, for the Action having reached it.
+  steps.reportReached(event, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | An Action's target's trigger failed", error));
   // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
   // those Actions have run (`holdUntil`).
   return steps.actionCompletedFollowUps(event, {automation, fromUuid,
@@ -2778,6 +2784,41 @@ export async function reportHealed({resolutionId, state, initiatorUserId=null}={
       tags: [...tags, ...((tags.includes("spell") && !tags.includes("magical")) ? ["magical"] : [])], targets: healer ? [healer] : [],
       data: {amount, overheal, self, healer, actionDefinitionId: data.actionDefinitionId, resolutionId: data.resolutionId},
       key: `${resolution}:healed:${actor.uuid ?? actor.id}`, initiatorUserId: self ? initiatorUserId : null});
+  }));
+  return runs.flat();
+}
+
+/**
+ * `action.received` on each living creature an Action reached: its targets as it completed, hit or missed, once each however
+ * many of its attacks were made at it, never one it left out (`TARGET_SKIPPED`). Tagged as the Action and its attack's events
+ * are, `hit` and `critical` only where that creature was; the Action's creature is the target. `{self, actionDefinitionId,
+ * castLevel, resolutionId}`, with `hitsOnTarget` and `missesOnTarget` of an attack. Only for an Action a creature used, or one
+ * that Action used in turn (`ownUse`): never a Trigger's or a lasting area's run, so two such Triggers never answer each other.
+ */
+export async function reportReached({resolutionId, options, state, used=true, ownUse=false, initiatorUserId=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  if ( !automation || !state?.actionDefinition || !(used || ownUse) || configurationDeclined(state.configuration) ) return [];
+  const {saveResolution, attackResolution} = state.results ?? {};
+  const at = (list, target) => normalizeArray(list).filter(result => sameTargetRefs(targetLookupRefs(result?.target ?? {}), targetLookupRefs(target)));
+  const reached = new Map(completedTargetRefs(state)
+    .filter(target => target && ![saveResolution, attackResolution].some(resolved => at(resolved?.results, target).some(({code}) => code === "TARGET_SKIPPED")))
+    .map(target => [String(target.tokenId ?? target.uuid ?? target.actorRef ?? ""), target]));
+  if ( !reached.size ) return [];
+  const own = await fromUuid?.(String(state.source?.tokenRef ?? "")) ?? null;
+  const {tags, data: {actionDefinitionId, castLevel}} = actionCompletedEvent({state});
+  const user = state.source ? idsOf(state.source) : null;
+  const runs = await Promise.all([...reached].map(async ([key, target]) => {
+    const placed = own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? target.actorRef ?? "")) ?? null;
+    const actor = placed?.actor ?? placed;
+    if ( !answersEvent(actor, AUTOMATION_EVENT_TYPES.ACTION_RECEIVED) || deadCreature(actor) ) return [];
+    const self = Boolean(options?.actor?.uuid) && (actor.uuid === options.actor.uuid);
+    const hits = at(attackResolution?.hits, target);
+    const shown = attackEventTags({...state, results: {...state.results, attackResolution: {...attackResolution, hits}}}, state.input ?? {});
+    return automation.dispatch(AUTOMATION_EVENT_TYPES.ACTION_RECEIVED, {actor, token: placed?.actor ? placed : creatureToken(actor),
+      tags: [...new Set([...tags, ...shown])], targets: user ? [user] : [],
+      data: {self, actionDefinitionId, castLevel, resolutionId: state.id ?? null,
+        ...(attackResolution ? {hitsOnTarget: hits.length, missesOnTarget: at(attackResolution.misses, target).length} : {})},
+      key: `${resolutionId ?? state.id ?? ""}:reached:${key}`, initiatorUserId: self ? initiatorUserId : null});
   }));
   return runs.flat();
 }
