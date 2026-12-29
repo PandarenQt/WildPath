@@ -592,6 +592,7 @@
         "moved": "creatures it moved",
         "form": "a changed form",
         "items": "items, spells and enchantments on them, and ammunition",
+        "lock": "an opened lock and its door",
         "effects": "effects that ended"
       }
     },
@@ -731,6 +732,9 @@
       "TooSmall": "Only a creature at least one size larger than you.",
       "Extinguish": "Extinguish",
       "Disarm": "Disarm Trap",
+      "PickLock": "Pick the Lock",
+      "ForceLock": "Force the Lock",
+      "OpenLock": "Open the Lock",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
@@ -791,7 +795,8 @@
       "Save": "{ability} saving throw",
       "AtLeast": "counts as {total}",
       "Whose": "{name}: {roll}",
-      "AreaDuration": "{label}: how many rounds it lasts"
+      "AreaDuration": "{label}: how many rounds it lasts",
+      "SummonRounds": "{label}: how many rounds they stay"
     },
     "ABILITYSCORES": {
       "Button": "Ability Scores",
@@ -997,7 +1002,11 @@
       "Occupied": "Another creature is in that space.",
       "OffScene": "That space is off the scene.",
       "NoToken": "Place your Token on this scene to teleport.",
-      "Barred": "An area keeps this creature from moving there."
+      "Barred": "An area keeps this creature from moving there.",
+      "NoMark": "There is no marked destination for this teleport. The GM names one on a Region.",
+      "NoPlace": "{name} stays: no free space at a destination named {marks}.",
+      "Mark": "Teleport Destination",
+      "MarkHint": "A name. Actions and traps that teleport to this name send creatures into this Region."
     },
     "STORED": {
       "Release": "Release {name}",
@@ -1729,10 +1738,13 @@
           "healed": "you regain Hit Points",
           "turnStart": "your turn starts",
           "turnEnd": "your turn ends",
+          "roundStart": "a combat round starts",
+          "roundEnd": "a combat round ends",
           "initiative": "you roll Initiative",
           "shortRest": "you finish a Short Rest",
           "longRest": "you finish a Long Rest",
           "anyRest": "you finish a Short or Long Rest",
+          "downed": "you drop to 0 Hit Points",
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
           "summonEnds": "a creature you summoned drops to 0 Hit Points or leaves",
@@ -1749,7 +1761,8 @@
           "equipped": "this item is equipped",
           "attuned": "this item's bearer attunes to it",
           "ended": "this effect ends",
-          "every": "time passes: every"
+          "every": "time passes: every",
+          "hour": "the clock passes an hour of the day"
         },
         "AttackLabel": "Kind of attack",
         "Attack": {
@@ -1762,6 +1775,9 @@
         "AnyType": "any",
         "DamageAtLeast": "Damage of at least",
         "EveryLabel": "How often",
+        "FromRound": "From round",
+        "EveryRounds": "Every so many rounds",
+        "Hour": "Hour (0 is midnight)",
         "If": "If",
         "AskFirst": "Ask first",
         "WithThis": "Only with this item",
@@ -2076,13 +2092,18 @@
         "Creature": "Creature (UUID)",
         "Count": "How many",
         "Rounds": "Rounds",
+        "RoundsHint": "A number, or a formula such as 1d4 or level. A round is 6 seconds, so 10 rounds are 1 minute.",
         "UntilDismissed": "until dismissed",
         "Hint": "Paste the creature's UUID: its sheet's header copies it. Leave it empty for no summon."
       },
       "Teleport": {
         "Legend": "Does it teleport its user?",
         "Distance": "Up to (ft)",
-        "WithTargets": "Its targets go too"
+        "WithTargets": "Its targets go too",
+        "Marks": "Or to marked Regions (names, with commas)",
+        "Random": "A random one of them",
+        "TargetsOnly": "Only the targets go, not the user",
+        "Hint": "Mark a Region in its settings, under Appearance: Teleport Destination. With a save or an attack, only targets that fail or are hit go."
       },
       "Push": {
         "Legend": "Does it push or pull?",
@@ -2872,6 +2893,7 @@
       "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",
       "AreaLeavesNoCaster": "A section of {name} opened, but its caster's Token isn't on the Scene, so nothing was left in its space.",
       "AreaDurationUnread": "Wild Path: how long {name} lasts couldn't be worked out, so it lasts until it is ended.",
+      "SummonRoundsUnread": "Wild Path: how long the creatures of {name} stay couldn't be worked out, so they stay until dismissed.",
       "AreaPressed": "{name} ended: a move carried its edge across a creature it keeps out or in.",
       "AreaSpentNoCaster": "{name} was set off, but its caster's Token isn't on the Scene, so the area it leaves wasn't made.",
       "OpensNoArea": "Wild Path: {name} opens its openings across the area that runs it, and no area ran it, so nothing opened.",
@@ -3092,6 +3114,16 @@
       "ac": "Your own AC (optional)",
       "hp": "Your own Hit Points (optional)",
       "Place": "Place"
+    },
+    "LOCK": {
+      "Legend": "Lock (optional)",
+      "Hint": "Creatures beside it can pick, force or unlock it. Place it on a drawn door to open that door too, and lock the drawn door.",
+      "pickDC": "DC to pick (thieves' tools)",
+      "forceDC": "DC to force (Athletics)",
+      "key": "Name of the item that opens it",
+      "sealed": "Sealed by magic",
+      "sealBonus": "The seal raises both DCs by (empty: nothing opens it)",
+      "Opened": "{name} opens {lock}."
     },
     "CRAFT": {
       "Button": "Craft for a character",

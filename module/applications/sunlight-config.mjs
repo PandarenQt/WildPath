@@ -31,6 +31,17 @@ export function checkboxGroup(name, checked, label, hint) {
     <p class="hint">${localize(hint)}</p>`;
     return group;
 }
+/** The same for one line of text (environment-config.mts). */
+export function textGroup(name, value, label, hint) {
+    const group = globalThis.document.createElement("div");
+    group.className = "form-group";
+    const id = `wildpath-text-${++checkboxes}`;
+    group.innerHTML = `<label for="${id}">${localize(label)}</label>
+    <div class="form-fields"><input type="text" id="${id}" name="${name}"></div>
+    <p class="hint">${localize(hint)}</p>`;
+    group.querySelector("input").setAttribute("value", value);
+    return group;
+}
 export function registerSunlightConfig() {
     const hooks = globalThis.Hooks;
     for (const sheet of SHEETS)

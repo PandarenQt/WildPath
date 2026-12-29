@@ -432,9 +432,9 @@ export default class WildPathItem extends Item {
       Object.assign(built.intent, chosen);
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }
-    // A teleport lands where its creature's player clicks (Misty Step).
+    // A teleport lands where its creature's player clicks (Misty Step), unless it goes to a marked place.
     const teleport = definition.ok ? definition.definition?.teleport : null;
-    if ( teleport ) {
+    if ( teleport && !teleport.to ) {
       if ( !sourceToken || !globalThis.canvas?.ready || (sourceToken.parent !== globalThis.canvas.scene) ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.TELEPORT.NoToken"));
         return false;

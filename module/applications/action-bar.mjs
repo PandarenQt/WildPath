@@ -3,6 +3,7 @@ import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffect
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
 import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { lockBeside } from "../adapters/foundry-v14-locks.mjs";
 import { disarmableArea } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { placeContext } from "../adapters/foundry-v14-senses.mjs";
 import { mayMount } from "../adapters/foundry-v14-mounts.mjs";
@@ -216,9 +217,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         // Disarm: beside a trap it has found.
         const token = this.#sourceToken(actor);
         const disarms = disarmableArea(token) !== null;
+        const lock = lockBeside(token);
         // Mount: only while its first target is a creature it may ride.
         const mountable = mayMount(token, [...(globals.game.user?.targets ?? [])][0]?.document);
-        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, bonusShove, legacyRules, target, disarms, mountable, ownsTarget: target?.isOwner === true,
+        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, bonusShove, legacyRules, target, disarms, lock, mountable, ownsTarget: target?.isOwner === true,
             riding: mountOf(token) !== null })).filter(action => action !== null);
     }
     /** The shown creature's Token on the canvas: the controlled one, else its first. */

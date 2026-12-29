@@ -473,9 +473,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   if ( definition.rider?.reduceDamage != null ) validateReduceDamage(definition.rider.reduceDamage, errors);
   if ( definition.rider != null ) validateRiderNumbers(definition, errors);
-  if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
-  }
+  if ( definition.teleport ) validateTeleport(definition.teleport, errors);
   // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
   if ( definition.moveArea && (!definition.moveArea.of || ((definition.moveArea.distance != null) && !(Number(definition.moveArea.distance) > 0))
     || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
@@ -1872,6 +1870,12 @@ function validateSummon(summon, errors) {
   const count = summon.count ?? 1;
   if ( !Number.isInteger(count) || (count < 1) || (count > 20) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "summon.count", "A summon's count is a whole number from 1 to 20."));
+  // How long they stay: a number of rounds, or a ValueExpression of them (dice too) worked out once as they appear.
+  const {rounds} = summon;
+  if ( (rounds != null) && !isPlainObject(rounds) && !(["number", "string"].includes(typeof rounds) && Number.isFinite(Number(rounds))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.rounds", "A summon's rounds is a number of rounds, or a ValueExpression of them."));
+  }
+  if ( isPlainObject(rounds) ) validateValueExpressionShape(rounds, "summon.rounds", errors);
   // Each creature's own count (Dancing Lights), a whole number or a ValueExpression worked out when cast.
   if ( (summon.counts != null) && (!Array.isArray(summon.counts) || summon.counts.some(entry => !entry?.actorRef || (entry.count == null))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.counts", "A summon's counts by creature are [{actorRef, count}]."));
@@ -2430,6 +2434,27 @@ function validateTargeting(definition, errors) {
   validateValueExpressionShape(targeting.refinementPolicy?.maxSelections, "targeting.refinementPolicy.maxSelections", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.minChoices, "targeting.refinementPolicy.minChoices", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.maxChoices, "targeting.refinementPolicy.maxChoices", errors);
+}
+
+/**
+ * `teleport`: its user goes up to `distance` feet to a space it clicks, or creatures go to a Region the GM marked:
+ * `{to: {marks: [names], random?}, who?: "self" | "targets", withTargets?}` (foundry-v14-teleport's toMarks).
+ */
+function validateTeleport(teleport, errors) {
+  const {distance, to, who, withTargets} = teleport;
+  const fail = (path, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `teleport.${path}`, reason));
+  if ( to == null ) {
+    if ( !(Number(distance) > 0) ) fail("distance", "A teleport goes a positive number of feet.");
+    if ( who != null ) fail("who", "Only a teleport to a marked place (to) says who goes.");
+    return;
+  }
+  if ( distance != null ) fail("distance", "A teleport goes a distance or to a marked place (to), not both.");
+  if ( !isPlainObject(to) || !Array.isArray(to.marks) || !to.marks.length || to.marks.some(mark => (typeof mark !== "string") || !mark.trim())
+    || ((to.random != null) && (typeof to.random !== "boolean")) || Object.keys(to).some(key => !["marks", "random"].includes(key)) ) {
+    fail("to", "A marked place is {marks: [the names of marked Regions], random?: true}.");
+  }
+  if ( (who != null) && !["self", "targets"].includes(who) ) fail("who", "A teleport to a marked place takes its user (\"self\") or its targets (\"targets\").");
+  if ( (who === "targets") && withTargets ) fail("withTargets", "withTargets takes the targets along with its user; who \"targets\" takes them alone.");
 }
 
 function validateArea(area, errors, bound=null) {
@@ -3229,6 +3254,7 @@ function validateItemRow(effect, path, errors) {
  *   once its giver is dead (a swallower's corpse);
  * - `slipHolds: {feet, conditions}`, the bearer's own power to leave a hold of those conditions by spending that much
  *   movement (Slip; Wormlike Movement);
+ * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
@@ -3277,6 +3303,9 @@ function validateHoldMetadata(metadata, path, errors, options) {
     || !Array.isArray(slip.conditions) || !slip.conditions.length || slip.conditions.some(id => (typeof id !== "string") || !id)
     || Object.keys(slip).some(key => !["feet", "conditions"].includes(key))) ) {
     fail("slipHolds", "A power to slip a hold by moving is {feet: a positive number, conditions: [condition ids]}.");
+  }
+  if ( (metadata?.silencesSeal != null) && (typeof metadata.silencesSeal !== "boolean") ) {
+    fail("silencesSeal", "silencesSeal is true or false: whether a lock's magical seal is silent while the effect lasts.");
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");

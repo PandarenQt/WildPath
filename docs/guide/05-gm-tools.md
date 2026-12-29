@@ -143,6 +143,8 @@ To travel by ship, drop the characters on the vehicle's sheet to bring them aboa
 
 Puts a door, a chest or another thing to break in the middle of your view. Its material sets its AC and its size its Hit Points; type your own to change them. Attacks can target it, it has Immunity to Poison and Psychic damage, and its Token goes when it reaches 0 Hit Points. One that still holds gear stays instead, so the characters can search it. A door drawn on the map stays shut: open it yourself. The object stays among your Actors in the **Objects** folder (you may rename it), to drag out again. To clear them all, use **Delete All** on that folder.
 
+**Locks.** The same window can lock the object. Type a DC to pick it, a DC to force it, the name of the item that is its key, or any of them. A magical seal raises both DCs by the number you type, or shuts the lock completely when you type none, and the key does not work until magic silences the seal. A creature within 5 feet then sees the ways to open it among its common actions. Success also opens a door drawn on the map under the object.
+
 ## Share Coins
 
 Splits the coins the party found. Enter them, tick the characters who share, and each one's coins go up by an even part. What doesn't divide is changed into smaller coins: 340 GP and 75 SP among four gives each 85 GP, 18 SP and 7 CP. The chat says what each got, and the few copper left over, which you hand out yourself.
@@ -208,6 +210,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 ## Traps, poisons and contagions
 
 - **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. Only GMs see the square and the chat card of setting it. It springs its save or attack on each creature entering it, and players see the square from then on. A Search or Study check that meets its DC shows it to everyone, and Disarm Trap removes it. When a character's Passive Perception is high enough, you get a private message with a button that shows the trap. To do either yourself, set its Region's Visibility to "Always for Anyone", or delete the Region. A hazard, such as Brown Mold, is visible from the start. A pit drops the creature to its bottom: keep the Token that set it on the Scene, and move a creature that climbs out to a neighbouring square, or delete the Region, so the pit does not spring again.
+- **Teleport destinations.** An Action, a trap or a lasting area can send creatures to a named place. Draw a Region there and type the name under **Teleport Destination** in its settings.
 - **Contagions.** "Infect: Cackle Fever", "Infect: Sewer Plague" and "Infect: Sight Rot" are in the Wild Path Actions compendium.
   - A failed save infects the creature, and its incubation is rolled.
   - When enough of the world's time has passed, its symptoms start.

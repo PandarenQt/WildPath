@@ -23,6 +23,10 @@ class FakeFoundryCombat {
 
   async _onEndTurn() {}
 
+  async _onStartRound() {}
+
+  async _onEndRound() {}
+
   async _clearMovementHistoryOnStartTurn(combatant) {
     (this.historiesCleared ??= []).push(combatant.id);
   }
@@ -523,6 +527,22 @@ test("a start stepped back to and forward again refills what was spent since, an
   assert.equal(pool("breath").value, 0, "no second Recharge roll");
   assert.equal(actor.triggerCalls.length, 1, "its conditions deal their damage once");
   assert.deepEqual(calls, ["turn.started", "death save"]);
+});
+
+test("a round's start and end are raised once each, never again as the rounds are stepped back and forward, nor before a fight", async t => {
+  const {combat} = managedTurnContext({actorA: fakeActor("actor-a"), turn: 0});
+  combat.flags = {wildpath: {}};
+  combat.setFlag = async (_scope, key, value) => { combat.flags.wildpath[key] = value; };
+  const raised = [];
+  restoreGlobals(t, "game");
+  globalThis.game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, wildpath: {automation: {onRound: async (type, round) => { raised.push([type, round]); }}}};
+  const pass = async round => { await combat._onEndRound({round: round - 1}); await combat._onStartRound({round}); };
+  for ( const round of [1, 2, 2, 3] ) await pass(round);
+  assert.deepEqual(raised, [["round.started", 1], ["round.ended", 1], ["round.started", 2], ["round.ended", 2], ["round.started", 3]]);
+  // Another GM took over meanwhile: this client raises nothing.
+  globalThis.game.users.activeGM = {id: "other"};
+  await pass(4);
+  assert.equal(raised.length, 5);
 });
 
 test("a death the turn start's condition damage brought ends its creature's areas before turn.started, and settles last", async () => {

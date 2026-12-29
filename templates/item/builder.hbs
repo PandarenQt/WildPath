@@ -522,8 +522,10 @@
     <label>{{localize "WILDPATH.BUILDER.Summon.Count"}}
       <input type="number" name="wildpath.builder.summon.count" value="{{b.values.summon.count}}" min="1" max="20" step="1"></label>
     <label>{{localize "WILDPATH.BUILDER.Summon.Rounds"}}
-      <input type="number" name="wildpath.builder.summon.rounds" value="{{b.values.summon.rounds}}" min="1" step="1"
-             placeholder="{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}"></label>
+      <input type="text" class="formula" name="wildpath.builder.summon.rounds" value="{{b.values.summon.rounds}}"
+             placeholder="{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}" data-tooltip="WILDPATH.BUILDER.Summon.RoundsHint"
+             {{#if b.summonRoundsError}}aria-invalid="true"{{/if}}></label>
+    {{#if b.summonRoundsError}}<span class="field-error">{{b.summonRoundsError}}</span>{{/if}}
     {{> checkbox name="wildpath.builder.summon.concentration" on=b.values.summon.concentration label="WILDPATH.BUILDER.Concentration"}}
     {{/if}}
     <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>
@@ -534,9 +536,16 @@
     <legend>{{localize "WILDPATH.BUILDER.Teleport.Legend"}}</legend>
     <label>{{localize "WILDPATH.BUILDER.Teleport.Distance"}}
       <input type="number" name="wildpath.builder.teleport.distance" value="{{b.values.teleport.distance}}" min="0" step="5"></label>
-    {{#if b.values.teleport.distance}}
-    {{> checkbox name="wildpath.builder.teleport.withTargets" on=b.values.teleport.withTargets label="WILDPATH.BUILDER.Teleport.WithTargets"}}
+    <label>{{localize "WILDPATH.BUILDER.Teleport.Marks"}}
+      <input type="text" name="wildpath.builder.teleport.marks" value="{{b.values.teleport.marks}}"></label>
+    {{#if b.values.teleport.marks}}
+    {{> checkbox name="wildpath.builder.teleport.random" on=b.values.teleport.random label="WILDPATH.BUILDER.Teleport.Random"}}
+    {{> checkbox name="wildpath.builder.teleport.targetsOnly" on=b.values.teleport.targetsOnly label="WILDPATH.BUILDER.Teleport.TargetsOnly"}}
     {{/if}}
+    {{#if (or b.values.teleport.distance b.values.teleport.marks)}}{{#unless b.values.teleport.targetsOnly}}
+    {{> checkbox name="wildpath.builder.teleport.withTargets" on=b.values.teleport.withTargets label="WILDPATH.BUILDER.Teleport.WithTargets"}}
+    {{/unless}}{{/if}}
+    <p class="hint">{{localize "WILDPATH.BUILDER.Teleport.Hint"}}</p>
   </fieldset>
 
   <fieldset>

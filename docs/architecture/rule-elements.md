@@ -819,6 +819,11 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   fails the count stands still and is kept, not begun anew: an hour's cooldown asked as `missingCondition` of an hour's
   marker therefore comes after two hours. Put such an interval on the marker effect itself. An effect given again
   counts anew.
+  With `data.at` instead of `every` (2026-12-29: a whole hour, 0 midnight to 23), it runs each time the clock passed that hour
+  (`hoursPassed`, by the length of the world calendar's day), at most 24 times a change: a jump of three days passes dawn three
+  times. It keeps no count, so its predicate is asked once the time has moved. A pool that refills at midnight: `{event:
+  "time.elapsed", at: 0, action: {targeting: {type: "self"}, restores: [{resourceId: "embers", amount: 3}]}}`. Time set back and
+  moved on again passes the hour again.
   With `around` it acts on the creatures around its creature's Token. V14 moves no world time in combat by default and WildPath's rests count their
   hours apart, so only the GM advancing time runs it. Ring of Regeneration: `{type: "Trigger", data: {event:
   "time.elapsed", every: {value: 10, units: "minutes"}, predicate: {all: [{equals: {path: "damaged", value: true}},
@@ -950,7 +955,17 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   its `natural`, `total` and `margin` null. It cannot change the save. The Trigger row offers a failed and a made one. Example, "when you fail a death save,
   clear your failures": `{event: "deathSave.resolved", predicate: {equals: {path: "event.data.success", value: false}},
   action: {targeting: {type: "self"}, range: {type: "self"}, deathSaves: {failures: {set: 0}}}}`. Not raised for a failure
-  that damage or an Action's `deathSaves` gives. Only the creature's own Triggers hear it (`around.on: "others"` reads turns only); such a Trigger may act on those `around` it.
+  that damage or an Action's `deathSaves` gives. Only the creature's own Triggers hear it (not `around.on: "others"`); such a Trigger may act on those `around` it.
+- `creature.downed` (2026-12-29) is raised on a creature that dropped to 0 Hit Points, by an Action, a condition's damage or
+  suffocation, or as it died from above 0; a monster that dies of it has had `creature.died` by then. It has no data. Not raised
+  for a creature its own rule kept up, for one whose form dropped instead (`form.dropped`), nor for one already at 0. Its opposite
+  number, `creature.dropped`, is told to the creature that did it.
+- `round.started` and `round.ended` (2026-12-29) are raised by a combat as each round begins and is over, before the first turn's
+  start and after the last turn's end (V14's `Combat#_onStartRound` and `_onEndRound`, on the active GM), on each living creature
+  in it (`onRound`), with `event.data.round`. `data.rounds: {from?, every?}` picks the rounds (`inRounds`): `{from: 3}` is
+  round 3 and on, `{every: 3}` rounds 3, 6 and 9, `{from: 2, every: 3}` rounds 2, 5 and 8. A round is raised once: the combat's
+  `flags.wildpath.roundStarted` and `roundEnded` hold the last one, set back as a fight begins anew. One cut off as the GM's
+  page went away is not run again. Example, a sinking hall: `{event: "round.ended", rounds: {from: 3}, around: {radius: 60}, action: {...}}`.
 - `gear.equipped` and `gear.attuned` (2026-12-29) are raised as gear its creature carries goes on, and as the creature attunes
   to it (`onGearChanged`, from `updateItem` on the active GM). Only that Item's own Triggers hear them, so "when you first
   attune, ..." needs no match; `gear.attuned` also when it is not equipped. "Only the first time" is a counter that never
@@ -1171,7 +1186,12 @@ test: a floor between the two stops it, as it does an aura, Q168). `affects` is 
 - With `on: "others"`, it runs when another creature's own turn starts or ends within `radius` feet, on that creature
   (a Pit Fiend's Fear Aura: "any enemy that starts its turn in the aura"; a Ghast's Stench). The converter reads a 2024
   stat block's lookups as words, and its distance from "within N feet" or the activity's range (2026-10-23: a Sea Hag's
-  Vile Appearance, 30 feet). Whom it reaches by sight or kind is its Action's `targeting.eligible` (2026-12-05, gap F3),
+  Vile Appearance, 30 feet). Since 2026-12-29 it also answers another creature's `creature.downed`, `creature.died` and
+  `healing.received` (`OTHERS_EVENTS`; on any other event it never runs). Its Action then acts on that creature, dead or not, or
+  with `targeting: {type: "self"}` on the Trigger's own ("whenever a creature within 30 feet dies, it regains 5 Hit Points"); the
+  rest of its `targeting` still says which creatures count. Who answers is settled as it happens; the answers run after, one by
+  one and never awaited, as the Action that killed or healed is still going on, each only while it can still be paid. A dead
+  creature answers nothing, and healing that answers healing goes no further. Whom it reaches by sight or kind is its Action's `targeting.eligible` (2026-12-05, gap F3),
   which the dispatcher checks for each creature around it: "and can see the hag" is `seesSource`, "if the spirit can
   see it" or "a creature the spirit can see" `seenBySource` (Stony Lethargy), both when a gaze says both, and "any Beast or Humanoid that starts its
   turn" (or its lookup of the activity's `affects.special`) their creature types; 2014 "and can hear the gibbering" is

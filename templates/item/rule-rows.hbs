@@ -240,6 +240,12 @@
         {{#if row.t.isInterval}}<input type="number" name="{{row.name}}.every" value="{{row.every}}" min="1" step="1" aria-label="{{localize "WILDPATH.RULES.Trigger.EveryLabel"}}">
         <select name="{{row.name}}.everyUnits" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
           {{selectOptions ../ctx.intervals selected=row.everyUnits localize=true}}</select>{{/if}}
+        {{#if row.t.isRound}}<label>{{localize "WILDPATH.RULES.Trigger.FromRound"}}
+          <input type="number" name="{{row.name}}.fromRound" value="{{row.fromRound}}" min="1" step="1"></label>
+        <label>{{localize "WILDPATH.RULES.Trigger.EveryRounds"}}
+          <input type="number" name="{{row.name}}.everyRounds" value="{{row.everyRounds}}" min="1" step="1" placeholder="1"></label>{{/if}}
+        {{#if row.t.isHour}}<label>{{localize "WILDPATH.RULES.Trigger.Hour"}}
+          <input type="number" name="{{row.name}}.hour" value="{{row.hour}}" min="0" max="23" step="1" placeholder="0"></label>{{/if}}
         {{> choice name=(concat row.name ".while") from=row.t.while selected=row.while label="WILDPATH.RULES.Trigger.If"}}
         {{#if row.t.canUseOwn}}{{> checkbox name=(concat row.name ".own") on=row.own label="WILDPATH.RULES.Trigger.Own"}}{{/if}}
         {{#unless row.own}}{{> checkbox name=(concat row.name ".ask") on=row.ask label="WILDPATH.RULES.Trigger.AskFirst"}}{{/unless}}

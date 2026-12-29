@@ -228,7 +228,12 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // (foundry-v14-search.mts). Offered only then (`disarms`).
   disarm: {name: "WILDPATH.COMMON.Disarm", img: "icons/svg/trap.svg", definition: {costs: ACTION, ...SELF,
     metadata: {test: {skills: ["sleight-of-hand"], disarms: true}}}},
-  // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
+  // A lock beside it (foundry-v14-locks, `lock`): picked with thieves' tools, forced, or opened with its key. Each is
+  // offered only while that way is open, against the lock's own DC (commonAction).
+  picklock: {name: "WILDPATH.COMMON.PickLock", img: "icons/svg/door-locked-outline.svg", definition: {costs: ACTION, ...SELF, check: {ability: "agility", tool: "thief"}}},
+  forcelock: {name: "WILDPATH.COMMON.ForceLock", img: "icons/svg/door-steel.svg", definition: {costs: ACTION, ...SELF, check: {ability: "might", skill: "athletics"}}},
+  openlock: {name: "WILDPATH.COMMON.OpenLock", img: "icons/svg/door-open-outline.svg", definition: {costs: {allOf: []}, ...SELF}},
+  // 2024 Utilize: using an object that takes an action (a lever); the card says it was used.
   utilize: {name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: {costs: ACTION, ...SELF}}
 };
 
@@ -404,12 +409,12 @@ export function commonActionId(ref: unknown): string | null {
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
  * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
- * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`),
+ * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`), the three lock Actions a lock in reach they can open (`lock`: lockBeside),
  * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, mountable=false, ownsTarget=false, riding=false, meets}: {
-  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
+export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
+  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {
@@ -432,6 +437,8 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   if ( (id === "stabilize") && ((other?.uuid === creature.uuid) || !isDying(other as Parameters<typeof isDying>[0])) ) return null;
   if ( (id === "readymove") && (!readiedFor(creature, query) || movementTurn(creature)) ) return null;
   if ( (id === "disarm") && !disarms ) return null;
+  const lockDC = (id === "picklock") ? lock?.pickDC : ((id === "forcelock") ? lock?.forceDC : null);
+  if ( (["picklock", "forcelock"].includes(id) && (lockDC == null)) || ((id === "openlock") && !lock?.opens) ) return null;
   const crossing = ["mount", "dismount"].includes(id) ? halfSpeed(creature, "mounting") : null;
   if ( (["mount", "dismount"].includes(id) && (crossing === null)) || ((id === "mount") && (riding || !mountable || (other?.type === "vehicle"))) || ((id === "dismount") && !riding) ) return null;
   // Both end what they name for feet of movement.
@@ -453,6 +460,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     definition.check = structuredClone(STRIKE_CONTEST);
     for ( const effect of (definition.effects ?? []) as Data[] ) delete effect.saveOutcomePolicy;
   }
+  if ( lockDC != null ) definition.check = {...(definition.check as Data), dc: {value: lockDC}};
   if ( crossing !== null ) definition.costs = movementCosts(crossing);
   if ( id === "mount" ) {
     // A character carries its rider as it likes, and one that another rider controls takes only a passenger.

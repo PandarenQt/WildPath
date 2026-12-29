@@ -455,7 +455,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         dcReadOnly: dc === null,
         // The creature it summons (by UUID), how many, for how long; one chosen when cast (`choiceId`) or a copy of its target
         // (`copyTarget`) is Advanced only.
-        summon: { creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: d.summon?.rounds ?? null,
+        summon: { creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: isExpression(d.summon?.rounds) ? formatFormula(d.summon.rounds) : d.summon?.rounds ?? null,
             concentration: d.summon?.concentration === true },
         summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
         // Which of the effects apply; read-only when the choice is more than one effect each. An Action has one draw, so with
@@ -464,7 +464,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         effectChoiceReadOnly: effectChoice?.simple === false,
         effectModes: ["all", "user", ...((d.draw && (d.draw.choiceId !== effectChoice?.entry.id)) ? [] : ["dice"])],
         // Teleports its user up to this many feet (Misty Step).
-        teleport: { distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true },
+        teleport: { distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true,
+            marks: textOf(d.teleport?.to?.marks), random: d.teleport?.to?.random === true, targetsOnly: d.teleport?.who === "targets" },
         // What it ends on its targets, beside a condition an effect row ends.
         ends: { spells: d.ends?.spells ?? "", tags: textOf(d.ends?.tags), statuses: textOf(d.ends?.statuses), concentration: d.ends?.concentration === true,
             summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, summonedBy: textOf(d.ends?.summonedBy),
@@ -681,10 +682,10 @@ const WRITERS = {
         const options = [...new Set(rows.map(row => row.option))].sort((a, b) => a - b);
         next.costs = withCostGroups(next.costs, options.map(option => rows.filter(row => row.option === option).map(row => row.base)));
     },
-    summon({ next, submitted, model, view }) {
+    summon({ next, submitted, model, view, options, errors }) {
         if (view.summonReadOnly)
             return;
-        const { value } = fields(submitted, model);
+        const { value, changed } = fields(submitted, model);
         const creature = String(value("creature") ?? "").trim();
         if (!creature) {
             next.summon = null;
@@ -692,10 +693,17 @@ const WRITERS = {
         }
         const summon = { ...(next.summon ?? {}), actorRef: creature,
             count: Math.min(20, Math.max(1, Math.trunc(number(value("count")) ?? 1))) };
-        const rounds = Math.trunc(number(value("rounds")) ?? 0);
-        if (rounds > 0)
-            summon.rounds = rounds;
-        else
+        // A number of rounds, or a formula of them ("1d4 + 1"). One the field can't show stays while it is left empty.
+        const text = String(value("rounds") ?? "").trim();
+        const rounds = text ? number(text) : 0;
+        if (rounds === null) {
+            const expression = changed("rounds") ? readFormula(text, "summon.rounds", errors, { abilities: options.abilities ?? null }) : summon.rounds;
+            if (expression)
+                summon.rounds = expression;
+        }
+        else if (rounds >= 1)
+            summon.rounds = Math.trunc(rounds);
+        else if (text || changed("rounds") || !isExpression(summon.rounds))
             delete summon.rounds;
         if (value("concentration"))
             summon.concentration = true;
@@ -706,15 +714,16 @@ const WRITERS = {
     teleport({ next, submitted, model }) {
         const { value } = fields(submitted, model);
         const distance = number(value("distance"));
-        if (!distance || (distance <= 0)) {
+        const marks = listOf(value("marks"));
+        if (!marks.length && (!distance || (distance <= 0))) {
             next.teleport = null;
             return;
         }
-        next.teleport = { ...(next.teleport ?? {}), distance };
-        if (value("withTargets"))
-            next.teleport.withTargets = true;
-        else
-            delete next.teleport.withTargets;
+        // A marked place wins over a distance: it is one or the other.
+        const { distance: _distance, to: _to, who: _who, withTargets: _withTargets, ...kept } = next.teleport ?? {};
+        const targetsOnly = Boolean(marks.length && value("targetsOnly"));
+        next.teleport = { ...kept, ...(marks.length ? { to: { marks, ...(value("random") ? { random: true } : {}) } } : { distance }),
+            ...(targetsOnly ? { who: "targets" } : {}), ...((value("withTargets") && !targetsOnly) ? { withTargets: true } : {}) };
     },
     push({ next, submitted, model }) {
         const { value } = fields(submitted, model);
@@ -1615,6 +1624,7 @@ export const AREA_SHAPES = Object.freeze(["radial", "emanation", "cone", "line",
 const isNothing = (entry) => (entry == null) || (entry === false) || (entry === "") || ((typeof entry === "object") && !Object.keys(entry).length);
 const gapIf = (gap) => (gap ? [""] : []);
 const distance = { value: true, unit: true };
+const isExpression = (value) => Boolean(value) && (typeof value === "object");
 const formulaSpec = (value) => gapIf(formatFormula(value) === null);
 const dcSpec = (dc) => gapIf(dcText(dc) === null);
 const endingGap = (endsWhen) => gapIf(endingKeys(endsWhen) === null);
@@ -1648,10 +1658,10 @@ const GAP_SPEC = {
         notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
         eligible: (predicate) => gapIf(eligibility(predicate) === null) },
     push: { distance: true, toward: true, maxSize: true, from: (from) => gapIf(from !== "area"), half: true, success: true, failedBy: { by: true, distance: true }, up: true, self: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
-    teleport: { distance: true, withTargets: true },
+    teleport: { distance: true, withTargets: true, to: { marks: true, random: true }, who: true },
     rider: (rider) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
     // `spellLevel` is the cast level its bonuses read when no slot is chosen.
-    summon: { actorRef: true, count: (count) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true },
+    summon: { actorRef: true, count: (count) => gapIf(!Number.isInteger(count)), rounds: (rounds) => gapIf(isExpression(rounds) && (formatFormula(rounds) === null)), concentration: true, spellLevel: true },
     area: { shape: (shape) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
         persistence: { oncePerTurn: true, duration: { value: true, unit: true }, concentration: true,
             obscures: true, affects: true, difficultTerrain: { cost: true }, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),

@@ -140,16 +140,16 @@ function within(scene, from, there, radius) {
  * The other Tokens within `radius` feet of `bearer` on its Scene (a creature's own Emanation, 2024): all of them, or
  * only its enemies (the opposite disposition: "each creature of its choice"). With `notSummoner`, never the creature that
  * summoned it (a spirit's "(other than you)": Festering Aura, Whispering Aura); a summon placed by hand names nobody.
- * Never a dead one (deadCreature), nor one a floor shuts off (floorBetween).
+ * Never a dead one (deadCreature) unless `dead`, nor one a floor shuts off (floorBetween).
  */
-export function tokensAround(bearer, { radius, affects = "others", notSummoner = false }) {
+export function tokensAround(bearer, { radius, affects = "others", notSummoner = false, dead = false }) {
     const scene = bearer?.parent;
     if (!bearer || !scene || !(Number(radius) > 0))
         return [];
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
     const from = footprintOf(adapter, bearer);
     const summoner = notSummoner ? summonerUuid(bearer) : null;
-    return [...scene.tokens].filter(token => (token.id !== bearer.id) && token.actor && !deadCreature(token.actor) && (!summoner || (token.actor.uuid !== summoner))
+    return [...scene.tokens].filter(token => (token.id !== bearer.id) && token.actor && (dead || !deadCreature(token.actor)) && (!summoner || (token.actor.uuid !== summoner))
         && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(scene, from, footprintOf(adapter, token), Number(radius))
         && !floorBetween(bearer, token));
 }

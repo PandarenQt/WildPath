@@ -1006,7 +1006,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Search | The Action, then a Wits check: Insight, Medicine, Perception or Survival (chosen); the GM judges the total. Perception (`test.finds`) also finds hidden creatures (not allies) whose found DC it meets (Q18.2), and hidden traps (areas.md, Traps) |
 | Study | The Action, then an Intellect check: Arcana, History, Investigation, Nature or Religion. Investigation (`test.findsAreas`) also finds the hidden traps it is the skill for |
 | Influence | The Action, then a check: Deception, Intimidation, Performance, Persuasion or Animal Handling |
-| Utilize | The Action, spent on an object (a lever, a lock); the card says so (2026-10-19) |
+| Utilize | The Action, spent on an object (a lever); the card says so (2026-10-19) |
 | Escape | Only while held: an enabled effect (a Grappled, a Restrained, any condition or a custom effect) with a numeric escape DC. The better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that hold (a condition by its removal row, a custom effect by its id in `check.endsEffects`) (2026-10-19; any effect, ESC P1) |
 | Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
 | Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
@@ -1014,6 +1014,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Mount | While its user's first target is a creature it may ride (`mayMount`: living, not hostile, no vehicle, a size larger or more: `targeting.minSizeAboveSource: 1`): half its Speed of movement on its own turn, and a choice, controlled or independent, that keeps one of its two `ridden` effects (independent alone for a character, or a mount another rider controls); a creature its user doesn't own is asked (`willingUnless`); then its creature gets on (`mount: "on"`, companions.md, Mounts) (2026-12-28) |
 | Dismount | Only while riding: half its Speed of movement on its own turn; its creature gets off (`mount: "off"`; with a save, whoever failed it does) (2026-12-28) |
 | Disarm | "Disarm Trap", only within 5 feet of a seen lasting area with a `disarmDC`: the Action, then a Sleight of Hand check that ends the area when it meets the DC (areas.md, Traps) (2026-12-28) |
+| Pick, Force, Open the Lock | Only within 5 feet of a locked object that opens that way (areas.md, Locks): the Action and an Agility check with thieves' tools, or a Might (Athletics) check, against the lock's DC; with its key, no cost and no check (2026-12-29) |
 | Extinguish | Only while it has a condition that can be put out (`putOut` on its definition: Burning): the Action, no check; it lands Prone and every instance ends (`metadata.endsEffects`, as Slip) (2026-12-28) |
 | Opportunity Attack | A reaction: the creature's first melee weapon attack Action that its rules don't forbid (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
 
@@ -1472,6 +1473,8 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     those conditions slippable as above, for its `feet`, beside any `escapeMove` of the hold's own; the cheapest wins.
     It ends and adds what the hold says (`escapeEndsAll`, `escapeAdds.slip`). Validated as a positive `feet` and a
     non-empty list of condition ids.
+  - **A lock's seal silenced: `silencesSeal`.** An effect row's `metadata.silencesSeal: true` on a locked object silences
+    its lock's magical seal while the effect lasts (areas.md, Locks; validated true or false).
     shortcut: any such condition, magical or not ("nonmagical restraints"); upgrade when a hold records whether its
     source was magical. The book reconvert still needs its read: the premium texts are not here to fixture.
 - **A hold's body: `holder` (2026-11-23, wave E B16; read since wave E A17).** The optional

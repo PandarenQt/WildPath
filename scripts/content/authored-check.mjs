@@ -57,10 +57,10 @@ const ALSO_READ_AT = {
   Forbid: "reason",
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet from",
-  Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
+  Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity at rounds rounds.from rounds.every around.on around.anchor around.includeAnchor around.includeSelf",
   Action: "targetChoice.count longUse longUse.value longUse.units replacesAttack storeSpell.replaces configuration.maxValue configuration.optionsFrom.amount configuration.optionsFrom.amountExpression configuration.optionsFrom.items sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
     + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
-    + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
+    + "teleport.to teleport.to.marks teleport.to.random teleport.who deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.copyTarget.hitPoints summon.copyTarget.temporaryHitPoints summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all reduceDamage.afterResistance leaveAt critical redirectDamage.share redirectDamage.damageType "
@@ -95,7 +95,7 @@ const ALSO_DOMAINS = {
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "action.cast", "check.failed", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "creature.downed", "round.started", "round.ended", "action.cast", "check.failed", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|tool|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.

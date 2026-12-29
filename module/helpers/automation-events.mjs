@@ -57,6 +57,7 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   INITIATIVE_ROLLED: "initiative.rolled",
   TURN_STARTED: "turn.started",
   TURN_ENDED: "turn.ended",
+  // A round of its creature's combat began or is over (`{round}`), once each: a Trigger's `rounds` picks which (inRounds).
   ROUND_STARTED: "round.started",
   ROUND_ENDED: "round.ended",
   REST_COMPLETED: "rest.completed",
@@ -66,6 +67,10 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // Its creature's Action reduced another creature to 0 Hit Points and nothing kept it up (`{killed, targetType, targetSubtype, hostile, size,
   // challenge}`).
   CREATURE_DROPPED: "creature.dropped",
+  // Its creature dropped to 0 Hit Points, whatever took them (the dying adapter): not `creature.dropped`, told to whoever did it.
+  CREATURE_DOWNED: "creature.downed",
+  // Its creature died (the dying adapter).
+  CREATURE_DIED: "creature.died",
   // Its creature's check, save or attack roll in a completed Action, rerolls and offers settled (`{test, ability, skill,
   // success, natural, total, margin}`): "when you roll a natural 1 on a save".
   TEST_RESOLVED: "test.resolved",
@@ -81,9 +86,28 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // Gear its creature carries was equipped, or attuned to: only that Item's own Triggers answer (onGearChanged).
   GEAR_EQUIPPED: "gear.equipped",
   GEAR_ATTUNED: "gear.attuned",
-  // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration).
+  // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration),
+  // one with `at` (an hour of the day) once each time it passed that hour (hoursPassed).
   TIME_ELAPSED: "time.elapsed"
 });
+
+/**
+ * Whether a round is one of a round Trigger's (`rounds: {from?, every?}`): from round `from` on, every `every`th from there;
+ * without `from`, the rounds `every` divides ("every third round": 3, 6, 9). No `rounds` is each round.
+ */
+export function inRounds(rounds, round) {
+  const every = rounds?.every ?? 1;
+  const from = rounds?.from ?? every;
+  return (round >= from) && (((round - from) % every) === 0);
+}
+
+/** How often the clock passed `hour` (0 is midnight) in the `seconds` up to `worldTime`, a day as long as `days` (V14's `game.time.calendar.days`) says. */
+export function hoursPassed(hour, seconds, worldTime, days=null) {
+  const length = (days?.secondsPerMinute ?? 60) * (days?.minutesPerHour ?? 60);
+  const day = length * (days?.hoursPerDay ?? 24);
+  const passed = time => Math.floor((time - (hour * length)) / day);
+  return passed(worldTime) - passed(worldTime - seconds);
+}
 
 export const AUTOMATION_TRIGGER_KINDS = Object.freeze({
   AUTOMATION: "automation",

@@ -4,6 +4,7 @@ import {contentStampOf} from "../helpers/migrations.mjs";
 import {foundryAreaTokens, foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {areaCovers} from "./foundry-v14-persistent-areas.mjs";
 import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expressions.mjs";
+import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {resolveActorAttackStatistic} from "../helpers/combat-statistics.mjs";
 import {controllerPaid, withGrantedCastingAbility} from "../helpers/action-definitions.mjs";
 import {drawnChoiceValue} from "../helpers/action-configuration.mjs";
@@ -697,11 +698,25 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     try { return await summon(event, used); } finally { await placed(used.actorId); }
   }
 
+  /**
+   * The rounds a summon stays, a ValueExpression of them (`rounds: {type: "dice", number: 1, faces: 4}`), worked out once for
+   * all it brings with its caster and the level it was cast at, its dice by the dice policy. One that can't be read, or whose
+   * roll is closed, is told to the GM, and they stay until dismissed, as a lasting area's does (workDuration).
+   */
+  async function workRounds(expression: Data, caster: CasterActor, level: number, name: string): Promise<number | null> {
+    const context = {actor: caster, actorSystem: caster.system, castLevel: level};
+    const rolled = await rollAmount(expression as never, context as never,
+      game.i18n?.format("WILDPATH.ROLL.SummonRounds", {label: name}) ?? name, {game} as never) as {total: number} | null;
+    if ( (rolled?.total ?? 0) > 0 ) return rolled!.total;
+    gmNotice("WILDPATH.NOTICE.SummonRoundsUnread", {name}, expression, {logger});
+    return null;
+  }
+
   async function summon({options, state, killed: killedRefs=[]}: {options?: {actor?: CasterActor; action?: unknown;
     summonPoints?: Array<{x: number; y: number}>; areaFootprints?: {sceneId: string; footprints: Array<{topology: string; fields: Data[]}>}};
     state?: Data; killed?: readonly string[]}, used: {actorId?: string} = {}) {
     const definition = state?.actionDefinition as {label?: string; tags?: string[]; summon?: {actorRef?: string; choiceId?: string; variantChoiceId?: string; count?: number;
-      counts?: Array<{actorRef?: string; count?: unknown}>; rounds?: number; concentration?: boolean; bonuses?: Data; spellLevel?: number; dispellable?: boolean;
+      counts?: Array<{actorRef?: string; count?: unknown}>; rounds?: number | Data; concentration?: boolean; bonuses?: Data; spellLevel?: number; dispellable?: boolean;
       limit?: number | Data; replacesSource?: boolean | {sizeSteps?: number}; endsWhen?: unknown; fades?: number; metadata?: {fromItem?: string}; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
       metadata?: {spellLevel?: number | null}; range?: {normal?: {value?: number}; distance?: {value?: number}} | null} | undefined;
     const spec = definition?.summon;
@@ -851,7 +866,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // instead (plan S7): true for one lasting until dispelled (a Simulacrum), false for one no Dispel ends.
     const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
     const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
-    const rounds = Number(spec.rounds) || null;
+    const rounds = (spec.rounds && (typeof spec.rounds === "object")) ? await workRounds(spec.rounds, caster, level, definition?.label ?? "")
+      : Number(spec.rounds) || null;
     // A fight not begun yet counts nothing: it takes the summon up at its first turn (joinedClock).
     const summon: SummonFlag = {casterUuid: caster.uuid, kind: "summon", rounds,
       createdAt: combat?.round ? combatStart(combat) : null, ...(rounds ? {lasted: {at: worldTimeOf(game), seconds: 0}} : {}), actionId,

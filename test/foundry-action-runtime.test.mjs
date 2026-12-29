@@ -4160,6 +4160,22 @@ function teleportWard(fixture, field, area={}) {
       bars: {moves: ["teleport"], way: "in"}}, ...area}}}}] : [];
 }
 
+test("a teleport to a marked place needs no click, and is refused unpaid while no Region has the mark its user chose", async t => {
+  const definition = {schemaVersion: 1, id: "action:gate", label: "Gate", costs: {allOf: [{capability: "action", amount: 1}]},
+    targeting: {type: "self", required: true}, teleport: {to: {marks: ["{{gate}}"]}}, configuration: [{id: "gate", type: "select-one", label: "Gate", required: true,
+      options: [{id: "yard", value: "yard", label: "Yard"}, {id: "vault", value: "vault", label: "Vault"}], effects: [{type: "bindChoice"}]}]};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  fixture.scene.regions = [{id: "yard", flags: {wildpath: {mark: "Yard"}}}];
+  const use = gate => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game, intent: {actorRef: fixture.sourceActor.uuid,
+    actionRef: fixture.action.uuid, configuration: {choices: {gate}}}});
+  const none = await use("vault");
+  assert.deepEqual([none.ok, none.reason, none.options], [false, "WILDPATH.TELEPORT.NoMark", undefined]);
+  const open = await use("yard");
+  assert.equal(open.ok, true, JSON.stringify(open.reason));
+  const {state} = planStagedActionResolution({...open.options, services: open.services});
+  assert.deepEqual([state.actionDefinition.teleport, state.source.tokenId], [{to: {marks: ["yard"]}}, fixture.sourceToken.id], "what the teleport adapter reads");
+});
+
 test("the authority refuses a teleport landing across an area's teleport bar (Forbiddance), never trusting the client's point", async t => {
   const definition = {schemaVersion: 1, id: "action:misty-step", label: "Misty Step", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "self", required: true}, teleport: {distance: 30}};

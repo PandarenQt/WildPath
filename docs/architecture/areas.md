@@ -1581,6 +1581,22 @@ Dimension Door's 500).
   none chosen the creature goes alone. So does a stat block's teleport "along with one willing creature of its choice
   within 5 feet of it" (a Dire Worg's Warp Step); one taking more creatures, or from farther, stays by hand. Distant Spell is not offered on a teleport, since its 5-foot range is the reach
   to that creature.
+- **To a marked place (2026-12-29).** `teleport: {to: {marks: ["cell"], random?}, who?: "self" | "targets", withTargets?}` in
+  place of `distance`: nobody clicks, and the creatures land on a free place in a Region whose "Teleport Destination" (Region
+  settings, Appearance: `flags.wildpath.mark`) is one of `marks`, whatever its case. The marks are tried in order, `random`
+  in any order; a mark no Region of this Scene has is looked for in the others. `who: "targets"` sends those the Action acts
+  on (`rolledTargets`: failed saves, hits, no lost check), each to its own draw; otherwise its user goes, unless its check
+  failed, and with `withTargets` those it acts on go along, one draw for all. A marked place with no free space across no
+  teleport bar is passed by; with none left the creature stays and the GM is told. An Action whose marks no Region has is refused before it is
+  paid. It works in an Action, a trap's or any lasting area's trigger, and an automatic Trigger; a reaction moves nobody by it.
+  - Built from what exists: who may pass is the Action's `requires` or the trigger's `targeting.eligible` (or the area's
+    `affects`); a way open for a time is a lasting area with a `duration` whose `area.entered` trigger teleports; a place the
+    user picks is a `select-one` choice bound into `marks` (`["{{gate}}"]`, `bindChoice`).
+  - V14 places the Token (`Region#spawnTokens` with `create: false`, `Region#teleportToken` to another Scene, where it is a
+    new Token: combat, mounts and areas follow it by the delete's `replacements`), as the last thing the Action does
+    (`toMarks`). The move is a Displace, as V14's own Teleport Token behavior's, so no gate where it lands takes it on, nor
+    does a lasting area it arrived in until it has moved.
+  - A plain gate between two Regions stays V14's own Teleport Token behavior.
 - shortcut: a target with no free space beside the landing stays where it is; a steed's
   rider goes with it as with any move (companions.md, Mounts), targeted or not; Tree Stride's trees are not checked.
 - The Builder edits it ("Does it teleport its user?").
@@ -1617,6 +1633,24 @@ each Token's own x/y, not snapped through the grid again (on a hex grid a hex's 
 Live (two browsers, 14.369): Player1's QA Caster, beside the Bandit Captain with no movement left, cast the SRD Misty
 Step. A click 35 feet away was refused ("That space is too far"); one 25 feet away moved the Token there. The Bonus
 Action and a 2nd-level slot were spent, movement was untouched, and the Captain was offered no Opportunity Attack.
+
+## Locks (2026-12-29)
+
+A placed object (a door, a chest) can carry a lock, `flags.wildpath.lock` on its Actor, set in the GM's Place an Object
+tool (`applications/place-object.mjs`); the rules are `adapters/foundry-v14-locks.mts`:
+
+`{pickDC: 15, forceDC: 20, key: "Rusty Key", seal: {bonus: 10}}`, every part optional.
+
+- **Ways in.** A creature within 5 feet has the common Actions whose way is open now (`lockBeside`: the nearest lock, no
+  hidden, dead or open object): `picklock` against `pickDC`, `forcelock` against `forceDC`, and `openlock`, free, while it
+  carries an item named `key`. The authority builds the Action again from the lock, so a client can't name a DC.
+- **The seal.** While it holds, both DCs are `bonus` higher, or without a bonus nothing opens the lock, and the key never
+  does. An effect on the object with `metadata.silencesSeal: true` silences it for as long as the effect lasts; the Action
+  that gives it needs the tag `affects:objects`. A lock with only a seal then opens freely.
+- **Opened.** After the Action completes, the active GM (`openLock`) judges the lock again, writes `open: true`, opens
+  each drawn door (a Wall with a door) whose middle lies in the object's space, and posts who opened what.
+- **Not built.** A lock on a drawn door without an object, and locking again: the GM sets `open` or the door by hand.
+  Breaking the object is its AC and Hit Points and leaves the drawn door as it is.
 
 ## Forced Movement (2026-10-15)
 

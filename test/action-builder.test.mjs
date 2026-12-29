@@ -385,6 +385,14 @@ test("a summon's creature, count, rounds and concentration are Builder fields; o
   const changed = submit(familiar, {summon: {count: "3", rounds: "", concentration: true}});
   assert.deepEqual(changed.definition.summon, {actorRef: "Compendium.wildpath.srd-creatures.Actor.owl", count: 3, spellLevel: 1, concentration: true});
   assert.equal(submit(familiar, {summon: {creature: ""}}).definition.summon, null, "no creature: no summon");
+  // Its rounds may be a formula, one the field can't show kept until something is typed there.
+  const rolled = submit(familiar, {summon: {rounds: "1d4 + 1"}}).definition;
+  assert.deepEqual([typeof rolled.summon.rounds, definitionToBuilder(rolled).summon.rounds, builderGaps(rolled)], ["object", "1d4 + 1", []]);
+  assert.equal("rounds" in submit(rolled, {summon: {rounds: ""}}).definition.summon, false);
+  assert.deepEqual(submit(familiar, {summon: {rounds: "1d"}}).errors.map(({field}) => field), ["summon.rounds"]);
+  const byLevel = {...familiar, summon: {...familiar.summon, rounds: {type: "multiply", terms: [10, {type: "context", path: "castLevel"}]}}};
+  assert.deepEqual(builderGaps(byLevel), ["summon.rounds"]);
+  assert.deepEqual(submit(byLevel, {summon: {count: "2", rounds: ""}}).definition.summon.rounds, byLevel.summon.rounds);
   const chosen = {...familiar, summon: {choiceId: "form", count: 1}, configuration: [{id: "form", type: "option", options: []}]};
   assert.equal(definitionToBuilder(chosen).summonReadOnly, true);
   assert.deepEqual(submit(chosen, {summon: {creature: "x"}}).definition.summon, chosen.summon, "a read-only summon is never written");
@@ -798,6 +806,11 @@ test("what it ends on its targets, healing its user, and targets that teleport a
   const drain = invented({healing: [{id: "healing-1", expression: {type: "constant", value: 5}, healingType: "healing"}], teleport: {distance: 30}});
   const both = built(drain, {healing: {0: {onUser: true}}, teleport: {withTargets: true}});
   assert.deepEqual([both.healing[0].appliesTo, both.teleport], ["source", {distance: 30, withTargets: true}]);
+  // To marked Regions instead (`teleport.to`), which wins over the distance.
+  const marked = built(both, {teleport: {marks: "cell, vault", random: true, targetsOnly: true}});
+  assert.deepEqual([marked.teleport, builderGaps(marked)], [{to: {marks: ["cell", "vault"], random: true}, who: "targets"}, []]);
+  assert.deepEqual(built(marked, {teleport: {random: false, targetsOnly: false, withTargets: true}}).teleport, {to: {marks: ["cell", "vault"]}, withTargets: true});
+  assert.deepEqual(built(marked, {teleport: {marks: "", distance: "20", targetsOnly: false}}).teleport, {distance: 20});
   assert.equal("appliesTo" in built(both, {healing: {0: {onUser: false}}}).healing[0], false);
 });
 

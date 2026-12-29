@@ -29,11 +29,12 @@ import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
-import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
+import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
+import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
@@ -120,7 +121,7 @@ import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -214,7 +215,7 @@ export function registerFoundryV14MultiplayerResolution({
   // Read as an Action completes: the adapters below are built after the coordinator.
   const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
-    teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event))}});
+    teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event)), toMarks: event => (teleporting = teleports.toMarks(event))}});
   // The newest Action, kept on the active GM's client so it can be taken back from its card.
   const takeBack = createTakeBack({isActiveGM: () => Boolean(localUserId) && (game.users?.activeGM?.id === localUserId), records: () => coordinator.records.values(),
     combats: () => game.combats ?? []});
@@ -379,7 +380,7 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteActor", (actor, options) => itemsGone(actor.items, options));
   globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink && !changedScene(token, options) ) itemsGone(token.actor?.items, options); });
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
-  onTimePassed("Interval", (worldTime, dt) => automation.onWorldTime(dt));
+  onTimePassed("Interval", (worldTime, dt) => automation.onWorldTime(dt, worldTime));
   // A new hour: what each client worked out by the time of day (an AC at night) is worked out again, on every client.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => refreshTimeOfDay({dt, game}));
   // Dying and death (2024 death saves): after Actions, at turn start, and when Exhaustion reaches 6.
@@ -504,7 +505,8 @@ export function registerFoundryV14MultiplayerResolution({
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
-  const teleports = createFoundryTeleports({game});
+  const teleports = createFoundryTeleports({game, logger});
+  globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
     settled: () => carry.settled(), onDismounted: endEffectsOffMount});
@@ -1137,12 +1139,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const areaMove = definition?.moveArea ? foundryAreaMove({definition, actor, intent, sourceToken}) : null;
   if ( areaMove && !areaMove.ok ) return refused(areaMove.key ?? "WILDPATH.REFUSAL.Generic", areaMove.data ?? {});
   // A teleport lands where its player clicked, checked again here: within its distance, on the Scene, on a free space.
-  const landing = definition?.teleport ? teleportDestination({token: sourceToken ?? null, point: intent.teleport?.point ?? {x: NaN, y: NaN},
+  const landing = (definition?.teleport && !definition.teleport.to) ? teleportDestination({token: sourceToken ?? null, point: intent.teleport?.point ?? {x: NaN, y: NaN},
     distance: Number(definition.teleport.distance) || 0}) : null;
   if ( landing && !landing.ok ) return refused(`WILDPATH.TELEPORT.${landing.code}`);
   // Nor across the edge of a lasting area barring teleports (`bars.moves: ["teleport"]`: Forbiddance), as the client's
   // placement checked it; the clicked point is never trusted. Unlike reach, an Action the authority runs is barred too.
   if ( landing?.ok && areaBarsLanding(sourceToken, landing.position, "teleport") ) return refused("WILDPATH.TELEPORT.Barred");
+  // One to a marked place (`teleport.to`) is refused before it is paid when no Region has the mark.
+  const sent = unchecked ? null : (configured?.effectiveDefinition ?? definition)?.teleport;
+  if ( sent?.to && (sent.who !== "targets") && !sourceToken ) return refused("WILDPATH.TELEPORT.NoToken");
+  if ( sent?.to && !markedRegions(sent.to.marks, sourceToken?.parent, collectionContents(game?.scenes)).length ) return refused("WILDPATH.TELEPORT.NoMark");
   // Dispel Magic's "magical effect": a lasting spell area chosen in place of a creature, checked to be within its range.
   // It takes one target, a creature or an area.
   const dispelling = definition?.ends?.areas === true;
@@ -2339,7 +2345,7 @@ export function usedDefinitionActions(state, answered=null) {
 export const COMPLETION_STEPS = Object.freeze({
   endEarlierConcentration, endReplacedEffects, applyActionTransformation, grantChosenItems, spendAmmunition,
   afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
-  endEffectsWhenChecked, endEffectsWhenEscaped, recordSlotSpell, recordCastLevel, recordAttackTurn,
+  endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
   markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
   reportTests, reportHealed, actionCompletedFollowUps, raiseActionPoolChanges
@@ -2437,6 +2443,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   const opponent = event.state?.input?.check?.opponent;
   if ( opponent?.roll ) await steps.endEffectsWhenChecked(event.options?.targetActors?.[opponent.roller?.actorRef], opponent);
   await steps.endEffectsWhenEscaped(event, {fromUuid, game});
+  // A lock picked, forced or opened with its key.
+  await steps.openLock(event, {game});
   await steps.recordSlotSpell(event, {game});
   await steps.recordCastLevel(event);
   await steps.recordAttackTurn(event, {game});
@@ -2459,6 +2467,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Triggers below start.
   event.recharged = [];
   await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged});
+  // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.
+  await teleports.toMarks(event);
   // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
   steps.reportDropped(event, dropped, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A drop trigger failed", error));
@@ -2619,10 +2629,6 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
 /** What reportTests keys a test by, found in the id of every resolution that answers it, however far down. */
 const TEST_KEY = /:test:(check|save|attack):\d+(:|$)/;
 
-/** Whether a creature has a Trigger on `event`, so a creature without one costs no event. */
-const answersEvent = (actor, event) => [...(actor?.items ?? []), ...(actor?.effects ?? []), ...summonedOwners(actor)].some(owner => normalizeArray(owner.system?.ruleElements)
-  .some(rule => (rule?.type === "Trigger") && ((rule.data?.event ?? rule.data?.eventType ?? rule.data?.match?.type) === event)));
-
 /**
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
  * `target` the creature that rolled (null: the Action's own). `data` is what `test.resolved` tells: `{test, ability, skill,
@@ -2717,7 +2723,9 @@ export async function reportHealed({resolutionId, state, initiatorUserId=null}={
   const runs = await Promise.all([...healed.values()].map(async ({target, amount, overheal}) => {
     const placed = own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? "")) ?? null;
     const actor = placed?.actor ?? placed;
-    if ( !answersEvent(actor, AUTOMATION_EVENT_TYPES.HEALING_RECEIVED) ) return [];
+    // Its own, or those of a creature near it (`around.on: "others"`).
+    if ( ![actor, ...[...((placed?.actor ? placed : creatureToken(actor))?.parent?.tokens ?? [])].map(token => token.actor)]
+      .some(each => answersEvent(each, AUTOMATION_EVENT_TYPES.HEALING_RECEIVED)) ) return [];
     const self = (healer?.tokenId && target.tokenId) ? healer.tokenId === target.tokenId : Boolean(healer?.actorId) && (healer.actorId === target.actorId);
     return automation.dispatch(AUTOMATION_EVENT_TYPES.HEALING_RECEIVED, {actor, token: placed?.actor ? placed : creatureToken(actor),
       tags: [...tags, ...((tags.includes("spell") && !tags.includes("magical")) ? ["magical"] : [])], targets: healer ? [healer] : [],
@@ -5426,7 +5434,7 @@ function needsActiveGM(action, actor, choices) {
   const used = configured ?? definition;
   // shortcut: a contest named against another creature (`check.contest.by`: an Escape) always waits for a GM, though one user
   // may own both; upgrade by checking that creature's owner when a table without a GM needs it.
-  return Boolean(used?.area?.persistence || used?.check?.contest?.by) || ACTIVE_GM_PARTS.some(part => used?.[part]);
+  return Boolean(used?.area?.persistence || used?.check?.contest?.by || isLockAction(action.uuid)) || ACTIVE_GM_PARTS.some(part => used?.[part]);
 }
 
 /**
@@ -5465,6 +5473,7 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
     return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
+      lock: isLockAction(ref) ? lockBeside(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : null,
       mountable: true, ownsTarget: documentOwnedByUser(target, user), riding: mountOf(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) !== null,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});
   }

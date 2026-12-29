@@ -150,7 +150,10 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     happens when concentration breaks, including when the caster becomes Incapacitated, or when the marker
     is removed.
   - With `rounds`, they leave at the start of the turn they arrived on, that many rounds later, as lasting
-    areas do.
+    areas do. `rounds` may be a ValueExpression instead of a number (2026-12-29: `{type: "dice", number: 1, faces: 4}`, or
+    `{type: "context", path: "castLevel"}` times ten), worked out once for all of them as they appear, with their caster, its dice
+    by the dice policy (`workRounds`); their Tokens carry the number. One that can't be read, is not above 0, or whose roll is
+    closed is told to the GM (`SummonRoundsUnread`), and they stay until dismissed. The Builder's field takes a formula too.
   - **World time (2026-12-29).** A round is 6 seconds of world time, so one summoned outside a fight leaves once its time has
     passed and is gone after a Long Rest. `onWorldTime` (the `updateWorldTime` hook, active GM, queued; a Party Rest waits for
     it) dismisses those whose time is up on every Scene, through `dismiss`. The clock is the areas' own (areas.md "World

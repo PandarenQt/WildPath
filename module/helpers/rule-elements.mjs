@@ -1234,7 +1234,7 @@ export function actionTags(definition, pools=[]) {
   // A reach range is 5 ft unless it says more, as the pipeline's range check reads it (a Grapple's, a Glaive's 10 ft).
   const range = definition?.range;
   const reach = (range?.type === "reach") ? (finiteNumber((range.distance ?? range.normal)?.value) ?? 5) : null;
-  return [...(definition?.tags ?? []), ...attack, ...(definition?.check ? ["check"] : []), ...(definition?.teleport ? ["teleport"] : []),
+  return [...(definition?.tags ?? []), ...attack, ...(definition?.check ? ["check"] : []), ...((definition?.teleport && (definition.teleport.who !== "targets")) ? ["teleport"] : []),
     ...((reach == null) ? [] : ["range:reach", ...((reach > 5) ? ["range:reach-long"] : [])]),
     ...(leveled ? ["spell:leveled"] : []),
     ...((definition?.healing ?? []).some(entry => entry?.healingType !== "temporary") ? ["heals"] : []),
@@ -1811,8 +1811,17 @@ function triggerRuleElement(ruleElement) {
   if ( !event && !match.type ) {
     return handlerFailure("Trigger RuleElement requires an event type.");
   }
-  if ( (event === AUTOMATION_EVENT_TYPES.TIME_ELAPSED) && !(durationSeconds(data.every) > 0) ) {
-    return handlerFailure("A time.elapsed Trigger needs every: {value, units}.");
+  if ( (event === AUTOMATION_EVENT_TYPES.TIME_ELAPSED) && (data.at == null) && !(durationSeconds(data.every) > 0) ) {
+    return handlerFailure("A time.elapsed Trigger needs every: {value, units}, or at: an hour of the day.");
+  }
+  // The hour of the day it runs at, each time the clock passes it (hoursPassed).
+  if ( (data.at != null) && ((event !== AUTOMATION_EVENT_TYPES.TIME_ELAPSED) || (data.every != null) || !Number.isInteger(data.at) || (data.at < 0) || (data.at > 23)) ) {
+    return handlerFailure("A Trigger's at is a whole hour from 0 (midnight) to 23, on time.elapsed, without every.");
+  }
+  // Which rounds a round's start or end answers (inRounds).
+  if ( (data.rounds != null) && (![AUTOMATION_EVENT_TYPES.ROUND_STARTED, AUTOMATION_EVENT_TYPES.ROUND_ENDED].includes(event) || !isPlainObject(data.rounds)
+    || Object.entries(data.rounds).some(([key, value]) => !["from", "every"].includes(key) || !Number.isInteger(value) || (value < 1))) ) {
+    return handlerFailure("A Trigger's rounds is {from?, every?}, whole numbers from 1, on round.started or round.ended.");
   }
   // A shared-healing Trigger (Life Bond) is shared from its creature's summoner; no other source exists yet.
   if ( ((data.kind ?? data.triggerKind) === "shared-healing") && (data.from != null) && (data.from !== "summoner") ) {

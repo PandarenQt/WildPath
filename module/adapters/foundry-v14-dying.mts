@@ -229,6 +229,12 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
 
   const tellSummoner = (actor: DyingActor) => summonEnded((summonTokenOf as (actor: unknown, game: unknown) => never)(actor, game), "dropped", {game: (globalThis as {game?: unknown}).game ?? game, logger});
 
+  /** It dropped to 0 Hit Points: its summoner's `summon.ended` Triggers, and its own and its neighbours' on `creature.downed`. */
+  async function downed(actor: DyingActor) {
+    tellSummoner(actor);
+    await raise("creature.downed", actor, undefined, "Wild Path | A drop trigger failed");
+  }
+
   async function markDefeated(actor: DyingActor, defeated: boolean) {
     for ( const combat of game.combats ?? [] ) {
       for ( const combatant of combat.combatants ) {
@@ -246,7 +252,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const defeated = (globalThis as {CONFIG?: {specialStatusEffects?: {DEFEATED?: string}}}).CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
     if ( !hasCondition(actor, defeated) ) await actor.toggleStatusEffect(defeated, {active: true, overlay: true});
     await markDefeated(actor, true);
-    if ( standing ) tellSummoner(actor);
+    if ( standing ) await downed(actor);
     // What it does as it dies (a mephit's Death Burst): its automatic triggers on `creature.died`.
     await raise("creature.died", actor, undefined, "Wild Path | A death trigger failed");
   }
@@ -487,7 +493,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills, stable, knockOut),
         change.metadata?.notHealing === true) || died;
     }
-    if ( fell && !dropped.has(actor.uuid) && (hitPoints(actor) === 0) ) tellSummoner(actor);
+    if ( fell && !dropped.has(actor.uuid) && (hitPoints(actor) === 0) ) {
+      const told = downed(actor);
+      if ( !apart ) await told;
+    }
     return died;
   }
 
