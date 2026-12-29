@@ -4,7 +4,7 @@ import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs
 import {createActionResolutionState, createActionReactionChildState, usedUp} from "../resolvers/action-pipeline-resolver.mjs";
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
-import {hitDieContext} from "../helpers/spellcasting.mjs";
+import {type HitDieOutcomes, hitDieContext} from "../helpers/spellcasting.mjs";
 import {feetApart} from "../helpers/grid-footprints.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
 import {closeCombatContext, longRangeContext, underwaterContext} from "./foundry-v14-senses.mjs";
@@ -191,7 +191,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     context: {spatial: {sceneContext, gridDistance: sceneContext.grid.distance, sourceFootprint, targetFootprints: [targetEntry]},
       ...(unaffected ? {unaffected: [{...targetRef}]} : {}),
       // The reactor's Hit Die outcomes, for the healing it pays with Hit Point Dice (Lifedrinker's).
-      ...hitDieContext((reactor.actor as {hitDieOutcomes?(): {maximum: boolean; factor: number}}).hitDieOutcomes?.())},
+      ...hitDieContext((reactor.actor as {hitDieOutcomes?(): HitDieOutcomes}).hitDieOutcomes?.())},
     attack: (statistics.attack || rollMode) ? {
       ...attackStatistics,
       ...(attackedBonus ? {bonusByTarget: {[target.id]: attackedBonus}} : {}),

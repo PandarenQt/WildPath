@@ -157,6 +157,9 @@ test("a forced outcome on a check asks no roll; one on Initiative or an unread d
   assert.equal(issue("automatic-failure", ["check.stealth"]), null);
   assert.equal(issue("minimum-natural", ["check", "initiative"], {threshold: 10}), null, "an older rule keeps working where it is read");
   assert.match(issue("no-critical", ["attacked", "initiative"]), /not read on initiative/);
+  assert.match(issue("roll-twice", ["healing.hitDie", "healing"]), /not read on healing/);
+  assert.match(issue("minimum-die", ["healing.hitDie"], {threshold: 1}), /threshold from 2 to 12/);
+  assert.deepEqual([issue("roll-twice", ["healing.hitDie"]), issue("minimum-die", ["healing.hitDie"], {threshold: 3})], [null, null]);
 });
 
 test("a replacing die is compared by its worked-out average: max, min, multiply and divide too", () => {

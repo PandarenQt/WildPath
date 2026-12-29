@@ -49,6 +49,8 @@ export const ROLL_OUTCOMES = Object.freeze({
     "ignore-immunity": { on: DAMAGE_DOMAINS, types: true },
     maximum: { on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"] },
     double: { on: [...DAMAGE_DOMAINS, "healing.hitDie"] },
+    "roll-twice": { on: ["healing.hitDie"] },
+    "minimum-die": { on: ["healing.hitDie"], number: "threshold", min: 2, max: 12, initial: 2 },
     "automatic-success": { on: "tests" },
     "automatic-failure": { on: "tests" },
     evasion: { on: "saves" },

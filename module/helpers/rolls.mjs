@@ -848,11 +848,14 @@ function diceTermsFromValueExpression(expression) {
 /**
  * A dice ValueExpression's `reroll` (Healer's and Tavern Brawler's "reroll the die if it rolls a 1"): each die showing
  * that number or lower is rolled once more and the new roll kept, as Foundry's `r` modifier (`r1`, `r<=2`), so physical
- * dice see it in the formula too.
+ * dice see it in the formula too. In memory alone (withHitDieOutcomes): `faceMinimum`, a face none counts below (`min3`),
+ * and `keepHighest`, the highest of its dice kept (`kh`).
  */
 export function diceRerollModifiers(expression) {
   const reroll = finiteInteger(expression?.reroll);
-  return (reroll >= 1) ? [(reroll === 1) ? "r1" : `r<=${reroll}`] : [];
+  const least = finiteInteger(expression?.faceMinimum);
+  return [...((reroll >= 1) ? [(reroll === 1) ? "r1" : `r<=${reroll}`] : []), ...((least > 1) ? [`min${least}`] : []),
+    ...(expression?.keepHighest ? ["kh"] : [])];
 }
 
 const COMPOUND_TYPES = new Set(["multiply", "divide", "min", "max", "floor", "ceil"]);
@@ -892,8 +895,8 @@ function compoundBounds(expression) {
   };
   const {min, max} = foldCompound(expression, {
     dice: die => {
-      const number = Number(die.number ?? die.count ?? 1) || 0, bonus = Number(die.bonus) || 0;
-      return {min: number + bonus, max: (number * (Number(die.faces ?? die.sides) || 0)) + bonus};
+      const number = die.keepHighest ? 1 : Number(die.number ?? die.count ?? 1) || 0, bonus = Number(die.bonus) || 0;
+      return {min: (number * Math.max(Number(die.faceMinimum) || 1, 1)) + bonus, max: (number * (Number(die.faces ?? die.sides) || 0)) + bonus};
     },
     join: (sign, parts) => parts.reduce(between(math[sign])),
     call: (name, parts) => ({min: Math[name](...parts.map(part => part.min)), max: Math[name](...parts.map(part => part.max))}),

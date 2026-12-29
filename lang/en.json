@@ -1569,6 +1569,8 @@
         "ignore-immunity": "Damage ignores Immunity",
         "maximum": "Dice are at their highest",
         "double": "Counts twice",
+        "roll-twice": "Each die is rolled twice, the higher counts",
+        "minimum-die": "A lower die counts as",
         "automatic-success": "Succeeds automatically",
         "automatic-failure": "Fails automatically",
         "evasion": "Half damage becomes none, or half on a failure",

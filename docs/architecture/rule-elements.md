@@ -1794,24 +1794,29 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   (extra damage, a rider's or a choice's with none of its own, `critical-dice`, Graze) reads the new one. A blade that burns for a minute is
   `{domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true}` on a timed effect.
 
-**Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
-fields, change the Hit Point Dice its creature spends:
+**Hit Point Dice outcomes (2026-11-28, wave E HDS).** `RollOutcome` outcomes on `healing.hitDie` change the Hit
+Point Dice its creature spends:
 - `maximum`: each die heals its largest face, unrolled (Potion of Vitality's Full of Vitality effect).
 - `double`: the dice's healing, after its floor, is doubled (Periapt of Wound Closure). Two `double`s still give 2.
+- `roll-twice` (2026-12-29): each die is rolled twice and the higher kept (`2d8kh` a die, not the better of two totals).
+- `minimum-die` (2026-12-29): a die that shows less than `threshold` (2 to 12) counts as it, never above its largest face;
+  the highest threshold counts. "Treat a 1 or 2 on a Hit Point Die as a 3": `{"domains": ["healing.hitDie"], "outcome":
+  "minimum-die", "threshold": 3}`. Both are read on `healing.hitDie` alone, and may apply together.
 
-`hitDieOutcomes(outcomes)` (spellcasting) reads them into `{maximum, factor}`; `WildPathActor#hitDieOutcomes()` asks its
+`hitDieOutcomes(outcomes)` (spellcasting) reads them into `{maximum, factor, twice?, minimumDie?}`; `WildPathActor#hitDieOutcomes()` asks its
 own rules. A Short Rest's spend (`spendHitDice`) passes them to `hitDiceSpend`, whose `fixed` is the unrolled total under
 `maximum`: no dice prompt, the healing posted as a plain chat line (`WILDPATH.REST.HitDice`), the ruleset minimum still
 applied. Example: `{"type": "RollOutcome", "data": {"domains": ["healing.hitDie"], "outcome": "maximum"}}` on an
 effect lasting an hour. Other uses: a shrine or tonic doubling rest healing. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
 (b) default).
 
-An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor}` from its creature's
+An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor, twice?, minimumDie?}` from its creature's
 `hitDieOutcomes()`, or from the reactor's for a reaction child, and only when they change something (`hitDieContext`,
 spellcasting). The pipeline's `rollEachComponent` reads it for a healing or own-healing component that spend-amount
 stamped `metadata.hitDie = {count, minimum?}` (action-configuration.md, Several pools):
 - Under `maximum` the component is not rolled: each die is at its largest face, plus its flat part. Other components
   still roll.
+- Under `twice` or `minimumDie` its dice are rolled so (`withHitDieOutcomes`), a typed total held to what they can come to.
 - Its amount is then `factor * max(count * minimum, amount)`, through `hitDiceSpend`'s own rule. It is set once with the
   amount, so a resumed state never floors or doubles it again.
 - There is no ruleset floor: an Action's floor is its own `minimum` (Lifedrinker's "minimum of 1").

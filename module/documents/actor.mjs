@@ -1427,7 +1427,7 @@ export default class WildPathActor extends Actor {
     return {...result, messageId: message?.id ?? null, ...(said.length ? {situations: said} : {})};
   }
 
-  /** What this creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `{maximum, factor}`. */
+  /** What this creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `{maximum, factor, twice?, minimumDie?}`. */
   hitDieOutcomes() {
     return hitDieOutcomes(this.getRollOutcomes(["healing.hitDie"]));
   }

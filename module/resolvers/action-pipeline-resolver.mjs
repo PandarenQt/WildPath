@@ -6,7 +6,7 @@ import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../hel
 import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
-import {hitDiceSpend} from "../helpers/spellcasting.mjs";
+import {hitDiceSpend, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
 import {pushDistance, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
@@ -3169,7 +3169,8 @@ function unrolledDamage(state) {
  * Overchannel) is not rolled: each of its dice is at its highest. `{values, state}` once all have one, else `{stop}`.
  * `hit`: the hit it is the damage of (its critical, its target); `store(values)`: what to keep of it while it waits.
  * Healing paid with Hit Point Dice (`metadata.hitDie: {count, minimum?}`, spend-amount's stamp) reads its creature's Hit
- * Die outcomes (`context.hitDie: {maximum, factor}`): unrolled at its highest under `maximum`, and its amount floored at
+ * Die outcomes (`context.hitDie: {maximum, factor, twice?, minimumDie?}`): each of its dice rolled twice or at least a
+ * face (withHitDieOutcomes), unrolled at its highest under `maximum`, and its amount floored at
  * `minimum` per die, then multiplied by `factor`, as a rest's spend is (hitDiceSpend). Damage paid with them is not.
  */
 function rollEachComponent(state, input, {id, kind, rollType, request, values, hit=null, store=null}) {
@@ -3183,7 +3184,9 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
     if ( index < 0 ) return {values, state: current};
     const hitDie = ((kind === "healing") || (kind === "ownHealing")) ? components[index].metadata?.hitDie : null;
     const requestId = requestIdFor(current, index ? `${request}:${index}` : request);
-    const build = () => componentRollRequestForState(current, input, {kind, rollType, requestId, index, values, hit});
+    const asked = hitDie ? {...values, components: components.map((component, at) => ((at === index)
+      ? {...component, expression: withHitDieOutcomes(component.expression, outcomes)} : component))} : values;
+    const build = () => componentRollRequestForState(current, input, {kind, rollType, requestId, index, values: asked, hit});
     const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
     // One component its creature's rules maximize (`metadata.maximized`: a RollOutcome `maximum` on its damage or its healing).
     const highest = maximized || (["damage", "healing"].includes(kind) && (components[index].metadata?.maximized === true));
@@ -3236,7 +3239,7 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
 function highestRoll(rollRequest) {
   const bounds = isCompoundRoll(rollRequest.definition?.components?.[0]?.expression) ? rollBounds(rollRequest) : null;
   if ( bounds ) return bounds.max;
-  return (rollRequest.definition?.dice ?? []).reduce((total, die) => total + ((Number(die.number) || 0) * (Number(die.faces) || 0)),
+  return (rollRequest.definition?.dice ?? []).reduce((total, die) => total + ((die.modifiers?.includes("kh") ? 1 : Number(die.number) || 0) * (Number(die.faces) || 0)),
     Number(rollRequest.definition?.modifierTotal) || 0);
 }
 

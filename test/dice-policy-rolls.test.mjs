@@ -114,6 +114,14 @@ test("Hit Die outcomes on a rest: maximum heals unrolled with a chat line, doubl
   assert.equal(await periapt.spendHitDice({8: 1}), 14, "(5 + 2) x 2, two doubles once");
   assert.deepEqual([twice.asked[0].formula, twice.created.length], ["1d8", 0]);
 
+  // Each die rolled twice, the higher kept, and none below a 3 (the 1 a 2024 die heals at least is lower still).
+  const lucky = table({policy: "physical", typed: [{total: 9}, {total: 9}]});
+  const both = list => Object.assign(creature({fortitude: 14, pools: [{id: "hit-die.d8", value: 3, max: 3}]}),
+    {getRollOutcomes: domains => (domains.includes("healing.hitDie") ? list : [])});
+  assert.equal(await both([{outcome: "roll-twice"}, {outcome: "minimum-die", threshold: 3}]).spendHitDice({8: 2}), 13, "9 + 2 + 2");
+  assert.equal(await both([{outcome: "minimum-die", threshold: 3}]).spendHitDice({8: 2}), 13);
+  assert.deepEqual(lucky.asked.map(({formula}) => formula), ["2d8min3kh + 2d8min3kh", "2d8min3"]);
+
   // Beacon of Hope's `maximum` on `healing.received` maximizes them too; its write says it is a rest's Hit Dice.
   const hopeful = table({policy: "physical", typed: [{total: 2}]});
   const beacon = Object.assign(creature({fortitude: 14, pools: [{id: "hit-die.d8", value: 3, max: 3}]}),
