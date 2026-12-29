@@ -57,7 +57,8 @@
     "details": {
       "threat": 3,
       "type": "lycanthrope",
-      "subtype": "lycanthrope"
+      "subtype": "lycanthrope",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

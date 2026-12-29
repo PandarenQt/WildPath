@@ -50,7 +50,8 @@
     "details": {
       "threat": 2,
       "type": "elemental",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "lawful neutral"
     },
     "dyingMode": "auto"
   },

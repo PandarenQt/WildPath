@@ -48,7 +48,8 @@
     "details": {
       "threat": 2,
       "type": "beast",
-      "subtype": "dinosaur"
+      "subtype": "dinosaur",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

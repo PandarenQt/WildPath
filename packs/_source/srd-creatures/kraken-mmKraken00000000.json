@@ -60,7 +60,8 @@
     "details": {
       "threat": 23,
       "type": "monstrosity",
-      "subtype": "titan"
+      "subtype": "titan",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

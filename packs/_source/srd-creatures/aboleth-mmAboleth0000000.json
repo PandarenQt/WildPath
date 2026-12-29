@@ -60,7 +60,8 @@
     "details": {
       "threat": 10,
       "type": "aberration",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

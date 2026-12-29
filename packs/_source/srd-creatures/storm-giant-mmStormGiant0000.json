@@ -68,7 +68,8 @@
       "threat": 13,
       "type": "giant",
       "subtype": "",
-      "spellcastingAbility": "wits"
+      "spellcastingAbility": "wits",
+      "alignment": "chaotic good"
     },
     "dyingMode": "auto"
   },

@@ -482,6 +482,22 @@
       "HitPointDice": "Hit Point Dice",
       "HoursRead": "Hours read"
     },
+    "ALIGNMENT": {
+      "Good": "Good",
+      "Evil": "Evil",
+      "Lawful": "Lawful",
+      "Chaotic": "Chaotic",
+      "Neutral": "Neutral",
+      "Unaligned": "Unaligned",
+      "LawfulGood": "Lawful Good",
+      "NeutralGood": "Neutral Good",
+      "ChaoticGood": "Chaotic Good",
+      "LawfulNeutral": "Lawful Neutral",
+      "ChaoticNeutral": "Chaotic Neutral",
+      "LawfulEvil": "Lawful Evil",
+      "NeutralEvil": "Neutral Evil",
+      "ChaoticEvil": "Chaotic Evil"
+    },
     "CREATURE_TYPES": {
       "Aberration": "Aberration",
       "Beast": "Beast",
@@ -759,6 +775,8 @@
       "NotEligible": "That creature isn't a valid target for this action.",
       "OnlyType": "Only these creature types: {list}.",
       "NotType": "Not these creature types: {list}.",
+      "OnlyAlignment": "Only a creature of this alignment: {list}.",
+      "NotAlignment": "Not a creature of this alignment: {list}.",
       "OnlyCondition": "Only a creature that is {list}.",
       "NotCondition": "Not a creature that is {list}.",
       "OnlySize": "Only a {list} creature.",
@@ -1919,6 +1937,7 @@
         "targetAlone": "nobody but the attacker is within 5 feet of the target",
         "enemiesNear": "two or more enemies are within 5 feet",
         "target": "the target is: {type}",
+        "targetAligned": "the target's alignment is: {alignment}",
         "object": "Object",
         "Custom": "Has a condition set on the Advanced tab."
       },
@@ -2254,6 +2273,7 @@
         "SelfIfNone": "The user, if no one is targeted",
         "Seen": "Only creatures the user can see",
         "CreatureTypes": "Only these creature types",
+        "Alignments": "Only these alignments",
         "SourceCondition": "Only with this condition from the user",
         "AnyCreature": "Any creature"
       },
@@ -2662,6 +2682,7 @@
       "Threat": "Threat",
       "CreatureType": "Creature type",
       "CreatureSubtype": "Subtype",
+      "Alignment": "Alignment",
       "SpellcastingAbility": "Spellcasting ability",
       "SpellcastingAbilityHint": "Sets its spell save DC, spell attacks and spell healing. A class with its own ability is used instead.",
       "NotSet": "None",

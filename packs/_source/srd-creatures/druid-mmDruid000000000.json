@@ -62,7 +62,8 @@
       "threat": 2,
       "type": "humanoid",
       "subtype": "druid",
-      "spellcastingAbility": "wits"
+      "spellcastingAbility": "wits",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

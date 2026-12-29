@@ -44,7 +44,8 @@
     "details": {
       "threat": 0.25,
       "type": "monstrosity",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

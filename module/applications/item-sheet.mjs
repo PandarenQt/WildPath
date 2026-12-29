@@ -9,6 +9,7 @@ import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilder
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
 import {SPELL_SWAPS} from "../helpers/spellcasting.mjs";
+import {ALIGNMENT_WORDS, alignmentKey} from "../helpers/creature-facts.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
 import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from "../helpers/trigger-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
@@ -753,6 +754,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         attunements: choices(["attuned", ...ATTUNEMENT_STATES], "WILDPATH.RULES.Attunement."),
         creatureTypes: targets.creatureTypes.reduce(keep, Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type,
           `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
+        alignments: targets.alignments.reduce(keep, Object.fromEntries(ALIGNMENT_WORDS.map(word => [word, alignmentKey(word)]))),
         sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),
         targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),

@@ -57,7 +57,8 @@
       "threat": 3,
       "type": "monstrosity",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

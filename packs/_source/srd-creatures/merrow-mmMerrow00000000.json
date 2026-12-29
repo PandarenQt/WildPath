@@ -50,7 +50,8 @@
     "details": {
       "threat": 2,
       "type": "monstrosity",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

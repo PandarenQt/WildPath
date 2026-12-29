@@ -56,7 +56,8 @@
     "details": {
       "threat": 5,
       "type": "elemental",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

@@ -62,7 +62,8 @@
     "details": {
       "threat": 7,
       "type": "dragon",
-      "subtype": "metallic"
+      "subtype": "metallic",
+      "alignment": "chaotic good"
     },
     "dyingMode": "auto"
   },

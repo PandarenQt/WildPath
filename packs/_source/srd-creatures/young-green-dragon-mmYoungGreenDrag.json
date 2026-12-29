@@ -62,7 +62,8 @@
     "details": {
       "threat": 8,
       "type": "dragon",
-      "subtype": "chromatic"
+      "subtype": "chromatic",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

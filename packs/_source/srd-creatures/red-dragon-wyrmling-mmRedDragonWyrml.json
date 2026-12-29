@@ -58,7 +58,8 @@
     "details": {
       "threat": 4,
       "type": "dragon",
-      "subtype": "chromatic"
+      "subtype": "chromatic",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

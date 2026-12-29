@@ -18,7 +18,9 @@ export default class WildPathNPC extends WildPathBaseActor {
         type: new StringField({required: false, blank: true, initial: ""}),
         subtype: new StringField({required: false, blank: true, initial: ""}),
         // The ability its spells use while it has no class that names one.
-        spellcastingAbility: new StringField({required: false, blank: true, initial: ""})
+        spellcastingAbility: new StringField({required: false, blank: true, initial: ""}),
+        // Its alignment (creature-facts.mjs ALIGNMENTS), empty until someone fills it in.
+        alignment: new StringField({required: false, blank: true, initial: ""})
       })
     };
   }

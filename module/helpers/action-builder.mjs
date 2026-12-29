@@ -48,19 +48,22 @@ function everyPart(predicate, read) {
 const allOf = (parts) => (parts.length > 1 ? { all: parts } : (parts[0] ?? null));
 const SEEN = { equals: { path: "seenBySource", value: true } };
 const TYPE_PATH = "actor.system.details.type";
-/** Which creatures it may target (`targeting.eligible`): one its user sees, of some creature types; null when it asks more. */
+const ALIGNMENT_PATH = "actor.system.details.alignment";
+const oneOfAt = (path, values) => ((values.length > 1) ? { oneOf: { path, values: [...values] } } : { equals: { path, value: values[0] } });
+/** Which creatures it may target (`targeting.eligible`): one its user sees, of some creature types or alignments; null when it asks more. */
 function eligibility(predicate) {
-    const found = { seen: false, types: [] };
+    const found = { seen: false, types: [], alignments: [] };
     if (!predicate)
         return found;
     return everyPart(predicate, part => {
         if (same(part, SEEN) && !found.seen)
             return found.seen = true;
-        const types = same(part, { equals: { path: TYPE_PATH, value: part?.equals?.value } }) ? [part.equals.value]
-            : (same(part, { oneOf: { path: TYPE_PATH, values: part?.oneOf?.values } }) ? part.oneOf.values : null);
-        if (!Array.isArray(types) || !types.length || found.types.length)
+        const [key, path] = ((part?.equals ?? part?.oneOf)?.path === ALIGNMENT_PATH) ? ["alignments", ALIGNMENT_PATH] : ["types", TYPE_PATH];
+        const values = same(part, { equals: { path, value: part?.equals?.value } }) ? [part.equals.value]
+            : (same(part, { oneOf: { path, values: part?.oneOf?.values } }) ? part.oneOf.values : null);
+        if (!Array.isArray(values) || !values.length || found[key].length)
             return false;
-        found.types = types;
+        found[key] = values;
         return true;
     }) ? found : null;
 }
@@ -398,7 +401,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             atLeast: targeting?.refinementPolicy?.minSelections ?? null, choose: targeting?.refinementPolicy?.requiresSelection === true,
             notHostile: targeting?.notHostile === true, notSelf: targeting?.notSelf === true, selfIfNone: targeting?.selfIfNone === true,
             repeatable: targeting?.repeatable === true, maxSize: targeting?.maxSize ?? "", seen: eligible?.seen ?? false,
-            creatureTypes: eligible?.types ?? [], sourceCondition: targeting?.sourceCondition ?? "" },
+            creatureTypes: eligible?.types ?? [], alignments: eligible?.alignments ?? [], sourceCondition: targeting?.sourceCondition ?? "" },
         eligibleReadOnly: eligible === null,
         targetCountReadOnly: (targeting?.count != null) && (typeof targeting.count !== "number"),
         area: {
@@ -925,10 +928,10 @@ const WRITERS = {
                 else
                     delete targeting[field];
             }
-        if ((changed("seen") || changed("creatureTypes")) && !view.eligibleReadOnly) {
-            const types = rowsOf(value("creatureTypes"));
-            const eligible = allOf([...(value("seen") ? [clone(SEEN)] : []), ...(types.length ? [types.length > 1
-                        ? { oneOf: { path: TYPE_PATH, values: [...types] } } : { equals: { path: TYPE_PATH, value: types[0] } }] : [])]);
+        if ((changed("seen") || changed("creatureTypes") || changed("alignments")) && !view.eligibleReadOnly) {
+            const picked = [["creatureTypes", TYPE_PATH], ["alignments", ALIGNMENT_PATH]]
+                .map(([key, path]) => [path, rowsOf(value(key))]).filter(([, values]) => values.length);
+            const eligible = allOf([...(value("seen") ? [clone(SEEN)] : []), ...picked.map(([path, values]) => oneOfAt(path, values))]);
             if (eligible)
                 targeting.eligible = eligible;
             else

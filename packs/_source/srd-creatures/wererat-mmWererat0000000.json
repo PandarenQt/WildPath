@@ -57,7 +57,8 @@
     "details": {
       "threat": 2,
       "type": "monstrosity",
-      "subtype": "lycanthrope"
+      "subtype": "lycanthrope",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

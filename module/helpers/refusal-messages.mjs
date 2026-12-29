@@ -1,4 +1,5 @@
 import {WILDPATH} from "../config.mjs";
+import {alignmentKey} from "./creature-facts.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "./multiplayer-authority.mjs";
 
 /**
@@ -106,11 +107,12 @@ function eligibilityRule(part) {
   const denied = part?.not ?? (part?.missingCondition ? {hasCondition: part.missingCondition} : null);
   if ( denied ) {
     const rule = eligibilityRule(denied);
-    return ["Condition", "Type", "Size"].includes(rule?.kind) && !rule.not ? {...rule, not: true} : null;
+    return ["Condition", "Type", "Size", "Alignment"].includes(rule?.kind) && !rule.not ? {...rule, not: true} : null;
   }
   if ( part?.hasCondition ) return {kind: "Condition", values: [part.hasCondition]};
   const {path, value, values=[value]} = part?.equals ?? part?.oneOf ?? {};
   if ( path === "actor.system.details.type" ) return {kind: "Type", values};
+  if ( path === "actor.system.details.alignment" ) return {kind: "Alignment", values};
   if ( path === "size" ) return {kind: "Size", values};
   if ( (path === "seesSource") && (value === true) ) return {kind: "SeesYou", values: []};
   if ( (path === "actor.system.resources.health.value") && (value === 0) ) return {kind: "Down", values: []};
@@ -124,7 +126,7 @@ function eligibilityRule(part) {
  */
 export function eligibilityRefusal(predicate, fails, i18n=globalThis.game?.i18n) {
   const rule = eligibilityRule((predicate?.all ?? [predicate]).find(fails));
-  const labelOf = {Type: value => `WILDPATH.CREATURE_TYPES.${String(value).charAt(0).toUpperCase()}${String(value).slice(1)}`, Size: value => `WILDPATH.SIZES.${value}`}[rule?.kind]
+  const labelOf = {Type: value => `WILDPATH.CREATURE_TYPES.${String(value).charAt(0).toUpperCase()}${String(value).slice(1)}`, Size: value => `WILDPATH.SIZES.${value}`, Alignment: alignmentKey}[rule?.kind]
     ?? (value => WILDPATH.CONDITIONS[value]?.name);
   const keys = rule?.values.map(labelOf) ?? [];
   // A custom mark or type, or one its user's choice names, has no words.

@@ -60,7 +60,8 @@
     "details": {
       "threat": 6,
       "type": "monstrosity",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

@@ -62,7 +62,8 @@
     "details": {
       "threat": 7,
       "type": "giant",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

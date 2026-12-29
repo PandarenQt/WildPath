@@ -61,7 +61,8 @@
     "details": {
       "threat": 3,
       "type": "humanoid",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

@@ -23,6 +23,7 @@ import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
 import {ATTUNEMENT_SLOTS, endsOn, withSourceDC} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
+import {ALIGNMENTS} from "../../module/helpers/creature-facts.mjs";
 
 /** dnd5e ability keys to WildPath's. */
 export const ABILITY_MAP = Object.freeze({str: "might", dex: "agility", con: "fortitude", int: "intellect", wis: "wits", cha: "presence"});
@@ -18837,6 +18838,8 @@ export function convertActor(document, options={}) {
   const size = SIZES[system.traits?.size] ?? 1;
   // Its creature type; a custom one ("custom") is its own label ("object").
   const creatureType = slugify(String(((system.details?.type?.value === "custom") ? system.details.type.custom : system.details?.type?.value) ?? ""));
+  // Its alignment ("Typically Neutral Evil"); one that says none, or any, has none.
+  const alignment = String(system.details?.alignment ?? "").trim().toLowerCase().replace(/^typically /, "").replace(/^true neutral$/, "neutral");
   // The dnd5e documents its Items are (their own id, or the compendium Item they were taken from): a Monster Manual feature
   // kept as an Item of its own is counted on the stat block holding it (censusDocuments).
   const holds = [...new Set((document.items ?? []).flatMap(own => [own._id, own._stats?.compendiumSource, own.flags?.core?.sourceId]
@@ -18858,7 +18861,8 @@ export function convertActor(document, options={}) {
       defenses: {ac: {value: armorClass(document, modifier, notes)}},
       resources: {health: {base: health, value: health}, movement: {base: walk, value: walk}},
       details: {threat: challenge, type: creatureType, subtype: String(system.details?.type?.subtype ?? "").toLowerCase(),
-        ...((castsWith && items.some(item => item.system?.definition?.tags?.includes("spell"))) ? {spellcastingAbility: castsWith} : {})},
+        ...((castsWith && items.some(item => item.system?.definition?.tags?.includes("spell"))) ? {spellcastingAbility: castsWith} : {}),
+        ...(ALIGNMENTS.includes(alignment) ? {alignment} : {})},
       dyingMode: "auto"
     },
     prototypeToken: {name: document.name, width: size, height: size, disposition: -1, actorLink: false, ...TOKEN_LABELS,

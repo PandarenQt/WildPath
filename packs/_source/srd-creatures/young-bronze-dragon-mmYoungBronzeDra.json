@@ -62,7 +62,8 @@
     "details": {
       "threat": 8,
       "type": "dragon",
-      "subtype": "metallic"
+      "subtype": "metallic",
+      "alignment": "lawful good"
     },
     "dyingMode": "auto"
   },

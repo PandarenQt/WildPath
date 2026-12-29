@@ -156,7 +156,7 @@ above:
   (senses-and-cover.md: Blinded, Invisible, light, Heavily Obscured, a wall blocking sight), worked out only when read;
   `ridesSource` (2026-12-28: it rides the source, "a rider while it is on the nightmare");
   `conditions` (its statuses: `missingCondition: "deafened"` for "that can hear it", Q126 default); and
-  `actor.system.details` (`type`, `subtype`); and `size` (its Token's creature size, as `maxSize` judges it; 2026-11-21,
+  `actor.system.details` (`type`, `subtype`, and 2026-12-29 `alignment`, whole or one word of it: rule-elements.md); and `size` (its Token's creature size, as `maxSize` judges it; 2026-11-21,
   Q47, first read by a redirect's `eligible`, reactions.md); and (2026-11-21, Q18.6) `actor.name`, its stat block's name,
   and `actor.system.companion.controllers`, who controls it; and (2026-12-06) `actor.system.resources.health`, so
   `{bloodied: true}` admits only a Bloodied creature (Preserve Life's "Choose Bloodied creatures"); and `speeds.<mode>`

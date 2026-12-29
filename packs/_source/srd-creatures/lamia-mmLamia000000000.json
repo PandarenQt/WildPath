@@ -61,7 +61,8 @@
       "threat": 4,
       "type": "fiend",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

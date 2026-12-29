@@ -60,7 +60,8 @@
       "threat": 9,
       "type": "giant",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

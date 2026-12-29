@@ -51,7 +51,8 @@
     "details": {
       "threat": 0.5,
       "type": "beast",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

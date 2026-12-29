@@ -61,7 +61,8 @@
       "threat": 9,
       "type": "fiend",
       "subtype": "demon",
-      "spellcastingAbility": "intellect"
+      "spellcastingAbility": "intellect",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

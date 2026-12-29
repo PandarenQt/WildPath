@@ -61,7 +61,8 @@
       "threat": 1,
       "type": "fiend",
       "subtype": "devil",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

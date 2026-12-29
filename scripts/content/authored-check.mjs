@@ -109,16 +109,16 @@ const ALSO_TAGS = anyOf([
 const ALSO_FACTS = anyOf([
   // Its creature, and what is around it.
   "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
-  "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
+  "actor(System|.system).details.(level|type|subtype|threat|alignment)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
   "(hits|misses)OnTarget", "hitNumber", "event.data.(hits|misses)OnTarget",
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
-  "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerSize)", "attack.target(Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
-  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
+  "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerAlignment|attackerSize)", "attack.target(Alignment|Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
+  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype|(saver|source)Alignment)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.
-  "(target|source)Subtype", "sourceTurn", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
+  "(target|source)(Subtype|Alignment)", "sourceTurn", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
   "to(Source|Target).{self}.(self|sees|visible|undeceived|controlledBy|hostile|distance|size|largerBy|movedToward)",
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
@@ -127,7 +127,7 @@ const ALSO_FACTS = anyOf([
   "event.data.(|relations.{self}.)(damage|wouldDrop|saveSuccess)", "event.data.(|relations.{self}.)health(|Coming).(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
-  "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)",
+  "event.data.(killed|hostile|targetType|targetSubtype|targetAlignment|size|challenge|reason|endedBy|from|round)",
   // Hit Points regained, an Action's healing, and what a reaction took off a hit.
   "event.data.(amount|overheal|self|hitDice)", "event.data.healing.(|targets.<digit>.)(amount|overheal)", "event.data.healing.total",
   "event.data.healing.dice.(|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)", "event.data.reducers.{self}.(to|amount|actionId)"

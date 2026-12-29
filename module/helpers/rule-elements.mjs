@@ -1657,7 +1657,7 @@ const ATTUNEMENT_KEYS = Object.freeze(["label", "classes", "species", "spellcast
 /**
  * Who may attune to the rule's Item: `{label, classes?: [ids], species?: [identifiers], spellcaster?: true, ability?, score?,
  * requires?: Predicate}`, every part given holding (one of a list's). `label` says it in words ("a druid"); with no other
- * part only the GM can tell (an alignment). It contributes nothing here: attuning reads it (effect-sources.mjs
+ * part only the GM can tell; an alignment is asked in `requires`. It contributes nothing here: attuning reads it (effect-sources.mjs
  * unmetAttunement), before the Item's rules count at all, so it has no predicate beside its data.
  */
 function attunementRequirementRuleElement(ruleElement) {

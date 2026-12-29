@@ -1,6 +1,7 @@
 import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
+import {alignmentKey} from "../helpers/creature-facts.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
 import {SENSES} from "../helpers/senses.mjs";
@@ -85,6 +86,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   const conditionNames = Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]));
   const conditions = {"": "WILDPATH.RULES.While.Always",
     ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, key.startsWith("@target:") ? targetLabel(key.slice("@target:".length))
+      : key.startsWith("@targetAligned:") ? game.i18n.format("WILDPATH.RULES.While.targetAligned", {alignment: game.i18n.localize(alignmentKey(key.split(":")[1]))})
       : `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
   const triggerView = (row, name, key, at) => {

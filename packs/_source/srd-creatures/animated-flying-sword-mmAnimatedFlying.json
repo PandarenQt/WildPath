@@ -45,7 +45,8 @@
     "details": {
       "threat": 0.25,
       "type": "construct",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

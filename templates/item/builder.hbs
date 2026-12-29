@@ -244,6 +244,8 @@
     {{> checkbox name="wildpath.builder.targets.seen" on=b.values.targets.seen label="WILDPATH.BUILDER.Targets.Seen"}}
     <label class="multi">{{localize "WILDPATH.BUILDER.Targets.CreatureTypes"}}
       <multi-select name="wildpath.builder.targets.creatureTypes" aria-label="{{localize "WILDPATH.BUILDER.Targets.CreatureTypes"}}">{{selectOptions b.choices.creatureTypes selected=b.values.targets.creatureTypes localize=true}}</multi-select></label>
+    <label class="multi">{{localize "WILDPATH.BUILDER.Targets.Alignments"}}
+      <multi-select name="wildpath.builder.targets.alignments" aria-label="{{localize "WILDPATH.BUILDER.Targets.Alignments"}}">{{selectOptions b.choices.alignments selected=b.values.targets.alignments localize=true}}</multi-select></label>
     {{/if}}
     {{> choice name="wildpath.builder.targets.maxSize" from=b.choices.targetSizes selected=b.values.targets.maxSize label="WILDPATH.BUILDER.Push.MaxSize"}}
     {{> choice name="wildpath.builder.targets.sourceCondition" from=b.choices.sourceConditions selected=b.values.targets.sourceCondition label="WILDPATH.BUILDER.Targets.SourceCondition"}}

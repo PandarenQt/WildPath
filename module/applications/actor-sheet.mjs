@@ -26,6 +26,7 @@ import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
 import {barredUnprepared} from "../helpers/cast-options.mjs";
+import {ALIGNMENTS, alignmentKey} from "../helpers/creature-facts.mjs";
 import {CREATURE_TYPE_IDS} from "../helpers/rule-builder.mjs";
 import {variantSelect} from "../helpers/variants.mjs";
 import {defenseParts} from "../helpers/action-bar-context.mjs";
@@ -324,6 +325,11 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
           ...Object.fromEntries(CREATURE_TYPE_IDS.map(id => [id, `WILDPATH.CREATURE_TYPES.${id.capitalize()}`]))},
         abilities: {...none, ...Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([id, ability]) => [id, ability.label]))}};
     }
+    // Its alignment, a character's too; one of another table's own words is kept.
+    const alignment = own.details?.alignment ?? "";
+    context.hasAlignment = "alignment" in (this.actor.system.details ?? {});
+    context.alignment = {value: alignment, options: {"": "WILDPATH.SHEET.NotSet", ...(alignment ? {[alignment]: alignment} : {}),
+      ...Object.fromEntries(ALIGNMENTS.map(id => [id, alignmentKey(id)]))}};
     // Which kind its stat block is, when some of its Actions are one kind's only (variants.mjs: "Web Bolt (Spider Only)").
     // The GM's to pick: a summon's kind is fixed as it is cast, so its owner may not switch it for another kind's Actions.
     context.variantOptions = variantSelect(this.actor.items, game.i18n.localize("WILDPATH.SHEET.VariantNone"));

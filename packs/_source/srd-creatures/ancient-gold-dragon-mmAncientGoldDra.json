@@ -64,7 +64,8 @@
       "threat": 24,
       "type": "dragon",
       "subtype": "metallic",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "lawful good"
     },
     "dyingMode": "auto"
   },

@@ -53,7 +53,8 @@
     "details": {
       "threat": 2,
       "type": "elemental",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

@@ -56,7 +56,8 @@
     "details": {
       "threat": 0.25,
       "type": "dragon",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral good"
     },
     "dyingMode": "auto"
   },

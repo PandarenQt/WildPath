@@ -462,6 +462,13 @@ included, also has:
     its own turn counts too.
   - `attack.targetSubtype` and `attack.attackerSubtype` beside the types (`system.details.subtype`, null when empty), and
     `save.sourceSubtype` beside `save.sourceType`.
+- **Alignment (2026-12-29).** `system.details.alignment` of a creature or character ("lawful good", "neutral", "unaligned";
+  `helpers/creature-facts.mjs` `ALIGNMENTS`), picked on its sheet and converted from the SRD stat blocks. Rules read it at
+  `actor.system.details.alignment`, `attack.targetAlignment`, `attack.attackerAlignment`, `save.saverAlignment`, `save.sourceAlignment`,
+  `event.data.targetAlignment` and a reaction's `targetAlignment` and `sourceAlignment`, whole or by one word: `{equals: {path:
+  "attack.targetAlignment", value: "evil"}}` is any evil, "neutral" any alignment with it. It is empty until filled in, and an
+  empty one meets no question: `{not: {equals: ... "good"}}` fails for it too (`predicates.mjs`, `unknown`). An
+  `AttunementRequirement` asks it in `requires`.
 - **More roll facts (2026-12-29)**, all read live:
   - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
     below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one

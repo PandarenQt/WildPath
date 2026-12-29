@@ -64,7 +64,8 @@
       "threat": 11,
       "type": "celestial",
       "subtype": "",
-      "spellcastingAbility": "intellect"
+      "spellcastingAbility": "intellect",
+      "alignment": "lawful neutral"
     },
     "dyingMode": "auto"
   },

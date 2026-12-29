@@ -540,7 +540,7 @@ export function freedItems(actor, tags) {
 /**
  * What a creature lacks to attune to `item` (or to `binding`, an effect on it with its own attunement), in the words of
  * each `AttunementRequirement` it does not meet: rule-elements.mjs says what one holds. One with nothing the system can
- * check (an alignment) is never met here: the GM attunes the creature. An invalid one is not met either.
+ * check is never met here: the GM attunes the creature. An invalid one is not met either.
  */
 export function unmetAttunement(item, actor, binding=null) {
   return attunementRequirements(item, binding).filter(rule => !meetsAttunement(rule, actor)).map(rule => String(rule.data?.label ?? "?"));
