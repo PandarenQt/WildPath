@@ -334,7 +334,10 @@
               }
             }
           ],
-          "label": "Fire Breath"
+          "label": "Fire Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {
@@ -470,7 +473,10 @@
               "repeatSave": "turnEnd"
             }
           ],
-          "label": "Weakening Breath"
+          "label": "Weakening Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": []
       },

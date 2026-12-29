@@ -366,7 +366,10 @@
               ]
             }
           ],
-          "label": "Breath Weapon"
+          "label": "Breath Weapon",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": []
       },

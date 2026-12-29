@@ -279,7 +279,10 @@
               }
             }
           ],
-          "label": "Cold Breath"
+          "label": "Cold Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {
@@ -389,7 +392,10 @@
               }
             }
           ],
-          "label": "Paralyzing Breath"
+          "label": "Paralyzing Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": []
       },

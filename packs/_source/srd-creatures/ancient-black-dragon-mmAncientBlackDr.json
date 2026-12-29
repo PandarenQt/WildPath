@@ -390,7 +390,10 @@
               }
             }
           ],
-          "label": "Acid Breath"
+          "label": "Acid Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

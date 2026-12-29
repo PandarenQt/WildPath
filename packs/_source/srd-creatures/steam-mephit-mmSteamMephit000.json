@@ -430,7 +430,10 @@
               "saveOutcomePolicy": "failure"
             }
           ],
-          "label": "Steam Breath"
+          "label": "Steam Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

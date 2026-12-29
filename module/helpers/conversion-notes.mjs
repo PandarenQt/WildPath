@@ -31,6 +31,8 @@ const RULES = [
   // 2024 Polymorph: the form's statistics, its Challenge Rating limit, its Temporary Hit Points and "can't cast spells" are
   // automated; "limited in the actions it can perform by the anatomy of its new form" is the GM's call, nothing to automate.
   [/^transform: .* what the creature may do in its form is by hand/, () => "transform: what its form's anatomy allows (the GM's call)"],
+  // Made as dnd5e's own default attack is; the use its data has in its place keeps a note of its own.
+  [/^attack: its weapon's own/, () => "weapon's own attack (its source leaves it out)"],
   [/is passive or triggered \(narrative\)/, () => "passive trait (its text is its rule)"],
   [/is passive or triggered/, () => "passive or triggered ability"],
   [/concentration: nothing it sustains/, () => "concentration effect not converted"],
@@ -103,7 +105,7 @@ const RULES = [
 /** Reasons that say how something is handled rather than what is missing: counted apart from the real gaps. */
 export const INFORMATIONAL = new Set(["narrative use (its cost is all there is)", "bookkeeping use (nothing to automate)", "passive trait (its text is its rule)",
   "narrative marker (a reminder, nothing to automate)", "narrative save (it tells or hides; nothing to automate)", "effect image (how it looks)",
-  "concentration sustained (its effect is noted apart)",
+  "concentration sustained (its effect is noted apart)", "weapon's own attack (its source leaves it out)",
   "long activation (minutes, hours)", "resistance bypasses",
   "summon: forms outside the SRD left out", "summon: Hit Dice by level (spent only on a rest)", "grant: not in the source data (left out)",
   "transform: what its form's anatomy allows (the GM's call)"]);

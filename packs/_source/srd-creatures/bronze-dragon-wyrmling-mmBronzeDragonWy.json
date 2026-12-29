@@ -313,7 +313,10 @@
               }
             }
           ],
-          "label": "Lightning Breath"
+          "label": "Lightning Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {
@@ -402,7 +405,10 @@
           "push": {
             "distance": 30
           },
-          "label": "Repulsion Breath"
+          "label": "Repulsion Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": []
       },

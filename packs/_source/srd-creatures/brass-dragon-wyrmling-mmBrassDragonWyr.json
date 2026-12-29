@@ -136,7 +136,10 @@
               }
             }
           ],
-          "label": "Fire Breath"
+          "label": "Fire Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {
@@ -319,7 +322,10 @@
               }
             }
           ],
-          "label": "Sleep Breath (1st Save)"
+          "label": "Sleep Breath (1st Save)",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": []
       },

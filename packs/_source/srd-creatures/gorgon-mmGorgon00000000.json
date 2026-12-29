@@ -265,7 +265,10 @@
               }
             }
           ],
-          "label": "Petrifying Breath"
+          "label": "Petrifying Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {
