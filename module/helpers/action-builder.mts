@@ -424,6 +424,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       difficultCost: persistence?.difficultTerrain ? persistence.difficultTerrain.cost ?? 2 : null,
       replaces: persistence?.replacesEarlier === true,
       beyond: persistence?.endsBeyond ?? null,
+      ends: [persistence?.endsWhen ?? []].flat(),
       blocks: AREA_WALL_SENSES.filter((sense: string) => (persistence?.blocks ?? []).includes(sense)),
       // Not for players until it goes off (a glyph).
       hidden: persistence?.hidden === true,
@@ -880,6 +881,10 @@ const WRITERS = {
       }
       if ( changed("replaces") ) set("replacesEarlier", Boolean(value("replaces")));
       if ( changed("beyond") ) set("endsBeyond", Math.max(0, number(value("beyond")) ?? 0));
+      if ( changed("ends") ) {
+        const ends = rowsOf(value("ends"));
+        set("endsWhen", (ends.length > 1) ? [...ends] : ends[0]);
+      }
       if ( changed("blocks") ) set("blocks", rowsOf(value("blocks")).length && [...rowsOf(value("blocks"))]);
       if ( changed("endedBy") && !view.endedByReadOnly ) {
         const tags = listOf(value("endedBy"));
@@ -1485,7 +1490,7 @@ const GAP_SPEC: GapSpec = {
   summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true},
   area: {shape: (shape: string) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
     persistence: {oncePerTurn: true, duration: {value: true, unit: true}, concentration: true,
-      obscures: true, affects: true, difficultTerrain: {cost: true}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
+      obscures: true, affects: true, difficultTerrain: {cost: true}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
       triggers: [{on: true, once: true, per: true, action: triggerGaps}]}},
   attack: {type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: {category: true, base: true, mastery: true, melee: true},
     properties: (properties: string[]) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property)))},

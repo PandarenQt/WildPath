@@ -2121,6 +2121,14 @@
         "DifficultCost": "Each foot in it costs (ft)",
         "Replaces": "Placed again, ends the earlier one",
         "Beyond": "Ends when farther from its user than (ft)",
+        "Ends": "Ends early when",
+        "End": {
+          "sourceDies": "Its user dies",
+          "sourceIncapacitated": "Its user is Incapacitated",
+          "sourceUnconscious": "Its user falls Unconscious",
+          "itemGone": "Its item is put away or gone",
+          "itemLost": "Its item is unattuned or gone"
+        },
         "Blocks": "Its edge blocks",
         "Block": {
           "move": "Movement",

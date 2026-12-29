@@ -3,7 +3,7 @@ import {realGapNotes} from "../helpers/conversion-notes.mjs";
 import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
-import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
+import {AREA_ENDS_WHEN, AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {longUseText, summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
@@ -751,6 +751,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
         obscures: choices(["", "lightly", "heavily"], "WILDPATH.BUILDER.Area.Obscured."),
         areaUntil: choices(["", "turnStart", "turnEnd"], "WILDPATH.BUILDER.Area.UntilTurn."),
+        areaEnds: choices(AREA_ENDS_WHEN, "WILDPATH.BUILDER.Area.End."),
         areaBlocks: choices(AREA_WALL_SENSES, "WILDPATH.BUILDER.Area.Block."),
         areaEvents: Object.fromEntries(AREA_PERSISTENCE_EVENTS.map(event => [event, `WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`])),
         areaOnce: choices(["", "turn", "area"], "WILDPATH.BUILDER.Area.Once."),

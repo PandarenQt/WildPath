@@ -1109,6 +1109,10 @@ went with it, and the Dagger was back to 75%.
   whose marker already ends it then (the two endings would race to delete one Region). The converter reads "until you have
   the Incapacitated condition (or die)" on a non-concentration lasting area (`sourceIncapacitatedEnding`): SRD Nature's
   Sanctuary; Wrath of the Sea (PHB) on the book reconvert if its wording matches.
+- **Ending with its gear, or as its caster falls Unconscious (2026-12-29).** `persistence.endsWhen` also takes
+  `"sourceUnconscious"` (its caster gets Unconscious or Dead), `"itemGone"` (the gear its Action came from is put away or
+  gone) and `"itemLost"` (unattuned or gone), or a list of these with one of its caster's at most (two would race). The gear
+  is named as an effect's is (`withCarrier`), kept as the flag's `fromItem`; the Item hooks call `endWithItem`.
 - **Walls from an area (2026-11-21, wave D S3).** `persistence.blocks: ["move", "sight", "light", "sound"]` (a non-empty
   list of those Wall senses) raises Wall documents on the area's outline that stop exactly those senses: Wall of Ice
   `["move", "sight"]`, Wall of Force `["move"]`, a homebrew portcullis. It is copied into

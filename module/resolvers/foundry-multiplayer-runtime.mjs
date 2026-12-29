@@ -119,7 +119,7 @@ import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
-import {AREA_ENDS_WHEN, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
+import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
@@ -451,9 +451,10 @@ export function registerFoundryV14MultiplayerResolution({
   }
   // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
   globalThis.Hooks?.on?.("updateItem", (item, changed) => {
-    if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void Promise.all([endEffectsWithItem(item, {game}), summons.onItemEnded(item)]).catch(stepFailed("EffectEnded"));
+    if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void Promise.all([endEffectsWithItem(item, {game}), summons.onItemEnded(item), areas.endWithItem(item)]).catch(stepFailed("EffectEnded"));
   });
-  globalThis.Hooks?.on?.("deleteItem", item => void Promise.all([endEffectsWithItem(item, {gone: true, game}), summons.onItemEnded(item, {gone: true})])
+  globalThis.Hooks?.on?.("deleteItem", item => void Promise.all([endEffectsWithItem(item, {gone: true, game}), summons.onItemEnded(item, {gone: true}),
+    areas.endWithItem(item, {gone: true})])
     .catch(stepFailed("EffectEnded")));
   // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game}).then(() => endEffectsByPlace(event, {game}))
@@ -2942,7 +2943,8 @@ export function formBeyondLimits(limits, actor, form) {
 /**
  * When a condition that ends concentration (Incapacitated: Stunned, Unconscious, Dead) reaches a creature, every
  * effect it sustains ends, its lasting concentration areas included (their marker's deletion removes the
- * Region), and so do its lasting areas that end when it is Incapacitated (`persistence.endsWhen: "sourceIncapacitated"`,
+ * Region), and so do its lasting areas that end when it is Incapacitated (`persistence.endsWhen: "sourceIncapacitated"`; Unconscious or
+ * Dead, `"sourceUnconscious"`,
  * through the areas adapter's endWithSource). A sustained effect names its source by Actor or Token ref. Last, its own
  * effects that end when it is Incapacitated (`incapacitated`: a Rage), and those it gave that end so (`of: "source"`: Turn
  * Undead's). Returns the uuids ended.
@@ -2956,6 +2958,7 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
   let failure = null;
   try {
     await areas?.endWithSource(actor, "sourceIncapacitated");
+    if ( ["unconscious", "dead"].includes(effect.system.type) ) await areas?.endWithSource(actor, "sourceUnconscious");
   } catch (error) {
     failure = error;
   }
@@ -3025,7 +3028,7 @@ export async function endWithDeletedToken(token, {areas, summons, game=globalThi
     ...collectionContents(actor.effects).filter(effect => sustainsEffect(actor, effect, actor, refs, game))
       .flatMap(effect => [() => areas?.onEffectDeleted(effect), () => summons?.onEffectDeleted(effect)]),
     async () => ended.push(...await endSustained(actor, game)),
-    ...AREA_ENDS_WHEN.map(ending => () => areas?.endWithSource(actor, ending)),
+    ...AREA_SOURCE_ENDINGS.map(ending => () => areas?.endWithSource(actor, ending)),
     async () => ended.push(...await endWhere(creaturesWithEffects(game), (effect, holder) =>
       ((far(effect) || endsIncapacitated(effect, "source")) && given(effect, holder)) ? (far(effect) ? "sourceFar" : "incapacitated") : null))
   ];

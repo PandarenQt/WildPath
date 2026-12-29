@@ -2384,7 +2384,9 @@ export const AREA_PERSISTENCE_EVENTS = Object.freeze(["area.created", "area.ente
  * concentration (`sourceIncapacitated`: Incapacitated, Stunned, Paralyzed, Petrified, Unconscious or Dead), concentration or not.
  * An effect's own such ending is `incapacitated` (EFFECT_ENDS_WHEN).
  */
-export const AREA_ENDS_WHEN = Object.freeze(["sourceDies", "sourceIncapacitated"]);
+export const AREA_SOURCE_ENDINGS = Object.freeze(["sourceDies", "sourceIncapacitated", "sourceUnconscious"]);
+/** Every early ending of one: its caster's, or the gear it was made with put away (`itemGone`), unattuned or gone (`itemLost`). */
+export const AREA_ENDS_WHEN = Object.freeze([...AREA_SOURCE_ENDINGS, "itemGone", "itemLost"]);
 
 /** The senses walls raised on a lasting area's outline can stop (`persistence.blocks`), as a Wall document's fields. */
 /** A path with one of Foundry V14's image extensions (CONST.IMAGE_FILE_EXTENSIONS, tested as its hasFileExtension does). */
@@ -2411,7 +2413,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
- * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
+ * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
@@ -2509,10 +2511,13 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   if ( (persistence.depth != null) && !(Number.isFinite(persistence.depth) && (persistence.depth > 0)) ) {
     fail(".depth", "A lasting area's depth is a positive number of feet.");
   }
-  // It ends when its caster dies or is Incapacitated (the areas adapter's endWithSource).
-  if ( (persistence.endsWhen != null) && !AREA_ENDS_WHEN.includes(persistence.endsWhen) ) {
-    fail(".endsWhen", `A lasting area ends with one of ${AREA_ENDS_WHEN.join(", ")} or not at all.`);
-  } else if ( (persistence.endsWhen === "sourceIncapacitated") && (persistence.concentration === true) ) {
+  // It ends when its caster dies, is Incapacitated or falls Unconscious (the areas adapter's endWithSource), or when its gear
+  // is put away or gone (endWithItem). One of its caster's at most: the later ones have a death in them, and two would race.
+  const endings = [persistence.endsWhen ?? []].flat();
+  if ( (persistence.endsWhen != null) && !(endings.length && endings.every(ending => AREA_ENDS_WHEN.includes(ending))
+    && (endings.filter(ending => AREA_SOURCE_ENDINGS.includes(ending)).length < 2)) ) {
+    fail(".endsWhen", `A lasting area ends with one of ${AREA_ENDS_WHEN.join(", ")}, a list of them with one of its caster's at most, or not at all.`);
+  } else if ( ["sourceIncapacitated", "sourceUnconscious"].some(ending => endings.includes(ending)) && (persistence.concentration === true) ) {
     // Its concentration ending would end it a second time, racing endWithSource for the same Region.
     fail(".endsWhen", "A concentration area already ends when its caster is Incapacitated.");
   }

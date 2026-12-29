@@ -696,6 +696,10 @@ test("a lasting area: what it does to creatures in it, hides, slows, blocks, and
   const thick = built(cloud, {area: {obscures: "heavily", affects: "enemies", difficult: true, difficultCost: 3, blocks: ["sight", "move"], endedBy: "wind, tide"}});
   assert.deepEqual(thick.area.persistence, {oncePerTurn: true, duration: {unit: "round", value: 10}, triggers: [], concentration: false, obscures: "heavily",
     affects: "enemies", difficultTerrain: {types: [], cost: 3}, blocks: ["sight", "move"], endsWhenReached: [{actions: {tagsAny: ["wind", "tide"]}}]});
+  assert.equal(built(cloud, {area: {ends: ["itemGone"]}}).area.persistence.endsWhen, "itemGone");
+  const both = built(cloud, {area: {ends: ["sourceUnconscious", "itemLost"]}});
+  assert.deepEqual([both.area.persistence.endsWhen, builderGaps(both)], [["sourceUnconscious", "itemLost"], []]);
+  assert.equal("endsWhen" in built(both, {area: {ends: []}}).area.persistence, false);
   const added = addBuilderRow(cloud, "triggers");
   assert.equal(validateActionDefinition(added).ok, true);
   assert.deepEqual(builderGaps(added), []);

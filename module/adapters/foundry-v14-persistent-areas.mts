@@ -22,7 +22,7 @@ import {forcedDestination, forcedStepBlocker, lineFields, stepOut, type PushToke
 import {areaSpares} from "./foundry-v14-hostility.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
-import {endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
+import {endsOn, hostedRules, itemCounts, itemEndings} from "../helpers/effect-sources.mjs";
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
@@ -120,8 +120,8 @@ export interface AreaFlag extends LastingClock {
      * times (springOut), leaving a radial area of `leaves.size` with `leaves.persistence` at its center (Symbol's sphere).
      */
     budget?: {damage: number; springs?: number; leaves?: {shape: "radial"; size: {value: number; unit?: string}; persistence: Data}} | null;
-    /** It ends when its caster dies (`"sourceDies"`) or is Incapacitated (`"sourceIncapacitated"`; endWithSource). */
-    endsWhen?: "sourceDies" | "sourceIncapacitated" | null;
+    /** What ends it (AREA_ENDS_WHEN), one or a list: its caster's fate (endWithSource), or its `fromItem` put away or gone (endWithItem). */
+    endsWhen?: string | string[] | null;
     /** It ends once its caster is farther from it than these feet (endBeyond). */
     endsBeyond?: number;
     /** Seen by GMs only until it first springs (a set trap; collectRuns shows it). */
@@ -163,6 +163,8 @@ export interface AreaFlag extends LastingClock {
   sprung?: number;
   /** Its space is Difficult Terrain (Web, Spike Growth), of these kinds (`web`, `ice`): its Region's movement cost, `cost` times (2). */
   difficultTerrain?: {types: string[]; cost?: number} | null;
+  /** The uuid of the gear it lasts with (`endsWhen` `itemGone` or `itemLost`: withCarrier). */
+  fromItem?: string;
   /** It is its parent's margin (layMargin), which goes where the parent goes. */
   margin?: true;
   /** Its duration counts from here (LastingClock). */
@@ -420,7 +422,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     duration?: {unit: string; value?: number}; elevation?: {bottom?: number | null; top?: number | null}; triggers?: Trigger[];
     light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]; cost?: number}; obscures?: string;
     budget?: {damage?: number; springs?: number; leaves?: NonNullable<AreaFlag["persistence"]["budget"]>["leaves"]};
-    endsWhen?: string; endsBeyond?: number; blocks?: string[]; sections?: Sections; walls?: string; includesAnchor?: boolean; includesSpace?: boolean; depth?: number; hidden?: boolean; foundDC?: number; foundBy?: string; disarmDC?: number;
+    endsWhen?: string | string[]; metadata?: {fromItem?: string}; endsBeyond?: number; blocks?: string[]; sections?: Sections; walls?: string; includesAnchor?: boolean; includesSpace?: boolean; depth?: number; hidden?: boolean; foundDC?: number; foundBy?: string; disarmDC?: number;
     bars?: AreaBars; clock?: AreaClock; sourceRules?: Data[]; endsWhenReached?: AreaEnding[]; margin?: AreaMargin};
   const scene = sourceToken.parent;
   // Bands are authored relative to the floor of the caster's Level; a missing bound is open.
@@ -456,8 +458,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
       ...(persistence.budget ? {budget: {damage: Number(persistence.budget.damage) || 0,
         ...((Number(persistence.budget.springs) > 0) ? {springs: Number(persistence.budget.springs)} : {}),
         ...(persistence.budget.leaves ? {leaves: structuredClone(persistence.budget.leaves)} : {})}} : {}),
-      ...(AREA_ENDS_WHEN.includes(persistence.endsWhen as string)
-        ? {endsWhen: persistence.endsWhen as "sourceDies" | "sourceIncapacitated"} : {}),
+      ...([persistence.endsWhen ?? []].flat().some(ending => AREA_ENDS_WHEN.includes(ending)) ? {endsWhen: persistence.endsWhen} : {}),
       ...((Number(persistence.endsBeyond) > 0) ? {endsBeyond: Number(persistence.endsBeyond)} : {}),
       ...((persistence.hidden === true) ? {hidden: true as const} : {}),
       ...(Number.isFinite(persistence.foundDC) ? {foundDC: Number(persistence.foundDC)} : {}),
@@ -473,6 +474,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
       ...(persistence.sourceRules?.length ? {sourceRules: structuredClone(persistence.sourceRules)} : {}),
       ...(persistence.endsWhenReached?.length ? {endsWhenReached: structuredClone(persistence.endsWhenReached)} : {}),
       ...((persistence.margin && !attached) ? {margin: structuredClone(persistence.margin)} : {})},
+    ...(persistence.metadata?.fromItem ? {fromItem: persistence.metadata.fromItem} : {}),
     ...(persistence.bars ? {tags: actionTags(definition)} : {}),
     ...((definition as {tags?: string[]}).tags?.length ? {actionTags: actionTags(definition)} : {}),
     // A fight not begun yet counts nothing: it takes the area up at its first turn (joinFight).
@@ -1546,18 +1548,26 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   /**
-   * A creature died (`ending` `"sourceDies"`) or was Incapacitated (`"sourceIncapacitated"`): each lasting area of its own
+   * A creature died (`ending` `"sourceDies"`), was Incapacitated (`"sourceIncapacitated"`) or fell Unconscious or died
+   * (`"sourceUnconscious"`): each lasting area of its own
    * on any Scene whose `persistence.endsWhen` is that ending ends through `end`. Called by the death settle step (plan S2),
    * before its effects go, so nobody is saved against again, and by the runtime's endConcentrationOnIncapacitation; Dead
    * ends concentration, so a death ends a `sourceIncapacitated` area there.
    */
-  async function endWithSource(actor: {uuid?: string | null} | null | undefined, ending: "sourceDies" | "sourceIncapacitated" = "sourceDies") {
-    if ( !actor?.uuid || !isActiveGM() ) return;
-    for ( const scene of game.scenes ?? [] ) {
-      for ( const {region, flag} of sceneAreas(scene) ) {
-        if ( (flag.sourceActorRef === actor.uuid) && (flag.persistence.endsWhen === ending) ) await end(region);
-      }
-    }
+  async function endWithSource(actor: {uuid?: string | null} | null | undefined, ending = "sourceDies") {
+    if ( actor?.uuid ) await endWhere(flag => (flag.sourceActorRef === actor.uuid) && Boolean(endsOn(flag.persistence, ending)));
+  }
+
+  /** Gear put away, unattuned or `gone` ends each lasting area made with it that lasts only with it (`itemGone`, `itemLost`). */
+  async function endWithItem(item: {uuid?: string | null}, {gone=false}: {gone?: boolean}={}) {
+    const endings = itemEndings(item, gone);
+    if ( item.uuid && endings.length ) await endWhere(flag => (flag.fromItem === item.uuid) && endings.some(ending => endsOn(flag.persistence, ending)));
+  }
+
+  /** Ends, on the active GM, each lasting area on any Scene whose flag is `ending`. */
+  async function endWhere(ending: (flag: AreaFlag) => boolean) {
+    if ( !isActiveGM() ) return;
+    for ( const scene of game.scenes ?? [] ) for ( const {region, flag} of sceneAreas(scene) ) if ( ending(flag) ) await end(region);
   }
 
   /**
@@ -2588,7 +2598,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return fields.length ? relocate(region, fields, {drawn: true}) : [];
   }
 
-  return {create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+  return {create, carry, end, endOwn, endWithSource, endWithItem, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, onEffectDeleted,
     onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, onCombatEnded, ownAreas, endBeyond};
 }
