@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {journeyPlan, journeyVehicles, paceEffect, registerJourney, travel} from "../module/applications/journey.mjs";
+import {encounterRolls, hoursEvery, journeyOptions, journeyPlan, journeyVehicles, paceEffect, registerJourney, travel} from "../module/applications/journey.mjs";
 import {restParty} from "../module/applications/party-rest.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
@@ -147,4 +147,54 @@ test("a day aboard a Sailing Ship: its Speed times the hours, no save, no pace, 
   ship.system.travelSpeed = 1;
   await journey([ana, ship], {pace: "vehicle:0", hours: 1, already: 0});
   assert.equal(chat[3], "DoneAboard|Ana|&lt;b>Gull|1 mile|1 hour");
+});
+
+test("terrain and the slowest member change the distance, not the forced march", async () => {
+  assert.deepEqual(journeyPlan("normal", 9, 0, {factor: 0.5}), {miles: 13.5, forcedMarch: [11]});
+  const [ana, bo] = [traveler("Ana"), traveler("Bo")];
+  ana.system = {speeds: {walk: 30}};
+  bo.system = {speeds: {walk: 20}};
+  const miles = async options => (await travel({pace: "normal", hours: 8, actors: [ana, bo], time: clock(), ...options})).miles;
+  assert.deepEqual([await miles({}), await miles({terrain: 0.5}), await miles({slowest: true}), await miles({terrain: 0.5, slowest: true})], [24, 12, 16, 8]);
+});
+
+test("a journey's own save, each hour or once, is apart from the forced march; a foraging check has the pace's mode", async () => {
+  const rolls = [];
+  const ana = traveler("Ana");
+  let levels = 0;
+  ana.toggleCondition = async () => levels++;
+  ana.rollTest = async options => { rolls.push([options.save ?? options.skill, options.rollMode]); return {total: 6}; };
+  const go = (options, pace="fast") => travel({pace, hours: 3, actors: [ana], time: clock(), already: 0, ...options});
+  const result = await go({trial: {ability: "fortitude", dc: 5, each: "hour", rises: true}, forage: {skill: "survival", dc: 10}});
+  assert.deepEqual(rolls, [["fortitude", undefined], ["fortitude", undefined], ["fortitude", undefined], ["survival", "disadvantage"]]);
+  assert.deepEqual([levels, result.exhausted, result.worn, result.foraged], [1, [], ["Ana"], []], "6 fails only DC 7");
+  rolls.length = 0;
+  const once = await go({trial: {ability: "might", dc: 5, each: "journey", rises: true}, forage: {skill: "nature", dc: 6}});
+  assert.deepEqual([rolls, once.worn, once.foraged], [[["might", undefined], ["nature", undefined]], [], ["Ana"]]);
+});
+
+test("the encounter rolls: every so many hours, on the d20 given or always, told to the GMs only", async t => {
+  restoreGlobals(t, "Roll", "ChatMessage", "foundry");
+  assert.deepEqual([hoursEvery(9, 4), hoursEvery(3, 4), hoursEvery(8, 0)], [[4, 8], [], []]);
+  const dice = [17, 18];
+  const told = [];
+  const drawn = [];
+  globalThis.Roll = class { async evaluate() { return {total: dice.shift()}; } };
+  globalThis.foundry = {utils: {escapeHTML: text => text}};
+  globalThis.ChatMessage = {create: async (data, options) => told.push([data.content, options.messageMode])};
+  const game = {i18n: {format: (key, {hour}) => `hour ${hour}`}};
+  const table = {draw: async options => drawn.push(options)};
+  assert.deepEqual(await encounterRolls({hours: 8, every: 4, from: 18, table}, {game}), [8]);
+  assert.deepEqual([told, drawn], [[["hour 8", "gm"]], [{messageMode: "gm"}]]);
+  assert.deepEqual(await encounterRolls({hours: 24, every: 12}, {game}), [12, 24], "no number given: always");
+});
+
+test("a journey with its options left empty is as it was", () => {
+  const none = {terrain: 1, slowest: false, trial: null, forage: null, encounter: null};
+  assert.deepEqual(journeyOptions({}), none);
+  assert.deepEqual(journeyOptions({terrain: 100, slowest: false, trialDc: null, trialAbility: "fortitude", trialEach: "hour", forageDc: null, forageSkill: "survival",
+    encounterEvery: null, encounterFrom: null, encounterTable: null}), none);
+  assert.deepEqual(journeyOptions({terrain: 50, slowest: true, trialDc: 5, trialAbility: "fortitude", trialEach: "hour", trialRises: true, forageDc: 15, forageSkill: "nature",
+    encounterEvery: 4, encounterFrom: 18, encounterTable: "RollTable.x"}), {terrain: 0.5, slowest: true, trial: {ability: "fortitude", dc: 5, each: "hour", rises: true},
+    forage: {skill: "nature", dc: 15}, encounter: {every: 4, from: 18, table: "RollTable.x"}});
 });

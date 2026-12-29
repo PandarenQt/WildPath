@@ -72,3 +72,19 @@ test("another GM's client asks the active GM", async () => {
   assert.deepEqual(await tool.deal({damage: fire, tokenUuids: ["a"]}, game.user), {ok: true});
   assert.deepEqual([runs.length, asked[0][0], asked[0][1].tokenUuids], [0, GM_DAMAGE_QUERY, ["a"]]);
 });
+
+test("an Action Item runs on the creatures the GM names, without its costs or area", async () => {
+  const {runs, game} = table();
+  const definition = {schemaVersion: 1, id: "action:sand", label: "Sand", costs: {allOf: [{resource: "action", amount: 1}]}, area: {shape: "radial"},
+    save: {ability: "agility", dc: {value: 12}}};
+  const item = {system: {getActionDefinition: () => ({ok: true, definition})}};
+  const from = createGmDamage({game, coordinator: {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    runs.push(resolved.action.system.definition); onComplete({state: {status: "completed"}}); return {ok: true}; }},
+    resolveAction: async options => ({ok: true, ...options}), abilities: [], logger: {warn: () => {}},
+    fromUuid: uuid => ({"Item.sand": item, "Item.rope": {system: {}}, b: {id: "b", parent: {id: "scene"}, actor: {uuid: "Actor.b"}}})[uuid] ?? null});
+  assert.deepEqual(await from.deal({actionUuid: "Item.sand", tokenUuids: ["b"]}, game.user), {ok: true});
+  await settle();
+  assert.deepEqual([runs[0].label, runs[0].costs, runs[0].area, runs[0].save.dc, runs[0].metadata.sourceless], ["Sand", {allOf: []}, undefined, {value: 12}, true]);
+  assert.deepEqual(await from.deal({actionUuid: "Item.rope", tokenUuids: ["b"]}, game.user), {ok: false});
+  assert.deepEqual(await from.deal({actionUuid: "Item.sand", tokenUuids: ["b"]}, {id: "ana", isGM: false}), {ok: false});
+});

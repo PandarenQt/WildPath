@@ -11,7 +11,7 @@ import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-a
 import {barredUnprepared, switchedOffReason} from "../helpers/cast-options.mjs";
 import {resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {traitUpdates} from "../helpers/level-up.mjs";
-import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
+import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics, refuseRemoval} from "../helpers/rule-guard.mjs";
 import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLevelOf} from "../helpers/spell-scrolls.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
@@ -160,13 +160,19 @@ export default class WildPathItem extends Item {
   /**
    * A player's edit of what it does (its definition, its RuleElements) is refused: only a GM changes them. An edit adding
    * problems to its RuleElements, or leaving a spell choice that can't be read, is refused, with them in words (a macro's
-   * too, not only a sheet's).
+   * too, not only a sheet's). So is a player taking off what holds itself to its creature (`refuseRemoval`).
    */
   async _preUpdate(changes, options, user) {
-    if ( refusePlayerMechanics(this, changes, user) ) return false;
+    if ( refusePlayerMechanics(this, changes, user) || refuseRemoval(this, user, {changes}) ) return false;
     if ( refuseBrokenRules(this, foundry.utils.getProperty(changes, "system.ruleElements")) ) return false;
     if ( refuseBrokenSpellChoice(this, foundry.utils.getProperty(changes, "flags.wildpath.spellChoice")) ) return false;
     return super._preUpdate(changes, options, user);
+  }
+
+  /** What holds itself to its creature is not its player's to throw away (`refuseRemoval`). */
+  async _preDelete(options, user) {
+    if ( refuseRemoval(this, user) ) return false;
+    return super._preDelete(options, user);
   }
 
   /**

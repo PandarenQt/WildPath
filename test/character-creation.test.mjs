@@ -126,16 +126,20 @@ test("an empty character lists what it lacks, and one picked from the compendium
 
 test("a second species asks to replace the first, which goes once the new one's choices are made", async () => {
   const {DialogV2} = foundry.applications.api;
-  const {packs} = game;
+  const {packs, settings: {get}} = game;
+  game.settings.get = (_scope, key) => key.startsWith("source");
   const asked = [];
   let yes = false;
   DialogV2.confirm = async ({window: {title}, content}) => { asked.push([title, content]); return yes; };
   CONFIG.WILDPATH.SKILLS = {insight: {label: "Insight"}, perception: {label: "Perception"}};
   const senses = {type: "trait", level: 0, choices: [{count: 1, pool: ["skills:insight", "skills:perception"]}]};
   const alert = {uuid: "alert", name: "Alert", flags: {wildpath: {source: {identifier: "alert"}, prerequisites: {}}}};
-  game.packs = [{documentName: "Item", getIndex: async () => [alert]}];
+  // Options that ask for one chosen earlier: a pick recorded on an Item it keeps, and one nothing recorded.
+  const asks = (uuid, items) => ({uuid, name: uuid, flags: {wildpath: {source: {identifier: uuid}, prerequisites: {items}}}});
+  const entries = [alert, asks("keen", [["skills:arcana", "skills:perception"]]), asks("learned", ["adept:fire"])];
+  game.packs = [{documentName: "Item", getIndex: async () => entries}];
   const elf = {name: "Elf", type: "species", system: {advancement: [senses]}};
-  const human = {name: "Human", type: "species", system: {advancement: [senses, {type: "choice", level: 0, count: 1, items: ["alert"]}]}};
+  const human = {name: "Human", type: "species", system: {advancement: [senses, {type: "choice", level: 0, count: 1, items: ["alert", "keen", "learned"]}]}};
   try {
     const {actor, drop, names} = character({others: 12});
     actor.system.skills = {insight: {proficiency: 1}, perception: {proficiency: 1}};
@@ -155,6 +159,7 @@ test("a second species asks to replace the first, which goes once the new one's 
     assert.match(content, /value="skills:insight"/u, "a skill only the Elf gave can be chosen again");
     assert.doesNotMatch(content, /value="skills:perception"/u, "the background gives it still");
     assert.match(content, /value="alert"/u, "so can a feat its feature gave");
+    assert.deepEqual([/value="keen"/u.test(content), /value="learned"/u.test(content)], [true, false], "the background's Perception is a pick to ask for");
     answers.push(form({"s0.0": "skills:insight"}));
     assert.equal((await drop(human)).name, "Human");
     assert.ok(!names().includes("Elf"));
@@ -166,6 +171,7 @@ test("a second species asks to replace the first, which goes once the new one's 
     delete DialogV2.confirm;
     CONFIG.WILDPATH.SKILLS = {};
     game.packs = packs;
+    game.settings.get = get;
   }
 });
 

@@ -398,10 +398,12 @@ export function restSwapsOf<T extends SwapItem>(items: Iterable<T>, {skills}: {s
 }
 
 /** What a feat or class option may ask (`flags.wildpath.prerequisites`, scripts/content: prerequisitesOf). */
-export interface Prerequisites {level?: number; items?: string[]; abilities?: Array<{ability: string; min: number}>;
+export interface Prerequisites {level?: number;
+  /** All of these, a list among them as any one of its own: an Item it has by identifier, or a recorded pick by key (`adept:fire`). */
+  items?: Array<string | string[]>; abilities?: Array<{ability: string; min: number}>;
   training?: {armor?: string; weapons?: string}; spellcasting?: boolean; classLevel?: {class: string; min: number}; repeatable?: boolean;
   text?: string}
-/** What a creature brings to them: its levels, abilities, training, spellcasting and what it has (by identifier). */
+/** What a creature brings to them: its levels, abilities, training, spellcasting and what it has (by identifier) or picked (by trait key). */
 export interface PrerequisiteFacts {level: number; classLevels: Record<string, number>; abilities: Record<string, number>;
   training: {armor?: string[]; weapons?: string[]}; spellcasting: boolean; identifiers: ReadonlySet<string>}
 
@@ -415,7 +417,7 @@ export function unmetPrerequisites(prerequisites: Prerequisites | null | undefin
   const unmet: string[] = [];
   const p = prerequisites ?? {};
   if ( p.level && (facts.level < p.level) ) unmet.push("level");
-  if ( p.items?.some(key => !facts.identifiers.has(key)) ) unmet.push("items");
+  if ( p.items?.some(key => ![key].flat().some(each => facts.identifiers.has(each))) ) unmet.push("items");
   if ( p.abilities?.length && !p.abilities.some(({ability, min}) => (facts.abilities[ability] ?? 0) >= min) ) unmet.push("abilities");
   if ( p.training?.armor && !(facts.training.armor ?? []).includes(p.training.armor) ) unmet.push("training");
   if ( p.training?.weapons && !(facts.training.weapons ?? []).some(key => key === p.training!.weapons || key.startsWith(`${p.training!.weapons}`)) ) unmet.push("training");

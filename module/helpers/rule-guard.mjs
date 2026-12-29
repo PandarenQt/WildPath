@@ -2,6 +2,7 @@ import {movementTracked} from "./combat.mjs";
 import {ruleIssues} from "./rule-builder.mjs";
 import {spellChoiceProblem} from "./spellcasting.mjs";
 import {noticeText} from "./gm-notice.mjs";
+import {unremovable} from "./effect-sources.mjs";
 
 /** One problem in words: "Rule 2: …" (a list that is no list has no rule number). */
 function describe({index, text: english, key}, i18n) {
@@ -93,6 +94,22 @@ export function refusePlayerMechanics(document, changes, user, {game=globalThis.
   const mechanics = MECHANICS.some(path => writes(changes, path));
   if ( !mechanics && !GM_FIELDS[document.type]?.some(path => writes(changes, path)) ) return false;
   ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.(mechanics ? "WILDPATH.RULES.GmOnly" : "WILDPATH.RULES.GmOnlyFields", {name: document.name ?? ""}) ?? "Only the GM can change that."));
+  return true;
+}
+
+/**
+ * Whether `user`'s edit (`changes`) or deletion (none) of `item` must be refused: it takes off, unattunes or throws away
+ * what an `Unremovable` rule holds to its creature, whichever sheet it comes from. A GM may; its player is told so.
+ * shortcut: with no active GM an Action's own commit (it destroys its Item) runs on this client and looks the same, so only the
+ * character sheet and a hand-over refuse then; mark the commit if GM-less play needs it.
+ */
+export function refuseRemoval(item, user, {changes=null, game=globalThis.game, ui=globalThis.ui}={}) {
+  if ( !user || user.isGM || !item?.actor || !game?.users?.activeGM ) return false;
+  const {active, attunement} = {active: changes?.["system.active"], attunement: changes?.["system.attunement"], ...changes?.system};
+  const removes = !changes || ((active === false) && (item.system.active !== false))
+    || ((attunement !== undefined) && (attunement !== "attuned") && (item.system.attunement === "attuned"));
+  if ( !removes || !unremovable(item).length ) return false;
+  ui?.notifications?.warn?.(noticeText(game?.i18n?.format?.("WILDPATH.SHEET.Unremovable", {name: item.name ?? ""}) ?? "It can't be removed."));
   return true;
 }
 

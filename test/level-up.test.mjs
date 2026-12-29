@@ -114,6 +114,11 @@ test("prerequisites: a feat's level and abilities, training, spellcasting, a cla
   assert.deepEqual(unmetPrerequisites({classLevel: {class: "warlock", min: 5}}, facts), ["classLevel"]);
   assert.deepEqual(unmetPrerequisites({items: ["fighting-style"]}, facts), [], "a Fighting Style feat");
   assert.deepEqual(unmetPrerequisites({}, facts, {identifier: "alert"}), ["repeatable"], "it has Alert already");
+  // An option chosen earlier: an Item, any one of several, or a recorded pick.
+  const chose = {...facts, identifiers: new Set(["giant-mark", "adept:fire"])};
+  const unmet = items => unmetPrerequisites({items}, chose);
+  assert.deepEqual([unmet([["storm-mark", "giant-mark"]]), unmet(["adept:fire"]), unmet(["giant-mark", ["adept:cold", "adept:fire"]])], [[], [], []]);
+  assert.deepEqual([unmet([["storm-mark", "sea-mark"]]), unmet(["adept:cold"]), unmet(["storm-mark", ["giant-mark"]])], [["items"], ["items"], ["items"]]);
   assert.deepEqual(unmetPrerequisites({repeatable: true}, facts, {identifier: "alert"}), []);
   assert.deepEqual(unmetPrerequisites({text: "Warlock Cantrip That Deals Damage"}, facts), []);
   assert.deepEqual(unmetPrerequisites({level: 19}, facts), ["level"], "an Epic Boon");

@@ -182,6 +182,10 @@
         {{#if row.scoreAdds}}<label>{{localize "WILDPATH.RULES.ScoreMaximum"}}
           <input type="number" name="{{row.name}}.scoreMaximum" value="{{row.scoreMaximum}}" step="1" placeholder="20"></label>{{/if}}
       {{/if}}
+      {{#if row.takesGroup}}<label>{{localize "WILDPATH.RULES.AttuneGroup.SlotsFor"}}
+        <input type="text" name="{{row.name}}.slotsFor" value="{{row.slotsFor}}" data-tooltip="{{localize "WILDPATH.RULES.AttuneGroup.SlotsForHint"}}"></label>{{/if}}
+      {{#if row.isUnremovable}}<label>{{localize "WILDPATH.RULES.FreedBy"}}
+        <input type="text" name="{{row.name}}.freedBy" value="{{row.freedBy}}" placeholder="curse" data-tooltip="{{localize "WILDPATH.RULES.FreedByHint"}}"></label>{{/if}}
       {{#if row.creatureTypes}}
         <select name="{{row.name}}.creatureType" aria-label="{{localize "WILDPATH.SHEET.CreatureType"}}">
           {{selectOptions row.creatureTypes selected=row.creatureType localize=true}}</select>
@@ -332,6 +336,10 @@
       {{/unless}}
       {{#if row.partial}}<span class="hint">{{localize "WILDPATH.RULES.Trigger.Partial"}}</span>{{/if}}
       {{#each row.t.errors as |error|}}<span class="field-error">{{error}}</span>{{/each}}
+      {{else if row.isAttunementGroup}}
+        <label>{{localize "WILDPATH.RULES.AttuneGroup.Name"}}
+          <input type="text" name="{{row.name}}.attuneGroup" value="{{row.attuneGroup}}" data-tooltip="{{localize "WILDPATH.RULES.AttuneGroup.NameHint"}}"></label>
+        {{> choice name=(concat row.name ".groupMode") from=../ctx.groupModes selected=row.groupMode label="WILDPATH.RULES.AttuneGroup.Mode"}}
       {{else if row.isAttunement}}
         <label>{{localize "WILDPATH.RULES.Attune.Label"}}
           <input type="text" name="{{row.name}}.attuneLabel" value="{{row.attuneLabel}}" maxlength="80"

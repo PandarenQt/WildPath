@@ -1186,7 +1186,54 @@
       "Rolled": "rolled in private",
       "Succeeded": "succeeds instead",
       "Tally": "{count} of {total} succeed.",
-      "NoOne": "No Token is targeted or selected, and no player owns a character."
+      "NoOne": "No Token is targeted or selected, and no player owns a character.",
+      "CardChoice": "The GM asks for one of: {test}",
+      "CardRounds": "Each creature rolls {rounds} times.",
+      "CardRunning": "Roll until the group has succeeded or failed.",
+      "CardHelp": "A creature may help instead of rolling: +{bonus} to each other roll of that round.",
+      "Choose": "{name}: what to roll",
+      "Help": "{name}: Help",
+      "Helps": "{name} helps.",
+      "Helped": "helps",
+      "WithTest": "{total}, {test}",
+      "GroupSuccess": "The group succeeds. {result}",
+      "GroupFailure": "The group fails. {result}",
+      "Result": {
+        "majority": "Rounds succeeded: {value} of {rounds}.",
+        "average": "Average: {value}.",
+        "running": "Successes: {successes}. Failures: {failures}."
+      },
+      "Apply": "{name}: {names}",
+      "NoToken": "No Token on a Scene, so nothing happened to: {names}.",
+      "BadAction": "{name} could not be used. An active GM and an Action are needed.",
+      "NotAnAction": "An outcome's Item must be an Action.",
+      "NeedsDC": "A group check, help and outcomes need a DC.",
+      "More": "Group check, rounds and outcomes",
+      "Tests": "Or one of these",
+      "TestsHint": "Each creature picks one for each roll.",
+      "Rounds": "Rolls for each creature",
+      "HelpBonus": "Bonus from each helper",
+      "HelpBonusHint": "With a bonus, a creature may help instead of rolling.",
+      "Group": "Who succeeds",
+      "Mode": {
+        "each": "Each creature on its own",
+        "majority": "The group, if at least half succeed",
+        "average": "The group, by its average",
+        "running": "The group, by successes against failures"
+      },
+      "Successes": "Successes needed",
+      "RunningHint": "Only for successes against failures. Creatures roll until one count is reached.",
+      "Failures": "Failures that end it",
+      "Outcomes": "Outcomes",
+      "OutcomesHint": "The row with the highest result reached counts. The result is the average, the successes, or the rounds succeeded. Leave the Action empty for no effect.",
+      "Min": "Result of at least",
+      "Action": "Action",
+      "To": "Used on",
+      "Who": {
+        "failed": "Those who failed",
+        "succeeded": "Those who succeeded",
+        "all": "Everyone"
+      }
     },
     "GMDAMAGE": {
       "Title": "Deal Damage or Healing",
@@ -1649,6 +1696,18 @@
         "Ability": "Ability",
         "Score": "At least"
       },
+      "AttuneGroup": {
+        "Name": "Group",
+        "NameHint": "The same word on every item of the group.",
+        "Mode": "Together",
+        "shares": "they fill one attunement slot",
+        "single": "only one can be attuned at a time",
+        "Always": "they count as usual",
+        "SlotsFor": "Only for the group",
+        "SlotsForHint": "The slots hold only items of this attunement group. Leave empty for any item."
+      },
+      "FreedBy": "Freed by ending",
+      "FreedByHint": "Comma-separated tags. An Action that ends effects with one of them, as Remove Curse ends a curse, also frees the item.",
       "ScoreMaximum": "To at most",
       "ScoreMode": {
         "upgrade": "is at least",
@@ -1730,7 +1789,9 @@
         "trigger": "Something happens when...",
         "testOffer": "Change a roll after seeing it",
         "attunement": "Who can attune to it",
-        "creatureType": "Its creature type becomes"
+        "creatureType": "Its creature type becomes",
+        "attunementGroup": "Its attunement group",
+        "unremovable": "It can't be taken off or given away"
       },
       "Trigger": {
         "WhenLabel": "When",
@@ -1906,6 +1967,7 @@
         "tool": "A tool",
         "weaponSimple": "Simple weapons",
         "weaponMartial": "Martial weapons",
+        "attunementSlots": "Attunement slots",
         "weaponThis": "This weapon",
         "armorLight": "Light armor",
         "armorMedium": "Medium armor",
@@ -2572,6 +2634,8 @@
       "ShieldAction": "{name} takes your Action to put on or take off, on your own turn.",
       "AttuneUnmet": "{name} can be attuned only by: {who}.",
       "AttuneAnyway": "Attune anyway?",
+      "AttuneSingle": "{name} can't be attuned while {other} is: only one of the two at a time.",
+      "Unremovable": "{name} can't be taken off, unattuned, given away or thrown away now. The GM can still do it.",
       "AttuneLimit": "You can be attuned to at most {max} magic items. End an attunement first.",
       "Quantity": "Quantity",
       "Weight": "{weight} lb. each",
@@ -3034,7 +3098,26 @@
       "Done": "The party travels {miles} in {hours} at a {pace} pace.",
       "DoneAboard": "Aboard {vehicle}, {names} travel {miles} in {hours}.",
       "LeftBehind": "Not aboard, so left behind: {names}.",
-      "Exhausted": "Forced march: {names} gained Exhaustion."
+      "Exhausted": "Forced march: {names} gained Exhaustion.",
+      "Worn": "Worn out by the conditions: {names} gained Exhaustion.",
+      "Foraged": "Foraging, something was found by: {names}.",
+      "ForagedNone": "Nobody found anything while foraging.",
+      "Encounter": "An encounter at hour {hour} of the journey.",
+      "More": "Terrain, conditions, foraging and encounters",
+      "MoreHint": "All optional. What is left empty does nothing. Terrain and the slowest member count on foot only.",
+      "Terrain": "Speed in this terrain (%)",
+      "Slowest": "The slowest member's Speed sets the pace",
+      "TrialDC": "DC of a save against Exhaustion",
+      "TrialAbility": "Saving throw",
+      "TrialEach": "How often",
+      "EachHour": "Each hour",
+      "EachJourney": "Once this journey",
+      "TrialRises": "The DC rises by 1 each hour",
+      "ForageDC": "DC of a foraging check",
+      "ForageSkill": "Foraging skill",
+      "EncounterEvery": "Encounter roll every (hours)",
+      "EncounterFrom": "Encounter on a d20 of at least (empty: always)",
+      "EncounterTable": "Encounter table"
     },
     "COINS": {
       "pp": "PP",
@@ -3083,6 +3166,7 @@
         "WholeStack": "This stack can only be given whole.",
         "Waiting": "This is already offered. Wait for the answer.",
         "Declined": "It was not accepted.",
+        "Unremovable": "That can't be given away now. The GM can still hand it over.",
         "ArmorInCombat": "Armor you wear can't come off during a fight. The GM can still hand it over.",
         "ShieldAction": "Taking off your Shield takes your Action, on your own turn."
       }

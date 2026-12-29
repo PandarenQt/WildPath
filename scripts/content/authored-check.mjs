@@ -69,6 +69,8 @@ const ALSO_READ_AT = {
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   CreatureType: "creatureType subtype",
+  AttunementGroup: "group shares single",
+  Unremovable: "tags",
   "Action:area.persistence": "difficultTerrain.cost replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves margin margin.distance margin.side margin.persistence",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
@@ -90,7 +92,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier|.received.ceiling)", "temporaryHealth.received", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
+  Modifier: anyOf([`speed.${SPEED}`, "attunement.max(|.<id>)", "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier|.received.ceiling)", "temporaryHealth.received", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])

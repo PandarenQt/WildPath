@@ -16,7 +16,7 @@ import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {identifierOf} from "../documents/actor.mjs";
 import {movementTracked, payDonning, restTags} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
+import {attunementRefusal, effectGiverActor, sourceRefDocument, unmetAttunement, unremovable} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, ORIGIN_TYPES, raisedPools, restSwapsOf, spellSwapsOf, TOOLS, toolKey} from "../helpers/level-up.mjs";
@@ -770,11 +770,12 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   /**
    * @this {WildPathActorSheet} Equipping gear turns its rules on (`system.active`). In an encounter a player's Shield takes
    * the Action and its body armor stays as it is (payDonning); the GM's never does.
+   * What holds itself to its creature (an `Unremovable` rule) a player can't take off.
    */
   static async #onToggleEquipped(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if ( !item ) return;
-    const refusal = game.user.isGM ? null : await payDonning(item, this.actor);
+    const refusal = game.user.isGM ? null : (item.system.active && unremovable(item, this.actor).length) ? "Unremovable" : await payDonning(item, this.actor);
     if ( refusal ) return void ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name})));
     await item.update({"system.active": !item.system.active});
   }
@@ -782,7 +783,10 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   /** End one of an Item's enchantments (an infusion): only its own rules go. */
   static async #onEndEnchantment(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
-    await item?.effects?.get(target.dataset.effectId)?.delete();
+    const effect = item?.effects?.get(target.dataset.effectId);
+    // One that holds its Item to its creature (a curse) stays; any other may go.
+    if ( effect && holdsItself(item, this.actor, effect) ) return;
+    await effect?.delete();
   }
 
   /**
@@ -794,11 +798,9 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const binding = target.dataset.effectId ? item?.effects?.get(target.dataset.effectId) : null;
     if ( !item || (target.dataset.effectId && !binding) ) return;
     const attuning = (binding ? binding.flags?.wildpath?.enchantment?.attunement : item.system.attunement) === "required";
-    // 2024: three, and more with its rules' `attunement.max` Modifiers (a Thief's Use Magic Device: four).
-    const max = ATTUNEMENT_SLOTS + (Math.trunc(Number(this.actor.getStatistic?.("attunement.max")?.totalModifier)) || 0);
-    if ( attuning && (attunedCount(this.actor.items) >= max) ) {
-      return void ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.AttuneLimit", {max}));
-    }
+    if ( !attuning && holdsItself(item, this.actor, binding) ) return;
+    const refusal = attuning ? attunementRefusal(item, this.actor, binding) : null;
+    if ( refusal ) return void ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.SHEET.${refusal.key}`, refusal.data)));
     // Who may attune (its `AttunementRequirement` rules): refused by name; the GM may do it anyway.
     const unmet = attuning ? unmetAttunement(item, this.actor, binding) : [];
     if ( unmet.length ) {
@@ -845,4 +847,11 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   #effectFor(target) {
     return this.actor.effects.get(target.closest("[data-effect-id]")?.dataset.effectId) ?? null;
   }
+}
+
+/** Whether `item`, or `binding` on it, is not this player's to take off or unattune (`unremovable`; a binding: by its own rules), said so. */
+function holdsItself(item, actor, binding=null) {
+  if ( game.user.isGM || !unremovable(item, actor).some(rule => !binding || binding.system?.ruleElements?.includes(rule)) ) return false;
+  ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.SHEET.Unremovable", {name: item.name})));
+  return true;
 }

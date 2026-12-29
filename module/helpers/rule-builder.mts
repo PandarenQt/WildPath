@@ -24,7 +24,7 @@ const TYPE_OF_KIND: Record<string, string> = {bonus: "Modifier", rollMode: "Roll
   speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
   forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
   proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer",
-  attunement: "AttunementRequirement", creatureType: "CreatureType"};
+  attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable"};
 const KIND_OF_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
@@ -82,7 +82,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
 });
 
 /** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
-const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc|spells|breath|carrying)(\.|$)/.test(domain);
+const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc|spells|breath|carrying|attunement)(\.|$)/.test(domain);
 
 /**
  * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
@@ -112,7 +112,7 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
   return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
     "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold",
-    "healing.received.ceiling", "temporaryHealth.received", ...DAMAGE_DOMAINS];
+    "healing.received.ceiling", "temporaryHealth.received", "attunement.max", ...DAMAGE_DOMAINS];
 }
 
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
@@ -230,6 +230,8 @@ function differs(submitted: unknown, model: unknown): boolean {
   return loose(submitted) !== loose(model);
 }
 const listText = (value: unknown) => (Array.isArray(value) ? value : (value == null ? [] : [value])).join(", ");
+/** An `AttunementGroup`'s name as typed: "Storm Set" is `storm-set`. */
+const groupSlug = (text: unknown) => String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const listOf = (text: unknown) => String(text ?? "").split(",").map(entry => entry.trim().toLowerCase()).filter(Boolean);
 
 /** A number or formula as row text; null when only Advanced can show it. */
@@ -262,7 +264,9 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
   const domains: string[] = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
   const outcome = ((data.outcome === "critical-range") && (data.threshold == null)) ? "critical-widen" : String(data.outcome ?? "");
   const tool = ((kind === "proficiency") && (domains.length === 1) && domains[0]!.startsWith("tool.")) ? domains[0]!.slice("tool.".length) : null;
-  const known = (tool !== null) || ((domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]!));
+  // Slots for one `AttunementGroup` alone, the group typed beside it.
+  const slotsFor = ((kind === "bonus") && (domains.length === 1) && domains[0]!.startsWith("attunement.max.")) ? domains[0]!.slice("attunement.max.".length) : null;
+  const known = (tool !== null) || (slotsFor !== null) || ((domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]!));
   const tags = ["unaffected", "allow"].includes(kind) ? tagFields(data.actions) : null;
   const capped: string[] = [].concat(data.resources ?? data.resource ?? []);
   const predicate = rule.predicate ?? null;
@@ -277,7 +281,8 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     kind,
     attunement: data.attunement ?? "",
     type: normalized.type ?? String(rule.type ?? ""),
-    appliesTo: (tool !== null) ? "tool" : known ? domains[0] : "",
+    appliesTo: (tool !== null) ? "tool" : (slotsFor !== null) ? "attunement.max" : known ? domains[0] : "",
+    slotsFor: slotsFor ?? "",
     appliesToText: known ? "" : domains.join(", "),
     amount: amount ?? "",
     amountReadOnly: amount === null,
@@ -346,6 +351,8 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     creatureType: typeof data.creatureType === "string" ? data.creatureType : "", creatureSubtype: typeof data.subtype === "string" ? data.subtype : "",
     ...(kind === "attunement" ? {attuneLabel: String(data.label ?? ""), attuneClasses: listText(data.classes), attuneSpecies: listText(data.species),
       attuneSpellcaster: data.spellcaster === true, attuneAbility: String(data.ability ?? ""), attuneScore: number(data.score) ?? "", attuneRequires: Boolean(data.requires)} : {}),
+    ...(kind === "attunementGroup" ? {attuneGroup: String(data.group ?? ""), groupMode: data.shares ? "shares" : data.single ? "single" : ""} : {}),
+    ...(kind === "unremovable" ? {freedBy: listText(data.tags)} : {}),
     while: onlyCondition ? predicate.hasCondition : (named ?? ""),
     whileReadOnly: Boolean(predicate) && !onlyCondition && !named,
     whiles: whilesOf(kind, data),
@@ -386,7 +393,9 @@ const ROW_DATA: Record<string, readonly string[]> = {
   testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "before", "pool", "amount", "spend", "reaction", "range",
     "side", "anyResult"],
   attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
-  creatureType: ["creatureType", "subtype"]
+  creatureType: ["creatureType", "subtype"],
+  attunementGroup: ["group", "shares", "single"],
+  unremovable: ["tags"]
 };
 
 /**
@@ -463,6 +472,8 @@ export function defaultRule(kind: string, id: string): Data {
     case "trigger": return rule(defaultTriggerData(id));
     case "testOffer": return rule({tests: ["save"], pool: "points", add: 1});
     case "creatureType": return rule({creatureType: "undead"});
+    case "attunementGroup": return rule({group: "set", shares: true});
+    case "unremovable": return rule({tags: ["curse"]});
     case "attunement": return rule({label: "a spellcaster", spellcaster: true});
     case "aura": return rule({radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)]});
     default: return {schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], value: 1, modifierType: "untyped"}};
@@ -522,6 +533,9 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
   }
   switch ( model.kind ) {
     case "bonus":
+      if ( changed("slotsFor") && (String(row.appliesTo ?? model.appliesTo) === "attunement.max") ) {
+        set("domains", [["attunement.max", groupSlug(row.slotsFor)].filter(Boolean).join(".")]);
+      }
       if ( changed("amount") ) {
         const expression = formula("amount", false);
         if ( expression ) {
@@ -774,6 +788,14 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       if ( changed("creatureType") && row.creatureType ) set("creatureType", String(row.creatureType));
       if ( changed("creatureSubtype") ) set("subtype", String(row.creatureSubtype).trim().toLowerCase() || undefined);
       break;
+    case "attunementGroup":
+      // Its group can't be empty: a cleared field keeps it.
+      if ( changed("attuneGroup") && groupSlug(row.attuneGroup) ) set("group", groupSlug(row.attuneGroup));
+      if ( changed("groupMode") ) for ( const mode of ["shares", "single"] ) set(mode, (row.groupMode === mode) ? true : undefined);
+      break;
+    case "unremovable":
+      if ( changed("freedBy") ) set("tags", listOf(row.freedBy).length ? listOf(row.freedBy) : undefined);
+      break;
     case "attunement": {
       // Its words can't be empty: a cleared field keeps them.
       if ( changed("attuneLabel") && String(row.attuneLabel).trim() ) set("label", String(row.attuneLabel).trim().slice(0, 80));
@@ -883,7 +905,7 @@ export function removeRule(rules: unknown, index: number, path: readonly number[
 
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction"]);
+  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable"]);
 
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
@@ -919,6 +941,7 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
     }
     if ( !CONTEXT_FREE.has(type) ) return [];
     const {predicate: _predicate, ...unconditional} = rule;
+    if ( (type === "AttunementGroup") && _predicate ) return [{index, text: "An AttunementGroup has no predicate: it is read before its Item is attuned to."}];
     if ( (type === "AttunementRequirement") && _predicate ) return [{index, text: "An AttunementRequirement has no predicate: put it in requires."}];
     // A radius that grows with its bearer (Aura of Protection's) is known only with one: any stands in for it here.
     const aura = (type === "Aura")
@@ -936,9 +959,9 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
 
 /** The kinds read only from what a creature has standing (grantOwners in documents/actor.mjs), never from an Action. */
 const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
-  "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType"]);
+  "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable"]);
 /** And what a bonus on an Action never reaches: no use of the Action asks for these. */
-const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying)(\.|$)/;
+const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying|attunement)(\.|$)/;
 
 /** The rules of an Action Item, by index, that do nothing there. Not an issue of the list: a save is not refused for it. */
 export function standingRules(ruleElements: unknown): number[] {
@@ -951,7 +974,7 @@ export function standingRules(ruleElements: unknown): number[] {
 }
 
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth|attunement)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
 
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node: any): boolean => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));

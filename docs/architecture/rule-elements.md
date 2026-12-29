@@ -45,6 +45,7 @@ The default registry currently supports these contribution types:
 - `AttunementRequirement` (who may attune to its Item; contributes nothing; attuning reads it: the
   `AttunementRequirement` section)
 - `CreatureType` (its creature's type while it applies: the `CreatureType` section)
+- `AttunementGroup` and `Unremovable` (a family of magic items; gear that will not come off; both contribute nothing: their section)
 
 Handlers return contribution bundles only:
 
@@ -3093,6 +3094,24 @@ any predicate. A label alone (an alignment, which no sheet stores) is never met:
 all be met. `unmetAttunement` (effect-sources.mjs) lists what is lacking when the actor sheet's attune control is used: a
 player is refused by name, the GM is asked whether to attune anyway. Attunement already made is not looked at again. It has
 no `predicate` of its own; an unknown key is refused. The item sheet shows it, and its rule row edits all but `requires`.
+
+## AttunementGroup and Unremovable (2026-12-29)
+
+`{type: "AttunementGroup", data: {group: "storm-set", shares?: true, single?: true}}` on an Item (or an effect on it with its own
+attunement) names the family it is one of (lower case, digits, hyphens). With `shares` those a creature is attuned to fill one slot
+together; with `single` it is attuned to one of the group at a time, whichever of the two Items says so; with neither it only names
+the group. A `Modifier` on `attunement.max.<group>` adds slots that hold that group's Items alone, filled before the common ones.
+`attunementRefusal` (effect-sources.mjs) reads them with the limit as the character sheet attunes, for a player and the GM alike;
+an attunement already made is not looked at again. It has no `predicate`. An Item of several groups that each have slots takes the
+first free one.
+
+`{type: "Unremovable", data: {tags?: ["curse"]}}` on gear: while it applies (its `predicate`, equipped, and attuned when the gear
+needs it or as its `attunement` says; attuned gear also when not equipped) its creature's player can't unequip, unattune, delete or
+hand over the Item. `unremovable` is the one check: the sheet's controls, `WildPathItem#_preUpdate` and `_preDelete` (every
+other sheet), a drag to another creature and the hand-over on the GM's client all ask it. The GM may do any of these. It ends with its
+`predicate` or, with `tags`, by an Action whose `ends.tags` holds one of them (Remove Curse): the Item needs attuning again and can
+then come off, or is unequipped when no attunement held it (`freedItems`). An outcome that makes a creature drop what it holds, and
+searching the dead, are not stopped.
 
 ## CreatureType (2026-12-29)
 

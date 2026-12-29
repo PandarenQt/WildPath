@@ -76,7 +76,9 @@ function everyRoll(actor, {context={attack: {}}}={}) {
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space and damage-attack-rules tests), or as a shot is paid for (ammunition); prepared spells and breath (creature-grants test). */
 const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "movement.free": 1, "speed.dash.feet": 1, "spells.prepared": 1, breath: 1, perceived: 1, "dc.feature": 1, "dc.escape": 1, passive: 1, "passive.perception": 1, checked: 1, "checked.insight": 1, reach: 1,
-  "reach.touch": 1, range: 1, "range.normal": 1, "range.long": 1, "range.multiplier": 1, ammunition: 1};
+  "reach.touch": 1, range: 1, "range.normal": 1, "range.long": 1, "range.multiplier": 1, ammunition: 1,
+  // As its creature attunes (attunement-groups and actor-sheet-forbid tests).
+  "attunement.max": 1};
 
 const offered = [
   ...["bonus", "rollMode", "extraDamage"].flatMap(kind => ruleDomains(kind, ABILITIES).map(domain => ({kind, domain, rule: defaultRule(kind, "r")}))),

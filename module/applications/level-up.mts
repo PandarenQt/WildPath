@@ -395,19 +395,20 @@ function watchForm(form: HTMLFormElement, ok: HTMLButtonElement | null) {
   check();
 }
 
-/** What a creature brings to prerequisites: its classes' levels, abilities, training, spellcasting and Items by identifier. */
+/** What a creature brings to prerequisites: its classes' levels, abilities, training, spellcasting, Items by identifier and the picks recorded on them. */
 function prerequisiteFacts(actor: LevelActor, held: LevelItem[]): Omit<PrerequisiteFacts, "level"> {
   const system = actor.system as Data & {classes?: Array<{id?: string; level?: number; spellcasting?: {progression?: string}}>};
   const classes = system.classes ?? [];
   const items = held.filter(entry => (entry as {system?: {active?: boolean}}).system?.active !== false) as unknown as
-    Array<{name?: string; type?: string; system?: {identifier?: string}; flags?: {wildpath?: {source?: {identifier?: string}}}}>;
+    Array<{name?: string; type?: string; system?: {identifier?: string}; flags?: {wildpath?: {source?: {identifier?: string}; training?: string[]}}}>;
   // By identifier, or its name as one (an Item converted before identifiers were kept: "Fighting Style").
   const slug = (name?: string) => String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return {classLevels: Object.fromEntries(classes.map(entry => [String(entry.id ?? ""), Number(entry.level) || 0])),
     abilities: Object.fromEntries(Object.entries(actor.system.abilities ?? {}).map(([key, ability]) => [key, Number(ability.value) || 10])),
     training: {armor: actor.system.training?.armor ?? [], weapons: actor.system.training?.weapons ?? []},
     spellcasting: classes.some(entry => entry.spellcasting?.progression && (entry.spellcasting.progression !== "none")),
-    identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name)])
+    identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name),
+      ...(entry.flags?.wildpath?.training ?? [])])
       .filter((key): key is string => !!key))};
 }
 

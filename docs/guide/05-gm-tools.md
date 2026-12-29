@@ -109,6 +109,14 @@ Asks for a skill check, an ability check or a saving throw.
 - Only GMs see the DC. You get a card of your own that says who succeeds, and how many.
 - Creatures no player owns are listed for GMs only.
 
+Open **Group check, rounds and outcomes** for more. All of it is optional, and all but the first two need a DC.
+
+- **Or one of these**: each creature picks which roll to make.
+- **Rolls for each creature**: several rolls, one after the other.
+- **Bonus from each helper**: a creature may press **Help** instead of rolling, which adds the bonus to every other roll of that round.
+- **Who succeeds**: each creature on its own, the group when at least half succeed, the group by its average, or the group by successes against failures. With several rolls, the group must succeed in at least half of the rounds.
+- **Outcomes**: drop an Action on a row and say from which result it counts and on whom it is used. Once every roll is in, your card has a button that uses it on those creatures. They need a Token on a Scene. The Action costs nothing and has no user, so give it a fixed DC and fixed damage.
+
 ## Companions
 
 Give a creature to a player with the **Companion** button on its sheet: a Beast Master's beast, a Shield Guardian, a hired sidekick. Tick
@@ -135,7 +143,14 @@ The party travels some hours at a pace:
 - **Normal**, 3 miles an hour: Disadvantage on Stealth checks.
 - **Slow**, 2 miles an hour: Advantage on Perception and Survival checks.
 
-On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
+On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation is yours to judge.
+
+Open **Terrain, conditions, foraging and encounters** for more. All of it is optional.
+
+- **Speed in this terrain**: 50% halves the distance. **The slowest member's Speed sets the pace**: at Speed 30 nothing changes, at Speed 20 the party goes two thirds as far.
+- **A save against Exhaustion**: each hour or once, for heat, cold or thin air. Its DC can rise by 1 each hour.
+- **A foraging check** for each character. The chat says who finds something; how much is yours to say.
+- **An encounter roll** every so many hours, on a d20 or always, and a table to draw from. Only GMs see it.
 
 To travel by ship, drop the characters on the vehicle's sheet to bring them aboard, then pick the vehicle under **Pace**. It goes at its travel Speed: a Sailing Ship covers 48 miles in 24 hours. There is no forced march and no pace effect, and the hours don't count toward the day's 8. Only the characters aboard travel; the chat names any player character left behind, and time moves on for everyone. The list shows vehicles with a travel Speed and a player character aboard, from the Actors sidebar and from the Scene you are viewing.
 

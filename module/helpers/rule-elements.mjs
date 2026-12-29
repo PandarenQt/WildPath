@@ -45,7 +45,9 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   SUMMON_RULES: "SummonRules",
   TEST_OFFER: "TestOffer",
   ATTUNEMENT_REQUIREMENT: "AttunementRequirement",
-  CREATURE_TYPE: "CreatureType"
+  CREATURE_TYPE: "CreatureType",
+  ATTUNEMENT_GROUP: "AttunementGroup",
+  UNREMOVABLE: "Unremovable"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -154,7 +156,9 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement],
     [RULE_ELEMENT_TYPES.TEST_OFFER, testOfferRuleElement],
     [RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, attunementRequirementRuleElement],
-    [RULE_ELEMENT_TYPES.CREATURE_TYPE, creatureTypeRuleElement]
+    [RULE_ELEMENT_TYPES.CREATURE_TYPE, creatureTypeRuleElement],
+    [RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, attunementGroupRuleElement],
+    [RULE_ELEMENT_TYPES.UNREMOVABLE, unremovableRuleElement]
   ]);
 }
 
@@ -1671,6 +1675,37 @@ function attunementRequirementRuleElement(ruleElement) {
     return fail("requires is a predicate.");
   }
   if ( ruleElement.predicate ) return fail("has no predicate: put it in requires.");
+  return success(emptyContributions());
+}
+
+/**
+ * The family of magic items the rule's Item is one of: `{group: "<slug>", shares?: true, single?: true}`. `shares`: those a
+ * creature is attuned to count as one toward its limit; `single`: it is attuned to one of them at a time. A Modifier on
+ * `attunement.max.<group>` adds slots for them alone. It contributes nothing here: attuning reads it (effect-sources.mjs
+ * attunementRefusal), before the Item's rules count at all, so it has no predicate.
+ */
+function attunementGroupRuleElement({data, predicate}) {
+  const fail = reason => handlerFailure(`AttunementGroup RuleElement ${reason}`);
+  const unknown = Object.keys(data).filter(key => !["label", "group", "shares", "single"].includes(key));
+  if ( unknown.length ) return fail(`has no ${unknown.join(", ")}.`);
+  if ( (typeof data.group !== "string") || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(data.group) ) return fail("requires a group: lower case letters, digits and hyphens.");
+  if ( [data.shares, data.single].some(value => (value !== undefined) && (value !== true)) ) return fail("shares and single are true or absent.");
+  if ( data.shares && data.single ) return fail("shares one slot or allows a single item, not both.");
+  if ( predicate ) return fail("has no predicate: it is read before its Item is attuned to.");
+  return success(emptyContributions());
+}
+
+/**
+ * While it applies, its Item can't be taken off, unattuned, given away or thrown away by its creature's player (a curse):
+ * `{tags?: ["curse"]}`, an Action that ends effects with one of those tags also freeing it. Read by effect-sources.mjs
+ * (`unremovable`); it contributes nothing here.
+ */
+function unremovableRuleElement({data}) {
+  const unknown = Object.keys(data).filter(key => !["label", "tags", "attunement"].includes(key));
+  if ( unknown.length ) return handlerFailure(`Unremovable RuleElement has no ${unknown.join(", ")}.`);
+  if ( (data.tags !== undefined) && !(Array.isArray(data.tags) && data.tags.length && data.tags.every(tag => (typeof tag === "string") && tag.trim())) ) {
+    return handlerFailure("Unremovable RuleElement tags is a list of tags.");
+  }
   return success(emptyContributions());
 }
 

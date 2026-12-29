@@ -375,7 +375,7 @@ the local book module.
 - **On the sheet.** An inventory row, and a weapon Action's row (an SRD Longsword), lists the Item's enchantments, each
   with an End control and, when the binding needs attunement, an Attuned toggle. An attuned binding counts toward its
   creature's attunement limit as an attuned Item does (`attunedCount`). That limit is 3 plus its `attunement.max`
-  Modifiers: an added slot is untyped (Use Magic Device: +1), and a limit raised to N (Magic Item Adept, Savant, Master) is
+  Modifiers (and `attunement.max.<group>`'s for one `AttunementGroup`, rule-elements.md): an added slot is untyped (Use Magic Device: +1), and a limit raised to N (Magic Item Adept, Savant, Master) is
   modifierType `upgrade` +(N - 3), so only the highest of those counts (gap read-effectchange). `upgrade` is a registered
   typed Modifier type (`WILDPATH.MODIFIER_TYPES`), and the base 3 is `ATTUNEMENT_SLOTS` (helpers/effect-sources.mjs), read
   by the sheet and the converter alike. Shortcut: an added slot still adds on top of a raised limit (Use Magic Device

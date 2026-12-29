@@ -36,6 +36,17 @@ export function gmDamageDefinition({amount, kind, save=null}: GmDamage, label: s
       ...(save ? {saveOutcomePolicy: {failure: "full", success: save.half ? "half" : "none"}} : {})}]};
 }
 
+/**
+ * An Action Item (`item`) as it runs on creatures the GM names (a roll request's outcome), or null when it holds none: no
+ * cost, on them wherever they stand, and `sourceless` as the GM's damage is, so its save DC and bonuses are those it writes.
+ */
+export function gmActionDefinition(item: {system?: {getActionDefinition?(): {ok?: boolean; definition?: Data}}} | null): Data | null {
+  const found = item?.system?.getActionDefinition?.();
+  if ( !found?.ok || !found.definition ) return null;
+  const {area: _area, ...definition} = found.definition;
+  return {...definition, costs: {allOf: []}, metadata: {...(definition.metadata as Data | undefined), sourceless: true}};
+}
+
 export function createGmDamage({game, coordinator, resolveAction, logger=console, fromUuid, abilities}: {
   game: DamageGame; coordinator: unknown; resolveAction: unknown; logger?: Pick<Console, "warn">;
   fromUuid: (uuid: string) => Promise<unknown> | unknown; abilities: readonly string[];
@@ -43,11 +54,11 @@ export function createGmDamage({game, coordinator, resolveAction, logger=console
   let sequence = 0;
 
   /**
-   * Deal `damage` to the Tokens at `tokenUuids`, on the active GM's client: another GM's asks it by query. `{ok}`: false
+   * Deal `damage`, or run the Action of the Item at `actionUuid`, on the Tokens at `tokenUuids`, on the active GM's client: another GM's asks it by query. `{ok}`: false
    * for a user who is no GM (a query's sender is server-attested), for damage that says nothing, or with no creature.
    * It answers once every creature's Action has started; saves are waited for afterwards, longer than a query lives.
    */
-  async function deal(data: {damage?: GmDamage; tokenUuids?: unknown}, user: GmUser | null | undefined): Promise<{ok: boolean}> {
+  async function deal(data: {damage?: GmDamage; actionUuid?: unknown; tokenUuids?: unknown}, user: GmUser | null | undefined): Promise<{ok: boolean}> {
     if ( !user?.isGM ) return {ok: false};
     if ( game.users?.activeGM?.id !== game.user?.id ) {
       const result = await game.users?.activeGM?.query?.(GM_DAMAGE_QUERY, data as Data, {timeout: 15000}).catch(() => null);
@@ -55,8 +66,10 @@ export function createGmDamage({game, coordinator, resolveAction, logger=console
     }
     const {damage} = data;
     if ( damage?.save && !abilities.includes(damage.save.ability) ) return {ok: false};
-    const label = game.i18n?.localize?.("WILDPATH.GMDAMAGE.Title") ?? "WILDPATH.GMDAMAGE.Title";
-    const definition = damage ? gmDamageDefinition(damage, label) : null;
+    const title = game.i18n?.localize?.("WILDPATH.GMDAMAGE.Title") ?? "WILDPATH.GMDAMAGE.Title";
+    const definition = damage ? gmDamageDefinition(damage, title)
+      : data.actionUuid ? gmActionDefinition(await fromUuid(String(data.actionUuid)) as Parameters<typeof gmActionDefinition>[0]) : null;
+    const label = String(definition?.label ?? title);
     const tokens = await Promise.all((Array.isArray(data.tokenUuids) ? data.tokenUuids : []).map(uuid => fromUuid(String(uuid)))) as Array<DamageToken | null>;
     // Two Tokens of one linked creature take it once.
     const creatures = new Map(tokens.filter(token => token?.actor?.uuid && token.parent?.id).map(token => [token!.actor!.uuid, token!]));

@@ -12,7 +12,7 @@ import { ownPools } from "../adapters/foundry-v14-item-outcomes.mjs";
 import { INCAPACITATING } from "../adapters/foundry-v14-occupancy.mjs";
 import { donningOf, payDonning } from "../helpers/combat.mjs";
 import { COINS, giveItem, isObject, otherForms, writeInOrder } from "../helpers/crafting.mjs";
-import { shownName } from "../helpers/effect-sources.mjs";
+import { shownName, unremovable } from "../helpers/effect-sources.mjs";
 import { askForm } from "./ability-scores.mjs";
 import { format, localize } from "./gm-tool.mjs";
 import { receiveItem } from "./hand-over.mjs";
@@ -166,6 +166,8 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
             const goods = goodsOf(data, found.from, found.to);
             if (goods.reason !== undefined)
                 return { reason: goods.reason };
+            if (!user.isGM && goods.item && unremovable(goods.item, found.from).length)
+                return { reason: "Unremovable" };
             // What it wears comes off first, as on its sheet: its receiver isn't asked about what can't come off now.
             const worn = !user.isGM && !!goods.item && !goods.split && (goods.item.system.active !== false);
             const donning = worn ? donningOf(goods.item, found.from, { game }) : null;
