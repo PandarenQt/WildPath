@@ -1,5 +1,6 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
 import {buyPrice, coinsInCopper, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {clearUsedUp, componentsFrom, componentsText} from "../helpers/recipes.mjs";
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
@@ -10,7 +11,8 @@ import {noticeText} from "../helpers/gm-notice.mjs";
  * map). The GM's "Bastion Turn" tool among the Token controls asks first, then moves the world on (7 days unless the GM
  * says otherwise); each player character's special facilities carry out the orders issued them on its sheet:
  * - Craft: 7 more days, however far the clock moves, on the Item dropped on the facility (an object with a price); when
- *   its days (helpers/crafting.mjs) are spent, its materials are paid from the character's coins and it gains the Item;
+ *   its days (helpers/crafting.mjs) are spent, its materials are paid from the character's coins, its recipe's components from
+ *   its gear (the hirelings make no check), and it gains the Item;
  * - Trade: a facility with stock (a Storehouse) buys stock with the character's coins, up to its limit, or sells what it
  *   holds at its profit;
  * - Recruit: up to 4 Bastion Defenders, as many as its facilities house (a Barrack's 12);
@@ -38,8 +40,8 @@ export function bastionTurn(actor) {
   return {special, orders, shut, quiet: special.length > 0 && !orders.length};
 }
 
-/** Whether a facility can craft `item`: an object with a price, or one its rarity gives. */
-export const canCraft = item => isObject(item) && (buyPrice(item) > 0);
+/** Whether a facility can craft `item`: an object with a price, one its rarity gives, or a recipe. */
+export const canCraft = item => isObject(item) && ((buyPrice(item) > 0) || !!item.system?.recipe);
 
 /** What one order yields this turn, as a line for the chat; it applies what it can. */
 export async function carryOut(actor, facility, order) {
@@ -59,8 +61,11 @@ export async function carryOut(actor, facility, order) {
     }
     const coins = spendGold(actor.system.currency ?? {}, plan.cost);
     if ( !coins ) return format("WILDPATH.BASTION.CraftPoor", {name, item: made.name, cost: plan.cost});
-    await writeInOrder([[facility, {"system.current.craft": "", "system.current.progress": 0}], [actor, {"system.currency": coins}],
+    const {lacking, spent} = componentsFrom(actor, made.system?.recipe);
+    if ( lacking.length ) return format("WILDPATH.BASTION.CraftLacks", {name, item: made.name, components: componentsText(lacking).replaceAll("\n", ", ")});
+    await writeInOrder([[facility, {"system.current.craft": "", "system.current.progress": 0}], ...spent, [actor, {"system.currency": coins}],
       () => giveItem(actor, made)]);
+    await clearUsedUp(actor, spent);
     return format("WILDPATH.BASTION.Crafted", {name, facility: facility.name, item: made.name, cost: plan.cost});
   }
   // Stocking an Armory: 100 GP plus 100 per Bastion Defender, half with a Smithy; stocked, defenders are harder to kill.

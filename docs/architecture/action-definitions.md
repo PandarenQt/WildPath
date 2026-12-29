@@ -1591,6 +1591,9 @@ An effect row may act on an Item instead of a creature:
   (`system.active: false`) and kept in the inventory (Q151 (a) default), or `"wear"` (below). Only `granting` is
   destroyed, so no Action deletes a target's equipment outright (wear only at its stated limit). Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
   "source"`, `held` with `destroy`, and a `duration` or `concentration`.
+- **Stage** (2026-12-29), granting rows only: `{id: "grows", type: "item", item: "granting", outcome: "stage", appliesTo: "source",
+  stage: {change: 1} | {set: 3}}` moves the Item to another of its stages (`system.stages`, rule-elements.md "Stage of an Item"),
+  no further than its first or last, and says so in the chat unless it is unidentified. An Item without stages tells the GM.
 - **Recharge and nonmagical** (2026-12-06, a last charge's 1 and 20), granting rows only:
   `{id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source", amount: {formula: "1d8+2"}}`
   gives the Item's pools (those its own GrantResource rules grant, and those of the Actions it brought) back the

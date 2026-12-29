@@ -88,12 +88,14 @@ const notJustStarted = (condition: string) => ({not: {equals: {path: `startedThi
 
 /** What its user must be for it to be used (`requires`), as fields; null when it asks more than they show. */
 function requirement(predicate: Data | null | undefined) {
-  const found = {condition: "", laterTurn: false, ownTurn: false, hidden: false, health: ""};
+  const found: {condition: string; laterTurn: boolean; ownTurn: boolean; hidden: boolean; health: string; stage: number | null} =
+    {condition: "", laterTurn: false, ownTurn: false, hidden: false, health: "", stage: null};
   if ( !predicate ) return found;
   return everyPart(predicate, part => {
     if ( same(part, OWN_TURN) ) return found.ownTurn = true;
     if ( same(part, HIDDEN_PLACE) ) return found.hidden = true;
     if ( !found.health && (same(part, HURT(true)) || same(part, HURT(false))) ) return Boolean(found.health = part.equals.value ? "damaged" : "unhurt");
+    if ( !found.stage && same(part, {itemStage: {atLeast: part?.itemStage?.atLeast}}) ) return Boolean(found.stage = number(part.itemStage.atLeast));
     if ( found.condition && same(part, notJustStarted(found.condition)) ) return found.laterTurn = true;
     if ( found.condition || !same(part, {hasCondition: part?.hasCondition}) ) return false;
     found.condition = String(part.hasCondition);
@@ -647,7 +649,8 @@ const WRITERS = {
     const condition = String(value("condition") ?? "").trim();
     next.requires = allOf([...(condition ? [{hasCondition: condition}, ...(value("laterTurn") ? [notJustStarted(condition)] : [])] : []),
       ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : []),
-      ...(value("health") ? [HURT(value("health") === "damaged")] : [])]);
+      ...(value("health") ? [HURT(value("health") === "damaged")] : []),
+      ...((Number(value("stage")) >= 1) ? [{itemStage: {atLeast: Math.trunc(Number(value("stage")))}}] : [])]);
     // The stored reason explains the old requirement.
     if ( next.metadata?.requiresReason === undefined ) return;
     delete next.metadata.requiresReason;

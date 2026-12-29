@@ -291,6 +291,12 @@ none, where `{not: {poolEmpty}}` would pass: a Helm of Brilliance's powers that 
 atLeast?, atMost?}}` (2026-12-25) is an amount left, at least 1 when unsaid. A cost paid by one pool or another needs no
 predicate: `costs.anyOf` lists the ways, each a list of `{capability, amount}` (action-definitions.md).
 
+**Stage of an Item (2026-12-29).** An object grows through `system.stages` (names in order) and is in `system.stage` (from 1),
+which its sheet or an Action's stage row changes (action-definitions.md). Its rules and Actions, and the Actions it brought,
+read it as the predicate `{itemStage: {atLeast?, atMost?}}` and the value `{type: "item-stage"}` ("stage" in a formula). Both are
+written in as the Item is prepared (`WildPathItem#prepareBaseData`, helpers/item-stages.mjs), so every reader sees plain
+numbers. An Item without stages is at 0. shortcut: a rule on an ActiveEffect the Item carries reads 0; put it on the Item.
+
 **Time of day (2026-12-25).** `{timeOfDay: "day" | "night" | "dawn" | "dusk" | {from, to}}` reads the hour of Foundry's
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time

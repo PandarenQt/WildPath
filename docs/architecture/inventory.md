@@ -165,9 +165,20 @@ evenly, the rest carried down as smaller coins) and adds it to each purse, all o
   exactly, its change in the fewest coins (no ep); the other coins stay as they are (`spendGold`).
 
 The GM's "Craft for a character" button on an item's sheet asks which player character crafts it, spends the materials
-from its coins (or says it can't pay), gives it the item, and says in the chat how many days it worked. shortcut: the
-tool proficiency, formula and rare ingredients are the GM's to check; the days are not taken from anyone's calendar.
+from its coins (or says it can't pay), gives it the item, and says in the chat how many days it worked. shortcut: without a
+recipe the tool proficiency, formula and rare ingredients are the GM's to check; the days are not taken from anyone's calendar.
 Live (14.369): a character with 30 GP crafted the SRD Longbow: 5 days, 25 GP; it had 5 GP and the Longbow after.
+
+**Recipes and harvesting (2026-12-29).** `helpers/recipes.mjs`; both are optional and null by default.
+- `system.recipe` on an object (gear, or an Action standing for one):
+  `{components: [{item: "Frost Gland", quantity: 2}], check: {ability?, skill?, tool?, dc}, days?, cost?, spoils?: true}`, each
+  part optional. Components are any gear by its identifier or its name, counted over all its stacks; attuned gear is not
+  taken. Crafting takes them with the gold. The check is rolled first (an ability or a skill, a tool's proficiency counts);
+  a failed one makes nothing, and uses up components and gold only with `spoils`. `days` and `cost` replace what its price or
+  rarity gives for crafting, never what it is sold at. A Bastion's facility takes the components when its work is done, waits
+  while they are missing, and rolls no check: shortcut, its hirelings are skilled; upgrade when a table wants theirs rolled.
+- `system.harvest: {ability?, skill?, tool?, dc}` on gear a stat block carries: part of the creature while it lives, then listed
+  by Search with its check but not its DC. The GM's client rolls for the taker, once for each different check; what fails is ruined.
 
 Beside it, "Buy for a character" (2026-12-27) spends the item's price and gives it. An item with no price costs twice what
 crafting it takes (`buyPrice`: 2024 Common 100 GP to Legendary 200,000, half for a consumable); one with no rarity

@@ -1,5 +1,6 @@
 import WildPathBaseItem from "./base.mjs";
-import {identificationFields} from "../fields.mjs";
+import {checkedObjectField, identificationFields, recipeField, stageFields} from "../fields.mjs";
+import {checkProblem} from "../../helpers/recipes.mjs";
 
 const {NumberField, StringField} = foundry.data.fields;
 
@@ -25,6 +26,10 @@ export default class WildPathGear extends WildPathBaseItem {
       // The day's food or water a journey may ask for, and how many of it a creature uses in a day (helpers/supplies.mjs).
       supply: new StringField({required: false, blank: true, initial: "", choices: ["", "food", "water"]}),
       supplyPerDay: new NumberField({required: false, integer: true, initial: 1, min: 1}),
+      recipe: recipeField(),
+      // On a stat block: the check that takes it from the dead creature (helpers/recipes.mjs).
+      harvest: checkedObjectField(checkProblem),
+      ...stageFields(),
       ...identificationFields()
     };
   }

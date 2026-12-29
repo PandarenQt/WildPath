@@ -206,6 +206,28 @@ test("a dead or opened creature near by is searched and its gear taken once; a l
   assert.deepEqual(await hand.handleConsent({}, {user: {id: "bo"}}), {ok: false}, "only the GM's client may ask");
 });
 
+test("what is harvested is listed once its creature is dead, and taken by a check rolled once for all it takes", async t => {
+  const {creature, send, posts} = table(t);
+  const piece = (id, harvest) => ({id, name: id, type: "gear", system: {quantity: 1, harvest}});
+  const check = {skill: "nature", dc: 12};
+  const [ana, beast] = [creature("Ana", "ana"), creature("Beast", null, {type: "npc", items: [piece("Gland", check), piece("Heart", {...check, dc: 18}), piece("Horn", {ability: "might", dc: 5}), arrows(3)]})];
+  const rolls = [], totals = [14, 9];
+  ana.rollTest = async options => { rolls.push(options.skill ?? options.ability); const total = totals.shift(); return (total == null) ? null : {total}; };
+  const take = itemIds => send("ana", {op: "take", from: beast.uuid, to: ana.uuid, itemIds});
+  beast.flags.wildpath = {openToTake: true};
+  assert.deepEqual(objectsOf(beast).map(item => item.name), ["Arrows"], "part of it while it lives");
+  assert.equal((await take(["Gland"])).reason, "Gone");
+  beast.statuses.add("dead");
+  const {items} = await send("ana", {op: "search", from: beast.uuid, to: ana.uuid});
+  assert.deepEqual(items.map(item => item.check ?? null), [{skill: "nature"}, {skill: "nature"}, {ability: "might"}, null], "its DC is not told");
+  assert.deepEqual(await Promise.all([take(["Gland", "Heart", "Horn"]), take(["Gland"])]), [{ok: true}, {ok: false, reason: "Harvesting"}]);
+  assert.deepEqual([rolls, names(ana), names(beast)], [["nature", "might"], ["Gland 1", "Horn 1"], ["Arrows 3"]], "the Heart is ruined");
+  assert.deepEqual(posts, ["Ana|Beast|Gland, Horn", "Ana|Beast|Heart"]);
+  beast.createEmbeddedDocuments("Item", [piece("Tail", check)]);
+  assert.equal((await take(["Tail"])).reason, "NotRolled");
+  assert.deepEqual(names(beast), ["Arrows 3", "Tail 1"]);
+});
+
 test("a dead creature's special weapon, an Action without a price, is not looted unless the GM opened it", async t => {
   const {creature, send} = table(t);
   const weapon = {type: "action", system: {definition: {attack: {weapon: {category: "martial"}}}}};

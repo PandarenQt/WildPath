@@ -4,8 +4,8 @@
  * - A magic item takes its rarity's days and gold (Common 5 days and 50 GP to Legendary 250 days and 100,000 GP), half
  *   of each for a consumable (a potion, a scroll). A Spell Scroll takes its spell level's.
  * - Coins are a character's `system.currency` (pp, gp, ep, sp, cp); spending takes the coins it has and breaks one only when they don't add up.
- * shortcut: the tool proficiency it needs, its formula and any rare ingredient are the GM's to check; upgrade with tool
- * proficiencies on items.
+ * - An object's own recipe (`system.recipe`, helpers/recipes.mjs) names its components and a check, and may say other days and gold.
+ * shortcut: the tool proficiency and formula of one without a recipe are the GM's to check.
  */
 import {kinOf} from "../adapters/foundry-v14-item-outcomes.mjs";
 
@@ -26,11 +26,17 @@ export function craftingPlan({price=0, rarity="", consumable=false, scrollLevel=
   return {days: Math.max(Math.ceil(value / 10), 1), cost: value / 2};
 }
 
-/** What crafting an Item takes, read from its system fields or, for a converted Item without them, its WildPath flags. */
-export function craftingPlanOf(item) {
+/** What crafting an Item takes by its price or rarity, read from its system fields or, for a converted Item without them, its WildPath flags. */
+function usualPlan(item) {
   const flags = item.flags?.wildpath;
   return craftingPlan({price: item.system?.price ?? flags?.price, rarity: item.system?.rarity ?? flags?.rarity,
     consumable: flags?.source?.type === "consumable", scrollLevel: flags?.scrollLevel ?? null});
+}
+
+/** What crafting an Item takes: the days and gold its recipe says, else the usual ones. */
+export function craftingPlanOf(item) {
+  const {days, cost} = usualPlan(item), recipe = item.system?.recipe;
+  return {days: recipe?.days ?? days, cost: recipe?.cost ?? cost};
 }
 
 /**
@@ -39,7 +45,7 @@ export function craftingPlanOf(item) {
  */
 export function buyPrice(item) {
   const price = Number(item.system?.price ?? item.flags?.wildpath?.price) || 0;
-  return (price > 0) ? price : craftingPlanOf(item).cost * 2;
+  return (price > 0) ? price : usualPlan(item).cost * 2;
 }
 
 /**

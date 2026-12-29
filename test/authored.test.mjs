@@ -171,6 +171,14 @@ test("a weapon gets a gear for its rules, its hits a tag, and its Triggers wait 
   assert.deepEqual(problemsOf(made.items), []);
 });
 
+test("an entry gives its gear stages, a recipe and a harvest", () => {
+  const gear = {stages: ["Dormant", "Awake"], recipe: {components: [{item: "Glow Dust", quantity: 2}]}, harvest: {skill: "nature", dc: 12}};
+  const {ok, problems, result: made} = applyEntry(...blade(), {gear, ruleElements: [{type: "Modifier", data: {domains: ["save"], valueExpression: {type: "item-stage"}}, predicate: {itemStage: {atLeast: 2}}}]});
+  assert.deepEqual([ok, problems], [true, []]);
+  const {system} = made.items.find(item => item.type === "gear");
+  assert.deepEqual([system.stages, system.recipe, system.harvest], [gear.stages, gear.recipe, gear.harvest]);
+});
+
 test("an entry with anything wrong is refused whole", () => {
   const refused = (entry, pattern, [document, result]=lamp()) => {
     const applied = applyEntry(document, result, entry);
@@ -179,6 +187,10 @@ test("an entry with anything wrong is refused whole", () => {
     assert.equal(applied.result, undefined);
   };
   const good = {type: "GrantSense", data: {sense: "darkvision", range: 60}};
+  refused({gear: {stages: [""]}}, /gear\.stages/);
+  refused({gear: {recipe: {components: []}}}, /gear\.recipe/);
+  refused({gear: {harvest: {skill: "nature"}}}, /gear\.harvest: a check's dc/);
+  refused({gear: {weight: 2}}, /gear\.weight: unknown key/);
   refused({ruleElements: [good], rules: []}, /unknown entry key "rules"/);
   refused({ruleElements: [good], actions: {"@{name} (Shake)": {defintion: {}}}}, /unknown key "defintion"/);
   refused({ruleElements: [good], actions: {"No Such": {narrative: true}}}, /no Action "No Such"/);

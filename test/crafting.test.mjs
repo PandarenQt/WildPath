@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {buyPrice, coinsInCopper, craftingPlan, craftingPlanOf, isObject, newItemData, otherForms, spendGold, splitCoins} from "../module/helpers/crafting.mjs";
+import {componentsText, recipeFromFields, recipeProblem} from "../module/helpers/recipes.mjs";
 
 test("2024 crafting: mundane by price, magic by rarity (half for consumables), a scroll by its spell's level", () => {
   assert.deepEqual(craftingPlan({price: 50}), {days: 5, cost: 25}, "a Longbow");
@@ -91,6 +92,60 @@ test("crafting from an item sheet gives back the coins when its item is refused,
     actor => async data => { if ( data["system.currency"].gp === 30 ) throw new Error("no refund"); actor.system.currency = data["system.currency"]; });
   await craft.call({item});
   assert.deepEqual([stuck.cards, stuck.errors], [[], ["WILDPATH.CRAFT.FailedUndo"]]);
+});
+
+test("a recipe's own days and gold count for crafting, not for what the item is sold at", () => {
+  const boots = {system: {price: 50, recipe: {days: 2, cost: 0}}};
+  assert.deepEqual([craftingPlanOf(boots), buyPrice(boots)], [{days: 2, cost: 0}, 50]);
+  assert.deepEqual(craftingPlanOf({system: {price: 50, recipe: {check: {skill: "nature", dc: 9}}}}), {days: 5, cost: 25});
+  assert.equal(buyPrice({system: {rarity: "common", recipe: {cost: 5}}}), 100);
+});
+
+test("a recipe and its check are refused when wrong, and the sheet's fields write them back as they were", () => {
+  const check = {ability: "might", skill: "nature", tool: "Smith's Tools", dc: 12};
+  const recipe = {components: [{item: "Frost Gland", quantity: 2}, {item: "10 Nails", quantity: 1}], check, days: 3, cost: 0, spoils: true};
+  assert.equal(recipeProblem(recipe), null);
+  for ( const bad of [{}, [], {parts: 1}, {components: []}, {components: [{item: " ", quantity: 1}]}, {components: [{item: "Ore", quantity: 0}]}, {components: [{item: "Ore", quantity: 1, of: 2}]},
+    {days: 0}, {cost: -1}, {spoils: true}, {check: {dc: 10}}, {check: {skill: "juggling", dc: 10}}, {check: {ability: "luck", dc: 10}}, {check: {skill: "nature"}}, {check: {skill: "nature", tool: "", dc: 10}}] ) {
+    assert.equal(typeof recipeProblem(bad), "string", JSON.stringify(bad));
+  }
+  assert.deepEqual(recipeFromFields({components: componentsText(recipe.components), check, days: "3", cost: "0", spoils: true}), recipe);
+  assert.equal(recipeFromFields({components: " \n", check: {skill: "", ability: "", tool: "x", dc: ""}, days: null, cost: null, spoils: true}), null);
+});
+
+test("crafting by a recipe takes its components from any stack, by name or identifier, after its check", async t => {
+  const saved = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, ChatMessage: globalThis.ChatMessage};
+  t.after(() => void Object.assign(globalThis, saved));
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, DialogV2: {input: async () => ({actor: "hero"})}},
+    sheets: {ItemSheetV2: class {}}}, utils: {escapeHTML: text => text}};
+  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const craft = async ({recipe, total=null, glands=[1, 2], attuned=false}) => {
+    const said = [], rolls = [];
+    const actor = {id: "hero", name: "Hero", type: "character", hasPlayerOwner: true, system: {currency: {gp: 30}},
+      createEmbeddedDocuments: async (type, data) => { actor.items.push(...data); return data; },
+      deleteEmbeddedDocuments: async (type, ids) => { actor.items = actor.items.filter(item => !ids.includes(item.id)); },
+      update: async data => { actor.system.currency = data["system.currency"]; },
+      rollTest: async options => { rolls.push(options); return (total === null) ? null : {total}; }};
+    const gear = (id, name, quantity, flags={}) => { const item = {id, name, type: "gear", flags, system: {quantity, attunement: attuned ? "attuned" : "none"}};
+      item.toObject = () => ({system: {quantity: item.system.quantity}});
+      return Object.assign(item, {update: async data => { item.system.quantity = data["system.quantity"]; }}); };
+    actor.items = [gear("a", "frost gland", glands[0]), gear("b", "Kjertel", glands[1], {wildpath: {source: {identifier: "frost-gland"}}})];
+    globalThis.game = {actors: Object.assign([actor], {get: () => actor}), i18n: {format: (key, data) => `${key} ${data?.components ?? ""}`.trim(), localize: key => key}};
+    globalThis.ui = {notifications: {warn: message => void said.push(message), error: message => void said.push(message)}};
+    globalThis.ChatMessage = {getSpeaker: () => ({}), create: async ({content}) => void said.push(content)};
+    const system = {price: 20, recipe: {components: [{item: "Frost Gland", quantity: 2}], ...recipe}};
+    await WildPathItemSheet.DEFAULT_OPTIONS.actions.craft.call({item: {name: "Cloak", system, flags: {}, toObject: () => ({name: "Cloak", system: {...system, quantity: 1}})}});
+    return [said, actor.items.map(item => [item.name, item.system.quantity]), actor.system.currency.gp ?? 0, rolls];
+  };
+  const kept = [["frost gland", 1], ["Kjertel", 2]], made = [["Kjertel", 1], ["Cloak", 1]];
+  assert.deepEqual((await craft({})).slice(0, 2), [["WILDPATH.CRAFT.Done"], made]);
+  assert.deepEqual((await craft({glands: [1, 0]})).slice(0, 2), [["WILDPATH.CRAFT.Lacks 1 Frost Gland"], [["frost gland", 1], ["Kjertel", 0]]]);
+  assert.deepEqual((await craft({attuned: true}))[0], ["WILDPATH.CRAFT.Lacks 2 Frost Gland"], "attuned gear is not taken");
+  const check = {skill: "nature", tool: "smith", dc: 12};
+  assert.deepEqual(await craft({recipe: {check}, total: 12}).then(([said, items, , [roll]]) => [said, items, roll]), [["WILDPATH.CRAFT.Done"], made, {ability: null, skill: "nature", tool: "smith", judged: true}]);
+  assert.deepEqual((await craft({recipe: {check}, total: 11})).slice(0, 3), [["WILDPATH.CRAFT.CheckFailed"], kept, 30]);
+  assert.deepEqual((await craft({recipe: {check, spoils: true}, total: 11})).slice(0, 2), [["WILDPATH.CRAFT.Spoiled"], [["Kjertel", 1]]]);
+  assert.deepEqual((await craft({recipe: {check}})).slice(0, 3), [[], kept, 30], "not rolled: nothing happens");
 });
 
 test("buying costs the price, else what the rarity or scroll level does; an artifact or a priceless item is not for sale", () => {

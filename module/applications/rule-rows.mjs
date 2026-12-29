@@ -72,9 +72,9 @@ const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: val
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
  * found under `<field>.<index>.<field>`, and the shared choices. `list` tells the add and remove buttons which list
  * they edit; `draft` holds rows typed but not saved. `ownAction`: they are an Action Item's, which a reaction can use.
- * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with. `gear`: gear's; `attunes`: gear's that needs attunement.
+ * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with. `gear`: gear's; `attunes`: gear's that needs attunement. `stages`: the names of those its Item grows through.
  */
-export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false, gear=false, attunes=false}) {
+export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false, gear=false, attunes=false, stages=[]}) {
   const abilities = Object.keys(CONFIG.WILDPATH.ABILITIES);
   const rows = rulesToRows(ruleElements, {abilities});
   if ( draft ) overlay(rows, draft);
@@ -86,6 +86,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   const conditionNames = Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]));
   const conditions = {"": "WILDPATH.RULES.While.Always",
     ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, key.startsWith("@target:") ? targetLabel(key.slice("@target:".length))
+      : key.startsWith("@stage:") ? game.i18n.format("WILDPATH.RULES.While.stage", {stage: stages[key.split(":")[1] - 1] ?? key.split(":")[1]})
       : key.startsWith("@targetAligned:") ? game.i18n.format("WILDPATH.RULES.While.targetAligned", {alignment: game.i18n.localize(alignmentKey(key.split(":")[1]))})
       : `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
@@ -164,7 +165,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         ...ruleDomains(row.kind, abilities, row.outcome, {inAura}), ...(row.appliesTo ? [row.appliesTo] : [])])]
         .map(domain => [domain, domainLabel(domain)])) : (domains[row.kind] ?? {}),
       // An effect's own status (a feature's "raging") is no condition listed.
-      whileChoices: keep(Object.fromEntries(Object.entries(conditions).filter(([key]) => !(key in WHILE_PREDICATES) || row.whiles.includes(key) || (key === row.while))),
+      whileChoices: keep(Object.fromEntries(Object.entries(conditions).filter(([key]) => !(key in WHILE_PREDICATES) || (key === row.while)
+        || (row.whiles.includes(key) && !(key.startsWith("@stage:") && (key.split(":")[1] > stages.length))))),
         row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],

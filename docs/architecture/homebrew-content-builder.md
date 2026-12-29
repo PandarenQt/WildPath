@@ -64,6 +64,8 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
     or below its first part, `else` below them all or when that part can't be read.
   - (2026-12-29) `party`, the number of characters in the party, and `enemies(10)`, `allies(10)`, `creatures(10)`, how many others stand within
     so many feet (rule-elements.md, "Counting creatures"); a count by type, by status or around the target is Advanced's.
+  - (2026-12-29) `stage`, the stage its Item has grown to (rule-elements.md, "Stage of an Item"). "When can it be used?" and a rule's
+    "while" offer a stage too, on an Item that has them.
   - A DC refuses dice.
   - An expression outside the grammar, such as a context path, shows "edit on the Advanced tab" and is kept.
 - **Overlay writing** (`module/helpers/action-builder.mts`):

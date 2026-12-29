@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile, readdir} from "node:fs/promises";
 import {standingAuraRule, evaluateRuleElement, bestAuraCopies} from "../module/helpers/rule-elements.mjs";
+import {withItemStage} from "../module/helpers/item-stages.mjs";
 import {actionDefinitionToResolverInput, normalizeActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 // Every domain and "while" a rule row offers must reach the engine: one it never reads is a rule that silently does nothing.
@@ -133,8 +134,9 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
   const bare = new Map();
   for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage(?!\.received))(\.|$)/.test(entry.domain)) ) {
     for ( const key of readableWhiles(kind.split(" ")[0], domain) ) {
-      if ( key === "@unarmored" ) continue;
-      const own = {...rule, data: {...rule.data, domains: [domain]}, predicate: WHILE_PREDICATES[key]};
+      // An Item's stage is written in as the Item is prepared (WildPathItem#prepareBaseData): one stage reads as any other.
+      if ( (key === "@unarmored") || /^@stage:[3-6]$/.test(key) ) continue;
+      const own = withItemStage({...rule, data: {...rule.data, domains: [domain]}, predicate: WHILE_PREDICATES[key]}, 2);
       const {tags=[], ...seen} = facts[key] ?? (key.startsWith("@target:") ? {attack: {targetType: key.slice("@target:".length)}}
         : key.startsWith("@targetAligned:") ? {attack: {targetAlignment: `lawful ${key.slice("@targetAligned:".length)}`}} : {});
       const held = {attack: {}, ...seen};
@@ -215,7 +217,7 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   assert.equal(aura({type: "Modifier", data: {domains: ["dc.spell"], value: 1}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), null);
   for ( const kind of AURA_KINDS ) assert.equal(aura(defaultRule(kind, "n")), null, kind);
-  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored", "@bloodied", "@day", "@night"]);
+  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored", "@bloodied", "@day", "@night", "@stage:2", "@stage:3", "@stage:4", "@stage:5", "@stage:6"]);
   // A maximum is worked out before the creature is known to be Bloodied, and a DC knows nothing of its target.
   const bloodied = WHILE_PREDICATES["@bloodied"];
   for ( const type of ["ResourceCap", "GrantResource"] ) {
@@ -224,7 +226,7 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   for ( const [domain, key] of [["resources.movement.max", "WILDPATH.RULES.Unread.While"], ["resources.health.max", "WILDPATH.RULES.Unread.While"], ["defense.ac", null], ["save", null], ["dc.spell", null]] ) {
     assert.equal(issue({type: "Modifier", data: {domains: [domain], value: 1}, predicate: bloodied}), key, domain);
   }
-  assert.deepEqual(readableWhiles("bonus", "dc.spell"), ["@unarmored", "@bloodied", "@day", "@night"]);
+  assert.deepEqual(readableWhiles("bonus", "dc.spell"), ["@unarmored", "@bloodied", "@day", "@night", "@stage:2", "@stage:3", "@stage:4", "@stage:5", "@stage:6"]);
 });
 
 test("an aura passes on resistance, immunity, vulnerability and extra damage, its dice its bearer's", async () => {

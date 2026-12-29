@@ -51,6 +51,9 @@ export function evaluateValueExpression(expression, context={}) {
     case "class-level":
     case "classLevel":
       return evaluateClassLevel(expression, context);
+    // The stage of the Item it is on, written in as that Item is prepared (item-stages.mjs); one that does not grow has none.
+    case "item-stage":
+      return ok(Number(context.itemStage) || 0);
     case "item-count":
       return evaluateItemCount(expression, context);
     case "creature-count": {

@@ -187,19 +187,22 @@ export const WHILE_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   "@bloodied": {bloodied: true},
   "@day": {timeOfDay: "day"},
   "@night": {timeOfDay: "night"},
+  ...Object.fromEntries([2, 3, 4, 5, 6].map(stage => [`@stage:${stage}`, {itemStage: {atLeast: stage}}])),
   ...TARGET_PREDICATES
 });
+/** Which stages of its Item a row's "while" offers, "@stage:2" from the second on (an Item with more names them in Advanced). */
+const STAGE_WHILES = Object.keys(WHILE_PREDICATES).filter(key => key.startsWith("@stage:"));
 const LIGHT_WHILES = ["@inSunlight", "@inBrightLight"];
 const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LIGHT_WHILES];
 
 /**
  * The WHILE_PREDICATES a rule of `kind` can ever see hold on `domain` (a `testOffer`'s test): what its readers put in the
- * context. Its creature's conditions and gear (`@unarmored`) and the time of day are always seen. A domain no row offers is not judged.
+ * context. Its creature's conditions and gear (`@unarmored`) and the time of day are always seen, and its Item's stage. A domain no row offers is not judged.
  * `@bloodied` needs its Hit Point maximum, so what is worked out before that is (a maximum, a score, a ceiling) never sees it.
  */
 export function readableWhiles(kind: string, domain = ""): readonly string[] {
   const family = domain.split(".")[0]!;
-  const own = ["@unarmored", ...((["cap", "abilityScore", "resource"].includes(kind) || (family === "resources")) ? [] : ["@bloodied"]), "@day", "@night"];
+  const own = ["@unarmored", ...((["cap", "abilityScore", "resource"].includes(kind) || (family === "resources")) ? [] : ["@bloodied"]), "@day", "@night", ...STAGE_WHILES];
   // What it has lost of its own defenses, as those are: `damage.received` is no attack of its own.
   if ( ["resistance", "immunity", "vulnerability"].includes(kind) || (domain === "damage.received") ) return [...LIGHT_WHILES, ...own];
   if ( !["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind) ) return own;

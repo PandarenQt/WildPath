@@ -272,3 +272,18 @@ test("a subclass has the spellcasting choices a class has, a third caster among 
   const labels = JSON.parse(read("lang/en.json")).WILDPATH.ITEMSHEET.Progression;
   for ( const key of Object.values(SPELLCASTING_PROGRESSIONS) ) assert.ok(labels[key] && sheet.includes(`WILDPATH.ITEMSHEET.Progression.${key}`), key);
 });
+
+test("the GM's sheet writes an object's stages, recipe and harvest, only when changed, and empties them", async t => {
+  const equals = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catch { return false; } };
+  const WildPathItemSheet = await itemSheet(t, {utils: {setProperty, equals}});
+  globalThis.foundry.data = {operators: {ForcedReplacement: {create: value => ({replaced: value})}}};
+  const system = {stages: [], recipe: null, harvest: null, ruleElements: [], modifiers: []};
+  const sheet = Object.assign(new WildPathItemSheet(), {render: async () => {}, item: {type: "gear", id: "x", name: "Seed", system, toObject: () => ({system})}});
+  const post = wildpath => sheet._processFormData(null, null, {object: {wildpath}});
+  const recipe = {components: "2 Iron Bar\nFrost Gland", check: {skill: "", ability: "", tool: "", dc: null}, days: 3, cost: null, spoils: false};
+  assert.deepEqual(post({stages: "Dormant, Awake,", recipe, harvest: {skill: "nature", ability: "", tool: "", dc: 12}}), {"system.stages": ["Dormant", "Awake"],
+    "system.recipe": {replaced: {components: [{item: "Iron Bar", quantity: 2}, {item: "Frost Gland", quantity: 1}], days: 3}}, "system.harvest": {replaced: {skill: "nature", dc: 12}}});
+  system.harvest = {skill: "nature", dc: 12};
+  assert.deepEqual(post({harvest: {skill: "nature", ability: "", tool: "", dc: 12}}), {});
+  assert.deepEqual(post({harvest: {skill: "", ability: "", tool: "", dc: 12}}), {"system.harvest": null});
+});

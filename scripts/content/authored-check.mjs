@@ -66,7 +66,7 @@ const ALSO_READ_AT = {
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all reduceDamage.afterResistance leaveAt critical redirectDamage.share redirectDamage.damageType "
     + ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"].map(key => `${key}.multiply`).join(" "),
-  "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
+  "Action:effects": "stage stage.change stage.set toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   Aura: "bearerOnly eligible",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   CreatureType: "creatureType subtype mode",
@@ -183,8 +183,8 @@ export function wordsOf(items) {
   const counted = filter => { say("asked", filter?.status); say("creature", filter?.creatureType); };
   // A rider's `{all: true}` is all of the damage.
   const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
-    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon", "proficientArmor", "proficientSkill", "knowsLanguage", "itemCount", "creatureCount", "timeOfDay", "related"].some(key => key in value);
-  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "creature-count", "party-size", "spellcasting-modifier",
+    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon", "proficientArmor", "proficientSkill", "knowsLanguage", "itemCount", "creatureCount", "timeOfDay", "itemStage", "related"].some(key => key in value);
+  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "item-stage", "creature-count", "party-size", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {
     if ( Array.isArray(value) ) return value.forEach(expression);

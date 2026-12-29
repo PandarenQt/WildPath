@@ -114,5 +114,8 @@ export function refreshChanges(source, packSource) {
   if ( packSource.system?.supply && !source.system?.supply ) {
     Object.assign(system, {supply: packSource.system.supply, supplyPerDay: packSource.system.supplyPerDay ?? 1});
   }
+  // The stages it grows through and what it is made of, the same way.
+  if ( packSource.system?.stages?.length && !source.system?.stages?.length ) system.stages = clone(packSource.system.stages);
+  if ( packSource.system?.recipe && !source.system?.recipe ) system.recipe = clone(packSource.system.recipe);
   return (Object.keys(system).length || Object.keys(flags).length) ? {system, flags} : null;
 }

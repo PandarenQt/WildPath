@@ -6,6 +6,7 @@ import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
 import {CAP_RESOURCES, ruleIssues} from "../../module/helpers/rule-builder.mjs";
 import {evaluateRuleElement, normalizeRuleElementType, RULE_ELEMENT_CODES} from "../../module/helpers/rule-elements.mjs";
 import {VALUE_EXPRESSION_CODES} from "../../module/helpers/value-expressions.mjs";
+import {checkProblem, recipeProblem} from "../../module/helpers/recipes.mjs";
 import {flagIssues, flagsOf, writeFlags} from "./authored-flags.mjs";
 import {GEAR_TYPES, gearOf, OWN_ATTACK_NOTE, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
 import {plain} from "./item-text/parse.mjs";
@@ -31,6 +32,7 @@ import {insideRepository} from "./local-module.mjs";
  *   Of several Actions sharing a name, "<name> #2" is the second;
  * - `add`: `[{name, definition, ruleElements?, flags?, narrative?}]`, new Actions. A weapon attack takes the place of the one the
  *   conversion made for a weapon whose source had none to use;
+ * - `gear`: `{stages?, recipe?, harvest?}`, its gear's own `system` fields (docs/architecture/inventory.md);
  * - `byHand`: `["what stays by hand", ...]`.
  * `@{name}` and `@{item}` in any text stand for the item's name and its slug, which its ids are made of. A weapon attack's
  * hits are told apart by the tag `hit:@{item}`: an entry naming it has it put on each of them.
@@ -42,7 +44,9 @@ const BY_HAND = /^not automated/;
 const LEFT = /^text: (?:also by hand: |.*\(by hand\)$)/s;
 const notesOf = item => item.flags?.wildpath?.conversion?.notes ?? [];
 const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
-const ENTRY_KEYS = new Set(["ids", "name", "names", "textHash", "ruleElements", "attackRules", "flags", "pools", "converted", "actions", "add", "byHand"]);
+const ENTRY_KEYS = new Set(["ids", "name", "names", "textHash", "ruleElements", "attackRules", "flags", "pools", "converted", "actions", "add", "byHand", "gear"]);
+const GEAR_CHECKS = {stages: value => ((Array.isArray(value) && value.length && value.every(name => (typeof name === "string") && name.trim())) ? null : "a list of names"),
+  recipe: recipeProblem, harvest: checkProblem};
 /** The keys that hold the names of Items, effects and tags: one may be spelled as a pool is (its gear's identifier) and is no use of it. */
 const NOT_POOLS = new Set(["whileFeature", "hasFeature", "items", "fromFeatures", "spells", "slug", "statuses", "whileStatus", "unlessStatus", "hasCondition", "missingCondition", "tags", "tagsAll", "tagsAny", "notTagsAny"]);
 const PATCH_KEYS = new Set(["name", "definition", "ruleElements", "flags", "narrative"]);
@@ -245,6 +249,11 @@ function shapeProblems(entry) {
   if ( (entry.actions != null) && !isObject(entry.actions) ) problems.push("actions is an object by Action name");
   if ( (entry.converted != null) && !isObject(entry.converted) ) problems.push("converted is an object by rule id");
   if ( entry.flags != null ) problems.push(...flagIssues(entry.flags, {gear: true}).map(issue => `flags: ${issue}`));
+  if ( (entry.gear != null) && !isObject(entry.gear) ) problems.push("gear is an object");
+  else for ( const [key, value] of Object.entries(entry.gear ?? {}) ) {
+    const wrong = Object.hasOwn(GEAR_CHECKS, key) ? GEAR_CHECKS[key](value) : "unknown key";
+    if ( wrong ) problems.push(`gear.${key}: ${wrong}`);
+  }
   if ( problems.length ) return problems;
   const patch = (value, at, adds) => {
     if ( !isObject(value) ) return problems.push(`${at} is an object`);
@@ -411,6 +420,11 @@ export function applyEntry(document, source, rawEntry) {
   if ( entry.ruleElements?.length ) {
     const own = holder("ruleElements");
     if ( own ) own.system.ruleElements = [...(own.system.ruleElements ?? []), ...completeRules(entry.ruleElements, base, look, taken).map(rule => whenAttuned(rule, own))];
+  }
+  if ( entry.gear ) {
+    const own = holder("gear");
+    if ( own?.type === "gear" ) Object.assign(own.system, structuredClone(entry.gear));
+    else if ( own ) problems.push("gear: it has no gear");
   }
   if ( entry.flags ) {
     const written = Object.fromEntries(Object.entries(entry.flags).filter(([, value]) => value !== null));

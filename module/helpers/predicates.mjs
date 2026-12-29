@@ -43,6 +43,7 @@ const PREDICATE_KEYS = new Set([
   "proficientSkill",
   "knowsLanguage",
   "itemCount",
+  "itemStage",
   "creatureCount",
   "timeOfDay",
   "related"
@@ -99,6 +100,7 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateProficientSkill(predicate, context),
     evaluateKnowsLanguage(predicate, context),
     evaluateItemCount(predicate, context),
+    evaluateItemStage(predicate, context),
     evaluateCreatureCount(predicate, context),
     evaluateTimeOfDay(predicate, context)
   ];
@@ -467,6 +469,20 @@ function evaluateItemCount(predicate, context) {
     return invalid("Predicate 'itemCount' is {items: a list of identifiers, attuned?: true, atLeast?, atMost?: numbers}.");
   }
   return ((count.value >= atLeast) && (count.value <= atMost)) ? pass() : fail(`${count.value} of the counted items`);
+}
+
+/**
+ * The stage of the Item the rule or Action is on (`itemStage: {atLeast?, atMost?}`, at least one of them): written in as the
+ * Item is prepared (item-stages.mjs), so what is judged here has none, stage 0, but for a `context.itemStage`.
+ */
+function evaluateItemStage(predicate, context) {
+  if ( !("itemStage" in predicate) ) return pass();
+  const {atLeast=0, atMost=Infinity, ...other} = isPlainObject(predicate.itemStage) ? predicate.itemStage : {};
+  if ( Object.keys(other).length || ((atLeast === 0) && (atMost === Infinity)) || (typeof atLeast !== "number") || (typeof atMost !== "number") || !(atLeast <= atMost) ) {
+    return invalid("Predicate 'itemStage' is {atLeast?, atMost?: numbers}, one of them at least.");
+  }
+  const stage = Number(context.itemStage) || 0;
+  return ((stage >= atLeast) && (stage <= atMost)) ? pass() : fail(`its Item is at stage ${stage}`);
 }
 
 /** The hours (0 to 24) of a named time of day; the night wraps past midnight, as any `{from, to}` with a later `from` does. */

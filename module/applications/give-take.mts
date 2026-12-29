@@ -12,6 +12,7 @@ import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {donningOf, payDonning} from "../helpers/combat.mjs";
 import {COINS, giveItem, isObject, otherForms, writeInOrder} from "../helpers/crafting.mjs";
+import {checkText, rollCheck} from "../helpers/recipes.mjs";
 import {shownName, unremovable} from "../helpers/effect-sources.mjs";
 import {askForm} from "./ability-scores.mjs";
 import {format, localize} from "./gm-tool.mjs";
@@ -30,8 +31,9 @@ export const HAND_OVER_CONSENT_QUERY = "wildpath.handOverConsent";
 type Coins = Record<string, number>;
 interface User {id: string; isGM?: boolean; active?: boolean; viewedScene?: string | null; character?: {uuid: string} | null;
   query?(name: string, data: object, options: object): Promise<unknown>}
+interface Check {ability?: string; skill?: string; tool?: string; dc: number}
 interface Item {id: string; name: string; img?: string; type: string; parent?: Actor; flags?: {wildpath?: Record<string, unknown>};
-  system: {quantity?: number; attuned?: boolean; active?: boolean}; toObject(): object}
+  system: {quantity?: number; attuned?: boolean; active?: boolean; harvest?: Check | null}; toObject(): object}
 interface Actor {id: string; uuid: string; name: string; type: string; isOwner?: boolean; hasPlayerOwner?: boolean; statuses?: Iterable<string>;
   flags?: {wildpath?: Record<string, unknown>}; items: Iterable<Item> & {get(id: string): Item | undefined; has?(id: string): boolean};
   system: {currency?: Coins; details?: {type?: string}}; canAfford?(costs: Record<string, number>): boolean; spendResource(id: string, amount: number): Promise<boolean>;
@@ -48,7 +50,7 @@ type Stack = Item & {system: {attunement?: string}; effects?: Iterable<{flags?: 
 /** What a client asks: to give an Item (`quantity` of a stack) and coins, to list what a creature has to take, or to take some of it. */
 export interface HandOver {op: "give" | "search" | "take"; from: string; to: string; itemId?: string | null; quantity?: number | null; coins?: Coins;
   itemIds?: string[]}
-export interface Answer {ok: boolean; reason?: string; items?: Array<{id: string; name: string; img?: string; quantity: number}>}
+export interface Answer {ok: boolean; reason?: string; items?: Array<{id: string; name: string; img?: string; quantity: number; check?: Omit<Check, "dc">}>}
 
 const refused = (reason: string): Answer => ({ok: false, reason});
 const tokensOf = (actor: Actor, scene: Scene | null | undefined) => [...(scene?.tokens ?? [])].filter(token => token.actor?.uuid === actor.uuid);
@@ -68,11 +70,14 @@ export const canBeSearched = (actor: Actor | null | undefined): boolean => !!act
  * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
  * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless
  * the GM opened it, so a weapon made by hand can still be handed out. A broken object (a chest) has no such weapons: all it holds is listed.
+ * What is harvested from a creature (gear with `system.harvest`) is part of it while it lives.
  */
 export function objectsOf(actor: Actor): Item[] {
   const pricedOnly = (actor.type === "npc") && (actor.system.details?.type !== "object") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
+  const living = (actor.type === "npc") && !actor.hasPlayerOwner && !deadCreature(actor);
   const forms = new Set<Item>();
   return [...actor.items].filter(item => {
+    if ( living && item.system.harvest ) return false;
     if ( pricedOnly && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price)) ) return false;
     if ( forms.has(item) || !(isObject as (item: Item) => boolean)(item) ) return false;
     for ( const form of (otherForms as (item: Item) => Item[])(item) ) forms.add(form);
@@ -234,28 +239,67 @@ export function createHandOver({game, fromUuid, askConsent, createItem, post, lo
     }
   }
 
-  async function take(data: HandOver, user: User): Promise<Answer> {
+  /** What of `pieces` `to` fails to harvest, by Item id: each check is rolled once, for all it takes. Null when one isn't rolled. */
+  async function ruinedBy(pieces: Item[], to: Actor): Promise<Set<string> | null> {
+    const totals = new Map<string, number>(), ruined = new Set<string>();
+    for ( const {id, system: {harvest}} of pieces ) {
+      const {dc, ...check} = harvest!, key = JSON.stringify([check.ability, check.skill, check.tool]);
+      if ( !totals.has(key) ) {
+        const total = await (rollCheck as (actor: Actor, check: object) => Promise<number | null>)(to, check);
+        if ( total === null ) return null;
+        totals.set(key, total);
+      }
+      if ( totals.get(key)! < dc ) ruined.add(id);
+    }
+    return ruined;
+  }
+
+  /** Roll what is harvested, then take: a check takes a while, so others are not held up by it. */
+  async function harvest(data: HandOver, user: User): Promise<Answer> {
+    const found = await parties(data, user);
+    if ( found.reason !== undefined ) return refused(found.reason);
+    const wanted = new Set((Array.isArray(data.itemIds) ? data.itemIds : []).map(String));
+    const pieces = objectsOf(found.from).filter(item => item.system.harvest && wanted.has(item.id));
+    if ( !pieces.length ) return inTurn(() => take(data, user, new Set()));
+    const key = `${found.from.uuid}:harvest`;
+    if ( waiting.has(key) ) return refused("Harvesting");
+    waiting.add(key);
+    try {
+      const ruined = await ruinedBy(pieces, found.to);
+      return ruined ? await inTurn(() => take(data, user, ruined)) : refused("NotRolled");
+    } finally {
+      waiting.delete(key);
+    }
+  }
+
+  async function take(data: HandOver, user: User, ruined: Set<string>): Promise<Answer> {
     const {from, to, reason} = {from: null, to: null, reason: undefined, ...await parties(data, user)};
     if ( !from || !to ) return refused(String(reason));
     const wanted = new Set((Array.isArray(data.itemIds) ? data.itemIds : []).map(String));
-    const taken = objectsOf(from).filter(item => wanted.has(item.id));
-    if ( !taken.length ) return refused("Gone");
+    const found = objectsOf(from).filter(item => wanted.has(item.id));
+    if ( !found.length ) return refused("Gone");
+    const [taken, lost] = [found.filter(item => !ruined.has(item.id)), found.filter(item => ruined.has(item.id))];
     // As its Token is called: a creature in disguise stays so.
     const name = tokensOf(from, game.scenes.get(String(user.viewedScene))).find(token => !token.hidden)?.name ?? from.name;
-    const goods = taken.map(item => goodsText(item, Number(item.system.quantity) || 1, {})).join(", ");
+    const [goods, spoiled] = [taken, lost].map(items => items.map(item => goodsText(item, Number(item.system.quantity) || 1, {})).join(", "));
     for ( const item of taken ) await move(item, from, to);
-    await post(format("WILDPATH.HANDOVER.Took", {receiver: to.name, giver: name, goods}));
+    if ( lost.length ) await from.deleteEmbeddedDocuments("Item", lost.map(({id}) => id));
+    if ( goods ) await post(format("WILDPATH.HANDOVER.Took", {receiver: to.name, giver: name, goods}));
+    if ( spoiled ) await post(format("WILDPATH.HANDOVER.Spoiled", {receiver: to.name, giver: name, goods: spoiled}));
     return {ok: true};
   }
 
   async function run(data: HandOver, user: User): Promise<Answer> {
     if ( data.op === "give" ) return give(data, user);
-    if ( data.op === "take" ) return inTurn(() => take(data, user));
+    if ( data.op === "take" ) return harvest(data, user);
     if ( data.op !== "search" ) return refused("Gone");
     const found = await parties(data, user);
     if ( found.reason !== undefined ) return refused(found.reason);
-    return {ok: true, items: objectsOf(found.from).map(item => ({id: item.id, name: (shownName as (item: Item) => string)(item),
-      ...(item.img ? {img: item.img} : {}), quantity: Number(item.system.quantity) || 1}))};
+    return {ok: true, items: objectsOf(found.from).map(item => {
+      const {dc: _dc, ...check} = item.system.harvest ?? {dc: 0};
+      return {id: item.id, name: (shownName as (item: Item) => string)(item), ...(item.img ? {img: item.img} : {}), quantity: Number(item.system.quantity) || 1,
+        ...(item.system.harvest ? {check} : {})};
+    })};
   }
 
   return {
@@ -382,7 +426,8 @@ export async function searchCreature(target: Actor, to: Actor | null = searcher(
   if ( !items.length ) return void ui.notifications?.info(noticeText(format("WILDPATH.HANDOVER.Empty", {name})));
   const form = await askForm({title: format("WILDPATH.HANDOVER.SearchTitle", {name}), ok: localize("WILDPATH.HANDOVER.Take"),
     content: `<fieldset><legend>${escape(format("WILDPATH.HANDOVER.TakeFor", {name: to.name}))}</legend>${items.map(item =>
-      `<label class="checkbox"><input type="checkbox" name="item" value="${escape(item.id)}"> ${escape(item.name)}${item.quantity > 1 ? ` (${item.quantity})` : ""}</label>`).join("")}</fieldset>`});
+      `<label class="checkbox"><input type="checkbox" name="item" value="${escape(item.id)}"> ${escape(item.name)}${item.quantity > 1 ? ` (${item.quantity})` : ""}${
+      item.check ? ` (${escape(format("WILDPATH.HANDOVER.Check", {check: (checkText as (check: object) => string)(item.check)}))})` : ""}</label>`).join("")}</fieldset>`});
   const itemIds = form?.getAll("item").map(String) ?? [];
   if ( itemIds.length ) await ask({op: "take", from: target.uuid, to: to.uuid, itemIds});
 }

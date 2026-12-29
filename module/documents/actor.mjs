@@ -17,6 +17,7 @@ import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
+import {checkText} from "../helpers/recipes.mjs";
 import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
@@ -1455,7 +1456,8 @@ export default class WildPathActor extends Actor {
    */
   /**
    * A d20 test outside an Action, from the sheet (G8): a saving throw (`save`), a skill check (`skill`, with its
-   * ability unless `ability` names another) or an ability check (`ability`). Its bonus, bonus dice (Guidance) and
+   * ability unless `ability` names another) or an ability check (`ability`), either with a `tool` whose proficiency counts
+   * (only for a `judged` roll: its card, which a reroll reads, does not say it). Its bonus, bonus dice (Guidance) and
    * Advantage or Disadvantage are the creature's own; the roll goes to chat. It is one RollRequest answered as an
    * Action's rolls are (`game.wildpath.requestRoll`): digital or physical dice by the `dicePolicy` setting, each giving
    * the same RollResult with its natural d20. Its card may be rerolled with Heroic Inspiration (`rerolled`: this is that
@@ -1475,23 +1477,24 @@ export default class WildPathActor extends Actor {
    * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
    * `judged` roll or one rolled to search (`perceived` is that one's).
    */
-  async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
+  async rollTest({ability=null, skill=null, tool=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
     token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
     const stands = token ?? this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
     const place = stands ? {...sunlightContext(stands), ...environmentContext(stands)} : {};
-    const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill});
+    const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill, tool});
     const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
     const label = save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
       : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
+      : tool ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: checkText({tool}), ability: abilityLabel})
       : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
     const seen = {...place, ...(save ? {} : {check: {ability: used, skill}})};
     const said = situations ?? (!asks ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
     const statistic = save ? resolveActorSaveStatistic(this, save, [], {...place, situations: said})
-      : resolveActorCheckStatistic(this, {ability: used, skill}, {...seen, situations: said});
+      : resolveActorCheckStatistic(this, {ability: used, skill, tool}, {...seen, situations: said});
     const studied = (save || judged || search) ? [] : (about ?? [...(game.user?.targets ?? [])].map(target => target.actor?.uuid))
       .filter(uuid => uuid && (uuid !== this.uuid));
     const modes = [...keptRollModes([...this.getRollModes(domains, {context: {...seen, situations: said}}),

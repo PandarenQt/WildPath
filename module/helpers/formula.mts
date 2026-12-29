@@ -8,7 +8,7 @@
  *   unary  := "-" NUMBER | factor
  *   factor := NUMBER | [INT | "(" expr ")"] "d" INT ["r" ["<="] INT] | "(" expr ")" | prof | level | level(class) | mod(ability) | spellmod
  *           | score(ability) | resource(id) | resourcemax(id) | floor(expr) | ceil(expr) | min(expr, ...) | max(expr, ...)
- *           | party | enemies(FEET) | allies(FEET) | creatures(FEET)
+ *           | stage | party | enemies(FEET) | allies(FEET) | creatures(FEET)
  *           | table(expr, NUMBER ":" expr, ..., ["else" ":" expr]) | damage | variable
  *
  * "damage" is the damage of the event a Trigger answers (`event.data.damage`, written in by withEventNumbers): "damage / 2" is half
@@ -121,6 +121,8 @@ export function parseFormula(text: string, {dice=true, abilities=null, variables
           return {type: token.text === "mod" ? "ability-modifier" : "ability-score", ability};
         }
         case "party": return {type: "party-size"};
+        // The stage its Item has grown to.
+        case "stage": return {type: "item-stage"};
         // How many others stand within so many feet of it: "enemies(10)", "min(allies(5), 3)".
         case "enemies":
         case "allies":
@@ -263,6 +265,7 @@ function format(expression: unknown, parent: number): string {
     case "ability-score": return `score(${e.ability})`;
     case "resource-current": return `resource(${resourceId(e)})`;
     case "party-size": return "party";
+    case "item-stage": return "stage";
     case "creature-count": if ( !e.within || e.creatureType || e.status || e.around ) throw new Error("not a formula");
       return `${e.side ?? "creatures"}(${e.within})`;
     case "resource-max": return `resourcemax(${resourceId(e)})`;

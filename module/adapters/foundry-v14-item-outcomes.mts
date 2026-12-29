@@ -8,12 +8,13 @@
  *   unequipped and kept in the inventory (Q151 (a) default: not placed on the ground); `"wear"` (a held row's
  *   `wear: {armor?, weapon?}`): one more -1 on the nonmagical armor it wears or weapon it holds, gone at its limit (wearDown);
  *   a granting row's `"recharge"`: its pools regain the row's rolled `amount` (rechargeOwn); `"nonmagical"`: its other
- *   Actions and its rules are gone, the Item kept (makeNonmagical).
- * Each Item destroyed, dropped, worn down, recharged or made nonmagical is one line in chat, seen as the Action's card is.
+ *   Actions and its rules are gone, the Item kept (makeNonmagical); `"stage"`: it moves to another of its stages (item-stages.mjs).
+ * Each Item destroyed, dropped, worn down, recharged, made nonmagical or grown is one line in chat, seen as the Action's card is.
  */
 import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {shownName} from "../helpers/effect-sources.mjs";
+import {itemStage, nextStage} from "../helpers/item-stages.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
 import {weaponForms} from "../helpers/combat-statistics.mjs";
@@ -29,6 +30,7 @@ type CarriedAction = Pick<OutcomeItem, "system">;
 export interface OutcomeItem {
   id: string; name?: string; type?: string; isOwner?: boolean;
   system?: {quantity?: unknown; ruleElements?: OutcomeRule[] | null; active?: unknown; armor?: unknown; rarity?: unknown;
+    stages?: string[] | null; identified?: boolean;
     definition?: {attack?: {weapon?: {category?: unknown} | null} | null; tags?: string[] | null} | null};
   flags?: {wildpath?: {grantedBy?: string | null; grantedByEffect?: string | null; source?: {id?: string | null} | null;
     grantedActions?: CarriedAction[] | null}};
@@ -49,7 +51,8 @@ export interface OutcomeActor {
   updatePools?(values: Record<string, number>): Promise<unknown>;
 }
 interface ItemOutcome {rowId?: string; item: string; outcome: string; target?: {uuid?: string; actorRef?: string} | string | null; source?: boolean;
-  withPool?: boolean; wear?: Wear; amount?: number; keepAttack?: boolean}
+  withPool?: boolean; wear?: Wear; amount?: number; keepAttack?: boolean;
+  stage?: {change?: number; set?: number}}
 interface OutcomeEvent {
   options?: {actor?: OutcomeActor | null; action?: {id?: string; name?: string} | null; item?: {id?: string} | null;
     context?: {messageMode?: string | null}} | null;
@@ -325,6 +328,19 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       const item = await grantingItem(actor, useCarrier(actor, options, state), fromUuid);
       if ( !item || (item.isOwner === false) ) {
         gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", {action, item: item?.name ?? action});
+        continue;
+      }
+      if ( entry.outcome === "stage" ) {
+        const stages = item.system?.stages ?? [];
+        if ( !stages.length || !entry.stage ) {
+          gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", {action, item: item.name ?? action});
+          continue;
+        }
+        const now = itemStage(item), next = nextStage(entry.stage, now, stages.length);
+        if ( next === now ) continue;
+        await item.update({"system.stage": next});
+        // A stage's name would say what an unidentified object is.
+        if ( item.system?.identified !== false ) lines.push(format("WILDPATH.ITEM.Stage", {item: shownName(item), stage: stages[next - 1]}));
         continue;
       }
       // Two rows on one Item are one outcome: a use destroys its Item once.
