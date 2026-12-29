@@ -151,7 +151,8 @@ function normalizeDamageComponent(component={}) {
     tags: uniqueStrings(component.tags ?? []),
     metadata: clonePlain(component.metadata ?? {}) ?? {},
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
-    ...(component.ignoreImmunity ? {ignoreImmunity: true} : {})
+    ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
+    ...((component.unreducible === true) ? {unreducible: true} : {})
   };
 }
 

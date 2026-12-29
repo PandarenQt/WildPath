@@ -247,6 +247,7 @@ function applyImmunities(components, profile) {
   // What an Immunity that `heals` gives back: an absorption of its whole damage with no pool, so it heals (damage-durability).
   const absorptionResults = [];
   const adjustedComponents = components.map(component => {
+    if ( component.unreducible ) return component;
     // One lowered to Resistance (`lower-immunity`) halves the damage later instead, as it too names the type.
     const immunities = profile.immunities.filter(adjustment => matchesComponent(component, adjustment)
       && !immunityIgnored(component, adjustment, profile) && !(profile.lowersImmunity?.includes(component.damageType)
@@ -298,7 +299,8 @@ function applyMultipliers(components, profile) {
     const ignored = adjustment => adjustment.lowered ? immunityIgnored(component, adjustment, profile)
       : component.ignoreResistance || (profile.ignoresResistance.includes(component.damageType)
         && (adjustment.damageTypes ?? []).includes(component.damageType));
-    const resistances = profile.resistances.filter(adjustment => matchesComponent(component, adjustment) && !ignored(adjustment));
+    // Damage that can't be reduced (`unreducible`) skips every halving, Uncanny Dodge's too.
+    const resistances = component.unreducible ? [] : profile.resistances.filter(adjustment => matchesComponent(component, adjustment) && !ignored(adjustment));
     const vulnerabilities = profile.vulnerabilities.filter(adjustment => matchesComponent(component, adjustment));
     if ( !resistances.length && !vulnerabilities.length ) return;
     // 2024: several Resistances (or Vulnerabilities) to the same damage count as one: a Tiefling's legacy and its species
@@ -427,7 +429,7 @@ function applyReductions(components, profile) {
   const applications = [];
   // Damage that ignores its creature's own reductions is still reduced by a reaction to it.
   const ignored = type => ["*", type].some(each => profile.ignoresReduction?.includes(each));
-  const reduces = (component, reduction) => matchesComponent(component, reduction) && (reduction.reaction || !ignored(component.damageType));
+  const reduces = (component, reduction) => !component.unreducible && matchesComponent(component, reduction) && (reduction.reaction || !ignored(component.damageType));
   for ( const reduction of profile.reductions ) {
     const matchingTotal = adjustedComponents
       .filter(component => reduces(component, reduction))
@@ -474,11 +476,14 @@ function applyReductions(components, profile) {
   return {components: adjustedComponents, applications};
 }
 
-/** Each `limit: "ceiling"`: the damage of its types this hit deals, held to its amount and split back over their parts. */
+/**
+ * Each `limit: "ceiling"`: the damage of its types this hit deals, held to its amount and split back over their parts. An
+ * `unreducible` part is dealt beside it.
+ */
 function applyDamageCeilings(components, ceilings) {
   const applications = [];
   for ( const {id, amount, ...ceiling} of ceilings ) {
-    const amounts = components.map(component => (matchesComponent(component, ceiling) ? component.amount : 0));
+    const amounts = components.map(component => ((matchesComponent(component, ceiling) && !component.unreducible) ? component.amount : 0));
     const total = amounts.reduce((sum, each) => sum + each, 0);
     if ( total <= amount ) continue;
     const shares = splitTotal(amount, amounts);
@@ -494,6 +499,7 @@ function applyDamageCeilings(components, ceilings) {
  * equal to or greater than its damage threshold, in which case it takes damage as normal". The single source is this
  * damage result, after its other adjustments; what a ceiling held back still counts toward it. A rule's own
  * (`limit: "threshold"`) judges and stops the damage of its types alone; the creature's is judged last, on what is left.
+ * An `unreducible` part counts toward it and is never stopped.
  */
 function applyDamageThresholds(components, thresholds) {
   const applications = [];
@@ -505,9 +511,12 @@ function applyDamageThresholds(components, thresholds) {
       .reduce((sum, entry) => sum + entry.prevented, 0);
     if ( !(threshold > 0) || !(total > 0) || ((total + heldBack) >= threshold) ) continue;
     const named = id ? {id} : {};
-    components = components.map(component => (counts(component) ? adjustedComponent(component, 0,
+    const stopped = component => counts(component) && !component.unreducible;
+    const prevented = components.filter(stopped).reduce((sum, component) => sum + component.amount, 0);
+    if ( !(prevented > 0) ) continue;
+    components = components.map(component => (stopped(component) ? adjustedComponent(component, 0,
       [{kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD, ...named, threshold, before: component.amount}]) : component));
-    applications.push({kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD, ...named, threshold, prevented: total});
+    applications.push({kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD, ...named, threshold, prevented});
   }
   return {components, applications};
 }

@@ -148,6 +148,10 @@ action-configuration.md).
   later (`endBrokenConcentration`, action-definitions.md).
 - **`ignoreResistance` / `ignoreImmunity`** on a damage component (any, not only these) skip every Resistance
   to it (a Resistance to all damage too), or any Immunity to it (damage-adjustment-resolver.mjs). Vulnerability still applies.
+- **`unreducible: true`** on a damage component (any, 2026-12-29): its target's Resistance, Immunity (one that heals too),
+  whole-hit halving, reductions (a reaction's too), Damage Threshold and ceiling leave it alone, and a damage penalty comes
+  off the other parts. Vulnerability still applies, Temporary Hit Points and wards still take it first, and it counts
+  toward the threshold the hit's other damage must reach. What its dealer's own rules or a save make of it is as ever.
 - **The runtime** registers the acting creature like a target (its snapshot, damage profile, commit key and
   concentration state, given even when it concentrates on nothing yet if the Action starts a concentration) when the
   Action has `sourceDamage` or a choice that adds some. `sourceDamage` is a persisted Action schema field

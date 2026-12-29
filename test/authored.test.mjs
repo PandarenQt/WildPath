@@ -361,6 +361,7 @@ test("the check tells what does nothing, what is there twice and what is still b
     [saver("save.savertype"), /reads the fact "save\.savertype"/, saver("save.saverType")],
     [saver("actorSystem.skills.{{skill}}.proficient"), /reads the fact/, saver("actorSystem.skills.{{skill}}.proficiency")],
     [optioned([{type: "add-damage", damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistence: true}]}]), /"Action damage\.ignoreResistence"/, optioned([{type: "add-damage", damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistance: true}]}])],
+    [use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", unreducable: true}]}), /"Action damage\.unreducable"/, use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", unreducible: true}]})],
     [use({...ward, sourceDamage: [{expression: dice(1, 4), type: "fire"}]}), /"Action sourceDamage\.type"/, use({...ward, sourceDamage: [{expression: dice(1, 4), damageType: "fire"}]})],
     [rule("Modifier", {domains: ["terrain.ignored.ice"], value: 1}), /applies to "terrain\.ignored\.ice"/, rule("Modifier", {domains: ["terrain.ignore.ice"], value: 1})],
     [rule("Modifier", {domains: ["pools.no-pool.max"], value: 1}), /nobody grants the pool "no-pool"/, {pools: [{maximum: 1}], ...rule("Modifier", {domains: ["pools.humming-lamp.max"], value: 1}), ...use({costs: {allOf: [{capability: "@{item}", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"}})}],
