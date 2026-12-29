@@ -787,6 +787,11 @@ test("push.up lifts its creature after the push, and one that can't fly falls fr
   const at = id => { const {x, y, elevation=0} = world.tokens.get(id); return [x, y, elevation]; };
   assert.deepEqual([at("orc"), at("bat"), at("elf")], [[1200, 1000, 20], [1000, 1200, 20], [800, 1000, 0]]);
   assert.deepEqual(fallen, [["orc", 20]]);
+  world.tokens.get("orc").flags = {wildpath: {mount: "bat"}};
+  await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster"), fall: async (_actor, token) => fallen.push([token.id, token.elevation])})
+    .afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: {up: 10}},
+      results: {saveResolution: {results: [failedSave("orc")]}}}});
+  assert.deepEqual([at("orc")[2], fallen.length], [20, 1], "a rider goes up only with its mount: fall would leave it in the air");
 });
 
 test("push.impact.effects reach those it hurts, one that saves only on a failure, with damage or alone", async () => {

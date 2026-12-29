@@ -9,7 +9,7 @@ import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {keepsFlying} from "./foundry-v14-falling.mjs";
-import {deadCreature, liesOnCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {deadCreature, liesOnCreature, mountOf, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding, areaFieldsCenter, areaHeading} from "./foundry-v14-persistent-areas.mjs";
 /**
  * Forced movement (G6, areas.md): when an Action with `push` completes, the active GM moves each creature it pushed
@@ -451,9 +451,9 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y) * unit) / unit : 0;
       impacts.push([spec.impact, {source, token, struck, left: Math.min((fields - walked) * gridDistance, pushed), state}]);
     }
-    // Lifted where the push left them; one with no Fly Speed, or that can't use it now, falls from there.
+    // Lifted where the push left them, but a rider only with its mount, off which it could not fall; one with no Fly Speed, or that can't use it now, falls from there.
     // shortcut: no ceiling stops it; upgrade with the Scene's floors (senses-and-cover.md "Floors") when a low room matters.
-    const lifted = (Number(spec.up) > 0) ? tokens.filter(token => !saved.has(token.id)) : [];
+    const lifted = (Number(spec.up) > 0) ? tokens.filter(token => !saved.has(token.id) && !mountOf(token as never)) : [];
     for ( const token of lifted ) {
       await token.update({elevation: standingAt(token).elevation + Number(spec.up)}, {wildpath: {movementKind: "forced"}});
       if ( !moved.includes(token) ) moved.push(token);
