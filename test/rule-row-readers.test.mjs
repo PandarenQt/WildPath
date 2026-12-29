@@ -17,7 +17,7 @@ globalThis.CONFIG = {WILDPATH};
 globalThis.game = {i18n: {localize: key => key, format: key => key}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
-const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, ignoredDefenses,
+const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, dropVerdict, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
 const {spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
@@ -54,7 +54,7 @@ function everyRoll(actor, {context={attack: {}}}={}) {
     const seen = {...context, tags: attackTags(attacker, definition, {ability}).tags};
     return [attackRollModeSources(attacker, target, {...definition.attack, ability, context: seen}).map(entry => entry.mode),
       actionCombatStatistics(attacker, definition, {context, target}), attackForcedOutcome(target, {type: definition.attack.type, context: seen, attacker, definition}),
-      damageMultiplier(attacker, definition, {contextOf: () => context}),
+      damageMultiplier(attacker, definition, {contextOf: () => context}), dropVerdict(attacker, definition, {contextOf: () => context}),
       ignoredDefenses(attacker, {tags: definition.tags, attack: definition.attack, context})];
   });
   const saves = [...ABILITIES, "death"].map(ability => {
@@ -69,35 +69,46 @@ function everyRoll(actor, {context={attack: {}}}={}) {
   const combatant = Object.assign(Object.create(WildPathCombatant.prototype), {actor, token: null});
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
     resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes(),
-    spellDcBreakdowns(actor)]);
+    spellDcBreakdowns(actor), actor.getDamageProfile()]);
 }
 
-/** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space test); prepared spells and breath (creature-grants test). */
-const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "movement.free": 1, "speed.dash.feet": 1, "spells.prepared": 1, breath: 1, perceived: 1, "dc.feature": 1, "dc.escape": 1, passive: 1, "passive.perception": 1, checked: 1, "checked.insight": 1, reach: 1};
+/** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space and damage-attack-rules tests), or as a shot is paid for (ammunition); prepared spells and breath (creature-grants test). */
+const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "movement.free": 1, "speed.dash.feet": 1, "spells.prepared": 1, breath: 1, perceived: 1, "dc.feature": 1, "dc.escape": 1, passive: 1, "passive.perception": 1, checked: 1, "checked.insight": 1, reach: 1,
+  "reach.touch": 1, range: 1, "range.normal": 1, "range.long": 1, "range.multiplier": 1, ammunition: 1};
 
 const offered = [
   ...["bonus", "rollMode", "extraDamage"].flatMap(kind => ruleDomains(kind, ABILITIES).map(domain => ({kind, domain, rule: defaultRule(kind, "r")}))),
   ...Object.keys(ROLL_OUTCOMES).flatMap(outcome => ruleDomains("rollOutcome", ABILITIES, outcome).map(domain => {
     const {number, initial, types} = ROLL_OUTCOMES[outcome];
     return {kind: `rollOutcome ${outcome}`, domain, rule: {...defaultRule("rollOutcome", "r"), data: {
-      outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(number ? {[number]: initial} : {}), ...(types ? {damageTypes: [(outcome === "damage-types") ? "cold" : "fire"]} : {})}}};
+      outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...((number && initial) ? {[number]: initial} : {}), ...((types === true) ? {damageTypes: [(outcome === "damage-types") ? "cold" : "fire"]} : {})}}};
   }))
 ];
 
+/** A creature with `rules`, and for a rule that takes roll modes away some of each to take (`modes`). */
+const MODES = ["advantage", "disadvantage"].flatMap(mode => ["attack", "attacked", "save", "check"].map(domain => (
+  {schemaVersion: 1, id: `${mode}-${domain}`, type: "RollMode", data: {domains: [domain], mode}})));
+const lifts = kind => /no-(dis)?advantage$/.test(kind);
+const bearer = (kind, rules) => creature([...(lifts(kind) ? MODES : []), ...rules]);
+
 test("every domain a rule row offers changes a roll the engine makes", () => {
-  const bare = everyRoll(creature());
-  const unread = offered.filter(({domain}) => !ELSEWHERE[domain]).filter(({rule, domain}) => {
+  const bare = {true: everyRoll(bearer("no-advantage", [])), false: everyRoll(creature())};
+  const unread = offered.filter(({domain}) => !ELSEWHERE[domain]).filter(({kind, rule, domain}) => {
     const own = {...rule, data: {...rule.data, domains: [domain]}};
     assert.deepEqual(ruleIssues([own]), [], domain);
-    return everyRoll(creature([own])) === bare;
+    return everyRoll(bearer(kind, [own])) === bare[lifts(kind)];
   });
   assert.deepEqual(unread.map(({kind, domain}) => `${kind}: ${domain}`), []);
+});
+
+test("a new reroll of damage dice is on its own low dice, not on every die of the attacks against it", () => {
+  assert.equal(ruleDomains("rollOutcome", ABILITIES, "reroll-damage-die")[0], "damage");
 });
 
 test("every domain an aura's row offers reaches the creature in the aura", () => {
   const bare = everyRoll(creature());
   for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {
-    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked)/u); continue; }
+    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked|ammunition)/u); continue; }
     const rule = defaultRule(kind, "r");
     assert.ok(everyRoll(creature([], {auras: [{...rule, data: {...rule.data, domains: [domain]}}]})) !== bare, `${kind}: ${domain}`);
   }
@@ -109,7 +120,9 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
     "@firstAttack": {attack: {attackedThisTurn: false}}, "@enemiesNear": {enemiesWithin: {5: 2}},
     "@day": {worldHour: 12}, "@night": {worldHour: 23},
     "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
-  for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage)(\.|$)/.test(entry.domain)) ) {
+  // What a creature without the rule rolls while each holds, worked out once.
+  const bare = new Map();
+  for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage(?!\.received))(\.|$)/.test(entry.domain)) ) {
     for ( const key of readableWhiles(kind.split(" ")[0], domain) ) {
       if ( key === "@unarmored" ) continue;
       const own = {...rule, data: {...rule.data, domains: [domain]}, predicate: WHILE_PREDICATES[key]};
@@ -120,7 +133,9 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
         for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
         return everyRoll(actor, {context: held});
       };
-      assert.ok(roll(creature([own])) !== roll(creature()), `${kind} on ${domain} while ${key}`);
+      const without = `${key} ${lifts(kind)}`;
+      if ( !bare.has(without) ) bare.set(without, roll(bearer(kind, [])));
+      assert.ok(roll(bearer(kind, [own])) !== bare.get(without), `${kind} on ${domain} while ${key}`);
     }
   }
   for ( const attack of ATTACKS ) attack.tags = attack.tags.filter(tag => tag !== "magical");

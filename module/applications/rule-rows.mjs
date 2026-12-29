@@ -1,5 +1,5 @@
 import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
-  WHILE_PREDICATES, ruleDomains,
+  WHILE_PREDICATES, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
@@ -13,10 +13,11 @@ const DOMAIN_KEYS = {
   attack: "attack", "attack.melee": "attackMelee", "attack.ranged": "attackRanged", "attack.weapon": "attackWeapon",
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "dc.spell": "spellDc", "dc.feature": "featureDc", "dc.escape": "escapeDc", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
-  "speed.dash.feet": "dashFeet", reach: "reach", "spells.prepared": "preparedSpells", breath: "breath", damage: "damage", "damage.melee": "damageMelee",
+  "speed.dash.feet": "dashFeet", reach: "reach", "spells.prepared": "preparedSpells", breath: "breath", "reach.touch": "reachTouch",
+  range: "range", "range.normal": "rangeNormal", "range.long": "rangeLong", "range.multiplier": "rangeMultiplier", ammunition: "ammunition", "defense.damageThreshold": "damageThreshold", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", passive: "passive", "passive.perception": "passivePerception", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", healing: "healing", "healing.spell": "healingSpell", "healing.received": "healingReceived",
-  "healing.hitDie": "healingHitDie", tool: "tool", "weapon.simple": "weaponSimple", "weapon.martial": "weaponMartial", "weapon.{item}": "weaponThis",
+  "healing.hitDie": "healingHitDie", "damage.received": "damageReceived", tool: "tool", "weapon.simple": "weaponSimple", "weapon.martial": "weaponMartial", "weapon.{item}": "weaponThis",
   "armor.light": "armorLight", "armor.medium": "armorMedium", "armor.heavy": "armorHeavy", "armor.shield": "armorShield"
 };
 
@@ -146,7 +147,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
       isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",
       capChoices: row.kind === "cap" ? CAP_RESOURCES.map(id => ({id, label: `WILDPATH.RULES.Cap.${id}`, on: row.caps[id]})) : [],
-      o: ROLL_OUTCOMES[row.outcome] ?? {}, canForce: row.outcome === "damage-types",
+      // Healing's `maximum` is all its dice: no number and no types beside it.
+      o: ((row.kind === "rollOutcome") && onHealing(row.appliesTo)) ? {} : (ROLL_OUTCOMES[row.outcome] ?? {}), canForce: row.outcome === "damage-types",
       hasAppliesTo: ["bonus", "rollMode", "extraDamage", "proficiency"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
       // One stored that an aura does not reach stays its choice: a select without it would post its first.
       appliesToChoices: ((row.kind === "rollOutcome") || inAura) ? Object.fromEntries([...new Set([

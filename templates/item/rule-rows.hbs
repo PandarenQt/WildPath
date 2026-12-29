@@ -150,10 +150,13 @@
         {{#if row.outcomeReadOnly}}<span class="hint">{{row.outcome}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
         <select name="{{row.name}}.outcome" aria-label="{{localize "WILDPATH.RULES.OutcomeLabel"}}">
           {{selectOptions ../ctx.outcomes selected=row.outcome localize=true}}</select>
-        {{#if row.o.number}}<input type="number" name="{{row.name}}.outcomeNumber" value="{{row.outcomeNumber}}" min="{{row.o.min}}" max="{{row.o.max}}" step="1"
+        {{#if row.o.number}}<input type="number" name="{{row.name}}.outcomeNumber" value="{{row.outcomeNumber}}" min="{{row.o.min}}" max="{{row.o.max}}" step="1" {{#if row.o.optional}}data-tooltip="{{localize "WILDPATH.RULES.OutcomeNumberHint"}}"{{/if}}
                aria-label="{{localize "WILDPATH.RULES.Amount"}}" {{#if row.errors.outcomeNumber}}aria-invalid="true"{{/if}}>{{/if}}
         {{#if row.o.types}}<label>{{localize "WILDPATH.RULES.DamageTypes"}}
           <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="fire"></label>{{/if}}
+        {{#if row.o.fromTypes}}<label>{{localize "WILDPATH.RULES.FromTypes"}}
+          <input type="text" name="{{row.name}}.fromTypes" value="{{row.fromTypes}}" placeholder="fire" data-tooltip="{{localize "WILDPATH.RULES.FromTypesHint"}}"></label>{{/if}}
+        {{#if row.o.critical}}{{> checkbox name=(concat row.name ".onlyCritical") on=row.onlyCritical label="WILDPATH.RULES.OnlyCritical"}}{{/if}}
         {{#if row.canForce}}{{> checkbox name=(concat row.name ".force") on=row.force label="WILDPATH.RULES.Force"}}{{/if}}
         {{/if}}
       {{/if}}

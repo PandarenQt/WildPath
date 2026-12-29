@@ -33,7 +33,7 @@ import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
 import {askSituations} from "../applications/situations.mjs";
 import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
-import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, resolveActorCheckStatistic, resolveActorSaveStatistic}
+import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, keptRollModes, resolveActorCheckStatistic, resolveActorSaveStatistic}
   from "../helpers/combat-statistics.mjs";
 import {ROLL_TYPES, bonusDiceRequest, combineRollModes, countedRollTotal, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
 import {executeConditionEffect} from "../resolvers/effect-resolver.mjs";
@@ -379,10 +379,11 @@ export default class WildPathActor extends Actor {
     // else its own (an unlinked one's), else one on the viewed Scene. The auras around it count too: a profile is read as
     // damage lands, never while preparing.
     token ??= this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
-    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()],
-      ruleContext(this, token ? {...sunlightContext(token), ...environmentContext(token)} : {}));
-    // A vehicle's Damage Threshold, kept with its Hit Points.
-    const damageThreshold = Number(this.system?.resources?.health?.damageThreshold) || 0;
+    const place = token ? {...sunlightContext(token), ...environmentContext(token)} : {};
+    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()], ruleContext(this, place));
+    // A vehicle's Damage Threshold, kept with its Hit Points, and what its rules add (`defense.damageThreshold`).
+    const damageThreshold = Math.max((Number(this.system?.resources?.health?.damageThreshold) || 0)
+      + (Number(this.getStatistic("defense.damageThreshold", {auras: true, context: place}).totalModifier) || 0), 0);
     return damageThreshold ? {...(profile ?? {}), damageThreshold} : profile;
   }
 
@@ -395,7 +396,9 @@ export default class WildPathActor extends Actor {
   getRollModes(domains, {item=null, context={}}={}) {
     // The auras around it too (Aura of Authority): roll modes are read for a roll, never while preparing.
     const owners = [...grantOwners(this), ...this.auraOwners(), ...actingOwners(item, this)];
-    return rollModesFromRuleElements(owners, {domains, context: ruleContext(this, context)});
+    // Less those its own rules on this roll take away (`no-disadvantage` on `save.agility`).
+    return keptRollModes(rollModesFromRuleElements(owners, {domains, context: ruleContext(this, context)}),
+      facts => this.getRollOutcomes(domains, {item, context: {...context, ...facts}}));
   }
 
   /**
@@ -1375,9 +1378,10 @@ export default class WildPathActor extends Actor {
       : resolveActorCheckStatistic(this, {ability: used, skill}, {...seen, situations: said});
     const studied = (save || judged || search) ? [] : (about ?? [...(game.user?.targets ?? [])].map(target => target.actor?.uuid))
       .filter(uuid => uuid && (uuid !== this.uuid));
-    const modes = [...this.getRollModes(domains, {context: {...seen, situations: said}}),
+    const modes = [...keptRollModes([...this.getRollModes(domains, {context: {...seen, situations: said}}),
       ...studied.map(uuid => fromUuidSync(uuid)).flatMap(target => target?.getRollModes?.(domains.map(domain => domain.replace(/^check/, "checked")),
-        {context: {...seen, check: {...seen.check, fromRoller: conditionsFrom(target, this)}}}) ?? []),
+        {context: {...seen, check: {...seen.check, fromRoller: conditionsFrom(target, this)}}}) ?? [])],
+      facts => this.getRollOutcomes(domains, {context: {...seen, situations: said, ...facts}})),
       ...(extraMode ? [extraMode] : [])];
     const rollMode = combineRollModes(modes);
     // What its rules make of the test whatever it rolls (a Paralyzed creature's Agility save fails), for the request that

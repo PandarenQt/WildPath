@@ -133,7 +133,9 @@ import {
   attackTags,
   checkRollModeDomains,
   damageMultiplier,
+  dropVerdict,
   ignoredDefenses,
+  keptRollModes,
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
@@ -1409,7 +1411,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // 2024 Total Cover: a creature behind it can't be targeted directly (an area's is left out of the area).
   if ( !seenByUser || ((definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total")) ) return refused("WILDPATH.COVER.TotalRefused");
   // A weapon that fires ammunition its character has none of (2024).
-  if ( !unchecked && lacksAmmunition(actor, definition) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
+  if ( !unchecked && lacksAmmunition(actor, definition, action) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
   // Two creatures on different planes (one Ethereal) can't target each other (an area leaves out those on another plane:
   // foundryActionArea), unless the Action reaches one its source holds there (heldThere, above).
   if ( !authorityAction && (definition?.targeting?.type !== "area")
@@ -1504,9 +1506,12 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
   const firstAttack = definition?.attack ? seenOf(targetEntries[0]) : null;
   const ownAttackContext = firstAttack ? {...firstAttack, attack: {...firstAttack.attack, rollMode: attackRollMode}} : {};
-  // The creatures its damage counts twice on (`double`), each judged by its own facts, an attack's or not.
+  // The creatures its damage counts twice or half on (`double`, `half`), each judged by its own facts, an attack's or not.
   const multipliers = (definition && !sourceless) ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
-    damageMultiplier(actor, statisticsDefinition, {item: action, contextOf: () => seenOf(entry)})]).filter(([, times]) => times > 1) : [];
+    damageMultiplier(actor, statisticsDefinition, {item: action, contextOf: () => seenOf(entry)})]).filter(([, times]) => times !== 1) : [];
+  // ... and what its creature's rules make of one it would drop to 0 Hit Points (`leaves-one`, `no-last-stand`).
+  const dropVerdicts = (definition && !sourceless) ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
+    dropVerdict(actor, statisticsDefinition, {item: action, contextOf: () => seenOf(entry)})]).filter(([, verdict]) => verdict) : [];
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: combatTurnKey(actor, game), context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
@@ -1698,7 +1703,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
       // Rules consume plain effective snapshots; commit retains the exact live (possibly synthetic) Actors.
-      durability: {targetSystems, ...(multipliers.length ? {multipliersByTarget: Object.fromEntries(multipliers)} : {}), ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
+      durability: {targetSystems, ...(multipliers.length ? {multipliersByTarget: Object.fromEntries(multipliers)} : {}),
+        ...(dropVerdicts.length ? {dropVerdictsByTarget: Object.fromEntries(dropVerdicts)} : {}), ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
         ...(ignored ? {adjustments: ignored} : {}),
         ...(Object.keys(zeroHpByTarget).length ? {zeroHpByTarget} : {}),
         ...(Object.keys(deathWardsByTarget).length ? {deathWardsByTarget} : {}),
@@ -4180,9 +4186,11 @@ export function saveContext(definition, ability, token=null, {saver=null, source
 export function saveRollModesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, situations=null, game=globalThis.game,
   context=saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game})}) {
   const domains = ["save", `save.${ability}`];
-  return [...(targetActor?.getRollModes?.(domains, context) ?? []),
+  // Its own rules take away what others put on its save too (`no-disadvantage`).
+  return keptRollModes([...(targetActor?.getRollModes?.(domains, context) ?? []),
     ...(actor?.getRollModes?.(["imposed.save", `imposed.save.${ability}`], context) ?? []),
-    ...rollModesFromRuleElements([{ruleElements: definition?.save?.rollModes ?? []}], {domains, context: saverContext(targetActor, context.context)})];
+    ...rollModesFromRuleElements([{ruleElements: definition?.save?.rollModes ?? []}], {domains, context: saverContext(targetActor, context.context)})],
+  facts => targetActor?.getRollOutcomes?.(domains, {...context, context: {...context.context, ...facts}}));
 }
 
 /**

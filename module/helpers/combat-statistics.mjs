@@ -193,22 +193,30 @@ export function attackRollMode(attacker, target, options={}) {
 }
 
 /**
+ * `sources` of Advantage and Disadvantage less those a `no-advantage` or `no-disadvantage` takes away. `readers` each give a
+ * creature's RollOutcomes on the roll's domains, asked once per source with the facts its predicate may name it by
+ * (`advantage.id`, `disadvantage.id`: the id of the RollMode rule giving it, "prone.own-attacks", "close-combat").
+ */
+export function keptRollModes(sources, ...readers) {
+  return sources.filter(source => {
+    const mode = source?.mode ?? source;
+    return !["advantage", "disadvantage"].includes(mode) || !readers.some(read => (read({[mode]: {id: source?.id ?? null}}) ?? [])
+      .some(outcome => outcome.outcome === `no-${mode}`));
+  });
+}
+
+/**
  * Each source of an attack's Advantage or Disadvantage, the attacker's and the target's, before they combine. Those a
- * `no-advantage` (the target's) or a `no-disadvantage` (the attacker's) takes away are left out.
+ * `no-advantage` or a `no-disadvantage` of either (`attack`, `attacked`: Elusive) takes away are left out.
  */
 export function attackRollModeSources(attacker, target, {type=null, statistic=null, item=null, ability=null, context={}}={}) {
   const domains = [...attackDomains({statistic, type}), ...(ability ? [`attack.${ability}`] : [])];
-  // Its predicate sees the Disadvantage it is asked about (`disadvantage.id`: "prone.own-attacks", "close-combat").
-  const steady = source => (attacker?.getRollOutcomes?.(domains, {item, context: {...context, disadvantage: {id: source?.id ?? null}}}) ?? [])
-    .some(outcome => outcome.outcome === "no-disadvantage");
-  const sources = [
+  const against = ["attacked", `attacked.${type}`];
+  return keptRollModes([
     ...(attacker?.getRollModes?.(domains, {item, context}) ?? []),
-    ...(target?.getRollModes?.(["attacked", `attacked.${type}`], {context}) ?? [])
-  ].filter(source => ((source?.mode ?? source) !== "disadvantage") || !steady(source));
-  // 2024 Elusive: no attack roll against it has Advantage (`no-advantage`); its Disadvantages stay.
-  const elusive = (target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}) ?? [])
-    .some(outcome => outcome.outcome === "no-advantage");
-  return elusive ? sources.filter(source => (source?.mode ?? source) !== "advantage") : sources;
+    ...(target?.getRollModes?.(against, {context}) ?? [])
+  ], facts => attacker?.getRollOutcomes?.(domains, {item, context: {...context, ...facts}}),
+  facts => target?.getRollOutcomes?.(against, {context: {...context, ...facts}}));
 }
 
 /** The domains an attack's d20 outcomes and roll modes are read on: `attack`, `attack.<weapon|spell>` and `attack.<melee|ranged>`. */
@@ -218,17 +226,20 @@ function attackDomains(attack) {
 
 /**
  * What a rule changes of when the attacker's hits are critical, as the attack's `{policy}`: `criticalHitThreshold` (its
- * critical range) and `criticalOnDoubles` (its two d20s show the same number), else nothing.
+ * critical range), `criticalOnDoubles` (its two d20s show the same number) and `criticalMargin` (it hits by that much or
+ * more), else nothing.
  */
 function criticalPolicy(actor, attackDefinition, context) {
   const outcomes = actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context}) ?? [];
   const ranges = outcomes.filter(outcome => outcome.outcome === "critical-range");
-  const doubles = outcomes.some(outcome => outcome.outcome === "critical-on-doubles") ? {criticalOnDoubles: true} : {};
-  if ( !ranges.length ) return doubles.criticalOnDoubles ? {policy: doubles} : {};
+  const margins = outcomes.filter(outcome => outcome.outcome === "critical-on-margin").map(outcome => outcome.margin);
+  const more = {...(outcomes.some(outcome => outcome.outcome === "critical-on-doubles") ? {criticalOnDoubles: true} : {}),
+    ...(margins.length ? {criticalMargin: Math.min(...margins)} : {})};
+  if ( !ranges.length ) return Object.keys(more).length ? {policy: more} : {};
   // The lowest set threshold (20 without one), less every widening (Improved and Superior Critical: 1 each, 18-20).
   const thresholds = ranges.map(outcome => Number(outcome.threshold)).filter(Number.isFinite);
   const widened = ranges.reduce((total, outcome) => total + (Number(outcome.widen) || 0), 0);
-  return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened), ...doubles}};
+  return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened), ...more}};
 }
 
 /**
@@ -309,24 +320,49 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   const itemIds = attack ? [...new Set([item?.id, item?.flags?.wildpath?.grantedBy, ...weaponFormIds, ammunitionId].filter(Boolean))] : [];
   const enchantments = [...new Set([weaponId, ...weaponFormIds, ammunitionId].filter(Boolean)
     .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
-  const own = [...(definition?.tags ?? []), ...[weaponId, ...weaponFormIds, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
+  // ... and that it is metal, when its Action or the gear it comes from says so (`flags.wildpath.metal: "yes"`).
+  const metal = Boolean(attack?.weapon) && [item, weaponId ? [...(actor?.items ?? [])].find(entry => entry?.id === weaponId) : null]
+    .some(each => each?.flags?.wildpath?.metal === "yes");
+  const own = [...(definition?.tags ?? []), ...(metal ? ["metal"] : []), ...[weaponId, ...weaponFormIds, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
-  return {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, own,
+  return {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, metal, own,
     tags: [...new Set([attack?.type, ...own, ability, ...(attack?.properties ?? [])].filter(Boolean))]};
 }
 
 /**
- * How many times over an Action's damage counts on one creature (`double`: 2, else 1; several do not add up). Its predicate
- * sees that creature in `contextOf()`, worked out only when the Action's creature has such a rule.
+ * How many times over an Action's damage counts on one creature: `double` 2 and `half` 0.5, which together leave it as it
+ * is; several of one do not add up. Their predicates see that creature in `contextOf()`.
  */
-export function damageMultiplier(actor, definition, {item=null, contextOf=() => ({})}={}) {
+export function damageMultiplier(actor, definition, options) {
+  const outcomes = dealtOutcomes(actor, definition, ["double", "half"], options).map(outcome => outcome.outcome);
+  return (outcomes.includes("double") ? 2 : 1) * (outcomes.includes("half") ? 0.5 : 1);
+}
+
+/**
+ * What an Action's damage makes of the creature it would drop to 0 Hit Points, by its dealer's rules: `leavesOne` (the name
+ * of what keeps it at 1: `leaves-one`), and `beats`, one `{damageTypes?, critical?}` for each `no-last-stand`: damage that
+ * fits all one asks for is damage nothing keeps the creature up against. Null without either.
+ */
+export function dropVerdict(actor, definition, options) {
+  const outcomes = dealtOutcomes(actor, definition, ["leaves-one", "no-last-stand"], options);
+  const leaves = outcomes.find(outcome => outcome.outcome === "leaves-one");
+  const beats = outcomes.filter(outcome => outcome.outcome === "no-last-stand")
+    .map(({damageTypes, critical}) => ({...(damageTypes ? {damageTypes} : {}), ...(critical ? {critical} : {})}));
+  if ( !outcomes.length ) return null;
+  const parent = leaves?.source?.parent;
+  return {...(leaves ? {leavesOne: String((parent?.unidentified ? parent.shownName : parent?.name) ?? "")} : {}),
+    ...(beats.length ? {beats} : {})};
+}
+
+/** An Action's creature's damage RollOutcomes of `wanted`; `contextOf()` is worked out only when it has one. */
+function dealtOutcomes(actor, definition, wanted, {item=null, contextOf=() => ({})}={}) {
   // shortcut: one an aura or its summoner lends it is not looked for; ask the outcomes first when content has one.
-  const doubles = owner => (owner?.system?.ruleElements ?? []).some(rule => (rule?.data?.outcome ?? rule?.outcome) === "double");
+  const has = owner => (owner?.system?.ruleElements ?? []).some(rule => wanted.includes(rule?.data?.outcome ?? rule?.outcome));
   // Its Items' own effects too (gear's, a binding's).
-  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.allApplicableEffects?.() ?? actor?.effects ?? []), item].some(doubles) ) return 1;
+  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.allApplicableEffects?.() ?? actor?.effects ?? []), item].some(has) ) return [];
   const tags = dealingTags(actor, definition, item);
   return (actor.getRollOutcomes?.(damageDomains(definition.attack, tags), {item, context: {...contextOf(), tags}}) ?? [])
-    .some(outcome => outcome.outcome === "double") ? 2 : 1;
+    .filter(outcome => wanted.includes(outcome.outcome));
 }
 
 /** The tags those rules see: the Action's (attackTags), its attack's type and statistic, and its weapon's properties. */
@@ -348,7 +384,7 @@ function dealingTags(actor, definition, item) {
  */
 export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
   const attackDefinition = definition?.attack ?? null;
-  const {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, own: tags} = attackTags(actor, definition, {item});
+  const {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, metal, own: tags} = attackTags(actor, definition, {item});
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags, context}) : null;
   let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
@@ -363,17 +399,24 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // Extra damage rules ("+1d6 fire on a melee hit"), less any once-per-turn rule already used this turn.
   // Its tags include the weapon's properties (`finesse`), so a predicate can ask for them.
   const extraTags = attackTags(actor, definition, {item, ability: statistic?.ability ?? null}).tags;
-  const damageOutcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
-    {item, context: {...context, tags: extraTags}}) ?? []) : [];
+  // Without an attack (a save's damage) only the shapes made for any damage count (countsWithoutAttack).
+  const damageOutcomes = components.length ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
+    {item, context: {...context, tags: extraTags}}) ?? []).filter(outcome => attackDefinition || countsWithoutAttack(outcome)) : [];
   // An attack another one opened adds a negative ability modifier only, unless a rule adds it all (`ability-damage`).
   const abilityLeftOut = (attackDefinition?.abilityDamage === false) && !damageOutcomes.some(outcome => outcome.outcome === "ability-damage");
   const modifierTotal = (!weapon ? 0 : abilityLeftOut ? Math.min(statistic.abilityModifier, 0) : statistic.abilityModifier) + bonus;
-  const typesOf = force => [...new Set(damageOutcomes.filter(outcome => (outcome.outcome === "damage-types") && ((outcome.force === true) === force))
+  const changesSome = outcome => Boolean(outcome.fromTypes) || (outcome.critical === true);
+  const typesOf = force => [...new Set(damageOutcomes.filter(outcome => (outcome.outcome === "damage-types") && !changesSome(outcome)
+    && ((outcome.force === true) === force))
     .flatMap(outcome => outcome.damageTypes))];
   // The types its weapon's damage deals in place of its own (`damage-types` with `force`): what follows, extra damage with
   // no type of its own too, reads the new one.
   const forcedDamageTypes = typesOf(true);
   components = withForcedDamageType(components, forcedDamageTypes);
+  // The types only some of its damage (`fromTypes`), or a Critical Hit's (`critical`), deals instead (withTypeChanges).
+  const damageTypeChanges = damageOutcomes.filter(outcome => (outcome.outcome === "damage-types") && changesSome(outcome))
+    .map(({damageTypes, fromTypes, critical, force}) => ({damageTypes, ...(fromTypes ? {fromTypes} : {}), ...(critical ? {critical} : {}),
+      ...(force ? {force} : {})}));
   // The target's own (`attacked`: Hunter's Mark, Hex) count on an attack; its predicates see this attack
   // (`attack.fromAttacker`: the marks it bears from this attacker).
   // Read under each roll mode the attack may still end up with, as a cancel or a rider (Warding Flare, Brutal Strike) can
@@ -453,18 +496,28 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // An attack's damage dice rolled again (`reroll-damage-die`: Piercer's Puncture) and a Critical Hit's extra dice
   // (`critical-dice`), each only for damage of one of its types; a once-a-turn reroll already used this turn is left out.
   // `damage-types` names the types its parts may deal instead, not the types it needs. Its extra damage's types count too.
-  const typed = outcome => (outcome.outcome === "damage-types") || !outcome.damageTypes?.length
+  const typed = outcome => ["damage-types", "maximum"].includes(outcome.outcome) || !outcome.damageTypes?.length
     || [...components, ...extraComponents].some(entry => outcome.damageTypes.includes(entry.damageType));
   const outcomes = damageOutcomes.filter(typed);
   const criticalDice = outcomes.filter(outcome => outcome.outcome === "critical-dice")
     .map(outcome => ({dice: outcome.dice, damageTypes: outcome.damageTypes ?? []}));
-  const rerollDice = outcomes.filter(outcome => (outcome.outcome === "reroll-damage-die") && unused(outcome))
+  // Its damaged creature's own (`attacked`) reroll the highest dice (`high`), on an attack against it alone.
+  const against = (attackDefinition && components.length && !((targets ?? []).length > 1))
+    ? (target?.getRollOutcomes?.(["attacked", `attacked.${attackDefinition.type}`], {context: {...context, tags: extraTags}}) ?? []) : [];
+  const rerollDice = [...outcomes.filter(outcome => (outcome.outcome === "reroll-damage-die") && unused(outcome)),
+    ...against.filter(outcome => (outcome.outcome === "reroll-damage-die") && typed(outcome)).map(outcome => ({...outcome, high: true}))]
     .map(outcome => ({count: outcome.count, ...(outcome.damageTypes?.length ? {damageTypes: outcome.damageTypes} : {}),
+      ...(outcome.threshold ? {threshold: outcome.threshold} : {}), ...(outcome.high ? {high: true} : {}),
       ...(((outcome.once === "turn") && turn) ? {once: {key: onceKey(outcome), turn}} : {})}));
+  // ... and some of its rolled dice made their highest (`maximum` with a `count`), which rolls nothing.
+  rerollDice.push(...outcomes.filter(outcome => (outcome.outcome === "maximum") && outcome.count)
+    .map(({count, damageTypes}) => ({count, maximum: true, ...(damageTypes?.length ? {damageTypes} : {})})));
   // Its weapon's own dice are not doubled by a Critical Hit (`critical-undoubled`); extra damage's are, and `critical-dice` still adds.
   const criticalUndoubled = outcomes.some(outcome => outcome.outcome === "critical-undoubled");
   // Its own damage dice at their highest, unrolled (`maximum`: Sword of Sharpness against an object).
-  const maximumDice = outcomes.some(outcome => outcome.outcome === "maximum");
+  const maximumDice = outcomes.some(outcome => (outcome.outcome === "maximum") && !outcome.count && !outcome.damageTypes);
+  const maximumDamageTypes = uniqueStrings(outcomes.filter(outcome => (outcome.outcome === "maximum") && !outcome.count)
+    .flatMap(outcome => outcome.damageTypes ?? []));
   // The types its own damage may deal instead (`damage-types`: Exceptional Training's Force).
   const damageTypeOptions = typesOf(false);
   // Healing bonuses (`healing.spell`, `healing`), added once to its first component; their values see `context`
@@ -484,12 +537,13 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
-      || criticalDice.length || criticalUndoubled || rerollDice.length || maximumDice || damageTypeOptions.length || forcedDamageTypes.length))
+      || criticalDice.length || criticalUndoubled || rerollDice.length || maximumDice || maximumDamageTypes.length || damageTypeChanges.length || damageTypeOptions.length || forcedDamageTypes.length))
       ? {modifierTotal, ...(modifierOneRoll ? {modifierOneRoll} : {}), ...(extraComponents.length ? {extraComponents} : {}), ...(replaced ? {baseExpression: replaced} : {}),
         // Dice at their highest are not rolled twice, so a once-a-turn Savage Attacker is not spent on them.
         ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
         ...(criticalUndoubled ? {criticalUndoubled} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
+        ...(maximumDamageTypes.length ? {maximumDamageTypes} : {}), ...(damageTypeChanges.length ? {damageTypeChanges} : {}),
         ...(damageTypeOptions.length ? {damageTypeOptions} : {}), ...(forcedDamageTypes.length ? {forcedDamageTypes} : {})} : null,
     ...((healing || healingReroll || healingDice.length || maximumHealing) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}),
       ...(healingReroll ? {reroll: healingReroll} : {}), ...(maximumHealing ? {maximumDice: true} : {})}} : {}),
@@ -508,6 +562,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       ...(ammunitionId ? {ammunitionId} : {}),
       ...(itemIds.length ? {itemIds} : {}),
       ...(enchantments.length ? {enchantments} : {}),
+      ...(metal ? {metal} : {}),
       // Its damage is magical though its Action is not tagged so (a binding, Magic Weapon), as magicalItem judges it: a cause.
       ...((enchantments.length || (weaponId && [...(actor?.effects ?? [])].some(effect => !effect.disabled
         && [weaponId, ...weaponFormIds].includes(effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon)))) ? {magical: true} : {}),
@@ -525,6 +580,25 @@ export function withForcedDamageType(components, types) {
   if ( !types?.length ) return components;
   const weapon = components.some(component => component.provenance === "weapon-base");
   return components.map(component => ((!weapon || (component.provenance === "weapon-base") || component.metadata?.followsAttackType) ? {...component, damageType: types[0]} : component));
+}
+
+/** Whether a damage RollOutcome counts on damage no attack deals: only the shapes that say which dice, types or creature. */
+function countsWithoutAttack({outcome, fromTypes, count, damageTypes, threshold}) {
+  return ((outcome === "damage-types") && Boolean(fromTypes)) || ((outcome === "maximum") && Boolean(count || damageTypes))
+    || ((outcome === "reroll-damage-die") && Boolean(threshold));
+}
+
+/**
+ * A damage part after `changes` (`damage-types` RollOutcomes' `{damageTypes, fromTypes, force}`), each on the type the one
+ * before left: with `force` it deals the new type, else its user may pick it (`metadata.damageTypeOptions`).
+ */
+export function withTypeChanges(component, changes) {
+  return normalizeArray(changes).reduce((part, {damageTypes, fromTypes, force}) => {
+    if ( fromTypes && !fromTypes.includes(part.damageType) ) return part;
+    const {damageTypeOptions, ...metadata} = part.metadata ?? {};
+    const options = uniqueStrings(force ? damageTypes : [part.damageType, ...(damageTypeOptions ?? []), ...damageTypes]);
+    return {...part, damageType: options[0], metadata: {...metadata, ...((options.length > 1) ? {damageTypeOptions: options} : {})}};
+  }, component);
 }
 
 const isSpellAttack = (attack, tags=[]) => (attack?.statistic === "spell") || tags.includes("spell");
@@ -659,16 +733,18 @@ export function ignoredResistances(actor, options={}) {
 export function ignoredDefenses(actor, options={}) {
   const ignoresResistance = ignoredResistances(actor, options);
   const ignoresImmunity = [...new Set(ignoredTypes(actor, "ignore-immunity", options))];
-  return (ignoresResistance.length || ignoresImmunity.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
-    ...(ignoresImmunity.length ? {ignoresImmunity} : {})} : null;
+  // Its targets' own damage reductions (`ignore-reduction`), of any type (`*`) when it names none.
+  const ignoresReduction = [...new Set(ignoredTypes(actor, "ignore-reduction", options, ["*"]))];
+  return (ignoresResistance.length || ignoresImmunity.length || ignoresReduction.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
+    ...(ignoresImmunity.length ? {ignoresImmunity} : {}), ...(ignoresReduction.length ? {ignoresReduction} : {})} : null;
 }
 
-function ignoredTypes(actor, wanted, {tags=[], attack=null, context={}, item=null}) {
+function ignoredTypes(actor, wanted, {tags=[], attack=null, context={}, item=null}, unnamed=[]) {
   tags = [...new Set([...tags, attack?.statistic, attack?.type].filter(Boolean))];
   const domains = [tags.includes("spell") ? "damage.spell" : null, tags.includes("weapon") ? "damage.weapon" : null,
     attack?.type ? `damage.${attack.type}` : null, "damage"].filter(Boolean);
   return (actor?.getRollOutcomes?.(domains, {item, context: {...context, tags}}) ?? []).filter(outcome => outcome.outcome === wanted)
-    .flatMap(outcome => outcome.damageTypes ?? []);
+    .flatMap(outcome => outcome.damageTypes ?? unnamed);
 }
 
 /**

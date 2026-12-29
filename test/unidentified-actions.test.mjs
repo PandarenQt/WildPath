@@ -27,7 +27,7 @@ const asUser = isGM => { globalThis.game = {user: {isGM, id: "me"}, i18n: {local
 
 /** A creature holding copies of `docs` as this user's client has prepared them, recording the updates it is sent. */
 function holding(docs, hidden) {
-  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "ana", updates: [],
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "ana", effects: [], updates: [],
     async updateEmbeddedDocuments(type, updates, options) { this.updates.push({type, updates, options}); }});
   actor.items = Object.assign(docs.map(doc => {
     const system = {...structuredClone(doc.system), ...hidden};

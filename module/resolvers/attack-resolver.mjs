@@ -23,6 +23,7 @@ export const ATTACK_DEFAULT_POLICY = Object.freeze({
   naturalCriticalMisses: true,
   criticalHitThreshold: 20,
   criticalOnDoubles: false,
+  criticalMargin: null,
   criticalMissThreshold: 1
 });
 
@@ -69,9 +70,10 @@ export function resolveAttackAgainstDefense({
   // A roll a feature turned into a hit (Peerless Aim's `forcedHit`) hits, even on a natural 1; a critical stays one.
   const judged = ((normalizedRoll.metadata?.forcedHit || naturalCritical) && !criticalHit) ? ATTACK_OUTCOMES.HIT
     : attackOutcome({criticalHit, criticalMiss, margin, policy: activePolicy});
-  // A hit whose two d20s show the same number (`criticalOnDoubles`); it still has to hit.
-  const outcome = ((judged === ATTACK_OUTCOMES.HIT) && activePolicy.criticalOnDoubles && (normalizedRoll.doubles === normalizedRoll.die) && normalizedRoll.doubles
-    && !normalizedRoll.metadata?.notCritical) ? ATTACK_OUTCOMES.CRITICAL_HIT : judged;
+  // A hit whose two d20s show the same number (`criticalOnDoubles`), or by at least `criticalMargin`; it still has to hit.
+  const doubled = activePolicy.criticalOnDoubles && normalizedRoll.doubles && (normalizedRoll.doubles === normalizedRoll.die);
+  const wide = Number.isFinite(activePolicy.criticalMargin) && (margin >= activePolicy.criticalMargin);
+  const outcome = ((judged === ATTACK_OUTCOMES.HIT) && (doubled || wide) && !normalizedRoll.metadata?.notCritical) ? ATTACK_OUTCOMES.CRITICAL_HIT : judged;
 
   return {
     ok: true,

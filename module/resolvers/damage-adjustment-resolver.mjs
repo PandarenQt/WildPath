@@ -68,11 +68,15 @@ export function adjustDamageResult(damageResult, profile={}) {
   const originalComponents = damageResult.components.map(component => normalizeDamageComponentForAdjustment(component));
   // 2024: "Resistance and then Vulnerability are applied after all other modifiers", so reductions (Heavy Armor Master,
   // Deflect Attacks) come before them (Q94 (a) default). Absorption, like Temporary Hit Points, takes what is left.
-  // Doubled by its dealer (a siege weapon against an object) before anything of its creature's.
+  // Doubled by its dealer (a siege weapon against an object), or halved, before anything of its creature's; a half is
+  // rounded down over the whole hit.
   const times = normalizedProfile.damageMultiplier ?? 1;
-  const dealt = (times === 1) ? originalComponents : originalComponents.map(component => adjustedComponent(component, component.amount * times,
+  const amounts = originalComponents.map(component => component.amount);
+  const shares = (times < 1) ? splitTotal(Math.floor(amounts.reduce((sum, amount) => sum + amount, 0) * times), amounts)
+    : amounts.map(amount => amount * times);
+  const dealt = (times === 1) ? originalComponents : originalComponents.map((component, index) => adjustedComponent(component, shares[index],
     [{kind: "multiplier", ids: [], damageType: component.damageType, multiplier: times, originalAmount: component.amount,
-      adjustedAmount: component.amount * times}]));
+      adjustedAmount: shares[index]}]));
   const immune = applyImmunities(dealt, normalizedProfile);
   // An `attackOnly` reduction (Heavy Armor Master's "hit by an attack") only on damage an attack's hit dealt.
   const counted = normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true));
@@ -184,15 +188,17 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
       entry => ({resourceId: String(entry.resourceId ?? entry.resource ?? entry.targetResourceId ?? "health")})),
     reductions: normalizeAmountAdjustments(profile.reductions ?? profile.damageReductions ?? profile.reduction, "reduction",
       entry => ({...(entry.attackOnly === true ? {attackOnly: true} : {}),
-        ...(entry.afterResistance === true ? {afterResistance: true} : {}), ...causesOf(entry)})),
+        ...(entry.afterResistance === true ? {afterResistance: true} : {}), ...(entry.reaction === true ? {reaction: true} : {}), ...causesOf(entry)})),
+    // Damage types its creature's own reductions leave alone (its attacker's `ignore-reduction`; `*`: every type), absent for almost all.
+    ...(profile.ignoresReduction?.length ? {ignoresReduction: [...new Set(profile.ignoresReduction.map(String))]} : {}),
     // Damage types whose Resistance the damage ignores (its attacker's: Boon of Irresistible Offense).
     ignoresResistance: [...new Set((profile.ignoresResistance ?? []).map(String))],
     // ... and whose Immunity it ignores (`ignore-immunity`); absent for almost all damage.
     ...(profile.ignoresImmunity?.length ? {ignoresImmunity: [...new Set(profile.ignoresImmunity.map(String))]} : {}),
     // A vehicle's or object's Damage Threshold (DMG 2024): less damage than this from one source is superficial.
     damageThreshold: Math.max(0, finiteNumber(profile.damageThreshold) ?? 0),
-    // Its dealer's damage counts this many times over, before its creature's own adjustments (`double`: damageMultiplier).
-    ...((finiteNumber(profile.damageMultiplier) > 1) ? {damageMultiplier: Number(profile.damageMultiplier)} : {}),
+    // Its dealer's damage counts this many times over, before its creature's own adjustments (`double`, `half`: damageMultiplier).
+    ...(((finiteNumber(profile.damageMultiplier) > 0) && (Number(profile.damageMultiplier) !== 1)) ? {damageMultiplier: Number(profile.damageMultiplier)} : {}),
     metadata: clonePlain(profile.metadata ?? {}) ?? {}
   };
 }
@@ -211,9 +217,11 @@ export function mergeDamageAdjustmentProfiles(...profiles) {
     ignoresResistance: [...new Set(normalized.flatMap(profile => profile.ignoresResistance))],
     ...(normalized.some(profile => profile.ignoresImmunity)
       ? {ignoresImmunity: [...new Set(normalized.flatMap(profile => profile.ignoresImmunity ?? []))]} : {}),
+    ...(normalized.some(profile => profile.ignoresReduction)
+      ? {ignoresReduction: [...new Set(normalized.flatMap(profile => profile.ignoresReduction ?? []))]} : {}),
     damageThreshold: Math.max(...normalized.map(profile => profile.damageThreshold)),
     ...(normalized.some(profile => profile.damageMultiplier)
-      ? {damageMultiplier: Math.max(...normalized.map(profile => profile.damageMultiplier ?? 1))} : {}),
+      ? {damageMultiplier: Math.max(...normalized.map(profile => profile.damageMultiplier).filter(Boolean))} : {}),
     metadata: Object.assign({}, ...normalized.map(profile => profile.metadata ?? {}))
   };
 }
@@ -393,9 +401,12 @@ function applyAbsorptions(components, profile) {
 function applyReductions(components, profile) {
   let adjustedComponents = components.map(component => ({...component, adjustments: [...(component.adjustments ?? [])]}));
   const applications = [];
+  // Damage that ignores its creature's own reductions is still reduced by a reaction to it.
+  const ignored = type => ["*", type].some(each => profile.ignoresReduction?.includes(each));
+  const reduces = (component, reduction) => matchesComponent(component, reduction) && (reduction.reaction || !ignored(component.damageType));
   for ( const reduction of profile.reductions ) {
     const matchingTotal = adjustedComponents
-      .filter(component => matchesComponent(component, reduction))
+      .filter(component => reduces(component, reduction))
       .reduce((sum, component) => sum + component.amount, 0);
     const reductionAmount = adjustmentAmountFor(reduction, matchingTotal, profile.rounding);
     if ( reductionAmount <= 0 || matchingTotal <= 0 ) {
@@ -413,7 +424,7 @@ function applyReductions(components, profile) {
     let remaining = reductionAmount;
     let appliedAmount = 0;
     adjustedComponents = adjustedComponents.map(component => {
-      if ( remaining <= 0 || !matchesComponent(component, reduction) || component.amount <= 0 ) return component;
+      if ( remaining <= 0 || !reduces(component, reduction) || component.amount <= 0 ) return component;
       const applied = Math.min(component.amount, remaining);
       remaining -= applied;
       appliedAmount += applied;

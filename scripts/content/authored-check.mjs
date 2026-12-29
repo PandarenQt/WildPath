@@ -41,7 +41,7 @@ const ALSO_READ_AT = {
     + "tagsAll whileStatus whileStatus.allies whileStatus.foes unlessStatus givenStatus heldUntilGiven natural requires",
   Modifier: "onlyWhen",
   RollMode: "onlyWhen",
-  RollOutcome: "force damageTypes threshold widen count dice once onlyWhen",
+  RollOutcome: "force damageTypes fromTypes critical margin threshold widen count dice once onlyWhen",
   ExtraDamage: "id natural minimum subtract damageTypes metadata",
   DamageDieMinimum: "minimum damageTypes",
   DamageReduction: "amount damageTypes tags attackOnly from notFrom",
@@ -89,8 +89,8 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell)", "reach", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
-  RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)"]),
+  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
+  RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
@@ -100,12 +100,12 @@ const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|tool|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
   either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
-  "cast", "slot", "heals", "magical", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
+  "cast", "slot", "metal", "heals", "magical", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
   // Its creature, and what is around it.
-  "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "disadvantage.id", "choices.<id>.metadata.castingLevel",
+  "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
   "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
@@ -192,7 +192,7 @@ export function wordsOf(items) {
       say("shape", `${root}:${at}`);
       if ( (key === "tags") && Array.isArray(entry) ) say("given", entry);
       if ( (key === "tagsAll") || (key === "tagsAny") ) say("tag", entry);
-      if ( ["damageType", "damageTypes", "allowedDamageTypes"].includes(key) || (at === "rider.reduceDamage.types") ) say("damage", entry);
+      if ( ["damageType", "damageTypes", "allowedDamageTypes", "fromTypes"].includes(key) || (at === "rider.reduceDamage.types") ) say("damage", entry);
       if ( key === "conditionId" ) say("condition", entry);
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);

@@ -67,6 +67,7 @@ const MECHANICS = Object.freeze(["system.definition", "system.ruleElements", "sy
 
 /** What gear is worth and how it is worn, and what a Bastion facility is: the GM's too (owner's decision, 2026-12-28). */
 const GM_FIELDS = Object.freeze({
+  action: ["flags.wildpath.metal"],
   gear: ["system.weight", "system.price", "system.slot", "system.armor", "flags.wildpath.metal"],
   facility: ["system.kind", "system.level", "system.hirelings", "system.order"]
 });

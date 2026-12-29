@@ -3,7 +3,7 @@ import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-a
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {createActionResolutionState, createActionReactionChildState, usedUp} from "../resolvers/action-pipeline-resolver.mjs";
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
-import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, slotRecallFor} from "../helpers/combat-statistics.mjs";
+import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, dropVerdict, ignoredDefenses, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {type HitDieOutcomes, hitDieContext} from "../helpers/spellcasting.mjs";
 import {feetApart} from "../helpers/grid-footprints.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
@@ -133,9 +133,10 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   // Its target's own Modifiers on attacks against it (`attacked`), as a declared attack's (foundryAttackBonuses).
   const attackedBonus = definition.attack ? Number((actor as unknown as {getStatistic?(domain: string, options: Data): {totalModifier?: number}})
     .getStatistic?.("attacked", {context, auras: true, tags: [...tags, ...Object.keys(context.attack.fromAttacker).map(id => `from:${id}`)]})?.totalModifier) || 0 : 0;
-  // Its damage doubled on this creature (`double`).
+  // Its damage doubled or halved on this creature (`double`, `half`), and what its creature's rules make of a drop to 0.
   const multiplier = (damageMultiplier as unknown as (a: unknown, d: unknown, o: Data) => number)(reactor.actor, definition,
     {item: reactionItem, contextOf: () => context});
+  const verdict = (dropVerdict as unknown as (a: unknown, d: unknown, o: Data) => Data | null)(reactor.actor, definition, {item: reactionItem, contextOf: () => context});
   // The same attack and damage statistics as any Action: an opportunity attack adds the ability modifier and bonuses,
   // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
   const statistics = actionCombatStatistics(reactor.actor, definition, {item: reactionItem,
@@ -206,10 +207,11 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     slotRecall: slotRecallFor(reactor.actor),
     ...(concentration ? {concentration: concentration.input} : {}),
     durability: {targetSystems: Object.fromEntries(targetKeys.map(key => [key, targetSystem])),
-      ...((multiplier > 1) ? {multipliersByTarget: Object.fromEntries(targetKeys.map(key => [key, multiplier]))} : {}),
+      ...((multiplier !== 1) ? {multipliersByTarget: Object.fromEntries(targetKeys.map(key => [key, multiplier]))} : {}),
       ...(profile ? {adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)]))} : {}),
       // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
       ...(ignored ? {adjustments: ignored} : {}),
+      ...(verdict ? {dropVerdictsByTarget: {[target.id]: verdict}} : {}),
       ...(zeroHp ? {zeroHpByTarget: {[target.id]: zeroHp}} : {}), ...(deathWard ? {deathWardsByTarget: {[target.id]: deathWard}} : {}),
       ...(onReduce ? {onReduce: {...onReduce, hostileKeys}} : {})}});
 }

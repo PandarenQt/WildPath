@@ -31,8 +31,10 @@ export const ARMOR_CLASS_KINDS = Object.freeze(["unarmored", "armor", "minimum"]
 const ATTACK_DOMAINS = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell"];
 /**
  * The forced outcomes a `RollOutcome` row offers: the domains each is read on (`saves`: `save` and each ability's;
- * `tests`: those and checks; `d20`: attacks too), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
- * damage types (`types`). "critical-widen" is `critical-range`'s `widen`.
+ * `tests`: those and checks; `d20`: attacks too; `rolls`: also those against its creature), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
+ * damage types (`types`; "optional" when none means any). `optional`: its number may be left out. `fromTypes`: the types it
+ * changes; `critical`: only on a Critical Hit. "critical-widen" is `critical-range`'s `widen`. A healing domain has none of
+ * those choices (`onHealing`).
  */
 export const ROLL_OUTCOMES = Object.freeze({
     "critical-range": { on: ATTACK_DOMAINS, number: "threshold", min: 2, max: 20, initial: 19 },
@@ -40,14 +42,20 @@ export const ROLL_OUTCOMES = Object.freeze({
     "critical-dice": { on: DAMAGE_DOMAINS, number: "dice", min: 1, max: 10, initial: 1, types: true },
     "critical-undoubled": { on: DAMAGE_DOMAINS },
     "ability-damage": { on: DAMAGE_DOMAINS.filter(domain => domain !== "damage.spell") },
+    "critical-on-margin": { on: ATTACK_DOMAINS, number: "margin", min: 1, max: 30, initial: 10 },
     "critical-on-doubles": { on: ATTACK_DOMAINS },
     "no-critical": { on: ["attacked", ...ATTACK_DOMAINS] },
     "automatic-miss": { on: ["attacked"] },
     "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
-    "damage-types": { on: DAMAGE_DOMAINS, types: true },
-    "ignore-resistance": { on: DAMAGE_DOMAINS, types: true },
-    "ignore-immunity": { on: DAMAGE_DOMAINS, types: true },
-    maximum: { on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"] },
+    "damage-types": { on: DAMAGE_DOMAINS, types: true, fromTypes: true, critical: true },
+    "reroll-damage-die": { on: [...DAMAGE_DOMAINS, "attacked"], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional" },
+    "ignore-resistance": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
+    "ignore-immunity": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
+    "ignore-reduction": { on: DAMAGE_DOMAINS, types: "optional" },
+    half: { on: DAMAGE_DOMAINS },
+    "leaves-one": { on: DAMAGE_DOMAINS },
+    "no-last-stand": { on: DAMAGE_DOMAINS, types: "optional", critical: true },
+    maximum: { number: "count", min: 1, max: 10, optional: true, types: "optional", on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"] },
     double: { on: [...DAMAGE_DOMAINS, "healing.hitDie"] },
     "roll-twice": { on: ["healing.hitDie"] },
     "minimum-die": { on: ["healing.hitDie"], number: "threshold", min: 2, max: 12, initial: 2 },
@@ -56,8 +64,8 @@ export const ROLL_OUTCOMES = Object.freeze({
     evasion: { on: "saves" },
     "none-on-success": { on: "saves" },
     "critical-on-hit": { on: ["attacked", ...ATTACK_DOMAINS] },
-    "no-advantage": { on: ["attacked"] },
-    "no-disadvantage": { on: ATTACK_DOMAINS }
+    "no-advantage": { on: "rolls" },
+    "no-disadvantage": { on: "rolls" }
 });
 /** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
 const prepared = (domain) => /^(resources|movement|speed|reach|range|dc|spells|breath|carrying)(\.|$)/.test(domain);
@@ -74,7 +82,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
             return [...on];
         const saves = ["save", ...abilities.map(ability => `save.${ability}`), "save.death"];
         const checks = ["check.proficient", ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
-        return on === "saves" ? saves : [...((on === "d20") ? ATTACK_DOMAINS : []), ...saves, ...checks];
+        return on === "saves" ? saves : [...((on === "rolls") ? ["attacked"] : []), ...(["d20", "rolls"].includes(on) ? ATTACK_DOMAINS : []), ...saves, ...checks];
     }
     // `tool`: a tool typed by name beside it (`tool.<name>`).
     if (kind === "proficiency")
@@ -92,7 +100,8 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `attacked`: on attacks against its bearer (a mark's extra damage).
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
-    return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", ...DAMAGE_DOMAINS];
+    return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
+        "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
@@ -159,7 +168,8 @@ const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LI
 export function readableWhiles(kind, domain = "") {
     const family = domain.split(".")[0];
     const own = ["@unarmored", ...((["cap", "abilityScore", "resource"].includes(kind) || (family === "resources")) ? [] : ["@bloodied"]), "@day", "@night"];
-    if (["resistance", "immunity", "vulnerability"].includes(kind))
+    // What it has lost of its own defenses, as those are: `damage.received` is no attack of its own.
+    if (["resistance", "immunity", "vulnerability"].includes(kind) || (domain === "damage.received"))
         return [...LIGHT_WHILES, ...own];
     if (!["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind))
         return own;
@@ -173,6 +183,11 @@ export function readableWhiles(kind, domain = "") {
         return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
     if (["check", "initiative"].includes(family))
         return ["rollMode", "bonus"].includes(kind) ? [...LIGHT_WHILES, ...own] : own;
+    // A shot's ammunition is read with its attack's own tags; a Damage Threshold as its creature's other defenses.
+    if (family === "ammunition")
+        return ["@magical", "@melee", "@ranged", ...own];
+    if (domain === "defense.damageThreshold")
+        return [...LIGHT_WHILES, ...own];
     // Armor Class is read with the attack's tags and where its creature stands, not the attacker (resolveActorDefense).
     if ((kind === "bonus") && (family === "defense"))
         return ["@magical", "@melee", "@ranged", ...LIGHT_WHILES, ...own];
@@ -303,6 +318,8 @@ function ruleToRow(rule, abilities) {
         outcomeReadOnly: (kind === "rollOutcome") && !ROLL_OUTCOMES[outcome],
         outcomeNumber: number(data[ROLL_OUTCOMES[outcome]?.number ?? ""]) ?? "",
         force: data.force === true,
+        fromTypes: listText(data.fromTypes),
+        onlyCritical: data.critical === true,
         onlyWhen: typeof data.onlyWhen === "string" ? data.onlyWhen : "",
         asksWhen: SITUATIONAL_KINDS.includes(kind) && domains.length > 0 && domains.every(domain => SITUATIONAL_DOMAINS.test(domain)),
         anyTags: tags?.anyTags ?? "", allTags: tags?.allTags ?? "", notTags: tags?.notTags ?? "",
@@ -349,7 +366,7 @@ const ROW_DATA = {
     light: ["bright", "dim", "angle", "sunlight"],
     cap: ["resources", "resource", "maximum", "max"],
     armorClass: ["value", "valueExpression", "armor", "minimum"],
-    rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "onlyWhen"],
+    rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "fromTypes", "critical", "onlyWhen"],
     unaffected: ["actions"],
     allow: ["actions", "lifts"],
     aura: ["radius", "affects", "ruleElements"],
@@ -411,8 +428,9 @@ export function ruleGaps(ruleElements, { abilities = [] } = {}) {
             if (row.forbidReadOnly)
                 gaps.add(`${name}.actions`);
             const data = { ...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {}) };
+            const shown = [...ROW_DATA[row.kind], ...((row.kind === "rollOutcome") ? [ROLL_OUTCOMES[row.outcome]?.number ?? ""] : [])];
             for (const key of Object.keys(data))
-                if (!ROW_DATA[row.kind].includes(key) && !["label", "attunement"].includes(key))
+                if (!shown.includes(key) && !["label", "attunement"].includes(key))
                     gaps.add(`${name}.${key}`);
             if (row.kind === "aura")
                 visit(rule.data?.ruleElements);
@@ -456,9 +474,11 @@ export function defaultRule(kind, id) {
 /** A new `RollOutcome`'s own data: its outcome, its first number and, where it needs one, a damage type. */
 function outcomeData(outcome) {
     const { number: key, initial, types } = ROLL_OUTCOMES[outcome];
-    return { outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(key ? { [key]: initial } : {}),
-        ...((types && !key) ? { damageTypes: ["fire"] } : {}) };
+    return { outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...((key && initial) ? { [key]: initial } : {}),
+        ...(((types === true) && !key) ? { damageTypes: ["fire"] } : {}) };
 }
+/** A row's number, damage types and Critical Hit choices are for damage or attacks: healing and rests have none of them. */
+export const onHealing = (domain) => /^healing(\.|$)/.test(domain);
 /** Fold one submitted row into its stored rule. */
 function writeRule(stored, row, model, field, errors, options, index, siblings) {
     const changed = (key) => (row[key] !== undefined) && (!model || differs(row[key], model[key]));
@@ -733,7 +753,7 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 break;
             if (changed("outcome") && ROLL_OUTCOMES[row.outcome]) {
                 // Another outcome starts from its own data; what it applies to stays where the new one is read there too.
-                for (const key of ["threshold", "widen", "dice", "damageTypes", "force"])
+                for (const key of ["threshold", "widen", "dice", "count", "margin", "once", "damageTypes", "force", "fromTypes", "critical"])
                     set(key, undefined);
                 for (const [key, value] of Object.entries(outcomeData(row.outcome)))
                     set(key, value);
@@ -742,16 +762,29 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("domains", kept.length ? kept : [allowed[0]]);
                 break;
             }
-            const { number: key, min, max, types } = ROLL_OUTCOMES[model.outcome];
-            if (key && changed("outcomeNumber")) {
+            const { number: key, min, max, types, optional, fromTypes, critical } = ROLL_OUTCOMES[model.outcome];
+            if (key && (model.outcome === "maximum") && onHealing(String(row.appliesTo ?? model.appliesTo))) {
+                for (const own of [key, "damageTypes"])
+                    set(own, undefined);
+                break;
+            }
+            if (fromTypes && changed("fromTypes"))
+                set("fromTypes", String(row.fromTypes ?? "").trim() ? listOf(row.fromTypes) : undefined);
+            if (critical && changed("onlyCritical"))
+                set("critical", row.onlyCritical ? true : undefined);
+            if (key && optional && changed("outcomeNumber") && !String(row.outcomeNumber ?? "").trim())
+                set(key, undefined);
+            else if (key && changed("outcomeNumber")) {
                 const value = number(row.outcomeNumber);
                 if (Number.isInteger(value) && (value >= min) && (value <= max))
                     set(key, value);
                 else
                     errors.push({ field: `${field}.${index}.outcomeNumber`, key: "WholeNumber", data: { min: String(min), max: String(max) } });
             }
-            if (types && changed("damageTypes"))
-                set("damageTypes", listOf(row.damageTypes));
+            if (types && changed("damageTypes")) {
+                const listed = listOf(row.damageTypes);
+                set("damageTypes", ((types === "optional") && !listed.length) ? undefined : listed);
+            }
             if ((model.outcome === "damage-types") && changed("force"))
                 set("force", row.force ? true : undefined);
             break;

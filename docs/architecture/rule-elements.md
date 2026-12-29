@@ -174,6 +174,12 @@ its tags, whenever it is read (`withRangeBonus`, action-definitions.mjs, before 
 normal and long range. Eldritch Spear: `range.spell` +30 x warlock level on a cantrip tagged with a damage type, an
 `item` Modifier so a second copy doesn't stack.
 
+**Range by band and by factor (2026-12-29).** The same Action also reads `range.normal` and `range.long` (feet added to
+or taken from one of its two ranges), then `range.multiplier`, `range.normal.multiplier` and `range.long.multiplier`,
+which multiply what the additions gave: a doubled range is `{domains: ["range.multiplier"], value: 2}`. Neither range
+comes below 5 feet, and the long one never below the normal one. An Action under 10 feet is left alone. The preview, the
+click range and the authority all read the changed definition.
+
 **Reach (2026-12-25).** An Action whose range is `reach` (5 ft unless it says more; never `touch`) reads Modifiers on
 `reach` the same way, and adds their total, when above 0, to its distance: `Modifier {domains: ["reach"], value: 5}`.
 They see the Action's tags as a Forbid does (`actionTags`), so `{tagsAny: ["attack:weapon"]}` leaves out Grapple, Shove,
@@ -181,6 +187,17 @@ Help and spells. The range check, targeting, reactions, the Opportunity Attack a
 distance. The range is marked `metadata.reachAdded`, so a weapon's Action the common Opportunity Attack takes over is
 lengthened once, with the weapon's own tags (`opportunity` is not among them). Not lengthened: an Action written inside a
 Trigger or an effect, which no Item of its creature carries.
+
+**A longer touch (2026-12-29).** A `touch` Action never grows by `reach`; it reads `reach.touch` instead, so a rule says so
+outright: `Modifier {domains: ["reach.touch"], value: 5}`. It stays a touch, and its range then names its feet.
+
+**A Damage Threshold from a rule (2026-12-29).** `Modifier {domains: ["defense.damageThreshold"], value: 5}` is added to the
+creature's own threshold (0 without one) in `getDamageProfile`; auras count, and its predicate sees the creature's place.
+The damage resolver applies it as it does a vehicle's.
+
+**A metal weapon (2026-12-29).** A GM marks a weapon as metal on its sheet (`flags.wildpath.metal: "yes"`, on the Action or
+on the gear that grants it). Its attacks then carry the tag `metal`, for both sides' rules
+(`{domains: ["attacked"], predicate: {tagsAny: ["metal"]}}`) and for the attack's hit, miss and damage events.
 
 **Dropping to 0 Hit Points (2026-10-20).** A `Trigger` with `kind: "zero-hp"` marks what happens then; the runtime
 reads it, and no dispatcher runs it. A declared Action and a reaction (an Opportunity Attack, Hellish Rebuke) read it alike
@@ -1537,6 +1554,17 @@ Modifiers").
   (the trait `siege-monster`: `double` on `damage` with the predicate `attack.targetType` `object`).
   shortcut: only the creature's own Items and effects are asked, not a rule an aura lends it.
   `double` on `healing.hitDie` (its Hit Point Dice) is older and unchanged.
+- `half`, `leaves-one` and `no-last-stand` on `damage.*` (2026-12-29), judged for each target as `double` is:
+  - `half`: the damage its creature's Actions deal is halved, after `double`, rounded down over the whole hit, before the
+    target's own Immunity, reductions and Resistance (`{domains: ["damage"], outcome: "half"}`). With `double` it changes nothing.
+  - `leaves-one`: that damage never takes a creature below 1 Hit Point, massive damage neither; nothing that could keep it
+    up is spent. A death with no damage (a Dead condition) is not stopped.
+  - `no-last-stand`: a `health.zero` Trigger that would keep the creature up does not (Relentless Endurance, Death Ward), and
+    spends nothing. With `damageTypes` only when that damage did it, with `critical: true` only on a Critical Hit, with both
+    only when both hold (two rules for either):
+    `{domains: ["damage"], outcome: "no-last-stand", damageTypes: ["radiant"]}`. A `Phase` still begins.
+  The last two travel as `durability.dropVerdictsByTarget` (`dropVerdict`) and on each damage plan's `metadata.dropVerdict`,
+  so a drop only the commit makes is judged alike (`standsNoChance`, dying.mts).
 - `evasion` on its saves (2026-10-14, G5): damage a success halves becomes none on a success and half on a failure.
   The runtime passes it per target (`save.evasionByTarget`), and the damage step reads it from the save result.
   Evasion is `{domains: ["save.agility"], outcome: "evasion"}`, unless the creature is Incapacitated.
@@ -1727,8 +1755,15 @@ provider reads them.
   once per Disadvantage and may name that one by the id of the `RollMode` rule giving it (`disadvantage.id`): `{equals:
   {path: "disadvantage.id", value: "prone.own-attacks"}}` lifts only its own being Prone. Built-in ids are in config.mjs
   (`prone.own-attacks`, `poisoned.own-rolls`, `restrained.own-attacks`, `frightened.own-rolls`) and documents/actor.mjs
-  (`close-combat`, `long-range`, `unseen.target`, `untrained-armor`). Limits: neither outcome reaches a mode a reaction
-  adds later (`rider.addRollMode`), nor checks and saves.
+  (`close-combat`, `long-range`, `unseen.target`, `untrained-armor`).
+- Both, everywhere (2026-12-29): `no-advantage` and `no-disadvantage` are read on `attack.*` and `attacked` from either side of
+  the attack, and on the creature's own `check.*` and `save.*`, each asked once per source, which its predicate may name
+  (`advantage.id`, `disadvantage.id`; `keptRollModes`): `{domains: ["save"], outcome: "no-disadvantage"}` with `{equals:
+  {path: "disadvantage.id", value: "frightened.own-rolls"}}`. Limits: a mode a reaction adds later (`rider.addRollMode`), a
+  concentration save's own domain, and what a searched-for creature puts on the search (`perceived`) are not reached.
+- `critical-on-margin` (2026-12-29) on `attack.*`, `{margin: 1-30}` (required): a hit whose total is at least `margin` above
+  the target's defense is a Critical Hit (the attack policy's `criticalMargin`); `no-critical` wins over it, and it does not
+  widen what a natural roll hits.
 
 **A total floor (2026-10-31).** `minimum-score` on `check.<ability>` or `save.<ability>`: the check's or save's total counts
 as at least that ability's score (Indomitable Might: `check.might` and `save.might`). The save and check statistics carry
@@ -1768,6 +1803,12 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   Action alone.
 - `ignore-immunity`, on the same domains and with `damageTypes` (required): the same for an Immunity that names the type.
   Resistance still holds, so a creature with both takes half unless both outcomes are there (`ignoredDefenses`).
+- Both on **`damage.received`** (2026-12-29) are what their own creature has lost: its Resistance or Immunity naming one of
+  `damageTypes` does not count, whoever damages it. A curse on the target: `{domains: ["damage.received"], outcome:
+  "ignore-resistance", damageTypes: ["fire"]}`. A halving of every type stays, and an Immunity that heals no longer does for
+  that type. They join its own damage profile (`damageProfileFromRuleElements`).
+- `ignore-reduction` (2026-12-29) on `damage.*`, `{damageTypes?}`: its damage ignores the target's own `DamageReduction`s, for
+  those types or all; a reaction's reduction still counts (its entry is marked `reaction`).
 - `reroll-damage-die` (2026-10-31) on `damage.melee` / `damage.ranged` (an attack's), `{count?: 1-10 (1), once?: "turn",
   damageTypes?}`: once its damage is rolled, up to `count` of its dice below their die's average, lowest first, are
   rolled again and the new rolls kept (Empowered Spell's `empoweredReroll`, one roll per die size, so physical dice see
@@ -1827,6 +1868,18 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   every part). With several types, each creature takes the one that deals it the most. What reads the attack's type
   (extra damage, a rider's or a choice's with none of its own, `critical-dice`, Graze) reads the new one. A blade that burns for a minute is
   `{domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true}` on a timed effect.
+  **`fromTypes: [...]` (2026-12-29)** changes only the parts that deal one of those types, whosever they are (extra damage
+  too): `{domains: ["damage.spell"], outcome: "damage-types", fromTypes: ["fire"], damageTypes: ["cold"], force: true}`
+  (`withTypeChanges`). **`critical: true`** changes them only on a creature the attack scored a Critical Hit on (the part's
+  `metadata.onCritical`, componentsForTargetFromDamage); without `fromTypes` it reaches the parts a plain one does.
+- **Some of the damage dice (2026-12-29).** On `damage.*`: `maximum` with `damageTypes` makes every die of those types its
+  highest, extra damage's too; with `count` (1-10), that many of the dice already rolled, those that gain the most, become
+  their highest with no new roll. `reroll-damage-die` with `threshold` (1-20) rolls again its dice showing that or lower:
+  every one, or `count` of them. On `attacked` it is the damaged creature's: the highest dice of an attack on it alone (or
+  those showing `threshold` or higher) are rolled again; it takes no `once`. All go through `empoweredReroll`'s budgets
+  (`rerollDice`: `{count, damageTypes?, threshold?, maximum?, high?}`), so typed totals are asked for their faces alike.
+- `damage-types` with `fromTypes`, `maximum` with either field, and `reroll-damage-die` with `threshold` count on any
+  damage the creature's Actions deal, a save's too (`countsWithoutAttack`); every older shape stays an attack's own.
 
 **Hit Point Dice outcomes (2026-11-28, wave E HDS).** `RollOutcome` outcomes on `healing.hitDie` change the Hit
 Point Dice its creature spends:

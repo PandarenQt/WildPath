@@ -3101,6 +3101,7 @@ test("a save knows what it is against: a target's \"Advantage on saves against P
     const fixture = syntheticRuntimeFixture(t, sting(condition));
     // Dwarven Resilience, Antitoxin: a RollMode on the `against:poisoned` tag, read by the real Actor method.
     fixture.targetActor.getRollModes = WildPathActor.prototype.getRollModes;
+    fixture.targetActor.getRollOutcomes = WildPathActor.prototype.getRollOutcomes;
     fixture.targetActor.auraOwners = () => [];
     fixture.targetActor.effects = [{name: "Antitoxin", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1,
       id: "antitoxin", type: "RollMode", predicate: {tagsAny: ["against:poisoned"]}, data: {domains: ["save"], mode: "advantage"}}]}}];
@@ -5125,6 +5126,19 @@ test("damage doubled and a hit made critical against one creature type: its atta
     assert.equal(state.results.attackResolution.hits[0].critical, expected, `critical against a ${type}`);
     const rolled = state.results.damageResolution.results[0].total;
     assert.equal(30 - targetActor.system.resources.health.value, rolled * (expected ? 2 : 1), `damage to a ${type}`);
+  }
+});
+
+test("damage halved, and damage that leaves its target at 1 Hit Point: the attacker's own rules reach the commit", async t => {
+  for ( const outcome of ["half", "leaves-one"] ) {
+    const mercy = {id: "mercy", type: "feature", name: "Mercy", system: {active: true, ruleElements: [{schemaVersion: 1, id: "m", type: "RollOutcome", data: {domains: ["damage"], outcome}}]}};
+    const {sourceActor, targetActor, gm, player, intent} = counterattackFixture(t, {reactor: "source", items: [mercy]});
+    sourceActor.getRollOutcomes = (domains, options) => rollOutcomesFromRuleElements([{ruleElements: mercy.system.ruleElements}], {domains, ...options});
+    if ( outcome === "leaves-one" ) targetActor.system.resources.health.value = 2;
+    const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+    const rolled = state.results.damageResolution.results[0].total;
+    assert.equal(targetActor.system.resources.health.value, (outcome === "half") ? 30 - Math.floor(rolled / 2) : 1);
   }
 });
 

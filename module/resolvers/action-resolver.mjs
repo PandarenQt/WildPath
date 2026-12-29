@@ -30,6 +30,7 @@ import {
   resolveDamageTargets
 } from "./damage-resolver.mjs";
 import {planDamageDurabilityMutations} from "./damage-durability-resolver.mjs";
+import {withTypeChanges} from "../helpers/combat-statistics.mjs";
 import {planHealingDurabilityMutations} from "./healing-durability-resolver.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {resolveWeaponDamageScaling} from "../helpers/weapon-sizing.mjs";
@@ -47,6 +48,7 @@ import {
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {normalizeEntityRef} from "../helpers/entity-refs.mjs";
 import {ROLL_MODES} from "../helpers/rolls.mjs";
+import {ATTACK_OUTCOMES} from "./attack-resolver.mjs";
 
 export const ACTION_RESOLVER_CODES = Object.freeze({
   OK: "OK",
@@ -906,7 +908,10 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
       || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits)).map(component => {
       const skip = effectEntrySkip({id: component.id, predicate: component.predicate}, {target: targetContext.target ?? targetContext, targetContext}, null, stateOf);
       // One it can't judge has no amount, which fails the damage (MISSING_AMOUNT) rather than guess.
-      return skip ? {...component, amount: skip.code ? null : 0, rolled: null} : component;
+      if ( skip ) return {...component, amount: skip.code ? null : 0, rolled: null};
+      // The type a Critical Hit on this creature deals instead (`damage-types` with `critical`).
+      return (component.metadata?.onCritical && hits.some(hit => hit.outcome === ATTACK_OUTCOMES.CRITICAL_HIT))
+        ? withTypeChanges(component, component.metadata.onCritical) : component;
     });
     // Missed: only what its damage deals on a miss (damageTargetContextsFromAttack lists a miss only then).
     if ( !hits.length && (attackResolution?.misses ?? []).some(mine) ) return missedDamageComponents(own);

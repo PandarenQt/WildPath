@@ -407,7 +407,7 @@ test("massive damage outside an Action: Relentless Endurance does not answer it,
 
 test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked) gets its rescue; a planned drop does not", async () => {
   const dying = dyingRules();
-  const resolved = async (zeroHpUnchecked, {notOn=[], critical=false, actionDefinition}={}) => {
+  const resolved = async (zeroHpUnchecked, {notOn=[], critical=false, actionDefinition, dropVerdict}={}) => {
     const orc = creature({type: "npc", health: 0});
     orc.items = [{name: "Relentless Endurance", system: {active: true, ruleElements: [{type: "Trigger",
       data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, pool: "relentless-endurance", notOn}}}]}}];
@@ -416,7 +416,7 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
     const target = {actorRef: "Actor.hero", tokenId: "orc-token"};
     const results = critical ? {attackResolution: {hits: [{outcome: "criticalHit", target}]}} : {};
     await dying.afterResolution({options: {targetActors: {"token:orc-token": orc}}, state: {actionDefinition, mutationPlans: [{type: "durabilityDamage",
-      target, plan: {...damage(2, 3), ...(zeroHpUnchecked ? {zeroHpUnchecked} : {})}}], results}});
+      target, plan: {...damage(2, 3), ...(dropVerdict ? {metadata: {dropVerdict}} : {}), ...(zeroHpUnchecked ? {zeroHpUnchecked} : {})}}], results}});
     return orc;
   };
   // A rule a critical hit bars (Undead Fortitude's notOn "critical") keeps it up on a plain hit only.
@@ -430,6 +430,10 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
   assert.deepEqual(disintegrated.system.pools.map(pool => pool.value), [1], "its use not spent");
   assert.ok(disintegrated.effects.some(effect => effect.system.type === "dead"));
   assert.equal((await resolved(true, {notOn: ["killed"]})).system.resources.health.value, 1, "ordinary damage: kept");
+  // Its dealer's rules count here too: nothing keeps it up (`no-last-stand`), or the damage leaves it at 1 (`leaves-one`).
+  const of = orc => [orc.system.resources.health.value, orc.system.pools[0].value];
+  assert.deepEqual(of(await resolved(true, {dropVerdict: {beats: [{}]}})), [0, 1], "beaten, its use not spent");
+  assert.deepEqual(of(await resolved(true, {dropVerdict: {leavesOne: "Mercy"}})), [1, 1], "left at 1, its use not spent");
   const rescued = await resolved(true);
   assert.equal(rescued.system.resources.health.value, 1, "kept at 1 HP");
   assert.deepEqual(rescued.effects, []);

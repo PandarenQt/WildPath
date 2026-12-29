@@ -573,6 +573,10 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.armorKinds = {"": "WILDPATH.ITEMSHEET.ArmorKind.none", light: "WILDPATH.ITEMSHEET.ArmorKind.light",
       medium: "WILDPATH.ITEMSHEET.ArmorKind.medium", heavy: "WILDPATH.ITEMSHEET.ArmorKind.heavy", shield: "WILDPATH.ITEMSHEET.ArmorKind.shield"};
     context.metalKinds = {"": "WILDPATH.ITEMSHEET.MetalKind.byKind", yes: "WILDPATH.ITEMSHEET.MetalKind.yes", no: "WILDPATH.ITEMSHEET.MetalKind.no"};
+    // A weapon says itself whether it is metal: its attack, or the gear that grants it.
+    context.isWeapon = game.user.isGM && !this.item.system.armor
+      && [this.item, ...(this.item.flags?.wildpath?.grantedActions ?? [])].some(each => each?.system?.definition?.attack?.weapon);
+    context.metalWeaponKinds = {"": "WILDPATH.ITEMSHEET.MetalKind.no", yes: "WILDPATH.ITEMSHEET.MetalKind.yes"};
     // Attuned is its creature's doing (the character sheet); here the GM says whether it needs attunement at all.
     context.attunementKinds = {"": "WILDPATH.ITEMSHEET.AttunementKind.none", required: "WILDPATH.ITEMSHEET.AttunementKind.required",
       ...(this.item.system.attunement === "attuned" ? {attuned: "WILDPATH.SHEET.Attuned"} : {})};

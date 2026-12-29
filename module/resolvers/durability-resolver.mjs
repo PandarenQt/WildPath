@@ -182,6 +182,18 @@ export const fallsToZero = plan => ((Number(plan?.from) || 0) > 0) && ((Number(p
 export const dropsToZero = plan => fallsToZero(plan) && ((Number(plan.overflow) || 0) < (Number(plan.max) || 0));
 
 /**
+ * Whether what keeps a creature up (`rule`) does not against this damage: its own `notOn` reasons ("critical", or a damage
+ * type in `byType`), or its dealer's `verdict` (dropVerdict's `beats`). A Phase (`flag`) is no such rule to a dealer.
+ * @param {any} rule
+ * @param {{critical?: boolean, byType?: Record<string, number>, verdict?: any}} [options]
+ */
+export function standsNoChance(rule, {critical=false, byType={}, verdict=null}={}) {
+  const holds = reason => ((reason === "critical") ? critical : (Number(byType[reason]) > 0));
+  const beaten = ({damageTypes, critical: onCritical}) => (!onCritical || critical) && (!damageTypes || damageTypes.some(holds));
+  return (rule?.notOn ?? []).some(holds) || (!rule?.flag && (verdict?.beats ?? []).some(beaten));
+}
+
+/**
  * A damage or healing plan redone on its creature's health as it is now (`liveSystem`), for a commit after another
  * write landed on it since planning (two Actions planned from one snapshot). The rolled and adjusted amount stays; what
  * depends on its Hit Points (Temporary Hit Points absorbing, the clamp, overflow, the drop to 0, a pool's index) is
