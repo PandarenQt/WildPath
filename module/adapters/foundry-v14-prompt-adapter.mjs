@@ -661,16 +661,18 @@ function renderSelectManyControl(control) {
 
 /**
  * Confirm waits while more boxes are ticked than a list's limit (Slow's "up to six"), or a budget's numbers add up to more
- * than its total (shown as they change), rather than losing the Action to a refusal.
+ * than its total (shown as they change) or one is outside its bounds (DialogV2 submits on the click, so the browser never
+ * checks them), rather than losing the Action to a refusal.
  */
 export function limitTicks(root) {
   const lists = [...(root?.querySelectorAll?.("fieldset[data-max], fieldset[data-total]") ?? [])];
   const over = list => {
     if ( list.dataset.total == null ) return list.querySelectorAll("input:checked").length > Number(list.dataset.max);
-    const spent = [...list.querySelectorAll("input[data-worth]")].reduce((sum, input) => sum + ((Number(input.value) || 0) * Number(input.dataset.worth)), 0);
+    const inputs = [...list.querySelectorAll("input[data-worth]")];
+    const spent = inputs.reduce((sum, input) => sum + ((Number(input.value) || 0) * Number(input.dataset.worth)), 0);
     const shown = list.querySelector("output");
     if ( shown ) shown.textContent = String(spent);
-    return spent > Number(list.dataset.total);
+    return (spent > Number(list.dataset.total)) || inputs.some(input => !input.validity.valid);
   };
   const apply = () => root.querySelector('button[data-action="ok"]')?.toggleAttribute("disabled", lists.map(over).includes(true));
   for ( const list of lists ) list.addEventListener("input", apply);

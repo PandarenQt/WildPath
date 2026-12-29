@@ -1100,14 +1100,18 @@ test("Arcane and Natural Recovery offer only expended slots within the allowance
     assert.equal(resolveActionConfiguration({definition: data.action, actorSystem, choices: answer.value.choices}).ok, true);
   }
   // Confirm waits while the numbers add up to more than the total.
-  const inputs = [{value: "1", dataset: {worth: "1"}}, {value: "2", dataset: {worth: "2"}}];
+  const inputs = [1, 2].map(worth => ({value: String(worth), dataset: {worth: String(worth)}, validity: {valid: true}}));
   const output = {textContent: ""}, shut = [];
   let typed = null;
   const list = {dataset: {total: "3"}, querySelectorAll: () => inputs, querySelector: () => output, addEventListener: (_type, listener) => { typed = listener; }};
   limitTicks({querySelectorAll: () => [list], querySelector: () => ({toggleAttribute: (_name, on) => shut.push([on, output.textContent])})});
   inputs[1].value = "1";
   typed();
-  assert.deepEqual(shut, [[true, "5"], [false, "3"]]);
+  // Three level 1 slots with one expended: within the total, but only one would come back.
+  Object.assign(inputs[0], {value: "3", validity: {valid: false}});
+  inputs[1].value = "0";
+  typed();
+  assert.deepEqual(shut, [[true, "5"], [false, "3"], [true, "3"]]);
 });
 
 test("Overchannel (synthetic feat) on a wizard spell: maximum damage; its first use free, then 2d12, 3d12... per slot level", async () => {
