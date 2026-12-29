@@ -1190,6 +1190,66 @@ test("a level cut off at its Hit Point die or its subclass's window can be undon
   }
 });
 
+test("a level cut off right before or after its Hit Points and scores are written, or before its Items record the increases, is undone whole", async () => {
+  for ( const at of ["before", "after", "recorded", "feat before", "feat after"] ) {
+    const {actor, classItem, items, form, state, uuidOf} = await cutOffBard();
+    globalThis.game.settings.get = () => false;
+    const feat = at.startsWith("feat");
+    const improvement = {level: feat ? 0 : 3, type: "improvement", fixed: {fortitude: 1}};
+    if ( feat ) {
+      classItem.system.advancement.push({level: 3, type: "grant", items: [uuidOf("Grappler")]});
+      const {createEmbeddedDocuments: create} = actor;
+      // A feat whose own step raises a score by itself.
+      actor.createEmbeddedDocuments = async (...data) => {
+        const made = await create(...data);
+        for ( const item of made ) if ( item.name === "Grappler" ) Object.assign(item, {type: "feature"}).system.advancement = [improvement];
+        return made;
+      };
+    } else classItem.system.advancement.push(improvement);
+    const {update, deleteEmbeddedDocuments: remove} = actor;
+    const store = async changes => {
+      const score = changes["system.abilities.fortitude.value"];
+      if ( score !== undefined ) actor.system.abilities.fortitude.value = score;
+      if ( changes["flags.wildpath.levelWrite"] ) actor.flags = {wildpath: {levelWrite: changes["flags.wildpath.levelWrite"]}};
+      await update(changes);
+    };
+    // As WildPathActor#syncItemRecords: a deleted Item takes the increases it recorded along.
+    actor.deleteEmbeddedDocuments = async (type, ids) => {
+      for ( const {id, flags} of items ) if ( ids.includes(id) ) actor.system.abilities.fortitude.value -= flags?.wildpath?.increases?.fortitude ?? 0;
+      await remove(type, ids);
+    };
+    const never = new Promise(() => {});
+    let cut = 0;
+    actor.update = async changes => {
+      if ( !("system.abilities.fortitude.value" in changes) || (at === "recorded") ) return store(changes);
+      cut++;
+      if ( at.endsWith("after") ) await store(changes);
+      return never;
+    };
+    const {update: change} = classItem;
+    if ( at === "recorded" ) classItem.update = async changes => {
+      await change.call(classItem, changes);
+      if ( !changes["flags.wildpath.increases"] ) return undefined;
+      cut++;
+      return never;
+    };
+    const answers = [form];
+    globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+    const shown = () => [{...state(), records: []}, actor.system.abilities.fortitude.value];
+    const before = shown();
+    const {levelUp} = await import(`../module/applications/level-up.mjs?write=${at}`);
+    void levelUp(actor, classItem, {level: 3});
+    await settled();
+    assert.equal(cut, 1, at);
+    Object.assign(actor, {update: store});
+    classItem.update = change;
+    assert.equal(actor.system.abilities.fortitude.value, at.endsWith("before") ? 14 : 15, at);
+    const {undoLevel} = await import(`../module/applications/level-up.mjs?reload=write-${at}`);
+    assert.equal(await undoLevel(actor, classItem), true, at);
+    assert.deepEqual(shown(), before, at);
+  }
+});
+
 test("a level cut off before its last writes, undone and taken again gives its coins once, and leaves no Item it made or took over", async () => {
   // Cut off at its subclass's window, or as each of its batches of Items has just been made or its picked spell just taken over.
   for ( const at of ["window", "class", "subclass", "taken"] ) {

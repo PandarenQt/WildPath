@@ -193,8 +193,9 @@ only what one level asks, and adds what it grants:
 - **A level undone (2026-12-28).** A class level records on its class what it changed: `flags.wildpath.levelUps`, a list of
   `LevelRecord` (`helpers/level-up.mts`; additive, optional, no migration). It is written with the level itself, again before each batch of
   Items (their ids are chosen first, `keepId`), once the Hit Points are stored, before each window of what the level gave, and last when all is done (`keepRecord`), so a
-  level cut off by a reload can be undone. shortcut: cut off between the write of its Hit Points and scores and the record's
-  next one, Undo leaves those; upgrade if Foundry gains multi-document transactions. While its windows are open, Undo is refused on that client; undone on
+  level cut off by a reload can be undone. Its Hit Points and scores are another document's, so the record tells them first
+  (`pending`, 2026-12-29) with an id the creature gets in the same write (`flags.wildpath.levelWrite`): cut off between the two, Undo
+  takes them back only when the creature has that id. While its windows are open, Undo is refused on that client; undone on
   another, the level gives nothing more (`classWith`), with a notice. It
   holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
   Items it replaced, the training and increases each Item had before it, the Hit Points it added and the Fortitude modifier

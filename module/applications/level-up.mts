@@ -24,7 +24,7 @@ interface ProgressionSystem {
 }
 export interface LevelItem {id: string; name: string; type: string; system: ProgressionSystem; update(data: Data): Promise<unknown>}
 export interface LevelActor {
-  uuid: string; name: string; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
+  uuid: string; name: string; flags?: {wildpath?: {levelWrite?: string}}; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
     training?: Record<string, string[]>; currency?: Record<string, number>; resources: {health: {base: number; value: number; max?: number; perLevelFortitude?: number | null}}};
   items: {filter(fn: (item: LevelItem) => boolean): LevelItem[]; get?(id: string): {update(data: Data): Promise<unknown>} | undefined};
   toObject(source?: boolean): {system: {pools: Array<{id: string; value: number}>}};
@@ -646,7 +646,7 @@ async function keepRecord(actor: LevelActor, record: LevelRecord): Promise<boole
 /**
  * What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps.
  * A class level records it all on the class, for undoLevel, from its first write and again once its Hit Points are stored
- * and before each window of what it gave; `outer`: the record of the level that gave this Item. Once that level is undone meanwhile, nothing more is given.
+ * and before each window of what it gave; its Hit Points and scores beforehand too (`pending`), as they are another document's; `outer`: the record of the level that gave this Item. Once that level is undone meanwhile, nothing more is given.
  */
 async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer, pools: maxima=poolMaxima(actor)}: {level: number;
   steps: LevelStep[]; form: FormData; first: boolean; hitDie: number; fortitude: number; rolled: boolean; earlier: number;
@@ -755,6 +755,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     .map(([key, ability]) => [key, ability.value + (lost[key] ?? 0)] as const)
     .filter(([key, value]) => value !== storedScore(actor.system.abilities?.[key]))
     .map(([key, value]) => [`system.abilities.${key}.value`, value]))};
+  let gainedHealth: LevelRecord["health"] | null = null;
   const footprint = size ? TOKEN_SIZES[size] : undefined;
   if ( footprint ) Object.assign(updates, {"prototypeToken.width": footprint, "prototypeToken.height": footprint});
   if ( item.type === "class" ) {
@@ -774,17 +775,28 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const counted = Number.isInteger(health.perLevelFortitude) ? health.perLevelFortitude! : fortitude;
     updates["system.resources.health.base"] = first ? gained : health.base + ((fortitude - counted) * Math.max(earlier, 0)) + gained;
     updates["system.resources.health.value"] = first ? gained : health.value + gained;
-    Object.assign(record!.health, {counted: fortitude, gained: first ? gained - health.base : gained,
-      value: Number(updates["system.resources.health.value"]) - health.value});
+    gainedHealth = {...record!.health, counted: fortitude, gained: first ? gained - health.base : gained,
+      value: Number(updates["system.resources.health.value"]) - health.value};
     updates["system.resources.health.perLevelFortitude"] = fortitude;
+  }
+  const raised = new Map([...increases].map(([owner, added]) => {
+    const known = increasesOf([owner]);
+    return [owner, {...known, ...Object.fromEntries(Object.entries(added).map(([key, value]) => [key, (known[key] ?? 0) + value]))}];
+  }));
+  // Told before they are written, with the id that comes with them: cut off here, Undo knows whether they were.
+  if ( record && Object.keys(updates).length ) {
+    record.pending = {id: globals().foundry.utils.randomID(), ...(gainedHealth ? {health: gainedHealth} : {}),
+      increases: Object.fromEntries([...raised].map(([owner, value]) => [owner.id, value]))};
+    if ( await undone() ) return true;
+    updates["flags.wildpath.levelWrite"] = record.pending.id;
   }
   // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
   await actor.update(updates, {wildpath: {notHealing: true}});
+  if ( gainedHealth ) record!.health = gainedHealth;
   if ( (item.type === "class") && await undone() ) return true;
-  for ( const [owner, added] of increases ) {
-    const known = increasesOf([owner]);
-    await owner.update({"flags.wildpath.increases": {...known, ...Object.fromEntries(Object.entries(added).map(([key, value]) => [key, (known[key] ?? 0) + value]))}});
-  }
+  for ( const [owner, value] of raised ) await owner.update({"flags.wildpath.increases": value});
+  // Stored again with the next write of the record; until then it says the same as the Items.
+  delete record?.pending;
   if ( footprint ) await Promise.all(actor.getActiveTokens(false, true).map(token => token.update({width: footprint, height: footprint})));
   // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back). Before
   // the new ones come, so a replaced spell leaves its place among the prepared ones.
@@ -890,12 +902,15 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
   for ( const id of record.replaced ) await held.get(id)?.update({"system.active": true, "flags.wildpath.replaced": null});
   // An Item that goes takes its increases off the scores itself (WildPathActor#syncItemRecords).
   const lost: Record<string, number> = {};
+  // Cut off as its Hit Points and scores were written: they count only when the creature has them.
+  const landed = (record.pending && (record.pending.id === actor.flags?.wildpath?.levelWrite)) ? record.pending : null;
   for ( const [id, earlier] of Object.entries(record.owners) ) {
     const owner = held.get(id);
-    if ( !owner || gone.has(id) ) continue;
-    const had = increasesOf([{flags: {wildpath: earlier}}]);
-    const has = increasesOf([owner]);
+    if ( !owner ) continue;
+    const had = increasesOf([gone.has(id) ? owner : {flags: {wildpath: earlier}}]);
+    const has = landed?.increases[id] ?? increasesOf([owner]);
     for ( const [ability, points] of Object.entries(has) ) lost[ability] = (lost[ability] ?? 0) + points - (had[ability] ?? 0);
+    if ( gone.has(id) ) continue;
     // An update merges objects, so an ability it had none of is set to 0.
     await owner.update({"flags.wildpath.training": earlier.training, "flags.wildpath.increases": earlier.increases
       && Object.fromEntries(Object.keys(has).map(ability => [ability, had[ability] ?? 0]))});
@@ -904,7 +919,7 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
   await levelChoiceGrants(actor, {ask: false});
   await actor.recordsSettled?.();
   const {health} = actor.system.resources;
-  const {gained, counted, before} = record.health;
+  const {gained, counted, before, value: added} = landed?.health ?? record.health;
   const updates: Data = {...Object.fromEntries(Object.entries(lost).filter(([key, points]) => points && actor.system.abilities?.[key])
     .map(([key, points]) => [`system.abilities.${key}.value`, Math.max(storedScore(actor.system.abilities![key]) - points, 0)])),
     // The maximum falls by this level's alone: the levels left (a class may have been deleted since) count the modifier from before.
@@ -920,7 +935,7 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
   await actor.update(updates, {wildpath: {notHealing: true}});
   // The maximum is known now; no one goes down by this.
   const most = actor.system.resources.health.max ?? value;
-  if ( value > 0 ) await actor.update({"system.resources.health.value": (value >= max) ? most : Math.min(Math.max(value - record.health.value, 1), most)},
+  if ( value > 0 ) await actor.update({"system.resources.health.value": (value >= max) ? most : Math.min(Math.max(value - added, 1), most)},
     {wildpath: {notHealing: true}});
   return true;
 }
