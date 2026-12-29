@@ -1981,7 +1981,9 @@ added 3d6 Sneak Attack. The third was refused.
 
 **Avoiding Opportunity Attacks (2026-10-14, G5).** `AvoidOpportunityAttacks {movementModes: ["fly"]}` on a creature's
 active features, gear and effects: its movement in those modes provokes no common Opportunity Attack (Flyby). With no
-modes it provokes none at all, like Disengage (`WildPathActor#getOpportunityAttackAvoidance`). A creature's own
+modes it provokes none at all, like Disengage (`WildPathActor#getOpportunityAttackAvoidance`). `{from: ["marked"]}`
+(2026-12-29) is only from the creatures it gave one of those conditions or effects ("the creature you hit can't make
+Opportunity Attacks against you": the hit gives a custom effect; `from` names its id, or the id of the Action that gave it). A creature's own
 movement reactions keep their own predicates.
 
 **Free movement (2026-12-25).** "Move up to N feet at once, as part of this Action or reaction" is an effect on the mover

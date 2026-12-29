@@ -146,6 +146,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A rule may cap what standing up, or mounting and dismounting, costs in feet, and take away the extra foot of crawling (Cap rule: "Feet standing up costs" and its neighbours).
 - A ring-shaped wall (a radial area with a width that blocks movement) can stand in sections with their own AC and Hit Points, as a straight wall can.
 - A lasting area can also end when its user falls Unconscious, or when the item it came from is put away, unattuned or gone; the Builder offers these ("Ends early when").
+- A rule may spare its creature the Opportunity Attacks of only those creatures it marked with an effect (`AvoidOpportunityAttacks {from: [...]}`).
 
 ## 0.11.1 (2026-12-28)
 
