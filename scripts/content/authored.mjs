@@ -161,6 +161,7 @@ export function problemsOf(items) {
   for ( const item of items ) {
     if ( item.system?.definition ) definition(item.system.definition, `${item.name}: definition`);
     rules(item.system?.ruleElements ?? [], `${item.name}: ruleElements`);
+    nested(item.flags?.wildpath?.castOption, `${item.name}: castOption`);
   }
   return [...new Set(problems)];
 }
@@ -303,7 +304,7 @@ export function applyEntry(document, source, rawEntry) {
   const holder = why => {
     if ( gear ) return gear;
     if ( (document.type !== "weapon") && !GEAR_TYPES.has(document.type) ) { problems.push(`${why}: a ${document.type} without gear gives nothing by being carried; put it in an Action's effect`); return null; }
-    if ( actions.some(item => item.system.definition?.enchant) ) { problems.push(`${why}: this weapon is a template; put it in its enchantment's effects (definition.enchant)`); return null; }
+    if ( (document.type === "weapon") && actions.some(item => item.system.definition?.enchant) ) { problems.push(`${why}: this weapon is a template; put it in its enchantment's effects (definition.enchant)`); return null; }
     gear = gearOf(document, {id: stableId(`${document._id}:gear`), img: first.img, description, source: wildpath.source, notes: result.notes ?? [], grants: items.map(item => item._id)});
     items.unshift(gear);
     return gear;
@@ -359,6 +360,8 @@ export function applyEntry(document, source, rawEntry) {
     const kept = notesOf(item).filter(note => !realGapNotes([note]).length && !BY_HAND.test(note));
     item.flags.wildpath.conversion = {...item.flags.wildpath.conversion, notes: [...new Set([...kept, ...(patch.narrative ? ["narrative: its text needs no automation"] : [])])]};
   };
+  // What the conversion wrote is on whichever of its Items it chose: the entry's stands in its place, an Action's own included.
+  if ( entry.flags ) for ( const item of items ) writeFlags(item, Object.fromEntries(Object.keys(entry.flags).map(key => [key, null])));
   for ( const [key, patch, item] of patches ) {
     if ( !item || gone.has(item) ) continue;
     if ( handled.has(item) ) { problems.push(`"${key}" is patched twice`); continue; }
@@ -390,8 +393,6 @@ export function applyEntry(document, source, rawEntry) {
   }
   if ( entry.flags ) {
     const written = Object.fromEntries(Object.entries(entry.flags).filter(([, value]) => value !== null));
-    // What the conversion wrote is on whichever of its Items it chose: the entry's stands in its place.
-    for ( const item of items ) writeFlags(item, Object.fromEntries(Object.keys(entry.flags).map(key => [key, null])));
     const own = Object.keys(written).length ? holder("flags") : null;
     if ( own && ("trained" in written) && (own.type !== "gear") ) problems.push("flags: trained is for gear alone");
     if ( own ) writeFlags(own, written);

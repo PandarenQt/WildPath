@@ -634,6 +634,10 @@ test("a consumable that converted to Actions alone gets gear for its rules, whic
   // Used up, it is the gear that has one fewer, however the Action that says so came to be.
   const items = new Map(made.items.map(({_id: id, ...item}) => [id, {...item, id, flags: {wildpath: {...item.flags.wildpath, ...((item.type === "action") ? {grantedBy: gear._id} : {})}}}]));
   for ( const {_id: id} of actions ) assert.equal(owningItem({items}, {id}).id, gear._id);
+  // One whose Action enchants a weapon (an oil) is no template of one.
+  const oil = structuredClone(result);
+  oil.items[0].system.definition.enchant = {target: "weapon", effects: []};
+  assert.doesNotMatch(applyEntry(document, oil, {ruleElements: [{type: "GrantLight", data: {bright: 10, dim: 20}}]}).problems.join(), /template/);
   // With no rule of its own it stays its Actions, as before; a pool goes on what spends it.
   const {result: plain} = applyEntry(document, result, {pools: [{maximum: 2}], actions: {"@{name} (Shake)": {definition: {costs: {allOf: [{capability: "@{item}", amount: 1}]}}}}});
   assert.deepEqual(plain.items.map(item => [item.type, item.system.ruleElements.map(rule => rule.type)]), [["action", ["GrantResource"]]]);
@@ -652,6 +656,10 @@ test("an entry sets the flags the engine reads, on its holder or on one Action, 
   assert.deepEqual(flagsAt({ruleElements: [{type: "GrantSense", data: {sense: "darkvision", range: 60}}]}, "rollModeOffer"), [undefined, offer], "left alone, it stays");
   assert.equal(apply({flags: {freeCast: {spells: ["gleam"], resourceId: "@{item}"}}}).result.items[0].flags.wildpath.freeCast.resourceId, "humming-lamp");
   assert.equal(gear.flags.wildpath.source.identifier, "humming-lamp");
+  // The converted one goes, not the one its author gives an Action in the same entry.
+  assert.deepEqual(flagsAt({flags: {rollModeOffer: null}, actions: {"@{name} (Shake)": {flags: {rollModeOffer: {tests: ["check"]}}}}}, "rollModeOffer"), [undefined, {tests: ["check"]}]);
+  // A rule in a cast option's effects is checked as any other.
+  assert.match(apply({flags: {castOption: {name: "Far", effects: [{type: "add-effects", effects: [{type: "effect", name: "Far", ruleElements: [{type: "NoSuchRule", data: {}}]}]}]}}}).problems?.join() ?? "", /castOption.*NoSuchRule/);
 
   const wrong = [[{grants: ["x"]}, /no flag "grants"/], [{trained: "yes"}, /trained: it is true/], [{damageTwice: {tagsAny: ["spell"]}}, /unknown key "tagsAny"/], [{slotRecall: {maxLevel: 4}}, /slotRecall: it needs dice/],
     [{freeCast: {resourceId: "x"}}, /it needs spells/], [{freeCast: {spells: ["gleam"]}}, /it needs resourceId/], [{rollModeOffer: {tests: ["damage"]}}, /tests has a wrong value/], [{rollModeOffer: []}, /an object/],
@@ -674,6 +682,7 @@ test("an entry sets the flags the engine reads, on its holder or on one Action, 
   assert.match(checks({castOption: {name: "Far", cost: {capability: "humming-lamps", amount: 1}, effects: [{type: "scale-range", factor: 2}]}}), /nobody grants the pool "humming-lamps"/);
   document.system.attunement = "required";
   assert.match(checks({damageTwice: true}), /flag damageTwice is read while it is equipped/);
+  assert.doesNotMatch(checks({rollModeOffer: {tests: ["attack"]}}), /is read while it is equipped/);
 });
 
 test("the attack a weapon got for want of one gives way to its entry's, whose attacks take its attack rules and its hit tag", () => {

@@ -336,7 +336,8 @@ export function checkEntry(document, source, entry, known, others={}) {
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);
   if ( (document.system?.attunement === "required") && items.some(item => item.type === "feature") && !items.some(item => item.type === "gear") ) checks.push("it needs attunement and converted to a feature, which nobody attunes to: its rules count without it, and an AttunementRequirement asks nobody: say it in byHand");
-  if ( document.system?.attunement === "required" ) for ( const item of items ) if ( item.type === "gear" ) for ( const key of Object.keys(entry.flags ?? {}) ) if ( flagsOf(item)[key] ) checks.push(`its flag ${key} is read while it is equipped, attuned to or not: say so in byHand`);
+  // A roll-mode offer alone waits for attunement (offerItemCounts).
+  if ( document.system?.attunement === "required" ) for ( const item of items ) if ( item.type === "gear" ) for ( const key of Object.keys(entry.flags ?? {}) ) if ( flagsOf(item)[key] && (key !== "rollModeOffer") ) checks.push(`its flag ${key} is read while it is equipped, attuned to or not: say so in byHand`);
   if ( classLevelUnanswered(entry) ) checks.push("a number read from a class level fails for a creature without that class, and its rule or Action with it: write {type: \"table\", key: {type: \"class-level\", class}, rows, default}");
   const doubled = twice(automationOf(source.items));
   for ( const text of twice(automationOf(items)) ) if ( !doubled.has(text) ) checks.push(`it has this twice: ${text.slice(0, 200)}`);

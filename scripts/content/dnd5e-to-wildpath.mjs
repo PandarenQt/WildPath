@@ -12088,12 +12088,14 @@ function chargeLevels(activity, id, uses, at) {
 /**
  * Whether an item's text lists `spell` with what it costs and names no level ("Shatter (2 charges)"): it is cast at its own
  * level then, whatever its cast activity says (some data gives every spell of an item the level of its highest). One of
- * several mentions that names a level ("command (1 charge, or 2 charges at 2nd level)") is no such listing.
+ * several mentions that names a level ("command (1 charge, or 2 charges at 2nd level)") is no such listing, nor one whose
+ * sentence did before it ("these spells at 5th level: Shatter (2 charges)").
  */
 export function listedAtOwnLevel(text, spell) {
-  const listed = [...text.matchAll(new RegExp(`\\b${literal(spell)}\\}?\\s*\\(([^()]*)\\)`, "giu"))].map(match => match[1]);
+  const found = [...text.matchAll(new RegExp(`\\b${literal(spell)}\\}?\\s*\\(([^()]*)\\)`, "giu"))], listed = found.map(match => match[1]);
+  const before = found.map(({index}) => text.slice(0, index).split(".").at(-1).replace(/\([^()]*\)/gu, ""));
   const other = /\blevel|\d(?:st|nd|rd|th)\b/iu;
-  return listed.some(words => /^\d+ \w+/u.test(words)) && !listed.some(words => other.test(words));
+  return listed.some(words => /^\d+ \w+/u.test(words)) && ![...listed, ...before].some(words => other.test(words));
 }
 
 /**

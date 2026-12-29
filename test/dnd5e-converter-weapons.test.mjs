@@ -37,6 +37,7 @@ test("a weapon with no damage in its data is a thing one carries; of no kind of 
 test("a spell an item lists with its cost alone is cast at its own level", () => {
   const text = "You can cast Shatter (2 charges), Command (1 charge, or 2 charges at 2nd level) or Bane (4th level, 3 charges).";
   assert.deepEqual(["Shatter", "Command", "Bane", "Fly"].map(spell => listedAtOwnLevel(text, spell)), [true, false, false, false]);
+  assert.equal(listedAtOwnLevel("Its save DC is 15. You can cast these spells at 5th level: Bane (1 charge) or Shatter (2 charges).", "Shatter"), false);
 });
 
 test("a breath with a save in an area carries a tag a rule can ask for, and nothing else does", () => {
