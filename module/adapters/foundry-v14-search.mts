@@ -4,7 +4,7 @@
  * Stealth total: common-actions.mts and the pipeline's landedEffects) on each creature but the searcher's allies whose
  * space its Token sees (tokenSees `space`), a GM-hidden Token aside: Q91 (a) and (b) defaults, being found ending it for
  * everyone. A hidden creature's `perceived` roll modes (the Cloak of Elvenkind's Disadvantage) count against it alone,
- * beside the searcher's own: its d20 is the searcher's with fresh dice where the modes differ (perceivedRoll,
+ * beside the searcher's own, and its Modifiers there are added to the total: its d20 is the searcher's with fresh dice where the modes differ (perceivedRoll,
  * perceivedTotal; Q91 (d) default). The active GM ends them (findHidden), reading the check from the card the Action's
  * roll posted (searchCheckOf), once per card; another client names the card to it (SEARCH_QUERY).
  * The same check shows everyone each hidden lasting area (a set trap: `persistence.foundDC`, `foundBy`) within
@@ -39,6 +39,7 @@ export interface SearchCard {id: string; timestamp?: number; speaker?: {scene?: 
 interface HidingEffect {id: string; disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {metadata?: {foundDC?: unknown}}}}}
 interface SearchActor {effects?: Iterable<HidingEffect>; statuses?: Iterable<string>; system?: unknown;
   getRollModes?(domains: string[]): readonly {mode?: string}[];
+  getStatistic?(domain: string, options: {auras: boolean}): {totalModifier?: number} | null;
   deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>;
   testUserPermission?(user: unknown, level: string): boolean}
 export interface SearchToken {id: string; uuid?: string; name?: string; hidden?: boolean; disposition?: number;
@@ -106,7 +107,8 @@ export async function findHidden(token: SearchToken, check: SearchCheck, {roll=r
     const formula = perceivedRoll(check.rollMode, net);
     const fresh = formula ? await roll(formula, other.name ?? "") : null;
     if ( formula && (fresh == null) ) continue;
-    const total = perceivedTotal(check, net, fresh);
+    // What its own Modifiers on `perceived` make harder or easier to find of it: added to the searcher's total.
+    const total = perceivedTotal(check, net, fresh) + (Number(actor.getStatistic?.("perceived", {auras: true})?.totalModifier) || 0);
     const ended = hiding.filter(effect => foundDC(effect)! <= total).map(effect => effect.id);
     if ( !ended.length ) continue;
     await actor.deleteEmbeddedDocuments?.("ActiveEffect", ended);

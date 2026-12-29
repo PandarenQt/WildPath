@@ -89,7 +89,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `attacked`: on attacks against its bearer (a mark's extra damage).
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
-    return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
+    return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
@@ -175,7 +175,7 @@ export function readableWhiles(kind, domain = "") {
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
     if ((kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "perceived", "passive", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -1003,7 +1003,7 @@ export function standingRules(ruleElements) {
     });
 }
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc)(\.|$)/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|perceived|passive)(\.|$)/;
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node) => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */

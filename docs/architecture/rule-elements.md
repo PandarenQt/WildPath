@@ -1309,7 +1309,10 @@ its domains:
 - **Attacks against the creature:** `attacked`, `attacked.melee` and `attacked.ranged`.
 - **Checks to perceive the creature (2026-11-21):** `perceived`, read by a search for it, against that creature alone
   (action-definitions.md, "Finding the hidden"). The Cloak of Elvenkind's "Wisdom (Perception) checks made to perceive you
-  have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording.
+  have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording. A Modifier there is added to
+  the searcher's total (`-5`: harder to find).
+- **Passive scores:** a Modifier on `passive` or `passive.<skill>` adds to that score alone, never to a rolled check
+  (`passiveScore`, breakdowns.mts: the sheet, hidden areas noticed, a roll request, and a check's `dc.against`).
 - **Checks about the creature (2026-12-27):** `checked`, `checked.<ability>` and `checked.<skill>`, read by a check rolled
   from the sheet or a roll request about each creature its user targets (`Actor#rollTest`'s `about`, kept on its card so a
   reroll is about the same ones). Its predicate sees `check.ability`, `check.skill` and `check.fromRoller`: the conditions

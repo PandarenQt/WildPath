@@ -1809,6 +1809,8 @@
         "damageSpell": "Spell damage",
         "attacked": "Attack rolls against you",
         "perceived": "Checks to perceive you",
+        "passive": "Passive scores",
+        "passivePerception": "Passive Perception",
         "checked": "Checks about you",
         "checkedInsight": "Insight checks about you",
         "checkProficient": "Checks you are proficient in",

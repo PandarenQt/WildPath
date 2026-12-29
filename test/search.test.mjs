@@ -37,9 +37,9 @@ function world({walls=[]}={}) {
   const scene = {id: "s", grid: {size: 100, distance: 5, getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: j * 100 + 100, y: i * 100},
     {x: j * 100 + 100, y: i * 100 + 100}, {x: j * 100, y: i * 100 + 100}]}, tokenVision: false, walls, tokens: []};
   const deleted = [];
-  const place = (id, i, j, disposition, {effects=[], perceived=[], statuses=["invisible"], hidden=false}={}) => {
+  const place = (id, i, j, disposition, {effects=[], perceived=[], harder=0, statuses=["invisible"], hidden=false}={}) => {
     const actor = {statuses: new Set(statuses), system: {senses: {}}, effects, getRollModes: domains => (domains.includes("perceived")
-      ? perceived.map(mode => ({mode})) : []), deleteEmbeddedDocuments: async (type, ids) => deleted.push([id, ...ids])};
+      ? perceived.map(mode => ({mode})) : []), getStatistic: domain => ({totalModifier: (domain === "perceived") ? harder : 0}), deleteEmbeddedDocuments: async (type, ids) => deleted.push([id, ...ids])};
     const token = {id, name: id, parent: scene, x: j * 100, y: i * 100, width: 1, height: 1, disposition, hidden, actor,
       getOccupiedGridSpaceOffsets: () => [{i, j}]};
     scene.tokens.push(token);
@@ -96,6 +96,16 @@ test("the Cloak of Elvenkind's `perceived` Disadvantage is that creature's alone
   const seeker = put("searcher", 0, 0, 1, {statuses: []});
   put("cloaked", 0, 2, -1, {effects: [hiding("hide", 1)], perceived: ["disadvantage"]});
   assert.deepEqual([(await findHidden(seeker, check, {roll: async () => null})).length, none], [0, []]);
+});
+
+test("a creature's Modifiers on `perceived` count against a search for it alone", async () => {
+  const {place} = world();
+  const searcher = place("searcher", 0, 0, 1, {statuses: []});
+  place("dusty", 0, 1, -1, {effects: [hiding("hide", 20)], harder: 3});
+  place("still", 0, 2, -1, {effects: [hiding("hide", 15)], harder: -3});
+  place("plain", 0, 3, -1, {effects: [hiding("hide", 17)]});
+  const found = await findHidden(searcher, {total: 17, natural: 12, rollMode: "normal", rollModes: []});
+  assert.deepEqual(found.map(token => token.id), ["dusty", "plain"]);
 });
 
 test("the GM's search query: from a recent Search card its sender's creature rolled, once; never from a check the client names", async t => {

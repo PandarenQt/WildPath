@@ -51,18 +51,20 @@ export function checkBreakdown(actor, { ability = null, skill = null }) {
     return testBreakdown(resolveActorCheckStatistic(actor, { ability, skill }), used);
 }
 /**
- * A creature's Passive Perception: 10 plus its Perception check bonus, 5 more with Advantage on such checks, 5 less with
- * Disadvantage.
+ * A creature's passive score in `skill`: 10 plus its check bonus with it, 5 more with Advantage on such checks, 5 less with
+ * Disadvantage, and its Modifiers on `passive` and `passive.<skill>`, which its rolled checks don't have.
  * shortcut: a rule that needs its Token's light or place, or a situation its roller confirms, is not counted; pass the
  * Token's context (as `Actor#rollTest` does) when one matters.
  */
-export function passivePerception(actor) {
-    const { SKILLS } = WILDPATH;
-    const { ability } = SKILLS.perception;
-    const domains = checkRollModeDomains(actor, { ability, skill: "perception" });
-    const mode = combineRollModes((actor.getRollModes?.(domains, { context: { check: { ability, skill: "perception" } } }) ?? []));
-    return 10 + checkBreakdown(actor, { skill: "perception" }).total + ((mode === "advantage") ? 5 : (mode === "disadvantage") ? -5 : 0);
+export function passiveScore(actor, skill = "perception") {
+    const ability = WILDPATH.SKILLS[skill]?.ability ?? null;
+    const domains = checkRollModeDomains(actor, { ability, skill });
+    const mode = combineRollModes((actor.getRollModes?.(domains, { context: { check: { ability, skill } } }) ?? []));
+    return 10 + checkBreakdown(actor, { skill }).total + ((mode === "advantage") ? 5 : (mode === "disadvantage") ? -5 : 0)
+        + (Number(actor.getStatistic?.(["passive", `passive.${skill}`], { auras: true })?.totalModifier) || 0);
 }
+/** Its Passive Perception. */
+export const passivePerception = (actor) => passiveScore(actor);
 /** A save's bonus. */
 export function saveBreakdown(actor, ability) {
     return testBreakdown(resolveActorSaveStatistic(actor, ability), ability);
