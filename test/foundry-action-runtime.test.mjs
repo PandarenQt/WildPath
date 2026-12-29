@@ -3084,6 +3084,7 @@ test("a save knows what it is against: a target's \"Advantage on saves against P
     const fixture = syntheticRuntimeFixture(t, sting(condition));
     // Dwarven Resilience, Antitoxin: a RollMode on the `against:poisoned` tag, read by the real Actor method.
     fixture.targetActor.getRollModes = WildPathActor.prototype.getRollModes;
+    fixture.targetActor.getRollOutcomes = WildPathActor.prototype.getRollOutcomes;
     fixture.targetActor.auraOwners = () => [];
     fixture.targetActor.effects = [{name: "Antitoxin", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1,
       id: "antitoxin", type: "RollMode", predicate: {tagsAny: ["against:poisoned"]}, data: {domains: ["save"], mode: "advantage"}}]}}];
