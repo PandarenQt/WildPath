@@ -555,10 +555,10 @@ test("a row's and a damage part's predicate read how many attacks hit their crea
     let state = answerRoll(waiting, shares({orc: 2, goblin: 1}), {services}).state;
     for ( const [index, total] of totals.entries() ) state = answer(state, index ? `attack-roll:${index + 1}` : "attack-roll", {natural: total, total}, {services});
     assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
-    return [damagePlans(state).map(([token, from, to]) => [token, from - to]), state.results.effectResolution.conditionPlans.map(entry => [entry.target.tokenId, entry.conditionId]),
+    return [damagePlans(state).map(([token, from, to]) => [token, from - to]), state.results.effectResolution.conditionPlans.map(entry => [entry.target.tokenId ?? "its user", entry.conditionId]),
       (({hitsOnTarget, missesOnTarget}) => [hitsOnTarget, missesOnTarget])(actionCompletedEvent({state}).data)];
   };
   assert.deepEqual(run(15, 16, 17), [[["token-orc", 6], ["token-orc", 1], ["token-goblin", 1]],
-    [["token-orc", "restrained"], ["token-orc", "blinded"], ["token-goblin", "blinded"], ["token-caster", "prone"]], [2, 0]]);
+    [["token-orc", "restrained"], ["token-orc", "blinded"], ["token-goblin", "blinded"], ["its user", "prone"]], [2, 0]]);
   assert.deepEqual(run(2, 16, 17), [[["token-orc", 1], ["token-goblin", 1]], [["token-goblin", "blinded"]], [1, 1]], "one ray missed the orc");
 });
