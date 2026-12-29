@@ -662,7 +662,7 @@ function damageComingReactionEvent(state, services={}) {
   // As rolled: no Resistance or reduction has changed it yet.
   const related = withDamage(targetRelations(input, damaged), damaged, target => dealt
     .filter(result => sameTargetRefs(targetLookupRefs(result.target), targetLookupRefs(target))));
-  // What it will leave each creature with (`health`, `wouldDrop`) and how its save went (`saveSuccess`), its own in its relation.
+  // What it will leave each creature with (`healthComing`, `wouldDrop`) and how its save went (`saveSuccess`), its own in its relation.
   const comingFacts = comingOutcomes(state, input, services, damageResolution);
   for ( const target of damaged ) {
     const entry = related.relations?.[target?.tokenId ?? target?.id];
@@ -688,7 +688,7 @@ function damageComingReactionEvent(state, services={}) {
 }
 
 /**
- * What the coming damage would do to a creature, planned now and written nowhere: `health` `{from, to, max}` after its
+ * What the coming damage would do to a creature, planned now and written nowhere: `healthComing` `{from, to, max}` after its
  * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
  * up does: a save against dropping is not known yet), and `saveSuccess` when it saved against the Action.
  */
@@ -704,7 +704,7 @@ function comingOutcomes(state, input, services, damageResolution) {
   const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
   return target => {
     const health = damagedHealth({mutationPlans: plans}, target);
-    return {...(health ? {health, wouldDrop: (health.from > 0) && !(health.to > 0)} : {}),
+    return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0)} : {}),
       ...(among(successes, target) ? {saveSuccess: true} : among(failures, target) ? {saveSuccess: false} : {})};
   };
 }

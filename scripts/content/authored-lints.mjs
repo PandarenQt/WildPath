@@ -136,8 +136,8 @@ export const LINTS = [
   {says: "requires does not know this: damaged is read by targeting.eligible and an automatic Trigger, round and the subtypes by a reaction", definition: ({requires}) => readsPath(requires, path => /^(?:damaged|round|(?:target|source)Subtype)$/.test(path))},
   {says: "a rider changes the Action a reaction answers: here there is none", definition: (definition, by) => definition.rider && by && ((by.kind ?? "automation") === "automation")},
   {says: "rider.reduceDamage comes before the damage is dealt: match.phase \"before\" on damage.applied", definition: ({rider}, by) => rider?.reduceDamage && by && !((by.event === "damage.applied") && (by.match?.phase === "before"))},
-  {says: "wouldDrop and saveSuccess are told of damage before it is dealt: match.phase \"before\" on damage.applied", rule: value => reaction(value) && !beforeDamage(value.data)
-    && readsPath(asked(value.data), path => ["wouldDrop", "saveSuccess"].includes(eventFact(path)))},
+  {says: "wouldDrop, healthComing and saveSuccess are told of damage before it is dealt: match.phase \"before\" on damage.applied", rule: value => reaction(value) && !beforeDamage(value.data)
+    && readsPath(asked(value.data), path => ["wouldDrop", "healthComing", "saveSuccess"].includes(eventFact(path)))},
   {says: "rider.leaveAt and rider.redirectDamage come before the damage is dealt: match.phase \"before\" on damage.applied", definition: ({rider}, by) => (rider?.leaveAt || rider?.redirectDamage) && (by?.event === "damage.applied") && !beforeDamage(by)},
   {says: "rider.critical answers a hit before its damage is rolled: attack.hit", definition: ({rider}, by) => rider?.critical && by && (by.event !== "attack.hit")},
   {says: "rider.reduceDamage takes from the whole hit: give it types, or add match.notTagsAny with every other damage:<type>, and name mixed hits in byHand", definition: ({rider}, by) => rider?.reduceDamage && !rider.reduceDamage.types && by

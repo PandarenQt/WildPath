@@ -683,7 +683,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   their sizes and distances. Hellish Rebuke and Retaliation keep answering the `interrupt` phase, after damage. A
   creature's own Action that damages itself (a fall, its Bleeding) offers its own reactions on itself.
   - **What the damage will do (2026-12-29).** The event also tells, for its first creature (`event.data.<fact>`) and for each
-    in its relation (`event.data.relations.{self}.<fact>`): `health` (`{from, to, max}`, after its Resistances and what
+    in its relation (`event.data.relations.{self}.<fact>`): `healthComing` (`{from, to, max}`, after its Resistances and what
     earlier reactions changed), `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it up does; a save
     against dropping counts as a drop, not yet rolled) and `saveSuccess` when it saved against the Action. They are planned
     and written nowhere (`comingOutcomes`). A creature about to drop still has its Reaction here; after the damage it has

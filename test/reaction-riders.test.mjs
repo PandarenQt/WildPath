@@ -44,9 +44,9 @@ test("the Hit Points left are told after Resistance, and the save's result when 
     Object.assign(action.system.definition, {save: {ability: "fortitude", dc: {value: 40}}, damage: [{id: "breath", expression: constant(8),
       damageType: "fire", provenance: "spell-base", saveOutcomePolicy: {success: "half", failure: "full"}}]});
   }});
-  const {health, wouldDrop, saveSuccess, relations} = told.event("before-damage").data;
+  const {healthComing: health, wouldDrop, saveSuccess, relations} = told.event("before-damage").data;
   assert.deepEqual([health.from, health.to, wouldDrop, saveSuccess], [20, 12, false, false]);
-  assert.deepEqual([relations["target-token"].health.to, relations["target-token"].saveSuccess], [12, false]);
+  assert.deepEqual([relations["target-token"].healthComing.to, relations["target-token"].saveSuccess], [12, false]);
 });
 
 test("a redirect moves a share of the damage, as another type, and the rest stays", async t => {
