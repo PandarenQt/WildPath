@@ -173,9 +173,9 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   const targets = TARGET_KINDS.includes(kind) ? Object.keys(TARGET_PREDICATES).filter(key => (family !== "attacked") || (key !== "@enemiesNear")) : [];
   if ( ["attack", "attacked", "damage"].includes(family) ) return [...ATTACK_WHILES.filter(key => key !== never), ...targets, ...own];
   if ( family === "save" ) return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
-  if ( ["check", "initiative"].includes(family) ) return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
-  // Armor Class is read with the attack's tags, not its target or light (resolveActorDefense).
-  if ( (kind === "bonus") && (family === "defense") ) return ["@magical", "@melee", "@ranged", ...own];
+  if ( ["check", "initiative"].includes(family) ) return ["rollMode", "bonus"].includes(kind) ? [...LIGHT_WHILES, ...own] : own;
+  // Armor Class is read with the attack's tags and where its creature stands, not the attacker (resolveActorDefense).
+  if ( (kind === "bonus") && (family === "defense") ) return ["@magical", "@melee", "@ranged", ...LIGHT_WHILES, ...own];
   // An Action's reach is read with its own tags alone.
   if ( ["reach", "range"].includes(family) ) return ["@magical", ...own];
   // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.

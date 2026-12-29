@@ -21,7 +21,7 @@ const standing = ({token}) => ({...sunlightContext(token), ...environmentContext
 function initiativeTest(combatant, situations=[]) {
   const actor = combatant.actor;
   if ( !actor?.getRollModes ) return null;
-  const statistic = actor.getStatistic?.([...INITIATIVE_DOMAINS], {auras: true, context: {situations}});
+  const statistic = actor.getStatistic?.([...INITIATIVE_DOMAINS], {auras: true, context: {...standing(combatant), situations}});
   return {
     rollMode: combineRollModes(actor.getRollModes([...INITIATIVE_DOMAINS], {context: {...standing(combatant), situations}})),
     modifier: (statistic?.totalModifier ?? 0) + (actorAbilityModifier(actor, "agility") ?? 0),

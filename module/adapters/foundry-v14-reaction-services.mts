@@ -7,6 +7,8 @@ import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMo
 import {hitDieContext} from "../helpers/spellcasting.mjs";
 import {feetApart} from "../helpers/grid-footprints.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
+import {environmentContext} from "./foundry-v14-environment.mjs";
+import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {closeCombatContext, longRangeContext, underwaterContext} from "./foundry-v14-senses.mjs";
 import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs";
 import {createAutomationEvent} from "../helpers/automation-events.mjs";
@@ -111,7 +113,9 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     {tags: attackDefinitionTags}) : null;
   // Its tags, as an Action's own attacks see them (its weapon, the weapon's kind, melee or ranged).
   const {tags} = (attackTags as unknown as (a: unknown, d: unknown, o: Data) => {tags: string[]})(reactor.actor, definition, {item: reactionItem, ability});
-  const defense = resolveActorDefense(actor, defenseKey, {tags});
+  const standing = {...sunlightContext(target as never), ...environmentContext(target as never)};
+  const known = resolveActorDefense(actor, defenseKey, {tags, context: standing});
+  const defense = known && {...known, standing};
   const targetEntry = {...targetFootprint, defense, defenses: {[defenseKey]: defense}};
   // shortcut: a reaction's healing bonus by cast level reads the spell's own level; upgrade when its slot is known here.
   const spellLevel = (definition as {metadata?: {spellLevel?: unknown}}).metadata?.spellLevel;

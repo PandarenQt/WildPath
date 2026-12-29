@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {pushedTargets, rolledTargets} from "../module/helpers/forced-movement.mjs";
 import {projectPendingRequestPayloadForChooser, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
@@ -257,4 +258,36 @@ test("a contest its opponent's rules settle asks the acting creature nothing, so
     const {state} = await contest(t, options);
     assert.deepEqual([pendingIds(state), state.results.checkResolution.success, state.mutationPlans.filter(plan => plan.payerRef)], [[], true, []], why);
   }
+});
+
+test("a check's rules see what it is for: its Action's tags, its tool, what it ends or avoids, and where its creature stands", async t => {
+  const seen = {};
+  const action = {...definition, tags: ["knack"], check: {ability: "agility", tool: "smiths-tools", against: ["poisoned"], dc: {value: 10}}};
+  const {options} = await contest(t, {action, prepare: ({mover, scene}) => {
+    scene.flags = {wildpath: {environment: {water: true}}};
+    mover.getStatistic = (domains, {tags, context}={}) => { if ( [domains].flat().includes("check") ) Object.assign(seen, {tags, context}); return null; };
+    mover.getRollModes = (domains, {context}={}) => (domains.includes("check") && evaluatePredicate({all: [
+      {tagsAll: ["knack", "tool:smiths-tools", "against:poisoned", "agility"]}, {equals: {path: "environment.water", value: true}}]}, context).ok
+      ? [{mode: "advantage", source: null}] : []);
+  }});
+  assert.deepEqual([...new Set(seen.tags)], ["agility", "knack", "tool:smiths-tools", "against:poisoned"]);
+  assert.deepEqual([seen.context.environment, seen.context.check.tool], [{water: true}, "smiths-tools"]);
+  assert.equal(options.statistics?.check?.rollMode ?? options.check?.rollMode, "advantage");
+  const refused = against => validateActionDefinition({...action, check: {...action.check, against}}).ok;
+  assert.deepEqual([["poisoned"], "poisoned", [], [3]].map(refused), [true, false, false, false]);
+});
+
+test("a creature's Armor Class counts the rules that ask where it stands, as its attacker's roll meets it", async t => {
+  const strike = {schemaVersion: 1, id: "action:swing", label: "Swing", costs: {allOf: []}, range: {type: "reach", distance: {value: 5, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon"}};
+  const swing = async environment => {
+    const {state, reply} = await contest(t, {action: strike, prepare: ({holder, scene}) => {
+      scene.flags = {wildpath: {environment}};
+      holder.system.defenses = {ac: {value: 10}};
+      holder.getStatistic = (domains, {context}={}) => (([domains].flat().includes("defense.ac") && context?.environment?.water)
+        ? runtimeStatistic("defense.ac", 4) : null);
+    }});
+    return reply(state, "attack-roll", 12).results.attackResolution.results[0].outcome;
+  };
+  assert.deepEqual([await swing({}), await swing({water: true})], ["hit", "miss"]);
 });

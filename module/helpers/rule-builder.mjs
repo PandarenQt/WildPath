@@ -165,10 +165,10 @@ export function readableWhiles(kind, domain = "") {
     if (family === "save")
         return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
     if (["check", "initiative"].includes(family))
-        return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
-    // Armor Class is read with the attack's tags, not its target or light (resolveActorDefense).
+        return ["rollMode", "bonus"].includes(kind) ? [...LIGHT_WHILES, ...own] : own;
+    // Armor Class is read with the attack's tags and where its creature stands, not the attacker (resolveActorDefense).
     if ((kind === "bonus") && (family === "defense"))
-        return ["@magical", "@melee", "@ranged", ...own];
+        return ["@magical", "@melee", "@ranged", ...LIGHT_WHILES, ...own];
     // An Action's reach is read with its own tags alone.
     if (["reach", "range"].includes(family))
         return ["@magical", ...own];

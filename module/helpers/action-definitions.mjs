@@ -2780,6 +2780,8 @@ function validateCheck(check, errors) {
     check.contest ? "check.contest" : "check.dc", "CheckDefinition requires a DC source, or a contest with its opponent's skills."));
   if ( (check.skills != null) && !skillList(check.skills) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.skills",
     "check.skills lists the skills its roller chooses among."));
+  if ( (check.against != null) && !skillList(check.against) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.against",
+    "check.against lists the conditions the check ends or avoids."));
   validateValueExpressionShape(check.dc?.valueExpression ?? check.dc?.expression, "check.dc.valueExpression", errors);
 }
 

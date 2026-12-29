@@ -141,6 +141,8 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The guide has a page for macros and modules, and lists every setting.
 - Homebrew rules on attacks can ask for both creatures' sizes, whether the target is concentrating, whether it is the attacker's first attack this turn, and anything about the attacker or a creature's mount. "The target is concentrating", "the target is larger than the attacker" and "it is the attacker's first attack this turn" are new choices under While.
 - Homebrew rules on saves can ask which damage types the creature resists or is immune to, and a Trigger on rolled Initiative can ask for the number on the d20.
+- Bonuses to checks, Initiative and Armor Class can ask where the creature stands (in sunlight, in Bright Light, in water), as Advantage already could.
+- Rules on a check can ask for its Action's tags, the tool used (`tool:<tool>`) and the condition it ends or avoids (`against:<condition>`, from `check.against` or an escape).
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

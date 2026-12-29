@@ -56,7 +56,7 @@ const ALSO_READ_AT = {
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
-  Action: "longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
+  Action: "longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against "
     + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression ends.ownAreas ends.summonedBy ends.control "
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
@@ -93,7 +93,7 @@ const ALSO_DOMAINS = {
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
 const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
-  "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
+  "(spell|id|cost|restore|hit|school|weapon|tool|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
   either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
   "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,

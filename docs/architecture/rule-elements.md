@@ -1442,7 +1442,7 @@ read by the existing predicates (`module/adapters/foundry-v14-environment.mts`, 
   rules below read; Water alone (waders, a boat) changes no fight. `lightlyObscured` (2026-11-21): fog or foliage, which `obscurityAt` reads (an Action's
   `obscured`, action-definitions.md). Any other key works for homebrew (`environment.lava`).
 - It is spread beside `sunlightContext` everywhere (automatic triggers, auras' bearers, reactions, checks, saves,
-  initiative, damage profiles), so `{equals: {path: "environment.runningWater", value: true}}` or
+  initiative, Armor Class, damage profiles), for Modifiers and roll modes alike, so `{equals: {path: "environment.runningWater", value: true}}` or
   `{not: {equals: {path: "environment.water", value: true}}}` works on any rule.
 - The Region sheet (Appearance) and the Scene sheet (Environment) have "Water", "Underwater", "Running water" and "Lightly
   obscured" checkboxes (`applications/environment-config.mts`); ticking Underwater or Running water ticks Water, unticking

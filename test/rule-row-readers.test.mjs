@@ -137,6 +137,11 @@ test("each \"while\" a row offers on Armor Class is seen when an attack meets it
       assert.equal(ac([tag]) - ac([]), 2, key);
     }
   }
+  for ( const [key, context] of Object.entries({"@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true}}) ) {
+    assert.ok(whiles.includes(key));
+    const actor = creature([{schemaVersion: 1, id: "r", type: "Modifier", data: {domains: ["defense.ac"], value: 2}, predicate: WHILE_PREDICATES[key]}]);
+    assert.equal(resolveActorDefense(actor, "ac", {context}).value - resolveActorDefense(actor, "ac").value, 2, key);
+  }
 });
 
 test("no Item of the packs has a rule its own refresh would refuse", async () => {
@@ -158,7 +163,8 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   const dice = {type: "dice", number: 1, faces: 4};
   const melee = WHILE_PREDICATES["@melee"];
   assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), null);
-  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), "WILDPATH.RULES.Unread.While");
+  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), null);
+  assert.equal(issue({type: "Modifier", data: {domains: ["dc.spell"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@magical"]}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@inSunlight"]}), null);
   assert.equal(issue({type: "Modifier", data: {domains: ["save"], value: 1}, predicate: WHILE_PREDICATES["@magical"]}), null);

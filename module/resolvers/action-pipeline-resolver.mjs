@@ -6034,10 +6034,11 @@ function attackInputWithCurrentDefenses(attack, {state, targetActors=null, targe
   const defenseKey = attack?.defenseKey ?? "ac";
   const hasTargetContexts = attack?.targetContexts != null || normalizeArray(fallbackTargetContexts).length > 0;
   const hasTargets = attack?.targets != null || normalizeArray(fallbackTargets).length > 0;
-  // Its Actor's defense as it is now, not as declared.
+  // Its Actor's defense as it is now, not as declared, where its Token stood then (`standing`, withActorDefense).
   const withDefense = entry => {
-    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey, {tags});
-    return defense ? {...clonePlain(entry), defenses: {...(entry?.defenses ?? {}), [defenseKey]: defense}} : entry;
+    const standing = [entry, entry?.target, entry?.target?.target, entry?.target?.actor].map(part => part?.defenses?.[defenseKey]?.standing).find(Boolean);
+    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey, {tags, context: standing});
+    return defense ? {...clonePlain(entry), defenses: {...(entry?.defenses ?? {}), [defenseKey]: {...defense, ...(standing ? {standing} : {})}}} : entry;
   };
   return {
     ...(attack ?? {}),

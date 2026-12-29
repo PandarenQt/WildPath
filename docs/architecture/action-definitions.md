@@ -1585,6 +1585,9 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
 - **The card** says whether the check succeeded, never its DC or margin.
 - **A skill of its roller's choice (2026-12-28).** `skills: ["athletics", "acrobatics"]` asks the roller which one before the
   d20. Each option shows its bonus, the largest is preselected, and the pick brings that skill's own numbers and offers.
+- **What it is for.** Every rule on the check (Modifiers, roll modes, outcomes, situations) sees the Action's `tags`, its tool as
+  `tool:<tool>`, and `against:<condition>` for what it escapes and each condition in `against: ["poisoned"]`, the ones it ends or
+  avoids, as a save's rules do. Modifiers see `check.*` and where its creature stands too.
 - **A failed check moves nobody.** An Action whose only roll is its check pushes and drops its targets on a success alone.
 
 ### Contests (2026-12-28)

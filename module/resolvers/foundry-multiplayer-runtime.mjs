@@ -950,15 +950,17 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * The acting creature's own check: its bonus, and its advantage or disadvantage on the same domains. `situations`: those
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
-function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null}={}, sourceToken=null, situations=null) {
-  const bonus = resolveActorCheckStatistic(actor, {ability, skill, tool}, {situations});
+function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null, against=null}={}, sourceToken=null, situations=null, actionTags=[]) {
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
   const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
+  // Its tags, as a save's: the Action's, the tool's (`tool:<tool>`), and the conditions it ends or avoids (`against:<condition>`).
+  const tags = uniqueStrings([ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill, ...actionTags, tool ? `tool:${tool}` : null,
+    ...[escapes, ...normalizeArray(against)].filter(Boolean).map(condition => `against:${condition}`)]);
   const context = {check: {ability, skill, ...(tool ? {tool} : {}), ...(escapes ? {escapes} : {})}, ...sunlightContext(sourceToken), ...environmentContext(sourceToken),
-    ...fearContext(sourceToken), situations};
-  const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context: {...context,
-    tags: [ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill].filter(Boolean)}}) ?? []);
+    ...fearContext(sourceToken), situations, tags};
+  const bonus = resolveActorCheckStatistic(actor, {ability, skill, tool}, context);
+  const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context}) ?? []);
   // Forced by its rules (`automatic-success` wins, as on a save).
   const forced = (actor.getRollOutcomes?.(domains, {context}) ?? []).map(entry => entry.outcome);
   const outcome = ["automatic-success", "automatic-failure"].find(entry => forced.includes(entry));
@@ -1278,7 +1280,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       // Reaction triggers match "an attack on me" by Token (unlinked Tokens share a base Actor id).
       tokenId: targetToken?.id ?? hint.tokenId,
       name: publicTargetName(targetActor, hint, game)
-    }, targetActor, defenseKey);
+    }, targetActor, defenseKey, targetToken);
     const key = target.tokenId ?? target.id;
     let coverCounted = Boolean(definition?.attack);
     if ( definition?.save ) {
@@ -1673,8 +1675,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...((spellDcBonus && definition?.effects?.length) ? {effects: {dcBonus: spellDcBonus}} : {}),
       ...(definition?.check ? {check: {...((ownCheck.skills?.length > 1) ? skillChecks(ownCheck.skills, skill => {
         const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, {...ownCheck, skill})});
-        return {...actionCheckInput(actor, {...ownCheck, skill}, sourceToken), ...(inspiration ? {inspiration} : {})};
-      }) : {...actionCheckInput(actor, ownCheck, sourceToken), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
+        return {...actionCheckInput(actor, {...ownCheck, skill}, sourceToken, null, tags), ...(inspiration ? {inspiration} : {})};
+      }) : {...actionCheckInput(actor, ownCheck, sourceToken, null, tags), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
         ...(ownPortent ? {portent: ownPortent} : {}), ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {}),
         ...(opponent ? {opponent} : {})}} : {}),
       ...(definition?.summon && Array.isArray(intent.summon?.points) ? {summonPoints: intent.summon.points.slice(0, 20)
@@ -1744,7 +1746,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       },
       redirectCandidates: options => redirectCandidates(scene, game, targetActors, {...options, turns}),
       situationChange: (key, situations, {skill=null}={}) => situationChange((key === "check")
-        ? held => actionCheckInput(actor, {...ownCheck, ...(skill ? {skill} : {})}, sourceToken, held)
+        ? held => actionCheckInput(actor, {...ownCheck, ...(skill ? {skill} : {})}, sourceToken, held, tags)
         : (key === "contest") ? held => actionCheckInput(contestActor, {skill}, contestToken, held) : situational[key], situations),
       // Read as the draw rolls, after this Action passed the one-Action guard, which waits for an earlier Action's
       // follow-ups (afterCompleted), so its draw's record is written.
@@ -1782,7 +1784,8 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       try { actorSystem = foundryActorSystemSnapshot(actor); } catch { return []; }
       const keys = targetControllerKeys(actor, {tokenId: token.id, sceneId: scene.id}, game);
       for ( const key of keys ) targetActors[key] ??= actor;
-      const ac = Number(resolveActorDefense(actor, "ac", {tags: coverFrom?.tags ?? []})?.value ?? NaN);
+      const ac = Number(resolveActorDefense(actor, "ac", {tags: coverFrom?.tags ?? [],
+        context: {...sunlightContext(token), ...environmentContext(token)}})?.value ?? NaN);
       return [{target: {id: actor.id ?? null, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, uuid: actor.uuid ?? null,
         tokenId: token.id, name: token.name ?? actor.name ?? ""}, keys, actorSystem,
       // Its AC, for an attack that becomes its (Cloud Rune: "using the same roll").
@@ -4127,7 +4130,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
-      const armor = resolveActorDefense(entry.actor, defenseKey, {tags})?.value;
+      const armor = resolveActorDefense(entry.actor, defenseKey, {tags, context: {...sunlightContext(entry.token), ...environmentContext(entry.token)}})?.value;
       if ( !Number.isFinite(armor) ) return [];
       // Close combat counts only the foes the user may be told of, while the roll itself counts a GM-hidden one.
       const seen = attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, counts: foe => seenBy(user, foe)});
@@ -5100,7 +5103,7 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
       disposition: foundryDispositionLabel(targetToken.disposition)
     });
     if ( targetFootprintResult.tokenFootprint ) {
-      targetFootprints.push(withActorDefense(targetFootprintResult.tokenFootprint, entry.actor, defenseKey));
+      targetFootprints.push(withActorDefense(targetFootprintResult.tokenFootprint, entry.actor, defenseKey, targetToken));
     }
   }
 
@@ -5115,10 +5118,13 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
   };
 }
 
-function withActorDefense(value, actor, defenseKey) {
+function withActorDefense(value, actor, defenseKey, token) {
   if ( !value || !defenseKey ) return value;
-  const defense = resolveActorDefense(actor, defenseKey);
+  // Where it stands goes along (`standing`), for the pipeline to read its defense again there (attackInputWithCurrentDefenses).
+  const standing = {...sunlightContext(token), ...environmentContext(token)};
+  const defense = resolveActorDefense(actor, defenseKey, {context: standing});
   if ( !defense ) return value;
+  if ( Object.keys(standing).length ) defense.standing = standing;
   const add = part => (part ? {...part, defense, defenses: {...(part.defenses ?? {}), [defenseKey]: defense}} : part);
   return add({...value, target: add(value.target), actor: add(value.actor)});
 }
