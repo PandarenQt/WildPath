@@ -80,7 +80,7 @@ const offered = [
   ...Object.keys(ROLL_OUTCOMES).flatMap(outcome => ruleDomains("rollOutcome", ABILITIES, outcome).map(domain => {
     const {number, initial, types} = ROLL_OUTCOMES[outcome];
     return {kind: `rollOutcome ${outcome}`, domain, rule: {...defaultRule("rollOutcome", "r"), data: {
-      outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(number ? {[number]: initial} : {}), ...(types ? {damageTypes: [(outcome === "damage-types") ? "cold" : "fire"]} : {})}}};
+      outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...((number && initial) ? {[number]: initial} : {}), ...((types === true) ? {damageTypes: [(outcome === "damage-types") ? "cold" : "fire"]} : {})}}};
   }))
 ];
 

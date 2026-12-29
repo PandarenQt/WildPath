@@ -1565,6 +1565,7 @@
         "automatic-miss": "Always misses",
         "minimum-natural": "A lower d20 counts as",
         "damage-types": "Weapon or spell damage can be",
+        "reroll-damage-die": "Rerolls damage dice showing at most",
         "ignore-resistance": "Damage ignores Resistance",
         "ignore-immunity": "Damage ignores Immunity",
         "maximum": "Dice are at their highest",
@@ -1578,6 +1579,10 @@
         "no-disadvantage": "Never has Disadvantage"
       },
       "Force": "Always, instead of its own type",
+      "OutcomeNumberHint": "Empty: no limit of its own.",
+      "FromTypes": "In place of",
+      "FromTypesHint": "Changes only damage of these types, extra damage too. Empty: the attack's own damage.",
+      "OnlyCritical": "Only on a Critical Hit",
       "Lifts": "Id of the \"Can't use\" rule",
       "LiftsHint": "The id of the rule that forbids it, such as transformed.",
       "AnyTags": "Tagged any of",

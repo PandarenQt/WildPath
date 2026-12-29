@@ -11,7 +11,7 @@ import {
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
-import {attackProficient, attackTags, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
+import {attackProficient, attackTags, weaponForms, withForcedDamageType, withTypeChanges} from "./combat-statistics.mjs";
 import {ATTACK_POOL} from "./click-attack.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
@@ -1380,20 +1380,33 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
   // Its weapon's dice rolled twice, the higher kept (Savage Attacker: `bestOfTwo`).
   const twice = component => ((runtimeDamage?.bestOfTwo && (component.provenance === "weapon-base") && component.dice)
     ? {...component, dice: {...component.dice, metadata: {...(component.dice.metadata ?? {}), bestOfTwo: true}}} : component);
-  const resolved = [...own, ...extras].map((component, index) => twice(floored(damageComponentForResolver({
+  // Its parts of a named type changed (`damageTypeChanges`), extra damage too; those a Critical Hit alone changes wait on the
+  // part for the creature hit (`metadata.onCritical`, componentsForTargetFromDamage).
+  const changes = normalizeArray(runtimeDamage?.damageTypeChanges);
+  const hasWeapon = own.some(part => part.provenance === "weapon-base");
+  const retyped = [...own, ...extras].map((component, index) => {
+    const part = withTypeChanges(component, changes.filter(change => !change.critical));
+    // One naming no type to change reaches the parts a plain `damage-types` does.
+    const onCritical = changes.filter(change => change.critical && (change.fromTypes || ((index < own.length)
+      && (!change.force || !hasWeapon || (component.provenance === "weapon-base")))));
+    return onCritical.length ? {...part, metadata: {...(part.metadata ?? {}), onCritical}} : part;
+  });
+  const resolved = retyped.map((component, index) => twice(floored(damageComponentForResolver({
     component: spell ? {...component, tags: [...new Set([...(component.tags ?? []), "spell"])]} : component,
     index,
     runtimeComponents,
     evaluationContext
   }))));
   // Its own dice at their highest, unrolled (`maximumDice`: Sword of Sharpness against an object); its extras are rolled.
-  const maximized = index => (runtimeDamage?.maximumDice === true) && (index < own.length);
+  // Those of the types `maximumDamageTypes` names are whosever they are.
+  const maximized = index => ((runtimeDamage?.maximumDice === true) && (index < own.length))
+    || (normalizeArray(runtimeDamage?.maximumDamageTypes).includes(resolved[index].damageType) && !resolved[index].metadata?.subtract);
   // The types its own parts may deal instead (`damageTypeOptions`: Exceptional Training's Force), its own type first, which
   // the damage adjustment picks from for each creature (withChosenDamageTypes).
   const typeOptions = (component, index) => {
     // Forced to one of several types (`forcedDamageTypes`), it picks among them.
     const forced = ((own[index]?.provenance === "weapon-base") || !own.some(part => part.provenance === "weapon-base")) ? forcedTypes : [];
-    const others = (index < own.length) ? [...new Set([...forced, ...normalizeArray(runtimeDamage?.damageTypeOptions)])]
+    const others = (index < own.length) ? [...new Set([...normalizeArray(changes.length ? component.metadata?.damageTypeOptions : null), ...forced, ...normalizeArray(runtimeDamage?.damageTypeOptions)])]
       .filter(type => type !== component.damageType) : [];
     return others.length ? [component.damageType, ...others] : null;
   };

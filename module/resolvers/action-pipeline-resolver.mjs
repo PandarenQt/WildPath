@@ -3250,39 +3250,53 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
   const entries = normalizeArray(values?.rerollDice);
   const due = entries.filter(entry => Boolean(entry?.late) === late);
   const empowered = late ? 0 : (Number(state.actionDefinition?.metadata?.empowered) || 0);
-  // Those for some damage types pick first, so one for any type is not used up on their dice.
-  const budgets = [...due.filter(entry => entry?.damageTypes?.length), {count: empowered}, ...due.filter(entry => !entry?.damageTypes?.length)]
-    .filter(entry => Number(entry?.count) > 0);
+  // Those for some damage types pick first, so one for any type is not used up on their dice. Those that make dice their
+  // highest (`maximum`) come before them all, and the damaged creature's own (`high`) last, on dice no other rolled again.
+  const own = due.filter(entry => !entry?.maximum && !entry?.high);
+  const budgets = [...due.filter(entry => entry?.maximum), ...own.filter(entry => entry?.damageTypes?.length), {count: empowered},
+    ...own.filter(entry => !entry?.damageTypes?.length), ...due.filter(entry => entry?.high)].filter(entry => Number(entry?.count) > 0);
   if ( !budgets.length || (!late && (values?.empowered === "done")) ) return null;
   const finished = kept => ({...kept, ...(late ? {rerollDice: entries.filter(entry => !entry?.late)} : {empowered: "done"})});
   // A penalty's dice (Reduce's 1d4 less) are not the spell's damage dice.
   const dice = normalizeArray(values?.components).map(component => ((component?.metadata?.subtract
-    || !budgets.some(({damageTypes}) => !damageTypes?.length || damageTypes.includes(component?.damageType))) ? null : rolledDamageDice(state, component)));
+    || !budgets.some(({damageTypes}) => !damageTypes?.length || damageTypes.includes(component?.damageType))) ? null
+    // Its dice are asked for only when one could be picked, showing at least `least` of `faces`.
+    : rolledDamageDice(state, component, (least, faces) => budgets.some(budget => (budget.maximum || budget.high
+      || (least <= rerollLimit(budget, faces)))))));
   const ask = dice.find(entry => entry?.ask)?.ask;
   if ( ask ) return {wait: waitResolutionStage({state: updateResolutionState(state, {input: {...input, damage: values}}),
     request: createResolutionRequest({...ask, resolutionId: state.id, stageId}), reason: "Which dice are rolled again depends on what each shows."})};
   const left = dice.flatMap((rolled, i) => normalizeArray(rolled?.results)
     .map((value, j) => ({i, j, value: Number(value), faces: Number(rolled.faces)})))
-    .filter(entry => (entry.faces > 0) && (entry.value < ((entry.faces + 1) / 2)))
+    .filter(entry => entry.faces > 0)
     .sort((a, b) => ((a.value - ((a.faces + 1) / 2)) - (b.value - ((b.faces + 1) / 2))));
+  const fits = ({maximum, high, threshold}, {value, faces}) => (maximum ? (value < faces)
+    : high ? ((value >= (threshold ?? 0)) && (threshold || (value > ((faces + 1) / 2)))) : (value <= rerollLimit({threshold}, faces)));
+  const highestFirst = {maximum: (a, b) => (b.faces - b.value) - (a.faces - a.value),
+    high: (a, b) => (b.value - ((b.faces + 1) / 2)) - (a.value - ((a.faces + 1) / 2))};
   const picked = [];
+  // Dice made their highest (`maximum` with a `count`), with no new roll.
+  const maximized = [];
   // A once-a-turn reroll with no die of its own to pick is not spent, though another rule's rolls one.
   const idle = new Set();
   for ( const budget of budgets ) {
     const {count, damageTypes} = budget;
-    const own = left.filter(entry => !damageTypes?.length || damageTypes.includes(values.components[entry.i].damageType)).slice(0, Number(count));
+    const own = left.filter(entry => (!damageTypes?.length || damageTypes.includes(values.components[entry.i].damageType)) && fits(budget, entry));
+    if ( budget.maximum || budget.high ) own.sort(budget.maximum ? highestFirst.maximum : highestFirst.high);
+    own.splice(Number(count));
     if ( !own.length ) idle.add(budget);
-    picked.push(...own);
+    if ( budget.maximum ) maximized.push(...own);
+    else picked.push(...own);
     for ( const entry of own ) left.splice(left.indexOf(entry), 1);
   }
-  if ( !picked.length ) {
+  if ( !picked.length && !maximized.length ) {
     const {rerollDice: _unused, ...rest} = values;
     return {values: finished(late ? values : {...rest, ...(entries.some(entry => entry?.late) ? {rerollDice: entries.filter(entry => entry?.late)} : {})}), state};
   }
   const bySize = new Map();
   for ( const entry of picked ) bySize.set(entry.faces, [...(bySize.get(entry.faces) ?? []), entry]);
   let current = state;
-  const rerolled = new Map();
+  const rerolled = new Map(maximized.map(entry => [`${entry.i}:${entry.j}`, entry.faces]));
   const spread = new Set();
   for ( const [faces, entries] of bySize ) {
     const requestId = requestIdFor(current, `damage-roll:empowered:${faces}${late ? ":late" : ""}`);
@@ -3320,13 +3334,19 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
   return {values: finished({...values, components, ...(entries.length ? {rerollDice: entries.filter(entry => !idle.has(entry))} : {})}), state: current};
 }
 
+/** The highest face a reroll takes on a die: its `threshold`, else any below the die's average. */
+function rerollLimit({threshold}, faces) {
+  return threshold ?? (Math.ceil((faces + 1) / 2) - 1);
+}
+
 /**
  * A rolled component's dice, `{number, faces, results}` (its first kind of die, as a digital roll's). A total typed in
  * (physical dice) shows no die: `{ask}`, the choice asking whoever typed it what each die shows, until its faces add up to
  * that total, so physical and digital dice are rolled again alike. Unasked when only one answer is possible; null when no
- * die of it can be below its average, or it has none.
+ * die of it can be picked (`matters`, of the least one can show), or it has none.
  */
-function rolledDamageDice(state, component) {
+
+function rolledDamageDice(state, component, matters) {
   // shortcut: dice multiplied, halved or bounded are never rolled again, as one die's change is not the total's.
   if ( isCompoundRoll(component?.expression) ) return null;
   if ( component?.dice?.results?.length ) return component.dice;
@@ -3343,7 +3363,7 @@ function rolledDamageDice(state, component) {
   if ( total >= sum(highest) ) return summary(highest);
   if ( dice.length === 1 ) return summary([total]);
   // The least one of its dice can show, with every other at its best.
-  if ( (total - (sum(highest) - faces)) >= ((faces + 1) / 2) ) return null;
+  if ( !matters(total - (sum(highest) - faces), faces) ) return null;
   for ( let attempt = 1; ; attempt++ ) {
     const id = `damage-dice:${attempt}`;
     const requestId = `${request.id}:${id}`;

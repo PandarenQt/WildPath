@@ -40,7 +40,7 @@ const ALSO_READ_AT = {
     + "tagsAll whileStatus whileStatus.allies whileStatus.foes unlessStatus givenStatus heldUntilGiven natural requires",
   Modifier: "onlyWhen",
   RollMode: "onlyWhen",
-  RollOutcome: "force damageTypes threshold widen count dice once onlyWhen",
+  RollOutcome: "force damageTypes fromTypes critical threshold widen count dice once onlyWhen",
   ExtraDamage: "id natural minimum subtract damageTypes metadata",
   DamageDieMinimum: "minimum damageTypes",
   DamageReduction: "amount damageTypes tags attackOnly from notFrom",
@@ -185,7 +185,7 @@ export function wordsOf(items) {
       say("shape", `${root}:${at}`);
       if ( (key === "tags") && Array.isArray(entry) ) say("given", entry);
       if ( (key === "tagsAll") || (key === "tagsAny") ) say("tag", entry);
-      if ( ["damageType", "damageTypes", "allowedDamageTypes"].includes(key) || (at === "rider.reduceDamage.types") ) say("damage", entry);
+      if ( ["damageType", "damageTypes", "allowedDamageTypes", "fromTypes"].includes(key) || (at === "rider.reduceDamage.types") ) say("damage", entry);
       if ( key === "conditionId" ) say("condition", entry);
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);

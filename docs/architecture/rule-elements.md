@@ -1773,6 +1773,18 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   every part). With several types, each creature takes the one that deals it the most. What reads the attack's type
   (extra damage, a rider's or a choice's with none of its own, `critical-dice`, Graze) reads the new one. A blade that burns for a minute is
   `{domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true}` on a timed effect.
+  **`fromTypes: [...]` (2026-12-29)** changes only the parts that deal one of those types, whosever they are (extra damage
+  too): `{domains: ["damage.spell"], outcome: "damage-types", fromTypes: ["fire"], damageTypes: ["cold"], force: true}`
+  (`withTypeChanges`). **`critical: true`** changes them only on a creature the attack scored a Critical Hit on (the part's
+  `metadata.onCritical`, componentsForTargetFromDamage); without `fromTypes` it reaches the parts a plain one does.
+- **Some of the damage dice (2026-12-29).** On `damage.*`: `maximum` with `damageTypes` makes every die of those types its
+  highest, extra damage's too; with `count` (1-10), that many of the dice already rolled, those that gain the most, become
+  their highest with no new roll. `reroll-damage-die` with `threshold` (1-20) rolls again its dice showing that or lower:
+  every one, or `count` of them. On `attacked` it is the damaged creature's: the highest dice of an attack on it alone (or
+  those showing `threshold` or higher) are rolled again; it takes no `once`. All go through `empoweredReroll`'s budgets
+  (`rerollDice`: `{count, damageTypes?, threshold?, maximum?, high?}`), so typed totals are asked for their faces alike.
+- `damage-types` with `fromTypes`, `maximum` with either field, and `reroll-damage-die` with `threshold` count on any
+  damage the creature's Actions deal, a save's too (`countsWithoutAttack`); every older shape stays an attack's own.
 
 **Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
 fields, change the Hit Point Dice its creature spends:

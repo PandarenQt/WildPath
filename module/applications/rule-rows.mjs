@@ -1,5 +1,5 @@
 import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
-  WHILE_PREDICATES, ruleDomains,
+  WHILE_PREDICATES, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
@@ -135,7 +135,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
       isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",
       capChoices: row.kind === "cap" ? CAP_RESOURCES.map(id => ({id, label: `WILDPATH.RULES.Cap.${id}`, on: row.caps[id]})) : [],
-      o: ROLL_OUTCOMES[row.outcome] ?? {}, canForce: row.outcome === "damage-types",
+      // Healing's `maximum` is all its dice: no number and no types beside it.
+      o: ((row.kind === "rollOutcome") && onHealing(row.appliesTo)) ? {} : (ROLL_OUTCOMES[row.outcome] ?? {}), canForce: row.outcome === "damage-types",
       hasAppliesTo: ["bonus", "rollMode", "extraDamage", "proficiency"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
       // One stored that an aura does not reach stays its choice: a select without it would post its first.
       appliesToChoices: ((row.kind === "rollOutcome") || inAura) ? Object.fromEntries([...new Set([

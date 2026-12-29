@@ -42,10 +42,12 @@ const ATTACK_DOMAINS = ["attack", "attack.melee", "attack.ranged", "attack.weapo
 /**
  * The forced outcomes a `RollOutcome` row offers: the domains each is read on (`saves`: `save` and each ability's;
  * `tests`: those and checks; `d20`: attacks too), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
- * damage types (`types`). "critical-widen" is `critical-range`'s `widen`.
+ * damage types (`types`; "optional" when none means any). `optional`: its number may be left out. `fromTypes`: the types it
+ * changes; `critical`: only on a Critical Hit. "critical-widen" is `critical-range`'s `widen`. A healing domain has none of
+ * those choices (`onHealing`).
  */
 export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d20" | readonly string[]; number?: string; min?: number; max?: number;
-  initial?: number; types?: boolean}>> = Object.freeze({
+  initial?: number; types?: boolean | "optional"; optional?: boolean; fromTypes?: boolean; critical?: boolean}>> = Object.freeze({
   "critical-range": {on: ATTACK_DOMAINS, number: "threshold", min: 2, max: 20, initial: 19},
   "critical-widen": {on: ATTACK_DOMAINS, number: "widen", min: 1, max: 18, initial: 1},
   "critical-dice": {on: DAMAGE_DOMAINS, number: "dice", min: 1, max: 10, initial: 1, types: true},
@@ -55,10 +57,11 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
   "no-critical": {on: ["attacked", ...ATTACK_DOMAINS]},
   "automatic-miss": {on: ["attacked"]},
   "minimum-natural": {on: "d20", number: "threshold", min: 1, max: 20, initial: 10},
-  "damage-types": {on: DAMAGE_DOMAINS, types: true},
+  "damage-types": {on: DAMAGE_DOMAINS, types: true, fromTypes: true, critical: true},
+  "reroll-damage-die": {on: ["attacked", ...DAMAGE_DOMAINS], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional"},
   "ignore-resistance": {on: DAMAGE_DOMAINS, types: true},
   "ignore-immunity": {on: DAMAGE_DOMAINS, types: true},
-  maximum: {on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"]},
+  maximum: {number: "count", min: 1, max: 10, optional: true, types: "optional", on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"]},
   double: {on: [...DAMAGE_DOMAINS, "healing.hitDie"]},
   "automatic-success": {on: "tests"},
   "automatic-failure": {on: "tests"},
@@ -300,6 +303,8 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     outcomeReadOnly: (kind === "rollOutcome") && !ROLL_OUTCOMES[outcome],
     outcomeNumber: number(data[ROLL_OUTCOMES[outcome]?.number ?? ""]) ?? "",
     force: data.force === true,
+    fromTypes: listText(data.fromTypes),
+    onlyCritical: data.critical === true,
     onlyWhen: typeof data.onlyWhen === "string" ? data.onlyWhen : "",
     asksWhen: SITUATIONAL_KINDS.includes(kind) && domains.length > 0 && domains.every(domain => SITUATIONAL_DOMAINS.test(domain)),
     anyTags: tags?.anyTags ?? "", allTags: tags?.allTags ?? "", notTags: tags?.notTags ?? "",
@@ -347,7 +352,7 @@ const ROW_DATA: Record<string, readonly string[]> = {
   light: ["bright", "dim", "angle", "sunlight"],
   cap: ["resources", "resource", "maximum", "max"],
   armorClass: ["value", "valueExpression", "armor", "minimum"],
-  rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "onlyWhen"],
+  rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "fromTypes", "critical", "onlyWhen"],
   unaffected: ["actions"],
   allow: ["actions", "lifts"],
   aura: ["radius", "affects", "ruleElements"],
@@ -391,7 +396,8 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       if ( (row.kind === "testOffer") && (rule.data?.reaction === "others") ) gaps.add(`${name}.reaction`);
       if ( row.forbidReadOnly ) gaps.add(`${name}.actions`);
       const data = {...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {})};
-      for ( const key of Object.keys(data) ) if ( !ROW_DATA[row.kind]!.includes(key) && (key !== "label") ) gaps.add(`${name}.${key}`);
+      const shown = [...ROW_DATA[row.kind]!, ...((row.kind === "rollOutcome") ? [ROLL_OUTCOMES[row.outcome]?.number ?? ""] : [])];
+      for ( const key of Object.keys(data) ) if ( !shown.includes(key) && (key !== "label") ) gaps.add(`${name}.${key}`);
       if ( row.kind === "aura" ) visit(rule.data?.ruleElements);
     }
   };
@@ -434,9 +440,11 @@ export function defaultRule(kind: string, id: string): Data {
 /** A new `RollOutcome`'s own data: its outcome, its first number and, where it needs one, a damage type. */
 function outcomeData(outcome: string): Data {
   const {number: key, initial, types} = ROLL_OUTCOMES[outcome]!;
-  return {outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(key ? {[key]: initial} : {}),
-    ...((types && !key) ? {damageTypes: ["fire"]} : {})};
+  return {outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...((key && initial) ? {[key]: initial} : {}),
+    ...(((types === true) && !key) ? {damageTypes: ["fire"]} : {})};
 }
+/** A row's number, damage types and Critical Hit choices are for damage or attacks: healing and rests have none of them. */
+export const onHealing = (domain: string) => /^healing(\.|$)/.test(domain);
 
 /** Fold one submitted row into its stored rule. */
 function writeRule(stored: Data | undefined, row: Data, model: Data | undefined, field: string, errors: RuleError[], options: RuleOptions,
@@ -634,20 +642,30 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       if ( model.outcomeReadOnly ) break;
       if ( changed("outcome") && ROLL_OUTCOMES[row.outcome] ) {
         // Another outcome starts from its own data; what it applies to stays where the new one is read there too.
-        for ( const key of ["threshold", "widen", "dice", "damageTypes", "force"] ) set(key, undefined);
+        for ( const key of ["threshold", "widen", "dice", "count", "once", "damageTypes", "force", "fromTypes", "critical"] ) set(key, undefined);
         for ( const [key, value] of Object.entries(outcomeData(row.outcome)) ) set(key, value);
         const allowed = ruleDomains("rollOutcome", options.abilities ?? [], row.outcome);
         const kept = [].concat(rule.data.domains ?? rule.domains ?? []).filter(domain => allowed.includes(domain));
         set("domains", kept.length ? kept : [allowed[0]]);
         break;
       }
-      const {number: key, min, max, types} = ROLL_OUTCOMES[model.outcome]!;
-      if ( key && changed("outcomeNumber") ) {
+      const {number: key, min, max, types, optional, fromTypes, critical} = ROLL_OUTCOMES[model.outcome]!;
+      if ( key && (model.outcome === "maximum") && onHealing(String(row.appliesTo ?? model.appliesTo)) ) {
+        for ( const own of [key, "damageTypes"] ) set(own, undefined);
+        break;
+      }
+      if ( fromTypes && changed("fromTypes") ) set("fromTypes", String(row.fromTypes ?? "").trim() ? listOf(row.fromTypes) : undefined);
+      if ( critical && changed("onlyCritical") ) set("critical", row.onlyCritical ? true : undefined);
+      if ( key && optional && changed("outcomeNumber") && !String(row.outcomeNumber ?? "").trim() ) set(key, undefined);
+      else if ( key && changed("outcomeNumber") ) {
         const value = number(row.outcomeNumber);
         if ( Number.isInteger(value) && (value! >= min!) && (value! <= max!) ) set(key, value);
         else errors.push({field: `${field}.${index}.outcomeNumber`, key: "WholeNumber", data: {min: String(min), max: String(max)}});
       }
-      if ( types && changed("damageTypes") ) set("damageTypes", listOf(row.damageTypes));
+      if ( types && changed("damageTypes") ) {
+        const listed = listOf(row.damageTypes);
+        set("damageTypes", ((types === "optional") && !listed.length) ? undefined : listed);
+      }
       if ( (model.outcome === "damage-types") && changed("force") ) set("force", row.force ? true : undefined);
       break;
     }

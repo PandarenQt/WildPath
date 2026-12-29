@@ -1350,6 +1350,10 @@ function abilityScoreRuleElement(ruleElement, context) {
 }
 
 const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"]);
+/** The damage a creature's own Actions deal, not the damage it takes (`damage.received`). */
+const DEALT_DAMAGE = /^damage(?!\.received)(\.|$)/;
+/** A `count` that takes every die: more than any damage roll has, and a number a stored state keeps. */
+const EVERY_DIE = 1000;
 /** The domains each of these outcomes is read on: a RollOutcome on none of its own is refused, a new outcome's on any other. */
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
@@ -1410,6 +1414,13 @@ function rollOutcomeRuleElement(ruleElement) {
   // those of Temporary Hit Points (Supreme Healing).
   // `reroll` on `healing` or `healing.spell`: its creature's healing dice showing `threshold` or lower are rolled once more,
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
+  // `damage-types` with `fromTypes`: every part of the damage that deals one of those types changes, extra damage too, and no
+  // other; with `critical: true`, only on a creature it scored a Critical Hit on. `maximum` on `damage.*` with `damageTypes`:
+  // every damage die of those types, extra damage's too; with `count`, that many of its rolled damage dice (the ones that
+  // gain most) become their highest. `reroll-damage-die` with a `threshold`: its dice showing that or lower, every one of
+  // them unless `count` says how many. On `attacked` it is the damaged creature's rule: the highest dice of the damage an
+  // attack on it alone rolled, or those showing `threshold` or higher, are rolled again.
+  // Those four shapes count on any damage its Actions deal, a save's too; the others on `damage.*` on an attack's.
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
     "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"].includes(data.outcome) ) {
@@ -1434,6 +1445,32 @@ function rollOutcomeRuleElement(ruleElement) {
   }
   if ( !domains.length ) return handlerFailure("RollOutcome RuleElement requires domains.");
   const damageTypes = normalizeStrings(data.damageTypes);
+  const fromTypes = (data.outcome === "damage-types") ? normalizeStrings(data.fromTypes) : [];
+  if ( (data.outcome === "damage-types") && (data.fromTypes != null) && !fromTypes.length ) {
+    return handlerFailure("A damage-types RollOutcome's fromTypes must name the damage types it changes.");
+  }
+  const critical = (data.outcome === "damage-types") && (data.critical === true);
+  if ( (data.outcome === "damage-types") && (data.critical != null) && (typeof data.critical !== "boolean") ) {
+    return handlerFailure("A RollOutcome's critical must be true or false.");
+  }
+  // Only damage's `maximum` picks its dice; healing's is all of them.
+  const picksDice = (data.outcome === "maximum") && ((data.count != null) || (damageTypes.length > 0));
+  if ( picksDice && domains.some(domain => !DEALT_DAMAGE.test(domain)) ) {
+    return handlerFailure("A maximum RollOutcome's count and damageTypes apply to damage only.");
+  }
+  if ( picksDice && (data.count != null) && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
+    return handlerFailure("A maximum RollOutcome needs a count from 1 to 10.");
+  }
+  if ( data.outcome === "reroll-damage-die" ) {
+    const against = domains.filter(domain => /^attacked(\.|$)/.test(domain));
+    if ( against.length && ((against.length < domains.length) || (data.once != null)) ) {
+      return handlerFailure("A reroll-damage-die RollOutcome on attacked is on no other domain, and has no once.");
+    }
+    const lowest = Number(data.threshold);
+    if ( (data.threshold != null) && !(Number.isInteger(lowest) && (lowest >= 1) && (lowest <= 20)) ) {
+      return handlerFailure("A reroll-damage-die RollOutcome's threshold must be from 1 to 20.");
+    }
+  }
   if ( ["ignore-resistance", "ignore-immunity", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
     return handlerFailure(`A${data.outcome.startsWith("ignore") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
   }
@@ -1454,11 +1491,13 @@ function rollOutcomeRuleElement(ruleElement) {
   if ( (data.outcome === "reroll") && domains.some(domain => !["healing", "healing.spell"].includes(domain)) ) {
     return handlerFailure("A reroll RollOutcome applies to healing or healing.spell only.");
   }
-  const thresholded = ["critical-range", "minimum-natural", "reroll"].includes(data.outcome) && !widens;
+  const rerollsAll = (data.outcome === "reroll-damage-die") && (data.threshold != null);
+  const thresholded = rerollsAll || (["critical-range", "minimum-natural", "reroll"].includes(data.outcome) && !widens);
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
-      ...(["ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
-      ...((data.outcome === "reroll-damage-die") ? {count, once: data.once ?? null} : {}),
+      ...(["ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) || (picksDice && damageTypes.length) ? {damageTypes} : {}),
+      ...((data.outcome === "reroll-damage-die") ? {count: (rerollsAll && (data.count == null)) ? EVERY_DIE : count, once: data.once ?? null} : {}),
+      ...((picksDice && (data.count != null)) ? {count} : {}), ...(fromTypes.length ? {fromTypes} : {}), ...(critical ? {critical} : {}),
       ...((data.outcome === "critical-dice") ? {dice} : {}), ...(((data.outcome === "damage-types") && (data.force === true)) ? {force: true} : {}),
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]
