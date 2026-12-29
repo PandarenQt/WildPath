@@ -1659,6 +1659,8 @@ function testOfferRuleElement(ruleElement, context) {
   if ( (change === "before") && !((spec.before === "normal") || (normalizeArray(spec.before).length && normalizeArray(spec.before).every(mode => ["advantage", "disadvantage"].includes(mode)))) ) {
     return invalid("made before the roll gives advantage, disadvantage or a choice of both, or makes the roll normal.");
   }
+  const unread = (change === "before") && ["natural", "against", "tagsAll", "givenStatus", "rangeTo", "unseen", "refundOnFail"].find(key => spec[key] != null);
+  if ( unread ) return invalid(`made before the roll does not know ${unread}: narrow it with a predicate.`);
   if ( (spec.targeted != null) && !((change === "before") && (tests.length === 1) && (tests[0] === "attack")) ) return invalid("with targeted is made before an attack roll against its bearer.");
   if ( (change === "uncritical") && !spec.side ) return invalid("with uncritical answers a foe: it needs a side.");
   if ( (spec.amount != null) && !whole(spec.amount) ) return invalid("amount is a whole number from 1.");

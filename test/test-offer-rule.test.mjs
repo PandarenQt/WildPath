@@ -84,6 +84,7 @@ test("a TestOffer that could not work is refused", () => {
     {tests: ["save"], pool: "embers", reroll: true, spend: {max: 3}}, {tests: ["save"], pool: "embers", add: 1, spend: {max: 0}},
     {tests: ["save"], before: "later"}, {tests: ["save"], before: []}, {tests: ["save"], before: "advantage", add: 1}, {tests: ["save"], before: ["normal", "advantage"]},
     {tests: ["save"], before: "disadvantage", targeted: true}, {tests: ["attack"], reroll: true, targeted: true},
+    {tests: ["save"], before: "advantage", against: ["frightened"]}, {tests: ["attack"], before: "advantage", tagsAll: ["spell"]},
     {tests: ["save"], add: 1, side: "friends"}, {tests: ["save"], succeed: true, side: "foes"}, {tests: ["save"], add: 1, amount: 0}] ) {
     assert.ok(refused(data), JSON.stringify(data));
   }

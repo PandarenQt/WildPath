@@ -899,6 +899,17 @@ test("a failed check opens the same window as check.failed, with how far it miss
   const {event} = failed.metadata.reactionWindows.at(-1);
   assert.deepEqual([event.type, event.data.total, event.data.margin, event.source.actorId], [CHECK_FAILED, 9, -4, escaper.id]);
   assert.deepEqual([plan(9, CHECK_SUCCEEDED).pendingRequests, plan(16, CHECK_FAILED).pendingRequests], [[], []], "each outcome tells its own event");
+  // A contest nobody it was aimed at takes part in (`Unaffected`) is no failed check; one its opponent's rules win is.
+  const foe = targetRef(bard.id);
+  const tug = {...escape, id: "action:test-tug", targeting: {type: "single", required: true, count: 1}, check: {skill: "athletics", contest: {skills: ["athletics"]}}};
+  const contested = (id, extra) => planStagedActionResolution({id: `resolution:${id}`, actor: escaper, action: actionItem(tug),
+    source: {actorId: escaper.id, actorRef: escaper.uuid}, targets: [foe], targetActors, ...extra,
+    services: bystanderServices({reactor: bard, trigger: reactorTrigger(bard, words, CHECK_FAILED), targetActors, targets: [targetRef(escaper.id)]})}).state;
+  const windows = state => (state.metadata.reactionWindows ?? []).map(window => window.event.type).filter(type => type === CHECK_FAILED);
+  const side = outcome => ({check: {skill: "athletics", contest: {skills: ["athletics"]}, opponent: {roller: foe, skill: "athletics", ...(outcome ? {outcome} : {})}}});
+  const spared = contested("tug-untouched", {...side(), context: {unaffected: [foe]}});
+  assert.deepEqual([spared.results.checkResolution?.success, windows(spared)], [false, []], JSON.stringify(spared.errors));
+  assert.deepEqual(windows(contested("tug-lost", side("automatic-success"))), [CHECK_FAILED]);
 });
 
 test("Cutting Words on a contest: the opponent's check that held is lowered, and the lost contest is won", async () => {

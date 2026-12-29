@@ -2030,6 +2030,9 @@ test("reportReactionCompleted: a use with when \"missed\" runs only once the att
   const again = {source: attacker, targets: [attacker], actionDefinition: {id: "action:again", uses: [{action: "answered", target: "other"}]},
     sourceEvent: {source: attacker, targets: [ally], data: {action: {id: "spear"}}}};
   assert.deepEqual(usedDefinitionActions(again).map(use => [use.actionId, use.targets.map(target => target.tokenId)]), [["spear", ["orc-token", "ally-token"]]]);
+  // Two weapons of one kind share a definition id: the very Item that missed is used.
+  const second = {...again, sourceEvent: {...again.sourceEvent, data: {action: {id: "spear", uuid: "Scene.s.Token.orc-token.Actor.orc.Item.second"}}}};
+  assert.equal(usedDefinitionActions(second)[0].actionId, "second");
   assert.deepEqual([{...again, sourceEvent: {...again.sourceEvent, source: ally}}, {...again, sourceEvent: null}].map(state => usedDefinitionActions(state)),
     [[], []], "never another's Action, nor without an event");
 });

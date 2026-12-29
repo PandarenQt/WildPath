@@ -877,7 +877,7 @@ none, kept as written by the normalizer):
   `uses` and writes the chosen attack's own Action Item id there.
   `"answered"` (2026-12-29) is the Action a reaction answers, when its own creature made it: a reaction to its own
   `attack.miss` with `uses: [{action: "answered", target: "other"}]` makes that attack again at another creature. It runs
-  the Action as it is written, paying nothing for its turn, not with the choices the missed one was made with.
+  that same Item's Action as it is written, paying nothing for its turn, not with the choices the missed one was made with.
 - `target` (default `same`): its completed targets; `pick`: one creature within the used Action's reach (5 ft unless it
   says more), else its long range, else its normal range, that is not on its creature's side (`targetChoice: {from:
   "creatures", range, notAllied: true}`; `notAllied` is a validated boolean). `other` (2026-12-29): a pick that leaves out the

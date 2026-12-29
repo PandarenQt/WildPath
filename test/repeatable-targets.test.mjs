@@ -368,9 +368,9 @@ test("a redirect keeping the attack's roll (Cloud Rune) compares the roll of the
 });
 
 test("a redirect keeping the attack's roll lands a natural 20 whatever the new creature's AC (Q48), and a lower roll still misses it", () => {
-  const moved = (id, natural, {attack={}, against=25}={}) => {
+  const moved = (id, natural, {attack={}, against=25, share}={}) => {
     let state = planRays(id, ["orc"], {attack, durability: {targetSystems: {"token-orc": health(30), "token-ally": health(30)},
-      redirectsByTarget: {"token-orc": {id: "ally", actorId: "actor-ally", tokenId: "token-ally", sameRollAgainst: against}}}}).state;
+      redirectsByTarget: {"token-orc": {id: "ally", actorId: "actor-ally", tokenId: "token-ally", sameRollAgainst: against, ...(share ? {share} : {})}}}}).state;
     state = answer(state, "attack-roll", {natural, total: natural});
     state = answer(state, "attack-roll:2", {natural: 2, total: 2});
     state = answer(state, "attack-roll:3", {natural: 2, total: 2});
@@ -380,6 +380,8 @@ test("a redirect keeping the attack's roll lands a natural 20 whatever the new c
   };
   assert.deepEqual(moved("resolution:rays-redirect-natural", 20), [["token-ally", 30, 23]], "a natural 20 against AC 25: it lands");
   assert.deepEqual(moved("resolution:rays-redirect-nineteen", 19), [["token-ally", 30, 30]], "19 against AC 25: it misses, no damage");
+  assert.deepEqual(moved("resolution:rays-redirect-share", 19, {share: 0.5}), [["token-orc", 30, 26], ["token-ally", 30, 30]],
+    "only the share that moves misses: 4 of the 7 stay on the orc");
   assert.deepEqual(moved("resolution:rays-redirect-improved", 19, {attack: {policy: {criticalHitThreshold: 19}}}),
     [["token-ally", 30, 23]], "a natural 19 in a 19-20 critical range (Improved Critical) lands too");
   // The orc's Half cover (-2 against it) is its own: the 19 it rolled is 17 against the orc, and 19 again against the ally.

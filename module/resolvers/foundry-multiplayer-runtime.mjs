@@ -2264,8 +2264,10 @@ export function usedDefinitionActions(state, answered=null) {
   const targets = completedTargetRefs(state).map(idsOf);
   const event = state?.sourceEvent ?? null;
   const own = event?.source?.tokenId && (event.source.tokenId === state.source?.tokenId);
+  // By its own Item: two weapons of one kind may share a definition id.
+  const made = own && (/\.Item\.([^.]+)$/u.exec(String(event.data?.action?.uuid ?? ""))?.[1] ?? event.data?.action?.id);
   return (definition?.uses ?? []).map((use, index) => ({use, index,
-    actionId: String(((use?.action === "answered") ? own && event.data?.action?.id : use?.action) || ""),
+    actionId: String(((use?.action === "answered") ? made : use?.action) || ""),
     targets: (use?.target === "other") ? [...targets, ...normalizeArray(event?.targets).map(idsOf)] : targets}))
     .filter(({use, actionId}) => actionId && ((use?.when !== "missed") || (answered?.missed === true)));
 }

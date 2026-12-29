@@ -614,6 +614,8 @@ function checkOutcomeReactionEvent(state) {
   const opponent = contestHeld(input.check, result) ? input.check.opponent : null;
   if ( !input.check || !result?.ok ) return null;
   const failed = !result.success && !opponent;
+  // Everyone it was aimed at is untouched by it: nobody contested it, so nothing was tried or failed.
+  if ( failed && input.check.contest && !input.check.contest.by && targetedNobody(state) ) return null;
   const own = state.actionContext?.source ?? input.source ?? state.source ?? null;
   const check = opponent ?? input.check;
   return createAutomationEvent({
@@ -5975,8 +5977,6 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
     // A natural 20 (its critical range) hits the new creature too (Q48); an override's critical hits only by its total.
     const natural = isNaturalCriticalHit(hit?.roll?.die, {...ATTACK_DEFAULT_POLICY, ...policy});
     const missed = !natural && Number.isFinite(sameRollAgainst) && Number.isFinite(total) && (total < sameRollAgainst);
-    if ( missed ) return {...result, target: clonePlain(to), redirectedFrom: clonePlain(result.target), total: 0, components: [], byDamageType: {},
-      missed: true};
     const amounts = normalizeArray(result.components).map(component => Number(component.amount) || 0);
     const taken = (share < 1) ? splitTotal(Math.floor(amounts.reduce((sum, amount) => sum + amount, 0) * share), amounts) : amounts;
     const part = (share < 1) ? withComponents(result, result.components.map((component, index) => ({...component, amount: taken[index]}))) : result;
@@ -5985,7 +5985,8 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
       return {...component, damageType: asType, metadata: kept};
     })) : part;
     return [...((share < 1) ? [withComponents(result, result.components.map((component, index) => ({...component, amount: amounts[index] - taken[index]})))] : []),
-      {...retyped, target: clonePlain(to), redirectedFrom: clonePlain(result.target)}];
+      {...retyped, target: clonePlain(to), redirectedFrom: clonePlain(result.target),
+        ...(missed ? {total: 0, components: [], byDamageType: {}, missed: true} : {})}];
   })};
 }
 

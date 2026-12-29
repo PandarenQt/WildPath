@@ -2948,7 +2948,8 @@ option each) or `"normal"` (its Advantage or Disadvantage taken away). It is ask
 `rollModeOffer` is (`withRollModeOffers`, classes-and-spellcasting.md, "A roll's mode cancelled before its d20"), and only when it would change the
 roll's mode. It reaches whom any test offer reaches: its own rolls; with a `range` its allies' too; with `side: "both"` or
 `"foes"` an enemy's (never one its bearer can't see). `others: true` leaves out its own rolls, and `targeted: true` (attacks
-only) answers an attack whose one target is its bearer. The predicate sees the roll's context; in a contest where the
+only) answers an attack whose one target is its bearer. `natural`, `against`, `tagsAll`, `givenStatus`, `rangeTo`,
+`unseen` and `refundOnFail` are refused beside it, and its pool's `pool.changed` tells no `test`. The predicate sees the roll's context; in a contest where the
 other side picks a skill, no skill yet. Limit: only an Action's rolls ask it, not a roll from the sheet or Initiative.
 
 ```js
