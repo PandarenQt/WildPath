@@ -623,11 +623,11 @@ test("damagedByAllyOfSource: a charm ends on damage from its giver or the giver'
 
 test("a mark ends once its giver attacks another creature, or ends its turn without having attacked its own", async () => {
   const mark = (id, endsWhen, extra={}) => ({id, flags: {wildpath: {conditionEffect: {sourceRef: "actor:knight", definition: {endsWhen}, ...extra}}}});
-  const run = async (attacked, {then=[], turn=0, round=2}={}) => {
+  const run = async (attacked, {turn=0, round=2, late=false}={}) => {
     const actor = (id, effects) => Object.assign(recorded(id, []), {id, uuid: `Actor.${id}`, documentName: "Actor", effects, flags: {wildpath: {}},
       setFlag: async function(_scope, key, value) { this.flags.wildpath[key] = value; }});
     const knight = actor("knight", []);
-    const orc = actor("orc", [mark("duel", "sourceAttacksOther"), mark("stay", "sourceTurnWithoutAttack"),
+    const orc = actor("orc", late ? [] : [mark("duel", "sourceAttacksOther"), mark("stay", "sourceTurnWithoutAttack"),
       mark("new", "sourceAttacksOther", {metadata: {resolutionIds: ["now"]}}), mark("spells", {when: "sourceAttacksOther", actions: {tagsAny: ["spell"]}})]);
     const goblin = actor("goblin", []);
     const actors = [knight, orc, goblin];
@@ -639,12 +639,15 @@ test("a mark ends once its giver attacks another creature, or ends its turn with
     for ( const target of attacked ) await endEffectsWhenAttacked({state: {id: "now", source: {tokenRef: "knight"},
       results: {attackResolution: {results: target.map(id => ({ok: true, hit: false, target: {tokenId: id}}))}}}}, {fromUuid: async () => tokens.get("knight"), game});
     const during = [...orc.deletions];
+    if ( late ) orc.effects = [mark("late", "sourceTurnWithoutAttack")];
     await endEffectsAtTurnEnd({combatant: {actor: knight, token: tokens.get("knight"), combat}, context: {round, turn}}, {game});
     return [during, orc.deletions.slice(during.length)].map(list => list.map(({ids, options}) => [ids, options.wildpath.endedBy]));
   };
   const unattacked = [[["stay"], "sourceTurnWithoutAttack"]];
   assert.deepEqual(await run([]), [[], unattacked]);
   assert.deepEqual(await run([["orc"]]), [[], []], "attacked, even on a miss");
+  const unmarked = await run([["goblin"]], {late: true});
+  assert.deepEqual([(await run([["orc"]], {late: true}))[1], unmarked[1]], [[], [[["late"], "sourceTurnWithoutAttack"]]], "marked after the attack, the same turn");
   assert.deepEqual(await run([["orc"]], {round: 3}), [[], unattacked], "not in the turn that ended");
   assert.deepEqual(await run([["goblin"]]), [[[["duel"], "sourceAttacksOther"]], unattacked], "the mark this attack gave, and one ended by spell attacks, stay");
   assert.deepEqual(await run([["goblin", "orc"]]), [[[["duel"], "sourceAttacksOther"]], []], "both at once");

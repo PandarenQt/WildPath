@@ -64,6 +64,13 @@ test("without a grid an ooze's halves stand in its space and right beside it", a
     (halves[1].x !== 1000) || (halves[1].y !== 1000)], [true, true, true]);
 });
 
+test("a leashed summon keeps where it was set down (`placed`), at its own height and not its flying caster's", async () => {
+  const {cast, caster} = gridlessRig();
+  caster.elevation = 60;
+  const [spirit] = await cast({endsWhen: {when: "placeFar", feet: 30}}, near);
+  assert.deepEqual(spirit.flags.wildpath.summon.placed, {x: spirit.x, y: spirit.y, elevation: 0});
+});
+
 test("a summon with no room tells the GM how many came, and with none leaves no Concentration", async t => {
   const wolf = {uuid: "Actor.wolf", items: []};
   const notices = [];

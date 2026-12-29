@@ -896,7 +896,7 @@ function applySelectionsToDefinition({baseDefinition, selections, context}) {
   errors.push(...boundNumberErrors(baseDefinition, definition, selections));
   const zero = selections.find(selection => selection.active && (Number(selection.value) === 0)
     && normalizeArray(selection.choiceDefinition?.effects).some(effect => (normalizeEffectType(effect.type ?? effect.kind) === "spend-amount")
-      && (effect.resourceId || normalizeArray(effect.pools).length) && (effect.collection !== "summon")));
+      && (effect.resourceId || normalizeArray(effect.pools).length || (finiteNumber(effect.faces) > 0)) && (effect.collection !== "summon")));
   if ( zero && !["healing", "damage", "effects", "restores"].some(key => normalizeArray(definition[key]).length) ) {
     errors.push(choiceError(ACTION_CONFIGURATION_CODES.INVALID_CHOICE, zero.id, "Spending 0 leaves the Action nothing to do."));
   }

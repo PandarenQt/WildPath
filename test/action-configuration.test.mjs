@@ -809,6 +809,7 @@ test("spendAmount with faces and no pool divides free dice over an Action's part
     return [damage.map(entry => entry.expression.number), healing.map(entry => entry.expression.number), costs.allOf.length]; };
   assert.deepEqual([parts(divide(3, 2)), parts(divide(5, 0))], [[[3], [2], 0], [[5], [], 0]]);
   assert.equal(divide(3, 3).ok, false, "six of five");
+  assert.equal(divide(0, 0).ok, false, "none anywhere leaves it nothing to do");
 });
 
 test("a choice of how many Hit Dice to regain restores them of any size, and is refused with none spent", () => {

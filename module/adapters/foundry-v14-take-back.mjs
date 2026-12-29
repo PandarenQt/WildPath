@@ -231,8 +231,9 @@ export function createTakeBack({ isActiveGM, records, combats = () => [], fromUu
                 // The caster's mark of a spell that left nothing standing goes too; one that did keeps the End button.
                 if (concerns(group, data) || (!sustains && flagsOf(data).concentrationMarker))
                     await effect.delete({ ...NOT_ENDED });
+                // What its `ends.instead` lengthened too.
             }
-            else if (concerns(group, data) && !same(old, data)) {
+            else if ((group.ends.has(actor.uuid) || concerns(group, data)) && !same(old, data)) {
                 const { _id, ...values } = old;
                 await effect.update(values, { ...UNDO });
             }

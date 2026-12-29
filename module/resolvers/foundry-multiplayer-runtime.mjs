@@ -1875,7 +1875,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       if ( summons.length ) await dismissSummon(scene, summons.map(other => other.id));
       summons.forEach(dismissed);
     }
-    if ( endSummon && ownSummon && Number.isFinite(limit) && Number.isFinite(summoned)
+    if ( endSummon && ownSummon && !ends.instead && Number.isFinite(limit) && Number.isFinite(summoned)
       && await dispels({effect: {name: token.name}, level: summoned}) ) {
       await endSummon(scene, [token.id]);
       dismissed(token);
@@ -1895,7 +1895,8 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       if ( (metadata.tags ?? []).some(tag => tags.has(tag)) || (ends.contagions && metadata.contagion) ) ids.push(effect.id);
       else if ( Number.isFinite(limit) && Number.isFinite(level) ) {
         if ( level <= limit ) ids.push(effect.id);
-        else beyond.push({actor, effect, level});
+        // Its caster's check is to end a spell: `instead` picks only those within the level.
+        else if ( !ends.instead ) beyond.push({actor, effect, level});
       }
     }
     // `statuses`: each effect giving one of them, or given by the Action of that id, with every other effect its use gave from the same source (its effect
@@ -4735,27 +4736,31 @@ export async function spendDecoys({state}={}, {fromUuid=globalThis.fromUuid}={})
   return changed;
 }
 
+/** The effects on `holder` that `ends` picks and `giver` gave; whose they are is asked only of a creature with one. */
+function marksFrom(holder, giver, game, ends) {
+  return collectionContents(holder.effects).some(ends) ? effectsFrom(holder, giver, game).filter(ends) : [];
+}
+
 /**
  * The marks its attacker gave (`attacked`, the creatures it attacked): `sourceAttacksOther` ends one whose creature is not
- * the only one attacked, on any creature; for `sourceTurnWithoutAttack`, the marked creatures attacked this combat turn are kept
- * on the attacker (`flags.wildpath.attackedTurn`, `{turn, actors}`) until its turn ends (endEffectsAtTurnEnd). One this
- * attack has just given stays.
+ * the only one attacked, on any creature; for `sourceTurnWithoutAttack`, the creatures attacked this combat turn are kept
+ * on the attacker (`flags.wildpath.attackedTurn`, `{turn, actors}`) until its turn ends (endEffectsAtTurnEnd), marked or
+ * not, as a mark may be given after the attack. One this attack has just given stays.
  */
 async function markAttacks(attacker, attacked, {ends, appliedNow, game}) {
   if ( !game || !attacker?.uuid || !attacked.length ) return [];
   const ended = [];
   for ( const holder of new Set([...attacked, ...creaturesWithEffects(game)]) ) {
     if ( attacked.every(({uuid}) => uuid === holder.uuid) ) continue;
-    const marks = effectsFrom(holder, attacker, game).filter(effect => ends(effect, "sourceAttacksOther", appliedNow(effect)));
+    const marks = marksFrom(holder, attacker, game, effect => ends(effect, "sourceAttacksOther", appliedNow(effect)));
     if ( marks.length ) ended.push(...await endEffects(holder, marks.map(effect => ({effect, when: "sourceAttacksOther"}))));
   }
   const turn = combatTurnKey(attacker, game);
-  const marked = attacked.filter(holder => effectsFrom(holder, attacker, game).some(effect => endsOn(effect, "sourceTurnWithoutAttack")))
-    .map(holder => holder.uuid);
+  const now = attacked.map(({uuid}) => uuid);
   const record = attacker.flags?.wildpath?.attackedTurn;
   const earlier = (record?.turn === turn) ? normalizeArray(record.actors) : [];
-  if ( turn && marked.some(uuid => !earlier.includes(uuid)) ) {
-    await attacker.setFlag?.("wildpath", "attackedTurn", {turn, actors: [...new Set([...earlier, ...marked])]});
+  if ( turn && now.some(uuid => !earlier.includes(uuid)) ) {
+    await attacker.setFlag?.("wildpath", "attackedTurn", {turn, actors: [...new Set([...earlier, ...now])]});
   }
   return ended;
 }
@@ -4774,7 +4779,7 @@ export async function endEffectsAtTurnEnd({combatant, context}, {game=globalThis
   const ended = [];
   for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
     if ( attacked.includes(holder.uuid) ) continue;
-    const marks = effectsFrom(holder, actor, game).filter(effect => endsOn(effect, "sourceTurnWithoutAttack"));
+    const marks = marksFrom(holder, actor, game, effect => endsOn(effect, "sourceTurnWithoutAttack"));
     if ( marks.length ) ended.push(...await endEffects(holder, marks.map(effect => ({effect, when: "sourceTurnWithoutAttack"}))));
   }
   const token = combatant.token ?? null;

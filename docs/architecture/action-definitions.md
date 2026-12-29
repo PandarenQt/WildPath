@@ -1220,8 +1220,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 - **A mark ending by what its giver does (2026-12-29).** `"sourceAttacksOther"` ends it once its giver has attacked a
   creature other than its own, hit or miss, on any turn (`{when, actions}` narrows it to some attacks); an attack that has
   just given it does not. `"sourceTurnWithoutAttack"` ends it as its giver ends a turn, the one it was given in too, without having
-  attacked its creature in that turn; the marked creatures attacked are kept on the giver (`flags.wildpath.attackedTurn = {turn,
-  actors}`), written only for an effect with this ending. Outside combat no turn ends. A homebrew duelist's mark is
+  attacked its creature in that turn, before or after giving it; the creatures attacked are kept on the giver
+  (`flags.wildpath.attackedTurn = {turn, actors}`). Outside combat no turn ends. A homebrew duelist's mark is
   `endsWhen: ["sourceAttacksOther", "sourceTurnWithoutAttack"]`.
 - **Ending by place (2026-12-25).** `{when: "place", where: <predicate>}` (`where` required): the effect ends once its
   creature finishes a move of any kind where `where` holds, on the active GM (`endEffectsByPlace`). `where` reads what
@@ -1890,7 +1890,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   the creature repeat their own save at once, whatever its timing (one save for the effects of one use, as at a turn's
   end: `repeatSaveGroups`; an effect with no repeated save is left alone), or `{addTime: {value: 1, units: "hours"}}`
   makes them last that much longer (an effect with no counted length, or counted in single turns, is left alone). A
-  status may be the giving Action's id, so one named effect can be picked. shortcut: the caster's own concentration
+  status may be the giving Action's id, so one named effect can be picked. `spells` picks those within its level, with no
+  check for higher ones, and dismisses no summon. shortcut: the caster's own concentration
   marker keeps its length, and ends the spell when it runs out; lengthen that too when an Action needs it.
 - `fromSource: true` (2026-11-23, wave E B16): limits each part above that reads its targets' effects (`tags`,
   `contagions`, `spells`, `statuses`) to the effects the Action's own user gave them (`effectsFrom`, by its source

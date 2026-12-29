@@ -877,7 +877,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
         actorLink: Boolean(copied), ...((disposition === null) ? {} : {disposition}),
         ...squares, ...(spec.replacesSource ? {hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0,
           ...(casterToken.level ? {level: casterToken.level} : {})} : {}),
-        flags: {wildpath: {...(flag ? {summon: leashed ? {...flag, placed: {...scene.grid.getTopLeftPoint(offset), elevation: Number(casterToken.elevation) || 0}} : flag} : {}), ...(sized ? {size: sized.size} : {}),
+        flags: {wildpath: {...(flag ? {summon: leashed ? {...flag, placed: {...scene.grid.getTopLeftPoint(offset), elevation: spec.replacesSource ? Number(casterToken.elevation) || 0 : 0}} : flag} : {}), ...(sized ? {size: sized.size} : {}),
           ...(ownSized ? {ownSize: {width: ownSized.squares, height: ownSized.squares, size: ownSized.size}} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
         {parent: scene})).toObject()));
       const {appendNumber} = (base.prototypeToken ?? {}) as {appendNumber?: boolean};
