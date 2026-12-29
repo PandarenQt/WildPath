@@ -245,6 +245,8 @@ export function actionDefinitionField() {
     replacesAttack: new BooleanField({required: true, initial: false}),
     // Pools of the acting creature the Action refills when used (Multiattack's attacks): [{resourceId, amount}].
     restores: objectArrayField(),
+    // Pools of its targets it gives back to or takes from: [{resourceId, amount, takes?, maxLevel?, on?}].
+    targetPools: objectArrayField(),
     range: new ObjectField({nullable: true, initial: null}),
     targeting: new ObjectField({nullable: true, initial: null}),
     area: new ObjectField({nullable: true, initial: null}),

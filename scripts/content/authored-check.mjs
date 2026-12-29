@@ -60,7 +60,7 @@ const ALSO_READ_AT = {
   AvoidOpportunityAttacks: "feet from",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity at rounds rounds.from rounds.every around.on around.anchor around.includeAnchor around.includeSelf",
   Action: "targetChoice.count longUse longUse.value longUse.units replacesAttack storeSpell.replaces configuration.maxValue configuration.optionsFrom.amount configuration.optionsFrom.amountExpression configuration.optionsFrom.items sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
-    + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities save.check push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
+    + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities save.check targetPools targetPools.resourceId targetPools.amount targetPools.amountExpression targetPools.takes targetPools.maxLevel targetPools.on push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
     + "teleport.to teleport.to.marks teleport.to.random teleport.who deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.copyTarget.hitPoints summon.copyTarget.temporaryHitPoints summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
@@ -206,7 +206,8 @@ export function wordsOf(items) {
       if ( key === "conditionId" ) say("condition", entry);
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
-      if ( (key === "capability") || (key === "resourceId") ) say("spent", entry);
+      // A target's own pool is the target's to have, not this Item's to grant.
+      if ( (key === "capability") || ((key === "resourceId") && (path !== "targetPools")) ) say("spent", entry);
       if ( (key === "capability") && /(?:^|\.)costs?\.anyOf$/.test(path) ) say("either", entry);
       if ( (key === "status") && (path === "transform") ) say("status", entry);
       if ( OPEN.has(key) && (key !== "options") ) continue;

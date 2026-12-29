@@ -294,6 +294,9 @@ export function normalizeActionDefinition(rawDefinition={}, {
       resourceId: stringOrNull(entry?.resourceId ?? entry?.resource), amount: finiteNumber(entry?.amount) ?? 1,
       ...(entry?.amountExpression ? {amountExpression: clonePlain(entry.amountExpression)} : {}),
       ...(entry?.refuseWhenFull === true ? {refuseWhenFull: true} : {})}))} : {}),
+    // Pools of its targets it gives back to, or takes from (`takes`): "two of its focus", "every slot of level 3 or lower".
+    ...(Array.isArray(raw.targetPools) && raw.targetPools.length ? {targetPools: raw.targetPools.map(entry => (isPlainObject(entry)
+      ? {...clonePlain(entry), amount: entry.amount ?? 1} : entry))} : {}),
     configuration: normalizeArray(raw.configuration ?? raw.configurations).map(clonePlain),
     ruleElements: normalizeArray(raw.ruleElements).map(clonePlain),
     policies: clonePlain(raw.policies ?? raw.resolutionPolicies ?? {}) ?? {},
@@ -328,6 +331,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, `restores.${index}`, "A restore names a pool and a whole amount of at least 1."));
     }
   });
+  validateTargetPools(definition, errors);
   validateTransform(definition, errors);
   const concentrationUnits = definition.concentration?.duration?.units;
   if ( concentrationUnits && !CUSTOM_EFFECT_DURATION_UNITS.includes(concentrationUnits) ) {
@@ -2960,6 +2964,29 @@ function validateSave(save, errors, effects=[]) {
       : !domains.every(domain => (domain === "save") || String(domain).startsWith("save.")) ? "A save's RollOutcome domains are save or save.<ability>."
       : DEFAULT_RULE_ELEMENT_REGISTRY.get("RollOutcome")(rule, {}).reason;
     if ( reason ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `save.rollOutcomes.${index}`, reason));
+  });
+}
+
+/** The keys of a `targetPools` entry. */
+const TARGET_POOL_KEYS = Object.freeze(["resourceId", "amount", "amountExpression", "takes", "maxLevel", "on"]);
+
+/** What it gives back to or takes from its targets' pools (`targetPools`). */
+function validateTargetPools(definition, errors) {
+  (definition.targetPools ?? []).forEach((entry, index) => {
+    const path = `targetPools.${index}`;
+    const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, key ? `${path}.${key}` : path, reason));
+    if ( !isPlainObject(entry) ) return fail("", "A target's pool is {resourceId, amount}.");
+    const stray = Object.keys(entry).find(key => !TARGET_POOL_KEYS.includes(key));
+    if ( stray ) fail(stray, `A target's pool has ${TARGET_POOL_KEYS.join(", ")}.`);
+    if ( (typeof entry.resourceId !== "string") || !entry.resourceId ) fail("resourceId", "It names the pool, or its family: \"focus\", \"spell-slot\".");
+    if ( (entry.amount !== "all") && !(Number.isInteger(entry.amount) && (entry.amount >= 1)) ) fail("amount", "Its amount is a whole number of at least 1, or \"all\".");
+    if ( entry.amountExpression != null ) validateValueExpressionShape(entry.amountExpression, `${path}.amountExpression`, errors);
+    if ( (entry.takes != null) && (typeof entry.takes !== "boolean") ) fail("takes", "takes is true (it takes them) or false (it gives them back).");
+    if ( (entry.maxLevel != null) && !(Number.isInteger(entry.maxLevel) && (entry.maxLevel >= 1)) ) fail("maxLevel", "maxLevel is a whole number of at least 1.");
+    if ( entry.on != null ) {
+      if ( !["failure", "success"].includes(entry.on) ) fail("on", "on is \"failure\" or \"success\".");
+      else if ( !definition.save ) fail("on", "on needs a save.");
+    }
   });
 }
 

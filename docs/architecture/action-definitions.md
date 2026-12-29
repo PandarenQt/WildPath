@@ -90,6 +90,7 @@ ActionDefinition
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
+|- targetPools[]   (what it gives back to or takes from its targets' pools, below; restores[] refills its user's)
 |- ruleElements[]
 |- policies
 |- metadata
@@ -640,6 +641,27 @@ Two optional fields (2026-10-19):
   stage, one RollRequest per dice term answered by its user as the dice policy says, digital or physical
   (`rolledRestores`); a restore that is refused or whose pool the creature lacks rolls nothing, as does a table
   whose key cannot be read (it adds 0). A dice term's own `reroll` ("2d4r1") is rolled with it.
+
+## A target's pools (2026-12-29)
+
+`targetPools: [{resourceId, amount, amountExpression?, takes?, maxLevel?, on?}]` gives each target uses, charges or slots
+back, or takes them (`takes: true`): "the target loses 2 focus on a failed save" is `{resourceId: "focus", amount: 2, takes:
+true}`, "it regains every slot of level 3 or lower" is `{resourceId: "spell-slot", amount: "all", maxLevel: 3}`. `restores`
+stays the user's own pools.
+
+- `resourceId` is a pool's id (`spell-slot.2`, a homebrew one), or the family of several (`spell-slot`, `hit-die`): the
+  highest level or largest die first. `maxLevel` leaves higher ones out; Pact Magic counts at its slots' level. A pool
+  the target lacks is skipped.
+- `amount` is a whole number of at least 1, or `"all"`. `amountExpression` is worked out for the Action's user (its
+  numbers, `castLevel`, the event it answers), its dice rolled once for all targets.
+- Who: with a save, those that failed it (`on: "success"`: those that succeeded); with an attack, the creatures hit, once
+  each; else every target, nobody after a failed check (`rolledTargets`).
+
+The payment stage plans it (`targetPoolPlans`, `targetPoolPlan`), one `resourcePayment` plan for each creature with
+`payerRef` its Actor, so it commits and rolls back with the Action. The plan is `clamped`: a pool changed since stops at 0
+or its maximum and never fails the Action. `pool.changed` tells the target of it, and its answer never holds the user's
+Action. shortcut: nobody picks which slot or pool is lost, and what is taken is not given to the user; upgrade with a
+choice on the target, and an amount read from what the plan took, when an Action needs either.
 
 ## Costs worked out from the event (2026-11-16)
 

@@ -313,7 +313,9 @@ function chainPayments(paymentMutationPlans, payers) {
       const key = `${payers[index]?.uuid ?? payers[index]?.id ?? index}:${payment.path}`;
       if ( !Number.isFinite(payment.from) || !Number.isFinite(payment.to) ) return payment;
       const from = left.get(key) ?? payment.from;
-      const to = from + (payment.to - payment.from);
+      const moved = from + (payment.to - payment.from);
+      // What an Action does to a target's pool (`targetPools`) stops at 0 and at its maximum.
+      const to = plan.clamped ? Math.min(Math.max(moved, 0), Math.max(payment.max, from)) : moved;
       left.set(key, to);
       if ( Object.hasOwn(updates, payment.path) ) updates[payment.path] = to;
       return {...payment, from, to};

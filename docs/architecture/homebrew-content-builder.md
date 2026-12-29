@@ -307,6 +307,11 @@ Then (the second round):
   - A monster's Tentacle is "its Multiattack pool, or the Action" (options 1 and 2).
 - **What it refills when used** (`restores`): pool and amount rows (Multiattack refills its attacks' pools).
   An amount may be a formula with dice ("1d4 + 1"), rolled as the Action is used.
+- **What it gives back to or takes from its targets** (`targetPools`, 2026-12-29): a pool of theirs or a family
+  (`spell-slot`), an amount, a formula or "all", "Takes them", "Up to level", and on a save Action whether on a failed
+  or a successful save.
+- **A check in place of a save** (2026-12-29): the Save list of an Action, a lasting area and a rule's own Action also
+  offers each skill's and ability's check ("Athletics check").
 - **Push or pull:**
   - a distance, "pulls toward the user instead", and "up to size";
   - on a save Action, "on a successful save instead", or "half as far on a successful save";

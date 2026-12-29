@@ -11,7 +11,7 @@ import { formatFormula, parseFormula } from "./formula.mjs";
 import { AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition } from "./action-definitions.mjs";
 import { ruleGaps, rowsToRules, rulesToRows } from "./rule-builder.mjs";
 import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
-const ROW_SECTIONS = ["costs", "restores", "triggers", "damage", "healing", "effects"];
+const ROW_SECTIONS = ["costs", "restores", "targetPools", "triggers", "damage", "healing", "effects"];
 /** Whether a submitted value differs from the builder's own value; only fields the form sent are compared. */
 function differs(submitted, model) {
     if (Array.isArray(model)) {
@@ -383,6 +383,11 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         restores: (Array.isArray(d.restores) ? d.restores : []).map((entry) => ({ resourceId: entry.resourceId ?? entry.resource ?? "",
             amount: entry.amountExpression ? (formatFormula(entry.amountExpression) ?? "") : (entry.amount ?? 1),
             amountReadOnly: Boolean(entry.amountExpression) && (formatFormula(entry.amountExpression) === null), refuseWhenFull: entry.refuseWhenFull === true })),
+        // What it gives back to or takes from its targets' pools: a number, a formula or "all".
+        targetPools: (Array.isArray(d.targetPools) ? d.targetPools : []).map((entry) => ({ resourceId: entry.resourceId ?? "",
+            amount: entry.amountExpression ? (formatFormula(entry.amountExpression) ?? "") : (entry.amount ?? 1),
+            amountReadOnly: Boolean(entry.amountExpression) && (formatFormula(entry.amountExpression) === null), takes: entry.takes === true,
+            maxLevel: entry.maxLevel ?? null, on: entry.on ?? "failure" })),
         range: {
             type: range?.type ?? "",
             distance: (range?.type === "ranged" ? range?.normal?.value : range?.distance?.value) ?? null,
@@ -837,6 +842,35 @@ const WRITERS = {
             return entry;
         });
     },
+    targetPools({ next, submitted, model, errors, options }) {
+        const stored = next.targetPools ?? [];
+        next.targetPools = rowsOf(submitted).map((row, index) => {
+            const { value, changed } = fields(row, model[index] ?? {});
+            const entry = { amount: 1, ...(stored[index] ?? {}), resourceId: String(row.resourceId ?? stored[index]?.resourceId ?? "").trim() };
+            if (changed("amount") && !model[index]?.amountReadOnly) {
+                delete entry.amountExpression;
+                entry.amount = 1;
+                const text = String(value("amount") ?? "").trim();
+                const all = text.toLowerCase() === "all";
+                const expression = (text && !all) ? readFormula(text, `targetPools.${index}.formula`, errors, { abilities: options.abilities ?? null }) : null;
+                if (all)
+                    entry.amount = "all";
+                else if (expression?.type === "constant")
+                    entry.amount = Math.max(1, Math.trunc(Number(expression.value)));
+                else if (expression)
+                    entry.amountExpression = expression;
+            }
+            const level = Math.trunc(Number(value("maxLevel")) || 0);
+            for (const [key, kept] of [["takes", value("takes") ? true : null], ["maxLevel", (level > 0) ? level : null],
+                ["on", changed("on") ? ((value("on") === "success") ? "success" : null) : entry.on ?? null]]) {
+                if (kept === null)
+                    delete entry[key];
+                else
+                    entry[key] = kept;
+            }
+            return entry;
+        });
+    },
     range({ next, submitted, model }) {
         const { value } = fields(submitted, model);
         const type = String(value("type") ?? "");
@@ -1021,6 +1055,8 @@ const WRITERS = {
                 if (next[key]) {
                     next[key] = next[key].map(({ saveOutcomePolicy: _policy, savePolicy: _alias, ...entry }) => entry);
                 }
+        if (kindChanged && next.targetPools)
+            next.targetPools = next.targetPools.map(({ on: _on, ...entry }) => entry);
         if (kind === "attack") {
             // A new attack is one the creature is proficient with, as most are; the checkbox turns it off.
             const attack = (kindChanged || !next.attack) ? { type: "melee", statistic: spell ? "spell" : "weapon", defenseKey: "ac", proficient: true }
@@ -1489,6 +1525,10 @@ export function addBuilderRow(definition, section, { conditions = null, alternat
         next.costs = withCostGroups(next.costs, groups);
         return next;
     }
+    if (section === "targetPools") {
+        next.targetPools = [...(next.targetPools ?? []), { resourceId: "uses", amount: 1 }];
+        return next;
+    }
     if (section === "restores") {
         next.restores = [...(next.restores ?? []), { resourceId: "uses", amount: 1 }];
         return next;
@@ -1580,7 +1620,7 @@ export function removeBuilderRow(definition, section, index) {
     }
     return next;
 }
-const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
+const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", area: "area", attack: "roll",
     save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll" };
 /** What every creature can pay with; anything else is a pool it must have. */
 const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "temporary-hit-points"];
@@ -1594,10 +1634,10 @@ export function builderIssues(definition, { pools = null, offered = true } = {})
     const validation = validateActionDefinition(definition);
     const issues = (validation.errors ?? []).map(error => ({ level: "error", section: SECTION_OF_PATH[error.path.split(".")[0] ?? ""]
             ?? "advanced", path: error.path, ...(/^effects\.\d+\.toggle$/.test(error.path) ? { key: "Toggle" } : { text: error.reason }) }));
-    const outcomes = (definition.damage?.length ?? 0) + (definition.healing?.length ?? 0) + (definition.effects?.length ?? 0);
+    const outcomes = (definition.damage?.length ?? 0) + (definition.healing?.length ?? 0) + (definition.effects?.length ?? 0) + (definition.targetPools?.length ?? 0);
     if (outcomes && !definition.targeting)
         issues.push({ level: "warning", section: "targets", key: "NoTargets" });
-    if ((definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length) {
+    if ((definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length && !definition.targetPools?.length) {
         issues.push({ level: "warning", section: "roll", key: "NothingHappens" });
     }
     // Neither a cantrip nor cast from a slot: the level-up dialog can't tell which level to offer it at.
@@ -1663,6 +1703,7 @@ const GAP_SPEC = {
     replacesAttack: true,
     attunement: true,
     restores: [{ resourceId: true, resource: true, amount: true, amountExpression: formulaSpec, refuseWhenFull: true }],
+    targetPools: [{ resourceId: true, amount: true, amountExpression: formulaSpec, takes: true, maxLevel: true, on: true }],
     range: { type: true, distance, normal: distance, long: distance },
     targeting: { type: true, required: true, count: (count) => gapIf(typeof count !== "number"), refinementPolicy: { minSelections: true, requiresSelection: true },
         notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,

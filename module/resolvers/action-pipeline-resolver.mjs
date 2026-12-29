@@ -8,7 +8,7 @@ import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {hitDiceSpend, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
-import {pushDistance, pushFeet, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
+import {pushDistance, pushFeet, pushable, pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
   actionDefinitionFromAction,
@@ -100,7 +100,7 @@ import {
   shouldResolveEffects,
   shouldResolveTargets
 } from "./action-resolver.mjs";
-import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
+import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, targetPoolPlan, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID, SLOT_SPENT} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp, standsNoChance} from "./durability-resolver.mjs";
@@ -4690,6 +4690,9 @@ function createPaymentStage() {
         return failActionPlanningStage({state, input, actionResult, stage: ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
           code: ACTION_RESOLVER_CODES.PAYMENT_UNAVAILABLE, reason: payment.mutationPlan?.code ?? "RESOURCE_FULL", data: {payment}});
       }
+      // What it gives back to or takes from its targets' pools, on each of them, with the rest.
+      const touched = targetPoolPlans(state, input, services);
+      if ( touched.stop ) return touched.stop;
 
       const paymentRequiredEvent = createActionLifecycleEvent(actionContext, {
         type: AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED,
@@ -4721,7 +4724,7 @@ function createPaymentStage() {
         // One spell slot per turn: a slot Boon of Spell Recall kept was not expended.
         ...((castsWithSlot(payment.paymentPlan, state.actionDefinition?.tags) && !recall?.kept) ? oncePerTurnPlans(input.actorSystem?.slotTurn) : []),
         // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
-        ...rollModeCancelPayments(input)],
+        ...rollModeCancelPayments(input), ...touched.plans],
         data: {
           paymentPlan: payment.paymentPlan,
           discovery: payment.discovery,
@@ -4785,7 +4788,7 @@ function createPaymentStage() {
             targetKey: rollModeTargetKey(state.source) || String(state.source?.actorId ?? "")}} : {})}
         : null;
       // Its dice are rolls of its own, on its card like any other (Mirror Image's d6s, a Cutting Words die).
-      const riderRolls = [recall, ...regained.rolls, penalty, reduction, damagePenalty, decoy].map(entry => entry?.rollResult).filter(Boolean);
+      const riderRolls = [recall, ...regained.rolls, ...touched.rolls, penalty, reduction, damagePenalty, decoy].map(entry => entry?.rollResult).filter(Boolean);
       // A reaction that counters with no save (an Ioun Stone of Absorption) cancels the Action it answers once it is paid
       // for, whatever rider it also has, unless its check failed (a check gates it as it gates `stabilize`).
       const definition = state.actionDefinition ?? {};
@@ -5734,15 +5737,44 @@ function slotRecallRoll(state, input, paymentPlan) {
 }
 
 /**
+ * What an Action's `targetPools` do: `{plans, rolls}`, a plan for each creature one of them reaches (rolledTargets: its failed
+ * saves or its successes, its hits, else its targets), marked `ofTarget` and committed on it (`payerRef`), or `{stop}`
+ * while an amount's dice are rolled, once for every target. Nothing is rolled when nobody is reached.
+ */
+function targetPoolPlans(state, input, services) {
+  const definition = state.actionDefinition ?? {};
+  const entries = definition.targetPools ?? [];
+  const reached = new Map();
+  entries.forEach((entry, index) => {
+    for ( const target of rolledTargets(state, definition, entry.on) ) {
+      const actor = targetActorOf(services, target);
+      if ( actor ) reached.set(actor, new Set([...(reached.get(actor) ?? []), index]));
+    }
+  });
+  if ( !reached.size ) return {plans: [], rolls: []};
+  const landing = entries.map((entry, index) => ([...reached.values()].some(set => set.has(index)) ? entry : {...entry, amountExpression: null}));
+  const rolled = rolledRestores(state, input, landing, {ok: true, restores: landing}, "target-pool");
+  if ( rolled.stop ) return rolled;
+  const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null, castLevel: castLevelOf(state)};
+  const plans = [...reached].flatMap(([actor, indices]) => {
+    const plan = targetPoolPlan(services.snapshotActor?.(actor) ?? actor.system, rolled.restores.filter((entry, index) => indices.has(index)), context);
+    return plan ? [{type: "resourcePayment", resolver: "ResourceResolver", plan, payerRef: actor.uuid, ofTarget: true}] : [];
+  });
+  return {plans, rolls: rolled.rolls};
+}
+
+/**
  * An Action's `restores` with each die of an `amountExpression` ("1d4 + 1") rolled by its creature, one request per dice
  * term, and its total written in: `{restores, rolls}`, or `{stop}` while one is rolled. Only those `planned` (their plan with
  * the dice as 0) refills: a refused or skipped restore rolls nothing.
  */
-function rolledRestores(state, input, restores, planned) {
+function rolledRestores(state, input, restores, planned, prefix="restore") {
   const applied = new Set(planned?.ok ? (planned.restores ?? []).map(restore => restore.restore ?? restore.resourceId) : []);
   const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null};
   const rolls = [];
   let stop = null;
+  // Whether the restore being rolled takes its amount instead (`targetPools`), for its line on the card.
+  let takes = false;
   const roll = (expression, key) => {
     if ( stop || !expression || (typeof expression !== "object") ) return expression;
     if ( Array.isArray(expression) ) return expression.map((entry, index) => roll(entry, `${key}.${index}`));
@@ -5754,18 +5786,21 @@ function rolledRestores(state, input, restores, planned) {
     const number = Math.trunc(Number(expression.number ?? expression.count ?? 1)) || 0;
     const bonus = roll(expression.bonus ?? 0, `${key}.bonus`);
     if ( stop || !(number > 0) ) return bonus;
-    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides, reroll: expression.reroll}}, `restore:${key}`);
+    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides, reroll: expression.reroll}}, `${prefix}:${key}`);
     if ( !rolled || rolled.wait ) {
       stop = rolled?.wait ?? failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_PLANNING_FAILED,
         reason: "The dice of what it refills could not be rolled."});
       return expression;
     }
     rolls.push({rollResult: {...rolled.rollResult, rollRequest: {...rolled.rollResult.rollRequest,
-      metadata: {...(rolled.rollResult.rollRequest?.metadata ?? {}), labelKey: "WILDPATH.CHAT.Roll.Restored"}}}});
+      metadata: {...(rolled.rollResult.rollRequest?.metadata ?? {}), labelKey: takes ? "WILDPATH.CHAT.Roll.Taken" : "WILDPATH.CHAT.Roll.Restored"}}}});
     return {type: "add", terms: [{type: "constant", value: rolled.total}, bonus]};
   };
-  const next = restores.map((restore, index) => ((restore.amountExpression && applied.has(restore.resourceId))
-    ? {...restore, amountExpression: roll(selectTableRows(restore.amountExpression, context), index)} : restore));
+  const next = restores.map((restore, index) => {
+    if ( !restore.amountExpression || !applied.has(restore.resourceId) ) return restore;
+    takes = restore.takes === true;
+    return {...restore, amountExpression: roll(selectTableRows(restore.amountExpression, context), index)};
+  });
   return stop ? {stop} : {restores: next, rolls};
 }
 

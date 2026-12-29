@@ -142,8 +142,8 @@ export const LINTS = [
   {says: "ends.summons and ends.control act on the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => (ends?.summons || ends?.control) && ["none"].includes(targeting?.type ?? targeting ?? "none")},
   {says: `a choice's effects are ${CHOICE_EFFECTS.filter(type => !/[A-Z]/.test(type)).join(", ")}: another type is ignored`, definition: ({configuration}) => listed(configuration)
     .flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => !CHOICE_EFFECTS.includes(effect?.type ?? effect?.kind)))},
-  {says: "a choice is only written into effects, a lasting area, uses, the rider and ends: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, check, restores}) => listed(configuration)
-    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, check, restores]).includes(`{{${choice.id}}}`))},
+  {says: "a choice is only written into effects, a lasting area, uses, the rider and ends: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, check, restores, targetPools}) => listed(configuration)
+    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, check, restores, targetPools]).includes(`{{${choice.id}}}`))},
   {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft?.pool ?? entry.poolLeft).includes(pool)))},
   {says: "an automatic Trigger does not read its Action's requires: put it in the Trigger's predicate", definition: (definition, by) => by && ((by.kind ?? "automation") === "automation") && definition.requires},
   {says: "requires does not know this: round and the subtypes are read by a reaction", definition: ({requires}) => readsPath(requires, path => /^(?:round|(?:target|source)Subtype)$/.test(path))},

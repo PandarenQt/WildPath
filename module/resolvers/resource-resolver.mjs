@@ -11,6 +11,7 @@ import {ANY_HIT_DIE, hitDicePools, paymentResourcesSignature} from "../helpers/a
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {remainingMovement} from "../helpers/movement-modes.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
 export const RESOURCE_RESOLUTION_CODES = Object.freeze({
@@ -212,6 +213,40 @@ export function withResourceRestores(actorSystem, mutationPlan, restores=[], cos
   return {...mutationPlan, updates, payments, restores: restored};
 }
 
+/**
+ * What an Action's `targetPools` do to one target's pools, as a plan committed on that creature (`clamped`: whatever its
+ * pools hold by then, it stops at 0 and at each maximum, and never fails the Action). An entry's `resourceId` is a pool's id
+ * or its family (`spell-slot`, `hit-die`: every pool `<family>.<...>`, the highest level or largest die first), its
+ * `maxLevel` keeps out higher ones, and its amount is given back, or taken with `takes`. A pool the creature lacks is
+ * skipped. Null when nothing changes.
+ */
+export function targetPoolPlan(actorSystem, entries=[], context={}) {
+  const pools = actorSystem?.pools ?? [];
+  const pactLevel = pactMagic(actorSystem?.classes ?? []).level;
+  const rank = pool => (pool.id === PACT_SLOT_POOL) ? pactLevel : Number(/\.d?(\d+)$/u.exec(pool.id)?.[1]) || 0;
+  const held = new Map(pools.map(pool => [pool, Number(pool.value) || 0]));
+  for ( const {resourceId, amount, amountExpression, takes, maxLevel} of entries ) {
+    const own = pools.filter(pool => pool.id === resourceId);
+    const reached = (own.length ? own : pools.filter(pool => String(pool.id).startsWith(`${resourceId}.`)))
+      .filter(pool => (maxLevel == null) || (rank(pool) <= maxLevel)).sort((a, b) => rank(b) - rank(a));
+    let left = (amount === "all") ? Infinity
+      : amountExpression ? Math.max(Math.trunc(Number(evaluateValueExpression(amountExpression, context).value) || 0), 0) : amount;
+    for ( const pool of reached ) {
+      const room = takes ? held.get(pool) : (Number(pool.max) || 0) - held.get(pool);
+      const moved = Math.min(left, Math.max(room, 0));
+      held.set(pool, held.get(pool) + (takes ? -moved : moved));
+      left -= moved;
+    }
+  }
+  const payments = pools.flatMap((pool, index) => {
+    const [from, to] = [Number(pool.value) || 0, held.get(pool)];
+    return (from === to) ? [] : [{resourceId: pool.id, actorResourceId: pool.id, path: `system.pools.${index}.value`, from, to,
+      amount: Math.max(from - to, 0), max: Number(pool.max) || 0}];
+  });
+  return payments.length ? {ok: true, code: RESOURCE_RESOLUTION_CODES.OK, clamped: true, payments,
+    updates: Object.fromEntries(payments.map(({path, to}) => [path, to]))} : null;
+}
+
 /* -------------------------------------------- */
 
 /**
@@ -248,7 +283,8 @@ export function rebaseActorResourceMutationPlan(liveSystem, plan) {
   if ( full ) return {...plan, ok: false, code: "RESOURCE_FULL", reason: `${full.resourceId} is full`};
   if ( [...moved].every(([path, entry]) => !entry.offset && (entry.path === path)) ) return plan;
   // Its own change on what is there now: movement spent never below 0, a pool never refilled above its maximum.
-  const shifted = (entry, value) => (entry.counted ? Math.max(value + entry.offset, 0) : Math.min(value + entry.offset, entry.max));
+  const shifted = (entry, value) => (entry.counted ? Math.max(value + entry.offset, 0)
+    : Math.max(Math.min(value + entry.offset, entry.max), plan.clamped ? 0 : -Infinity));
   const updates = {};
   for ( const [path, value] of Object.entries(plan.updates ?? {}) ) {
     const entry = moved.get(path);

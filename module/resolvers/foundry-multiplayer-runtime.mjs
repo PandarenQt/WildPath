@@ -2536,7 +2536,8 @@ export function raiseActionPoolChanges({resolutionId, options, state, initiatorU
       const actor = resolveTargetLookupValue(options?.targetActors, target, plan, {selectValue: value => value?.actor ?? value});
       payerRef = actor?.uuid ?? target.actorRef ?? null;
       if ( actor ) targetActors.set(payerRef, actor);
-    } else held.add(payerRef);
+    // What it did to a target's own pool (`targetPools`) runs apart as well.
+    } else if ( !plan.ofTarget ) held.add(payerRef);
     byPayer.set(payerRef, [...(byPayer.get(payerRef) ?? []), plan.plan]);
   }
   const key = String(resolutionId ?? state?.id ?? "");
