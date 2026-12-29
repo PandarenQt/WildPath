@@ -26,6 +26,21 @@ test("spending gold makes change from a character's coins, or refuses when it ha
   assert.equal(spendGold({gp: 1}, 2), null);
 });
 
+test("paying takes coins the character has, breaks one only for what they can't pay, and leaves the others", () => {
+  const purse = {pp: 2, gp: 3, ep: 4, sp: 25, cp: 130};
+  assert.deepEqual(spendGold(purse, 0), purse);
+  assert.deepEqual(spendGold(purse, 2), {...purse, gp: 1}, "small coins and electrum are not turned into larger ones");
+  assert.deepEqual(spendGold({sp: 200, cp: 50}, 5), {pp: 0, gp: 0, ep: 0, sp: 150, cp: 50});
+  assert.deepEqual(spendGold({pp: 1, gp: 1, sp: 3}, 0.4), {pp: 1, gp: 0, ep: 0, sp: 9, cp: 0}, "the smallest coin that covers it is broken");
+  const worth = coinsInCopper(purse);
+  for ( let copper = 0; copper <= worth; copper += 7 ) {
+    const left = spendGold(purse, copper / 100);
+    assert.equal(coinsInCopper(left), worth - copper, `${copper} copper: exact`);
+    assert.ok(Object.values(left).every(count => Number.isInteger(count) && (count >= 0)), `${copper} copper: no coin below zero`);
+  }
+  assert.equal(spendGold(purse, (worth + 1) / 100), null);
+});
+
 test("coins split evenly, what is over carried down as smaller coins, and only copper is left", () => {
   assert.deepEqual(splitCoins({gp: 340, sp: 75}, 4), {share: {pp: 0, gp: 85, ep: 0, sp: 18, cp: 7}, left: 2});
   assert.deepEqual(splitCoins({pp: 1, ep: 1}, 3), {share: {pp: 0, gp: 3, ep: 0, sp: 5, cp: 0}, left: 0}, "1 PP is 3 GP each and 10 SP over; with 5 SP of electrum, 5 SP each");

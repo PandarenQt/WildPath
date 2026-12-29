@@ -2,7 +2,8 @@
 /**
  * Plan 4.2: the world's Items whose compendium copy (`_stats.compendiumSource`) now differs (helpers/pack-refresh.mjs),
  * and refreshing them; those whose compendium copy a rebuild removed, for the GM to remove; and the new parts of a
- * creature's stat block, spells and items, for the GM to add. World Items, world
+ * creature's stat block, spells and items, for the GM to add; and the Actions named otherwise there, for the GM to
+ * rename. World Items, world
  * Actors' Items and an unlinked Token's own Items are walked.
  */
 
@@ -11,6 +12,8 @@ import {everyActor} from "../helpers/migrations.mjs";
 import {cardButton} from "../applications/card-button.mjs";
 
 type Data = Record<string, any>;
+/** An Action (`item`) whose compendium copy is named `name`: renamed there since, or by its table, which nothing tells apart. */
+export interface RenamedItem {item: Data; name: string}
 export interface StaleItem {item: Data; changes: {type?: string; system: Data; flags: Data}}
 /**
  * A compendium Item (`source`) `actor` lacks, though it has another form of the same source or the Item that brings it
@@ -67,7 +70,7 @@ const holds = ({actor, source, uuid, grantedBy}: Omit<MissingPart, "like">) => [
  * the same converted source id on its Actor's compendium copy that it came from (`packItemFor`), as in `fillFeatureShapes`.
  */
 export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise<Data | null>): Promise<{stale: StaleItem[]; removed: Data[];
-  missing: MissingPart[]}> {
+  missing: MissingPart[]; renamed: RenamedItem[]}> {
   // A missing entry loads null, a failed load (a server error) undefined: only a miss is ever reported as removed.
   const packed = new Map<string, Promise<Data | null | undefined>>();
   const load = (uuid: string) => {
@@ -94,6 +97,7 @@ export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise
   };
   const stale: StaleItem[] = [];
   const removed: Data[] = [];
+  const renamed: RenamedItem[] = [];
   for ( const {item, actorSource} of worldItems(game) ) {
     const uuid = item._stats?.compendiumSource;
     const own = item.toObject?.();
@@ -112,10 +116,13 @@ export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise
       if ( !source && key && copies.some(entry => sourceKey(entry) === key) ) removed.push(item);
     }
     if ( !source ) continue;
-    const changes = refreshChanges(own, source.toObject());
+    const copy = source.toObject();
+    // Its stored name: an unidentified Item shows another.
+    if ( (own.type === "action") && own.name && copy.name && (own.name !== copy.name) ) renamed.push({item, name: copy.name});
+    const changes = refreshChanges(own, copy);
     if ( changes ) stale.push({item, changes: changes as StaleItem["changes"]});
   }
-  return {stale, removed, missing: await missingParts(game, load, indexOf, entryOf)};
+  return {stale, removed, renamed, missing: await missingParts(game, load, indexOf, entryOf)};
 }
 
 /**
@@ -309,6 +316,16 @@ export async function addParts(parts: readonly MissingPart[]) {
     }));
   }
   return missing.length;
+}
+
+/** Give each of the `renamed` Actions its compendium copy's name, a batch per parent. Returns how many it renamed. */
+export async function renameItems(renamed: readonly RenamedItem[], {Item}: {Item: {updateDocuments(updates: Data[]): Promise<unknown>}}) {
+  for ( const [parent, entries] of Map.groupBy(renamed, ({item}) => item.parent ?? null) ) {
+    const updates = entries.map(({item, name}) => ({_id: item.id, name}));
+    if ( parent ) await parent.updateEmbeddedDocuments("Item", updates);
+    else await Item.updateDocuments(updates);
+  }
+  return renamed.length;
 }
 
 /** Delete `items` (those whose compendium copy is gone), a batch per parent. */

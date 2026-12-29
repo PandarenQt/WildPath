@@ -304,6 +304,7 @@ test("a summon leaves once its summoner is too far, whoever moved, or its item i
   assert.deepEqual(await ended({active: true, attunement: "required"}), ["near", "far", "free", "stranger"]);
   assert.deepEqual(await ended({active: true, attunement: "attuned"}), []);
   const summon = endsWhen => errorsOf(action({summon: {actorRef: "Actor.pet", endsWhen}}));
+  assert.deepEqual([summon("damaged"), errorsOf(action({summon: {actorRef: "Actor.pet", fades: 10}})), errorsOf(action({summon: {actorRef: "Actor.pet", fades: 0}}))], [[], [], ["summon.fades"]]);
   assert.deepEqual([summon("itemGone"), summon({when: "sourceFar"}), summon("attacks"), summon([])], [[], ["summon.endsWhen"], ["summon.endsWhen"], ["summon.endsWhen"]]);
 });
 

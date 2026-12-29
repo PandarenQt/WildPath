@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {clearForeignFolder, packItemFor, REFRESHED_SYSTEM_FIELDS, refreshChanges} from "../module/helpers/pack-refresh.mjs";
 import {readFile} from "node:fs/promises";
-import {addParts, announceStale, onRefreshCardRender, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
+import {addParts, announceStale, onRefreshCardRender, refreshItems, removeItems, renameItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const packed = {type: "action", name: "Fireball", system: {definition: {id: "fireball", damage: [{faces: 6}]}, ruleElements: [],
@@ -134,7 +134,7 @@ test("each form one source gives refreshes from its own copy, and a form an earl
     ["adult-black-dragon-mmAdultBlackDrag", "Fear", "Fear"], ["nightmare-mmNightmare00000", "Confer Fire Resistance", "Confer Fire Resistance"]] ) {
     const data = await creature(file);
     const fromUuid = async () => imported(data);
-    assert.deepEqual(await staleItems({actors: [imported(data)]}, fromUuid), {stale: [], removed: [], missing: []}, `${file}: an up-to-date import has nothing to refresh`);
+    assert.deepEqual(await staleItems({actors: [imported(data)]}, fromUuid), {stale: [], removed: [], missing: [], renamed: []}, `${file}: an up-to-date import has nothing to refresh`);
     const copy = data.items.find(item => (item.name === first) && (item.type === "action"));
     const damaged = data.items.findLast(item => (item.name === form) && (item.type === "action"));
     if ( copy === damaged ) continue;
@@ -242,7 +242,7 @@ test("two quick clicks on Add checked parts add them once, and a failure draws t
   const data = await creature("stirge-mmStirge00000000");
   const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));
   let renders = 0;
-  class ApplicationV2 { element = {querySelectorAll: selector => (selector.endsWith("]:checked") ? [{value: "0"}] : [])}; async render() { renders++; await this._prepareContext(); } }
+  class ApplicationV2 { element = {querySelectorAll: selector => ((selector === 'input[name="add"]:checked') ? [{value: "0"}] : [])}; async render() { renders++; await this._prepareContext(); } }
   Object.assign(globalThis, {foundry: {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: base => base}}},
     game: {user: {isGM: true}, actors: [stirge], i18n: {format: key => key}}, ui: {}, fromUuid: async () => imported(data)});
   const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
@@ -317,13 +317,15 @@ test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists
   const data = await creature("stirge-mmStirge00000000");
   const stirge = Object.assign(imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)")), {uuid: "Actor.stirge"});
   const items = ["bow", "sword"].map(id => ({...fromPack(id, oldSystem), uuid: `Item.${id}`}));
+  const named = name => ({...fromPack(name, packed.system), uuid: `Item.${name}`, toObject: () => ({...packed, name, flags: {wildpath: {source: {id: "f"}}}})});
+  items.push(named("mine"), named("old"));
   items.push(...["lost", "gone"].map(id => ({...fromPack(id, oldSystem, null, "Compendium.wildpath.srd-items.Item.z"), uuid: `Item.${id}`})));
   globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: key => key}, items, actors: [stirge],
     packs: new Map([["wildpath.srd-items", {}]])};
   globalThis.ui = {};
   const updates = [];
   globalThis.Item = {implementation: {updateDocuments: async changes => {
-    updates.push(changes.map(update => update._id));
+    updates.push(changes.map(update => update.name ? [update._id, update.name] : update._id));
     for ( const {_id} of changes ) items.splice(items.findIndex(item => item.id === _id), 1);
   }}};
   globalThis.fromUuid = async uuid => (uuid.includes(".Actor.") ? imported(data) : loadPacked(uuid));
@@ -332,8 +334,8 @@ test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists
   let rows;
   // As the template draws them, and as Foundry replaces them.
   app.render = async () => {
-    const {entries, missing, removed} = await app._prepareContext();
-    rows = Object.entries({refresh: entries, add: missing, remove: removed})
+    const {entries, missing, renamed, removed} = await app._prepareContext();
+    rows = Object.entries({refresh: entries, add: missing, rename: renamed, remove: removed})
       .flatMap(([box, list]) => list.map(({name, checked}, index) => ({box, name, checked, value: String(index)})));
     app.element = {querySelectorAll: selector => rows.filter(row =>
       selector === `input[name="${row.box}"]${row.checked ? ":checked" : ":not(:checked)"}`)};
@@ -341,18 +343,23 @@ test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists
   const shown = () => rows.map(({box, name, checked}) => [box, name, checked]);
   await app.render();
   assert.deepEqual(shown(), [["refresh", "bow", true], ["refresh", "sword", true], ["add", "Proboscis (Detach)", true],
-    ["remove", "lost", true], ["remove", "gone", true]], "all checked at first");
+    ["rename", "mine", false], ["rename", "old", false], ["remove", "lost", true], ["remove", "gone", true]], "all checked at first but the names");
+  rows.find(row => row.name === "old").checked = true;
   for ( const row of rows ) if ( ["sword", "Proboscis (Detach)", "gone"].includes(row.name) ) row.checked = false;
-  const {refresh} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
+  const {refresh, rename} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
   await refresh.call(app);
-  const left = [["refresh", "sword", false], ["add", "Proboscis (Detach)", false], ["remove", "lost", true], ["remove", "gone", false]];
+  const left = [["refresh", "sword", false], ["add", "Proboscis (Detach)", false], ["rename", "mine", false], ["rename", "old", true],
+    ["remove", "lost", true], ["remove", "gone", false]];
   assert.deepEqual(shown(), left);
   await refresh.call(app);
   await app.render();
   assert.deepEqual([updates, shown()], [[["bow"]], left], "a second click leaves the cleared sword alone");
+  await rename.call(app);
+  await rename.call(app);
+  assert.deepEqual([updates.slice(1), shown().filter(([box]) => box === "rename")], [[[["old", "Fireball"]]], [["rename", "mine", false]]], "only the name the GM checked");
   const template = await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8");
   assert.ok(template.includes('name="{{../box}}" value="{{@index}}" {{checked entry.checked}}>'));
-  for ( const box of ["refresh", "add", "remove"] ) assert.ok(template.includes(`{{> list box="${box}"`), box);
+  for ( const box of ["refresh", "add", "rename", "remove"] ) assert.ok(template.includes(`{{> list box="${box}"`), box);
 });
 
 /** `data`'s Item named `name` as another form of it: its own id, name and definition id. */
@@ -401,9 +408,9 @@ test("a stat block's Item with no source id (Traits) refreshes from the copy's o
   }
   // Another creature's Traits copied onto it are not its own to refresh.
   const troll = await creature("troll-mmTroll000000000");
-  assert.deepEqual(await staleItems({actors: [imported(troll, [...troll.items, traits])]}, async () => imported(troll)), {stale: [], removed: [], missing: []});
+  assert.deepEqual(await staleItems({actors: [imported(troll, [...troll.items, traits])]}, async () => imported(troll)), {stale: [], removed: [], missing: [], renamed: []});
   const renamed = data.items.map(item => ((item === traits) ? {...old, name: "Homebrew Traits"} : item));
-  assert.deepEqual(await staleItems({actors: [imported(data, renamed)]}, async () => imported(data)), {stale: [], removed: [], missing: []});
+  assert.deepEqual(await staleItems({actors: [imported(data, renamed)]}, async () => imported(data)), {stale: [], removed: [], missing: [], renamed: []});
 });
 
 test("the Items a form lent are the form's: neither refreshed, taken for the creature's own, nor reported", async () => {
@@ -507,7 +514,7 @@ test("an Action gear carries is the table's own: not refreshed as its creature's
   const wand = {_id: "wand", type: "gear", name: "Wand of Sparks", system: {}, flags: {wildpath: {grantedActions: [carried]}}};
   const brought = {...carried, _id: "brought", flags: {wildpath: {...copy.flags.wildpath, grantedBy: "wand"}}};
   const refresh = items => staleItems({packs: new Map([["wildpath.srd-creatures", {}]]), actors: [imported(data, items)]}, async () => imported(data));
-  assert.deepEqual(await refresh([...data.items, wand, brought]), {stale: [], removed: [], missing: []});
+  assert.deepEqual(await refresh([...data.items, wand, brought]), {stale: [], removed: [], missing: [], renamed: []});
   // Its own Fireball, renamed and out of date, still finds its copy beside the wand's.
   const old = {...fireball, name: "Big Boom", _id: "old", system: {...fireball.system, definition: {...definition, id: "older"}}};
   const {stale} = await refresh([...data.items.filter(item => item !== fireball), old, wand, brought]);
@@ -572,4 +579,17 @@ test("a copy from a compendium leaves its compendium folder behind, and its fold
   assert.deepEqual(cleared({pack: "world.homebrew"}), []);
   assert.deepEqual(cleared({_source: {folder: null}}), []);
   assert.equal(refreshChanges({...packed, folder: null}, {...packed, folder: "packfolder000001"}), null);
+});
+
+test("an Action named otherwise in its compendium is listed with that name, apart from what a refresh takes, and renamed only when asked", async () => {
+  const updates = [];
+  const actor = {name: "Ana", updateEmbeddedDocuments: async (type, data) => updates.push(["actor", type, data])};
+  const item = (id, name, type="action", parent=null) => ({id, name: "Unknown", parent, _stats: {compendiumSource: "Compendium.wildpath.srd-items.Item.f"},
+    toObject: () => ({...packed, type, name, flags: {wildpath: {source: {id: "f"}}}})});
+  const items = [item("typed", "My Fireball"), item("same", "Fireball"), item("gear", "Old Pouch", "gear")];
+  actor.items = [item("old", "Fire Ball", "action", actor)];
+  const {stale, renamed} = await staleItems({items, actors: [actor]}, loadPacked);
+  assert.deepEqual([stale.map(entry => entry.item.id), renamed.map(entry => [entry.item.id, entry.name])], [[], [["typed", "Fireball"], ["old", "Fireball"]]]);
+  assert.equal(await renameItems(renamed.slice(1), {Item: {updateDocuments: async () => assert.fail("not chosen")}}), 1);
+  assert.deepEqual(updates, [["actor", "Item", [{_id: "old", name: "Fireball"}]]]);
 });

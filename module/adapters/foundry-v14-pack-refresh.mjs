@@ -2,7 +2,8 @@
 /**
  * Plan 4.2: the world's Items whose compendium copy (`_stats.compendiumSource`) now differs (helpers/pack-refresh.mjs),
  * and refreshing them; those whose compendium copy a rebuild removed, for the GM to remove; and the new parts of a
- * creature's stat block, spells and items, for the GM to add. World Items, world
+ * creature's stat block, spells and items, for the GM to add; and the Actions named otherwise there, for the GM to
+ * rename. World Items, world
  * Actors' Items and an unlinked Token's own Items are walked.
  */
 import { packItemFor, refreshChanges, sourceKey } from "../helpers/pack-refresh.mjs";
@@ -79,6 +80,7 @@ export async function staleItems(game, fromUuid) {
     };
     const stale = [];
     const removed = [];
+    const renamed = [];
     for (const { item, actorSource } of worldItems(game)) {
         const uuid = item._stats?.compendiumSource;
         const own = item.toObject?.();
@@ -100,11 +102,15 @@ export async function staleItems(game, fromUuid) {
         }
         if (!source)
             continue;
-        const changes = refreshChanges(own, source.toObject());
+        const copy = source.toObject();
+        // Its stored name: an unidentified Item shows another.
+        if ((own.type === "action") && own.name && copy.name && (own.name !== copy.name))
+            renamed.push({ item, name: copy.name });
+        const changes = refreshChanges(own, copy);
         if (changes)
             stale.push({ item, changes: changes });
     }
-    return { stale, removed, missing: await missingParts(game, load, indexOf, entryOf) };
+    return { stale, removed, renamed, missing: await missingParts(game, load, indexOf, entryOf) };
 }
 /**
  * What each creature lacks by id and name of a source it has another Item of: of its imported stat block (a Stirge's
@@ -305,6 +311,17 @@ export async function addParts(parts) {
         }));
     }
     return missing.length;
+}
+/** Give each of the `renamed` Actions its compendium copy's name, a batch per parent. Returns how many it renamed. */
+export async function renameItems(renamed, { Item }) {
+    for (const [parent, entries] of Map.groupBy(renamed, ({ item }) => item.parent ?? null)) {
+        const updates = entries.map(({ item, name }) => ({ _id: item.id, name }));
+        if (parent)
+            await parent.updateEmbeddedDocuments("Item", updates);
+        else
+            await Item.updateDocuments(updates);
+    }
+    return renamed.length;
 }
 /** Delete `items` (those whose compendium copy is gone), a batch per parent. */
 export async function removeItems(items, { Item }) {

@@ -584,11 +584,14 @@ export function increasesOf(items: Iterable<unknown>): Record<string, number> {
  * increases its Items (`owners`, by id) had before it; and what it added to the Hit Points (`value`) and, for
  * this level alone, their base (`gained`), the Fortitude modifier that base counts since (`counted`) and counted before
  * (`before`). `pools`: what it added to pools the creature had already (Hit Dice, spell slots, uses); a record without it
- * added one Hit Die. `order`: higher than every level its creature had recorded by then. `dropped`: the class came with it.
+ * added one Hit Die. `pending`: what is being written now, stored before it is: the Hit Points (`health`, as above) and
+ * what each Item's increases become (`increases`, by its id); it holds only once the creature has its `id` (`flags.wildpath.levelWrite`, by `order`),
+ * written with the Hit Points and scores themselves. `order`: higher than every level its creature had recorded by then. `dropped`: the class came with it.
  */
 export interface LevelRecord {level: number; order: number; dropped?: boolean; made: string[]; adopted: Array<{id: string; prepared: boolean}>;
   replaced: string[]; owners: Record<string, {training: string[]; increases: Record<string, number> | null}>;
-  health: {value: number; gained: number; counted: number; before: number | null}; pools?: Array<{id: string; value: number}>}
+  health: {value: number; gained: number; counted: number; before: number | null}; pools?: Array<{id: string; value: number}>;
+  pending?: {id: string; health?: LevelRecord["health"]; increases: Record<string, Record<string, number>>}}
 
 interface StoredPool {id: string; value: number}
 

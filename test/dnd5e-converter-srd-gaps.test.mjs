@@ -1823,6 +1823,13 @@ test("a controlled mount keeps its rider's turn, and a commanded summon's caster
     description: {value: `<p>${text}</p>`}, activities: {a: activity("summon", {profiles: [{count: "",
       uuid: "Compendium.dnd5e.actors24.Actor.spirit"}]}), ...extra}}), {creatures});
   const steed = summoning("test-steed", "In combat, it shares your Initiative count, and it functions as a controlled mount while you ride it.");
+  // 2024's and 2014's Phantom Steed: damage ends the spell, and the steed fades for a minute.
+  for ( const ends of ["The spell ends early if the steed takes any damage.", "The spell ends if you use an action to dismiss it or if the steed takes any damage."] ) {
+    const phantom = summoning("test-phantom", `When the spell ends, the steed gradually fades, giving the rider 1 minute to dismount. ${ends}`);
+    const {endsWhen, fades} = actions(phantom)[0].system.definition.summon;
+    valid(actions(phantom)[0]);
+    assert.deepEqual([endsWhen, fades], ["damaged", 10]);
+  }
   assert.equal(actions(steed)[0].system.definition.summon.initiative, "summoner");
   valid(actions(steed)[0]);
   const plain = summoning("test-spirit", "In combat, it shares your Initiative count and takes its turn immediately after yours.");

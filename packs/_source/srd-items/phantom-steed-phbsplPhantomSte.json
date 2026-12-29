@@ -96,7 +96,9 @@
         "actorRef": "Compendium.wildpath.srd-creatures.Actor.phbsumPhantomSte",
         "count": 1,
         "rounds": 600,
-        "spellLevel": 3
+        "spellLevel": 3,
+        "endsWhen": "damaged",
+        "fades": 10
       },
       "metadata": {
         "spellLevel": 3,
