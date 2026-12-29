@@ -14,6 +14,7 @@ import {
   actionDefinitionToResolverInput,
   castLevelOf,
   costsAtEvent,
+  drawRange,
   isKeepEffect,
   startsConcentration,
   withRuleCriticalDice
@@ -1407,11 +1408,14 @@ function createDrawStage() {
         }
         while ( !drawnOptions(choice, drawn[key] ?? [], excluded).done ) {
           const count = (drawn[key] ?? []).length;
-          const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, formula: draw.formula, targets: group,
+          const bonus = drawBonus(state, services, draw, group);
+          if ( !bonus.ok ) return failResolutionStage({state: current, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+            reason: `${choice.label ?? "A draw"}: its bonus can't be read. ${bonus.reason ?? ""}`});
+          const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, formula: `${draw.formula}${bonus.shown}`, targets: group,
             requestId: requestIdFor(current, `draw:${key}${count ? `:${count + 1}` : ""}`), label: choice.label ?? null,
             input: {...input, drawn}, targetKey: key, reason: `${choice.label ?? "A draw"} is rolled before the Action resolves.`});
           if ( rolled.stage ) return rolled.stage;
-          drawn[key] = [...(drawn[key] ?? []), rolled.total];
+          drawn[key] = [...(drawn[key] ?? []), rolled.total + bonus.hidden];
           current = rolled.state;
         }
       }
@@ -1439,6 +1443,22 @@ function createDrawStage() {
         results: {...current.results, drawResolution: {byTarget, rolls: drawn, parts, repeats}}}), data: {byTarget}});
     }
   });
+}
+
+/**
+ * A draw's `bonus` for `group`: `shown`, written into the formula it rolls (dice at the table add it too), or `hidden`,
+ * added to the total after, for one read from its target, whose Hit Points its roller must not learn.
+ */
+function drawBonus(state, services, draw, group) {
+  if ( draw.bonus == null ) return {ok: true, shown: "", hidden: 0};
+  const systems = preparePlanningDurabilityOptions(state.input?.durability || {}, services.targetActors, services.snapshotActor)?.targetSystems;
+  const system = (systems && (group.length === 1)) ? resolveTargetLookupValue(systems, group[0]) : null;
+  const worked = evaluateValueExpression(draw.bonus, {actorSystem: state.input?.actorSystem ?? null, castLevel: castLevelOf(state),
+    related: {target: system ? {system} : null}});
+  if ( !worked.ok ) return worked;
+  const value = Math.trunc(worked.value);
+  if ( JSON.stringify(draw.bonus).includes('"related"') ) return {ok: true, shown: "", hidden: value};
+  return {ok: true, shown: value ? `${(value < 0) ? "-" : "+"}${Math.abs(value)}` : "", hidden: 0};
 }
 
 /**
@@ -1496,8 +1516,7 @@ function pickForTargets(current, {choice, targets, key, input}) {
  */
 function drawnOptions(choice, rolls, excluded=[]) {
   const options = normalizeArray(choice.options);
-  const at = total => options.find(option => Array.isArray(option?.range)
-    && (total >= Number(option.range[0])) && (total <= Number(option.range[1]))) ?? null;
+  const at = total => options.find(option => (total >= drawRange(option)[0]) && (total <= drawRange(option)[1])) ?? null;
   const start = options.every(option => excluded.includes(option?.id)) ? 0
     : rolls.findIndex(total => !excluded.includes(at(total)?.id));
   if ( start < 0 || !rolls.length ) return {options: [], done: false};

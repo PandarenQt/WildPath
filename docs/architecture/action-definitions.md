@@ -723,12 +723,18 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
 
 - `{table, choiceId}`: a RollTable `Item#use` draws on the client before anything is asked; the result's document uuid
   or name names the option (a Bag of Tricks' creature, filled before its summon is placed).
-- `{formula, choiceId, perTarget?, noRepeat?}`: dice the pipeline's `action.draw` stage rolls once targets are known
+- `{formula, choiceId, perTarget?, noRepeat?, bonus?}`: dice the pipeline's `action.draw` stage rolls once targets are known
   (2024 Prismatic Spray's d8). With `perTarget` each selected, affected target gets its own roll; without it one roll is
   shared by all. With `noRepeat: "turn"` (2026-11-20, Q25: a Beholder's Eye Rays, "reroll if it has already used that
   ray during this turn") a total landing on an option its creature drew with this Action earlier in the combat turn is
   rolled again, another RollRequest (`draw:<token>:<n>`), and the first total stands when every option was drawn
   already. Only the first option skips them, not an `again` option's extra rolls.
+  `bonus` (2026-12-29) is a ValueExpression added to the roll before the options are read: over the Action's user (a pool's
+  count as it is before this use's cost and restores, so a chance that grows with each failure) and, with `perTarget`, over the creature
+  rolled for (`{type: "related", creature: "target", value: {type: "resource-current", resource: "health"}}`, subtracted:
+  a roll against its Hit Points). It is written into the rolled formula (`1d100+30`), so physical dice add it as well; one
+  that reads the target is added after the roll instead, since the formula would tell its roller that creature's Hit Points.
+  Such a draw has no `noRepeat` and no `again`, and its bonus no dice.
 - `{pick: true, choiceId, perTarget?}` (2026-11-29, gap-analysis area-pick): no dice; the Action's user picks the option
   in the same `action.draw` stage, for each creature with `perTarget` (one pick for all without), once its targets are
   known. Each pick is a `choice` request (`draw:<token>`, `draw:all` when shared) to its source's controller
@@ -739,7 +745,7 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
   its Cylinder, as it is cast and in its lasting area's trigger; a homebrew blessing whose caster gives each ally Advantage
   or a d4 heal; Twilight Sanctuary's Temporary Hit Points or an ended Charmed (its carried area, not converted yet).
 
-A rolled choice is an ordinary `option` choice whose options carry `range: [low, high]` (a RollTable result's shape).
+A rolled choice is an ordinary `option` choice whose options carry `range: [low, high]` (a RollTable result's shape; `null` leaves an end open: `[null, 5]`, `[96, null]`).
 An option may carry `again: n`: n more rolls, any landing in its own range rolled again ("Roll twice, rerolling any 8").
 Options reached by those extra rolls never roll again themselves. What an option does is the choice's own `keepEffect`
 (`{effectIds, keep: {option: [ids]}}`), whose ids may name damage components as well as effects; each target keeps the

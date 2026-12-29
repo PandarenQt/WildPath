@@ -226,7 +226,7 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.scroll === true ? {scroll: true} : {}),
     // A choice filled by chance instead of by its user: a RollTable its use draws, whose result names the option (a Bag of
     // Tricks' creature: {table, choiceId}), or dice whose total falls in an option's `range` (Prismatic Spray's ray:
-    // {formula, choiceId, perTarget, noRepeat}, rolled by the pipeline's draw stage, for each creature with `perTarget`),
+    // {formula, bonus, choiceId, perTarget, noRepeat}, rolled by the pipeline's draw stage, for each creature with `perTarget`),
     // or its user's pick, asked there once its creatures are known ({pick: true, choiceId, perTarget}: Conjure Celestial's light).
     ...(raw.draw ? {draw: normalizePlainComponent(raw.draw)} : {}),
     // Enchants one of its creature's Items (an Artificer's infusion: inventory.md): the Item its `choiceId` choice picked
@@ -1912,11 +1912,16 @@ export const configuredAreaPersistences = definition => {
     .filter(persistence => Array.isArray(persistence?.triggers));
 };
 
+/** A rolled draw option's range as numbers: `[null, 5]` is 5 or less, `[96, null]` 96 or more. */
+export const drawRange = option => ((Array.isArray(option?.range) && (option.range.length === 2))
+  ? [option.range[0] ?? -Infinity, option.range[1] ?? Infinity] : [NaN, NaN]);
+
 /**
  * A draw names one of its configuration choices and either a RollTable, dice or its user's pick (`pick: true`, each option
  * named by its id, no range). Each option of a rolled choice has a whole
  * `range` of results; `again` (more rolls, its own range rerolled) is a whole number from 1, and its range must leave some
- * result to land on, or it would reroll forever. `noRepeat: "turn"` (a formula draw only) rolls again on an option its
+ * result to land on, or it would reroll forever. `bonus` (a formula draw only) is a ValueExpression over the Action's user,
+ * and with `perTarget` over that creature (`related`: "target"), added to the roll. `noRepeat: "turn"` (a formula draw only) rolls again on an option its
  * creature drew with this Action earlier in the combat turn; each of its options must be reachable, for the same reason. A rolled choice is never applied as a selection, so what its options do
  * is its keepEffect only: any other effect on it would silently do nothing.
  */
@@ -1934,6 +1939,15 @@ function validateDraw(definition, errors) {
   if ( draw.table ) return;
   const bounds = draw.formula ? simpleFormulaBounds(draw.formula) : null;
   if ( draw.formula && !bounds ) return fail("A draw's formula is dice and whole numbers (1d8, 1d100).");
+  if ( draw.bonus != null ) {
+    if ( !draw.formula ) return fail("Only a formula draw has a bonus.");
+    // Its results' ends are known only as it is rolled, so a reroll might never land.
+    if ( draw.noRepeat || (choice.options ?? []).some(option => option?.again != null) ) return fail("A draw with a bonus has no noRepeat, and no option with again.");
+    const expression = JSON.stringify(draw.bonus);
+    if ( expression.includes('"dice"') ) return fail("A draw's bonus has no dice: they belong in its formula.");
+    if ( expression.includes('"related"') && !draw.perTarget ) return fail("A draw's bonus reads its target only with perTarget.");
+    validateValueExpressionShape(draw.bonus, "draw.bonus", errors);
+  }
   if ( !(choice.effects ?? []).every(isKeepEffect) || (choice.options ?? []).some(option => option?.effects?.length) ) {
     return fail("What a rolled draw's options do is its choice's keepEffect only.");
   }
@@ -1956,8 +1970,10 @@ function validateDraw(definition, errors) {
     return;
   }
   for ( const option of choice.options ?? [] ) {
-    const [lo, hi] = Array.isArray(option?.range) ? option.range : [];
-    if ( !Number.isInteger(lo) || !Number.isInteger(hi) || (lo > hi) ) return fail("Each option of a rolled draw has a range [low, high].");
+    const [lo, hi] = drawRange(option);
+    if ( ![lo, hi].every(end => Number.isInteger(end) || (Math.abs(end) === Infinity)) || (lo > hi) ) {
+      return fail("Each option of a rolled draw has a range [low, high] (null: no end on that side).");
+    }
     // An option no total reaches is never drawn, so with every other excluded the draw would reroll forever.
     if ( draw.noRepeat && ((hi < bounds.min) || (lo > bounds.max)) ) return fail("Each option of a noRepeat draw has a range its formula can reach.");
     if ( option.again == null ) continue;
