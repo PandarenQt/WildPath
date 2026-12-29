@@ -483,10 +483,25 @@ export function bonusDiceRequest(dice, modifier) {
   expected: {validateTotalFromNatural: modifier.known, modifierTotal: null}};
 }
 
-/** Whether both d20s of a roll with Advantage or Disadvantage show the same number, however they were rolled. */
-function d20Doubles({rollMode, dice, natural}) {
+/** The two d20s of a roll with Advantage or Disadvantage, however they were rolled; none for one die, or a typed die alone. */
+function twoD20s({rollMode, dice}) {
   const shown = (dice ?? []).find(die => die.faces === 20)?.results?.filter(entry => !entry.rerolled).map(entry => entry.result) ?? [];
-  return (rollMode !== ROLL_MODES.NORMAL) && (shown.length === 2) && shown.every(face => face === natural);
+  return ((rollMode !== ROLL_MODES.NORMAL) && (shown.length === 2)) ? shown : [];
+}
+
+/** Whether both d20s of a roll show the same number. */
+const d20Doubles = data => { const shown = twoD20s(data); return (shown.length === 2) && shown.every(face => face === data.natural); };
+
+/**
+ * `{dropped, doubles}` of a resolver's `roll`: the d20 its Advantage or Disadvantage left out, and whether both showed the same.
+ * Nothing for one die, or once something set the d20 to another number (Portent).
+ */
+export function droppedD20(roll) {
+  const rolled = roll?.metadata?.rollResult;
+  const shown = (rolled && (rolled.natural === (roll.die ?? roll.natural))) ? twoD20s(rolled) : [];
+  if ( shown.length !== 2 ) return {};
+  const kept = shown.indexOf(rolled.natural);
+  return (kept < 0) ? {} : {dropped: shown[1 - kept], doubles: shown[0] === shown[1]};
 }
 
 export function rollResultToResolverRoll(result) {

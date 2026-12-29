@@ -64,13 +64,14 @@ function eligibility(predicate) {
         return true;
     }) ? found : null;
 }
+const HURT = (damaged) => ({ equals: { path: "damaged", value: damaged } });
 const OWN_TURN = { equals: { path: "ownTurn", value: true } };
 // The place Hide asks for (common-actions.mts).
 const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
 const notJustStarted = (condition) => ({ not: { equals: { path: `startedThisTurn.${condition}`, value: true } } });
 /** What its user must be for it to be used (`requires`), as fields; null when it asks more than they show. */
 function requirement(predicate) {
-    const found = { condition: "", laterTurn: false, ownTurn: false, hidden: false };
+    const found = { condition: "", laterTurn: false, ownTurn: false, hidden: false, health: "" };
     if (!predicate)
         return found;
     return everyPart(predicate, part => {
@@ -78,6 +79,8 @@ function requirement(predicate) {
             return found.ownTurn = true;
         if (same(part, HIDDEN_PLACE))
             return found.hidden = true;
+        if (!found.health && (same(part, HURT(true)) || same(part, HURT(false))))
+            return Boolean(found.health = part.equals.value ? "damaged" : "unhurt");
         if (found.condition && same(part, notJustStarted(found.condition)))
             return found.laterTurn = true;
         if (found.condition || !same(part, { hasCondition: part?.hasCondition }))
@@ -126,13 +129,15 @@ function triggerRow(trigger, options) {
         dc: action.roll.dc, dcReadOnly: action.dcReadOnly, onSuccess: action.roll.onSuccess,
         condition: condition ? effect.conditionId : "", conditionReadOnly: Boolean(effect) && !condition };
 }
-/** The DC as builder text: a number, a formula, or null when only Advanced can show it. */
+/** The DC as builder text: a number, a formula, its target's number ("target ac", "target passive perception"), or null when only Advanced can show it. */
 function dcText(dc) {
     if (dc == null)
         return "";
     if (typeof dc === "number")
         return String(dc);
     const data = dc;
+    if (data.against)
+        return `target ${String(data.against).replace(".", " ")}`;
     if (Number.isFinite(Number(data.value ?? data.dc)) && ((data.value ?? data.dc) !== null))
         return String(Number(data.value ?? data.dc));
     return formatFormula(data.valueExpression ?? data.expression);
@@ -428,7 +433,9 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             // The kind of ammunition each attack spends ("arrow").
             ammunition: d.ammunition ?? "",
             proficient: d.attack?.proficient === true,
-            ability: d.attack?.ability ?? "",
+            // One ability, or the better of two (a longer list is a gap).
+            ability: [d.attack?.ability ?? ""].flat()[0] ?? "",
+            abilityOr: Array.isArray(d.attack?.ability) ? (d.attack.ability[1] ?? "") : "",
             // A weapon attack's kind (Weapon Mastery needs its base weapon), and its mastery property.
             weaponCategory: d.attack?.weapon?.category ?? "",
             weaponBase: d.attack?.weapon?.base ?? "",
@@ -439,6 +446,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             checkTool: d.check?.tool ?? "",
             // A contest: the skills its target may answer with, in place of a DC.
             contest: textOf(d.check?.contest?.skills),
+            contestTie: d.check?.contest?.tie ?? "opponent",
             dc: dc ?? "",
             onSuccess: saveSuccessDamage(damage)
         },
@@ -600,7 +608,8 @@ const WRITERS = {
         const { value } = fields(submitted, model);
         const condition = String(value("condition") ?? "").trim();
         next.requires = allOf([...(condition ? [{ hasCondition: condition }, ...(value("laterTurn") ? [notJustStarted(condition)] : [])] : []),
-            ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : [])]);
+            ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : []),
+            ...(value("health") ? [HURT(value("health") === "damaged")] : [])]);
         // The stored reason explains the old requirement.
         if (next.metadata?.requiresReason === undefined)
             return;
@@ -986,9 +995,11 @@ const WRITERS = {
                 }
             if (changed("ammunition"))
                 next.ammunition = String(value("ammunition") ?? "").trim() || null;
-            if (changed("ability")) {
-                if (value("ability"))
-                    attack.ability = value("ability");
+            if (changed("ability") || changed("abilityOr")) {
+                // Automatic is no ability to be better than, so it stands alone.
+                const abilities = value("ability") ? [...new Set([value("ability"), value("abilityOr")].filter(Boolean))] : [];
+                if (abilities.length)
+                    attack.ability = (abilities.length > 1) ? abilities : abilities[0];
                 else
                     delete attack.ability;
             }
@@ -1020,7 +1031,7 @@ const WRITERS = {
                 if (set("checkAbility")) {
                     if (value("checkAbility"))
                         roll.ability = String(value("checkAbility"));
-                    else if (roll.skill || value("checkSkill"))
+                    else if (roll.skill || roll.skills || value("checkSkill"))
                         delete roll.ability;
                     else
                         roll.ability = options.abilities?.[0] || "might";
@@ -1044,6 +1055,10 @@ const WRITERS = {
                     else
                         delete roll.contest;
                 }
+                if (roll.contest && set("contestTie")) {
+                    const { tie: _tie, ...contest } = roll.contest;
+                    roll.contest = { ...contest, ...((value("contestTie") === "opponent") ? {} : { tie: value("contestTie") }) };
+                }
             }
             // A contest's DC is its target's own roll; without one any more, it needs a DC again.
             if (roll.contest)
@@ -1051,14 +1066,19 @@ const WRITERS = {
             else if (set("dc") || !roll.dc) {
                 // An empty DC becomes a valid default: a spell's save DC, or 13.
                 const text = String(value("dc") ?? "").trim() || (spell ? "8 + prof + spellmod" : "13");
-                const expression = readFormula(text, "roll.dc", errors, { dice: false, abilities: options.abilities ?? null });
-                if (expression) {
+                // A check's own: a number of its target ("target ac", "target passive perception").
+                const against = (kind === "check") ? /^target (ac|passive [\w-]+)$/iu.exec(text)?.[1]?.toLowerCase().replace(" ", ".") : null;
+                const expression = against ? null : readFormula(text, "roll.dc", errors, { dice: false, abilities: options.abilities ?? null });
+                if (against || expression) {
                     const dc = { ...(roll.dc && typeof roll.dc === "object" ? roll.dc : {}) };
                     delete dc.value;
                     delete dc.dc;
                     delete dc.valueExpression;
                     delete dc.expression;
-                    if (expression.type === "constant")
+                    delete dc.against;
+                    if (against)
+                        dc.against = against;
+                    else if (expression.type === "constant")
                         dc.value = expression.value;
                     else
                         dc.valueExpression = expression;
@@ -1594,10 +1614,10 @@ const GAP_SPEC = {
         persistence: { oncePerTurn: true, duration: { value: true, unit: true }, concentration: true,
             obscures: true, affects: true, difficultTerrain: {}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
             triggers: [{ on: true, once: true, per: true, action: triggerGaps }] } },
-    attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: { category: true, base: true, mastery: true, melee: true },
+    attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: (ability) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: { category: true, base: true, mastery: true, melee: true },
         properties: (properties) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property))) },
     save: { ability: true, dc: dcSpec },
-    check: { ability: true, skill: true, tool: true, contest: { skills: true }, dc: dcSpec },
+    check: { ability: true, skill: true, tool: true, contest: { skills: true, tie: true }, dc: dcSpec },
     damage: [{ id: true, expression: formulaSpec, damageType: true, provenance: true, saveOutcomePolicy: true }],
     healing: [{ id: true, expression: formulaSpec, healingType: true, appliesTo: (who) => gapIf(who !== "source") }],
     effects: [{ id: true, type: (type) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,

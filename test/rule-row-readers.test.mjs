@@ -73,7 +73,7 @@ function everyRoll(actor, {context={attack: {}}}={}) {
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space test); prepared spells and breath (creature-grants test). */
-const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "movement.free": 1, "speed.dash.feet": 1, "spells.prepared": 1, breath: 1, perceived: 1, checked: 1, "checked.insight": 1, reach: 1};
+const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "movement.free": 1, "speed.dash.feet": 1, "spells.prepared": 1, breath: 1, perceived: 1, "dc.feature": 1, "dc.escape": 1, passive: 1, "passive.perception": 1, checked: 1, "checked.insight": 1, reach: 1};
 
 const offered = [
   ...["bonus", "rollMode", "extraDamage"].flatMap(kind => ruleDomains(kind, ABILITIES).map(domain => ({kind, domain, rule: defaultRule(kind, "r")}))),
@@ -97,7 +97,7 @@ test("every domain a rule row offers changes a roll the engine makes", () => {
 test("every domain an aura's row offers reaches the creature in the aura", () => {
   const bare = everyRoll(creature());
   for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {
-    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|checked)/u); continue; }
+    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked)/u); continue; }
     const rule = defaultRule(kind, "r");
     assert.ok(everyRoll(creature([], {auras: [{...rule, data: {...rule.data, domains: [domain]}}]})) !== bare, `${kind}: ${domain}`);
   }
@@ -105,7 +105,8 @@ test("every domain an aura's row offers reaches the creature in the aura", () =>
 
 test("each \"while\" a row offers on attacks is seen by every reader of an attack", () => {
   const facts = {"@magical": {tags: ["magical"]}, "@allyNearTarget": {attack: {allyNearTarget: true}}, "@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true},
-    "@targetFlying": {attack: {targetFlying: true}}, "@enemiesNear": {enemiesWithin: {5: 2}},
+    "@targetFlying": {attack: {targetFlying: true}}, "@targetConcentrating": {attack: {targetConcentrating: true}}, "@targetLarger": {attack: {targetLargerBy: 1}},
+    "@firstAttack": {attack: {attackedThisTurn: false}}, "@enemiesNear": {enemiesWithin: {5: 2}},
     "@day": {worldHour: 12}, "@night": {worldHour: 23},
     "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
   for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage)(\.|$)/.test(entry.domain)) ) {
@@ -136,6 +137,11 @@ test("each \"while\" a row offers on Armor Class is seen when an attack meets it
       assert.equal(ac([tag]) - ac([]), 2, key);
     }
   }
+  for ( const [key, context] of Object.entries({"@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true}}) ) {
+    assert.ok(whiles.includes(key));
+    const actor = creature([{schemaVersion: 1, id: "r", type: "Modifier", data: {domains: ["defense.ac"], value: 2}, predicate: WHILE_PREDICATES[key]}]);
+    assert.equal(resolveActorDefense(actor, "ac", {context}).value - resolveActorDefense(actor, "ac").value, 2, key);
+  }
 });
 
 test("no Item of the packs has a rule its own refresh would refuse", async () => {
@@ -157,7 +163,8 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   const dice = {type: "dice", number: 1, faces: 4};
   const melee = WHILE_PREDICATES["@melee"];
   assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), null);
-  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), "WILDPATH.RULES.Unread.While");
+  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), null);
+  assert.equal(issue({type: "Modifier", data: {domains: ["dc.spell"], value: 1}, predicate: WHILE_PREDICATES["@inSunlight"]}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@magical"]}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@inSunlight"]}), null);
   assert.equal(issue({type: "Modifier", data: {domains: ["save"], value: 1}, predicate: WHILE_PREDICATES["@magical"]}), null);

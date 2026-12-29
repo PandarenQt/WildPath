@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {reportTests, resolvedTests} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {rollResultToResolverRoll} from "../module/helpers/rolls.mjs";
 
 /* `test.resolved`: a creature's d20 tests of a completed Action, as they ended. */
 
@@ -91,4 +92,19 @@ test("a test of an Action such a Trigger ran, or of one that Action used, raises
 
 test("a death save raises nothing: what it means is written only after its Action", () => {
   assert.deepEqual(resolvedTests({input: {save: {ability: "death"}}, results: {saveResolution: {results: [saver("a", false, 1)]}}}), []);
+});
+
+test("a test rolled with two d20s tells the one it left out and whether they match", () => {
+  const roll = (faces, {rollMode="advantage", set=null}={}) => {
+    const kept = Math[(rollMode === "disadvantage") ? "min" : "max"](...faces);
+    const rolled = rollResultToResolverRoll({natural: kept, total: kept, rollMode, dice: [{faces: 20, number: faces.length,
+      results: faces.map((result, index) => ({result, active: index === faces.indexOf(kept), discarded: index !== faces.indexOf(kept)}))}]});
+    return set ? {...rolled, die: set, natural: set} : rolled;
+  };
+  const told = (...given) => {
+    const [{data}] = resolvedTests({input: {check: {skill: "stealth"}}, results: {checkResolution: {ok: true, success: true, total: 12, margin: 2, roll: roll(...given)}}});
+    return [data.natural, data.dropped, data.doubles];
+  };
+  assert.deepEqual([told([12, 4]), told([4, 12], {rollMode: "disadvantage"}), told([7, 7]), told([12], {rollMode: "normal"}), told([12, 4], {set: 18})],
+    [[12, 4, false], [4, 12, false], [7, 7, true], [12, undefined, undefined], [18, undefined, undefined]]);
 });

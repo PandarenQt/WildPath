@@ -34,12 +34,19 @@ test("an attack adds Might in melee, Agility at range, the better of the two wit
   assert.deepEqual([struck.ability, struck.abilityModifier, struck.spell], ["wits", 2, false]);
   assert.equal(attackAbility({system: {abilities: {might: {value: 16}}}}, {type: "melee", ability: "spellcasting"}), null,
     "a creature without spellcasting has no such ability");
+  // A list: the best of them, the first of equals, passing over one its creature does not have.
+  assert.deepEqual([["might", "spellcasting"], ["wits", "agility", "might"], ["presence", "might"]].map(ability =>
+    attackAbility(rogue, {type: "melee", statistic: "weapon", ability})), ["wits", "agility", "might"]);
+  assert.equal(attackAbility({system: {abilities: {might: {value: 13}, wits: {value: 12}}}}, {ability: ["wits", "might"]}), "wits");
+  assert.equal(resolveActorAttackStatistic(rogue, {type: "melee", statistic: "weapon", ability: ["might", "wits"]}).abilityModifier, 2);
   const dagger = resolveActorAttackStatistic(rogue, {type: "melee", statistic: "weapon", properties: ["finesse"]});
   assert.deepEqual([dagger.totalModifier, dagger.abilityModifier, dagger.spell], [6, 4, false], "proficiency 2 + Agility 4");
 
   const definition = attack => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, attack});
   assert.equal(validateActionDefinition(definition({type: "melee", statistic: "weapon", properties: ["finesse"]})).ok, true);
   assert.equal(validateActionDefinition(definition({type: "melee", statistic: "weapon", properties: "finesse"})).ok, false);
+  assert.deepEqual([["might", "spellcasting"], [], ["luck"], {might: true}].map(ability =>
+    validateActionDefinition(definition({type: "melee", ability})).ok), [true, false, false, false]);
 });
 
 test("weapon proficiency follows weapon training (G8); without training, the attack's own flag", async () => {

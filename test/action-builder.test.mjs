@@ -92,6 +92,13 @@ test("a changed field is written over its stored object; what the builder does n
   const finesse = submit(stored, {roll: {finesse: true}}).definition;
   assert.deepEqual(finesse.attack, {...stored.attack, properties: ["finesse"]});
   assert.deepEqual(submit(finesse, {roll: {finesse: false}}).definition.attack, stored.attack, "clearing finesse removes the property list");
+  const either = submit(stored, {roll: {ability: "might", abilityOr: "presence"}}).definition;
+  assert.deepEqual(either.attack.ability, ["might", "presence"], "the better of two abilities");
+  assert.deepEqual(submit(either, {roll: {ability: "wits"}}).definition.attack.ability, ["wits", "presence"]);
+  assert.equal(submit(either, {roll: {abilityOr: ""}}).definition.attack.ability, "might");
+  assert.equal("ability" in submit(either, {roll: {ability: ""}}).definition.attack, false, "Automatic stands alone");
+  assert.deepEqual(["might", ["might", "wits"], ["might", "wits", "agility"]].map(ability =>
+    builderGaps({...stored, attack: {...stored.attack, ability}}).includes("attack.ability")), [false, false, true]);
 });
 
 test("text the builder cannot read is an error on its field, and nothing is written", () => {
@@ -636,6 +643,10 @@ test("when it can be used: a condition, a later turn, its user's turn, a place t
   const later = {not: {equals: {path: "startedThisTurn.humming", value: true}}};
   const hum = built(invented(), {requires: {condition: "humming", laterTurn: true}});
   assert.deepEqual(hum.requires, {all: [{hasCondition: "humming"}, later]});
+  const unhurt = built(invented(), {requires: {health: "unhurt"}});
+  assert.deepEqual([unhurt.requires, definitionToBuilder(unhurt).requires.health], [{equals: {path: "damaged", value: false}}, "unhurt"]);
+  const hurt = built(unhurt, {requires: {health: "damaged", ownTurn: true}});
+  assert.deepEqual([definitionToBuilder(hurt).requires.health, builderGaps(hurt).includes("requires")], ["damaged", false]);
   assert.deepEqual(built(hum, {requires: {condition: "", ownTurn: true}}).requires, {equals: {path: "ownTurn", value: true}});
   assert.equal(submit(hum, {requires: {condition: "", laterTurn: false}}).definition.requires, null);
   assert.equal(definitionToBuilder(built(invented(), {requires: {hidden: true}})).requires.hidden, true);
@@ -909,6 +920,11 @@ test("a contest's skills are a field: they stand in for the DC, keep what else t
   assert.deepEqual(submit(shove, {roll: {contest: "Sleight of Hand"}}).definition.check.contest.skills, ["sleight-of-hand"]);
   const more = {...contest, check: {...contest.check, contest: {...contest.check.contest, incapacitatedFails: true}}};
   assert.deepEqual(submit(more, {roll: {contest: "acrobatics"}}).definition.check.contest, {skills: ["acrobatics"], incapacitatedFails: true});
+  const tied = built(contest, {roll: {contestTie: "nobody"}});
+  assert.deepEqual([tied.check.contest.tie, definitionToBuilder(tied).roll.contestTie, "tie" in built(tied, {roll: {contestTie: "opponent"}}).check.contest], ["nobody", "nobody", false]);
+  const against = built(shove, {roll: {dc: "target passive perception"}});
+  assert.deepEqual([against.check.dc.against, against.check.dc.value, definitionToBuilder(against).roll.dc ?? definitionToBuilder(against).dc], ["passive.perception", undefined, "target passive perception"]);
+  assert.equal("against" in built(against, {roll: {dc: "12"}}).check.dc, false);
   const back = built(contest, {roll: {contest: ""}}).check;
   assert.deepEqual([back.contest, back.dc], [undefined, {value: 13}], "a DC again");
   const warned = definition => builderIssues(definition).some(issue => issue.key === "ContestNeedsTarget");

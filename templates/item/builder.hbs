@@ -154,6 +154,7 @@
     {{/if}}
     {{> checkbox name="wildpath.builder.requires.ownTurn" on=b.values.requires.ownTurn label="WILDPATH.BUILDER.Requires.OwnTurn"}}
     {{> checkbox name="wildpath.builder.requires.hidden" on=b.values.requires.hidden label="WILDPATH.BUILDER.Requires.Hidden"}}
+    {{> choice name="wildpath.builder.requires.health" from=b.choices.healthStates selected=b.values.requires.health label="WILDPATH.BUILDER.Requires.Health"}}
     {{/if}}
   </fieldset>
 
@@ -320,6 +321,9 @@
       {{> checkbox name="wildpath.builder.roll.heavy" on=b.values.roll.heavy label="WILDPATH.BUILDER.Roll.Heavy"}}
       {{> checkbox name="wildpath.builder.roll.loading" on=b.values.roll.loading label="WILDPATH.BUILDER.Roll.Loading"}}
       {{> choice name="wildpath.builder.roll.ability" from=b.choices.attackAbilities selected=b.values.roll.ability label="WILDPATH.BUILDER.Roll.Ability"}}
+      {{#if b.values.roll.ability}}
+        {{> choice name="wildpath.builder.roll.abilityOr" from=b.choices.otherAttackAbilities selected=b.values.roll.abilityOr label="WILDPATH.BUILDER.Roll.AbilityOr"}}
+      {{/if}}
       {{> choice name="wildpath.builder.roll.weaponCategory" from=b.choices.weaponCategories selected=b.values.roll.weaponCategory label="WILDPATH.BUILDER.Roll.WeaponCategory"}}
       <label>{{localize "WILDPATH.BUILDER.Roll.WeaponBase"}}
         <input type="text" name="wildpath.builder.roll.weaponBase" value="{{b.values.roll.weaponBase}}" list="{{b.listId}}-weapons"></label>
@@ -339,7 +343,10 @@
       <label>{{localize "WILDPATH.BUILDER.Roll.Tool"}}
         <input type="text" name="wildpath.builder.roll.checkTool" value="{{b.values.roll.checkTool}}"></label>
       <label>{{localize "WILDPATH.BUILDER.Roll.Contest"}}
-        <input type="text" name="wildpath.builder.roll.contest" value="{{b.values.roll.contest}}" placeholder="athletics, acrobatics"></label>
+        <input type="text" name="wildpath.builder.roll.contest" value="{{b.values.roll.contest}}" placeholder="athletics, agility, d20"></label>
+      {{#if b.values.roll.contest}}
+        {{> choice name="wildpath.builder.roll.contestTie" from=b.choices.contestTies selected=b.values.roll.contestTie label="WILDPATH.BUILDER.Roll.ContestTie"}}
+      {{/if}}
     {{/if}}
     {{#if b.rollHasDC}}
       {{#if b.values.dcReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}

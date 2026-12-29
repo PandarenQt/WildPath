@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, recordedAttackParts, recordedDefenseParts, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
+const {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, passiveScore, recordedAttackParts, recordedDefenseParts, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 
 const gear = (name, ruleElements=[], modifiers=[]) => ({id: name, uuid: `Actor.hero.Item.${name}`, name, type: "gear",
   system: {active: true, modifiers, ruleElements: ruleElements.map((entry, index) => ({schemaVersion: 1, id: `${name}.${index}`, ...entry}))}});
@@ -44,6 +44,8 @@ test("Passive Perception: 10 and the check bonus, 5 up with Advantage, 5 down wi
   assert.deepEqual([[], [keen], [dulled], [keen, dulled]].map(items => passivePerception(hero(items))), [12, 17, 7, 12]);
   assert.equal(passivePerception(hero([gear("Lens", [bonus(["check.perception"], 3)])], {skills: {perception: {proficiency: 1}}})), 18, "its proficiency and bonuses too");
   assert.equal(passivePerception(hero([gear("Boots", [{type: "RollMode", data: {domains: ["check.stealth"], mode: "advantage"}}])])), 12, "another skill's");
+  const watchful = hero([gear("Bell", [bonus(["passive"], 1), bonus(["passive.perception"], 4)])]);
+  assert.deepEqual([passivePerception(watchful), passiveScore(watchful, "stealth"), checkBreakdown(watchful, {skill: "perception"}).total], [17, 20, 2], "rules on passive scores leave the roll alone");
 });
 
 test("the parts of every number add up to its total", () => {

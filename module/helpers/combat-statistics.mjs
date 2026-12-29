@@ -18,17 +18,18 @@ import {clonePlain, finiteNumber, normalizeArray, stringOrDefault, stringOrNull,
  * @param {object} actor
  * @param {string} [defenseKey="ac"]
  * @param {object} [options]
+ * @param {object} [options.context]  What else its rules see: where it stands (sunlightContext, environmentContext).
  * @param {string[]} [options.tags]  The attack's tags, for a bonus against some attacks only (an Arrow-Catching Shield's
  *   `tagsAny: ["ranged"]`); without them (the sheet) such a bonus is left out.
  * @returns {{value: number, slug: string, source: object}|null}
  */
-export function resolveActorDefense(actor, defenseKey="ac", {tags=[]}={}) {
+export function resolveActorDefense(actor, defenseKey="ac", {tags=[], context={}}={}) {
   if ( !actor ) return null;
   const key = stringOrDefault(defenseKey, "ac");
   const base = finiteNumber(actor.system?.defenses?.[key]?.value);
   // A typed AC wins (maintainer, 2026-10-15); a blank one is the creature's best way of working it out (2024).
   const ac = ((key === "ac") && (base == null)) ? (bestArmorClass(actor)?.value ?? null) : base;
-  const statistic = resolveActorStatisticModifier(actor, [`defense.${key}`, key], {tags});
+  const statistic = resolveActorStatisticModifier(actor, [`defense.${key}`, key], {tags, context});
   const modifier = statistic.known ? statistic.value : null;
   const total = ac == null && modifier == null ? null : (ac ?? 0) + (modifier ?? 0);
   // A floor (Barkskin's 17) once its bonuses are in.
@@ -529,11 +530,17 @@ export function withForcedDamageType(components, types) {
 const isSpellAttack = (attack, tags=[]) => (attack?.statistic === "spell") || tags.includes("spell");
 
 /**
- * The ability an attack adds (2024): the attack's own `ability` if it names one; a spell attack's spellcasting
+ * The ability an attack adds (2024): the attack's own `ability` if it names one, the best of them if it lists more (the
+ * first of equals); a spell attack's spellcasting
  * ability; for a weapon with the `finesse` property the better of Might and Agility; else Might in melee and
  * Agility at range.
  */
 export function attackAbility(actor, attack={}, {tags=[]}={}) {
+  if ( Array.isArray(attack.ability) ) {
+    const modifier = ability => actorAbilityModifier(actor, ability) ?? -Infinity;
+    return attack.ability.map(ability => attackAbility(actor, {...attack, ability}, {tags})).filter(Boolean)
+      .reduce((best, ability) => ((best === null) || (modifier(ability) > modifier(best))) ? ability : best, null);
+  }
   // "spellcasting": its creature's spellcasting ability, a weapon attack still (True Strike's used attack, `uses`).
   if ( attack.ability === "spellcasting" ) return actor?.system?.spellcasting?.ability ?? null;
   if ( attack.ability ) return String(attack.ability);
@@ -687,13 +694,22 @@ export function checkRollModeDomains(actor, {ability=null, skill=null, tool=null
   return ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null, proficient ? "check.proficient" : null].filter(Boolean);
 }
 
+/** The pick of a check's or a contest's `skills` that is a d20 alone. */
+export const PLAIN_D20 = "d20";
+
+/** What a check rolls for one of its `skills`: a skill's check, an ability's own (`agility`), or a d20 with nothing added. */
+export function checkPick(pick) {
+  if ( pick === PLAIN_D20 ) return {ability: null, skill: null, pick};
+  return WILDPATH.ABILITIES[pick] ? {ability: pick, skill: null, pick} : {skill: pick};
+}
+
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
  * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or tool or
  * twice for expertise (checkProficiency); half of it, rounded down, for half proficiency. `context`: what else its rules see
- * (`situations`, those its roller said hold).
+ * (`situations`, those its roller said hold; where it stands), its `tags` beside the check's ability and skill.
  */
-export function resolveActorCheckStatistic(actor, {ability=null, skill=null, tool=null}={}, context={}) {
+export function resolveActorCheckStatistic(actor, {ability=null, skill=null, tool=null}={}, {tags=[], ...context}={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
   // A save's ability may be no score at all (a death save's "death"); a check's always names one.
   warnUnknownAbility(used, actor?.system?.abilities);
@@ -701,7 +717,7 @@ export function resolveActorCheckStatistic(actor, {ability=null, skill=null, too
   // A skill check without its proficiency also reads `check.unproficient` (Jack of All Trades: half the Proficiency Bonus).
   const check = withAbilityModifier(resolveActorStatisticModifier(actor, [skill ? `check.${skill}` : null,
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),
-  {context, tags: [used, skill].filter(Boolean)}), actor, used);
+  {context, tags: [used, skill, ...tags].filter(Boolean)}), actor, used);
   if ( !check ) return check;
   // Its d20's minimums: on every check (Trance of Order), its ability or skill (Glibness: a Charisma check's d20 of 14 or
   // lower counts as 15), and with its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).

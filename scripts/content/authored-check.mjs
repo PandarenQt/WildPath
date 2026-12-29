@@ -58,7 +58,7 @@ const ALSO_READ_AT = {
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
-  Action: "longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
+  Action: "longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
     + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression ends.ownAreas ends.summonedBy ends.control "
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
@@ -88,7 +88,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
+  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell)", "reach", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
@@ -96,7 +96,7 @@ const ALSO_DOMAINS = {
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
 const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
-  "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
+  "(spell|id|cost|restore|hit|school|weapon|tool|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
   either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
   "cast", "slot", "heals", "magical", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
@@ -109,8 +109,8 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
-  "attack.(firstTurn|longRange|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
-  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.fromSource.<id>",
+  "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerSize)", "attack.target(Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
+  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.
   "(target|source)Subtype", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
@@ -118,7 +118,7 @@ const ALSO_FACTS = anyOf([
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
   "event.data.attackResolution.(hits|misses).length", "event.data.attackResults.0.(margin|outcome)", "event.data.attackResults.0.roll.(mode|total|die)",
-  "event.data.(test|ability|skill|success|natural|total|margin|concentration|successes|failures|stable|died)",
+  "event.data.(test|ability|skill|success|natural|dropped|doubles|total|margin|concentration|successes|failures|stable|died)",
   "event.data.(|relations.{self}.)damage", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",

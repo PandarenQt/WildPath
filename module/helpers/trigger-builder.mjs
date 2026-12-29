@@ -50,6 +50,7 @@ export const TRIGGER_MOMENTS = Object.freeze({
     checkMade: { event: "test.resolved", kind: "automation", fixed: { test: "check", success: true }, who: AROUND },
     natural1: { event: "test.resolved", kind: "automation", fixed: { natural: 1 }, who: AROUND },
     natural20: { event: "test.resolved", kind: "automation", fixed: { natural: 20 }, who: AROUND },
+    doubles: { event: "test.resolved", kind: "automation", fixed: { doubles: true }, who: AROUND },
     deathSaveFailed: { event: "deathSave.resolved", kind: "automation", fixed: { success: false }, who: AROUND },
     deathSaveMade: { event: "deathSave.resolved", kind: "automation", fixed: { success: true }, who: AROUND },
     // Only the gear's own, offered on gear alone (`attuned` on gear that needs it).

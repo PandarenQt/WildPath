@@ -70,6 +70,7 @@ import {
   rollResultToDamageComponents,
   compoundFormula,
   isCompoundRoll,
+  droppedD20,
   rollResultToResolverRoll,
   combineRollModes,
   diceRerollModifiers,
@@ -627,9 +628,9 @@ function checkSucceededReactionEvent(state) {
   });
 }
 
-/** Whether a contest's rolled opponent held out (a tie too), so things stay as they were. */
+/** Whether a contest's rolled opponent held out (a tie too, unless it is nobody's), so things stay as they were. */
 function contestHeld(check, result) {
-  return Boolean(check?.opponent && result && !result.success && !check.outcome);
+  return Boolean(check?.opponent && result && !result.success && !result.contest?.tied && !check.outcome);
 }
 
 /**
@@ -1052,9 +1053,11 @@ function createConfigurationStage() {
         data: {resolved}
       });
 
-      // Its creatures' saves were prepared from the Action as written: again, when its options changed the save.
+      // Its creatures' saves were prepared from the Action as written: again, when its options changed the save, or the damage
+      // types it is known by (a breath's chosen type).
       const effective = resolved.configuration.effectiveDefinition;
-      const save = (input.save && effective.save && (JSON.stringify(effective.save) !== JSON.stringify(discovery.actionDefinition?.save)))
+      const known = definition => JSON.stringify([definition?.save, [...new Set((definition?.damage ?? []).map(part => part?.damageType))]]);
+      const save = (input.save && effective.save && (known(effective) !== known(discovery.actionDefinition)))
         ? services.configuredSave?.({state, definition: effective}) ?? null : null;
       return continueResolutionStage({
         state: updateResolutionState(state, {
@@ -1619,7 +1622,8 @@ function checkSkill(state, input, check, {key, name, targets}) {
     if ( !skills.includes(skill) ) return {fail: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
       reason: "The check's skill is none of its options.", errors: [{requestId, value: clonePlain(value ?? null)}]})};
   }
-  return {check: {...check, ...(check.bySkill?.[skill] ?? {}), skill, skills: null, bySkill: null}};
+  // An ability's plain check, or a d20 alone, says so itself (`skill: null`, `pick`: skillChecks).
+  return {check: {...check, skill, ...(check.bySkill?.[skill] ?? {}), skills: null, bySkill: null}};
 }
 
 /**
@@ -1638,7 +1642,7 @@ function checkSide(state, input, services, {key, check: own, paid}) {
   let {check} = picked;
   // Which of its rules' situations hold, before its other offers read its mode.
   const situated = situationChoices(state, input, services, {stageId, chooser: check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
-    authority: roller ? check.authority : null, asked: [{key, situations: check.situations, skill: check.skill, name, targets}]});
+    authority: roller ? check.authority : null, asked: [{key, situations: check.situations, skill: check.pick ?? check.skill, name, targets}]});
   if ( situated.wait ) return situated;
   if ( situated.changes ) check = withCheckChange(check, situated.changes[key]);
   // Its rules force the outcome (`automatic-failure`, `automatic-success`): nothing is rolled.
@@ -1703,15 +1707,18 @@ function createCheckRollStage() {
   });
 }
 
-/** The check of a contest judged against its opponent's `roll`: its total is the number to beat, a tie changes nothing. */
+/** The check of a contest judged against its opponent's `roll`: its total is the number to beat, a tie its user's only with `tie: "user"`. */
 function contestedCheck(check, opponent, roll) {
-  return {...check, dc: {value: countedRollTotal(roll)}, policy: {...(check.policy ?? {}), successOnTie: false}, opponent: {...opponent, roll}};
+  return {...check, dc: {value: countedRollTotal(roll)}, policy: {...(check.policy ?? {}), successOnTie: check.contest?.tie === "user"}, opponent: {...opponent, roll}};
 }
 
-/** What a contest's opponent came to, for the check's resolution: who it was, its skill and roll, and whether it held. */
-function contestResult(opponent, success) {
-  return {target: opponent.roller ?? null, skill: opponent.skill ?? null, natural: opponent.roll?.die ?? null,
-    total: opponent.roll ? countedRollTotal(opponent.roll) : null, success};
+/** Whether a contest `judged` against its opponent's roll is a tie that is nobody's (`contest.tie: "nobody"`): neither side succeeds. */
+const tiedForNobody = (contest, judged) => (contest?.tie === "nobody") && !judged.success && (judged.margin === 0);
+
+/** What a contest's opponent came to, for the check's resolution: who it was, what it rolled, and whether it held (`tied`: neither did). */
+function contestResult(opponent, success, tied=false) {
+  return {target: opponent.roller ?? null, ability: opponent.ability ?? null, skill: opponent.skill ?? null, natural: opponent.roll?.die ?? null,
+    total: opponent.roll ? countedRollTotal(opponent.roll) : null, success: success && !tied, ...(tied ? {tied} : {})};
 }
 
 /**
@@ -1747,7 +1754,8 @@ function createCheckOutcomeStage() {
       let checkResolution = judge();
       if ( !checkResolution.ok ) return failResolutionStage({state, code: checkResolution.code, reason: checkResolution.reason,
         data: {checkResolution}});
-      const won = key => (key === "check") === checkResolution.success;
+      const tied = () => !instead && tiedForNobody(input.check.contest, checkResolution);
+      const won = key => ((key === "check") === checkResolution.success) && !tied();
       const order = !opponent ? ["check"] : checkResolution.success ? ["contest", "check"] : ["check", "contest"];
       const used = new Set();
       const paid = new Set(rollModeCancelPayments(input).flatMap(spentPaths));
@@ -1776,7 +1784,7 @@ function createCheckOutcomeStage() {
         settled.push({key, portent, reroll});
       }
       const check = checked();
-      if ( opponent ) checkResolution = {...checkResolution, contest: contestResult(check.opponent, !checkResolution.success)};
+      if ( opponent ) checkResolution = {...checkResolution, contest: contestResult(check.opponent, !checkResolution.success, tied())};
       const next = {...input, check};
       const rerolls = settled.flatMap(({portent, reroll}) => [portent, reroll]).filter(entry => entry.roll);
       if ( !settled.some(({portent, reroll}) => portent.payment || reroll.roll || reroll.succeed) ) return continueResolutionStage({
@@ -3796,7 +3804,7 @@ function createHealingStage() {
  *   out from its Action's save; still without either, it is left as it is. The Action's tags too, so the repeated save is
  *   still against a spell (Magic Resistance) or a magical effect.
  * - `escapeDC: "save"` (Web's "check against your spell save DC"): the DC that save resolved to, which the common Escape
- *   rolls against (common-actions.mts).
+ *   rolls against (common-actions.mts). That DC, or its number, is raised by its user's `dc.escape` (`effects.escapeBonus`).
  * - `foundDC: "check"` (2024 Hide's "make note of your check's total, which is the DC for a creature to find you"): that
  *   check's judged total, which a search must meet (foundry-v14-search.mts).
  * - `spellLevel`: the level a spell was cast at (its slot's, else its own), for what ends spells by level (Dispel Magic).
@@ -3828,9 +3836,10 @@ function landedEffects(effects, {save}, state) {
     const ability = repeat?.ability ?? save?.ability ?? save?.saveKey;
     const dc = finiteNumber(repeat?.dc) ?? saveDC;
     const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
+    const escapeDC = ((metadata?.escapeDC === "save") ? saveDC ?? NaN : Number(metadata?.escapeDC ?? NaN)) + (Number(effects.escapeBonus) || 0);
     const landed = {
       ...((repeat && ability && (dc != null)) ? {repeatSave: {...repeat, ability, dc, ...(tags.length ? {tags} : {})}} : {}),
-      ...(((metadata?.escapeDC === "save") && (saveDC != null)) ? {escapeDC: saveDC} : {}),
+      ...((Number.isFinite(escapeDC) && (escapeDC !== metadata.escapeDC)) ? {escapeDC} : {}),
       ...(((metadata?.foundDC === "check") && (checkTotal != null)) ? {foundDC: checkTotal} : {}),
       ...((Number(entry?.levels) < 0) ? {} : {
         ...((spellLevel != null) ? {spellLevel} : {}),
@@ -4188,7 +4197,7 @@ function createConcentrationStage() {
         // (`refundOnFail`), as on a save.
         const final = reroll.roll ?? roll;
         const pays = reroll.payment && !(reroll.refundOnFail && !reroll.succeed && concentrationBroken(check, final));
-        rolled[check.id] = {total: final.total, natural: final.natural, ...(reroll.succeed ? {maintained: true} : {}),
+        rolled[check.id] = {total: final.total, natural: final.natural, shown: droppedD20(final), ...(reroll.succeed ? {maintained: true} : {}),
           ...(pays ? {payment: reroll.payment} : {})};
         current = updateResolutionState(current, rollRecorded(current, rollRequest, result,
           {type: "concentration-roll", roll, targetKey: check.targetRef}));
@@ -5651,7 +5660,7 @@ function recheckAfterPenalty(state, penalty, {window, childState}) {
   // One an offer made succeed instead has succeeded whatever its roll shows, as a save's does.
   const after = (judged.ok && before?.succeededInstead) ? succeedInstead(judged, before.succeededBy) : judged;
   if ( !after.ok ) return {ok: false, type: "check-outcome", code: after.code, before, after};
-  if ( next.opponent ) after.contest = contestResult(next.opponent, !after.success);
+  if ( next.opponent ) after.contest = contestResult(next.opponent, !after.success, !after.succeededInstead && tiedForNobody(check.contest, after));
   return {ok: true, type: "check-outcome", reactionWindowId: window?.id ?? null, childResolutionId: childState?.id ?? null,
     before, after, inputPatch: {check: next}, results: {checkResolution: after}};
 }
@@ -6039,10 +6048,11 @@ function attackInputWithCurrentDefenses(attack, {state, targetActors=null, targe
   const defenseKey = attack?.defenseKey ?? "ac";
   const hasTargetContexts = attack?.targetContexts != null || normalizeArray(fallbackTargetContexts).length > 0;
   const hasTargets = attack?.targets != null || normalizeArray(fallbackTargets).length > 0;
-  // Its Actor's defense as it is now, not as declared.
+  // Its Actor's defense as it is now, not as declared, where its Token stood then (`standing`, withActorDefense).
   const withDefense = entry => {
-    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey, {tags});
-    return defense ? {...clonePlain(entry), defenses: {...(entry?.defenses ?? {}), [defenseKey]: defense}} : entry;
+    const standing = [entry, entry?.target, entry?.target?.target, entry?.target?.actor].map(part => part?.defenses?.[defenseKey]?.standing).find(Boolean);
+    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey, {tags, context: standing});
+    return defense ? {...clonePlain(entry), defenses: {...(entry?.defenses ?? {}), [defenseKey]: {...defense, ...(standing ? {standing} : {})}}} : entry;
   };
   return {
     ...(attack ?? {}),
@@ -6115,11 +6125,11 @@ function uniqueStrings(values) {
 
 /**
  * Once the Action's check is resolved, its damage, healing and effects are those for the outcome: an entry's
- * `checkOutcomePolicy` is "success" (the default), "failure" or "any".
+ * `checkOutcomePolicy` is "success" (the default), "failure" or "any". A tie that is nobody's is neither.
  */
 function withCheckOutcome(definition, checkResolution) {
   if ( !definition || !checkResolution ) return definition;
-  const outcome = checkResolution.success ? "success" : "failure";
+  const outcome = checkResolution.success ? "success" : checkResolution.contest?.tied ? "tied" : "failure";
   const applies = entry => [outcome, "any"].includes(entry?.checkOutcomePolicy ?? "success");
   return {...definition, damage: (definition.damage ?? []).filter(applies), healing: (definition.healing ?? []).filter(applies),
     effects: (definition.effects ?? []).filter(applies), stabilize: definition.stabilize === true && checkResolution.success === true};
@@ -6147,6 +6157,11 @@ function preparedResolverInput(state) {
   if ( !definition ) return clonePlain(input) ?? {};
   // A kind the check removed entirely must not come back from the input earlier stages carried over.
   const removed = kind => !!effective?.[kind]?.length && !definition[kind]?.length;
+  // Nor one entry of several: the effect rows of the check's other outcome.
+  const left = new Set((definition.effects ?? []).map(effect => effect?.id));
+  const unmet = new Set((effective?.effects ?? []).map(effect => effect?.id).filter(id => id && !left.has(id)));
+  const effectsLeft = (unmet.size && input.effects) ? {...input.effects, ...Object.fromEntries(["conditions", "items"].filter(kind => input.effects[kind])
+    .map(kind => [kind, input.effects[kind].filter(entry => !unmet.has(entry?.metadata?.effectDefinitionId))]))} : input.effects;
   // Nor one its configuration removed (a declined "you can"): the runtime prepared its roll from the Action as written.
   const unconfigured = kind => (state.configuration?.baseDefinition?.[kind] && !effective?.[kind]) ? null : input[kind];
   const prepared = actionDefinitionToResolverInput(definition, {
@@ -6161,7 +6176,7 @@ function preparedResolverInput(state) {
     sourceDamage: input.sourceDamage,
     healing: removed("healing") ? null : input.healing,
     ownHealing: input.ownHealing,
-    effects: removed("effects") ? null : input.effects,
+    effects: removed("effects") ? null : effectsLeft,
     context: input.context ?? {},
     policies: input.policies ?? {}
   });

@@ -112,6 +112,45 @@ test("a reaction's save is prepared for its target (Hellish Rebuke): the attacke
   assert.equal(sourceActor.system.resources.health.value, 10, "14 fails against 13 + 2: the full 10");
 });
 
+test("a reaction's attack meets the Armor Class its target has where it stands", async t => {
+  const strike = async environment => {
+    const {scene, sourceActor, gm, player, intent} = counterattackFixture(t);
+    scene.flags = {wildpath: {environment}};
+    const own = sourceActor.getStatistic;
+    sourceActor.getStatistic = function(domains, options) {
+      return ([domains].flat().includes("defense.ac") && options?.context?.environment?.water) ? runtimeStatistic("defense.ac", 8) : own?.call(this, domains, options);
+    };
+    const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+    return sourceActor.system.resources.health.value;
+  };
+  assert.deepEqual([await strike({}), await strike({water: true})], [17, 20], "15 hits 10, not 18 in the water");
+});
+
+test("a reaction's holds get its creature's `dc.escape` too", async t => {
+  let child = null;
+  const spell = reactionSaveSpell("agility", {effects: [{id: "held", type: "condition", conditionId: "restrained", metadata: {escapeDC: 12}}]});
+  const {targetActor, player, intent} = counterattackFixture(t, {holderItems: [spell], queue: [{natural: 18, total: 22}, {natural: 1, total: 1}],
+    afterChild: ({state}) => { child = state; }});
+  withSaveBonus(targetActor, "dc.escape", 2);
+  await player.declareActionIntent(intent);
+  assert.equal(child?.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata.escapeDC, 14);
+});
+
+test("a save is known by the damage type its user chose, not the one its Action was written with", async () => {
+  const definition = {...fortitudeBlast("agility"), id: "action:motley-breath", damage: [{id: "burst", expression: {type: "constant", value: 10},
+    damageType: "acid", provenance: "additional", saveOutcomePolicy: {success: "half", failure: "full"}}],
+  configuration: [{id: "kind", type: "damage-type", label: "Kind", required: true, allowedDamageTypes: ["acid", "fire"],
+    effects: [{type: "replaceDamageType", componentIds: ["burst"], damageTypeChoiceId: "kind"}]}]};
+  const modes = async (against, choices) => {
+    const planned = await plannedWithConditions(definition, {...(choices ? {configuration: {choices}} : {}), services: true, prepareTarget: actor => {
+      actor.getRollModes = (domains, {context}={}) => ((domains.includes("save") && context.tags.includes(`damage:${against}`)) ? [{mode: "advantage"}] : []);
+    }});
+    return planned.state.pendingRequests[0]?.payload?.rollRequest?.rollMode;
+  };
+  assert.deepEqual([await modes("fire", {kind: "fire"}), await modes("acid", {kind: "fire"}), await modes("acid", {kind: "acid"})], ["advantage", "normal", "advantage"]);
+});
+
 test("a reaction spell is offered once for each slot it can use, and the slot picked with it is not asked for again", async t => {
   const slot = {configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
     cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "spell-slot.2", amount: 1}], [{capability: "spell-slot.3", amount: 1}]]},
@@ -232,6 +271,28 @@ test("a spell's effect row with its own repeated save DC expression gets its cas
   assert.equal(await landedDC(seared(thirteen), 2), 15, "13 + the Robe of the Archmagi's 2");
   assert.equal(await landedDC({...seared(thirteen), tags: []}, 2), 13, "not a spell: no spell save DC bonus");
   assert.equal(await landedDC(seared(11), 2), 11, "a fixed DC is not raised");
+});
+
+test("a feature's worked-out save DC gets `dc.feature`, and the holds an Action gives `dc.escape` on their escape DC", async () => {
+  const snare = (dc, escapeDC, tags=["knack"]) => ({schemaVersion: 1, id: "action:snare", label: "Snare", costs: {allOf: []}, tags,
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "agility", dc},
+    effects: [{id: "held", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure", metadata: {escapeDC}}]});
+  const dcs = async (definition, bonuses) => {
+    const seen = {};
+    const {state} = await plannedWithConditions(definition, {saveRoll: {natural: 1, total: 1}, prepareSource: actor => {
+      const own = actor.getStatistic;
+      actor.getStatistic = function(domain, options) {
+        if ( !Object.hasOwn(bonuses, String(domain)) ) return own.call(this, domain, options);
+        seen[domain] = options.tags;
+        return {totalModifier: bonuses[domain]};
+      };
+    }});
+    return [state.results.saveResolution.results[0].dc.value, state.mutationPlans.find(entry => entry.type === "conditionEffect").metadata.escapeDC, seen];
+  };
+  const worked = {valueExpression: {type: "constant", value: 13}};
+  assert.deepEqual(await dcs(snare(worked, "save"), {"dc.feature": 1, "dc.escape": 2}), [14, 16, {"dc.feature": ["knack"], "dc.escape": ["knack"]}]);
+  assert.deepEqual((await dcs(snare({value: 13}, 12), {"dc.feature": 1, "dc.escape": 2})).slice(0, 2), [13, 14], "a fixed save DC stays");
+  assert.deepEqual((await dcs(snare(worked, 12, ["spell"]), {"dc.feature": 1})).slice(0, 2), [13, 12], "a spell's own is dc.spell");
 });
 
 test("the save an effect gives or answers with keeps the DC of its cast, its caster's spell save DC bonus and all", async () => {

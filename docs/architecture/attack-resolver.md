@@ -82,7 +82,8 @@ Modifiers (`attackAbility` and `resolveActorAttackStatistic`, `helpers/combat-st
 first of these that applies:
 1. the attack's own `ability`; `"spellcasting"` (wave E B26) is the creature's spellcasting ability while the attack stays
    a weapon attack (not a spell attack, so a weapon's base damage adds that modifier too): an attack another Action uses
-   with `with.attack.ability` (True Strike, action-definitions.md "An Action that uses another");
+   with `with.attack.ability` (True Strike, action-definitions.md "An Action that uses another"). A list (`ability: ["might", "presence"]`, 2026-12-29) uses the best of them for its
+   creature, the first of equals; the Builder writes two ("Or, if better"), the Advanced tab more;
 2. for a spell attack (`statistic: "spell"`, or an Action tagged `spell`), the creature's spellcasting ability;
 3. for a weapon with the `finesse` property (`attack.properties: ["finesse"]`), the better of Might and Agility;
 4. otherwise Might in melee and Agility at range, except that a Melee weapon (`attack.weapon.melee: true`, additive,

@@ -159,7 +159,7 @@ test("the other moments run through the automation dispatcher, only on their own
     drops: ["creature.dropped", {killed: true}], healed: ["healing.received", {amount: 4, overheal: 0}],
     saveFailed: ["test.resolved", {test: "save", success: false}], saveMade: ["test.resolved", {test: "save", success: true}],
     checkFailed: ["test.resolved", {test: "check", success: false}], checkMade: ["test.resolved", {test: "check", success: true}],
-    natural1: ["test.resolved", {test: "attack", natural: 1}], natural20: ["test.resolved", {test: "save", natural: 20}],
+    natural1: ["test.resolved", {test: "attack", natural: 1}], natural20: ["test.resolved", {test: "save", natural: 20}], doubles: ["test.resolved", {test: "attack", doubles: true}],
     deathSaveFailed: ["deathSave.resolved", {success: false}], deathSaveMade: ["deathSave.resolved", {success: true}],
     equipped: ["gear.equipped"], attuned: ["gear.attuned"], ended: ["effect.ended"], every: ["time.elapsed", {seconds: 1200}]};
   for ( const [moment, [type, data]] of Object.entries(raised) ) {

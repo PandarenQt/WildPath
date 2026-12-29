@@ -154,6 +154,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
   const turn = combatTurnKey(actor, game);
   // `actor`: what it wears (`wearing`: Martial Arts' strikes need no armor or Shield).
   return {actor: actor ?? null, actorSystem: actor?.system ?? null, attackedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.attackTurn === turn),
+    // Whether it is missing Hit Points, as a Trigger's and a target's `damaged` (false: unhurt).
+    damaged: Number(actor?.system?.resources?.health?.value) < Number(actor?.system?.resources?.health?.max),
     // Its statuses (`hasCondition`: Expeditious Retreat's Bonus Action Dash while its spell's marker lasts).
     conditions: [...(actor?.statuses ?? [])],
     // How far a possession's Token stands from its body's (`form.distance`: WildPathActor#formDistance; null without one).
@@ -186,6 +188,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     movementTurn: movementTurn(actor, {game}),
     // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
     firstTurn: runningTurnOf(actor, fight) && (fight.round === 1),
+    // Whether it is first in that combat's Initiative order.
+    firstInOrder: Boolean(fight?.turns?.[0]) && (combatantActorUuid(fight.turns[0]) === actor?.uuid),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one
     // (`controller.ownTurn`), so a spectral pack's free move waits for its caster to have moved on its own turn (Q33).
     ...(controller ? {controller: {actorSystem: controller.system ?? null, ownTurn: runningTurnOf(controller, fightOf(controller, game))}} : {})};

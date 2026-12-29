@@ -148,6 +148,20 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A homebrew sense can see through fog and other Heavily Obscured areas, or only through those its creature made.
 - Homebrew magic items can give a benefit or an Action before their wearer attunes, or only until then.
 - A homebrew rule can change a creature's type, such as to Undead, while it applies.
+- Homebrew rules on attacks can ask for both creatures' sizes, whether the target is concentrating, whether it is the attacker's first attack this turn, and anything about the attacker or a creature's mount. "The target is concentrating", "the target is larger than the attacker" and "it is the attacker's first attack this turn" are new choices under While.
+- Homebrew rules on saves can ask which damage types the creature resists or is immune to, and a Trigger on rolled Initiative can ask for the number on the d20.
+- Bonuses to checks, Initiative and Armor Class can ask where the creature stands (in sunlight, in Bright Light, in water), as Advantage already could.
+- Rules on a check can ask for its Action's tags, the tool used (`tool:<tool>`) and the condition it ends or avoids (`against:<condition>`, from `check.against` or an escape).
+- New places for a bonus: "Checks to perceive you" (a search for the creature), "Passive scores" and "Passive Perception".
+- A contest can be rolled with an ability or a d20 alone (`agility`, `d20`) on either side, and a tie can go to the user or to nobody.
+- A check's DC can be a number of its target: `target ac` or `target passive perception` in the Builder's DC field, or a formula about the target.
+- Fixed: an Action with one effect for a successful check and another for a failed one gave both.
+- New places for a bonus: the save DC of a creature's Actions that are no spells, and the DC to escape the holds it gives, such as a grapple.
+- Triggers on a finished d20 test can ask for the die Advantage or Disadvantage left out, and "both your d20s show the same number" is a new moment in the Trigger row (not for typed dice).
+- A saving throw is now known by every damage type its Action deals, so "Advantage on saves against fire" counts for a breath weapon or a trap as well as a spell.
+- An "only when" question on an Action's own save rules is now asked before the save.
+- An Action's attack can use the better of two abilities: "Or, if better" in the Builder (the Advanced tab takes a longer list).
+- An Action can be limited to when its user is unhurt, or missing Hit Points: "Hit Points" under "When can it be used?" in the Builder.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 - Homebrew rules can answer "when you regain Hit Points", with the amount, what was over the maximum and the healer, and a rule after an Action can read what it healed.
 - A rule that answers a reaction's damage reduction can read how much it took off, to deal it back or heal it.

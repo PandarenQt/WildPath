@@ -538,6 +538,9 @@ It also sees its creature itself (`actor`), so a row of one kind of a stat block
 creature's variant: `{equals: {path: "actor.flags.wildpath.variant", value: "spider"}}` (2026-12-06, gap cluster p-variant;
 companions.md "A stat block's kind").
 
+It also sees `damaged` (2026-12-29): its creature is missing Hit Points; false is unhurt (`{equals: {path: "damaged",
+value: false}}`), as a Trigger's and `targeting.eligible`'s own `damaged`. The Builder's "Hit Points" writes it.
+
 It also sees `ownTurn` (2026-11-23, wave E E4; `requiresContext`): true while a started combat's running combatant is
 its creature (by Actor uuid, so an unlinked Token's synthetic Actor on its own Token's turn), false on another's turn;
 the combat is the creature's own (`fightOf`, combat-timeline.md), whichever one is viewed;
@@ -1579,7 +1582,9 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
 ```
 
 - **Validation.** It names an ability or a skill, and a DC: a number, `{value}` or a ValueExpression,
-  evaluated like a save DC.
+  evaluated like a save DC. A DC may be its first target's number, worked out by the authority: `{against: "ac"}`, `{against: "passive.perception"}`
+  (any skill), or an expression about it (`{valueExpression: {type: "add", terms: [8, {type: "related", creature: "target", value: {type: "ability-modifier", ability: "might"}}]}}`).
+  One roll has one DC, however many targets it has.
 - **The roll.** The creature's controller rolls it, as for an attack, before any attack or save. The bonus is
   the ability's modifier plus every Modifier on `check.<skill>`, `check.<ability>` and `check` (rolls.md). The creature's advantage and disadvantage
   on those domains combine as for any roll. The roller is never shown the DC.
@@ -1588,7 +1593,11 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
   - `stabilize` needs a success.
 - **The card** says whether the check succeeded, never its DC or margin.
 - **A skill of its roller's choice (2026-12-28).** `skills: ["athletics", "acrobatics"]` asks the roller which one before the
-  d20. Each option shows its bonus, the largest is preselected, and the pick brings that skill's own numbers and offers.
+  d20. An entry may also be an ability (`"agility"`: its plain check) or `"d20"` (a d20 with nothing added), and with `skills` the check
+  needs no `ability` or `skill`. Each option shows its bonus, the largest is preselected, and the pick brings that skill's own numbers and offers.
+- **What it is for.** Every rule on the check (Modifiers, roll modes, outcomes, situations) sees the Action's `tags`, its tool as
+  `tool:<tool>`, and `against:<condition>` for what it escapes and each condition in `against: ["poisoned"]`, the ones it ends or
+  avoids, as a save's rules do. Modifiers see `check.*` and where its creature stands too.
 - **A failed check moves nobody.** An Action whose only roll is its check pushes and drops its targets on a success alone.
 
 ### Contests (2026-12-28)
@@ -1601,7 +1610,7 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
 ```
 
 - **The opponent** is the Action's target, or the Actor whose uuid `contest.by` names, target or not (an Escape's
-  grappler). It rolls one of `contest.skills`, its controller's pick; a single skill is not asked.
+  grappler). It rolls one of `contest.skills` (skills, abilities or `"d20"`, as `check.skills`), its controller's pick; a single one is not asked.
 - **Who answers.** The opponent's own connected player answers its questions and rolls, else the active GM (`controllerAuthority`:
   a `specific` authority's users are asked in the order it names them).
   Each side sees only its own requests. The two d20s are asked for together unless a question comes first.
@@ -1609,7 +1618,8 @@ Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
   and total floors, `onlyWhen` situations, roll-mode offers, Portent, Heroic Inspiration, held dice (Bardic Inspiration) and
   test offers. Digital and physical dice both go through the same roll request. The opponent's roll keeps its own roller's
   message mode, as a save does, not the initiator's.
-- **The outcome.** The Action's creature must roll higher. A tie is its failure, so things stay as they were. After the
+- **The outcome.** The Action's creature must roll higher. A tie is its failure, so things stay as they were,
+  unless `contest.tie` is `"user"` (its success) or `"nobody"` (neither: only `checkOutcomePolicy: "any"` entries happen). After the
   rolls the losing side's offers are asked first, then the other side's, each side once.
 - **Forced outcomes** (`automatic-failure`, `automatic-success` on either side) settle it without a roll, and before
   either side is asked anything or pays. With `incapacitatedFails`, an Incapacitated opponent loses. An Unaffected target is not contested: nothing happens.

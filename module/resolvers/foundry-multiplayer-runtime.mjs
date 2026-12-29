@@ -6,7 +6,7 @@ import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
-import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
+import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {closeFoundryPrompt, createFoundryV14PromptAdapter, setPassBackAvailable} from "../adapters/foundry-v14-prompt-adapter.mjs";
@@ -105,7 +105,8 @@ import {
 import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {signed} from "../helpers/breakdowns.mjs";
+import {passiveScore, signed} from "../helpers/breakdowns.mjs";
+import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
@@ -115,7 +116,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
-import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
+import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
@@ -136,7 +137,9 @@ import {
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
+  checkPick,
   checkProficiency,
+  PLAIN_D20,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
 import {createFoundryMounts} from "../adapters/foundry-v14-mounts.mjs";
@@ -554,7 +557,7 @@ export function registerFoundryV14MultiplayerResolution({
     // Only an initiative set where there was none (Combatant#_preUpdate): a GM's later edit or a Portent refills nothing.
     if ( !options?.wildpath?.initiativeRolled?.[combatant.id] ) return;
     void automation.dispatch("initiative.rolled", {actor: combatant.actor, token: combatant.token,
-      data: {initiative: changed.initiative}}).catch(stepFailed("Initiative"));
+      data: {initiative: changed.initiative, natural: options.wildpath.initiativeNaturals?.[combatant.id] ?? null}}).catch(stepFailed("Initiative"));
   });
   const refill = combatants => refillAfterEncounter(combatants, {game}).catch(stepFailed("RefillTurn"));
   const settle = (combat, removed=null) => settleRoundEffects(combat, {removed, game}).catch(stepFailed("EffectEnded"));
@@ -950,15 +953,18 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * The acting creature's own check: its bonus, and its advantage or disadvantage on the same domains. `situations`: those
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
-function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null}={}, sourceToken=null, situations=null) {
-  const bonus = resolveActorCheckStatistic(actor, {ability, skill, tool}, {situations});
+function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null, against=null, pick=null}={}, sourceToken=null, situations=null, actionTags=[]) {
+  if ( pick === PLAIN_D20 ) return {modifier: 0, ...checkRollModes([])};
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
   const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
+  // Its tags, as a save's: the Action's, the tool's (`tool:<tool>`), and the conditions it ends or avoids (`against:<condition>`).
+  const tags = uniqueStrings([ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill, ...actionTags, tool ? `tool:${tool}` : null,
+    ...[escapes, ...normalizeArray(against)].filter(Boolean).map(condition => `against:${condition}`)]);
   const context = {check: {ability, skill, ...(tool ? {tool} : {}), ...(escapes ? {escapes} : {})}, ...sunlightContext(sourceToken), ...environmentContext(sourceToken),
-    ...fearContext(sourceToken), situations};
-  const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context: {...context,
-    tags: [ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill].filter(Boolean)}}) ?? []);
+    ...fearContext(sourceToken), situations, tags};
+  const bonus = resolveActorCheckStatistic(actor, {ability, skill, tool}, context);
+  const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context}) ?? []);
   // Forced by its rules (`automatic-success` wins, as on a save).
   const forced = (actor.getRollOutcomes?.(domains, {context}) ?? []).map(entry => entry.outcome);
   const outcome = ["automatic-success", "automatic-failure"].find(entry => forced.includes(entry));
@@ -1167,7 +1173,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const prepareSaver = (prepared, key, saver) => {
     const {ability, covered} = prepareTargetSave(prepared, key, saver);
     const saving = saveContext(saver.definition, ability, saver.saverToken, {saver: saver.targetActor, source: actor, sourceToken, game});
-    const asked = saver.targetActor.getSituations?.((ability === "death") ? ["save.death"] : ["save", `save.${ability}`], saving) ?? [];
+    const domains = (ability === "death") ? ["save.death"] : ["save", `save.${ability}`];
+    // Its own rules' situations, and those of the Action's own rules for its saver.
+    const asked = uniqueStrings([...(saver.targetActor.getSituations?.(domains, saving) ?? []), ...situationsFromRuleElements(
+      [{ruleElements: [...(saver.definition.save.rollModes ?? []), ...(saver.definition.save.rollOutcomes ?? [])]}],
+      {domains, context: saverContext(saver.targetActor, saving.context)})]);
     if ( asked.length ) {
       (prepared.situationsByTarget ??= {})[key] = asked;
       situational[key] = situations => {
@@ -1280,16 +1290,17 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       // Reaction triggers match "an attack on me" by Token (unlinked Tokens share a base Actor id).
       tokenId: targetToken?.id ?? hint.tokenId,
       name: publicTargetName(targetActor, hint, game)
-    }, targetActor, defenseKey);
+    }, targetActor, defenseKey, targetToken);
     const key = target.tokenId ?? target.id;
     let coverCounted = Boolean(definition?.attack);
     if ( definition?.save ) {
-      const saver = {definition, targetActor, targetSystem: systemSnapshots.get(targetActor), saverToken: targetToken, cover, actor, actorSystem, sourceToken, game};
+      // Its damage as configured, whose types its save is known by (a breath's chosen type).
+      const saver = {definition: {...definition, damage: configured?.effectiveDefinition?.damage ?? definition.damage}, targetActor, targetSystem: systemSnapshots.get(targetActor), saverToken: targetToken, cover, actor, actorSystem, sourceToken, game};
       savers.set(key, saver);
       const {covered, saving} = prepareSaver(saveInput, key, saver);
       if ( covered ) coverCounted = true;
       addSaveOffers(saveInput, key, {saver: targetActor, system: systemSnapshots.get(targetActor), token: targetToken, target,
-        context: saving.context, definition, spentTags: chosenTags ?? [], payers, register, game});
+        context: saving.context, definition: saver.definition, spentTags: chosenTags ?? [], payers, register, game});
     }
     // What keeps it from an effect that kills with no damage and from massive damage (Death Ward), and up at 0 Hit
     // Points. A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
@@ -1461,13 +1472,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // What the attack's rules see of each target, worked out once.
   const seenBySource = new Map();
   const seenOf = entry => {
-    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor));
+    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action}));
     return seenBySource.get(entry);
   };
   // 2024: underwater, a weapon's attack beyond its normal range misses by itself, so it is refused before it costs anything.
   if ( underwaterContext(sourceToken, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
     seenOf(entry).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
-  const attackRollModeSourceList = definition?.attack ? [...foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, seenOf}),
+  const attackRollModeSourceList = definition?.attack ? [...foundryAttackRollModeSources({actor, action, definition, targetEntries, seenOf}),
     ...((untargeted === "unseen") ? ["disadvantage"] : [])] : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
@@ -1478,7 +1489,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const spentTags = rays ? actionCompletedEvent({state: {actionDefinition: definition, configuration: configured}}).tags : [];
   const attackRollModeSourcesByTarget = rays
     ? Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
-      foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], sourceToken, seenOf})
+      foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf})
         .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
   // With no confirmed target its rays share their attacker's own (no Token id: instanceRollMode).
   if ( rays && untargeted ) attackRollModeSourcesByTarget[""] = attackRollModeSourceList
@@ -1560,6 +1571,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     register, targetToken: (test === "attack") ? onlyTarget : null});
   const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
   const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
+  // The number of its one target the check must meet (`dc.against`, an expression about its `target`).
+  const targetDC = targetEntries[0] ? checkDCOf(ownCheck?.dc, {actor, actorSystem, target: targetEntries[0].actor, token: tokenOf(targetEntries[0]),
+    tags: definition?.tags ?? []}) : null;
   // A contest's other side: the creature it names (`by`: a hold's grappler), else the Action's one target.
   const contestBy = ownCheck?.contest?.by ? await resolveFoundryDocumentRef(ownCheck.contest.by, {game, kind: "actor"}) : null;
   const contestToken = contestBy ? (contestBy.token ?? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.actor === contestBy) ?? null) : onlyTarget;
@@ -1672,13 +1686,14 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         // Its creature's bonus to its spells' save DC (Innate Sorcery's +1, a Robe of the Archmagi's +2: `dc.spell`).
         ...(spellDcBonus ? {dcBonus: spellDcBonus} : {})}} : {}),
       // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
-      ...((spellDcBonus && definition?.effects?.length) ? {effects: {dcBonus: spellDcBonus}} : {}),
-      ...(definition?.check ? {check: {...((ownCheck.skills?.length > 1) ? skillChecks(ownCheck.skills, skill => {
-        const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, {...ownCheck, skill})});
-        return {...actionCheckInput(actor, {...ownCheck, skill}, sourceToken), ...(inspiration ? {inspiration} : {})};
-      }) : {...actionCheckInput(actor, ownCheck, sourceToken), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
+      ...effectDcBonuses(actor, definition, action),
+      ...(definition?.check ? {check: {...(((ownCheck.skills?.length > 1) || !(ownCheck.ability || ownCheck.skill)) ? skillChecks(ownCheck.skills, skill => {
+        const picked = {...ownCheck, ...checkPick(skill)};
+        const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, picked)});
+        return {...actionCheckInput(actor, picked, sourceToken, null, tags), ...(inspiration ? {inspiration} : {})};
+      }) : {...actionCheckInput(actor, ownCheck, sourceToken, null, tags), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
         ...(ownPortent ? {portent: ownPortent} : {}), ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {}),
-        ...(opponent ? {opponent} : {})}} : {}),
+        ...((targetDC != null) ? {dc: {value: targetDC}} : {}), ...(opponent ? {opponent} : {})}} : {}),
       ...(definition?.summon && Array.isArray(intent.summon?.points) ? {summonPoints: intent.summon.points.slice(0, 20)
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
@@ -1746,8 +1761,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       },
       redirectCandidates: options => redirectCandidates(scene, game, targetActors, {...options, turns}),
       situationChange: (key, situations, {skill=null}={}) => situationChange((key === "check")
-        ? held => actionCheckInput(actor, {...ownCheck, ...(skill ? {skill} : {})}, sourceToken, held)
-        : (key === "contest") ? held => actionCheckInput(contestActor, {skill}, contestToken, held) : situational[key], situations),
+        ? held => actionCheckInput(actor, {...ownCheck, ...(skill ? checkPick(skill) : {})}, sourceToken, held, tags)
+        : (key === "contest") ? held => actionCheckInput(contestActor, checkPick(skill), contestToken, held) : situational[key], situations),
       // Read as the draw rolls, after this Action passed the one-Action guard, which waits for an earlier Action's
       // follow-ups (afterCompleted), so its draw's record is written.
       drawnThisTurn: id => drawnThisTurn(actor, id, game)}
@@ -1784,7 +1799,8 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       try { actorSystem = foundryActorSystemSnapshot(actor); } catch { return []; }
       const keys = targetControllerKeys(actor, {tokenId: token.id, sceneId: scene.id}, game);
       for ( const key of keys ) targetActors[key] ??= actor;
-      const ac = Number(resolveActorDefense(actor, "ac", {tags: coverFrom?.tags ?? []})?.value ?? NaN);
+      const ac = Number(resolveActorDefense(actor, "ac", {tags: coverFrom?.tags ?? [],
+        context: {...sunlightContext(token), ...environmentContext(token)}})?.value ?? NaN);
       return [{target: {id: actor.id ?? null, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, uuid: actor.uuid ?? null,
         tokenId: token.id, name: token.name ?? actor.name ?? ""}, keys, actorSystem,
       // Its AC, for an attack that becomes its (Cloud Rune: "using the same roll").
@@ -2564,7 +2580,7 @@ const answersEvent = (actor, event) => [...(actor?.items ?? []), ...(actor?.effe
 /**
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
  * `target` the creature that rolled (null: the Action's own). `data` is what `test.resolved` tells: `{test, ability, skill,
- * success, natural, total, margin}`, plus `concentration` on a save to keep it. `natural` is the d20 as rolled, null for a
+ * success, natural, total, margin}`, plus `concentration` on a save to keep it, and `dropped` and `doubles` of a roll with two d20s (droppedD20). `natural` is the d20 as rolled, null for a
  * save that failed or succeeded without one. Never a creature the Action left out (`TARGET_SKIPPED`), nor a death save, whose
  * outcome is not applied yet (the dying adapter's). An attack roll shared by several creatures is one test, a success when it hit
  * any, its margin told only against one.
@@ -2572,19 +2588,19 @@ const answersEvent = (actor, event) => [...(actor?.items ?? []), ...(actor?.effe
 export function resolvedTests(state) {
   const {checkResolution: check, saveResolution, attackResolution, concentrationResolution} = state?.results ?? {};
   const source = {actorId: state?.source?.actorId ?? null, tokenId: state?.source?.tokenId ?? null};
-  const facts = (test, {ability=null, skill=null, success, natural=null, total=null, margin=null}) =>
-    ({test, ability, skill, success, natural, total, margin});
+  const facts = (test, {ability=null, skill=null, success, natural=null, total=null, margin=null, roll=null}) =>
+    ({test, ability, skill, success, natural, total, margin, ...droppedD20(roll)});
   const tests = [];
   const rolledBy = result => result.ok && (result.code !== "TARGET_SKIPPED");
   const {ability: checked, skill} = state?.input?.check ?? {};
   if ( check?.ok ) tests.push({test: "check", target: null, targets: normalizeArray(state.targets).map(idsOf), data: facts("check", {
     ability: checked ?? WILDPATH.SKILLS[skill]?.ability, skill, success: check.success,
-    natural: check.roll?.die, total: check.total, margin: check.margin})});
+    natural: check.roll?.die, total: check.total, margin: check.margin, roll: check.roll})});
   // A contest is its opponent's test too.
   const other = check?.ok ? check.contest : null;
   if ( other?.target ) tests.push({test: "check", target: other.target, targets: [source], data: facts("check", {
-    ability: WILDPATH.SKILLS[other.skill]?.ability, skill: other.skill, success: other.success, natural: other.natural, total: other.total,
-    margin: (other.total == null) ? null : other.total - check.total})});
+    ability: other.ability ?? WILDPATH.SKILLS[other.skill]?.ability, skill: other.skill, success: other.success, natural: other.natural, total: other.total,
+    margin: (other.total == null) ? null : other.total - check.total, roll: state.input?.check?.opponent?.roll})});
   const attacks = new Map();
   for ( const result of normalizeArray(attackResolution?.results) ) {
     if ( !rolledBy(result) ) continue;
@@ -2593,16 +2609,16 @@ export function resolvedTests(state) {
   }
   for ( const results of attacks.values() ) tests.push({test: "attack", target: null, targets: results.map(result => idsOf(result.target)),
     data: facts("attack", {ability: state.input?.attack?.statistic?.ability ?? state.input?.attack?.ability, success: results.some(result => result.hit),
-      natural: results[0].roll?.die, total: results[0].roll?.total, margin: results.length === 1 ? results[0].margin : null})});
+      natural: results[0].roll?.die, total: results[0].roll?.total, margin: results.length === 1 ? results[0].margin : null, roll: results[0].roll})});
   const save = state?.input?.save;
   const saves = (save?.ability === "death") ? [] : normalizeArray(saveResolution?.results).filter(rolledBy);
   for ( const result of saves ) tests.push({test: "save", target: result.target, targets: [source],
     data: facts("save", {ability: save?.abilityByTarget?.[result.target?.tokenId] ?? save?.ability ?? save?.saveKey, success: result.success,
-      natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin})});
+      natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin, roll: result.roll})});
   for ( const {checkRequest, success, total, margin} of normalizeArray(concentrationResolution?.checks?.decisions) ) if ( checkRequest ) tests.push({
     test: "save", target: {...checkRequest.target, uuid: checkRequest.target?.uuid ?? checkRequest.target?.actorRef ?? checkRequest.targetRef}, targets: [source],
     data: {...facts("save", {ability: checkRequest.ability, success, total, margin,
-      natural: state.input?.concentration?.rolled?.[checkRequest.id]?.natural}), concentration: true}});
+      natural: state.input?.concentration?.rolled?.[checkRequest.id]?.natural}), ...(state.input?.concentration?.rolled?.[checkRequest.id]?.shown), concentration: true}});
   return tests;
 }
 
@@ -3246,17 +3262,12 @@ export async function endEarlierConcentration({options, state}={}, {fromUuid=glo
  * each cancel. Predicates see `attack.type` and `attack.adjacent` (the attacker within 5 ft).
  */
 /** Each source of an attack's Advantage or Disadvantage against its first target (a reroll adds one more). */
-function foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, counts, seenOf}) {
+function foundryAttackRollModeSources({actor, action, definition, targetEntries, seenOf}) {
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
   const ability = attackAbility(actor, definition.attack, {tags: definition.tags ?? []});
   // Its rules see all its damage rules do (attackTags: a spell attack, its weapon and the weapon's kind).
-  const seen = seenOf(target);
-  const context = {...seen, attack: {...seen.attack}, tags: attackTags(actor, definition, {item: action, ability}).tags};
-  // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
-  // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
-  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}),
-    longRangeContext(definition, context.attack.distance ?? null), underwaterContext(sourceToken, definition));
+  const context = {...seenOf(target), tags: attackTags(actor, definition, {item: action, ability}).tags};
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 
@@ -3342,14 +3353,22 @@ export function targetBloodied(actor) {
   return (Number(health?.max) > 0) && ((Number(health.value) || 0) <= (Number(health.max) / 2));
 }
 
-function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
+/**
+ * What the rules of `definition`'s attack see of its target `entry` (attackFacts), its bonuses, damage and roll modes alike:
+ * also a ranged one beside an enemy (closeCombatContext, `counts` leaving out foes), beyond its normal range, or underwater.
+ */
+function attackContext(definition, spatial, entry, game, sourceToken, attacker=null, {item=null, counts}={}) {
   const token = entry ? resolveFoundryTargetToken({actor: entry.actor, hint: entry.hint, game,
     preferredSceneId: sourceToken?.parent?.id ?? null}) : null;
   const source = spatial?.context?.sourceFootprint ?? null;
   const footprint = source && token?.parent
     ? createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToSpace(token) : null;
   const distance = footprint?.ok ? feetApart(source, footprint.footprint, spatial.context.gridDistance) : null;
-  return attackFacts({type, attacker, target: entry?.actor ?? null, attackerToken: sourceToken, targetToken: token, distance, game});
+  const facts = attackFacts({type: definition.attack?.type ?? null, attacker, target: entry?.actor ?? null, attackerToken: sourceToken,
+    targetToken: token, distance, game});
+  if ( definition.attack ) Object.assign(facts.attack, closeCombatContext(sourceToken, {item, definition, counts}),
+    longRangeContext(definition, distance), underwaterContext(sourceToken, definition));
+  return facts;
 }
 
 /**
@@ -3383,17 +3402,38 @@ export function attackFacts({type, attacker, target, attackerToken, targetToken,
     targetFlying: inTheAir(targetToken),
     // ... and what attacks it (Protection from Evil and Good).
     attackerType: attacker?.system?.details?.type || null, attackerSubtype: attacker?.system?.details?.subtype || null,
+    // Their sizes, and how many sizes larger the target is than its attacker (below 0: smaller).
+    ...sizeFacts(attackerToken, targetToken),
+    // Whether the target concentrates on anything.
+    targetConcentrating: Boolean(target) && (sustainedEffects(target, game).length > 0),
+    // Whether the attacker made an attack roll before this one this combat turn, as `requires` reads it.
+    attackedThisTurn: requiresContext(attacker, {game}).attackedThisTurn,
     // The feet the attacker has moved straight toward it this turn.
     movedToward: movedToward(attackerToken, targetToken),
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
     ...combatTurnContext(attackerToken, targetToken, game),
     // The attacker's own turn, and the target's side, immunities and place.
     ...targetFacts(attackerToken, targetToken, {attacker, target, game})},
-    // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
-    related: {target},
+    // Its two creatures as related ones (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
+    related: {target, attacker},
     // How many enemies stand near the attacker (`enemiesWithin.10`).
     enemiesWithin: enemiesWithin(attackerToken),
     ...sunlightContext(attackerToken), ...environmentContext(attackerToken), ...fearContext(attackerToken)};
+}
+
+/** `attackerSize`, `targetSize` and `targetLargerBy`, by their Tokens' sizes; nothing for a creature with no Token. */
+function sizeFacts(attackerToken, targetToken) {
+  const [attackerSize, targetSize] = [attackerToken, targetToken].map(token => (token ? foundryTokenCreatureSize(token) : null));
+  const rank = size => CREATURE_SIZE_ORDER.indexOf(size);
+  return {...(attackerSize ? {attackerSize} : {}), ...(targetSize ? {targetSize} : {}),
+    ...((attackerSize && targetSize) ? {targetLargerBy: rank(targetSize) - rank(attackerSize)} : {})};
+}
+
+/** The damage types `actor`'s `kind` ("resistances", "immunities") covers, as facts (`{fire: true}`); one only `from` some causes is left out. */
+function damageTypeFacts(actor, kind, token) {
+  const entries = (actor?.getDamageProfile?.({token})?.[kind] ?? []).filter(entry => !entry.from?.length && !entry.wholeHit);
+  return Object.fromEntries(DAMAGE_TYPES.filter(type => entries.some(entry => !entry.damageTypes?.length || entry.damageTypes.includes(type)))
+    .map(type => [type, true]));
 }
 
 /**
@@ -3941,12 +3981,28 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
 /**
  * `actor`'s bonus to the save DC of its spell `definition` (`dc.spell`: Innate Sorcery's +1, a Robe of the Archmagi's +2):
  * its own save's, or one an effect row carries (its repeated save, repeatSaveMetadata; an Action it gives, withSourceDC).
+ * An Action that is no spell has `dc.feature`, on a DC worked out from its creature alone: a fixed one (an item's 15, a
+ * repeated save's, a trap's) is not its creature's own.
  */
 export function spellSaveDcBonus(actor, definition, item) {
-  if ( !((definition?.save || definition?.effects?.length) && definition.tags?.includes("spell")) ) return 0;
+  if ( !(definition?.save || definition?.effects?.length) ) return 0;
+  if ( !definition.tags?.includes("spell") ) return (!definition.save || definition.save.dc?.valueExpression || definition.save.dc?.expression)
+    ? Number(actor?.getStatistic?.("dc.feature", {item, tags: definition.tags ?? []})?.totalModifier) || 0 : 0;
   // A spell cast with another's numbers (a spell gear holds) keeps its storer's bonus, fixed: `spellDcBonus`.
   if ( Number.isFinite(definition.spellDcBonus) ) return definition.spellDcBonus;
   return Number(actor?.getStatistic?.("dc.spell", {item, tags: definition.tags ?? []})?.totalModifier) || 0;
+}
+
+/**
+ * `{effects}`: `actor`'s bonuses to the DCs `definition`'s effect rows carry, a declared Action's or a reaction's: their saves'
+ * (`dcBonus`: spellSaveDcBonus) and their holds' escapes (`escapeBonus`, `dc.escape`: landedEffects). Nothing without one.
+ */
+export function effectDcBonuses(actor, definition, item) {
+  if ( !definition?.effects?.length ) return {};
+  const dcBonus = spellSaveDcBonus(actor, definition, item);
+  const escapeBonus = definition.effects.some(effect => effect?.metadata?.escapeDC != null)
+    ? Number(actor.getStatistic?.("dc.escape", {item, tags: definition.tags ?? []})?.totalModifier) || 0 : 0;
+  return (dcBonus || escapeBonus) ? {effects: {...(dcBonus ? {dcBonus} : {}), ...(escapeBonus ? {escapeBonus} : {})}} : {};
 }
 
 /**
@@ -4045,8 +4101,12 @@ export function checkContext(actor, {ability=null, skill=null, tool=null}={}) {
     ...(tool ? {tool} : {}), proficient: checkProficiency(actor, {skill, tool}) >= 1};
 }
 
+/** The damage types an Action deals, as tags (`damage:fire`) its save is known by; one still to be chosen is none. */
+const damageTags = definition => uniqueStrings(normalizeArray(definition?.damage).map(entry => entry?.damageType).filter(type => type && !String(type).includes("{{")))
+  .map(type => `damage:${type}`).filter(tag => !definition.tags?.includes(tag));
+
 /**
- * What a save's RuleElement predicates see: its ability, and the Action's tags. Every spell is `magical` too, so
+ * What a save's RuleElement predicates see: its ability, and the Action's tags and damage types (`damage:fire`). Every spell is `magical` too, so
  * Magic Resistance (`{tagsAny: ["magical"]}`) covers spells and Actions tagged `magical` (a magic item's).
  * `save.fromSource`: the conditions the saver bears from the Action's user (`{eldritch-struck: true}`: Eldritch Strike).
  * `save.fighting`: the saver's Token is a Combatant of a started combat, hostile to the user's Token ("Advantage if
@@ -4069,10 +4129,14 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   // `save.distance`: feet from the saver to the Action's user (absent when not measured); `save.immune`: the conditions the
   // saver can't be given by that user (`save.immune.charmed`).
   const distance = (token?.parent && sourceToken && (token.parent === sourceToken.parent)) ? tokenDistance(token, sourceToken) : null;
+  // `save.fromSaver`: the conditions the Action's user bears from the saver. `save.resists.<type>`, `save.immuneTo.<type>`: the damage types
+  // the saver has Resistance or Immunity to, worked out when read.
   return {context: {save: {ability, fighting, allied, ...(Number.isFinite(distance) ? {distance} : {}), immune: conditionImmunityFacts(saver, source), fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
+    fromSaver: (saver && source) ? conditionsFrom(source, saver, game) : {},
+    get resists() { return damageTypeFacts(saver, "resistances", token?.document ?? token); }, get immuneTo() { return damageTypeFacts(saver, "immunities", token?.document ?? token); },
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
-    tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
+    tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...damageTags(definition), ...against],
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }
 
@@ -4149,12 +4213,12 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
-      const armor = resolveActorDefense(entry.actor, defenseKey, {tags})?.value;
+      const armor = resolveActorDefense(entry.actor, defenseKey, {tags, context: {...sunlightContext(entry.token), ...environmentContext(entry.token)}})?.value;
       if ( !Number.isFinite(armor) ) return [];
-      const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
+      // Close combat counts only the foes the user may be told of, while the roll itself counts a GM-hidden one.
+      const seen = attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, counts: foe => seenBy(user, foe)});
       const seenOf = () => seen;
-      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], sourceToken, seenOf,
-        counts: foe => seenBy(user, foe)});
+      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf});
       const rollMode = combineRollModes(sources);
       // As the attack itself is worked out against this target: the attacker's Modifiers that read it, high ground, the
       // target's own Modifiers on attacks against it, and its cover, which raises its AC.
@@ -4915,7 +4979,7 @@ function saveOffers(saver, system, saverToken, game, {payers, target, context, d
   const chooser = ROLL_AUTHORITY.TARGET_CONTROLLER;
   // `spentTags`: the Action's chosen tags, so a held die its caster added to the spell is not offered again on its own save.
   const own = withTestOffers(withAddedDice(inspirationOffer(saver, system, game, {chooser, payers}), saver, game,
-    {chooser, target, test, context, tags: spentTags}), saver, system, game, test, {chooser, tags: definition.tags ?? [], context, register});
+    {chooser, target, test, context, tags: spentTags}), saver, system, game, test, {chooser, tags: [...(definition.tags ?? []), ...damageTags(definition)], context, register});
   return withAllyTestOffers(own, saverToken, definition, game, test, {chooser, register, context});
 }
 
@@ -4933,17 +4997,32 @@ function addSaveOffers(save, key, {saver, system, token, target, context, defini
   for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }
 
-/** A check its roller makes with one of several skills: what each gives (`numbersOf`) with its label, the largest bonus preselected. */
+/** A check its roller makes with one of several skills, abilities or a d20 alone (checkPick): what each gives (`numbersOf`) with its label, the largest bonus preselected. */
 function skillChecks(skills, numbersOf) {
   const bySkill = Object.fromEntries(skills.map(skill => {
     const numbers = numbersOf(skill);
-    const name = globalThis.game?.i18n?.localize?.(WILDPATH.SKILLS[skill]?.label) ?? skill;
-    return [skill, {...numbers, label: `${name} (${signed(numbers.modifier ?? 0)})`}];
+    const {pick=null, ...rolled} = checkPick(skill);
+    const name = globalThis.game?.i18n?.localize?.((pick === PLAIN_D20) ? "WILDPATH.CONTEST.Plain" : (WILDPATH.SKILLS[skill] ?? WILDPATH.ABILITIES[skill])?.label) ?? skill;
+    return [skill, {...numbers, ...(pick ? {...rolled, pick} : {}), label: `${name} (${signed(numbers.modifier ?? 0)})`}];
   }));
   const worth = skill => ((bySkill[skill].outcome === "automatic-failure") ? -Infinity : (bySkill[skill].modifier ?? 0));
   // What every one of them is forced to (a grappler's only skill) settles it whichever is picked, unless a situation may change it.
   const [forced, ...others] = new Set(skills.map(skill => (bySkill[skill].situations ? null : bySkill[skill].outcome ?? null)));
   return {skills, bySkill, ...((forced && !others.length) ? {outcome: forced} : {}), skill: skills.reduce((best, skill) => ((worth(skill) > worth(best)) ? skill : best))};
+}
+
+/**
+ * A check's DC worked out from its target, on the authority: its Armor Class (`against: "ac"`), a passive score
+ * (`against: "passive.perception"`), or a ValueExpression about it (`{type: "related", creature: "target"}`). Null for any other DC.
+ * shortcut: one roll has one DC, its first target's; upgrade when a check is judged against several targets.
+ */
+function checkDCOf(dc, {actor, actorSystem, target, token, tags}) {
+  if ( dc?.against === "ac" ) return resolveActorDefense(target, "ac", {tags, context: {...sunlightContext(token), ...environmentContext(token)}})?.value ?? null;
+  if ( dc?.against ) return passiveScore(target, dc.against.slice("passive.".length));
+  const expression = dc?.valueExpression ?? dc?.expression;
+  if ( !JSON.stringify(expression ?? null).includes('"related"') ) return null;
+  const result = evaluateValueExpression(expression, {actor, actorSystem, related: {target}});
+  return result.ok ? result.value : null;
 }
 
 /**
@@ -4965,9 +5044,9 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
   return {roller, chooser: authority.kind, authority, labelKey: "WILDPATH.CHAT.Roll.Opposed",
     ...(portent ? {portent} : {}), ...(modeOffer ? {rollModeOffer: {...modeOffer, authority}} : {}),
     ...skillChecks(contest.skills, skill => {
-      const offer = saveOffers(actor, system, token, game, {payers, target: roller, context: {check: checkContext(actor, {skill}), tags: []}, register, test: "check"});
+      const offer = saveOffers(actor, system, token, game, {payers, target: roller, context: {check: checkContext(actor, checkPick(skill)), tags: []}, register, test: "check"});
       // The players' offer on a GM creature's roll stays the GM's to answer.
-      return {...actionCheckInput(actor, {skill}, token), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
+      return {...actionCheckInput(actor, checkPick(skill), token), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
     }), ...(lost ? {outcome: "automatic-failure"} : {})};
 }
 
@@ -5122,7 +5201,7 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
       disposition: foundryDispositionLabel(targetToken.disposition)
     });
     if ( targetFootprintResult.tokenFootprint ) {
-      targetFootprints.push(withActorDefense(targetFootprintResult.tokenFootprint, entry.actor, defenseKey));
+      targetFootprints.push(withActorDefense(targetFootprintResult.tokenFootprint, entry.actor, defenseKey, targetToken));
     }
   }
 
@@ -5137,10 +5216,13 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
   };
 }
 
-function withActorDefense(value, actor, defenseKey) {
+export function withActorDefense(value, actor, defenseKey, token, tags=[]) {
   if ( !value || !defenseKey ) return value;
-  const defense = resolveActorDefense(actor, defenseKey);
+  // Where it stands goes along (`standing`), for the pipeline to read its defense again there (attackInputWithCurrentDefenses).
+  const standing = {...sunlightContext(token), ...environmentContext(token)};
+  const defense = resolveActorDefense(actor, defenseKey, {tags, context: standing});
   if ( !defense ) return value;
+  if ( Object.keys(standing).length ) defense.standing = standing;
   const add = part => (part ? {...part, defense, defenses: {...(part.defenses ?? {}), [defenseKey]: defense}} : part);
   return add({...value, target: add(value.target), actor: add(value.actor)});
 }

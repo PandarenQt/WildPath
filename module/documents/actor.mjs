@@ -1372,7 +1372,7 @@ export default class WildPathActor extends Actor {
     const said = situations ?? (!asks ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
     const statistic = save ? resolveActorSaveStatistic(this, save, [], {...place, situations: said})
-      : resolveActorCheckStatistic(this, {ability: used, skill}, {situations: said});
+      : resolveActorCheckStatistic(this, {ability: used, skill}, {...seen, situations: said});
     const studied = (save || judged || search) ? [] : (about ?? [...(game.user?.targets ?? [])].map(target => target.actor?.uuid))
       .filter(uuid => uuid && (uuid !== this.uuid));
     const modes = [...this.getRollModes(domains, {context: {...seen, situations: said}}),

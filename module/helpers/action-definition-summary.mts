@@ -112,7 +112,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
       long?: {value?: number}}; area?: {shape?: string; size?: {value?: number | DiceLike}; persistence?: unknown};
     attack?: {type?: string; defenseKey?: string; properties?: string[]; proficient?: boolean};
     save?: {ability?: string; dc?: {value?: number; valueExpression?: DiceLike}};
-    check?: {ability?: string; skill?: string; tool?: string; dc?: {value?: number; valueExpression?: DiceLike}; contest?: unknown};
+    check?: {ability?: string; skill?: string; tool?: string; dc?: {against?: string; value?: number; valueExpression?: DiceLike}; contest?: unknown};
     damage?: Array<{expression?: DiceLike; damageType?: string}>; healing?: Array<{expression?: DiceLike}>;
     effects?: Array<{type?: string; item?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
     summon?: {actorRef?: string; choiceId?: string; copyTarget?: unknown; count?: number; concentration?: boolean};
@@ -151,7 +151,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
     ["WILDPATH.BUILDER.Summary.Check", check ? [check.ability && ability(check.ability),
       ...[check.skill && named("SKILLS", check.skill), check.tool && (TOOLS[toolKey(check.tool)]?.name ?? check.tool)]
         .map(text => (text && check.ability ? `(${text})` : text)),
-      check.contest ? say("Contest") : `${localize("WILDPATH.BUILDER.Roll.DC")} ${dc(check.dc)}`].filter(Boolean).join(" ") : null],
+      check.contest ? say("Contest") : check.dc?.against ? say(check.dc.against === "ac" ? "TargetAc" : "TargetPassive") : `${localize("WILDPATH.BUILDER.Roll.DC")} ${dc(check.dc)}`].filter(Boolean).join(" ") : null],
     ["WILDPATH.BUILDER.Section.damage", d.damage?.length ? d.damage.map(entry => `${amountText(entry.expression, localize, pools)} ${entry.damageType
       ? damageTypeLabel(entry.damageType, {has: key => localize(key) !== key, localize}) : ""}`.trim()).join(", ") : null],
     ["WILDPATH.BUILDER.Section.healing", d.healing?.length ? d.healing.map(entry => amountText(entry.expression, localize, pools)).join(", ") : null],

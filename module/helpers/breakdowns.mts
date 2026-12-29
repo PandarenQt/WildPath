@@ -16,7 +16,7 @@ interface Statistic {totalModifier: number; abilityModifier?: number | null; pro
 interface Creature {system?: {classes?: readonly {spellcasting?: {ability?: string}}[]; defenses?: {ac?: {value?: number | string | null}}};
   getArmorClasses?(): readonly (Contribution & {value: number; minimum?: boolean})[];
   getRollModes?(domains: readonly string[], options: Record<string, unknown>): readonly unknown[];
-  getStatistic?(domain: string, options: Record<string, unknown>): {totalModifier: number; trace: Statistic["trace"]}}
+  getStatistic?(domain: string | string[], options: Record<string, unknown>): {totalModifier: number; trace: Statistic["trace"]}}
 export interface RecordedAttack extends Statistic {ability?: string | null; source?: {statistic?: Statistic["trace"]} | null}
 export interface RecordedDefense {value?: number | null; source?: {base?: number | null; statistic?: Statistic["trace"]} | null}
 export interface Part {readonly name: string; readonly value: string}
@@ -71,18 +71,21 @@ export function checkBreakdown(actor: Creature, {ability=null, skill=null}: {abi
 }
 
 /**
- * A creature's Passive Perception: 10 plus its Perception check bonus, 5 more with Advantage on such checks, 5 less with
- * Disadvantage.
+ * A creature's passive score in `skill`: 10 plus its check bonus with it, 5 more with Advantage on such checks, 5 less with
+ * Disadvantage, and its Modifiers on `passive` and `passive.<skill>`, which its rolled checks don't have.
  * shortcut: a rule that needs its Token's light or place, or a situation its roller confirms, is not counted; pass the
  * Token's context (as `Actor#rollTest` does) when one matters.
  */
-export function passivePerception(actor: Creature): number {
-  const {SKILLS} = WILDPATH as {SKILLS: Record<string, {ability: string}>};
-  const {ability} = SKILLS.perception!;
-  const domains = checkRollModeDomains(actor, {ability, skill: "perception"} as never) as string[];
-  const mode = combineRollModes((actor.getRollModes?.(domains, {context: {check: {ability, skill: "perception"}}}) ?? []) as never[]);
-  return 10 + checkBreakdown(actor, {skill: "perception"}).total + ((mode === "advantage") ? 5 : (mode === "disadvantage") ? -5 : 0);
+export function passiveScore(actor: Creature, skill = "perception"): number {
+  const ability = (WILDPATH as {SKILLS: Record<string, {ability: string}>}).SKILLS[skill]?.ability ?? null;
+  const domains = checkRollModeDomains(actor, {ability, skill} as never) as string[];
+  const mode = combineRollModes((actor.getRollModes?.(domains, {context: {check: {ability, skill}}}) ?? []) as never[]);
+  return 10 + checkBreakdown(actor, {skill}).total + ((mode === "advantage") ? 5 : (mode === "disadvantage") ? -5 : 0)
+    + (Number(actor.getStatistic?.(["passive", `passive.${skill}`], {auras: true})?.totalModifier) || 0);
 }
+
+/** Its Passive Perception. */
+export const passivePerception = (actor: Creature) => passiveScore(actor);
 
 /** A save's bonus. */
 export function saveBreakdown(actor: Creature, ability: string): Breakdown {

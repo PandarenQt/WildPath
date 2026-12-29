@@ -967,7 +967,8 @@
     },
     "CONTEST": {
       "Title": "Choose a skill",
-      "Ask": "{name}: which skill?"
+      "Ask": "{name}: which skill?",
+      "Plain": "A d20 alone"
     },
     "SITUATION": {
       "Title": "Before the roll",
@@ -1715,6 +1716,7 @@
           "checkMade": "you succeed on an ability check",
           "natural1": "you roll a 1 on the d20",
           "natural20": "you roll a 20 on the d20",
+          "doubles": "both your d20s show the same number",
           "deathSaveFailed": "you fail a death save",
           "deathSaveMade": "you succeed on a death save",
           "equipped": "this item is equipped",
@@ -1793,6 +1795,9 @@
         "night": "it is night (18:00 to 6:00)",
         "targetMetal": "the target wears metal armor",
         "targetFlying": "the target is in the air",
+        "targetConcentrating": "the target is concentrating",
+        "targetLarger": "the target is larger than the attacker",
+        "firstAttack": "it is the attacker's first attack this turn",
         "enemiesNear": "two or more enemies are within 5 feet",
         "target": "the target is: {type}",
         "object": "Object",
@@ -1810,6 +1815,8 @@
         "checkOf": "{ability} checks",
         "initiative": "Initiative",
         "spellDc": "Spell save DC",
+        "featureDc": "Save DC of its other Actions",
+        "escapeDc": "DC to escape its holds",
         "ac": "Armor Class",
         "hp": "Hit Point maximum",
         "speed": "Speed",
@@ -1825,6 +1832,8 @@
         "damageSpell": "Spell damage",
         "attacked": "Attack rolls against you",
         "perceived": "Checks to perceive you",
+        "passive": "Passive scores",
+        "passivePerception": "Passive Perception",
         "checked": "Checks about you",
         "checkedInsight": "Insight checks about you",
         "checkProficient": "Checks you are proficient in",
@@ -1914,6 +1923,8 @@
         "Against": "{type}, against {defense}",
         "Proficient": "proficient",
         "Contest": "against the target's check",
+        "TargetAc": "the target's Armor Class",
+        "TargetPassive": "the target's passive score",
         "Item": "the item itself",
         "HeldItem": "what the target holds",
         "Revert": "back to its own form",
@@ -2189,13 +2200,22 @@
         "Mastery": "Mastery",
         "NoMastery": "None",
         "Ability": "Ability",
+        "AbilityOr": "Or, if better",
+        "NoOther": "None",
+        "SpellcastingAbility": "Spellcasting ability",
         "Automatic": "Automatic",
         "SaveAbility": "Save",
         "CheckAbility": "Check",
         "SkillOwn": "The skill's own",
         "Skill": "Skill",
         "Tool": "Tool",
-        "Contest": "Against the target's (skills)",
+        "Contest": "Against the target's (skills, abilities, or d20)",
+        "ContestTie": "On a tie",
+        "ContestTies": {
+          "opponent": "The target wins",
+          "user": "The user wins",
+          "nobody": "Nobody wins"
+        },
         "DC": "DC",
         "OnSuccess": "On a successful save, damage is",
         "Success": {
@@ -2320,7 +2340,13 @@
         "Condition": "While the user has",
         "LaterTurn": "Not on the turn it got that",
         "OwnTurn": "Only on the user's turn",
-        "Hidden": "Only where the user can hide"
+        "Hidden": "Only where the user can hide",
+        "Health": "Hit Points",
+        "HealthStates": {
+          "NotSet": "Any",
+          "unhurt": "Only with all its Hit Points",
+          "damaged": "Only when missing Hit Points"
+        }
       },
       "Ends": {
         "Legend": "What does it end on its targets?",

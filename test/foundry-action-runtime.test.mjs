@@ -5160,6 +5160,17 @@ test("situational rules: a check's and each saver's are listed for its roller, a
   const {rollMode, expected} = state.pendingRequests[0].payload.rollRequest;
   assert.deepEqual([rollMode, expected.modifierTotal], ["advantage", 4]);
 
+  // The Action's own rule for its saver is asked with it, and counts once said to hold.
+  const icy = syntheticRuntimeFixture(t, {...save, save: {...save.save, rollModes: [{schemaVersion: 1, id: "ice", type: "RollMode", data: {domains: ["save"], mode: "disadvantage", onlyWhen: "on ice"}}],
+    rollOutcomes: [{schemaVersion: 1, id: "seen", type: "RollOutcome", data: {domains: ["save.wits"], outcome: "automatic-failure", onlyWhen: "it never saw this coming"}}]}});
+  situational(icy.targetActor, "against cold", "advantage");
+  const iced = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: icy.game, intent: icy.intent});
+  assert.equal(iced.ok, true, iced.reason);
+  assert.deepEqual([iced.options.save.situationsByTarget["target-token"], iced.options.save.rollModesByTarget["target-token"], iced.options.save.outcomesByTarget],
+    [["against cold", "on ice", "it never saw this coming"], "normal", {}]);
+  assert.deepEqual(iced.services.situationChange("target-token", ["on ice"]).rollModeSources, ["disadvantage"]);
+  assert.equal(iced.services.situationChange("target-token", ["it never saw this coming"]).outcome, "automatic-failure");
+
   const check = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-pick", label: "Pick", costs: {allOf: []}, targeting: {type: "self"},
     check: {ability: "agility", dc: {value: 15}}});
   situational(check.sourceActor, "opening a lock", "disadvantage");
@@ -5329,7 +5340,7 @@ test("Knock out: the authority takes it for a melee attack alone; the 2024 creat
     ["unconscious", {value: 1, units: "hours"}, "healed", 10, ["medicine"], "only"]);
 });
 
-test("each target's bonuses see the attack's facts about it alone, and none of what only the roll modes read", async t => {
+test("each target's bonuses see the attack's facts about it alone, the ones its roll modes read among them", async t => {
   const scene = fakeScene(new FakeSquareGrid());
   const hero = fakeActor("hero", {system: actorSystem(), statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}});
   const sourceToken = fakeTokenDocument({id: "hero", actor: hero, scene, offset: {i: 0, j: 0}, disposition: 1});
@@ -5343,7 +5354,7 @@ test("each target's bonuses see the attack's facts about it alone, and none of w
     return fakeTokenDocument({id: `foe-${j}`, actor, scene, offset: {i: 0, j}});
   });
   scene.tokens = [sourceToken, ...foes];
-  const action = actionItem({...meleeStrikeDefinition(), range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+  const action = actionItem({...meleeStrikeDefinition(), range: {type: "ranged", normal: {value: 10, unit: "ft"}, long: {value: 60, unit: "ft"}},
     targeting: {type: "multiple", required: true, count: 2}, attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"}}, hero);
   const documents = new Map([hero, action, ...foes.map(foe => foe.actor)].map(document => [document.uuid, document]));
   const previous = globalThis.fromUuid;
@@ -5353,5 +5364,5 @@ test("each target's bonuses see the attack's facts about it alone, and none of w
     intent: {actorRef: hero.uuid, actionRef: action.uuid, source: {tokenId: "hero", sceneId: scene.id},
       targetRefs: foes.map(foe => ({actorRef: foe.actor.uuid, tokenId: foe.id, sceneId: scene.id}))}});
   assert.equal(staged.ok, true, staged.reason);
-  assert.deepEqual(["foe-1", "foe-4"].map(id => seen[id].map(attack => [attack.distance, "enemyNear" in attack])), [[[5, false]], [[20, false]]]);
+  assert.deepEqual(["foe-1", "foe-4"].map(id => seen[id].map(attack => [attack.distance, "enemyNear" in attack, attack.longRange === true])), [[[5, true, false]], [[20, true, true]]]);
 });

@@ -391,6 +391,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
   async rollInitiative(ids, {formula=null, updateTurn=true, messageMode, messageOptions={}}={}) {
     const updates = [];
     const messages = [];
+    // Each Combatant's d20 as rolled, for `initiative.rolled`: told with the write, not stored.
+    const naturals = {};
     const requested = new Set(typeof ids === "string" ? [ids] : ids);
     const shares = globalThis.game?.settings?.get?.("wildpath", "sharedInitiative") !== false;
     const likeness = new Map(shares ? [...this.combatants.values()].filter(entry => entry.isOwner)
@@ -424,6 +426,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
       for ( const entry of group ) {
         done.add(entry);
         updates.push({_id: entry.id, initiative: shown.result.total});
+        if ( !formula && Number.isInteger(shown.result.natural) ) naturals[entry.id] = shown.result.natural;
       }
       const chatData = await shown.roll.toMessage(foundry.utils.mergeObject({
         speaker: ChatMessage.getSpeaker({actor: lead.actor, token: lead.token, alias: lead.name}),
@@ -434,7 +437,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
       messages.push(chatData);
     }
     if ( !updates.length ) return this;
-    await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false, ...(updateTurn ? {} : {combatTurn: this.turn})});
+    await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false,
+      ...(Object.keys(naturals).length ? {wildpath: {initiativeNaturals: naturals}} : {}), ...(updateTurn ? {} : {combatTurn: this.turn})});
     if ( messages.length ) await ChatMessage.create(messages);
     return this;
   }

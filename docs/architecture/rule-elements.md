@@ -301,7 +301,10 @@ through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) ins
 - `summoner`: the creature that summoned the rule's own creature, named by its Token's summon link
   (`flags.wildpath.summon.casterUuid`); none for a creature placed by hand;
 - `target` (2026-12-06, gap cluster pred-facts): the creature an attack is against, which an attack's context passes
-  (`related.target`: an Action's own attack, its first target's, and a reaction's attack); none in any other rule.
+  (`related.target`: an Action's own attack, its first target's, and a reaction's attack); none in any other rule;
+- `attacker` (2026-12-29): the creature making that attack, so a rule on attacks against its bearer (`attacked`) reads it;
+- `mount` (2026-12-29): the creature the rule's own creature rides (its Token's `flags.wildpath.mount`). `{related: {creature:
+  "mount", predicate: {}}}` is "while mounted", also inside another `related`. Read as a roll is made; mounting prepares nothing again.
 
 Two parts read them, in every rule whose context names its creature (`actor`) and its carrier (a Trigger's `owner`, or
 the rule's `source`, the uuid of its Item or effect, as an Actor's rules and Modifiers carry it, or a rule element's
@@ -309,7 +312,7 @@ emitted Modifier through its source's `parent`): Modifiers, roll modes, extra da
 values (an ArmorClass value, a GrantResource maximum: `evaluateRuleElement` gives its handler the rule's `source` as it
 gives its predicate) and the rest. A caller that knows them better passes `related: {giver?, summoner?}` (an Actor,
 null, or a function giving one when first read).
-- The predicate `{related: {creature: "giver" | "summoner" | "target", predicate}}` holds when `predicate` holds for that creature,
+- The predicate `{related: {creature: "giver" | "summoner" | "mount" | "target" | "attacker", predicate}}` holds when `predicate` holds for that creature,
   judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
   `actor.system.*`; its statuses as `hasCondition`; `distance`, below). It fails with no such creature; an unknown
   creature or a malformed inner predicate is invalid. Like `all`, it stands alone in its object.
@@ -418,6 +421,15 @@ included, also has:
     its own turn counts too.
   - `attack.targetSubtype` and `attack.attackerSubtype` beside the types (`system.details.subtype`, null when empty), and
     `save.sourceSubtype` beside `save.sourceType`.
+- **More roll facts (2026-12-29)**, all read live:
+  - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
+    below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
+    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`);
+  - a save: `save.resists.<type>` and `save.immuneTo.<type>` (the saver's Resistance and Immunity to that damage type; one it has
+    only `from` some causes is left out) and `save.fromSaver.<condition>` (what the Action's user bears from the saver);
+  - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).
+  - An attack's Modifiers, extra damage and outcomes see `attack.longRange`, `attack.enemyNear`, `attack.enemyNearIgnored` and
+    the underwater facts too, which only its roll modes saw before.
 - **`classLevel`** (lane "economy") is a predicate on the rule's creature: `{classLevel: {class: "<class id>", atLeast?:
   number, atMost?: number}}`, at least 1 level when unsaid, read as the `class-level` value reads it; a creature without
   the class fails, a bad shape is invalid. It works wherever `hasFeature` does, inside `related` too (the giver's level).
@@ -888,7 +900,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   so with every reroll and offer settled: its own check and attack rolls, each target's save, and a save to keep
   Concentration. `event.data` is `{test: "check"|"save"|"attack", ability, skill, success, natural, total, margin}`, with
   `concentration: true` on the last. `natural` is the d20 as rolled (a floor does not change it), null for a save that
-  failed or succeeded without a roll. One attack roll against several creatures is one test: a success when it hit any, its
+  failed or succeeded without a roll. A roll with Advantage or Disadvantage also has `dropped`, the d20 it left out, and
+  `doubles`, whether both showed the same number (neither for a typed die, whose other nobody told): "either die shows a 1" is
+  `{any: [{equals: {path: "event.data.natural", value: 1}}, {equals: {path: "event.data.dropped", value: 1}}]}`. One attack roll against several creatures is one test: a success when it hit any, its
   `margin` null. Its tags are the Action's; its targets are the Action's for its own tests, the Action's creature for a
   save (`trigger-target` answers whoever forced it). `reportTests` dispatches on the active GM, not awaited, keyed
   `<resolution id>:test:<test>:<place>`, and only for a creature with a Trigger on it. Example, "when you roll a 1 on a
@@ -1330,7 +1344,10 @@ its domains:
 - **Attacks against the creature:** `attacked`, `attacked.melee` and `attacked.ranged`.
 - **Checks to perceive the creature (2026-11-21):** `perceived`, read by a search for it, against that creature alone
   (action-definitions.md, "Finding the hidden"). The Cloak of Elvenkind's "Wisdom (Perception) checks made to perceive you
-  have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording.
+  have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording. A Modifier there is added to
+  the searcher's total (`-5`: harder to find).
+- **Passive scores:** a Modifier on `passive` or `passive.<skill>` adds to that score alone, never to a rolled check
+  (`passiveScore`, breakdowns.mts: the sheet, hidden areas noticed, a roll request, and a check's `dc.against`).
 - **Checks about the creature (2026-12-27):** `checked`, `checked.<ability>` and `checked.<skill>`, read by a check rolled
   from the sheet or a roll request about each creature its user targets (`Actor#rollTest`'s `about`, kept on its card so a
   reroll is about the same ones). Its predicate sees `check.ability`, `check.skill` and `check.fromRoller`: the conditions
@@ -1379,7 +1396,7 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   a save failed by N or more. An attack's margin is `event.data.attackResults.0.margin` on `attack.hit` and `attack.miss`.
 - on a save, the Action's `tags`, where every spell is also `magical`. Magic Resistance is `{tagsAny: ["magical"]}` on
   `save`: it covers spells and any Action tagged `magical` (the converter tags a magic item's Actions).
-- on a save, `against:<condition>` (2026-10-31): each condition a failure gives, and each one a repeated save ends
+- on a save, `damage:<type>` for each damage type its Action deals (a spell, a breath, a trap), and `against:<condition>` (2026-10-31): each condition a failure gives, and each one a repeated save ends
   (`save.against`, from its effects' statuses). "Advantage on saving throws to avoid or end the Poisoned condition"
   (Dwarven Resilience, Brave, Fey Ancestry, Antitoxin) is `{tagsAny: ["against:poisoned"]}` on `save`; the converter
   reads that 2024 wording (`savesAgainstRules`), unless it says "not".
@@ -1463,7 +1480,7 @@ read by the existing predicates (`module/adapters/foundry-v14-environment.mts`, 
   rules below read; Water alone (waders, a boat) changes no fight. `lightlyObscured` (2026-11-21): fog or foliage, which `obscurityAt` reads (an Action's
   `obscured`, action-definitions.md). Any other key works for homebrew (`environment.lava`).
 - It is spread beside `sunlightContext` everywhere (automatic triggers, auras' bearers, reactions, checks, saves,
-  initiative, damage profiles), so `{equals: {path: "environment.runningWater", value: true}}` or
+  initiative, Armor Class, damage profiles), for Modifiers and roll modes alike, so `{equals: {path: "environment.runningWater", value: true}}` or
   `{not: {equals: {path: "environment.water", value: true}}}` works on any rule.
 - The Region sheet (Appearance) and the Scene sheet (Environment) have "Water", "Underwater", "Running water" and "Lightly
   obscured" checkboxes (`applications/environment-config.mts`); ticking Underwater or Running water ticks Water, unticking
@@ -1666,7 +1683,9 @@ most `value`; a missing number fails it (Retaliation's "within 5 feet": `event.d
 `atLeast: {path, value}` is its mirror (Daze: `actorSystem.resources.movement.spent` at least 1).
 
 **A spell's save DC, and what a check escapes (2026-10-20).** `dc.spell` is a Modifier domain: its total is added to
-the save DC of its creature's spells (Innate Sorcery). An escape check's context names what it escapes (`check.escapes`:
+the save DC of its creature's spells (Innate Sorcery). `dc.feature` is the same for its Actions that are no spells, where the
+DC is worked out from the creature (`dc.valueExpression`; a fixed number stays), and `dc.escape` raises the escape DC of each hold
+its Actions give (`metadata.escapeDC`: a number or `"save"`; a grapple). All three see the Action's tags. An escape check's context names what it escapes (`check.escapes`:
 `grappled` or `restrained`, any condition a hold is, and absent for a custom-effect hold: wave E B15), so a RollMode on
 `check` can answer it alone (Powerful Build). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
 hold it may be used on, and a hold whose tag one of the attempter's Forbids bars is not offered to it (a lockout:
@@ -1856,7 +1875,8 @@ its saver, read by `saveRollModesFor` with the rest (optional, absent on most Ac
 `save.fighting`: the saver's Token is a Combatant of any started combat (not only the one the authority views), hostile to
 the user's Token. The converter writes Charm Person's and the Dominate spells' "Advantage if you or your allies (2014: your
 companions) are fighting it" as `{equals: {path:
-"save.fighting", value: true}}`. Only the first save reads it: a repeated save keeps its ability, DC and tags, not its
+"save.fighting", value: true}}`. One with `onlyWhen` ("you are standing on ice"), here or in `save.rollOutcomes`, is asked of the saver's
+roller with the saver's own. Only the first save reads it: a repeated save keeps its ability, DC and tags, not its
 Action's roll modes. Allies fighting it while the caster is out of the combat, or before initiative, are the GM's call.
 
 **An Action's own save outcomes (2026-11-22, Q126 (b)).** `save.rollOutcomes` beside it holds ordinary `RollOutcome`

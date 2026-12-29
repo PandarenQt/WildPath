@@ -92,7 +92,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `attacked`: on attacks against its bearer (a mark's extra damage).
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
-    return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", ...DAMAGE_DOMAINS];
+    return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
@@ -123,6 +123,9 @@ export const CREATURE_TYPE_IDS = Object.freeze(["aberration", "beast", "celestia
  */
 export const TARGET_PREDICATES = Object.freeze({
     "@targetFlying": { equals: { path: "attack.targetFlying", value: true } },
+    "@targetConcentrating": { equals: { path: "attack.targetConcentrating", value: true } },
+    "@targetLarger": { atLeast: { path: "attack.targetLargerBy", value: 1 } },
+    "@firstAttack": { equals: { path: "attack.attackedThisTurn", value: false } },
     "@targetMetal": { related: { creature: "target", predicate: { wearing: { metal: true } } } },
     "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
     ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))
@@ -165,17 +168,17 @@ export function readableWhiles(kind, domain = "") {
     if (family === "save")
         return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
     if (["check", "initiative"].includes(family))
-        return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
-    // Armor Class is read with the attack's tags, not its target or light (resolveActorDefense).
+        return ["rollMode", "bonus"].includes(kind) ? [...LIGHT_WHILES, ...own] : own;
+    // Armor Class is read with the attack's tags and where its creature stands, not the attacker (resolveActorDefense).
     if ((kind === "bonus") && (family === "defense"))
-        return ["@magical", "@melee", "@ranged", ...own];
+        return ["@magical", "@melee", "@ranged", ...LIGHT_WHILES, ...own];
     // An Action's reach is read with its own tags alone.
     if (["reach", "range"].includes(family))
         return ["@magical", ...own];
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
     if ((kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -1025,7 +1028,7 @@ export function standingRules(ruleElements) {
     });
 }
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying)(\.|$)/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive)(\.|$)/;
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node) => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */
