@@ -1986,6 +1986,8 @@ A: (a) with Disadvantage; (b) yes; (c) round a push up to one square, leave area
 - Decided by the owner: the ability names stay as they are; 1.0 is published on GitHub only, not in Foundry's package list; the
   shown name is "Wild Path" (ids and links keep `wildpath`); players may not edit a class's numbers, what gear is worth, or a
   Bastion facility's kind and level, but still level up and change their spells.
+A: What is the question?
+There is none: Q169 only records what you had already decided. Nothing to answer here.
 
 ### Q170. Defaults chosen while closing the 1.0 findings (2026-12-28)
 Each is built as described, and easy to change.
@@ -2009,28 +2011,62 @@ A: (2026-12-29) (b) No: the window no longer opens by itself after a Long Rest; 
 A: (2026-12-29) (a) Yes, areas end when their time is up, also outside a fight. (b) to (f) yes, as recommended. (g) and (h) not answered.
 New: rest-casting. At the end of a Long Rest, before slots come back, ask whether to cast with the old slots; the spell starts with its
 full time left when the rest ends.
+A: (2026-12-29) Yes, areas end when their time is up, also outside a fight. (b) to (f) yes, as recommended. (g) and (h) not answered.
 
-### Q172. General parts for the rest of the owner's books (2026-12-29)
-Eleven readers went through the other books; about 36 general parts are missing, to be built after 1.0. These touch rules or stored data:
-- (a) Does damage that can't be reduced also skip Temporary Hit Points and wards, or only Resistance, Immunity, reductions and
-  thresholds? (b) May a subclass belong to several classes (a new optional field)? (c) Which supplies rule should a journey use?
-- (d) Which rules for who may read a spell scroll should the world setting offer? (e) May a penalty to range count? Today it does
-  nothing. (f) When a creature acts from its familiar's or double's space, can it make Opportunity Attacks from there?
-- (g) May Scenes, Regions and fights hold rules of their own (added data, GM only)? (h) When an effect gives a rest's benefits, does
-  it count as a rest, and does it remove Exhaustion? (i) May contagions become data instead of a fixed list of three?
-- (j) When a target rolls a check instead of a save, do bonuses for saves stay out? (k) Is the playtest die that grows and shrinks
-  worth building? (l) The companion house rule: the highest Challenge Rating, how several companions share it, and how sidekick levels
-  come out of what is left. (m) Settings some books ask for: Exhaustion on dropping to 0 Hit Points, another death save DC, limits on
-  rests, sanity.
-- Default until answered: only the parts that need none of these are built.
-- Recommendation: (a) only the second group; (b) yes; (c) one ration and one gallon of water a day, off by default; (d) as today, or
-  anyone; (e) yes; (f) no; (g) yes; (h) it counts for what recovers and not for the one Long Rest a day, and it removes Exhaustion only
-  when its text says so; (i) yes; (j) yes; (k) no; (l) as in the owner's own table; (m) all off by default, sanity left out.
-A: (2026-12-29) (l) Companions share one Challenge Rating limit, and what is left of it can go to sidekick levels. The rest is open.
+### Q172. Rules for the rest of the owner's books (2026-12-29, asked again in plainer words)
+Each line is one question with an example. Write the letter and your choice after "A:", such as "(a) 1, (b) yes", or "all as
+recommended". "Rec." is what I would choose. Until a line is answered, that part is not built.
 
-### Q173. Left open by the general parts of 2026-12-29
-- (a) Are creatures in the Ethereal Plane hidden from others by default? (b) May a creature count as two types at once?
-- (c) May a feature let someone keep two concentration spells, or cast a named one without concentration? (d) Should creatures store
-  an alignment, so rules can react to it?
-- Default until answered: nothing is built. Recommendation: (a) yes; (b) yes; (c) yes, only where a feature says so; (d) yes, optional.
+**Rules at the table**
+- (a) **Damage that can't be reduced.** A curse deals 10 damage that can't be reduced in any way. The target has 5 Temporary Hit
+  Points. Does it lose those first (1), or do all 10 go straight to its Hit Points (2)? Resistance and Immunity don't help either way.
+  Rec. 1.
+- (b) **A check in place of a save.** Each creature makes a Dexterity (Acrobatics) check or falls. Does a bonus to saves, such as a
+  Paladin's aura, help (yes / no)? Rec. no.
+- (c) **Food and water on a journey.** Count nothing (1), or add a setting, off at first, for one ration and one gallon of water a day,
+  with Exhaustion for going without (2)? Rec. 2.
+- (d) **Who may read a spell scroll.** Today only someone whose class has the spell. Should a world setting also offer any spellcaster
+  (1), anyone at all (2), or both (3)? Today's rule stays the default. Rec. 3.
+- (e) **Shorter range.** A storm cuts the range of all ranged attacks by 30 feet. One kind of homebrew rule that says this does nothing
+  today. May it count from now on (yes / no)? Rec. yes.
+- (f) **Acting from your familiar's space.** Some features let you attack or cast as if you stood where your familiar or double is. May
+  you also make Opportunity Attacks from there (yes / no)? Rec. no.
+- (g) **A Long Rest from a potion.** You get back Hit Points, slots and uses. Does it use up your one Long Rest a day (yes / no)?
+  Rec. no.
+- (h) **The same potion:** does it remove a level of Exhaustion when its text doesn't say so (yes / no)? Rec. no.
+
+**What the system stores**
+- (i) **A subclass for several classes.** One playtest subclass is open to more than one class. May a subclass name several (yes / no)?
+  Rec. yes.
+- (j) **Rules of a place.** In this temple, healing is halved. May the GM put such rules on a map, a part of a map or a fight, for
+  everyone there (yes / no)? Rec. yes.
+- (k) **Your own diseases and curses.** Three diseases are built in. May each disease carry its own rules, so homebrew can add more
+  (yes / no)? The three keep working. Rec. yes.
+
+**Extras**
+- (l) **A die that grows and shrinks** (d6 to d8 and back), from a playtest that was withdrawn. Build it (yes / no)? Rec. no.
+- (m) **Extra settings, all off at first.** Pick any: (1) Exhaustion when you drop to 0 Hit Points, (2) another DC for death saves,
+  (3) a limit on Short Rests a day, (4) sanity. Rec. 1, 2 and 3.
+
+Already answered (2026-12-29): companions share one Challenge Rating limit, and what is left of it can go to sidekick levels.
+(The letters are new; older notes that say "Q172 (l)" mean the companions.)
+
+A:
+
+### Q173. Four more rules (2026-12-29, asked again in plainer words)
+- (a) **Ethereal creatures.** A ghost steps into the Ethereal Plane. Do others stop seeing it by itself (yes), or does the GM hide it
+  (no)? Rec. yes.
+- (b) **Two creature types.** May a creature be both Humanoid and Undead, so that spells for either work on it (yes / no)? Rec. yes.
+- (c) **Two concentration spells.** May a feature let its owner keep two at once, or cast a certain spell without concentration
+  (yes / no)? Everyone else keeps one. Rec. yes.
+- (d) **Alignment.** Some items work only for good or evil creatures. Should a creature have an alignment field, empty until someone
+  fills it in (yes / no)? Rec. yes.
+
+A:
+
+### Q174. Two left from Q171 (2026-12-29)
+- (a) **Tabs on the character sheet.** Should the tab bar mark the section you are looking at (yes / no)? Rec. no.
+- (b) **Macros.** Which commands do I promise not to change, so your macros keep working: those in the guide (1), or none yet (2)?
+  Rec. 1.
+
 A:
