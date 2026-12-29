@@ -89,7 +89,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The rings of Wall of Fire and Wall of Thorns are hollow.
 - Rug of Smothering, Chain Devil, Gray Ooze, Black Pudding, Pirate Captain and Ghoul use their special attacks and reactions. Escape works against a Giant Toad and others that grapple on a hit.
 - Dragons' Legendary Actions that cast a spell say so, and don't count as part of Multiattack.
-- Phantom Steed ends when the steed takes damage. In a fight the steed fades first and is gone after 1 minute, also when the hour is up. Outside a fight it leaves at once. Cast it again after the refresh.
+- Phantom Steed ends when the steed takes damage. In a fight the steed fades first and is gone after 1 minute, also when the hour is up. Outside a fight, or once the fight ends, it leaves at once. Cast it again after the refresh.
 - The Nightmare's fire resistance is for its rider, and ends with the ride.
 - Creatures under Pipes of Haunting repeat their save.
 - About 40 more SRD items say on their sheet what is still by hand.

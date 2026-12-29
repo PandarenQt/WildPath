@@ -1191,7 +1191,7 @@ test("a level cut off at its Hit Point die or its subclass's window can be undon
 });
 
 test("a level cut off right before or after its Hit Points and scores are written, or before its Items record the increases, is undone whole", async () => {
-  for ( const at of ["before", "after", "recorded", "feat before", "feat after"] ) {
+  for ( const at of ["before", "after", "recorded", "feat before", "feat after", "later level, after"] ) {
     const {actor, classItem, items, form, state, uuidOf} = await cutOffBard();
     globalThis.game.settings.get = () => false;
     const feat = at.startsWith("feat");
@@ -1210,7 +1210,10 @@ test("a level cut off right before or after its Hit Points and scores are writte
     const store = async changes => {
       const score = changes["system.abilities.fortitude.value"];
       if ( score !== undefined ) actor.system.abilities.fortitude.value = score;
-      if ( changes["flags.wildpath.levelWrite"] ) actor.flags = {wildpath: {levelWrite: changes["flags.wildpath.levelWrite"]}};
+      for ( const [path, id] of Object.entries(changes) ) {
+        const order = path.split("flags.wildpath.levelWrite.")[1];
+        if ( order ) ((actor.flags ??= {}).wildpath ??= {}).levelWrite = {...actor.flags.wildpath.levelWrite, [order]: id};
+      }
       await update(changes);
     };
     // As WildPathActor#syncItemRecords: a deleted Item takes the increases it recorded along.
@@ -1244,7 +1247,12 @@ test("a level cut off right before or after its Hit Points and scores are writte
     Object.assign(actor, {update: store});
     classItem.update = change;
     assert.equal(actor.system.abilities.fortitude.value, at.endsWith("before") ? 14 : 15, at);
-    const {undoLevel} = await import(`../module/applications/level-up.mjs?reload=write-${at}`);
+    const {undoLevel, levelUp: next} = await import(`../module/applications/level-up.mjs?reload=write-${at}`);
+    // The player goes on with another level first, and takes that back too.
+    if ( at.startsWith("later") ) {
+      assert.equal(await next(actor, classItem, {level: 4}), true);
+      assert.equal(await undoLevel(actor, classItem), true);
+    }
     assert.equal(await undoLevel(actor, classItem), true, at);
     assert.deepEqual(shown(), before, at);
   }

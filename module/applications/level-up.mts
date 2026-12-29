@@ -24,7 +24,7 @@ interface ProgressionSystem {
 }
 export interface LevelItem {id: string; name: string; type: string; system: ProgressionSystem; update(data: Data): Promise<unknown>}
 export interface LevelActor {
-  uuid: string; name: string; flags?: {wildpath?: {levelWrite?: string}}; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
+  uuid: string; name: string; flags?: {wildpath?: {levelWrite?: Record<string, string>}}; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
     training?: Record<string, string[]>; currency?: Record<string, number>; resources: {health: {base: number; value: number; max?: number; perLevelFortitude?: number | null}}};
   items: {filter(fn: (item: LevelItem) => boolean): LevelItem[]; get?(id: string): {update(data: Data): Promise<unknown>} | undefined};
   toObject(source?: boolean): {system: {pools: Array<{id: string; value: number}>}};
@@ -783,12 +783,12 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const known = increasesOf([owner]);
     return [owner, {...known, ...Object.fromEntries(Object.entries(added).map(([key, value]) => [key, (known[key] ?? 0) + value]))}];
   }));
-  // Told before they are written, with the id that comes with them: cut off here, Undo knows whether they were.
+  // Told before they are written, with the id that comes with them, by its `order` so a later level keeps it: cut off here, Undo knows whether they were.
   if ( record && Object.keys(updates).length ) {
     record.pending = {id: globals().foundry.utils.randomID(), ...(gainedHealth ? {health: gainedHealth} : {}),
       increases: Object.fromEntries([...raised].map(([owner, value]) => [owner.id, value]))};
     if ( await undone() ) return true;
-    updates["flags.wildpath.levelWrite"] = record.pending.id;
+    updates[`flags.wildpath.levelWrite.${record.order}`] = record.pending.id;
   }
   // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
   await actor.update(updates, {wildpath: {notHealing: true}});
@@ -903,7 +903,7 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
   // An Item that goes takes its increases off the scores itself (WildPathActor#syncItemRecords).
   const lost: Record<string, number> = {};
   // Cut off as its Hit Points and scores were written: they count only when the creature has them.
-  const landed = (record.pending && (record.pending.id === actor.flags?.wildpath?.levelWrite)) ? record.pending : null;
+  const landed = (record.pending && (record.pending.id === actor.flags?.wildpath?.levelWrite?.[record.order])) ? record.pending : null;
   for ( const [id, earlier] of Object.entries(record.owners) ) {
     const owner = held.get(id);
     if ( !owner ) continue;

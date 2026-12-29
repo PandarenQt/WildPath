@@ -1106,6 +1106,18 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     }
   }
 
+  /** A fight is over, so no more rounds pass: what still faded in it leaves. */
+  async function onCombatEnded(combat: Pick<Combat, "id">) {
+    if ( !isActiveGM() ) return;
+    for ( const scene of game.scenes ?? [] ) {
+      const faded = [...scene.tokens].filter(token => {
+        const flag = token.flags?.wildpath?.summon;
+        return (flag?.fades === null) && (flag.createdAt?.combatId === combat.id);
+      }).map(token => token.id);
+      if ( faded.length ) await dismiss(scene, faded);
+    }
+  }
+
   /**
    * A summon's Token gone (dismissed or deleted by hand): its compendium creature's import goes with its last Token, and
    * its spell's concentration with its last creature. Only a summon's: a Token the GM placed of an Actor by hand never
@@ -1135,5 +1147,5 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     } finally { await placed(); }
   }
 
-  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, onDamaged, turnHostile, dismiss, dismissCast};
+  return {afterResolution, onEffectDeleted, onTurnStart, onCombatEnded, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, onDamaged, turnHostile, dismiss, dismissCast};
 }

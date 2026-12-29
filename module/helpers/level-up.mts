@@ -585,7 +585,7 @@ export function increasesOf(items: Iterable<unknown>): Record<string, number> {
  * this level alone, their base (`gained`), the Fortitude modifier that base counts since (`counted`) and counted before
  * (`before`). `pools`: what it added to pools the creature had already (Hit Dice, spell slots, uses); a record without it
  * added one Hit Die. `pending`: what is being written now, stored before it is: the Hit Points (`health`, as above) and
- * what each Item's increases become (`increases`, by its id); it holds only once the creature has its `id` (`flags.wildpath.levelWrite`),
+ * what each Item's increases become (`increases`, by its id); it holds only once the creature has its `id` (`flags.wildpath.levelWrite`, by `order`),
  * written with the Hit Points and scores themselves. `order`: higher than every level its creature had recorded by then. `dropped`: the class came with it.
  */
 export interface LevelRecord {level: number; order: number; dropped?: boolean; made: string[]; adopted: Array<{id: string; prepared: boolean}>;

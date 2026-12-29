@@ -756,13 +756,13 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         const known = increasesOf([owner]);
         return [owner, { ...known, ...Object.fromEntries(Object.entries(added).map(([key, value]) => [key, (known[key] ?? 0) + value])) }];
     }));
-    // Told before they are written, with the id that comes with them: cut off here, Undo knows whether they were.
+    // Told before they are written, with the id that comes with them, by its `order` so a later level keeps it: cut off here, Undo knows whether they were.
     if (record && Object.keys(updates).length) {
         record.pending = { id: globals().foundry.utils.randomID(), ...(gainedHealth ? { health: gainedHealth } : {}),
             increases: Object.fromEntries([...raised].map(([owner, value]) => [owner.id, value])) };
         if (await undone())
             return true;
-        updates["flags.wildpath.levelWrite"] = record.pending.id;
+        updates[`flags.wildpath.levelWrite.${record.order}`] = record.pending.id;
     }
     // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
     await actor.update(updates, { wildpath: { notHealing: true } });
@@ -894,7 +894,7 @@ export async function undoLevel(actor, item) {
     // An Item that goes takes its increases off the scores itself (WildPathActor#syncItemRecords).
     const lost = {};
     // Cut off as its Hit Points and scores were written: they count only when the creature has them.
-    const landed = (record.pending && (record.pending.id === actor.flags?.wildpath?.levelWrite)) ? record.pending : null;
+    const landed = (record.pending && (record.pending.id === actor.flags?.wildpath?.levelWrite?.[record.order])) ? record.pending : null;
     for (const [id, earlier] of Object.entries(record.owners)) {
         const owner = held.get(id);
         if (!owner)

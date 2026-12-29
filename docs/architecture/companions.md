@@ -414,7 +414,7 @@ disposition set against the summoner's side (`turnHostile`, active GM), while it
 still end it. `"damaged"` (2026-12-29) ends its spell when any Action or reaction deals it damage, as an effect's does
 (`onDamaged`; Hit Points typed on the sheet are no damage). `summon.fades` (additive, optional, a number of rounds) keeps
 its creatures that long after their spell ended by damage, its time or Dispel Magic (`spellEnds`), told in the chat; a dead
-one, and any outside a fight, where no rounds pass, leaves at once. Phantom Steed has both, read from its text by the
+one, and any outside a fight, where no rounds pass, leaves at once, as does one still fading when its fight ends (`onCombatEnded`). Phantom Steed has both, read from its text by the
 converter: "The spell ends early if the steed takes any damage", "gradually fades, giving the rider 1 minute to dismount"
 (2014's wording too).
 A Trigger on its summoner runs such an Action on every summon of theirs (or those of `summonedBy`), and a

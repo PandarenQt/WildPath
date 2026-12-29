@@ -544,6 +544,7 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteCombat", combat => {
     refill([...(combat.combatants ?? [])]);
     settle(combat);
+    void summons.onCombatEnded(combat).catch(stepFailed("DismissSummons"));
     void offerAmmunitionRecovery(combat, {game}).catch(stepFailed("Ammunition"));
   });
   globalThis.Hooks?.on?.("deleteCombatant", combatant => {

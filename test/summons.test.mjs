@@ -1232,7 +1232,7 @@ test("a summon whose spell ends by damage leaves when it takes some; one that fa
   const said = [];
   setGlobals(t, {foundry: {utils: {escapeHTML: text => text.replaceAll("<", "&lt;")}},
     ChatMessage: {getSpeaker: () => ({}), create: async data => said.push(data.content)}});
-  const run = async (spec, {started=true, gm="gm", dead=false, hurt="t0", turns=[]}={}) => {
+  const run = async (spec, {started=true, gm="gm", dead=false, hurt="t0", turns=[], over=null}={}) => {
     said.length = 0;
     const combat = {id: "c", round: 4, turn: 1, started, combatants: [{id: "cc", tokenId: "caster", sceneId: "s"}]};
     const users = {activeGM: {id: "gm"}};
@@ -1247,6 +1247,7 @@ test("a summon whose spell ends by damage leaves when it takes some; one that fa
     // Hurt again while it fades, nothing starts anew.
     if ( tokens.has("t0") ) await damage();
     for ( const [round, turn] of turns ) await summons.onTurnStart({...combat, round, turn});
+    if ( over ) await summons.onCombatEnded({id: over});
     return [tokens.has("t0"), tokens.get("t0")?.flags.wildpath.summon.rounds, said.length];
   };
   assert.deepEqual(await run({}), [true, 600, 0], "no such ending");
@@ -1258,6 +1259,9 @@ test("a summon whose spell ends by damage leaves when it takes some; one that fa
   assert.deepEqual(said, ["<p>&lt;Steed> 10</p>"]);
   assert.deepEqual(await run(steed, {turns: [[14, 0]]}), [true, 10, 1]);
   assert.deepEqual(await run(steed, {turns: [[14, 1]]}), [false, undefined, 1], "gone ten rounds later");
+  assert.deepEqual(await run(steed, {over: "c"}), [false, undefined, 1], "nor does it stay once the fight that counts its rounds is over");
+  assert.deepEqual(await run(steed, {over: "other"}), [true, 10, 1]);
+  assert.deepEqual(await run({rounds: 600, fades: 10}, {over: "c"}), [true, 600, 0], "one that isn't fading stays");
   assert.deepEqual(await run(steed, {started: false}), [false, undefined, 0], "no rounds pass outside a fight");
   assert.deepEqual(await run(steed, {dead: true}), [false, undefined, 0]);
   assert.deepEqual(await run({rounds: 3, fades: 10}, {turns: [[7, 1]]}), [true, 10, 1], "its time up, it fades too");
