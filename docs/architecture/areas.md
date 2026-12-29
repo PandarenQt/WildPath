@@ -1595,7 +1595,8 @@ Dimension Door's 500).
   - V14 places the Token (`Region#spawnTokens` with `create: false`, `Region#teleportToken` to another Scene, where it is a
     new Token: combat, mounts and areas follow it by the delete's `replacements`), as the last thing the Action does
     (`toMarks`). The move is a Displace, as V14's own Teleport Token behavior's, so no gate where it lands takes it on, nor
-    does a lasting area it arrived in until it has moved.
+    does a lasting area it arrived in until it has moved. A player who views the Scene it leaves and owns nothing else
+    there is shown the new one (`followers`), a rider's player with its mount.
   - A plain gate between two Regions stays V14's own Teleport Token behavior.
 - shortcut: a target with no free space beside the landing stays where it is; a steed's
   rider goes with it as with any move (companions.md, Mounts), targeted or not; Tree Stride's trees are not checked.

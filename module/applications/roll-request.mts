@@ -17,7 +17,7 @@ import {creatureToken} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {passivePerception} from "../helpers/breakdowns.mjs";
 import {partyMembers} from "./party-rest.mjs";
-import {gmTool} from "./gm-tool.mjs";
+import {gmTool, keepOnScreen} from "./gm-tool.mjs";
 
 type Data = Record<string, any>;
 /** What is asked: one of a skill check, an ability check or a save. */
@@ -390,7 +390,7 @@ async function askForRolls() {
   let last: Data = {};
   for ( let open = false; ; open = true ) {
     const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: game.i18n.localize("WILDPATH.ROLLREQUEST.Title")},
-      content: form(last, open), ok: {label: game.i18n.localize("WILDPATH.ROLLREQUEST.Ask")}, rejectClose: false});
+      content: form(last, open), ok: {label: game.i18n.localize("WILDPATH.ROLLREQUEST.Ask")}, render: keepOnScreen, rejectClose: false});
     if ( !answer?.test ) return;
     last = answer;
     const {problem, ...request} = await requestFromAnswer(answer, fromUuid);

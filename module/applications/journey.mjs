@@ -2,7 +2,7 @@ import {WILDPATH} from "../config.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {partyMembers} from "./party-rest.mjs";
-import {gmTool} from "./gm-tool.mjs";
+import {gmTool, keepOnScreen} from "./gm-tool.mjs";
 
 /**
  * Journeys (2024 DMG travel, 2026-10-22): a GM tool among the Token controls. The party travels some hours at a pace:
@@ -126,7 +126,9 @@ export async function encounterRolls({hours, every, from=null, table=null}, {gam
     if ( from && !((await new globalThis.Roll("1d20").evaluate()).total >= from) ) continue;
     met.push(hour);
     await globalThis.ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(game.i18n.format("WILDPATH.JOURNEY.Encounter", {hour}))}, {messageMode: "gm"});
-    await table?.draw?.({messageMode: "gm"});
+    // Its card without the roll: Foundry shows players a card for every private roll.
+    const {results=[]} = (await table?.draw?.({displayChat: false})) ?? {};
+    if ( results.length ) await table.toMessage(results, {messageOptions: {messageMode: "gm"}});
   }
   return met;
 }
@@ -229,7 +231,7 @@ async function askAndTravel() {
       ${row("hours", "WILDPATH.JOURNEY.Hours", number("hours", 8, 'min="1" max="24"'))}
       ${row("already", "WILDPATH.JOURNEY.Already", number("already", travelled, 'min="0"'))}
       ${optionRows(row)}`,
-    rejectClose: false});
+    render: keepOnScreen, rejectClose: false});
   if ( !answer?.pace || !(Number(answer.hours) > 0) ) return;
   const {encounter, ...options} = journeyOptions(answer);
   const names = list => list.map(actor => actor.name ?? actor).join(", ");

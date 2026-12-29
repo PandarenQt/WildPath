@@ -139,12 +139,13 @@ test("a deleted Token's Combatant leaves a combat tied to a Scene, where Foundry
   const run = async ({scene={id: "s"}, options={}, gm="gm"}={}) => {
     const removed = [];
     const combat = {scene, combatants: [["c1", "a", "s"], ["c2", "a", "other"], ["c3", "b", "s"]].map(([id, tokenId, sceneId]) => ({id, tokenId, sceneId})),
-      async deleteEmbeddedDocuments(_type, ids) { removed.push(...ids); }};
+      async deleteEmbeddedDocuments(_type, ids) { removed.push(...ids); },
+      async updateEmbeddedDocuments(_type, updates) { removed.push(...updates); }};
     await removeDeleted({id: "a", parent: {id: "s"}}, options, {user: {isGM: true, id: "gm"}, users: {activeGM: {id: gm}}, combats: [combat]});
     return removed;
   };
   assert.deepEqual(await run(), ["c1"]);
   assert.deepEqual(await run({scene: null}), [], "Foundry deletes it itself");
-  assert.deepEqual(await run({options: {replacements: {a: "Scene.b.Token.a"}}}), [], "moved to another Scene");
+  assert.deepEqual(await run({options: {replacements: {a: "Scene.b.Token.n"}}}), [{_id: "c1", sceneId: "b", tokenId: "n"}], "moved to another Scene");
   assert.deepEqual(await run({gm: "other"}), [], "the active GM alone");
 });

@@ -16,6 +16,8 @@
 - A Journey can take terrain into account as a percentage of the normal speed, and can go at the slowest member's Speed.
 - A Journey can ask for a save each hour or once, for heat, cold or thin air; a failure gives 1 Exhaustion level.
 - A Journey can include a foraging check for each character, and encounter rolls every so many hours with a table to draw from. Only GMs see the encounters.
+- A creature next to the one you attack no longer gives it Half Cover when you stand diagonally beside your target.
+- A creature taken to another Scene during a fight keeps its place in the turn order.
 
 **For homebrew**
 

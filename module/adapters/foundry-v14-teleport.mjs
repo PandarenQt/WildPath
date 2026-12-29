@@ -9,7 +9,7 @@ import { collectionContents } from "../helpers/collections.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
 import { pushedTargets, rolledTargets } from "../helpers/forced-movement.mjs";
-import { liesOnCreature, mountOf, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { liesOnCreature, mountOf, planeOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
 import { areaBarsLanding } from "./foundry-v14-persistent-areas.mjs";
 import { sharingSpace } from "./foundry-v14-occupancy.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
@@ -192,11 +192,12 @@ async function placeIn(region, token, along) {
     }
     return null;
 }
-/** The players who view the Scene `token` leaves and own nothing else there, as V14's own Teleport Token behavior pulls them. */
+/** The players who view the Scene `token` leaves with its riders and own nothing else there, as V14's own Teleport Token behavior pulls them. */
 function followers(token, users) {
+    const going = [token, ...ridersOf(token)];
     const owns = (each, user) => each.testUserPermission?.(user, "OWNER");
-    return [...users].filter(user => user.active && !user.isGM && (user.viewedScene === token.parent?.id) && owns(token, user)
-        && ![...(token.parent?.tokens ?? [])].some(other => (other !== token) && !other.hidden && owns(other, user)));
+    return [...users].filter(user => user.active && !user.isGM && (user.viewedScene === token.parent?.id) && going.some(each => owns(each, user))
+        && ![...(token.parent?.tokens ?? [])].some(other => !going.includes(other) && !other.hidden && owns(other, user)));
 }
 /**
  * After an Action that teleports its creature (`options.teleport`: its Token and where it lands), or a reaction's rider

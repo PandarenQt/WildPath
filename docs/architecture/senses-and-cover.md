@@ -224,7 +224,9 @@ How each degree is applied:
 - **Card:** a target's cover is shown on the card ("Half cover") only where it changed a roll: an attack against it, or
   its Agility save (2026-11-16; before, a Wisdom save or damage alone showed it too). The runtime records it in the
   resolution's `context.cover` only then.
-- The degrees never stack: one degree, the best the attacker can find.
+- The degrees never stack: one degree, the best the attacker can find. A corner past every wall and creature is no cover:
+  of two foes side by side, the one diagonal to the attacker has none from the other (2026-12-29; before, creatures were
+  read from the first corner no wall cut).
 
 Square and hex grids both work: the spaces and their corners are Foundry's (`getOccupiedGridSpaceOffsets`,
 `grid.getVertices`).

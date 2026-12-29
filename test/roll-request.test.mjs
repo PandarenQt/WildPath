@@ -49,12 +49,19 @@ test("the GM sees each creature's Passive Perception while asking, not a vehicle
   let content = "";
   globalThis.Hooks = {on: (name, run) => { hooks[name] = run; }};
   globalThis.game.user.targets = new Set(tokens);
-  globalThis.foundry.applications = {api: {DialogV2: {input: async data => { content = data.content; return null; }}}};
+  const moved = [];
+  globalThis.foundry.applications = {api: {DialogV2: {input: async data => {
+    content = data.content;
+    // Opening the folded section grows the dialog, which moves up to keep its button on the screen.
+    data.render(null, {position: {top: 200}, setPosition: position => moved.push(position), element: {addEventListener: (_type, run) => run()}});
+    return null;
+  }}}};
   registerRollRequests();
   const controls = {tokens: {tools: {}}};
   hooks.getSceneControlButtons(controls);
   await controls.tokens.tools.rollRequest.onChange();
   assert.ok(content.includes("WILDPATH.ROLLREQUEST.Passive|Ana 12, Orc 9"), content);
+  assert.deepEqual(moved, [{top: 200}]);
   delete globalThis.Hooks;
 });
 

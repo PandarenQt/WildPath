@@ -60,17 +60,21 @@ export async function recordFallen(token, options, game=globalThis.game) {
 }
 
 /**
- * A deleted Token's Combatant leaves the turn order with it. Foundry 14.369 only does this in a combat tied to no Scene (its
- * `Combat._onDeleteTokens` compares the combat's Scene with an id), so a deleted creature kept taking turns.
- * shortcut: works around that comparison; remove once Foundry deletes them, or both will try.
+ * A deleted Token's Combatant leaves the turn order with it, or follows it to another Scene (`replacements`: its new uuid).
+ * Foundry 14.369 only does this in a combat tied to no Scene (its `Combat._onDeleteTokens` compares the combat's Scene with
+ * an id), so a deleted creature kept taking turns, and one sent to another Scene had no Token in the fight.
+ * shortcut: works around that comparison; remove once Foundry does it, or both will try.
  */
 export async function removeDeleted(token, options, game=globalThis.game) {
-  if ( !isActiveGM(game) || options?.replacements?.[token.id] ) return;
+  if ( !isActiveGM(game) ) return;
+  const [, sceneId, , tokenId] = options?.replacements?.[token.id]?.split(".") ?? [];
   for ( const combat of game.combats ?? [] ) {
     if ( !combat.scene ) continue;
     const ids = [...combat.combatants].filter(combatant => (combatant.tokenId === token.id) && (combatant.sceneId === token.parent?.id))
       .map(combatant => combatant.id);
-    if ( ids.length ) await combat.deleteEmbeddedDocuments("Combatant", ids);
+    if ( !ids.length ) continue;
+    if ( tokenId ) await combat.updateEmbeddedDocuments("Combatant", ids.map(_id => ({_id, sceneId, tokenId})));
+    else await combat.deleteEmbeddedDocuments("Combatant", ids);
   }
 }
 

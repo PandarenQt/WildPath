@@ -10,7 +10,7 @@ function scene(id, tokens={}, regions=[]) {
   const result = {id, grid, dimensions: {sceneRect: {contains: () => true}}, tokens: [], levels: [{id: `${id}-ground`}], pulled: []};
   const tokenAt = (tokenId, x, y) => ({id: tokenId, name: tokenId, x, y, width: 1, height: 1, elevation: 0, level: `${id}-ground`, parent: result, updates: [],
     actor: {uuid: `Actor.${tokenId}`, statuses: new Set(), effects: []},
-    testUserPermission: user => user.owns === tokenId,
+    testUserPermission: user => user.owns.split(" ").includes(tokenId),
     getCenterPoint(data={}) { return {x: (data.x ?? this.x) + 50, y: (data.y ?? this.y) + 50}; },
     getOccupiedGridSpaceOffsets(data={}) { return [grid.getOffset({x: (data.x ?? this.x) + 1, y: (data.y ?? this.y) + 1})]; },
     async update(data, operation) { this.updates.push({data, operation}); Object.assign(this, data); }});
@@ -83,6 +83,16 @@ test("a mark no Region of this Scene has is looked for in the others, and its pl
   await run([here, far], {to: {marks: ["vault"]}}, {users}).go();
   assert.deepEqual([here.tokens.map(token => token.id), far.tokens.map(token => [token.id, ...at(token)])], [["orc"], [["hero", 400, 400]]]);
   assert.deepEqual(far.pulled, [[["player"], {controlledTokens: ["hero"], level: "far-ground"}]]);
+});
+
+test("a mount sent to another Scene takes the view of its riders' players along", async () => {
+  const here = scene("here", {horse: [0, 0], hero: [0, 0], orc: [300, 0]});
+  here.tokens.get("hero").flags = {wildpath: {mount: "horse"}};
+  const far = scene("far", {}, [{mark: "vault", places: [[400, 400]]}]);
+  const users = [{id: "rider", active: true, viewedScene: "here", owns: "hero"}, {id: "both", active: true, viewedScene: "here", owns: "horse hero"},
+    {id: "watcher", active: true, viewedScene: "here", owns: "orc"}];
+  await run([here, far], {to: {marks: ["vault"]}, who: "targets"}, {users, state: {targets: [{tokenId: "horse"}]}}).go();
+  assert.deepEqual(far.pulled.map(([ids]) => ids), [["rider", "both"]]);
 });
 
 test("a lasting area it arrived in does not send it on until it has moved; its own Action does", async () => {

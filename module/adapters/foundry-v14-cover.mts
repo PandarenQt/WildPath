@@ -89,18 +89,6 @@ export function coverBetween({source = null, origin = null, target, collides}: {
   const spaces = spaceCorners(target, scene);
   if ( !from.length || !spaces.length ) return "none";
   const blocked = (a: Point, b: Point) => Boolean(collides(a, b, {type: "sight", mode: "any", levels, ...(level ? {level} : {})}));
-  // The attacker picks its best corner, and the target space it sees best: the fewest lines blocked.
-  let best = {share: Infinity, from: from[0]!, corners: spaces[0]!};
-  for ( const a of from ) {
-    for ( const corners of spaces ) {
-      // Nothing beats a corner that sees a whole space.
-      if ( !best.share ) break;
-      const share = corners.filter(corner => blocked(a, corner)).length / corners.length;
-      if ( share < best.share ) best = {share, from: a, corners};
-    }
-  }
-  const walls: CoverDegree = (best.share === 0) ? "none" : (best.share <= 0.5) ? "half" : (best.share < 1) ? "threeQuarters" : "total";
-  if ( walls !== "none" ) return walls;
   // A creature between them (not either of them, nor the one its origin is the centre of, nor one on another plane than
   // the target's) gives Half Cover. A hold's body lying on its creature (foundry-v14-holders, `holds`) is none, nor is
   // the creature it holds when that body is the target; nor a rider, nor either's own mount.
@@ -108,7 +96,17 @@ export function coverBetween({source = null, origin = null, target, collides}: {
     mountOf(target)?.id, mountOf(source)?.id]
     .includes(token.id) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(target.actor)))
     .flatMap(token => spaceCorners(token, scene));
-  return best.corners.some(corner => crosses(best.from, corner, others)) ? "half" : "none";
+  // The attacker picks its best corner, and the target space it sees best: one past every wall and creature is no cover,
+  // so of two foes side by side the one diagonal to the attacker has none from the other.
+  let share = Infinity;
+  for ( const a of from ) {
+    for ( const corners of spaces ) {
+      const cut = corners.filter(corner => blocked(a, corner)).length / corners.length;
+      if ( !cut && !corners.some(corner => crosses(a, corner, others)) ) return "none";
+      share = Math.min(share, cut);
+    }
+  }
+  return (share <= 0.5) ? "half" : (share < 1) ? "threeQuarters" : "total";
 }
 
 /** The degrees from least to most. */

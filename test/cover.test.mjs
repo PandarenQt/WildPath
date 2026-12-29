@@ -65,6 +65,17 @@ test("a creature between them gives Half cover; one beside the line does not", (
   assert.equal(cover([], [["bystander", 3, 2]]), "none");
 });
 
+test("a creature beside a foe diagonal to the attacker gives it no cover, whichever side it stands on", () => {
+  for ( const [i, j] of [[4, 4], [4, 6], [6, 4], [6, 6]] ) {
+    for ( const beside of [[i, 5], [5, j]] ) {
+      const s = scene([], [["other", ...beside]]);
+      const [attacker, target] = [token(s, "attacker", 5, 5), token(s, "target", i, j)];
+      s.tokens.push(attacker, target);
+      assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "none", `${i},${j} beside ${beside}`);
+    }
+  }
+});
+
 test("a creature on another plane than the target's gives no cover; one on its plane does", () => {
   const s = scene([], [["ghost", 0, 2]]);
   s.tokens[0].actor = {statuses: new Set(["ethereal"])};

@@ -183,9 +183,10 @@ test("the encounter rolls: every so many hours, on the d20 given or always, told
   globalThis.foundry = {utils: {escapeHTML: text => text}};
   globalThis.ChatMessage = {create: async (data, options) => told.push([data.content, options.messageMode])};
   const game = {i18n: {format: (key, {hour}) => `hour ${hour}`}};
-  const table = {draw: async options => drawn.push(options)};
+  const table = {draw: async options => { drawn.push(options); return {roll: {}, results: ["wolves"]}; }, toMessage: async (...said) => drawn.push(said)};
   assert.deepEqual(await encounterRolls({hours: 8, every: 4, from: 18, table}, {game}), [8]);
-  assert.deepEqual([told, drawn], [[["hour 8", "gm"]], [{messageMode: "gm"}]]);
+  assert.deepEqual([told, drawn], [[["hour 8", "gm"]], [{displayChat: false}, [["wolves"], {messageOptions: {messageMode: "gm"}}]]],
+    "without its roll: players see a card for a private roll");
   assert.deepEqual(await encounterRolls({hours: 24, every: 12}, {game}), [12, 24], "no number given: always");
 });
 

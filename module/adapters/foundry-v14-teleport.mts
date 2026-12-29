@@ -9,7 +9,7 @@ import {collectionContents} from "../helpers/collections.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
-import {liesOnCreature, mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {liesOnCreature, mountOf, planeOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding} from "./foundry-v14-persistent-areas.mjs";
 import {sharingSpace} from "./foundry-v14-occupancy.mjs";
 
@@ -234,11 +234,12 @@ async function placeIn(region: MarkedRegion, token: Landed, along: TeleportToken
   return null;
 }
 
-/** The players who view the Scene `token` leaves and own nothing else there, as V14's own Teleport Token behavior pulls them. */
+/** The players who view the Scene `token` leaves with its riders and own nothing else there, as V14's own Teleport Token behavior pulls them. */
 function followers(token: TeleportToken, users: Iterable<Data>) {
+  const going = [token, ...ridersOf(token)];
   const owns = (each: TeleportToken, user: Data) => (each as unknown as {testUserPermission?(user: object, level: string): boolean}).testUserPermission?.(user, "OWNER");
-  return [...users].filter(user => user.active && !user.isGM && (user.viewedScene === token.parent?.id) && owns(token, user)
-    && ![...(token.parent?.tokens ?? [])].some(other => (other !== token) && !(other as {hidden?: boolean}).hidden && owns(other, user)));
+  return [...users].filter(user => user.active && !user.isGM && (user.viewedScene === token.parent?.id) && going.some(each => owns(each, user))
+    && ![...(token.parent?.tokens ?? [])].some(other => !going.includes(other) && !(other as {hidden?: boolean}).hidden && owns(other, user)));
 }
 type Data = Record<string, unknown>;
 
