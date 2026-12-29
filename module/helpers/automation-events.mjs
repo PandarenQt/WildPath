@@ -23,6 +23,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // Its creature cast a spell ("when you cast", Q24): a completed cast, or one a counter stopped once its casting began
   // (tagged `countered`), which never reports action.completed ("after you cast").
   ACTION_CAST: "action.cast",
+  // An Action another creature or its own used has reached its creature, hit or missed, once that Action completed (`{self,
+  // hitsOnTarget, missesOnTarget, ...}`), tagged as the Action is: "after a spell targets you".
+  ACTION_RECEIVED: "action.received",
   ACTION_VALIDATED: "action.validated",
   TARGETS_SELECTED: "targets.selected",
   PAYMENT_REQUIRED: "payment.required",

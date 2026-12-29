@@ -308,7 +308,7 @@ const goesWithToken = (region: AreaRegion) => {
   return Boolean(flag?.attached && region.parent && !region.parent.tokens.get(anchorOf(flag) ?? ""));
 };
 /** `more`: the other areas of a use placing several (`persistence.count`), each its own Region as the first. */
-interface Placement {footprint: {topology: string; fields: Field[]; direction?: Field | null}; definition: Data; sourceTokenId: string; sceneId: string;
+interface Placement {footprint: {topology: string; fields: Field[]; direction?: Field | null}; definition: Data; sourceTokenId: string; sceneId: string; originTokenId?: string;
   more?: Array<{topology: string; fields: Field[]}>}
 /** A lasting area an Action moves (`moveArea`): its Region and its new fields. */
 interface AreaMove {sceneId: string; regionId: string; fields: Field[]; direction?: Field}
@@ -412,8 +412,10 @@ const toCenter = gridFieldToFoundryCenterPoint as unknown as (field: Field, opti
  * the covered fields, the caster, the vertical band and the triggers. Foundry draws the exact fields as a
  * `grid` shape and keeps an emanation's Region attached to its caster's Token; WildPath decides who is inside.
  */
-export function persistentAreaRegionData({placement, sourceToken, combat, color}: {
+export function persistentAreaRegionData({placement, sourceToken, origin=sourceToken, combat, color}: {
   placement: Placement; sourceToken: AreaToken; combat: Combat | null; color?: unknown;
+  /** The Token whose space it was placed from, whose Level and height it is on (`actsFrom`). */
+  origin?: AreaToken;
 }) {
   const definition = placement.definition as {id?: string; label?: string; area?: {shape?: string; size?: {value?: number};
     width?: {value?: number}; height?: {value?: number}; persistence?: Data}};
@@ -426,7 +428,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     bars?: AreaBars; clock?: AreaClock; sourceRules?: Data[]; endsWhenReached?: AreaEnding[]; margin?: AreaMargin};
   const scene = sourceToken.parent;
   // Bands are authored relative to the floor of the caster's Level; a missing bound is open.
-  const floor = Number(scene.levels?.get(String(sourceToken.level))?.elevation?.bottom) || 0;
+  const floor = Number(scene.levels?.get(String(origin.level))?.elevation?.bottom) || 0;
   const bound = (value: number | null | undefined) => (value === null) || (value === undefined) ? null : floor + Number(value);
   const attached = area.shape === AREA_SHAPES.EMANATION;
   // Without its own band, a placed area keeps its cast's height (areaHeights): Sleet Storm's 40-foot Cylinder, a Wall of
@@ -441,7 +443,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
   const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
   const clock: AreaClock | undefined = !turnBound ? persistence.clock : {at: (lasting!.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
     ends: (Number(lasting!.value) || 1) + (((lasting!.unit === "turnEnd") && (combat?.combatant?.tokenId === sourceToken.id)) ? 1 : 0)};
-  const placedAt = attached ? null : placedFloor(sourceToken, placement.footprint);
+  const placedAt = attached ? null : placedFloor(origin, placement.footprint);
   const flag: AreaFlag = {
     schemaVersion: 1,
     actionDefinitionId: definition.id ?? null, label: definition.label ?? "Area",
@@ -492,7 +494,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     // Difficult Terrain costs its movement twice over, or its `cost` times (foundry-v14-terrain.mts); Foundry's ruler shows that too.
     ...(flag.difficultTerrain ? {behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost)]} : {}),
     elevation: {bottom: band.bottom, top: band.top},
-    ...(sourceToken.level ? {levels: [sourceToken.level]} : {}),
+    ...(origin.level ? {levels: [origin.level]} : {}),
     attachment: {token: attached ? sourceToken.id : null},
     // Everyone sees a known hazard; V14's default would show it only on the Regions layer.
     visibility: regionVisibility(flag.persistence),
@@ -959,7 +961,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !token ) return null;
     // Its caster's combat, not the one the GM's tracker shows: its rounds pass there (onTurn).
     // shortcut: a caster that is no Combatant counts rounds in the tracker's combat; upgrade with the turn-clock question.
-    const data = persistentAreaRegionData({placement, sourceToken: token, combat: combatOf(token, game) ?? game.combat ?? null,
+    const data = persistentAreaRegionData({placement, sourceToken: token, origin: token.parent.tokens.get(placement.originTokenId ?? "") ?? token,
+      combat: combatOf(token, game) ?? game.combat ?? null,
       color: pending ? DERIVED_AREA_COLORS.pending : game.user.color});
     const flag = data.flags.wildpath.area;
     const persistence = ((placement.definition.area as Data | undefined)?.persistence ?? {}) as {onObject?: string; dispellable?: boolean};

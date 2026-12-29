@@ -3,7 +3,10 @@ import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
+import {actingOrigins} from "../adapters/foundry-v14-acting-origin.mjs";
 import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {foundryTokenCreatureSize} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
@@ -584,6 +587,25 @@ export default class WildPathActor extends Actor {
     if ( (around === this) || !token ) return token ? countCreatures(token, filter) : (around === this) ? 0 : null;
     const other = creatureTokens(around).find(entry => entry.parent?.id === token.parent?.id);
     return other ? countCreatures(token, filter, other) : null;
+  }
+
+  /**
+   * Its size as a step, Tiny 1 to Gargantuan 6 (the `creature-size` value): its Token's now, a one-square Token's own
+   * Small or Tiny as its species says. Null while its data is prepared: a Token's resize prepares nothing again.
+   */
+  sizeStep() {
+    if ( PREPARING.has(this) ) return null;
+    const token = creatureToken(this) ?? this.prototypeToken;
+    if ( !token ) return null;
+    const size = foundryTokenCreatureSize(token);
+    const species = ((size === "medium") && !token.flags?.wildpath?.size && !this.transformation)
+      ? this.items.find(item => item.type === "species")?.system?.size : null;
+    return CREATURE_SIZE_ORDER.indexOf(CREATURE_SIZE_ORDER.includes(species) ? species : size) + 1;
+  }
+
+  /** Whether a creature it could use an Action from (`actsFrom`) stands on the Scene of one of its Tokens. */
+  hasActingOrigin(from) {
+    return creatureTokens(this).some(token => actingOrigins(from, token, {user: globalThis.game?.user}).length > 0);
   }
 
   /** The rule owners (`{ruleElements, source}`) the auras around its Tokens grant it (game.wildpath.auras). */
@@ -1738,17 +1760,22 @@ export default class WildPathActor extends Actor {
   /* -------------------------------------------- */
 
   /**
-   * Let go of what it holds: its equipped Shields and gear whose Actions attack (its weapons) are unequipped, and a stat
-   * block's manufactured weapons (an Action with a weapon category, not granted by gear; not a Bite) are put down. An
+   * What it holds: its equipped Shields and gear whose Actions attack (its weapons), and a stat
+   * block's manufactured weapons (an Action with a weapon category, not granted by gear; not a Bite). An
    * attack an Item binding gives its holder (`grantedByEffect`) does not make its Item a weapon (infused armor stays on).
    */
-  async dropHeld() {
+  heldItems() {
     const attacks = item => (item.flags?.wildpath?.grants ?? []).some(id => this.items.get(id)?.system?.definition?.attack)
       || this.items.some(other => (other.flags?.wildpath?.grantedBy === item.id) && !other.flags.wildpath.grantedByEffect
         && other.system?.definition?.attack);
-    const held = this.items.filter(item => (item.system?.active !== false) && (((item.type === "gear") && (item.system?.active === true)
+    return this.items.filter(item => (item.system?.active !== false) && (((item.type === "gear") && (item.system?.active === true)
       && ((item.system?.armor === "shield") || attacks(item))) || ((item.type === "action") && !item.flags?.wildpath?.grantedBy
       && (item._source ?? item).system?.definition?.attack?.weapon?.category)));
+  }
+
+  /** Let go of what it holds (heldItems): unequipped, or put down. */
+  async dropHeld() {
+    const held = this.heldItems();
     if ( held.length ) await this.updateEmbeddedDocuments("Item", held.map(item => ({_id: item.id, "system.active": false})));
     return held;
   }

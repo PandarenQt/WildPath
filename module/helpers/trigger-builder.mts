@@ -43,6 +43,8 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   bloodied: {event: "damage.subjected", kind: "automation", fixed: {becameBloodied: true}, who: AROUND},
   // Hit Points it got back, whoever healed it; never Temporary Hit Points.
   healed: {event: "healing.received", kind: "automation", match: {}, who: AROUND},
+  // Another creature's Action that had it as a target; its tags narrow it, "spell" being any spell here too.
+  reached: {event: "action.received", kind: "automation", match: {}, attack: true, fixed: {self: false}, who: AROUND},
   turnStart: {event: "turn.started", kind: "automation", who: AROUND},
   turnEnd: {event: "turn.ended", kind: "automation", who: AROUND},
   roundStart: {event: "round.started", kind: "automation", rounds: true, who: AROUND},
@@ -255,7 +257,7 @@ export function triggerGaps(rule: Data, options: RuleOptions={}): string[] {
   if ( shown.costsReadOnly ) gaps.add("action.costs");
   if ( shown.rowsReadOnly ) gaps.add("action.rows");
   // What the Action Builder shows and this shorter row does not.
-  for ( const key of ["area", "push", "teleport", "summon", "restores", "targetPools", "rider", "rest"] ) if ( action[key] && (!Array.isArray(action[key]) || action[key].length) ) gaps.add(`action.${key}`);
+  for ( const key of ["area", "push", "teleport", "summon", "grantItems", "restores", "targetPools", "rider", "rest"] ) if ( action[key] && (!Array.isArray(action[key]) || action[key].length) ) gaps.add(`action.${key}`);
   if ( action.configuration.length ) gaps.add("action.configuration");
   if ( listOf(action.tags).includes("spell") ) gaps.add("action.tags.spell");
   for ( const effect of listOf(action.effects) ) {

@@ -16,7 +16,7 @@ export interface AdvancementEntry {
    * any level from `minSpellLevel` (1st when left out; 0 brings cantrips) to `maxSpellLevel` (a class's own spells); only
    * those with every one of `tagsAll` (`school:evocation`, `ritual`).
    */
-  pool?: {subtype?: string; spellLists?: string[]; spellLevel?: number; minSpellLevel?: number; maxSpellLevel?: number; tagsAll?: string[]};
+  pool?: {subtype?: string; spellLists?: string[] | null; spellLevel?: number; minSpellLevel?: number; maxSpellLevel?: number; tagsAll?: string[]};
   grants?: string[]; choices?: Array<{count: number; pool: string[]}>;
   /** An ability increase; `max`: the score it may reach (20; an Epic Boon's 30). */
   points?: number; cap?: number; max?: number; abilities?: string[]; fixed?: Record<string, number>; feat?: boolean;
@@ -340,6 +340,7 @@ export function choiceOptions(pool: readonly string[], items: Iterable<{id: stri
  * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
  * creature already has (`owned`: compendium sources). A homebrew spell has no source id: each is a spell of its own. So is
  * a renamed copy in one of the world's compendiums, which keeps the source id; a book may name the SRD's spell otherwise.
+ * `spellLists` null is any list, or none.
  */
 export function spellChoiceOptions(entries: Iterable<{uuid: string; name: string; system?: {definition?: {metadata?: {spellLists?: string[];
   spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {id?: string; type?: string; castBy?: string}}}}>, pool: AdvancementEntry["pool"], owned: ReadonlySet<string>) {
@@ -363,7 +364,7 @@ export function spellChoiceOptions(entries: Iterable<{uuid: string; name: string
       continue;
     }
     const level = Number(metadata?.spellLevel);
-    if ( !fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)) ) continue;
+    if ( !fits(level) || (spellLists && !metadata?.spellLists?.some(list => spellLists.includes(list))) ) continue;
     if ( !tagsAll.every(tag => entry.system?.definition?.tags?.includes(tag)) ) continue;
     // One package's copy: the first's (the SRD's Fire Bolt, not the PHB's as well).
     const spell = !id ? entry.uuid : (inWorld(entry.uuid) && !published.has(nameKey(id, entry.name))) ? nameKey(id, entry.name) : id;

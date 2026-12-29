@@ -35,7 +35,7 @@ const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep",
 /** Rows of damage, and what a choice or one of its options can bring. */
 const DAMAGE_ROWS = ["damage", "sourceDamage", "rider.damage"];
 const CHOICE_EFFECT_KEYS = "effect effects damage healing check range duration concentration tags statuses ruleElements from to pools pools.resourceId pools.faces levelChoiceId baseLevel perLevel level min max amount amountExpression "
-  + "componentIds collection dice dice.number dice.faces bonus";
+  + "componentIds collection dice dice.number dice.faces bonus actsFrom";
 /** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use, by rule type, or by where in an Action. */
 const ALSO_READ_AT = {
   TestOffer: "tests pool amount faces number bonus add addAbility reroll rollMode setNatural succeed forceHit uncritical before targeted spend spend.max spend.per side range rangeTo reaction anyResult seen unseen others nonhostile against "
@@ -59,7 +59,7 @@ const ALSO_READ_AT = {
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet from",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity at rounds rounds.from rounds.every around.on around.anchor around.includeAnchor around.includeSelf",
-  Action: "rest targetChoice.count longUse longUse.value longUse.units replacesAttack storeSpell.replaces configuration.maxValue configuration.optionsFrom.amount configuration.optionsFrom.amountExpression configuration.optionsFrom.items sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
+  Action: "grantItems.items grantItems.quantity grantItems.lasts grantItems.lasts.until grantItems.lasts.value grantItems.lasts.units grantItems.replaces configuration.optionsFrom.lists configuration.optionsFrom.school configuration.optionsFrom.level configuration.optionsFrom.minLevel configuration.optionsFrom.maxLevel rest actsFrom actsFrom.bond actsFrom.status actsFrom.within actsFrom.eligible actsFrom.sight actsFrom.orSelf targetChoice.count longUse longUse.value longUse.units replacesAttack storeSpell.replaces configuration.maxValue configuration.optionsFrom.amount configuration.optionsFrom.amountExpression configuration.optionsFrom.items sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
     + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities save.check targetPools targetPools.resourceId targetPools.amount targetPools.amountExpression targetPools.takes targetPools.maxLevel targetPools.on push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
     + "teleport.to teleport.to.marks teleport.to.random teleport.who deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.copyTarget.hitPoints summon.copyTarget.temporaryHitPoints summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
@@ -78,7 +78,7 @@ const ALSO_READ_AT = {
 };
 const ALSO_READ = new Set(Object.entries(ALSO_READ_AT).flatMap(([at, keys]) => keys.split(" ").map(key => `${at}${at.includes(":") ? "." : ":"}${key}`)));
 /** What an effect of a choice or an option brings, by its key, and the part of its Action that then reads it. */
-const CHOICE_PARTS = {effects: "effects", damage: "damage", healing: "healing", check: "check", range: "range", duration: "effects.duration"};
+const CHOICE_PARTS = {effects: "effects", damage: "damage", healing: "healing", check: "check", range: "range", duration: "effects.duration", actsFrom: "actsFrom"};
 /** An area is read alike wherever it is carried: by a creature, by what an Action summons, as what another leaves. */
 const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.(?:budget\.leaves|margin))\./, "Action:area.");
 /**
@@ -98,7 +98,7 @@ const ALSO_DOMAINS = {
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "creature.downed", "fall.landed", "round.started", "round.ended", "action.cast", "check.failed", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "creature.downed", "fall.landed", "round.started", "round.ended", "action.cast", "action.received", "check.failed", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|tool|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
@@ -107,7 +107,7 @@ const ALSO_TAGS = anyOf([
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
-  "affliction.buildUp",
+  "affliction.buildUp", "rangeType",
   // Its creature, and what is around it.
   "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
   "actor(System|.system).details.(level|type|subtype|threat|alignment)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
@@ -181,7 +181,7 @@ export function wordsOf(items) {
   // A rider's `{all: true}` is all of the damage.
   const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
     "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon", "proficientArmor", "proficientSkill", "knowsLanguage", "itemCount", "creatureCount", "timeOfDay", "related"].some(key => key in value);
-  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "creature-count", "party-size", "spellcasting-modifier",
+  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "creature-count", "party-size", "creature-size", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {
     if ( Array.isArray(value) ) return value.forEach(expression);

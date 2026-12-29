@@ -8,6 +8,7 @@ import {longUseText, summarizeActionDefinition} from "../helpers/action-definiti
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
+import {ACTING_BONDS} from "../helpers/acting-origin.mjs";
 import {SPELL_SWAPS} from "../helpers/spellcasting.mjs";
 import {ALIGNMENT_WORDS, alignmentKey} from "../helpers/creature-facts.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
@@ -721,6 +722,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         moves: row.events.includes("area.moved") || Boolean(row.per),
         onSuccessChoices: keep(choices(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), row.onSuccess)})),
       targetsArea: targets.type === "area",
+      actsFromMarked: values.actsFrom.bond === "marked",
       targetsCreatures: ["single", "multiple", "area"].includes(targets.type),
       rangeHasDistance: ["touch", "reach", "ranged"].includes(range.type),
       rangeIsRanged: range.type === "ranged",
@@ -737,7 +739,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       dcError: fieldErrors["roll.dc"],
       scaleErrors: Object.fromEntries(["slot", "charges"].map(section => [section,
         {upcast: fieldErrors[`${section}.upcast`], healing: fieldErrors[`${section}.healing`]}])),
-      rerollError: fieldErrors["reroll.count"], summonRoundsError: fieldErrors["summon.rounds"],
+      rerollError: fieldErrors["reroll.count"], summonRoundsError: fieldErrors["summon.rounds"], grantsError: fieldErrors["grants.quantity"],
+      grantsForTime: values.grants.lasts === "time",
       showSlot: basics.spell || Boolean(slot.level),
       showUpcast: values.damage.length > 0,
       showHealingScale: values.healing.length > 0,
@@ -760,6 +763,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
         alignments: targets.alignments.reduce(keep, Object.fromEntries(ALIGNMENT_WORDS.map(word => [word, alignmentKey(word)]))),
         sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),
+        actsFrom: keep(choices(["", ...ACTING_BONDS], "WILDPATH.BUILDER.ActsFrom."), values.actsFrom.bond),
         targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
         obscures: choices(["", "lightly", "heavily"], "WILDPATH.BUILDER.Area.Obscured."),
@@ -773,6 +777,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         endings: choices(EFFECT_ENDINGS, "WILDPATH.BUILDER.Ending."),
         endsSpells: keep({"": "WILDPATH.BUILDER.Ends.NoSpells", slot: "WILDPATH.BUILDER.Ends.SlotLevel", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Ends.UpTo", {level: i + 1})]))}, values.ends.spells),
+        grantLasts: choices(["", "shortRest", "longRest", "time"], "WILDPATH.BUILDER.Grants.Until."),
+        grantUnits: keep(choices(["rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."), values.grants.units),
         addTimeUnits: choices(["seconds", "rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."),
         endsInstead: choices(["", "repeatSave", "addTime"], "WILDPATH.BUILDER.Ends.InsteadIs."),
         endsOn: choices(["", "failure", "success"], "WILDPATH.BUILDER.Ends.Outcome."),

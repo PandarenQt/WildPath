@@ -1,6 +1,6 @@
 import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {donningOf, payDonning} from "../helpers/combat.mjs";
-import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
+import {giveItem, isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {unattunedOnArrival, unremovable} from "../helpers/effect-sources.mjs";
 import {grantedResourcesFromRuleElements} from "../helpers/rule-elements.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
@@ -72,4 +72,20 @@ export async function receiveItem(actor, item, create) {
   if ( !created && pools.length ) await actor.syncItemRecords({prune: true});
   if ( created ) for ( const form of forms ) await receive(form);
   return {created, given};
+}
+
+/**
+ * Moves `item` from its creature to `to` for an Action (an item row's take or give), with its other forms; only `one` of a
+ * stack of gear, but all of a stack that is attuned or has uses of its own, which is one thing. Returns what arrived, or null for what is no object (a creature's own Action) or could not be made.
+ */
+export async function handItem(item, to, {one=false}={}) {
+  if ( !isObject(item) ) return null;
+  const quantity = Number(item.system?.quantity);
+  if ( one && (item.type === "gear") && (quantity > 1) && (item.system.attunement !== "attuned") && !ownPools(item).length ) {
+    for ( const form of otherForms(item) ) await giveItem(to, form);
+    const [given] = await giveItem(to, item, 1);
+    await item.update({"system.quantity": quantity - 1});
+    return given;
+  }
+  return (await receiveItem(to, item, each => Item.implementation.create(each.toObject(), {parent: to, keepId: !to.items.has(each.id)}))).created;
 }

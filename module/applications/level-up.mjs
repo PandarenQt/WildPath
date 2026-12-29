@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, subclassClasses, subclassFollowing, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, TOOLS, toolKey, stepsForLevel, subclassClasses, subclassFollowing, undoableLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
@@ -11,6 +11,8 @@ import { itemActionLines } from "./action-facts.mjs";
 import { giveItem } from "../helpers/crafting.mjs";
 import { donningOf } from "../helpers/combat.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { isBatchGrant } from "../adapters/foundry-v14-temporary-items.mjs";
+import { offeredEntries } from "../helpers/spell-catalog.mjs";
 import { askForm } from "./ability-scores.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
@@ -361,21 +363,6 @@ function prerequisiteFacts(actor, held) {
         identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name),
             ...(entry.flags?.wildpath?.training ?? [])])
             .filter((key) => !!key)) };
-}
-/** Every compendium Item's index entry, and whether this world offers its source (its source settings; all of them by default). */
-async function offeredEntries() {
-    const { game } = globals();
-    const all = [];
-    for (const pack of game.packs) {
-        if (pack.documentName !== "Item")
-            continue;
-        for (const entry of await pack.getIndex({ fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier", "system.classIdentifiers",
-                "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"] })) {
-            const gate = sourceGate(entry.flags?.wildpath?.source, pack.metadata?.packageName ?? "");
-            all.push({ entry, offered: game.settings.get("wildpath", `source${gate.replace(/^./, letter => letter.toUpperCase())}`) !== false });
-        }
-    }
-    return all;
 }
 /**
  * Ask which Item of a `type` (class, species, background) to take from the compendiums this world offers; null when closed.
@@ -1033,7 +1020,8 @@ async function levelChoiceGrants(actor, { ask = true } = {}) {
     for (const owner of actor.items.filter(entry => entry.system.active !== false)) {
         for (const action of (owner.system.ruleElements ?? []).map(rule => rule?.data?.action)) {
             const spec = action?.grantItems;
-            if (!spec)
+            // One that gives a batch as it is used gives nothing at a level.
+            if (!spec || isBatchGrant(spec))
                 continue;
             let value = owner.flags?.wildpath?.grantChoice?.[spec.choiceId] ?? null;
             if (!value && !ask)

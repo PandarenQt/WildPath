@@ -4939,10 +4939,10 @@ function rangeDefinitionFromInput(input) {
 
 /**
  * Its targets' sizes and distances from its source in feet, by Token id (`relations.<tokenId>`: Retaliation's "within 5
- * feet of you"), and the first target's size (`targetSize`: Eldritch Smite's "Huge or smaller").
+ * feet of you"; from its source's own space, wherever the Action was used from), and the first target's size (`targetSize`: Eldritch Smite's "Huge or smaller").
  */
 function targetRelations(input, targets) {
-  const source = input.context?.spatial?.sourceFootprint;
+  const source = input.context?.spatial?.ownFootprint ?? input.context?.spatial?.sourceFootprint;
   const gridDistance = finiteNumber(input.context?.spatial?.gridDistance);
   const relations = {};
   for ( const target of targets ) {

@@ -11,6 +11,7 @@ import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-a
 import {barredUnprepared, switchedOffReason} from "../helpers/cast-options.mjs";
 import {resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {classToFollow, subclassFollowing, traitUpdates} from "../helpers/level-up.mjs";
+import {publicName} from "../helpers/entity-refs.mjs";
 import {identifierOf} from "../helpers/values.mjs";
 import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics, refuseRemoval} from "../helpers/rule-guard.mjs";
 import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLevelOf} from "../helpers/spell-scrolls.mjs";
@@ -20,9 +21,11 @@ import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
-import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {actingOrigins, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
+import {loadSpellCatalog, wantsSpellCatalog} from "../helpers/spell-catalog.mjs";
 import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {otherForms} from "../helpers/crafting.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
@@ -66,6 +69,28 @@ async function chooseDispelTarget(sourceToken, feet, name) {
     window: {title}, content: `<select name="target" aria-label="${escape(title)}">${options}</select>`,
     ok: {label: game.i18n.localize("WILDPATH.PROMPT.Confirm")}, rejectClose: false});
   return choices.find(choice => choice.value === answer?.target)?.intent ?? null;
+}
+
+/**
+ * The creature whose space an Action is used from (`actsFrom`): the only one there is, or the one its user picks, its own
+ * space among them with `orSelf`. Undefined for its own space, null when there is none or it is cancelled.
+ */
+async function chooseActingOrigin(from, sourceToken, name) {
+  const origins = actingOrigins(from, sourceToken, {user: game.user});
+  if ( !origins.length && !from.orSelf ) {
+    ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.REFUSAL.NoOrigin", {name})));
+    return null;
+  }
+  if ( (origins.length + (from.orSelf ? 1 : 0)) === 1 ) return origins[0];
+  const escape = foundry.utils.escapeHTML;
+  const options = [...(from.orSelf ? [["", game.i18n.localize("WILDPATH.ACTSFROM.Own")]] : []), ...origins.map(token => [token.id,
+    game.i18n.format("WILDPATH.ACTSFROM.Option", {name: publicName(token).name ?? token.name ?? "", distance: Math.round(tokenDistance(sourceToken, token) ?? 0)})])];
+  const title = game.i18n.format("WILDPATH.ACTSFROM.Choose", {name});
+  const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title},
+    content: `<select name="origin" aria-label="${escape(title)}">${options.map(([value, label]) => `<option value="${escape(value)}">${escape(label)}</option>`).join("")}</select>`,
+    ok: {label: game.i18n.localize("WILDPATH.PROMPT.Confirm")}, rejectClose: false});
+  if ( !answer ) return null;
+  return origins.find(token => token.id === answer.origin);
 }
 
 /**
@@ -131,6 +156,11 @@ export default class WildPathItem extends Item {
     const {grantedBy, grantedByEffect} = this.flags?.wildpath ?? {};
     const bound = grantedBy && grantedByEffect && definition?.tags?.includes("spell");
     if ( definition?.scroll || definition?.held || bound ) Object.assign(definition, castFromItem(definition));
+    // A compendium's own copy waits until a creature has it.
+    if ( this.actor && wantsSpellCatalog(this.system) ) {
+      if ( globalThis.game?.ready ) void loadSpellCatalog();
+      else globalThis.Hooks?.once?.("ready", () => void loadSpellCatalog());
+    }
     if ( globalThis.game?.user?.isGM !== false ) return;
     const hidden = hiddenBy(this);
     if ( !hidden ) return;
@@ -375,10 +405,21 @@ export default class WildPathItem extends Item {
         return false;
       }
     }
+    // Used from another creature's space, its own or a chosen option's `actsFrom`: whose is asked before anything is aimed there.
+    const used = !definition.ok ? null : !built.intent.configuration?.choices ? definition.definition
+      : (resolveActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor),
+        choices: built.intent.configuration.choices}).configuration?.effectiveDefinition ?? definition.definition);
+    const origin = used?.actsFrom ? await chooseActingOrigin(used.actsFrom, sourceToken, this.name) : undefined;
+    if ( origin === null ) return false;
+    if ( origin ) {
+      built.intent.actFrom = {tokenId: origin.id};
+      built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
+    }
+    const measured = standingFrom(sourceToken, origin);
     // Aimed once its slot is chosen, as a higher one can reach more creatures.
     if ( aim && definition.ok ) {
       const targetRefs = await aimTargets({definition: definition.definition, choices: built.intent.configuration?.choices, actor: this.actor,
-        sourceToken});
+        sourceToken: measured});
       if ( targetRefs === null ) return false;
       if ( targetRefs ) built.intent.targetRefs = targetRefs;
     }
@@ -426,13 +467,13 @@ export default class WildPathItem extends Item {
       const chosen = built.intent.configuration?.choices ? resolveActionConfiguration({definition: definition.definition,
         actorSystem: foundryActorSystemSnapshot(this.actor), choices: built.intent.configuration.choices}) : null;
       const placing = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? definition.definition) : definition.definition;
-      const area = areaClickCount(placing) ? await placeFoundryArea({definition: placing, sourceToken}) : {points: []};
+      const area = areaClickCount(placing) ? await placeFoundryArea({definition: placing, sourceToken: measured}) : {points: []};
       if ( !area ) return false;
       // Several areas from one use (`count`): each other one placed in turn, those already placed shown.
-      const fieldsAt = points => foundryAreaFootprint({definition: placing, sourceToken, points}).footprint?.fields ?? [];
+      const fieldsAt = points => foundryAreaFootprint({definition: placing, sourceToken: measured, points}).footprint?.fields ?? [];
       const marked = (areaPlacementCount(placing) > 1) ? fieldsAt(area.points) : [];
       for ( let more = areaPlacementCount(placing) - 1; more > 0; more-- ) {
-        const next = await placeFoundryArea({definition: placing, sourceToken, marked});
+        const next = await placeFoundryArea({definition: placing, sourceToken: measured, marked});
         if ( !next ) return false;
         marked.push(...fieldsAt(next.points));
         (area.more ??= []).push(next.points);
@@ -443,7 +484,7 @@ export default class WildPathItem extends Item {
     // Dispel Magic with no creature targeted ends a lasting spell area or a spell on an object instead, chosen in range.
     if ( definition.ok && definition.definition?.ends?.areas && !(globalThis.game?.user?.targets?.size) ) {
       const range = definition.definition.range;
-      const chosen = await chooseDispelTarget(sourceToken, Number(range?.normal?.value ?? range?.distance?.value) || 0, this.name);
+      const chosen = await chooseDispelTarget(measured, Number(range?.normal?.value ?? range?.distance?.value) || 0, this.name);
       if ( !chosen ) return false;
       Object.assign(built.intent, chosen);
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
@@ -469,7 +510,7 @@ export default class WildPathItem extends Item {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.PUSH.NoTarget"));
         return false;
       }
-      const landing = await placeFoundryPush({targetToken, sourceToken, definition: definition.definition});
+      const landing = await placeFoundryPush({targetToken, sourceToken: measured, definition: definition.definition});
       if ( !landing ) return false;
       built.intent.push = {point: landing.points[0]};
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};

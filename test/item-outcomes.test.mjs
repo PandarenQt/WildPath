@@ -575,3 +575,43 @@ test("an effect's predicate reads the size and side of a target chosen without a
   assert.deepEqual([held({id: "a", size: "medium", disposition: "enemy"}), held({id: "a", size: "large", disposition: "enemy"}),
     held({id: "a", size: "small", disposition: "friendly"})], [true, false, false]);
 });
+
+test("an item row takes what a creature holds or gives the Item used, and only so", async () => {
+  const take = {id: "disarm", type: "item", item: "held", outcome: "take"};
+  const give = {id: "hand", type: "item", item: "granting", outcome: "give"};
+  const issues = row => errorsOf(base({targeting: {type: "single"}, effects: [row]}));
+  assert.deepEqual([take, give].flatMap(issues), []);
+  assert.deepEqual([{...take, item: "granting"}, {...give, item: "held"}, {...give, appliesTo: "source"}].map(row => issues(row).length > 0), [true, true, true]);
+
+  const log = [], moved = [];
+  const hero = {...creature([{id: "wand", type: "gear", name: "Wand"}], log), uuid: "Actor.hero", name: "Hero", isOwner: true};
+  const cursed = {id: "claw", name: "Claw Blade", type: "gear", system: {active: true, ruleElements: [{schemaVersion: 1, id: "hold", type: "Unremovable", data: {}}]}};
+  const held = [{id: "axe", name: "Axe", type: "gear", system: {active: true}}, cursed,
+    {id: "maul", name: "Maul", type: "action", system: {definition: {attack: {weapon: {category: "martial"}}}}}].map(item => ({...item,
+    update: async data => log.push([item.id, data])}));
+  const orc = {uuid: "Actor.orc", name: "Orc", type: "npc", items: held, heldItems: () => held, dropHeld: async () => assert.fail("not all let go")};
+  const run = (rows, more={}) => applyItemOutcomes({options: {actor: hero, action: {id: "wand"}}, state: {results: {itemOutcomes: rows.map(row => ({...row, target: {uuid: "Actor.orc"}}))}}},
+    {fromUuid: async () => orc, game: {users: [], i18n: {format: (key, data) => `${key.split(".").at(-1)} ${JSON.stringify(data)}`}},
+      handItem: async (item, to, options) => { moved.push([item.id, to.uuid, options]); return {}; }, ...more});
+  assert.deepEqual(await run([take]), ['Taken {"taker":"Hero","name":"Orc","item":"Axe"}', 'Dropped {"name":"Orc","item":"Maul"}']);
+  assert.deepEqual([moved, log], [[["axe", "Actor.hero", undefined]], [["maul", {"system.active": false}]]], "what holds itself stays; a monster's own weapon falls");
+  moved.length = 0;
+  assert.deepEqual(await run([give, give]), ['Given {"name":"Orc","item":"Wand"}'], "once");
+  assert.deepEqual(moved, [["wand", "Actor.orc", {one: true}]]);
+});
+
+test("handItem moves one of a stack, and never a creature's own Action", async () => {
+  const {handItem} = await import("../module/applications/hand-over.mjs");
+  const made = [], updates = [];
+  const bombs = {id: "bomb", name: "Bomb", type: "gear", system: {quantity: 3}, update: async data => updates.push(data)};
+  bombs.toObject = () => ({_id: "bomb", name: "Bomb", type: "gear", system: {quantity: 3}});
+  bombs.parent = {items: [bombs]};
+  const to = {name: "Orc", createEmbeddedDocuments: async (_type, data) => { made.push(...data); return data; }};
+  assert.equal((await handItem(bombs, to, {one: true})).system.quantity, 1);
+  assert.deepEqual([made.length, updates], [1, [{"system.quantity": 2}]]);
+  // An attuned stack is one thing: none is split off, still attuned, for its receiver.
+  const rings = {...bombs, system: {quantity: 2, attunement: "attuned"}, parent: {uuid: "Actor.hero", items: []}};
+  await handItem(rings, to, {one: true}).catch(() => null);
+  assert.equal(made.length, 1);
+  assert.equal(await handItem({id: "bite", type: "action", system: {}}, to), null);
+});

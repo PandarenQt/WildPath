@@ -3,7 +3,7 @@ import {eligibilityRefusal, movementMessage, refusalMessage} from "../helpers/re
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatOf, combatTurnContext, creatureToken, creatureTokens, deadCreature, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -39,6 +39,7 @@ import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFound
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
+import {createFoundryTemporaryItems, grantBatch, isBatchGrant} from "../adapters/foundry-v14-temporary-items.mjs";
 import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
@@ -48,6 +49,7 @@ import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-re
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
 import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
+import {actingOrigins, actingSight, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
@@ -88,6 +90,7 @@ import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {handItem} from "../applications/hand-over.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {GLIDE_QUERY, GLIDE_WAIT, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
 import {TIME_WORK_QUERY, grantRests, partyMembers} from "../applications/party-rest.mjs";
@@ -360,10 +363,14 @@ export function registerFoundryV14MultiplayerResolution({
     while ( timeWork.size ) await Promise.all(timeWork);
     return {ok: true};
   };
+  // Items given for a while end as time passes or their maker rests, whoever has them by then.
+  const temporaryItems = createFoundryTemporaryItems({game});
+  onTimePassed("TemporaryItems", worldTime => temporaryItems.onWorldTime(worldTime));
   // Items' and effects' automatic triggers: turns and rests reach them from Combat and Actor#rest.
   const automation = createFoundryAutomationDispatcher({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
     // Built below; only called as a turn ends.
-    dropToZero: actor => dying.dropToZero(actor), resolveAction});
+    dropToZero: actor => dying.dropToZero(actor), resolveAction,
+    restEnded: (actor, restType) => temporaryItems.onRest(actor, restType)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[AUTOMATION_QUERY] = automation.handleQuery;
   // The GM's Release of a stored cast (Contingency), pressed on another GM's client.
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[RELEASE_QUERY] = automation.handleRelease;
@@ -1150,7 +1157,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // itself (`ownUse`: a definition's `uses`) is refused too; a lasting area or Trigger the authority runs is not.
   if ( !unchecked && removedFromScene(actor) && ((definition?.targeting?.type === "area") || definition?.teleport
     || definition?.summon || definition?.moveArea || intent.dispelArea) ) return refused("WILDPATH.REFUSAL.RemovedFromScene");
-  const area = foundryActionArea({action, actor, intent, sourceToken});
+  // Used from another creature's space (`actsFrom`): the one its player chose, looked for again here. Range, sight, cover and
+  // its area are measured from there (`measured`); its costs, numbers and reactions stay its user's. An Action the authority
+  // runs is measured from its user, as whoever made its targets measured them.
+  const actsFrom = authorityAction ? null : (configured?.effectiveDefinition ?? definition)?.actsFrom ?? null;
+  const origin = (actsFrom && intent.actFrom) ? actingOrigins(actsFrom, sourceToken, {user: sender})
+    .find(token => token.id === intent.actFrom.tokenId) ?? null : null;
+  if ( actsFrom && !origin && (intent.actFrom || !actsFrom.orSelf) ) return refused("WILDPATH.REFUSAL.NoOrigin", {name: shownName(action)});
+  const measured = standingFrom(sourceToken, origin);
+  const viewer = (actsFrom?.sight === "own") ? sourceToken : measured;
+  const area = foundryActionArea({action, actor, intent, sourceToken, measured, viewer});
   if ( !area.ok ) return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: area.reason};
   const areaMove = definition?.moveArea ? foundryAreaMove({definition, actor, intent, sourceToken}) : null;
   if ( areaMove && !areaMove.ok ) return refused(areaMove.key ?? "WILDPATH.REFUSAL.Generic", areaMove.data ?? {});
@@ -1170,10 +1186,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const dispelling = definition?.ends?.areas === true;
   const declaredAny = normalizeArray(intent.targetRefs ?? intent.targets).length > 0;
   const dispelRange = Number(definition?.range?.normal?.value ?? definition?.range?.distance?.value) || 0;
-  const dispelArea = (dispelling && intent.dispelArea && sourceToken) ? (spellAreasWithin(sourceToken, dispelRange)
+  const dispelArea = (dispelling && intent.dispelArea && sourceToken) ? (spellAreasWithin(measured, dispelRange)
     .find(({region}) => region.id === String(intent.dispelArea.regionId ?? "")) ?? null) : null;
   // ... or a spell on an object (2024 RAW: an enchanted Item, held within range).
-  const dispelObject = (dispelling && intent.dispelObject && sourceToken) ? (enchantedObjectsWithin(sourceToken, dispelRange)
+  const dispelObject = (dispelling && intent.dispelObject && sourceToken) ? (enchantedObjectsWithin(measured, dispelRange)
     .find(({effect}) => effect.uuid === String(intent.dispelObject.effectUuid ?? "")) ?? null) : null;
   if ( dispelling && ((intent.dispelArea && !dispelArea) || (intent.dispelObject && !dispelObject)) ) return refused("WILDPATH.DISPEL.OutOfRange");
   if ( [dispelArea, dispelObject, declaredAny || null].filter(Boolean).length > 1 ) return refused("WILDPATH.DISPEL.OneTarget");
@@ -1257,7 +1273,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // limits. Its landing is checked again below.
   const thrownToken = (definition?.push?.thrown && !authorityAction && intent.push?.point && chosenTargets.length)
     ? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.id === chosenTargets[0]?.tokenId) ?? null : null;
-  const thrownLanding = thrownToken ? pushLanding({token: thrownToken, sourceToken, point: intent.push.point, push: definition.push, definition}) : null;
+  const thrownLanding = thrownToken ? pushLanding({token: thrownToken, sourceToken: measured, point: intent.push.point, push: definition.push, definition}) : null;
   // (With `on`, a throw lands on a free space only: whether it lands is not known yet.)
   const landingRefs = (thrownLanding?.ok ? thrownLanding.occupants ?? [] : []).map(token => targetRefOf(token.actor, token));
   const landingIds = new Set(landingRefs.map(ref => ref.tokenId));
@@ -1294,7 +1310,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     const targetToken = targetTokenFor(targetActor, hint, game);
     // Its cover against this Action (walls and creatures between): +2 or +5 to its AC and Dexterity saves.
     const holds = (targetActor !== actor) && heldThere(targetActor);
-    const coverOf = from => (definition ? actionCover({definition, sourceToken, targetToken,
+    const coverOf = from => (definition ? actionCover({definition, sourceToken: measured, targetToken,
       points: ref.areaPoints ?? intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds
         || Boolean(ref.reflected), item: action, coverSource: from}) : "none");
     const fromUser = coverOf(coverSource);
@@ -1310,7 +1326,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // shield from this Action aimed across its edge (`bars.unaffected`: Globe of Invulnerability, against a spell from outside).
     // An Action reflected onto its user is judged against the user's own rules too.
     const unaffecting = (definition && ((targetActor !== actor) || ref.reflected)) ? (targetActor.unaffectingRule?.(definition, {castLevel})
-      ?? (sourceToken ? areaBarsReach(sourceToken, targetToken, definition, {bar: "unaffected", castLevel}) : null)) : null;
+      ?? (sourceToken ? areaBarsReach(measured, targetToken, definition, {bar: "unaffected", castLevel}) : null)) : null;
     if ( unaffecting && (authorityAction || (targetingType === "area")) ) continue;
     const target = withActorDefense({
       id: targetActor.id ?? targetRef,
@@ -1408,11 +1424,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     [entry => configuredTargeting?.notHostile && sourceToken && tokensHostile(sourceToken, tokenOf(entry), game), ["WILDPATH.COMMON.NotWilling"]],
     // One its user can't see, when its targeting asks that among the rest: said so.
     [entry => (definition?.targeting?.type !== "area") && [definition?.targeting?.eligible, ...(definition?.targeting?.eligible?.all ?? [])]
-      .some(part => (part?.equals?.path === "seenBySource") && ineligibleTarget(part, tokenOf(entry), sourceToken)), ["WILDPATH.COMMON.NotSeen"]],
+      .some(part => (part?.equals?.path === "seenBySource") && ineligibleTarget(part, tokenOf(entry), viewer)), ["WILDPATH.COMMON.NotSeen"]],
     // Only a creature its `targeting.eligible` admits (Dreadful Glare: one that sees the mummy); refused, nothing spent (Q127
     // default). An area leaves the others out instead (foundryActionArea).
-    [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken),
-      entry => eligibilityRefusal(definition.targeting.eligible, part => ineligibleTarget(part, tokenOf(entry), sourceToken))],
+    [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), viewer),
+      entry => eligibilityRefusal(definition.targeting.eligible, part => ineligibleTarget(part, tokenOf(entry), viewer))],
     // A compulsion's attack (`Compel` `attack: "nearest"`: a berserk golem) only at the nearest creature it can see.
     [entry => !unchecked && Boolean(definition?.attack) && compelledAttackBarred(sourceToken, tokenOf(entry)),
       ["WILDPATH.REFUSAL.CompelledNearest", {name: actor.name ?? ""}]],
@@ -1449,7 +1465,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A lasting area's bars (`bars.attacks`: Antilife Shell) keep its creature from aiming this Action across its edge; an
   // Action the authority runs is exempt, as for Forbid. shortcut: an area Action is not judged per creature it covers.
   const reachBar = (unchecked || !sourceToken || !definition || (targetingType === "area")) ? null
-    : chosenEntries.map(entry => areaBarsReach(sourceToken, tokenOf(entry), definition, {castLevel})).find(Boolean) ?? null;
+    : chosenEntries.map(entry => areaBarsReach(measured, tokenOf(entry), definition, {castLevel})).find(Boolean) ?? null;
   if ( reachBar ) return refused("WILDPATH.REFUSAL.AreaBarredReach", {name: reachBar.label ?? ""});
   if ( targetEntries.some(({actor: target}) => charms(target)) ) return refused("WILDPATH.REFUSAL.Charmed");
   // Unlinked Tokens of one base Actor share its id (and `actor:<id>`); such a key would resolve every one of
@@ -1472,7 +1488,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     ...publicName(sourceToken)
   };
 
-  const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries, game, defenseKey});
+  const spatial = buildFoundryActionSpatialContext({sourceToken, measured, targetEntries, game, defenseKey});
   const failed = limits.find(([fails]) => chosenEntries.some(fails));
   if ( failed ) return refused(...((typeof failed[1] === "function") ? failed[1](chosenEntries.find(failed[0])) : failed[1]));
   // One that must be willing unless this holds of it (`targeting.willingUnless`): the pipeline asks its controller.
@@ -1486,7 +1502,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     if ( !intent.push?.point ) return refused("WILDPATH.PUSH.Place");
     const pushed = targetEntries[0] ? tokenOf(targetEntries[0]) : null;
     // A throw's was judged above, for the same creature and point.
-    const landing = thrownLanding ?? pushLanding({token: pushed ?? null, sourceToken: sourceToken ?? null, point: intent.push.point,
+    const landing = thrownLanding ?? pushLanding({token: pushed ?? null, sourceToken: measured ?? null, point: intent.push.point,
       push: definition.push, definition});
     if ( !landing.ok ) return refused(landing.key);
     aimedPush = {tokenId: pushed.id, ...landing.position};
@@ -1502,11 +1518,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // What the attack's rules see of each target, worked out once.
   const seenBySource = new Map();
   const seenOf = entry => {
-    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action}));
+    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, measured, viewer}));
     return seenBySource.get(entry);
   };
   // 2024: underwater, a weapon's attack beyond its normal range misses by itself, so it is refused before it costs anything.
-  if ( underwaterContext(sourceToken, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
+  if ( underwaterContext(measured, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
     seenOf(entry).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
   const attackRollModeSourceList = definition?.attack ? [...foundryAttackRollModeSources({actor, action, definition, targetEntries, seenOf}),
     ...((untargeted === "unseen") ? ["disadvantage"] : [])] : null;
@@ -1525,7 +1541,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   if ( rays && untargeted ) attackRollModeSourcesByTarget[""] = attackRollModeSourceList
     .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, null, spentTags)}));
   const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, seenOf}) : null;
-  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken, seenOf}) : {};
+  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken: measured, seenOf}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
@@ -1752,6 +1768,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...(areaMove ? {areaMove: areaMove.move} : {}),
       ...(landing?.ok ? {teleport: {sceneId: sourceToken.parent.id, tokenId: sourceToken.id, ...landing.position}} : {}),
       ...(aimedPush ? {pushTo: aimedPush} : {}),
+      // Whose space it was used from, which its push goes away from or toward.
+      ...(origin ? {actedFrom: {tokenId: origin.id}} : {}),
       ...(dispelArea ? {dispelArea: {sceneId: sourceToken.parent.id, regionId: dispelArea.region.id}} : {}),
       ...(dispelObject ? {dispelObject: {effectUuid: dispelObject.effect.uuid}} : {}),
       // A new concentration ends the caster's earlier one once it completes: what it sustains now, by uuid.
@@ -2370,7 +2388,7 @@ export const COMPLETION_STEPS = Object.freeze({
   endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
   markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, grantRests, reportDropped,
-  reportTests, reportHealed, actionCompletedFollowUps, raiseActionPoolChanges
+  reportTests, reportHealed, reportReached, actionCompletedFollowUps, raiseActionPoolChanges
 });
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
@@ -2401,7 +2419,7 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   await dying.settleDeaths(killed, state.sourceEvent ?? {});
   // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
   const recharged = [];
-  await steps.applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid, game, recharged});
+  await steps.applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid, game, recharged, handItem});
   await steps.grantRests({options: {actor}, state}, {game, fromUuid});
   // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
   // goes on meanwhile.
@@ -2417,6 +2435,9 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   // Nor the `healing.received` Triggers of those it healed.
   steps.reportHealed({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A healing trigger failed", error));
+  // Nor the `action.received` Triggers of those it reached.
+  steps.reportReached({resolutionId, options: {actor}, state, initiatorUserId, used: reactionUsed(state)}, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | An Action's target's trigger failed", error));
   // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
   await steps.releaseHeldSpell({options: {actor}, state});
 }
@@ -2489,7 +2510,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
   // Triggers below start.
   event.recharged = [];
-  await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged});
+  await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged, handItem});
   // Whom it gives a rest's benefits.
   await steps.grantRests(event, {game, fromUuid});
   // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.
@@ -2503,6 +2524,9 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Each creature's `healing.received` Triggers, for the Hit Points it regained here.
   steps.reportHealed(event, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A healing trigger failed", error));
+  // Each creature's `action.received` Triggers, for the Action having reached it.
+  steps.reportReached(event, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | An Action's target's trigger failed", error));
   // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
   // those Actions have run (`holdUntil`).
   return steps.actionCompletedFollowUps(event, {automation, fromUuid,
@@ -2771,6 +2795,41 @@ export async function reportHealed({resolutionId, state, initiatorUserId=null}={
 }
 
 /**
+ * `action.received` on each living creature an Action reached: its targets as it completed, hit or missed, once each however
+ * many of its attacks were made at it, never one it left out (`TARGET_SKIPPED`). Tagged as the Action and its attack's events
+ * are, `hit` and `critical` only where that creature was; the Action's creature is the target. `{self, actionDefinitionId,
+ * castLevel, resolutionId}`, with `hitsOnTarget` and `missesOnTarget` of an attack. Only for an Action a creature used, or one
+ * that Action used in turn (`ownUse`): never a Trigger's or a lasting area's run, so two such Triggers never answer each other.
+ */
+export async function reportReached({resolutionId, options, state, used=true, ownUse=false, initiatorUserId=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  if ( !automation || !state?.actionDefinition || !(used || ownUse) || configurationDeclined(state.configuration) ) return [];
+  const {saveResolution, attackResolution} = state.results ?? {};
+  const at = (list, target) => normalizeArray(list).filter(result => sameTargetRefs(targetLookupRefs(result?.target ?? {}), targetLookupRefs(target)));
+  const reached = new Map(completedTargetRefs(state)
+    .filter(target => target && ![saveResolution, attackResolution].some(resolved => at(resolved?.results, target).some(({code}) => code === "TARGET_SKIPPED")))
+    .map(target => [String(target.tokenId ?? target.uuid ?? target.actorRef ?? ""), target]));
+  if ( !reached.size ) return [];
+  const own = await fromUuid?.(String(state.source?.tokenRef ?? "")) ?? null;
+  const {tags, data: {actionDefinitionId, castLevel}} = actionCompletedEvent({state});
+  const user = state.source ? idsOf(state.source) : null;
+  const runs = await Promise.all([...reached].map(async ([key, target]) => {
+    const placed = own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? target.actorRef ?? "")) ?? null;
+    const actor = placed?.actor ?? placed;
+    if ( !answersEvent(actor, AUTOMATION_EVENT_TYPES.ACTION_RECEIVED) || deadCreature(actor) ) return [];
+    const self = Boolean(options?.actor?.uuid) && (actor.uuid === options.actor.uuid);
+    const hits = at(attackResolution?.hits, target);
+    const shown = attackEventTags({...state, results: {...state.results, attackResolution: {...attackResolution, hits}}}, state.input ?? {});
+    return automation.dispatch(AUTOMATION_EVENT_TYPES.ACTION_RECEIVED, {actor, token: placed?.actor ? placed : creatureToken(actor),
+      tags: [...new Set([...tags, ...shown])], targets: user ? [user] : [],
+      data: {self, actionDefinitionId, castLevel, resolutionId: state.id ?? null,
+        ...(attackResolution ? {hitsOnTarget: hits.length, missesOnTarget: at(attackResolution.misses, target).length} : {})},
+      key: `${resolutionId ?? state.id ?? ""}:reached:${key}`, initiatorUserId: self ? initiatorUserId : null});
+  }));
+  return runs.flat();
+}
+
+/**
  * A cast a counter stopped (counteredCastEvent's `cast`, for an Action a user used): its creature's `action.cast`
  * Triggers, as reportActionCompleted runs them, keyed by its resolution, so never twice for it.
  */
@@ -2937,17 +2996,25 @@ export async function recordAttackHostility({state}={}, {game=globalThis.game, f
 /**
  * An Action giving its creature the Items its choice picked (`grantItems`: Circle of the Land Spells, as each Long Rest
  * ends): once it completes, granted by the feature whose rule the Action is (or the Action Item itself), which keeps the
- * choice (`flags.wildpath.grantChoice.<choiceId>`) so a level-up brings its rows to the new level (grantItemsFor).
+ * choice (`flags.wildpath.grantChoice.<choiceId>`) so a level-up brings its rows to the new level (grantItemsFor). One with
+ * `items`, `quantity`, `lasts` or `replaces`, or a compendium spell its choice picked, gives a batch each time (grantBatch).
  */
 export async function grantChosenItems({options, state}={}, deps={}) {
   const spec = state?.actionDefinition?.grantItems;
   const actor = options?.actor ?? null;
   const value = spec ? chosenFormRef({choiceId: spec.choiceId}, state.configuration?.choices) : null;
-  if ( !spec?.options?.[value] || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
+  const batch = isBatchGrant(spec) && !configurationDeclined(state.configuration);
+  if ( !(batch || spec?.options?.[value]) || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
   const id = state.actionDefinition.id;
   const granter = [...(actor.items ?? [])].find(item => (item.system?.ruleElements ?? []).some(rule => rule?.data?.action?.id === id))
     ?? actor.items?.get?.(options.action?.id) ?? null;
   if ( !granter ) return null;
+  if ( batch ) {
+    // A picked spell must be one its choice offers: the value comes from the client that asked.
+    const offered = state.actionDefinition.configuration?.find(choice => choice?.id === spec.choiceId)?.options?.some(option => option?.value === value);
+    const uuids = spec.items ?? (spec.options ? grantedRows(actor, spec, value) : offered ? value.split(",") : []);
+    return uuids.length ? grantBatch(actor, granter, spec, uuids, {...deps, actionId: id, castLevel: castLevelOf(state)}) : null;
+  }
   if ( (granter.flags?.wildpath?.grantChoice?.[spec.choiceId] !== value) && (typeof granter.update === "function") ) {
     await granter.update({[`flags.wildpath.grantChoice.${spec.choiceId}`]: value});
   }
@@ -2997,17 +3064,21 @@ export async function releaseHeldSpell({options, state}={}) {
   await action.delete?.();
 }
 
+/** The Item uuids a `grantItems` option has up to its creature's `class` level; every row without a class. */
+function grantedRows(actor, spec, value) {
+  const level = !spec.class ? Infinity : (actor.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === spec.class)
+    .reduce((sum, entry) => sum + (Number(entry.level ?? entry.levels) || 0), 0);
+  return Object.entries(spec.options[value] ?? {}).filter(([at]) => Number(at) <= level).flatMap(([, uuids]) => uuids);
+}
+
 /**
  * The Items `granter`'s `grantItems` option `value` gives its creature: its rows up to the `class` level (every row
  * without one), granted by `granter`, so they go with it and a spell among them is always prepared. What the other options
  * gave before goes; what both give stays. Its Items' own Actions come with them (WildPathItem#addGrantedActions).
  */
 export async function grantItemsFor(actor, granter, spec, value, {fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
-  const rows = spec?.options?.[value];
-  if ( !rows ) return null;
-  const level = !spec.class ? Infinity : (actor.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === spec.class)
-    .reduce((sum, entry) => sum + (Number(entry.level ?? entry.levels) || 0), 0);
-  const wanted = Object.entries(rows).filter(([at]) => Number(at) <= level).flatMap(([, uuids]) => uuids);
+  if ( !spec?.options?.[value] ) return null;
+  const wanted = grantedRows(actor, spec, value);
   const offered = new Set(Object.values(spec.options).flatMap(entry => Object.values(entry ?? {}).flat()));
   const sourceOf = item => item._stats?.compendiumSource ?? null;
   const held = [...(actor.items ?? [])].filter(item => (item.flags?.wildpath?.grantedBy === granter.id) && offered.has(sourceOf(item)));
@@ -3451,8 +3522,9 @@ export function targetBloodied(actor) {
 /**
  * What the rules of `definition`'s attack see of its target `entry` (attackFacts), its bonuses, damage and roll modes alike:
  * also a ranged one beside an enemy (closeCombatContext, `counts` leaving out foes), beyond its normal range, or underwater.
+ * Used from another space, it is measured from there and seen from `viewer` (actingSight).
  */
-function attackContext(definition, spatial, entry, game, sourceToken, attacker=null, {item=null, counts}={}) {
+function attackContext(definition, spatial, entry, game, sourceToken, attacker=null, {item=null, counts, measured=sourceToken, viewer=measured}={}) {
   const token = entry ? resolveFoundryTargetToken({actor: entry.actor, hint: entry.hint, game,
     preferredSceneId: sourceToken?.parent?.id ?? null}) : null;
   const source = spatial?.context?.sourceFootprint ?? null;
@@ -3461,8 +3533,9 @@ function attackContext(definition, spatial, entry, game, sourceToken, attacker=n
   const distance = footprint?.ok ? feetApart(source, footprint.footprint, spatial.context.gridDistance) : null;
   const facts = attackFacts({type: definition.attack?.type ?? null, attacker, target: entry?.actor ?? null, attackerToken: sourceToken,
     targetToken: token, distance, game});
-  if ( definition.attack ) Object.assign(facts.attack, closeCombatContext(sourceToken, {item, definition, counts}),
-    longRangeContext(definition, distance), underwaterContext(sourceToken, definition));
+  if ( measured !== sourceToken ) Object.assign(facts.attack, actingSight({attacker, target: entry?.actor ?? null, measured, viewer, targetToken: token}));
+  if ( definition.attack ) Object.assign(facts.attack, closeCombatContext(measured, {item, definition, counts}),
+    longRangeContext(definition, distance), underwaterContext(measured, definition));
   return facts;
 }
 
@@ -4335,6 +4408,9 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
   const definition = definitionResult.ok ? definitionResult.definition : null;
   if ( !definition || !(definition.attack || definition.save) || ["area", "self", "none"].includes(definition.targeting?.type) ) return [];
+  // One always used from another creature's space: from the first there is. shortcut: with several, the one its user will pick may differ.
+  const measured = standingFrom(sourceToken, (definition.actsFrom && !definition.actsFrom.orSelf) ? actingOrigins(definition.actsFrom, sourceToken, {user})[0] : null);
+  const viewer = (definition.actsFrom?.sight === "own") ? sourceToken : measured;
   let playersSeeOdds = false;
   try { playersSeeOdds = game?.settings?.get("wildpath", "playersSeeOdds") === true; } catch (_error) {}
   const entries = targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
@@ -4343,12 +4419,12 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const turn = combatTurnKey(actor, game);
     const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
     const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
-    const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
+    const spatial = buildFoundryActionSpatialContext({sourceToken, measured, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
       const armor = resolveActorDefense(entry.actor, defenseKey, {tags, context: {...sunlightContext(entry.token), ...environmentContext(entry.token)}})?.value;
       if ( !Number.isFinite(armor) ) return [];
       // Close combat counts only the foes the user may be told of, while the roll itself counts a GM-hidden one.
-      const seen = attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, counts: foe => seenBy(user, foe)});
+      const seen = attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, counts: foe => seenBy(user, foe), measured, viewer});
       const seenOf = () => seen;
       const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf});
       const rollMode = combineRollModes(sources);
@@ -4356,9 +4432,9 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
       // target's own Modifiers on attacks against it, and its cover, which raises its AC.
       const statistics = actionCombatStatistics(actor, definition, {item: action, turn, target: entry.actor,
         context: {...seen, attack: {...seen.attack, rollMode}}});
-      const cover = sourceToken ? actionCover({definition, sourceToken, targetToken: entry.token, item: action}) : "none";
+      const cover = sourceToken ? actionCover({definition, sourceToken: measured, targetToken: entry.token, item: action}) : "none";
       const bonuses = foundryAttackBonuses({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [{...entry, cover}],
-        game, sourceToken, seenOf});
+        game, sourceToken: measured, seenOf});
       const defense = armor + (bonuses.defenseBonusByTarget?.[entry.token.id] ?? 0);
       const total = (statistics.attack?.modifierTotal ?? 0) + (bonuses.bonusByTarget?.[entry.token.id] ?? 0);
       const forced = foundryAttackOutcomes({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [entry], seenOf});
@@ -4372,7 +4448,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   const dc = actionDefinitionToResolverInput(definition, {actorSystem, save: {dcBonus: spellSaveDcBonus(actor, definition, action)}}).save?.dc?.value;
   if ( !Number.isFinite(dc) ) return [];
   return entries.map(({token, actor: target}) => {
-    const cover = actionCover({definition, sourceToken, targetToken: token, item: action});
+    const cover = actionCover({definition, sourceToken: measured, targetToken: token, item: action});
     // The save it would choose, when its Action lets it (Grapple: Might or Agility).
     const ability = bestSaveAbility({definition, targetActor: target, saverToken: token, cover, actor, actorSystem, sourceToken, game});
     const numbers = saveNumbers({definition, ability, targetActor: target, actor, token, sourceToken, game, cover});
@@ -5135,10 +5211,11 @@ function areaMoveTo({definition, found, points, sourceToken}) {
 
 /**
  * An area Action's targets are every creature its covered fields touch, recomputed here from the placement
- * clicks (`intent.area.points`) and the caster's own Token; the client's targets are not consulted.
+ * clicks (`intent.area.points`) and the caster's own Token (`measured`: as it stands where the Action is used from, seen
+ * from `viewer`); the client's targets are not consulted.
  * Returns `{ok: true}` without `targetRefs` for an Action that does not target an area.
  */
-function foundryActionArea({action, actor, intent, sourceToken}) {
+function foundryActionArea({action, actor, intent, sourceToken, measured=sourceToken, viewer=measured}) {
   const result = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
   const own = result.ok ? result.definition : null;
   if ( own?.targeting?.type !== "area" ) return {ok: true};
@@ -5153,8 +5230,8 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
   if ( others.length !== (areaPlacementCount(definition) - 1) ) {
     return {ok: false, reason: `This Action places ${areaPlacementCount(definition)} areas; ${others.length + 1} were placed.`};
   }
-  const placements = [{points: intent.area?.points ?? [], placed: foundryAreaFootprint({definition, sourceToken, points: intent.area?.points ?? []})},
-    ...others.map(points => ({points: normalizeArray(points), placed: foundryAreaFootprint({definition, sourceToken, points: normalizeArray(points)})}))];
+  const placements = [{points: intent.area?.points ?? [], placed: foundryAreaFootprint({definition, sourceToken: measured, points: intent.area?.points ?? []})},
+    ...others.map(points => ({points: normalizeArray(points), placed: foundryAreaFootprint({definition, sourceToken: measured, points: normalizeArray(points)})}))];
   const unplaced = placements.find(entry => !entry.placed.ok);
   if ( unplaced ) return unplaced.placed;
   const [{placed}] = placements;
@@ -5162,18 +5239,19 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
   // one its `targeting.eligible` leaves out (the Vrock's screech: one that can't hear it, a demon). In several, once.
   const seen = new Set();
   // Each of several keeps the placement it is in (`areaPoints`), whose origin its cover is then judged from.
-  const targetRefs = placements.flatMap(({points, placed: {footprint}}) => foundryAreaTargetTokens({sourceToken, footprint, definition})
-    .filter(token => actionCover({definition, sourceToken, targetToken: token, points}) !== "total").map(token => ({token, points})))
+  const targetRefs = placements.flatMap(({points, placed: {footprint}}) => foundryAreaTargetTokens({sourceToken: measured, footprint, definition})
+    .filter(token => actionCover({definition, sourceToken: measured, targetToken: token, points}) !== "total").map(token => ({token, points})))
     .filter(({token}) => !seen.has(token.id) && seen.add(token.id))
     .filter(({token}) => (token.id === sourceToken.id) || (planeOf(token.actor) === planeOf(sourceToken.actor)))
-    .filter(({token}) => !ineligible(definition, token, sourceToken))
+    .filter(({token}) => !ineligible(definition, token, viewer))
     .map(({token, points}) => ({actorRef: token.actor?.uuid ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null,
       ...(placements.length > 1 ? {areaPoints: points} : {})}))
     .filter(ref => ref.actorRef);
   // A lasting area becomes a Region once the Action completes (see createFoundryPersistentAreas), each of several its own.
   const persistentArea = definition.area?.persistence ? {footprint: clonePlainData(placed.footprint, "area.footprint"),
     ...(placements.length > 1 ? {more: placements.slice(1).map(entry => clonePlainData(entry.placed.footprint, "area.footprint"))} : {}),
-    definition: clonePlainData(definition, "area.definition"), sourceTokenId: sourceToken.id, sceneId: sourceToken.parent.id} : null;
+    definition: clonePlainData(definition, "area.definition"), sourceTokenId: sourceToken.id, sceneId: sourceToken.parent.id,
+    ...((measured !== sourceToken) ? {originTokenId: measured.id} : {})} : null;
   return {ok: true, footprint: placed.footprint, footprints: placements.map(entry => clonePlainData(entry.placed.footprint, "area.footprint")),
     targetRefs, persistentArea};
 }
@@ -5409,14 +5487,15 @@ function targetTokenFor(actor, hint, game) {
 /**
  * Build WildPath TacticalGrid spatial context (source/target footprints) from real Foundry
  * Scene/Token data via the canonical Foundry V14 TacticalGrid adapter. Returns `null` when no
- * source Token/Scene can be resolved - non-spatial Actions must still be able to execute.
+ * source Token/Scene can be resolved - non-spatial Actions must still be able to execute. Used from another space
+ * (`measured`), its range counts from there; `ownFootprint` is then where its user stands, for what others measure to it.
  */
-function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], game=globalThis.game, defenseKey=null}={}) {
+function buildFoundryActionSpatialContext({sourceToken=null, measured=sourceToken, targetEntries=[], game=globalThis.game, defenseKey=null}={}) {
   if ( !sourceToken?.parent ) return null;
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
   const sceneContext = adapter.getSceneContext();
   if ( !sceneContext.ok ) return null;
-  const sourceFootprintResult = adapter.tokenToSpace(sourceToken);
+  const sourceFootprintResult = adapter.tokenToSpace(measured);
   if ( !sourceFootprintResult.ok || !sourceFootprintResult.footprint ) return null;
 
   const targetFootprints = [];
@@ -5442,6 +5521,7 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
       sceneContext: sceneContext.context,
       gridDistance: sceneContext.context.grid.distance,
       sourceFootprint: sourceFootprintResult.footprint,
+      ...((measured !== sourceToken) ? {ownFootprint: adapter.tokenToSpace(sourceToken).footprint ?? null} : {}),
       targetFootprints
     }
   };
@@ -5519,7 +5599,7 @@ function needsActiveGM(action, actor, choices) {
   const used = configured ?? definition;
   // shortcut: a contest named against another creature (`check.contest.by`: an Escape) always waits for a GM, though one user
   // may own both; upgrade by checking that creature's owner when a table without a GM needs it.
-  return Boolean(used?.area?.persistence || used?.check?.contest?.by || isLockAction(action.uuid)) || ACTIVE_GM_PARTS.some(part => used?.[part]);
+  return Boolean(used?.area?.persistence || used?.check?.contest?.by || used?.grantItems?.replaces || isLockAction(action.uuid)) || ACTIVE_GM_PARTS.some(part => used?.[part]);
 }
 
 /**

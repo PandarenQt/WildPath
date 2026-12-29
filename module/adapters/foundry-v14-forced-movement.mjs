@@ -329,7 +329,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
         const feet = pushDistance(spec, { actorSystem: state.input?.actorSystem ?? null,
             castLevel: castLevelOf(state) });
         const reduction = state.input?.pushReduction ?? {};
-        const own = centreOf(source);
+        const own = centreOf(scene.tokens.get(options?.actedFrom?.tokenId ?? "") ?? source);
         const reached = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")));
         const others = spec.self ? reached.filter((token) => Boolean(token) && (token !== source)) : [];
         if (spec.self && !others.length)

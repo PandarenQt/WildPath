@@ -870,7 +870,8 @@
       "AtLeast": "counts as {total}",
       "Whose": "{name}: {roll}",
       "AreaDuration": "{label}: how many rounds it lasts",
-      "SummonRounds": "{label}: how many rounds they stay"
+      "SummonRounds": "{label}: how many rounds they stay",
+      "GrantedQuantity": "{label}: how many it gives"
     },
     "ABILITYSCORES": {
       "Button": "Ability Scores",
@@ -1099,6 +1100,11 @@
       "NotSeen": "You can't see that space.",
       "Impact": "Impact",
       "Direction": "Random direction (1 is up, then clockwise)"
+    },
+    "ACTSFROM": {
+      "Choose": "{name}: from whose space?",
+      "Option": "{name} ({distance} ft away)",
+      "Own": "Your own space"
     },
     "DISPEL": {
       "Choose": "{name}: which magical effect?",
@@ -1891,6 +1897,7 @@
           "damaged": "you take damage",
           "bloodied": "damage makes you Bloodied (half your Hit Points or fewer)",
           "healed": "you regain Hit Points",
+          "reached": "another creature's Action reaches you",
           "turnStart": "your turn starts",
           "turnEnd": "your turn ends",
           "roundStart": "a combat round starts",
@@ -1923,6 +1930,8 @@
         "AttackLabel": "Kind of attack",
         "Attack": {
           "Any": "any attack",
+          "AnyAction": "any Action",
+          "AnySpell": "any spell",
           "melee": "a melee attack",
           "ranged": "a ranged attack",
           "weapon": "a weapon attack",
@@ -2113,6 +2122,7 @@
         "restores": "Refills",
         "requires": "Requirements",
         "ends": "What it ends",
+        "grants": "Items it gives",
         "teleport": "Teleport",
         "push": "Push or pull",
         "reroll": "Damage dice rolled again",
@@ -2260,6 +2270,22 @@
         "UntilDismissed": "until dismissed",
         "Hint": "Paste the creature's UUID: its sheet's header copies it. Leave it empty for no summon."
       },
+      "Grants": {
+        "Legend": "Does it give its user Items?",
+        "Items": "Items (UUIDs, with commas)",
+        "Quantity": "How many of each",
+        "QuantityHint": "A number, or a formula such as 1d4 or level. Leave empty for what the Item has.",
+        "Lasts": "They last",
+        "Until": {
+          "NotSet": "for good",
+          "shortRest": "until the user's Short or Long Rest",
+          "longRest": "until the user's Long Rest",
+          "time": "for a time"
+        },
+        "Time": "How long",
+        "Replaces": "Giving new ones ends the earlier ones",
+        "Hint": "Items with an end still end when they are handed to someone else. A spell stays with its user."
+      },
       "Teleport": {
         "Legend": "Does it teleport its user?",
         "Distance": "Up to (ft)",
@@ -2341,6 +2367,17 @@
         "Alignments": "Only these alignments",
         "SourceCondition": "Only with this condition from the user",
         "AnyCreature": "Any creature"
+      },
+      "ActsFrom": {
+        "Label": "Used from the space of",
+        "NotSet": "The user",
+        "summon": "A creature the user summoned",
+        "companion": "A creature the user controls",
+        "marked": "A creature with a condition or mark from the user",
+        "Status": "Which condition or mark",
+        "Within": "At most this far from the user (ft)",
+        "OwnSight": "The user still sees from its own space",
+        "OrSelf": "The user's own space can be chosen too"
       },
       "Area": {
         "Legend": "What area does it cover?",
@@ -2906,6 +2943,10 @@
       "Unidentified": "Unidentified item",
       "Destroyed": "{item} is destroyed.",
       "Dropped": "{name} drops {item}.",
+      "TemporaryGone": "Temporary items gone from {name}: {items}.",
+      "TemporaryStuck": "The temporary items of {name} could not be removed. Remove them by hand.",
+      "Taken": "{taker} takes from {name}: {item}.",
+      "Given": "{name} gets {item}.",
       "Recharged": "{item} regains charges: {amount}.",
       "Nonmagical": "{item} becomes nonmagical.",
       "WornDown": "{name}'s {item} is worn down (-{penalty}).",
@@ -2980,6 +3021,7 @@
       "SlotLevel": "That spell slot's level doesn't fit the other choice.",
       "SummonsNothing": "At this level it summons nothing. It needs a higher spell slot, or another creature.",
       "StillResolving": "This creature's last Action is still being resolved. The GM can finish or cancel it in the Rules Inspector.",
+      "NoOrigin": "{name} needs a creature of yours in the right place to be used from.",
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "MoveUndo": "That move can't be undone: only your last move can, if it took no other creature along and no Action, reaction, area or new turn has followed it. Ask the GM.",
@@ -3023,7 +3065,7 @@
       "DismountNoRoom": "Wild Path: no free space beside the mount for {name}. Move its Token by hand.",
       "StepFailed": "Wild Path: {step} failed. The console has the details.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
-      "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop or wear down {item} (no Item to act on, or no GM connected). Do it by hand.",
+      "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over or wear down {item} (no Item to act on, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",
       "GrantedActionNoGiver": "the creature that gave it is gone",
       "Step": {
@@ -3081,6 +3123,8 @@
       "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",
       "AreaLeavesNoCaster": "A section of {name} opened, but its caster's Token isn't on the Scene, so nothing was left in its space.",
       "AreaDurationUnread": "Wild Path: how long {name} lasts couldn't be worked out, so it lasts until it is ended.",
+      "GrantUnrolled": "Wild Path: {name} gave nothing, as the roll for how many was closed.",
+      "GrantMissing": "Wild Path: {name} could not find all the Items it gives.",
       "SummonRoundsUnread": "Wild Path: how long the creatures of {name} stay couldn't be worked out, so they stay until dismissed.",
       "AreaPressed": "{name} ended: a move carried its edge across a creature it keeps out or in.",
       "AreaSpentNoCaster": "{name} was set off, but its caster's Token isn't on the Scene, so the area it leaves wasn't made.",

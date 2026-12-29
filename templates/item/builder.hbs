@@ -249,6 +249,17 @@
     {{/if}}
     {{> choice name="wildpath.builder.targets.maxSize" from=b.choices.targetSizes selected=b.values.targets.maxSize label="WILDPATH.BUILDER.Push.MaxSize"}}
     {{> choice name="wildpath.builder.targets.sourceCondition" from=b.choices.sourceConditions selected=b.values.targets.sourceCondition label="WILDPATH.BUILDER.Targets.SourceCondition"}}
+    {{> choice name="wildpath.builder.actsFrom.bond" from=b.choices.actsFrom selected=b.values.actsFrom.bond label="WILDPATH.BUILDER.ActsFrom.Label"}}
+    {{#if b.values.actsFrom.bond}}
+    {{#if b.actsFromMarked}}
+    <label>{{localize "WILDPATH.BUILDER.ActsFrom.Status"}}
+      <input type="text" name="wildpath.builder.actsFrom.status" value="{{b.values.actsFrom.status}}"></label>
+    {{/if}}
+    <label>{{localize "WILDPATH.BUILDER.ActsFrom.Within"}}
+      <input type="number" name="wildpath.builder.actsFrom.within" value="{{b.values.actsFrom.within}}" min="5" step="5"></label>
+    {{> checkbox name="wildpath.builder.actsFrom.ownSight" on=b.values.actsFrom.ownSight label="WILDPATH.BUILDER.ActsFrom.OwnSight"}}
+    {{> checkbox name="wildpath.builder.actsFrom.orSelf" on=b.values.actsFrom.orSelf label="WILDPATH.BUILDER.ActsFrom.OrSelf"}}
+    {{/if}}
     {{/if}}
   </fieldset>
 
@@ -559,6 +570,30 @@
     {{> checkbox name="wildpath.builder.summon.concentration" on=b.values.summon.concentration label="WILDPATH.BUILDER.Concentration"}}
     {{/if}}
     <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>
+    {{/if}}
+  </fieldset>
+
+  <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Grants.Legend"}}</legend>
+    {{#if b.values.grantsReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>{{else}}
+    <label>{{localize "WILDPATH.BUILDER.Grants.Items"}}
+      <input type="text" name="wildpath.builder.grants.items" value="{{b.values.grants.items}}"
+             placeholder="Compendium.wildpath.srd-items.Item..."></label>
+    {{#if b.values.grants.items}}
+    <label>{{localize "WILDPATH.BUILDER.Grants.Quantity"}}
+      <input type="text" class="formula" name="wildpath.builder.grants.quantity" value="{{b.values.grants.quantity}}"
+             data-tooltip="WILDPATH.BUILDER.Grants.QuantityHint" {{#if b.grantsError}}aria-invalid="true"{{/if}}></label>
+    {{#if b.grantsError}}<span class="field-error">{{b.grantsError}}</span>{{/if}}
+    {{> choice name="wildpath.builder.grants.lasts" from=b.choices.grantLasts selected=b.values.grants.lasts label="WILDPATH.BUILDER.Grants.Lasts"}}
+    {{#if b.grantsForTime}}
+    <label>{{localize "WILDPATH.BUILDER.Grants.Time"}}
+      <input type="number" name="wildpath.builder.grants.value" value="{{b.values.grants.value}}" min="1" step="1"></label>
+    <select name="wildpath.builder.grants.units" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+      {{selectOptions b.choices.grantUnits selected=b.values.grants.units localize=true}}</select>
+    {{/if}}
+    {{> checkbox name="wildpath.builder.grants.replaces" on=b.values.grants.replaces label="WILDPATH.BUILDER.Grants.Replaces"}}
+    {{/if}}
+    <p class="hint">{{localize "WILDPATH.BUILDER.Grants.Hint"}}</p>
     {{/if}}
   </fieldset>
 

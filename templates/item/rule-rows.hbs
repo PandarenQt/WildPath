@@ -239,7 +239,7 @@
         <span class="hint">{{localize "WILDPATH.RULES.Trigger.HeadReadOnly"}}</span>{{else}}
         {{> choice name=(concat row.name ".when") from=row.t.moments selected=row.when label="WILDPATH.RULES.Trigger.WhenLabel"}}
         {{#if row.t.isAttack}}<select name="{{row.name}}.attack" aria-label="{{localize "WILDPATH.RULES.Trigger.AttackLabel"}}">
-          {{selectOptions ../ctx.attackKinds selected=row.attack localize=true}}</select>{{/if}}
+          {{selectOptions row.t.attackKinds selected=row.attack localize=true}}</select>{{/if}}
         {{#if row.t.canNameThis}}{{> checkbox name=(concat row.name ".withThis") on=row.withThis label="WILDPATH.RULES.Trigger.WithThis"}}{{/if}}
         {{#if row.t.takesTypes}}<label>{{localize "WILDPATH.RULES.DamageTypes"}}
           <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="{{localize "WILDPATH.RULES.Trigger.AnyType"}}"></label>{{/if}}

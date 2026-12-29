@@ -683,7 +683,7 @@ export async function breatheAgain(effect: SuffocatingEffect) {
  * GM dispatches; another client reports a rest through a user query, which the GM accepts for an owned Actor.
  */
 export function createFoundryAutomationDispatcher({game, coordinator, resolveAction, logger=globalThis.console,
-  fromUuid=null, dropToZero=null}: {
+  fromUuid=null, dropToZero=null, restEnded=null}: {
   game: {user: {id: string}; users?: {activeGM?: QueryUser | null; values?(): Iterable<{id: string; active?: boolean; isGM?: boolean}>};
     actors?: Iterable<PlacedActor>;
     scenes?: Iterable<{tokens?: Iterable<{actor?: PlacedActor | null}>}>};
@@ -691,6 +691,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
   fromUuid?: ((uuid: string) => Promise<unknown> | unknown) | null;
   /** The dying adapter's: a creature out of breath in a 2014 world (suffocate). */
   dropToZero?: ((actor: never) => Promise<unknown>) | null;
+  /** The temporary Items': what lasts until this rest goes before the rest's own Triggers give anew. */
+  restEnded?: ((actor: {uuid: string}, restType: unknown) => Promise<unknown>) | null;
 }) {
   let sequence = 0;
   // A swallower's Hit Points as each creature it swallowed starts its turn (`on: "swallowed"`), by swallower and creature.
@@ -711,6 +713,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     initiatorUserId=null, ancestry=null}: {actor: AutomationActor | null; token?: AutomationToken | null; data?: Data; owners?: Owner[] | null;
     tags?: string[]; targets?: Data[]; key?: string | null; initiatorUserId?: string | null; ancestry?: Data[] | null}) {
     if ( !actor || !isActiveGM() ) return [];
+    if ( type === AUTOMATION_EVENT_TYPES.REST_COMPLETED ) await restEnded?.(actor, data.restType);
     // An event the GM raises itself (a turn, an initiative) is a creature's: its Triggers' choices go to its player.
     initiatorUserId ??= playerOf(game, actor);
     // Read once: another dispatch raises `sequence` while this one waits, and an id used twice is a run skipped.

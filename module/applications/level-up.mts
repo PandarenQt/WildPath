@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import {choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey,
+import {choiceOptions, groupedOptions, ownSpells, raisedPools, spellSwapsOf, increasesOf, levelRecords, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, TOOLS, toolKey,
   stepsForLevel, subclassClasses, subclassFollowing, undoableLevel, unmetPrerequisites, WEAPONS} from "../helpers/level-up.mjs";
 import type {AdvancementEntry, OwnSpell, LevelRecord, LevelStep, PrerequisiteFacts, Prerequisites} from "../helpers/level-up.mjs";
 import {hitDiePoolId, preparedSpellCount, preparedSpellLimit} from "../helpers/spellcasting.mjs";
@@ -13,6 +13,9 @@ import {itemActionLines} from "./action-facts.mjs";
 import {giveItem} from "../helpers/crafting.mjs";
 import {donningOf} from "../helpers/combat.mjs";
 import {grantItemsFor} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {isBatchGrant} from "../adapters/foundry-v14-temporary-items.mjs";
+import {offeredEntries} from "../helpers/spell-catalog.mjs";
+import type {IndexEntry} from "../helpers/spell-catalog.mjs";
 import {askForm} from "./ability-scores.mjs";
 import {requestShownDice} from "../adapters/foundry-digital-roll-provider.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
@@ -37,9 +40,6 @@ export interface LevelActor {
   deleteEmbeddedDocuments(type: string, ids: string[]): Promise<unknown>;
   getActiveTokens(linked?: boolean, document?: boolean): Array<{update(data: Data): Promise<unknown>}>;
 }
-interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: string;
-  system?: {classIdentifier?: string; classIdentifiers?: string[]; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
-  system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string; type?: string}; prerequisites?: Prerequisites}}}
 interface Globals {
   foundry: {applications: {ux: {TextEditor: {implementation: {enrichHTML(html: string, options: Data): Promise<string>}}}; instances: Map<string, {close(): Promise<unknown>; position: {top: number}; setPosition(position: {top: number}): unknown}>; api: {DialogV2: {confirm(config: Data): Promise<unknown>}}};
     utils: {escapeHTML(text: string): string; randomID(): string; mergeObject(target: Data, source: Data): Data}};
@@ -410,21 +410,6 @@ function prerequisiteFacts(actor: LevelActor, held: LevelItem[]): Omit<Prerequis
     identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name),
       ...(entry.flags?.wildpath?.training ?? [])])
       .filter((key): key is string => !!key))};
-}
-
-/** Every compendium Item's index entry, and whether this world offers its source (its source settings; all of them by default). */
-async function offeredEntries(): Promise<Array<{entry: IndexEntry; offered: boolean}>> {
-  const {game} = globals();
-  const all: Array<{entry: IndexEntry; offered: boolean}> = [];
-  for ( const pack of game.packs ) {
-    if ( pack.documentName !== "Item" ) continue;
-    for ( const entry of await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier", "system.classIdentifiers",
-      "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"]}) ) {
-      const gate = sourceGate(entry.flags?.wildpath?.source, pack.metadata?.packageName ?? "");
-      all.push({entry, offered: game.settings.get("wildpath", `source${gate.replace(/^./, letter => letter.toUpperCase())}`) !== false});
-    }
-  }
-  return all;
 }
 
 /**
@@ -1025,7 +1010,7 @@ export async function changeRestPicks(actor: LevelActor): Promise<void> {
   }
 }
 
-interface GrantRule {data?: {action?: {label?: string; grantItems?: {choiceId: string};
+interface GrantRule {data?: {action?: {label?: string; grantItems?: {choiceId: string; options?: Data};
   configuration?: Array<{id: string; label?: string; options?: Array<{label?: string; value: string}>}>}}}
 type GrantOwner = LevelItem & {flags?: {wildpath?: {grantChoice?: Record<string, string>}}; system: {active?: boolean; ruleElements?: GrantRule[]}};
 
@@ -1038,7 +1023,8 @@ async function levelChoiceGrants(actor: LevelActor, {ask=true}={}) {
   for ( const owner of actor.items.filter(entry => (entry as GrantOwner).system.active !== false) as GrantOwner[] ) {
     for ( const action of (owner.system.ruleElements ?? []).map(rule => rule?.data?.action) ) {
       const spec = action?.grantItems;
-      if ( !spec ) continue;
+      // One that gives a batch as it is used gives nothing at a level.
+      if ( !spec || isBatchGrant(spec) ) continue;
       let value = owner.flags?.wildpath?.grantChoice?.[spec.choiceId] ?? null;
       if ( !value && !ask ) continue;
       if ( !value ) {

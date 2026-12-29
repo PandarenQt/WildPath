@@ -8,7 +8,7 @@ export interface ClickAttackCandidate<Action> {readonly action: Action; readonly
 export interface ClickAttack<Action> {readonly action: Action; readonly state: "ready" | "unavailable" | "outOfRange"; readonly walkable?: boolean}
 
 interface AttackDefinition {
-  attack?: {type?: string; statistic?: string} | null; damage?: readonly unknown[] | null; targeting?: {type?: string} | null;
+  attack?: {type?: string; statistic?: string} | null; actsFrom?: unknown; damage?: readonly unknown[] | null; targeting?: {type?: string} | null;
   metadata?: {openedAttack?: unknown} | null;
   costs?: {allOf?: readonly Cost[] | null; anyOf?: readonly (readonly Cost[])[] | null} | null;
 }
@@ -20,6 +20,7 @@ export const ATTACK_POOL = /^(multiattack|move-attack)(-|$)/;
  * Whether a definition is a plain weapon attack: one target, a weapon's attack roll (never a spell's), damage, and no
  * cost beyond the Action, so a click never spends a limited use. The Action may be paid with an attack left over from it
  * instead: a Multiattack's, or one of the creature's `extraAttacks` pools (Extra Attack); or be part of it, free (Nick).
+ * Never one made from another creature's space: a click measures from its user.
  */
 export function isPlainWeaponAttack(definition: AttackDefinition | null | undefined, extraAttacks: readonly string[] = []): boolean {
   const {attack, costs, metadata} = definition ?? {};
@@ -27,7 +28,7 @@ export function isPlainWeaponAttack(definition: AttackDefinition | null | undefi
   const action = (way: readonly Cost[]) => (!way.length && !!metadata?.openedAttack)
     || ((way.length === 1) && (way[0]!.capability === "action") && (Number(way[0]!.amount ?? 1) === 1));
   const leftOver = (way: readonly Cost[]) => !!way.length && way.every(({capability=""}) => ATTACK_POOL.test(capability) || extraAttacks.includes(capability));
-  return !!attack && ((attack.statistic ?? "weapon") === "weapon") && (definition?.targeting?.type === "single")
+  return !!attack && !definition?.actsFrom && ((attack.statistic ?? "weapon") === "weapon") && (definition?.targeting?.type === "single")
     && !!definition.damage?.length && ways.some(action) && ways.every(way => action(way) || leftOver(way));
 }
 

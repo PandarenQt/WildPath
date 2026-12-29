@@ -19,8 +19,10 @@ import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceD
 import {combatTurnKey, movementTracked, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
 import {afflictionErrors} from "./contagions.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
+import {actsFromIssues, canActFrom} from "./acting-origin.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
+import {withCompendiumSpells} from "./spell-catalog.mjs";
 import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNull} from "./values.mjs";
 
 /**
@@ -68,12 +70,13 @@ export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
 /**
  * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
  * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none), `drop` (unequipped)
- * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit);
+ * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit)
+ * or `take` (a held row's: its Action's user has it now); `give` (a granting row's: the creature reached has it now);
  * a granting row's `recharge` (its pools regain `amount: {formula}`, rolled by the effects stage) or `nonmagical` (its
  * other Actions and rules gone, the Item kept; `keepAttack: true` keeps its attack and damage bonuses).
  */
 export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
-export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical", "take", "give"]);
 
 /** The units an Action's own using time (`longUse`) is in. */
 export const LONG_USE_UNITS = Object.freeze(["minutes", "hours", "days"]);
@@ -259,6 +262,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.stableAtZero != null ? {stableAtZero: raw.stableAtZero} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
+    // Used from the space of a creature bonded to its own: {bond, status?, within?, eligible?, sight?, orSelf?} (acting-origin.mjs).
+    ...(raw.actsFrom ? {actsFrom: normalizePlainComponent(raw.actsFrom)} : {}),
     ...(["on", "off"].includes(raw.mount) ? {mount: raw.mount} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
     // its use cancels it (an Ioun Stone of Absorption). `wastes`: "any resources used to cast it are wasted", its slot too.
@@ -352,9 +357,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   validateSummon(definition.summon, errors);
   validateEnchant(definition.enchant, errors);
-  if ( definition.grantItems && ((typeof definition.grantItems.choiceId !== "string") || !isPlainObject(definition.grantItems.options)) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "grantItems", "A grant names its choice and the Items of each option."));
-  }
+  validateGrantItems(definition, errors);
   if ( definition.storeSpell && !((typeof definition.storeSpell.choiceId === "string") && definition.storeSpell.choiceId
     && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)
     && [undefined, true, false].includes(definition.storeSpell.replaces)) ) {
@@ -448,6 +451,16 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
+    if ( choice?.optionsFrom?.type === "compendiumSpells" ) {
+      const {lists, school, level, minLevel, maxLevel} = choice.optionsFrom;
+      const levels = [level, minLevel, maxLevel].filter(value => value != null);
+      if ( ((lists != null) && !isNameList(lists)) || ((school != null) && !(school && (typeof school === "string")))
+        || !levels.every(value => Number.isInteger(value) && (value >= 0) && (value <= 9)) || ((level != null) && (levels.length > 1))
+        || ((minLevel ?? 0) > (maxLevel ?? 9)) ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `configuration.${index}.optionsFrom`,
+          "optionsFrom compendiumSpells takes lists (spell list names), school, and a level from 0 to 9, or minLevel and maxLevel."));
+      }
+    }
     if ( choice?.optionsFrom?.type === "pools" ) {
       const {amount, amountExpression, items} = choice.optionsFrom;
       const path = `configuration.${index}.optionsFrom`;
@@ -465,6 +478,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   });
   validateUses(definition, errors, options);
   validateTargetChoice(definition.targetChoice, definition.targeting, errors);
+  validateActsFrom(definition, errors);
   if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "swap", "A swap trades places with one target."));
   }
@@ -525,7 +539,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const mastered = withWeaponMastery(withAttackLimit(withExtraAttacks(stored, item), actor), actor);
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
-  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withSpentPools(withOwnSpells(withOwnWeapons(attacking, actor), item), actor), item), actor), actor);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withSpentPools(withCompendiumSpells(withOwnSpells(withOwnWeapons(attacking, actor), item), actor?.items ?? []), actor), item), actor), actor);
   // A held spell's slot was paid as it was readied: it is cast free at that level, whatever other ways it has.
   const held = (stored !== bound) ? readiedCast(actor) : null;
   const free = definition => (held ? atCastLevel(definition, held.level) : definition);
@@ -755,6 +769,34 @@ function rangeFactor(actor, domains, options) {
   return (actor.getStatistic(domains, options)?.applied ?? [])
     .filter(modifier => [...(modifier.domains ?? [])].some(domain => domains.includes(domain)) && Number.isFinite(modifier.value))
     .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
+}
+
+/** A list of one or more names. */
+const isNameList = value => Array.isArray(value) && (value.length > 0) && value.every(name => (typeof name === "string") && name);
+
+/**
+ * `grantItems`: the Items of its choice's option (`choiceId`, `options`), fixed ones (`items`), or the compendium spell its
+ * choice picked (`choiceId` alone). `quantity`, `lasts` and `replaces` make each use's Items a batch of their own.
+ */
+function validateGrantItems({grantItems: spec, configuration}, errors) {
+  if ( !spec ) return;
+  const wrong = (path, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `grantItems${path}`, reason));
+  const picks = !spec.options && (typeof spec.choiceId === "string")
+    && (configuration ?? []).some(choice => (choice?.id === spec.choiceId) && (choice.optionsFrom?.type === "compendiumSpells"));
+  if ( !isNameList(spec.items) && !picks && ((typeof spec.choiceId !== "string") || !isPlainObject(spec.options)) ) {
+    wrong("", "A grant names its choice and the Items of each option, or its items (uuids), or a choice of compendium spells.");
+  }
+  if ( (spec.items != null) && (!isNameList(spec.items) || spec.choiceId || spec.options) ) wrong(".items", "items is a list of uuids, without a choice or options.");
+  if ( (spec.quantity != null) && !(Number.isInteger(spec.quantity) && (spec.quantity >= 1)) ) {
+    if ( isPlainObject(spec.quantity) ) validateValueExpressionShape(spec.quantity, "grantItems.quantity", errors);
+    else wrong(".quantity", "quantity is a whole number of 1 or more, or a value expression.");
+  }
+  const lasts = spec.lasts;
+  if ( (lasts != null) && !(isPlainObject(lasts) && ((lasts.until != null) ? (["shortRest", "longRest"].includes(lasts.until) && (Object.keys(lasts).length === 1))
+    : (Number.isInteger(lasts.value) && (lasts.value >= 1) && (durationSeconds(lasts) > 0)))) ) {
+    wrong(".lasts", "lasts is {until: \"shortRest\" or \"longRest\"}, or {value: a whole number, units: rounds, minutes, hours or days}.");
+  }
+  if ( ![undefined, null, true, false].includes(spec.replaces) ) wrong(".replaces", "replaces is true or false.");
 }
 
 /**
@@ -2422,6 +2464,20 @@ function validatePredicate(predicate, path, errors, bound=null) {
   if ( result.code === PREDICATE_CODES.INVALID ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, path, result.reason));
 }
 
+/** `actsFrom`, its own or a choice's (`act-from`), and that the Action has something to measure from there. */
+function validateActsFrom(definition, errors) {
+  const fail = (path, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, path, reason));
+  const issues = (from, path) => { for ( const issue of actsFromIssues(from) ) fail(`${path}${issue.path}`, issue.reason); };
+  if ( definition.actsFrom ) {
+    issues(definition.actsFrom, "actsFrom");
+    if ( !canActFrom(definition) ) fail("actsFrom", "Only an Action with targets or an area acts from another creature's space, and none that teleports its user, summons, swaps, moves an area or leaves an Emanation.");
+  }
+  normalizeArray(definition.configuration).forEach((choice, index) => [choice, ...normalizeArray(choice?.options)].forEach((part, option) =>
+    normalizeArray(part?.effects).forEach((effect, at) => {
+      if ( effect?.type === "act-from" ) issues(effect.actsFrom, `configuration.${index}.${option ? `options.${option - 1}.` : ""}effects.${at}.actsFrom`);
+    })));
+}
+
 function validateTargeting(definition, errors) {
   const targeting = definition.targeting;
   if ( !targeting ) return;
@@ -3275,7 +3331,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
 }
 
 /**
- * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
+ * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`) but for `give`, which hands
+ * it to the creature reached, and only `granting` is
  * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
  * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
  * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at; `struck: true` beside
@@ -3286,7 +3343,10 @@ function validateItemRow(effect, path, errors) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
   if ( !ITEM_ROW_ITEMS.includes(effect.item) ) fail("item", `An item row's item is one of: ${ITEM_ROW_ITEMS.join(", ")}.`);
   if ( !ITEM_ROW_OUTCOMES.includes(effect.outcome) ) fail("outcome", `An item row's outcome is one of: ${ITEM_ROW_OUTCOMES.join(", ")}.`);
-  if ( (effect.item === "granting") && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
+  const handed = ["take", "give"].includes(effect.outcome);
+  if ( (effect.item === "granting") && !handed && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
+  if ( handed && (effect.appliesTo === "source") ) fail("appliesTo", "An item is taken from or given to a creature the Action reaches, not its source.");
+  if ( handed && (effect.item !== ((effect.outcome === "take") ? "held" : "granting")) ) fail("item", "What a creature holds (held) is taken, the granting Item is given.");
   if ( ["destroy", "recharge", "nonmagical"].includes(effect.outcome) && (effect.item === "held") ) {
     fail("item", "Only the granting Item is destroyed, recharged or made nonmagical.");
   }
@@ -3608,6 +3668,7 @@ function validateExpressionShape(expression) {
     case "proficiencyBonus":
     case "controller-proficiency-bonus":
     case "party-size":
+    case "creature-size":
     case "character-level":
     case "characterLevel":
     case "spellcasting-modifier":

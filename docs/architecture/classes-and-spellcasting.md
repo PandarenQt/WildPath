@@ -527,6 +527,20 @@ needing Warlock levels was offered. Armor of Shadows was added.
     level; another spell does not. The feature keeps the land chosen (`flags.wildpath.grantChoice.<choiceId>`), so the
     level-up dialog adds a new druid level's row at once (`grantItemsFor`), and asks the land when the feature first comes
     (a druid made at level 3 or higher, or one just taking the Circle).
+  - **Items for a while (2026-12-29).** The same `grantItems` gives a batch each time its Action is used when it has any of
+    `items: [uuid, ...]` (fixed Items, no choice), `quantity` (a whole number or a ValueExpression, its dice rolled),
+    `lasts: {until: "shortRest" | "longRest"}` or `{value, units}` (rounds, minutes, hours, days), and `replaces: true`
+    (a newer batch of this Action ends the earlier one): `grantItems: {items: ["Compendium..."], quantity: {type: "dice",
+    number: 1, faces: 4}, lasts: {value: 1, units: "hours"}}`. Its choice may also be of compendium spells
+    (`optionsFrom: {type: "compendiumSpells"}`, [action-configuration.md](action-configuration.md)), then with `choiceId`
+    alone. `grantBatch` (foundry-v14-temporary-items) makes them: gear as one stack, another object as that many copies
+    (at most 20), a spell or a creature's own Action once. An object is not `grantedBy` its feature, so it can be handed
+    over; a spell is, so it is always prepared and stays. Items with an end carry it themselves
+    (`flags.wildpath.temporary: {batch, of, until?, expires?}`), so a stack with an end joins no other, and one given
+    away, stowed or dropped into the world still ends: the active GM looks for them in the whole world as world time
+    passes and as their maker rests (a Long Rest ends "shortRest" too; the holder's rest counts once the maker is gone),
+    before the rest's own Triggers give anew. The level-up dialog leaves such a grant alone.
+    shortcut: the clock set back brings none back, and one moved into a compendium does not end.
 - **The pool chosen pays.** A resource choice's option is paid from the pool it named (`resourceId` on the requirement),
   not from another pool with the same capability: Pact Magic slots chosen are not swapped for a level-1 slot.
 - **One spell slot per turn (2026-12-28, Q163 (b)).** The `oneSpellSlotPerTurn` world setting, off by default.
@@ -1511,7 +1525,7 @@ An authored entry (scripts/content/authored.mjs) sets a cast option, and the oth
      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
 
 - **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
-  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`,
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `rangeType` for its range (`touch`, `ranged`, `self`), `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`,
   `ownTurn` (any time outside a started combat), `conditions` (its creature's statuses, so `hasCondition` can name an
   effect's own, such as Rage's `raging`), and `grantedBy`
   (`grantFacts`, which action-definitions' actionFacts shares: `type`, the type of the Item its `flags.wildpath.grantedBy`
@@ -1519,7 +1533,8 @@ An authored entry (scripts/content/authored.mjs) sets a cast option, and the oth
   compendium source, a subclass's "Psionic Spells", each null without one); and its creature as `actor`, so
   `hasFeature` can name an Item it holds), its creature has `cost.amount` (a number, or a value
   expression over the cast facts: `{type: "context", path: "castLevel"}`) in the `cost.capability` pool, and each effect
-  can change the spell: `replace-cost` needs its `from` cost (and, when its `to` is one of its creature's pools, that
+  can change the spell: `act-from` (`{type: "act-from", actsFrom: {...}}`, "Acting from another creature's space" in
+  targeting.md) needs a creature standing there to use it from, `replace-cost` needs its `from` cost (and, when its `to` is one of its creature's pools, that
   pool holding what it replaces), `set-save` a
   save, `empower-damage` damage dice, `set-duration` something sustained by Concentration, `scale-targets` without
   `perLevel` the spell's own `scale-targets` (Twinned Spell takes its `perLevel`).

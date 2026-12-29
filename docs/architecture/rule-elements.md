@@ -326,6 +326,10 @@ the creature itself, a dead or GM-hidden one, one on another plane, a vehicle or
   creature is prepared (Speed, maximums, pools, senses) counts nobody: a predicate fails and a value is 0, as no move prepares it again.
 - `{type: "party-size"}` is the number of characters the players own (`partyMembers`; never a summon). It works in prepared numbers too: a
   Modifier on `resources.health.max`. shortcut: such a maximum follows a change of the party at its creature's next preparation.
+- `{type: "creature-size"}` is its creature's size as a step: Tiny 1, Small 2, Medium 3, Large 4, Huge 5, Gargantuan 6, as its Token stands
+  now (`WildPathActor#sizeStep`), enlarged or in a form too. The creature attacked is `{type: "related", creature: "target", value: {type:
+  "creature-size"}}`; "1d6 for each size above Medium" is a `table` by it or `max(size - 3, 0)`. Like a count, it is not known where a creature is
+  prepared (Speed, maximums, pools, senses). A Builder formula writes it `size`.
 
 **Wearing (2026-10-31).** `{wearing: {armor?, shield?, light?, medium?, heavy?}}`, each true or false, reads its creature's equipped
 gear (`actor.items`): `armor` is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` (2026-12-06) that category only; `metal` (2026-12-25) armor or a Shield of metal: as its sheet
@@ -980,6 +984,16 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   that heals never loops. `overheal` counts what the healing was to give, not what the creature's own `healing.received`
   Modifiers would add or scale it by (halved healing tells too much), and is 0 outside an Action. (`healing.applied` is another name: only a `kind: "healer"` or
   `"shared-healing"` rule reads it.) The Trigger row offers it.
+- `action.received` (2026-12-29) is raised on each living creature an Action reached, once that Action has completed: hit or
+  missed, saved or not, and once however many of its attacks were made at it (`reportReached`). Its tags are the Action's and
+  its attack's (`spell`, `cast`, `melee`, `attack:weapon`, `weapon:<id>`; `hit` and `critical` only where that creature was
+  hit), so `match: {tagsAll: ["spell"]}` is "when a spell reaches you". `event.data` is `{self, actionDefinitionId, castLevel,
+  resolutionId}`, and `hitsOnTarget` and `missesOnTarget` of an attack; `self` is true for its own Action. The Action's creature
+  is the target (`trigger-target`). Example, "after a creature's spell reaches you, it takes 5 force damage": `{event:
+  "action.received", match: {tagsAll: ["spell"]}, predicate: {equals: {path: "event.data.self", value: false}}, action:
+  {targetChoice: {from: "trigger-target"}, damage: [...]}}`. It answers after the Action, so it changes nothing of it (a
+  reaction does). Not raised for a creature the Action left out, one it killed, a countered Action, nor for what a Trigger or a lasting
+  area runs, so a spell's lasting area tells it as it is cast alone. The Trigger row offers it.
 - `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
   has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
   as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die
