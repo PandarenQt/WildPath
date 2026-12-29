@@ -112,6 +112,21 @@ Live (two browsers, 14.369), Dagger from QA Caster in torchlight at the Bandit C
   other, so they cancel); with Devil's Sight 2d20kh (only the Captain is blind).
 - **Darkness only on the Captain:** the same, because a creature inside magical Darkness can't see out.
 - Darkness gave no Total Cover.
+- **Senses that notice only some creatures** (2026-12-29): `GrantSense {sense, range, of: <predicate>}` gives Blindsight,
+  Tremorsense, Truesight, See Invisibility or Ethereal Sight (`LIMITED_SENSES`) of the creatures `of` holds for alone: `{equals: {path:
+  "actor.system.details.type", value: "undead"}}`, `{equals: {path: "damaged", value: true}}` (missing any Hit Points),
+  `{bloodied: true}`, `conditions`, `fromSource.<status>` (one it has from the sensing creature). Refused beside `add` or
+  `extend`. Kept apart in `system.limitedSenses`; `senses.mts` judges it on each creature (`senseRange`), for `perceives`,
+  `obscured`, `piercesIllusion` and the planes. On the canvas each has a detection mode of its own
+  (`registerLimitedSenses`: `blindsightOf`, `feelTremorOf`, `seeAllOf`, `seeInvisibilityOf`). shortcut: one that is sight stays blinded
+  inside magical Darkness on the canvas, though the rules let it see. While such a creature, or an `Unseen` one, is on a
+  Scene, any creature's change there draws who sees whom again (`sightJudged`).
+- **Unseen by some creatures** (2026-12-29): `Unseen {by: <predicate>}` on a creature: whoever `by` holds for (the same
+  facts, of the one that looks; `fromSource.<status>`: one it has from this creature) can't see it, as if it were Invisible
+  toward them alone, in any light: attacks both ways, `tokenSees`, and its Token for a player whose every viewer is such a
+  creature. Truesight, See Invisibility, Blindsight and Tremorsense still find it. To hide from one named creature, an
+  Action gives that creature an effect (a status of any name) and its user `Unseen {by: {equals: {path:
+  "fromSource.<status>", value: true}}}`. shortcut: an Opportunity Attack asks `perceives` alone, so it is still offered, as in the dark.
 - **Blind beyond a radius** (2026-12-06): a creature with a `blindBeyond` limit (`GrantSense {sense: "blindBeyond",
   range}`, a construct that perceives only by its Blindsight) sees nothing beyond `range` feet in any light, so a
   creature past it is unseen (`attack.targetHidden`, `attack.attackerHidden`, `tokenSees` false) unless its Blindsight

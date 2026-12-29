@@ -3,6 +3,7 @@
  * Only a preview: the walk itself goes through the staged movement authority like any other move. Walls are Foundry's own
  * answer for each step; terrain, creatures' spaces and what a creature may not walk toward are the authority's
  * (voluntaryMovementPolicies). A creature this user can't see is left out, so the way never bends around one and gives it away.
+ * A forced turn (foundry-v14-forced-turns.mts) walks the same way to the best place in reach.
  */
 
 import {fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
@@ -22,10 +23,11 @@ type Distance = (from: unknown, to: unknown) => number;
 type Policy<Result> = ((step: object) => Result | null) | null;
 interface Policies {transitionPolicy: Policy<{ok: boolean}>; occupancyPolicy: Policy<{ok: boolean}>; stepCostPolicy: Policy<{amount: number}>}
 
-/** `clear`: whether the attack can be made from a place at all (no Total Cover between them there). */
-export function walkWithin({token, target, feet, most, clear=() => true}: {token: WalkToken; target: WalkToken; feet: number; most: number;
-  clear?: (point: Point) => boolean}):
-  {points: Point[]; cost: number} | null {
+/**
+ * How `token` walks among places: how far each is from the nearest of `targets` (null: none can be measured), whether it may
+ * end there, and the way to the first that `arrives`, at most `most` feet. Null without a grid.
+ */
+function walker(token: WalkToken, targets: readonly {document: WalkDocument}[], most: number) {
   const {document} = token;
   const scene = document.parent;
   if ( !scene || scene.grid.isGridless || !(most > 0) ) return null;
@@ -34,15 +36,16 @@ export function walkWithin({token, target, feet, most, clear=() => true}: {token
   const start = {x: document._source.x, y: document._source.y};
   const footprintAt = (each: WalkDocument, {x, y}: Point) => (adapter.tokenToFootprint(each as never,
     {position: {...each.toObject(true), x, y}}) as {footprint?: unknown}).footprint ?? null;
-  const goal = footprintAt(target.document, target.document._source);
-  if ( !goal ) return null;
+  const goals = targets.map(({document: target}) => footprintAt(target, target._source)).filter(Boolean);
+  if ( !goals.length ) return null;
+  const goalAt = targets[0]!.document._source;
   const distances = new Map<string, number>();
   const key = ({x, y}: Point) => `${Math.round(x)},${Math.round(y)}`;
   const distance = (point: Point) => {
     const known = distances.get(key(point));
     if ( known !== undefined ) return known;
     const footprint = footprintAt(document, point);
-    const value = footprint ? fieldsToFeet((footprintDistance as Distance)(footprint, goal), grid.distance) : Infinity;
+    const value = footprint ? Math.min(...goals.map(goal => fieldsToFeet((footprintDistance as Distance)(footprint, goal), grid.distance))) : Infinity;
     distances.set(key(point), value);
     return value;
   };
@@ -54,7 +57,7 @@ export function walkWithin({token, target, feet, most, clear=() => true}: {token
   // A step between, and the last one, which may not end in anyone's space: the policy tells them by their place in the path.
   const free = (point: Point, last: boolean) => occupancyPolicy?.({footprint: footprintAt(document, point), stepIndex: 1,
     path: {anchors: last ? [0, 1] : [0, 1, 2]}})?.ok !== false;
-  const found = findWalk<Point>({start, key, most,
+  const way = (arrives: (point: Point) => boolean, toGo: (point: Point) => number) => findWalk<Point>({start, key, most,
     neighbours: point => {
       const offset = grid.getOffset({x: point.x + (grid.sizeX / 2), y: point.y + (grid.sizeY / 2)});
       const centre = grid.getCenterPoint(offset);
@@ -69,8 +72,34 @@ export function walkWithin({token, target, feet, most, clear=() => true}: {token
         movementMode: action ?? "walk", transitionIndex: 0, defaultAmount: grid.distance, path: {anchors: [0, 1, 2]}};
       return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? grid.distance);
     },
-    arrives: point => (distance(point) <= feet) && free(point, true) && clear(point),
-    toGo: point => Math.max(distance(point) - feet, 0),
-    tie: point => Math.hypot(point.x - target.document._source.x, point.y - target.document._source.y)});
-  return found && {points: found.places, cost: found.cost};
+    arrives, toGo, tie: point => Math.hypot(point.x - goalAt.x, point.y - goalAt.y)});
+  return {start, key, distance, mayEnd: (point: Point) => free(point, true), way};
+}
+
+/** `clear`: whether the attack can be made from a place at all (no Total Cover between them there). */
+export function walkWithin({token, target, feet, most, clear=() => true}: {token: WalkToken; target: WalkToken; feet: number; most: number;
+  clear?: (point: Point) => boolean}):
+  {points: Point[]; cost: number} | null {
+  const on = walker(token, [target], most);
+  const found = on?.way(point => (on.distance(point) <= feet) && on.mayEnd(point) && clear(point), point => Math.max(on.distance(point) - feet, 0));
+  return found ? {points: found.places, cost: found.cost} : null;
+}
+
+/**
+ * The way to the place in reach with the lowest `value` of its distance from the nearest of `targets` (the cheapest of equals);
+ * null when it stands as well as anywhere it could go.
+ */
+export function walkBest({token, targets, value, most}: {token: WalkToken; targets: readonly {document: WalkDocument}[];
+  value: (distance: number) => number; most: number}): Point[] | null {
+  const on = walker(token, targets, most);
+  if ( !on ) return null;
+  let least = value(on.distance(on.start));
+  let best: string | null = null;
+  // Every place is looked at, the cheapest first; then the way to the best one is walked.
+  on.way(point => {
+    const each = value(on.distance(point));
+    if ( (each < least) && on.mayEnd(point) ) [least, best] = [each, on.key(point)];
+    return false;
+  }, () => 0);
+  return best ? on.way(point => on.key(point) === best, () => 0)?.places ?? null : null;
 }

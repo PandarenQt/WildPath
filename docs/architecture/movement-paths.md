@@ -748,6 +748,7 @@ and it "can't willingly move closer to the source of its fear" (`adapters/foundr
   the rule it now carries. Beside `away` and `toward`, `within` (a leash: no willing step farther while more than `feet`
   from the giver, Compelled Duel) and `outside` (a keep-out: no willing step closer while within `feet`, Abjure the
   Extraplanar), measured in feet between the nearest spaces. Each refusal names the effect (`WILDPATH.REFUSAL.Compel*`).
+  An `anchor` measures from other creatures than the giver, and `forced` makes the move itself (rule-elements.md "Forced turns").
 
 Live (GM browser, 14.369): QA Ally Frightened of the Bandit Captain could not step toward it, but stepped away. With a
 wall between them its attacks had no Disadvantage.

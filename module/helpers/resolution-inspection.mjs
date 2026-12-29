@@ -34,7 +34,7 @@ function kindWords(request, kind) {
         return { kindLabel: "WILDPATH.CHAT.Roll.TypedDamage", kindType: !i18n || i18n.has(key) ? key : damageTypeLabel(label.damageType, i18n) };
     }
     if (label)
-        return { kindLabel: label.key };
+        return { kindLabel: label.key, ...(label.name ? { kindName: label.name } : {}) };
     const suffix = KIND_SUFFIXES.find(([end]) => kind.endsWith(end));
     return { kindLabel: suffix ? `WILDPATH.INSPECTOR.Kind.${suffix[1]}` : kind };
 }

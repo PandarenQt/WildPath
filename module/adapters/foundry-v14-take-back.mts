@@ -37,7 +37,7 @@ interface Pending {record: ResolutionRecord; root: string; operations: readonly 
 /** `records`: each resolution that is part of it, with the creatures it wrote to. */
 interface Group {root: string; name: string; records: Map<ResolutionRecord, Set<string>>; operations: Operation[]; before: Map<string, Before>;
   after: Map<string, string>; given: Set<string>; removed: Set<string>; ends: Set<string>; hostility: Map<FlagDocument, unknown>; left: Set<LeftPart>}
-type LeftPart = "rest" | "area" | "summon" | "concentration" | "moved" | "form" | "items" | "lock" | "effects";
+type LeftPart = "rest" | "area" | "summon" | "concentration" | "moved" | "initiative" | "form" | "items" | "lock" | "effects";
 interface Card {id: string; flags?: {wildpath?: {resolutionId?: string; takenBack?: LeftPart[]}}; update(data: Data): Promise<unknown>}
 
 const HEALTH = "system.resources.health.value";
@@ -81,6 +81,7 @@ export function leftInPlace(state: Data, options: Data = {}): LeftPart[] {
     summon: definition.summon || ends.summons || ends.control,
     concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
     moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
+    initiative: definition.swapInitiative,
     form: definition.transform,
     rest: definition.rest,
     items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held

@@ -1,0 +1,104 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createFoundryForcedTurns} from "../module/adapters/foundry-v14-forced-turns.mjs";
+import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
+
+const RESOURCES = () => ({action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}});
+const blade = {id: "blade", uuid: "Actor.brute.Item.blade", type: "action", name: "Blade", system: {definition: {schemaVersion: 1, id: "action:blade",
+  label: "Blade", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", required: true, count: 1},
+  range: {type: "reach", distance: {value: 5, unit: "ft"}}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+  damage: [{id: "d", expression: {type: "constant", value: 3}, damageType: "slashing", provenance: "weapon-base"}]}}};
+
+/**
+ * A brute on its turn at column 0 with `data` as its Compel, given by the witch, and the others at their columns; `answer` is
+ * the GM's. What it did, in order: moves as columns walked, attacks as their target, and what was told.
+ */
+async function turn(t, data, {others={witch: 4}, answer=true, gm=true, statuses=[], hidden=[], wall=null, before, dice=1}={}) {
+  const did = [], told = [], notices = [], asked = [];
+  const scene = {id: "scene", tokenVision: false, grid: new FakeSquareGrid({size: 100}), dimensions: {size: 100, distance: 5}, tokens: [],
+    walls: (wall == null) ? [] : [{c: [wall * 100, -5000, wall * 100, 5000], move: 20, sight: 0, light: 0, sound: 0, dir: 0, door: 0, ds: 0, threshold: {}}]};
+  const place = (id, column, items=[]) => {
+    const actor = {id, uuid: `Actor.${id}`, documentName: "Actor", name: id, type: "npc", items: Object.assign([...items], {get: key => items.find(item => item.id === key)}),
+      effects: [], statuses: new Set(), system: {resources: RESOURCES()}};
+    const token = {id, uuid: `Scene.scene.Token.${id}`, name: id, actor, parent: scene, x: column * 100, y: 0, width: 1, height: 1, elevation: 0, hidden: hidden.includes(id), movementAction: "walk",
+      get _source() { return {x: this.x, y: this.y, elevation: 0}; },
+      toObject() { return {...this._source, width: 1, height: 1}; },
+      getCenterPoint(at=this) { return {x: at.x + 50, y: at.y + 50}; },
+      getSnappedPosition: at => ({x: Math.round(at.x / 100) * 100, y: Math.round(at.y / 100) * 100}),
+      getOccupiedGridSpaceOffsets(at=this) { return [{i: at.x / 100, j: at.y / 100}]; },
+      async move(path, options) {
+        did.push([options.method, ...path.map(({x}) => x / 100)]);
+        Object.assign(this, {x: path.at(-1).x, y: path.at(-1).y});
+        return true;
+      }};
+    scene.tokens.push(token);
+    return token;
+  };
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+  const brute = place("brute", 0, [blade]);
+  brute.actor.statuses = new Set(statuses);
+  brute.actor.effects = [{id: "rage", name: "Red Haze", statuses: new Set(), system: {ruleElements: [{schemaVersion: 1, id: "c", type: "Compel", data}]},
+    flags: {wildpath: {conditionEffect: {sourceRef: "Actor.witch"}}}}];
+  for ( const [id, column] of Object.entries(others) ) place(id, column);
+  const combatants = scene.tokens.map(token => ({id: token.id, tokenId: token.id, sceneId: "scene", actor: token.actor, token}));
+  const combat = {id: "c", started: true, round: 2, turn: 0, scene, combatants, combatant: combatants[0]};
+  const game = {user: {id: "gm", isGM: true}, users: {activeGM: {id: gm ? "gm" : "another"}}, combats: [combat], combat,
+    wildpath: {requestRoll: async () => ({total: dice, raw: {foundryRoll: {}}})}, settings: {get: () => undefined}, i18n: {localize: key => key, format: (key, values) => `${key} ${JSON.stringify(values)}`}};
+  setGlobals(t, {game, ui: {notifications: {warn: text => notices.push(text.split(" ")[0])}}, fromUuidSync: uuid => scene.tokens.map(({actor}) => actor).find(actor => actor.uuid === uuid) ?? null,
+    foundry: {utils: {escapeHTML: text => text, randomID: () => "roll"}, dice: {Roll: {fromData: data => data}}},
+    ChatMessage: {getSpeaker: ({token}) => token.id, create: async (message, options) => told.push([message.content, options.messageMode ?? "public"])}});
+  const turns = createFoundryForcedTurns({game, logger: {warn: () => {}}, coordinator: {declareActionIntent: async intent => {
+    did.push([intent.actionRef, intent.targetRefs[0].tokenId]);
+    return {ok: true};
+  }}, ask: async question => { asked.push(question); before?.({combat, brute}); return answer; }});
+  await turns.onTurnStart({combatant: combatants[0]});
+  return {did, told, notices, asked, brute};
+}
+
+test("a forced turn moves its creature to the best place in reach, then makes one attack paid as its own", async t => {
+  const {did, told, asked} = await turn(t, {move: "toward", attack: "nearest", forced: true});
+  assert.deepEqual(did, [["dragging", 1, 2, 3], ["Actor.brute.Item.blade", "witch"]]);
+  assert.deepEqual(asked, [{effect: "Red Haze", name: "brute", move: "toward", attack: "nearest"}]);
+  assert.equal(told.length, 1);
+  assert.match(told[0][0], /Told .*Red Haze.*brute/);
+  assert.doesNotMatch(told[0][0], /witch/, "never whom it is measured from");
+});
+
+test("it flees no farther than its movement left, and an unforced Compel does nothing by itself", async t => {
+  const {did} = await turn(t, {move: "away", forced: true});
+  assert.deepEqual(did.map(path => [path.length, path.at(-1) < 0]), [[7, true]], "six fields, 30 feet");
+  assert.deepEqual((await turn(t, {move: "away"})).asked, []);
+});
+
+test("without a move of its own it walks until its attack reaches; with nobody in reach the GM is told and nothing is spent", async t => {
+  assert.deepEqual((await turn(t, {attack: "nearest", forced: true})).did, [["dragging", 1, 2, 3], ["Actor.brute.Item.blade", "witch"]]);
+  const far = await turn(t, {attack: "nearest", forced: true}, {others: {witch: 12}});
+  assert.deepEqual([far.did.filter(([what]) => what.startsWith("Actor")), far.notices], [[], ["WILDPATH.NOTICE.ForcedNoAttack"]]);
+});
+
+test("an anchored attack is on its anchor though another is nearer; a hidden creature is never picked", async t => {
+  assert.deepEqual((await turn(t, {attack: "anchor", forced: true}, {others: {witch: 3, near: -1}})).did.at(-1), ["Actor.brute.Item.blade", "witch"]);
+  assert.deepEqual((await turn(t, {attack: "nearest", forced: true}, {others: {witch: 3, near: -1}, hidden: ["near"]})).did.at(-1), ["Actor.brute.Item.blade", "witch"]);
+});
+
+test("the GM can stop it: skipped, or asked too late, nothing happens; only the active GM's client asks", async t => {
+  const rule = {move: "toward", attack: "nearest", forced: true};
+  const skipped = await turn(t, rule, {answer: false});
+  assert.deepEqual([skipped.did, skipped.told], [[], []]);
+  assert.deepEqual((await turn(t, rule, {before: ({combat}) => { combat.combatant = combat.combatants[1]; }})).did, [], "its turn passed");
+  assert.deepEqual((await turn(t, rule, {before: ({brute}) => { brute.actor.effects = []; }})).did, [], "the effect ended");
+  assert.deepEqual((await turn(t, rule, {gm: false})).asked, []);
+  for ( const status of ["dead", "stunned"] ) assert.deepEqual((await turn(t, rule, {statuses: [status]})).asked, [], status);
+});
+
+test("a hidden creature's forced turn is told to the GM alone", async t => {
+  assert.deepEqual((await turn(t, {move: "toward", forced: true}, {hidden: ["brute"]})).told.map(([, mode]) => mode), ["gm"]);
+});
+
+test("a random direction is a die's, straight until a wall stops it or its movement ends", async t => {
+  // 3 is right on a square's eight.
+  assert.deepEqual((await turn(t, {move: "random", forced: true}, {others: {witch: -9}, dice: 3})).did, [["dragging", 6]]);
+  assert.deepEqual((await turn(t, {move: "random", forced: true}, {others: {witch: -9}, dice: 3, wall: 3})).did, [["dragging", 2]]);
+  assert.deepEqual((await turn(t, {attack: "random", forced: true}, {others: {witch: 1, near: -1}, dice: 2})).did, [["Actor.brute.Item.blade", "near"]], "a die among those in reach");
+});

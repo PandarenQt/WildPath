@@ -2219,6 +2219,28 @@ test("a declined \"you can\" does nothing: its save is never rolled, on a creatu
     [0, 20, 29], "the one picked rolls no save and takes nothing");
 });
 
+test("a creature that keeps two concentrations (concentration.max) stamps each cast's effects; one that keeps one stamps nothing", async t => {
+  const {targetChoice: _picked, configuration: _asked, ...lethargy} = AFTER_CAST_SAVE.action;
+  const run = async limit => {
+    const aura = await afterCastFixture(t, {trigger: {kind: "automation", event: "turn.started", around: {radius: 20, affects: "others", on: "others"},
+      action: {...lethargy, id: "action:lethargy", effects: [{id: "slowed", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure", concentration: true}]}}});
+    if ( limit > 1 ) {
+      const read = aura.sourceActor.getStatistic;
+      aura.sourceActor.hasModifiers = domains => domains.includes("concentration.max");
+      aura.sourceActor.getStatistic = (domain, options) => ((domain === "concentration.max") ? {applied: [{domains: [domain], value: limit - 1}]}
+        : read?.call(aura.sourceActor, domain, options) ?? {totalModifier: 0, applied: []});
+    }
+    await aura.automation.dispatch("turn.started", {actor: aura.targetActor, token: aura.targetToken});
+    const {state, options} = aura.completed.at(-1);
+    assert.ok(Array.isArray(options.endsConcentration));
+    return [state.input.concentrationCast ?? null, state.mutationPlans.find(plan => plan.type === "conditionEffect")?.concentration?.cast ?? null];
+  };
+  assert.deepEqual(await run(1), [null, null]);
+  const [cast, stamped] = await run(2);
+  assert.match(cast, /^\d+:./u);
+  assert.equal(stamped, cast);
+});
+
 test("a declined \"you can\" keeps nothing the runtime prepared from its Action as written: no concentration ended, no area left or moved, no teleport, no check's effect spent", async t => {
   const {configuredOptions} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const notNow = {id: "use", type: "option", label: "Use", required: true, defaultValue: "decline", options: [{id: "use", label: "Use it", value: "use"},

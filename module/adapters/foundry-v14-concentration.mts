@@ -1,17 +1,17 @@
 /**
  * What a creature concentrates on, for the action bar's chip and the warning before a second concentration (batch 15,
  * 2026-12-27), and ending it by choice (2024: at any time, no action). What it sustains may be on any creature and may be
- * the GM's to delete, so a player's client asks the active GM (`wildpath.endConcentration {actorUuid}`), which checks
- * that the server-attested sender owns the creature.
+ * the GM's to delete, so a player's client asks the active GM (`wildpath.endConcentration {actorUuid, cast}`), which checks
+ * that the server-attested sender owns the creature. One that keeps several (`concentration.max`) has a chip for each cast.
  */
 import {endSustained, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
-import {CONCENTRATION_MARKERS} from "../helpers/effect-sources.mjs";
+import {CONCENTRATION_MARKERS, concentrationGroups, concentrationLimit, shownName} from "../helpers/effect-sources.mjs";
 import {remainingOf} from "../helpers/effect-views.mjs";
 
 type Data = Record<string, any>;
 export const END_CONCENTRATION_QUERY = "wildpath.endConcentration";
-/** `name`: the spell; `markers`: the ids of its own "Concentrating: ..." effects, which the chip stands for. */
-export interface ConcentrationView {name: string; img: string | null; remaining: string | null; markers: string[]}
+/** `name`: the spell; `cast`: which of several it keeps ("" for the only one); `markers`: the ids of its own "Concentrating: ..." effects, which the chip stands for. */
+export interface ConcentrationView {name: string; img: string | null; remaining: string | null; markers: string[]; cast: string}
 export interface Sustained {holder: Data; effect: Data}
 
 const globals = () => globalThis as unknown as Data;
@@ -20,11 +20,11 @@ const globals = () => globalThis as unknown as Data;
 const isMarker = (effect: Data) => CONCENTRATION_MARKERS.some(flag => effect.flags?.wildpath?.[flag]);
 
 /** The spell a sustained effect belongs to: its casting Item's name, a marker's name without its "Concentrating:", else its own. */
-function nameOf(effect: Data, i18n: Data): string {
+function nameOf(effect: Data, i18n: Data, named: (item: Data) => string = item => String(item.name)): string {
   const {originRef, sourceRef} = effect.flags?.wildpath?.conditionEffect?.concentration ?? {};
   const ref = [originRef, sourceRef].map(each => String(each ?? "").replace(/^uuid:/, "")).find(each => each.includes(".Item."));
   const item = ref ? globals().fromUuidSync?.(ref) as Data | null : null;
-  if ( item?.name ) return String(item.name);
+  if ( item?.name ) return named(item);
   const name = String(effect.name ?? "");
   const [before = "", after = ""] = String(i18n.localize("WILDPATH.AREA.Concentrating")).split("{area}");
   return (isMarker(effect) && name.startsWith(before) && name.endsWith(after)) ? name.slice(before.length, name.length - after.length) : name;
@@ -35,29 +35,54 @@ export function concentrationView(actor: Data, sustained: readonly Sustained[], 
   if ( !sustained.length ) return null;
   const {effect} = sustained.find(entry => isMarker(entry.effect)) ?? sustained[0]!;
   return {name: nameOf(effect, i18n), img: effect.img ?? null, remaining: remainingOf(effect),
-    markers: sustained.filter(entry => (entry.holder === actor) && isMarker(entry.effect)).map(entry => String(entry.effect.id))};
+    markers: sustained.filter(entry => (entry.holder === actor) && isMarker(entry.effect)).map(entry => String(entry.effect.id)), cast: ""};
 }
 
-/** The spell `actor` concentrates on, by name; null for none. */
+/** A chip for each cast `actor` keeps, oldest first; only `cast`'s when given. */
+export function concentrationViews(actor: Data, sustained: readonly Sustained[], i18n: Data): ConcentrationView[] {
+  return (concentrationGroups(sustained) as {cast: string; entries: Sustained[]}[])
+    .map(({cast, entries}) => ({...concentrationView(actor, entries, i18n)!, cast}));
+}
+
+/** What everyone may read a kept cast (concentrationGroups' `entries`) called: an unidentified Item's shown name. */
+export function castName(entries: readonly Sustained[], game: Data = globals().game): string {
+  const {effect} = entries.find(entry => isMarker(entry.effect)) ?? entries[0]!;
+  return nameOf(effect, game.i18n, shownName);
+}
+
+/**
+ * What `actor` must choose from before it concentrates on something more: `{cast, name}` for each it keeps, oldest first.
+ * Null for one that keeps a single concentration (its new one just ends it) or has room.
+ */
+export function crowdedConcentrations(actor: Data, game: Data = globals().game): {cast: string; name: string}[] | null {
+  const limit = concentrationLimit(actor);
+  if ( limit < 2 ) return null;
+  const held = concentrationGroups(sustainedEffects(actor, game)) as {cast: string; entries: Sustained[]}[];
+  return (held.length < limit) ? null : held.map(({cast, entries}) => ({cast, name: castName(entries, game)}));
+}
+
+/** The spell a new concentration of `actor` ends, by name; null for none, or for one that keeps several (it is asked). */
 export function concentrationName(actor: Data, game: Data = globals().game): string | null {
+  if ( concentrationLimit(actor) > 1 ) return null;
   return concentrationView(actor, sustainedEffects(actor, game) as Sustained[], game.i18n)?.name ?? null;
 }
 
-/** End what the creature at `actorUuid` sustains, for `user`: `{ok}`, false for one who does not own it. */
-export async function endConcentration(actorUuid: string, user: Data | null | undefined, game: Data = globals().game): Promise<{ok: boolean}> {
+/** End what the creature at `actorUuid` sustains (only the `cast` named, when one is; "": those that name none), for `user`: `{ok}`, false for one who does not own it. */
+export async function endConcentration(actorUuid: string, user: Data | null | undefined, game: Data = globals().game,
+  cast: string | null = null): Promise<{ok: boolean}> {
   const activeGM = game.users?.activeGM;
   if ( activeGM?.id !== game.user?.id ) {
-    return {ok: Boolean((await activeGM?.query(END_CONCENTRATION_QUERY, {actorUuid}, {timeout: 15000}).catch(() => null))?.ok)};
+    return {ok: Boolean((await activeGM?.query(END_CONCENTRATION_QUERY, {actorUuid, ...((cast === null) ? {} : {cast})}, {timeout: 15000}).catch(() => null))?.ok)};
   }
   const actor = await globals().fromUuid(actorUuid) as Data | null;
   if ( !user || !actor?.testUserPermission?.(user, "OWNER") ) return {ok: false};
-  return {ok: (await endSustained(actor, game)).length > 0};
+  return {ok: (await (endSustained as (actor: Data, game: Data, cast: string | null) => Promise<string[]>)(actor, game, cast)).length > 0};
 }
 
 /** The active GM's answer to a player's request. Called at `init`. */
 export function registerConcentration() {
-  globals().CONFIG.queries[END_CONCENTRATION_QUERY] = ({actorUuid}: Data = {}, {user}: {user?: Data} = {}) => {
+  globals().CONFIG.queries[END_CONCENTRATION_QUERY] = ({actorUuid, cast}: Data = {}, {user}: {user?: Data} = {}) => {
     const {game} = globals();
-    return game.user?.isGM ? endConcentration(String(actorUuid), user, game) : {ok: false};
+    return game.user?.isGM ? endConcentration(String(actorUuid), user, game, (typeof cast === "string") ? cast : null) : {ok: false};
   };
 }

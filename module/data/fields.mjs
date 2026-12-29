@@ -221,6 +221,8 @@ export function actionDefinitionField() {
     swap: new BooleanField({required: true, initial: false}),
     // Used from the space of a creature bonded to its own (targeting.md): {bond, status?, within?, eligible?, sight?, orSelf?}.
     actsFrom: new ObjectField({nullable: true, initial: null}),
+    // Its creature and its one target trade Initiative once it completes (action-definitions.md, "Trading Initiative").
+    swapInitiative: new BooleanField({required: true, initial: false}),
     // A reaction that cancels the Action that triggered it: on its target's failed save (Counterspell), or once paid for
     // when it has no save (an Ioun Stone of Absorption; reactions.md).
     counters: new BooleanField({required: true, initial: false}),

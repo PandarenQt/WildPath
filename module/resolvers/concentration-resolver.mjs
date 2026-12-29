@@ -18,7 +18,7 @@ export const CONCENTRATION_OUTCOMES = Object.freeze({
  * The Concentration save each creature this damage hurt has to make, as damaged after its adjustments (resistance,
  * reduction, absorption). `concentrationStates`: what the runtime knows of each concentrating creature, by its refs
  * (`{actorId, actorRef?, sourceRef?, saveBonus?, saveDice?, naturalMinimum?, rollMode?}`); one without a state is not
- * concentrating. The DC is half the damage, at least 10 and at most `policy.maximumDC` (2024's 30; none in 2014).
+ * concentrating, and one that keeps several casts (`casts`: `{cast, name}`) checks for each. The DC is half the damage, at least 10 and at most `policy.maximumDC` (2024's 30; none in 2014).
  */
 export function planConcentrationChecks({damageResolution=null, durabilityResolution=null, concentrationStates={}, policy={}}={}) {
   const adjusted = durabilityResolution?.adjustedDamageResults ?? [];
@@ -33,8 +33,10 @@ export function planConcentrationChecks({damageResolution=null, durabilityResolu
     const actorId = state.actorId ?? target.actorId ?? target.id ?? null;
     const actorReference = normalizeRef(state.actorRef) ?? actorIdRef(actorId);
     const dc = Math.max(10, Math.floor(damageTaken / 2));
-    checkRequests.push({
-      id: `concentration-check:${targetRef ?? index}:${index}`,
+    for ( const [turn, {cast, name}] of (state.casts ?? [{}]).entries() ) checkRequests.push({
+      id: `concentration-check:${targetRef ?? index}:${index}${turn ? `:${turn + 1}` : ""}`,
+      // Which of several it keeps this check is for, and that one's name.
+      ...((cast != null) ? {cast, name: name ?? null} : {}),
       type: "damage",
       actorId,
       actorRef: actorReference,
@@ -78,6 +80,7 @@ export function resolveConcentrationCheckResults({checkRequests=[], results=[]}=
       sourceRef: request.sourceRef,
       actorRef: request.actorRef,
       actorId: request.actorId,
+      ...((request.cast != null) ? {cast: request.cast} : {}),
       success: save.success,
       outcome: save.success ? CONCENTRATION_OUTCOMES.MAINTAINED : CONCENTRATION_OUTCOMES.BROKEN,
       total,
@@ -92,11 +95,11 @@ export function resolveConcentrationCheckResults({checkRequests=[], results=[]}=
 
 /* -------------------------------------------- */
 
-/** What ends all that hangs on a lost concentration (planEffectLifecycle), by its creature's own refs. */
-function breakEvent({sourceRef=null, actorRef: ref=null, actorId=null}) {
+/** What ends all that hangs on a lost concentration (planEffectLifecycle), by its creature's own refs; with a `cast`, that one's alone. */
+function breakEvent({sourceRef=null, actorRef: ref=null, actorId=null, cast=null}) {
   const actorReference = ref ?? actorIdRef(actorId);
   const source = sourceRef ?? actorReference;
-  return {type: CONCENTRATION_EVENT_TYPES.BROKEN, ref: source, sourceRef: source, actorRef: actorReference, actorId};
+  return {type: CONCENTRATION_EVENT_TYPES.BROKEN, ref: source, sourceRef: source, actorRef: actorReference, actorId, ...((cast != null) ? {cast} : {})};
 }
 
 function actorIdRef(id) {

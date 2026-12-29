@@ -362,6 +362,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
     } catch (error) {
       console.warn("Wild Path | Death save failed", error);
     }
+    // What forces it to move or attack, once all else has answered its turn start; it asks the GM, so the turn does not wait.
+    void globalThis.game?.wildpath?.forcedTurns?.onTurnStart?.({combatant})
+      .catch(error => console.warn("Wild Path | A forced turn failed", error));
 
     return {
       ok: recovery?.ok !== false && lifecycle.ok !== false,

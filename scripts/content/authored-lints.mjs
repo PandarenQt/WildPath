@@ -35,7 +35,7 @@ const ROLL_FACT = /^(?:attack|save|check|event|environment|enemiesWithin|target\
 const asksUnread = (domain, value) => { const seen = ROLL_FACTS.find(([on]) => on.test(domain))?.[1];
   return some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && ROLL_FACT.test(path) && !seen?.test(path))); };
 /** Statistics read with no tags of the Action. */
-const UNTAGGED = /^(?:initiative|perceived|passive|concentration|speed|resources|temporaryHealth|fall)(?:\.|$)/;
+const UNTAGGED = /^(?:initiative|perceived|passive|concentration|speed|resources|temporaryHealth|fall|pushed)(?:\.|$)/;
 /** Tags no attack has where its rules are read (attackTags): some are on a reaction's event only. An unarmed strike's own tag `unarmed` is there. */
 const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportunity|attack|attack:.*)$/;
 /** Events an Action opens a reaction window on (REACTION_STAGE_BY_TIMING), which automatic Triggers never see. */
@@ -117,7 +117,7 @@ export const LINTS = [
   {says: "creatures around it are not counted for what is worked out before a roll (Speed, maximums, pools, senses, armor), as no move works it out again: count them in a rule on a roll, in requires or in a Trigger", rule: ({type, data, predicate}) =>
     (["GrantResource", "GrantMovement", "GrantSense", "ArmorClass", "AbilityScore"].includes(type) || ((type === "Modifier") && domainsOf(data).some(domain => /^(?:resources|movement|speed)(?:\.|$)/.test(domain))))
       && countsCreatures([predicate, data], () => true)},
-  {says: "a Modifier on Initiative, Concentration, Speed, resources, `perceived`, passive scores, `temporaryHealth.received` and a fall sees no tags: say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
+  {says: "a Modifier on Initiative, Concentration, Speed, resources, `perceived`, passive scores, `temporaryHealth.received`, a fall and a push sees no tags: say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
     && domainsOf(data).some(domain => UNTAGGED.test(domain)) && tagsOf([predicate, data.predicate]).length},
   {says: "an automatic Trigger does not know {self}: it is always its own creature's event", rule: value => automation(value) && JSON.stringify(asked(value.data)).includes("{self}")},
   {says: "an automatic Trigger's event has no phase but \"after\"", rule: value => automation(value) && !["after", undefined, null].includes(value.data.match?.phase)},

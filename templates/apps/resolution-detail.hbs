@@ -21,7 +21,7 @@
   <h4>{{localize "WILDPATH.INSPECTOR.Rolls"}}</h4>
   <table><tbody>
     {{#each selected.rolls as |roll|}}
-      <tr><td>{{#if roll.kindType}}{{localize roll.kindLabel type=(localize roll.kindType)}}{{else if roll.kindLabel}}{{localize roll.kindLabel}}{{/if}}</td><td>{{roll.formula}}{{#if roll.parts.length}}{{> parts parts=roll.parts}}{{/if}}</td><td>{{#if roll.modeLabel}}{{localize roll.modeLabel}}{{/if}}</td><td class="roll-result">{{roll.natural}} → {{roll.total}}</td><td>{{#if roll.methodLabel}}{{localize roll.methodLabel}}{{/if}}</td></tr>
+      <tr><td>{{#if roll.kindType}}{{localize roll.kindLabel type=(localize roll.kindType)}}{{else if roll.kindLabel}}{{localize roll.kindLabel name=roll.kindName}}{{/if}}</td><td>{{roll.formula}}{{#if roll.parts.length}}{{> parts parts=roll.parts}}{{/if}}</td><td>{{#if roll.modeLabel}}{{localize roll.modeLabel}}{{/if}}</td><td class="roll-result">{{roll.natural}} → {{roll.total}}</td><td>{{#if roll.methodLabel}}{{localize roll.methodLabel}}{{/if}}</td></tr>
     {{/each}}
   </tbody></table>
 {{/if}}

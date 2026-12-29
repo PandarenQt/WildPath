@@ -1710,6 +1710,9 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   Opportunity Attack (2024). A lasting area the creature is pushed into still sees it enter.
 - **Shortened by a reaction.** A `push.applied` `before` window lets each creature pushed shorten its own push
   (Dwarven Plate: `input.pushReduction`, feet by Token id; [reactions.md](reactions.md)).
+- **Resisted by a rule (2026-12-29).** `Modifier {domains: ["pushed"], value: -10}` on a creature takes 10 feet off every push
+  and pull of it (a positive one adds; `-1000` holds it still); `pushed.away` and `pushed.toward` count one way only. A throw
+  and a step out of an area are not shortened, nor its own move of itself. A Modifier on `all` is not read.
 - **Aimed by its user (2026-11-14).** `push.choose` makes the user pick where its one target lands (validated: single
   targeting, `choose` is `"space"` or `"line"`, `inRange` a boolean):
   - `"space"`: any free field within `distance` feet of the creature (centre to centre, as a teleport's landing);

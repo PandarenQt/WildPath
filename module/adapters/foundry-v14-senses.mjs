@@ -4,9 +4,10 @@
  * (vision mode `darkvision`, the best range of the three); Truesight and Devil's Sight also see through magical Darkness
  * (registerDarknessSight); Truesight sees everything within its range (`seeAll`); Tremorsense feels what touches the
  * ground (`feelTremor`); Blindsight perceives without sight (`blindsight`, registered here). A `blindBeyond` limit caps
- * its sight, light perception, Truesight and See Invisibility at that range.
+ * its sight, light perception, Truesight and See Invisibility at that range. A sense that notices only some creatures
+ * (`system.limitedSenses`) has a mode of its own beside (LIMITED_MODES, registerLimitedSenses).
  */
-import { obscured, onGround, perceives } from "../helpers/senses.mjs";
+import { obscured, onGround, perceives, senseRange, senseReaches, unseenBy } from "../helpers/senses.mjs";
 import { inBrightLight, lightAt, sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { areaObscurityAt } from "./foundry-v14-persistent-areas.mjs";
 import { roomToGrow } from "./foundry-v14-occupancy.mjs";
@@ -23,6 +24,9 @@ import { actionTags } from "../helpers/rule-elements.mjs";
 import { alliedTokens, countCreatures, enemiesWithin, tokenDistance } from "./foundry-v14-auras.mjs";
 import { deadCreature, mountOf, ownTurnCombat, planeOf, planeSeenBy } from "./foundry-v14-creature-tokens.mjs";
 import { WILDPATH } from "../config.mjs";
+/** Each sense that can notice only some creatures, and the detection mode it is like: its own is `<mode>Of`. */
+const LIMITED_MODES = Object.freeze({ blindsight: "blindsight", tremorsense: "feelTremor", truesight: "seeAll",
+    seeInvisibility: "seeInvisibility" });
 /** Its creature's senses applied to a Token's prepared sight and detection modes (before Foundry fills the rest). */
 export function applySensesToToken(token) {
     const senses = token.actor?.system?.senses;
@@ -44,6 +48,11 @@ export function applySensesToToken(token) {
     for (const [id, distance] of modes) {
         if (distance > 0)
             token.detectionModes[id] = { enabled: true, range: distance };
+    }
+    for (const [sense, mode] of Object.entries(LIMITED_MODES)) {
+        const reach = Math.max(0, ...(token.actor?.system?.limitedSenses ?? []).filter(entry => entry.sense === sense).map(entry => entry.range));
+        if (reach > 0)
+            token.detectionModes[`${mode}Of`] = { enabled: true, range: ["blindsight", "tremorsense"].includes(sense) ? reach : seen(reach) };
     }
 }
 /**
@@ -89,24 +98,32 @@ export function hiddenByPlane(viewer, seen, distance = null) {
     const seenBy = planeSeenBy(seen);
     if (!seenBy || (planeOf(viewer) === planeOf(seen)))
         return false;
-    const senses = (viewer?.system?.senses ?? {});
-    return !seenBy.some(sense => (Number(senses[sense]) > 0) && ((distance === null) || (distance <= Number(senses[sense]))));
+    return !seenBy.some(senseReaches(viewer, seen, distance));
 }
 /**
- * Whether this user's creatures can't see a drawn Token for the plane it is on. The GM and its owners always see it. On a
+ * Whether this user's creatures can't see a drawn Token for the plane it is on, or for its being unseen by them. The GM and its owners always see it. On a
  * Scene with Token vision its viewers are the creatures now seeing for the user, those whose line of sight reaches it;
  * without, every creature there the user owns.
  */
 function planeHidesToken(token) {
     const { game, canvas } = globalThis;
-    if (game?.user?.isGM || token.document?.isOwner || !planeSeenBy(token.document?.actor))
+    if (game?.user?.isGM || token.document?.isOwner || !(planeSeenBy(token.document?.actor) || token.document?.actor?.system?.unseenBy?.length))
         return false;
     const { x, y } = token.center ?? { x: 0, y: 0 };
     const viewers = canvas?.visibility?.tokenVision
         ? (canvas.effects?.visionSources?.filter(source => Boolean(source.active) && (source.los?.contains?.(x, y) ?? true)) ?? []).map(source => source.object)
         : (canvas?.tokens?.placeables ?? []).filter(other => other.document.isOwner);
-    return !viewers.some(viewer => viewer?.document
-        && !hiddenByPlane(viewer.document.actor, token.document.actor, tokenDistance(viewer.document, token.document)));
+    // One unseen by some alone is not hidden from a user with no creature here.
+    if (!viewers.length && !planeSeenBy(token.document?.actor))
+        return false;
+    return !viewers.some(viewer => {
+        const [from, seen] = [viewer?.document?.actor, token.document.actor];
+        if (!viewer?.document)
+            return false;
+        const distance = tokenDistance(viewer.document, token.document);
+        return !hiddenByPlane(from, seen, distance)
+            && !(unseenBy(seen, from) && obscured(from, { observed: seen ?? null, distance, grounded: onGround(token.document) }));
+    });
 }
 /** Whether the plane a Token is on hides it from every player's creature on its Scene, so nothing public names it (isUnnamed). */
 export function planeHidesFromPlayers(token) {
@@ -141,10 +158,10 @@ export function attackSight({ attacker, target, attackerToken = null, targetToke
     const curtain = curtainBetween(attackerToken, targetToken);
     const perceivesTarget = perceives(attacker, target, { distance, grounded: onGround(targetToken) }) && !hiddenByPlane(attacker, target, distance);
     const perceivedByTarget = perceives(target, attacker, { distance, grounded: onGround(attackerToken) }) && !hiddenByPlane(target, attacker, distance);
-    const targetHidden = perceivesTarget && obscured(attacker, { distance, grounded: onGround(targetToken), observerLight: toAttacker.attacker,
+    const targetHidden = perceivesTarget && obscured(attacker, { observed: target ?? null, distance, grounded: onGround(targetToken), observerLight: toAttacker.attacker,
         // A wall that only hides (Wall of Fire) hides as fog does: Blindsight reaching past it still perceives.
         observedLight: curtain ? "heavilyObscured" : toAttacker.target });
-    const hidesAttacker = (observedLight) => perceivedByTarget && obscured(target, { distance,
+    const hidesAttacker = (observedLight) => perceivedByTarget && obscured(target, { observed: attacker ?? null, distance,
         grounded: onGround(attackerToken), observerLight: toTarget.target, observedLight });
     const seesTarget = perceivesTarget && !targetHidden;
     // Q168 (a): an attack through such a wall has Disadvantage, so the target not seeing its attacker either gives no
@@ -171,7 +188,7 @@ export function tokenSees(scene, viewer, seen, { distance, lit = false, space = 
         return false;
     // Its space: only `perceives` reads the seen creature, for its Invisible.
     const actor = seen.actor;
-    const target = space ? { system: actor.system, statuses: new Set([...(actor.statuses ?? [])].filter(status => status !== "invisible")) } : actor;
+    const target = space ? { system: { details: actor.system?.details, resources: actor.system?.resources }, statuses: new Set([...(actor.statuses ?? [])].filter(status => status !== "invisible")) } : actor;
     return attackSight({ attacker: viewer.actor, target: target, attackerToken: viewer, targetToken: seen,
         distance, targetLit: lit }).seesTarget;
 }
@@ -400,7 +417,7 @@ export function ineligibleTarget(predicate, token, sourceToken) {
 /** A key that changes when its creature's senses or plane do (its Token's vision is then prepared again, and who sees it). */
 export function sensesKey(token) {
     const system = token.actor?.system;
-    return JSON.stringify([system?.senses ?? null, system?.light ?? null, planeOf(token.actor)]);
+    return JSON.stringify([system?.senses ?? null, system?.limitedSenses ?? null, system?.unseenBy ?? null, system?.light ?? null, planeOf(token.actor)]);
 }
 /**
  * Its creature's light on its Token (a lit Torch): the Token's own light, unless its creature's is brighter (by its dim
@@ -434,4 +451,28 @@ export function registerBlindsight(config, foundryApi) {
     }
     canvas.detectionModes.blindsight = new DetectionModeBlindsight({ id: "blindsight", label: "WILDPATH.SENSES.blindsight",
         type: other, walls: true, angle: false });
+}
+/** Whether a creature on `scene` is seen or not by what it or its viewer has now (its `limitedSenses`, `unseenBy`): any creature's change may show or hide a Token. */
+export const sightJudged = (scene) => [...(scene?.tokens ?? [])].some(({ actor }) => actor?.system?.limitedSenses?.length || actor?.system?.unseenBy?.length);
+/**
+ * The detection modes of senses that notice only some creatures (LIMITED_MODES), after Blindsight's: each its sense's own
+ * mode, asked only of a creature that sense of its creature's notices (senseRange), out to its range.
+ * shortcut: one that is sight is still blinded inside magical Darkness on the canvas (the rules let it see); upgrade with a
+ * vision source of its own.
+ */
+export function registerLimitedSenses(config) {
+    const modes = config.Canvas?.detectionModes;
+    for (const [sense, id] of Object.entries(LIMITED_MODES)) {
+        const like = modes?.[id];
+        if (!modes || !like)
+            continue;
+        const Base = like.constructor;
+        class DetectionModeLimited extends Base {
+            testVisibility(source, mode, tested) {
+                const range = Math.min(senseRange(source.object?.document?.actor, tested.object?.document?.actor, sense), Number(mode.range) || 0);
+                return (range > 0) && super.testVisibility(source, { ...mode, range }, tested);
+            }
+        }
+        modes[`${id}Of`] = new DetectionModeLimited({ id: `${id}Of`, label: like.label, type: like.type, walls: like.walls, angle: like.angle });
+    }
 }

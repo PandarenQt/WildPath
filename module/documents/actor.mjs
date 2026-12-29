@@ -7,6 +7,7 @@ import {actingOrigins} from "../adapters/foundry-v14-acting-origin.mjs";
 import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {foundryTokenCreatureSize} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
+import {crowdedConcentrations} from "../adapters/foundry-v14-concentration.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
@@ -22,7 +23,7 @@ import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
 import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
-  damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
+  damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, unseenByFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
@@ -264,6 +265,21 @@ export default class WildPathActor extends Actor {
       .filter(modifier => [...(modifier.domains ?? [])].includes("healing.received.ceiling") && Number.isFinite(modifier.value))
       .map(modifier => Math.max(modifier.value, 0));
     return shares.length ? Math.floor((Number(this.system?.resources?.health?.max) || 0) * Math.min(...shares)) : Infinity;
+  }
+
+  /**
+   * Whether any rule on it (or on `item`, an Action's own) is a Modifier on one of `domains`, holding now or not: what is
+   * read for many levels or Actions at once asks this first.
+   */
+  hasModifiers(domains, item=null) {
+    const on = owner => (owner?.ruleElements ?? []).some(rule => (normalizeRuleElementType(rule?.type) === "Modifier") && [rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector].flat()
+      .some(domain => domains.includes(domain)));
+    return on(item?.system) || cachedRules(this, `modifiers:${domains.join()}`, () => [...grantOwners(this), ...this.auraOwners()].some(on));
+  }
+
+  /** The casts it keeps, when a new concentration must end one of several (crowdedConcentrations); null otherwise. */
+  crowdedConcentrations() {
+    return crowdedConcentrations(this);
   }
 
   /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */
@@ -733,6 +749,11 @@ export default class WildPathActor extends Actor {
     return grantedSensesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
+  /** The creatures this one is unseen by, as Invisible to them alone (`Unseen`): a predicate each. */
+  getUnseenBy() {
+    return unseenByFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
   /** The light this creature's grants shed (`GrantLight`): `{bright, dim, angle}`. */
   getGrantedLights() {
     return grantedLightsFromRuleElements(grantOwners(this), ruleContext(this));
@@ -1035,14 +1056,14 @@ export default class WildPathActor extends Actor {
    * `inPlace` (a possession whose creature stands in its body's place: `{tokenUuid, formTokenUuid, formEffectGroup,
    * from}`) is stored as it is, for the ending to trade the two Tokens back and end that group (`releasePlace`).
    * @param {{takes?: string[], keepItemTypes?: string[], temporaryHealth?: number, untilTemporaryHealthLost?: boolean,
-   *   concentrationRef?: string, concentrationOrigin?: string|null, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
+   *   concentrationRef?: string, concentrationOrigin?: string|null, concentrationCast?: string|null, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
    *   status?: string|null, copies?: string[], hitPoints?: "form"|"fresh"|null,
    *   inPlace?: {tokenUuid: string|null, formTokenUuid: string|null, formEffectGroup: string|null,
    *     from: {x: number, y: number}|null}|null}} [policy]
    * @returns {Promise<ActiveEffect>}
    */
   async transform(form, {takes=DEFAULT_FORM_STATISTICS, keepItemTypes=DEFAULT_KEPT_ITEM_TYPES, temporaryHealth=0,
-    untilTemporaryHealthLost=false, concentrationRef=null, concentrationOrigin=null, duration=null, keepsSpellcasting=false, status=null,
+    untilTemporaryHealthLost=false, concentrationRef=null, concentrationOrigin=null, concentrationCast=null, duration=null, keepsSpellcasting=false, status=null,
     copies: copiedTypes=DEFAULT_COPIED_ITEM_TYPES, hitPoints=null, inPlace=null}={}) {
     if ( this.transformation ) await this.revertTransformation();
     // The creature's Tokens take the form's size; each one's own is kept to restore on revert.
@@ -1069,7 +1090,7 @@ export default class WildPathActor extends Actor {
         ...(inPlace ? {inPlace: {...inPlace}} : {})},
       // It ends with its caster's concentration (sustainedEffects), as a lasting area's marker does.
       ...(concentrationRef ? {conditionEffect: {concentration: {sourceRef: concentrationRef,
-        ...(concentrationOrigin ? {originRef: concentrationOrigin} : {})}}} : {})}},
+        ...(concentrationOrigin ? {originRef: concentrationOrigin} : {}), ...(concentrationCast ? {cast: concentrationCast} : {})}}} : {})}},
       ...(duration ? {duration: {value: duration.value, units: duration.units}} : {})
     }]);
     if ( temporaryHealth > 0 ) await this.update({"system.resources.health.temp": Math.max(existingTemporaryHealth, temporaryHealth)});

@@ -891,11 +891,13 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                     await token.actor.updateEmbeddedDocuments("Item", updates);
                 await token.actor?.syncItemRecords?.();
             }
+        const cast = state?.input?.concentrationCast;
         if (spec.concentration)
             await caster.createEmbeddedDocuments?.("ActiveEffect", [{ type: "effect", system: {},
                     name: game.i18n?.format("WILDPATH.AREA.Concentrating", { area: definition?.label ?? base.name ?? "" }) ?? "",
                     flags: { wildpath: { summonTokens: { sceneId: scene.id, tokenIds: tokens.map(token => token.id) },
-                            conditionEffect: { concentration: { sourceRef: `token:${casterToken.id}` } } } } }]);
+                            conditionEffect: { concentration: { sourceRef: `token:${casterToken.id}`,
+                                    ...(cast ? { cast } : {}) } } } } }]);
         if (killed)
             for (const corpse of killed.slice(0, count))
                 await corpse.update({ "flags.wildpath.risen": true });

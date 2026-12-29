@@ -275,6 +275,21 @@ function randomDirections(grid) {
     const turn = grid.columns ? 0 : Math.PI / 6;
     return Array.from({ length: 6 }, (_, face) => ({ x: Math.sin(turn + (face * Math.PI / 3)), y: -Math.cos(turn + (face * Math.PI / 3)) }));
 }
+/**
+ * The point a creature moves away from to go a rolled way (randomDirections), by the dice policy; null when the die is
+ * closed unrolled.
+ */
+export async function randomOrigin(token, game) {
+    const { grid } = token.parent;
+    const ways = randomDirections(grid);
+    const rolled = await rollAmount({ type: "dice", number: 1, faces: ways.length }, {}, game.i18n?.localize?.("WILDPATH.PUSH.Direction") ?? null, { game: game });
+    if (!rolled)
+        return null;
+    const way = ways[Math.max(1, Math.min(rolled.total, ways.length)) - 1];
+    const centre = centreOf(token);
+    const size = grid.sizeX ?? grid.size ?? 100;
+    return { x: centre.x - (way.x * size), y: centre.y - (way.y * size) };
+}
 export function createFoundryForcedMovement({ game, logger = console, fromUuid, coordinator = null, resolveAction = null, fall = null }) {
     const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
     let sequence = 0;
@@ -399,7 +414,14 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
                 moved.push(token);
                 continue;
             }
-            const pushed = pushFeet(spec, feet, state, token.id) - (Number(reduction[token.id]) || 0);
+            const full = pushFeet(spec, feet, state, token.id);
+            // What its own rules take off any push or pull (or add to it), when it moves at all; one it aimed at itself is its own.
+            // Not a Modifier on `all`, which is for rolls.
+            const ways = ["pushed", spec.toward ? "pushed.toward" : "pushed.away"];
+            const resisted = ((full > 0) && (token !== source)) ? (token.actor
+                ?.getStatistic?.(ways, { auras: true })?.applied ?? []).filter(({ domains }) => [...(domains ?? [])].some(domain => ways.includes(domain)))
+                .reduce((total, { value }) => total + (Number(value) || 0), 0) : 0;
+            const pushed = full + resisted - (Number(reduction[token.id]) || 0);
             const fields = (pushed > 0) ? pushFields(pushed, scene.grid) : 0;
             if (!fields)
                 continue;
@@ -416,15 +438,11 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             const at = centreOf(token);
             let origin = line ? { x: at.x - line.x, y: at.y - line.y } : fromOf(token);
             if (spec.random) {
-                const ways = randomDirections(scene.grid);
-                const rolled = await rollAmount({ type: "dice", number: 1, faces: ways.length }, {}, game.i18n?.localize?.("WILDPATH.PUSH.Direction") ?? null, { game: game });
+                const rolled = await randomOrigin(token, game);
                 // Closed unrolled: it stays.
                 if (!rolled)
                     continue;
-                const way = ways[Math.max(1, Math.min(rolled.total, ways.length)) - 1];
-                const centre = centreOf(token);
-                const size = scene.grid.sizeX ?? scene.grid.size ?? 100;
-                origin = { x: centre.x - (way.x * size), y: centre.y - (way.y * size) };
+                origin = rolled;
             }
             const destination = aimed ? forcedDestination(token, token.getCenterPoint({ x: aimed.x, y: aimed.y }), fields, { toward: true, blocked, until: { x: aimed.x, y: aimed.y } }) : forcedDestination(token, origin, fields, { toward: spec.toward === true, blocked });
             const start = standingAt(token);

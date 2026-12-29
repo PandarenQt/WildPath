@@ -119,6 +119,23 @@ third creature ended in the same commit (`wildpath.representative-actions`).
 Live (two browsers, 14.369): QA Caster's Hunter's Mark was on the Bandit Captain. Casting Hex on QA Saver
 ("Hexed Wisdom") removed the mark from the Captain, and the Saver kept the Hex.
 
+## Several concentrations (2026-12-29)
+
+A creature keeps one concentration plus the sum of its `concentration.max` Modifiers (`concentrationLimit`), never fewer
+than one. With a limit of one everything above holds unchanged and nothing below is stored.
+- **What belongs to one cast.** With a higher limit, what a cast starts is stamped with it: `concentration.cast` on each
+  effect and marker, `concentrationCast` on a lasting area's flag, both optional (`<time it was cast>:<spell>`). `concentrationGroups` groups what a creature sustains by it. Without a stamp (from before the
+  rule), all of it is one group.
+- **One too many** asks which kept spell ends, as a choice on the Action (`ends-concentration`), and only that one ends
+  when the Action completes. A kept spell cast again is one more like any other; its follow-ups go on with the newest.
+- **Hurt:** one concentration save for each kept spell, named in the prompt and on the card. A failed one ends its own
+  cast's effects, areas and summons. Incapacitated or dead ends all of them.
+- **The action bar** shows a chip for each, with its own End.
+- shortcuts: a reaction's concentration neither ends an earlier one nor is stamped; losing the rule ends nothing at once,
+  the next concentration trims to the new limit.
+- **Cast without needing concentration:** an always-on `castOption` whose `set-duration` has `concentration: false`
+  (classes-and-spellcasting.md, "Cast options") starts none, so it ends none.
+
 ## What It Does Not Do Yet
 
 ConcentrationResolver does not:

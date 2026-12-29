@@ -75,7 +75,7 @@ function slotChoices(item, actor, cost) {
     if (!request)
         return { slots: null, cheapest: [] };
     return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null : request.options.map(option => ({ choiceId: request.id,
-            optionId: option.paymentOptionId ?? option.id, level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+            optionId: option.paymentOptionId ?? option.id, level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
             // Its button's text in place of its level (a Ritual).
             ...(option.metadata?.freeCastAs?.name ? { name: option.metadata.freeCastAs.name } : {}),
             labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ") })) };

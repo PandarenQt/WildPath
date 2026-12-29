@@ -20,6 +20,8 @@ const {default: WildPathCombatant} = await import("../module/documents/combatant
 const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, dropVerdict, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
 const {foundryActorSystemSnapshot} = await import("../module/adapters/foundry-v14-actor-system-adapter.mjs");
+const {withCastOptions} = await import("../module/helpers/cast-options.mjs");
+const {concentrationLimit} = await import("../module/helpers/effect-sources.mjs");
 const {spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 const {AURA_KINDS, ROLL_OUTCOMES, WHILE_PREDICATES, defaultRule, readableWhiles, ruleDomains, ruleIssues, rulesToRows} =
@@ -44,6 +46,8 @@ const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), 
   // Attacks another one opened (AttackOpening), which leave out the ability modifier.
   ...["melee", "ranged"].map(type => { const definition = attackWith(type, "weapon"); definition.attack.abilityDamage = false; return definition; })];
 const MEND = {tags: ["spell"], healing: [{id: "mend", healingType: "healing", expression: {type: "dice", number: 1, faces: 8}}]};
+
+const BOLT = {tags: ["spell"], configuration: [{id: "spell-slot", type: "resource", levelByResourceId: {"spell-slot.1": 1, "spell-slot.2": 2}}]};
 
 /** Everything the engine works out of `actor`'s rolls: as attacker, target, saver, checker, and by what it receives. */
 function everyRoll(actor, {context={attack: {}}}={}) {
@@ -71,7 +75,8 @@ function everyRoll(actor, {context={attack: {}}}={}) {
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
     resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes(),
     spellDcBreakdowns(actor), actor.getDamageProfile(), actor.healingCeiling(),
-    foundryActorSystemSnapshot(Object.assign(Object.create(actor), {toObject: () => ({system: {}})})).temporaryHealthReceived]);
+    foundryActorSystemSnapshot(Object.assign(Object.create(actor), {toObject: () => ({system: {}})})).temporaryHealthReceived,
+    withCastOptions(BOLT, actor).configuration, concentrationLimit(actor)]);
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space and damage-attack-rules tests), or as a shot is paid for (ammunition); prepared spells and breath (creature-grants test). */
@@ -79,6 +84,8 @@ const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "move
   "reach.touch": 1, range: 1, "range.normal": 1, "range.long": 1, "range.multiplier": 1, ammunition: 1,
   // As its creature attunes (attunement-groups and actor-sheet-forbid tests).
   "attunement.max": 1,
+  // As it is pushed (forced-movement test).
+  pushed: 1, "pushed.away": 1, "pushed.toward": 1,
   // As its creature falls (falling test).
   "fall.ignored": 1, "fall.glide": 1};
 
@@ -114,7 +121,7 @@ test("a new reroll of damage dice is on its own low dice, not on every die of th
 test("every domain an aura's row offers reaches the creature in the aura", () => {
   const bare = everyRoll(creature());
   for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {
-    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked|ammunition|fall)/u); continue; }
+    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked|ammunition|fall|pushed)/u); continue; }
     const rule = defaultRule(kind, "r");
     assert.ok(everyRoll(creature([], {auras: [{...rule, data: {...rule.data, domains: [domain]}}]})) !== bare, `${kind}: ${domain}`);
   }

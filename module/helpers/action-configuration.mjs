@@ -588,6 +588,13 @@ function inferResourceOptionMetadata({resources, choiceDefinition, selectedResou
     metadata.castingLevel = finiteNumber(choiceDefinition.metadata.freeCastLevel);
     if ( choiceDefinition.metadata.freeCastAs ) metadata.freeCastAs = clonePlain(choiceDefinition.metadata.freeCastAs);
   }
+  // What its creature's rules make that level count as (withCountedLevels); `slotLevel`: the slot's own, which is spent.
+  const slot = resources.some(resource => String(resource.resourceId ?? "").includes("spell-slot."));
+  const counted = finiteNumber(choiceDefinition.metadata?.countsAs?.[slot ? "slot" : "other"]?.[metadata.castingLevel]);
+  if ( counted != null ) {
+    if ( slot ) metadata.slotLevel = metadata.castingLevel;
+    metadata.castingLevel = counted;
+  }
   return metadata;
 }
 
@@ -1739,13 +1746,14 @@ export const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => Str
 export const castsWithSlot = (plan, tags) => spendsSpellSlot(plan) && (tags ?? []).some(tag => SLOT_CAST_TAGS.includes(tag));
 
 /** The level of the spell slot a resolved configuration spends, or null: a cast paid with an item's charges, or free, has a `castingLevel` but no slot. */
-export const spentSlotLevel = configuration => (spendsSpellSlot(configuration?.selectedPaymentPlan) ? configuration.castingLevel ?? null : null);
+export const spentSlotLevel = configuration => (spendsSpellSlot(configuration?.selectedPaymentPlan) ? configuration.slotLevel ?? configuration.castingLevel ?? null : null);
 
 /** The level a cast's choices make it: its slot's, or a fixed one's. */
 const castingLevelOf = selections => firstDefined(selections.map(selection => finiteNumber(selection.metadata?.castingLevel)));
 
 function createResolvedConfiguration({baseDefinition, effectiveDefinition, discovery, selections, applied, payment}) {
   const castingLevel = castingLevelOf(selections);
+  const slotLevel = firstDefined(selections.map(selection => finiteNumber(selection.metadata?.slotLevel)));
 
   return {
     id: `configuration:${effectiveDefinition.id}`,
@@ -1757,6 +1765,8 @@ function createResolvedConfiguration({baseDefinition, effectiveDefinition, disco
     selectedPaymentPlan: clonePlain(payment.selectedPaymentPlan),
     selectedPaymentOptionId: payment.selectedPaymentOptionId ?? null,
     castingLevel: castingLevel ?? null,
+    // Only when the slot's own level is another (`castingLevel` Modifiers).
+    ...((slotLevel != null) ? {slotLevel} : {}),
     payment: {
       discovery: clonePlain(payment.discovery),
       selectedPaymentOptionId: payment.selectedPaymentOptionId ?? null,

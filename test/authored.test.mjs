@@ -499,6 +499,7 @@ test("the check knows the damage, test, area and economy building blocks, and te
   assert.match(told(auto("test.resolved", least("event.data.failures", 2))), /does not tell this fact/);
   assert.equal(told(rule("ConditionImmunity", {conditions: ["suffocating", "drowning"]})), "");
   assert.equal(told(rule("ResourceCap", {resources: ["deathSaves"], maximum: 0})), "");
+  assert.equal(told(use({range: {type: "special"}, targeting: {type: "single"}, swapInitiative: true})), "", "trading Initiative is a known part of an Action");
   assert.equal(told(use({effects: [{type: "effect", name: "Gloom", slug: "@{item}-gloom", ruleElements: [], endsWhen: ["itemLost", {when: "place", where: is("environment.water", false)}]}]})), "");
   assert.equal(told(use({range: {type: "special"}, targeting: {type: "single"}, ends: {control: "hostile"}})), "");
   assert.match(told(use({range: {type: "special"}, targeting: {type: "none"}, ends: {control: "hostile"}})), /act on the summoned creature/);

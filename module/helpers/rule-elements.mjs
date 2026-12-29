@@ -24,6 +24,7 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   REVEAL: "Reveal",
   GRANT_MOVEMENT: "GrantMovement",
   GRANT_SENSE: "GrantSense",
+  UNSEEN: "Unseen",
   GRANT_LIGHT: "GrantLight",
   GRANT_LANGUAGE: "GrantLanguage",
   ROLL_MODE: "RollMode",
@@ -147,6 +148,7 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.REVEAL, revealRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_MOVEMENT, grantMovementRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_SENSE, grantSenseRuleElement],
+    [RULE_ELEMENT_TYPES.UNSEEN, unseenRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_LIGHT, grantLightRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_LANGUAGE, grantLanguageRuleElement],
     [RULE_ELEMENT_TYPES.TRIGGER, triggerRuleElement],
@@ -995,6 +997,11 @@ export function grantedSensesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_SENSE], "senses", context);
 }
 
+/** The creatures a creature is unseen by (`Unseen`): the predicate of each rule, judged on the one that looks. */
+export function unseenByFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.UNSEEN], "unseenBy", context);
+}
+
 /** The light a creature's grants shed (`GrantLight`): `{bright, dim, angle}`, one per grant. */
 export function grantedLightsFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_LIGHT], "lights", context);
@@ -1044,7 +1051,8 @@ const REVEAL_DETAILS = ["defenses", "damage"];
 /**
  * A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. With `add`, those feet
  * are added to that sense where its creature has it from elsewhere, and give nothing where it has not; with `extend` they
- * are added there, and give the sense out to `range` where it has not.
+ * are added there, and give the sense out to `range` where it has not. `of`: a predicate on another creature, only those it
+ * holds for being noticed by it (`system.limitedSenses`, senses.mts), with neither.
  */
 function grantSenseRuleElement(ruleElement, context) {
   const data = ruleElement.data;
@@ -1054,9 +1062,30 @@ function grantSenseRuleElement(ruleElement, context) {
   }
   if ( data.extend && (data.sense === "blindBeyond") ) return handlerFailure("GrantSense extend does not apply to blindBeyond, a limit.");
   if ( data.add && (data.sense === "blindBeyond") ) return handlerFailure("GrantSense add does not apply to blindBeyond, a limit.");
+  if ( data.of !== undefined ) {
+    if ( !LIMITED_SENSES.includes(data.sense) ) return handlerFailure(`GrantSense of goes with ${LIMITED_SENSES.join(", ")} only.`);
+    if ( data.add || data.extend || !isPredicate(data.of) ) return handlerFailure("GrantSense of is a predicate on the creature noticed, without add or extend.");
+  }
   const range = evaluateNumeric(data.range ?? data.value ?? 0, context);
   if ( !range.ok ) return range;
-  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), ...(data.extend ? {extend: true} : {}), source: ruleElementSource(ruleElement)}]});
+  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), ...(data.extend ? {extend: true} : {}),
+    ...(data.of ? {of: data.of} : {}), source: ruleElementSource(ruleElement)}]});
+}
+
+/** The senses that can notice only some creatures (`of`): those that show a creature darkness or being Invisible would hide. */
+export const LIMITED_SENSES = Object.freeze(["blindsight", "tremorsense", "truesight", "seeInvisibility", "etherealSight"]);
+
+/** Whether `value` is a predicate its evaluator can read. */
+const isPredicate = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value) && (Object.keys(value).length > 0)
+  && (evaluatePredicate(value, {tags: []}).code !== PREDICATE_CODES.INVALID);
+
+/**
+ * Its creature can't be seen by the creatures `by` holds for (a predicate on the one that looks: its type, its conditions,
+ * `fromSource.<status>`, one it has from this creature), as if it had the Invisible condition toward them alone
+ * (`system.unseenBy`, senses.mts).
+ */
+function unseenRuleElement({data}) {
+  return isPredicate(data.by) ? success({unseenBy: [data.by]}) : handlerFailure("An Unseen RuleElement requires by, a predicate on the creature that looks.");
 }
 
 /**
@@ -1449,7 +1478,7 @@ const EVERY_DIE = 1000;
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
-  "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
+  "automatic-miss": /^(attack|attacked)(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
   "ability-damage": /^damage(\.|$)/, "roll-twice": /^healing\.hitDie$/, "minimum-die": /^healing\.hitDie$/, half: DEALT_DAMAGE, "leaves-one": DEALT_DAMAGE, "no-last-stand": DEALT_DAMAGE, "ignore-reduction": DEALT_DAMAGE, "lower-immunity": /^damage(\.|$)/,
   "critical-on-margin": /^attack(\.|$)/
 });
@@ -1486,7 +1515,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // `attacked`, each hit against it. `double` on `damage.*`: the damage its creature's Actions deal counts twice, before the
   // damaged creature's Immunity and Resistance (a siege weapon against an object). Both are judged for each target, their
   // predicate seeing it (`attack.targetType`).
-  // `automatic-miss`: on `attacked`, every attack on it misses, whatever the d20 (a Rakshasa against spells); it wins over the
+  // `automatic-miss`: on `attacked`, every attack on it misses, whatever the d20 (a Rakshasa against spells); on `attack`,
+  // every attack of its own does (an effect a failed save left on it, until its next attack roll); it wins over the
   // two that change a hit.
   // `no-critical`: on `attack` or `attacked`, its hits, or hits on it, are never Critical Hits (a natural 20 still hits), and
   // it wins over `critical-on-hit`. `critical-on-doubles`: on `attack`, its hit is a Critical Hit when both d20s of its
@@ -1714,20 +1744,23 @@ function unremovableRuleElement({data}) {
   return success(emptyContributions());
 }
 
-/** The ways a `Compel` directs its creature's own movement, measured from its effect's giver (foundry-v14-fear.mts). */
-export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside"]);
-/** The creatures a `Compel` lets its creature attack: only the nearest it can see. */
-export const COMPEL_ATTACKS = Object.freeze(["nearest"]);
+/** The ways a `Compel` directs its creature's own movement, measured from its anchor (foundry-v14-fear.mts), or a rolled way. */
+export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside", "random"]);
+/** The creatures a `Compel` lets its creature attack: only the nearest it can see, its anchor, or one at random. */
+export const COMPEL_ATTACKS = Object.freeze(["nearest", "anchor", "random"]);
 
 /**
  * What a compulsion makes its creature do (frightened, Command, a berserk golem, Compelled Duel):
  * `{move?: "away" | "toward" | "within" | "outside", feet?, attack?: "nearest"}`. `move` is measured from its effect's
  * giver: no willing step closer (`away`) or farther (`toward`), none farther while more than `feet` away (`within`: a
  * leash), none closer while within `feet` (`outside`: a keep-out). `attack: "nearest"` lets its attacks target only the
- * nearest creature it can see. Read from effects only, where its giver is known.
+ * nearest creature it can see, `"anchor"` only its anchor while it can see it. `anchor` is what both are measured from
+ * instead of the giver: `"nearest"` (the nearest creature it can see) or `{condition}` (the creatures with that condition
+ * or mark from the giver). `forced`: it does so as its turn starts (foundry-v14-forced-turns.mts), and only then may
+ * `move` or `attack` be `"random"`. Read from effects only, where its giver is known.
  */
 function compelRuleElement(ruleElement) {
-  const {move, feet, attack} = ruleElement.data;
+  const {move, feet, attack, anchor, forced} = ruleElement.data;
   if ( (move == null) && (attack == null) ) return handlerFailure("A Compel RuleElement requires move or attack.");
   if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
     return handlerFailure(`A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
@@ -1739,8 +1772,15 @@ function compelRuleElement(ruleElement) {
   if ( (attack != null) && !COMPEL_ATTACKS.includes(attack) ) {
     return handlerFailure(`A Compel RuleElement's attack is one of ${COMPEL_ATTACKS.join(", ")}.`);
   }
+  if ( (forced !== undefined) && (forced !== true) ) return handlerFailure("A Compel RuleElement's forced is true.");
+  if ( [move, attack].includes("random") && !forced ) return handlerFailure("A Compel RuleElement's random move or attack requires forced.");
+  if ( anchor != null ) {
+    const condition = (typeof anchor === "object") && (Object.keys(anchor).length === 1) && (typeof anchor.condition === "string") && anchor.condition.trim();
+    if ( (anchor !== "nearest") && !condition ) return handlerFailure("A Compel RuleElement's anchor is nearest or {condition}.");
+    if ( (!move || (move === "random")) && (attack !== "anchor") ) return handlerFailure("A Compel RuleElement's anchor goes with a move that isn't random, or attack anchor.");
+  }
   return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
-    source: ruleElementSource(ruleElement)}]});
+    ...(anchor ? {anchor} : {}), ...(forced ? {forced} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 /** The failure for the first invalid or unknown rule a rule grants (an Aura's, a SummonRules'), or null. */
@@ -2008,6 +2048,7 @@ function emptyContributions() {
     },
     movement: [],
     senses: [],
+    unseenBy: [],
     lights: [],
     languages: [],
     rollModes: [],

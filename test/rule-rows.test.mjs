@@ -106,13 +106,14 @@ test("a while on a status no condition lists stays chosen: an untouched form wou
 test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants none of them", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType"];
+  const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType", "unseen"];
   const rules = [...kinds.map(kind => defaultRule(kind, kind)), ...Object.keys(ROLL_OUTCOMES).map(outcome => ({id: outcome, type: "RollOutcome",
     data: {outcome: outcome === "critical-widen" ? "critical-range" : outcome, widen: 1}}))];
   const {rows, ctx} = ruleRowsContext(rules, {prefix: "wildpath.rules", list: "item"});
-  assert.deepEqual(rows.slice(5).flatMap(row => Object.values(row.appliesToChoices)).filter(label => /WILDPATH|undefined/u.test(label)), []);
+  assert.deepEqual(rows.slice(6).flatMap(row => Object.values(row.appliesToChoices)).filter(label => /WILDPATH|undefined/u.test(label)), []);
   assert.deepEqual(rows[1].capChoices.filter(choice => typeof lookup(choice.label) !== "string"), []);
   assert.deepEqual(rows[1].capChoices.filter(choice => choice.on).map(choice => choice.id), ["movement"]);
+  assert.deepEqual(Object.values(ctx.sensed).filter(label => /undefined/u.test(label) || (label.startsWith("WILDPATH.") && (typeof lookup(label) !== "string"))), []);
   assert.deepEqual([...kinds, "rollOutcome"].filter(kind => kind in ctx.nestedKinds), []);
 });
 
@@ -141,4 +142,11 @@ test("only a rule judged on an attack or its damage offers what its target is; o
   assert.match(rows[1].whileChoices["@target:object"], new RegExp(format("WILDPATH.RULES.While.object"), "u"));
   assert.match(rows[2].whileChoices["@target:undead"] ?? "", new RegExp(format("WILDPATH.CREATURE_TYPES.Undead"), "u"), "a stored one is kept, by name");
   assert.equal(rows[3].appliesToChoices.tool, lookup("WILDPATH.RULES.Domain.tool"));
+});
+
+test("a compulsion is offered on an effect, on an Item only where one already is", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const offered = (list, kind) => "compel" in ruleRowsContext([defaultRule(kind, "r")], {prefix: "wildpath.rules", list}).rows[0].kinds;
+  assert.deepEqual([offered("effect", "bonus"), offered("effect:0", "bonus"), offered("item", "bonus"), offered("item", "compel")], [true, true, false, true]);
 });

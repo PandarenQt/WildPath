@@ -139,6 +139,8 @@ test("no-critical: a natural 20 is a plain hit on that target alone, and wins ov
   const safe = creature([outcome("critical-on-hit", ["attacked"]), outcome("no-critical", ["attacked"]), outcome("automatic-miss", ["attacked"])]);
   assert.equal(attackForcedOutcome(safe, {type: "ranged"}), "automatic-miss", "a miss wins over both");
   assert.equal(attackForcedOutcome(creature(), {type: "melee", attacker: creature([outcome("no-critical", ["attack.weapon"])]), definition: maul}), "no-critical", "the attacker's own");
+  const dazed = creature([outcome("automatic-miss", ["attack"])]);
+  assert.equal(attackForcedOutcome(creature(), {type: "melee", attacker: dazed, definition: maul}), "automatic-miss", "its own attacks miss");
 });
 
 test("a forced outcome on a check asks no roll; one on Initiative or an unread domain is refused by name", () => {

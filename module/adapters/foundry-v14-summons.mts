@@ -966,10 +966,12 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       if ( updates.length ) await token.actor!.updateEmbeddedDocuments!("Item", updates);
       await token.actor?.syncItemRecords?.();
     }
+    const cast = (state as {input?: {concentrationCast?: string}} | null | undefined)?.input?.concentrationCast;
     if ( spec.concentration ) await caster.createEmbeddedDocuments?.("ActiveEffect", [{type: "effect", system: {},
       name: game.i18n?.format("WILDPATH.AREA.Concentrating", {area: definition?.label ?? base.name ?? ""}) ?? "",
       flags: {wildpath: {summonTokens: {sceneId: scene.id, tokenIds: tokens.map(token => token.id)},
-        conditionEffect: {concentration: {sourceRef: `token:${casterToken.id}`}}}}}]);
+        conditionEffect: {concentration: {sourceRef: `token:${casterToken.id}`,
+          ...(cast ? {cast} : {})}}}}}]);
     if ( killed ) for ( const corpse of killed.slice(0, count) ) await corpse.update!({"flags.wildpath.risen": true});
     await joinCombat(combat, casterToken, tokens, summonInitiative(spec, base));
     // Last: its Hit Points, its place in the turn order and its conditions are read above.

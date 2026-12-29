@@ -67,6 +67,45 @@ export function sustainsEffect(actor, effect, holder, refs, game=globalThis.game
 }
 
 /**
+ * How many concentrations `actor` keeps at once: 1, and more with its `concentration.max` Modifiers. Every creature without
+ * one keeps exactly one, and nothing of its casts is told apart.
+ */
+export function concentrationLimit(actor) {
+  if ( !actor?.hasModifiers?.(["concentration.max"]) ) return 1;
+  const more = (actor.getStatistic("concentration.max", {auras: true}).applied ?? [])
+    .filter(modifier => [...(modifier.domains ?? [])].includes("concentration.max")).reduce((total, {value}) => total + (Number(value) || 0), 0);
+  return Math.max(1 + Math.trunc(more), 1);
+}
+
+/** The cast a concentration's effect is of (`concentration.cast`: `<time>:<spell>`), "" for one that says none. */
+export const concentrationCast = effect => String(effect?.flags?.wildpath?.conditionEffect?.concentration?.cast ?? "");
+
+/** `sustained` (`{holder, effect}`: sustainedEffects) by the cast each is of, oldest first: `[{cast, entries}]`. Those that say none are one. */
+export function concentrationGroups(sustained) {
+  const groups = new Map();
+  for ( const entry of sustained ) {
+    const cast = concentrationCast(entry.effect);
+    groups.set(cast, [...(groups.get(cast) ?? []), entry]);
+  }
+  return [...groups].map(([cast, entries]) => ({cast, entries})).sort((a, b) => (Number.parseInt(a.cast, 10) || 0) - (Number.parseInt(b.cast, 10) || 0));
+}
+
+/** The concentrations (`held`, concentrationGroups) a new one ends, so that no more than `limit` are kept: `chosen`'s first, then the oldest. */
+export function endedByNew(held, limit, chosen=null) {
+  return [...held.filter(({cast}) => cast === chosen), ...held.filter(({cast}) => cast !== chosen)].slice(0, Math.max(held.length - limit + 1, 0));
+}
+
+/**
+ * The cast the effects of an Action are stamped with, or null for none: a new one of a creature that keeps several, or
+ * for a follow-up (`starts` false) the newest of its `spell` still held, else the newest.
+ */
+export function castFor({held, limit, starts, spell, now=Date.now()}) {
+  if ( starts ) return (limit > 1) ? `${Math.max(now, (Number.parseInt(held.at(-1)?.cast, 10) || 0) + 1)}:${spell}` : null;
+  const of = ({cast}) => cast.slice(cast.indexOf(":") + 1) === spell;
+  return (held.findLast(of) ?? held.at(-1))?.cast || null;
+}
+
+/**
  * `value` with each save DC worked out from the creature that gave it (`dc: {valueExpression, fromSource: true}`) as the
  * number `dcOf` makes of it; one it can't work out stays as written, for effectActionDefinition to read.
  */

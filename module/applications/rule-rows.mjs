@@ -1,9 +1,10 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_PREDICATES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {alignmentKey} from "../helpers/creature-facts.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
+import {COMPEL_ATTACKS, COMPEL_MOVES, LIMITED_SENSES} from "../helpers/rule-elements.mjs";
 import {SENSES} from "../helpers/senses.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
 
@@ -15,7 +16,8 @@ const DOMAIN_KEYS = {
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "dc.spell": "spellDc", "dc.feature": "featureDc", "dc.escape": "escapeDc", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
   "speed.dash.feet": "dashFeet", reach: "reach", "spells.prepared": "preparedSpells", breath: "breath", "reach.touch": "reachTouch",
-  range: "range", "range.normal": "rangeNormal", "range.long": "rangeLong", "range.multiplier": "rangeMultiplier", ammunition: "ammunition", "defense.damageThreshold": "damageThreshold", "healing.received.ceiling": "healingCeiling", "temporaryHealth.received": "temporaryHealthReceived", "fall.ignored": "fallIgnored", "fall.glide": "fallGlide", "attunement.max": "attunementSlots", damage: "damage", "damage.melee": "damageMelee",
+  pushed: "pushed", "pushed.away": "pushedAway", "pushed.toward": "pushedToward",
+  range: "range", "range.normal": "rangeNormal", "range.long": "rangeLong", "range.multiplier": "rangeMultiplier", ammunition: "ammunition", "defense.damageThreshold": "damageThreshold", "healing.received.ceiling": "healingCeiling", "temporaryHealth.received": "temporaryHealthReceived", "fall.ignored": "fallIgnored", "fall.glide": "fallGlide", "attunement.max": "attunementSlots", castingLevel: "castingLevel", "castingLevel.slot": "castingLevelSlot", "castingLevel.ceiling": "castingLevelCeiling", "concentration.max": "concentrationMax", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", passive: "passive", "passive.perception": "passivePerception", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", healing: "healing", "healing.spell": "healingSpell", "healing.received": "healingReceived",
   "healing.hitDie": "healingHitDie", "damage.received": "damageReceived", tool: "tool", "weapon.simple": "weaponSimple", "weapon.martial": "weaponMartial", "weapon.{item}": "weaponThis",
@@ -38,6 +40,12 @@ function domainLabel(domain) {
 }
 
 const creatureTypeKey = type => `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`;
+
+/** Which creatures a sense notices alone, or its creature is unseen by: "Undead", "those Charmed by it". */
+function creatureLabel(key) {
+  if ( key.startsWith("from:") ) return game.i18n.format("WILDPATH.RULES.Creature.from", {condition: game.i18n.localize(CONFIG.WILDPATH.CONDITIONS[key.slice(5)]?.name ?? key.slice(5))});
+  return CREATURE_TYPE_IDS.includes(key) ? creatureTypeKey(key) : `WILDPATH.RULES.Creature.${key}`;
+}
 
 /** "the target is an Undead", for a creature type or "object". */
 function targetLabel(type) {
@@ -128,6 +136,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
   // Every other kind is read from a creature's own owners, so an aura's rules can't be one.
   const nestedKinds = options(AURA_KINDS, "WILDPATH.RULES.Kind.");
+  const owner = list;
   const view = (list, namePrefix, fieldPrefix, path, inAura=false) => list.map((row, index) => {
     const name = `${namePrefix}.${index}`;
     const key = `${fieldPrefix}.${index}`;
@@ -135,17 +144,23 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     return {
       ...row, name, path: at.join("."),
       // One an aura already holds stays its kind: a select without it would post its first.
-      kinds: (inAura && !(row.kind in nestedKinds)) ? {...nestedKinds, [row.kind]: kinds[row.kind]} : (inAura ? nestedKinds : kinds),
+      kinds: (inAura && !(row.kind in nestedKinds)) ? {...nestedKinds, [row.kind]: kinds[row.kind]} : inAura ? nestedKinds
+        // A compulsion is an effect's: on an Item it does nothing (foundry-v14-fear.mts).
+        : ((owner === "item") && (row.kind !== "compel")) ? Object.fromEntries(Object.entries(kinds).filter(([kind]) => kind !== "compel")) : kinds,
       isOther: row.kind === "other", isBonus: row.kind === "bonus", isRollMode: row.kind === "rollMode",
       isDamageTypes: ["resistance", "immunity", "vulnerability"].includes(row.kind),
       isProficiency: row.kind === "proficiency", isTool: row.appliesTo === "tool",
-      isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isFlight: row.mode === "fly", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
+      isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isFlight: row.mode === "fly", isSense: row.kind === "sense", isUnseen: row.kind === "unseen",
+      takesCreature: (row.kind === "unseen") || ((row.kind === "sense") && LIMITED_SENSES.includes(row.sense)),
+      isLanguage: row.kind === "language", isResource: row.kind === "resource",
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
       isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
       isTestOffer: row.kind === "testOffer",
       offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         noAttack: row.offerChange === "succeed", after: !OFFERS_BEFORE.includes(row.offerChange), changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
+      isCompel: row.kind === "compel", compelBands: ["within", "outside"].includes(row.compelMove), compelMarked: row.compelAnchor === "condition",
+      compelAnchors: (row.compelMove && (row.compelMove !== "random")) || (row.compelAttack === "anchor"),
       isAttunement: row.kind === "attunement", isAttunementGroup: row.kind === "attunementGroup", isUnremovable: row.kind === "unremovable",
       takesGroup: (row.kind === "bonus") && (row.appliesTo === "attunement.max"),
       // A Trigger does not wait for attunement by itself, unlike every other rule.
@@ -183,6 +198,10 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       modes: options(["advantage", "disadvantage"], "WILDPATH.RULES.Mode."),
       movementModes: options(MOVEMENT_MODES, "WILDPATH.RULES.Movement."),
       senses: options(SENSES, "WILDPATH.SENSES."),
+      creatures: Object.fromEntries(Object.keys(CREATURE_PREDICATES).map(key => [key, creatureLabel(key)])),
+      sensed: {"": "WILDPATH.RULES.Creature.any", ...Object.fromEntries(Object.keys(CREATURE_PREDICATES).map(key => [key, creatureLabel(key)]))},
+      compelMoves: options(["", ...COMPEL_MOVES], "WILDPATH.RULES.Compel.Move."), compelAttacks: options(["", ...COMPEL_ATTACKS], "WILDPATH.RULES.Compel.Attack."),
+      compelFrom: options(["", "nearest", "condition"], "WILDPATH.RULES.Compel.Anchor."),
       languages: options([...LANGUAGES.standard, ...LANGUAGES.rare, "any", "beasts", "telepathy"], "WILDPATH.LANGUAGES."),
       recovery: options(CONFIG.WILDPATH.RESOURCE_RECOVERY, "WILDPATH.RULES.Recovery."),
       affects: options(["allies", "enemies", "all"], "WILDPATH.RULES.Affects."),

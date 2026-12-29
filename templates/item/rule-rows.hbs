@@ -68,6 +68,18 @@
         {{> checkbox name=(concat row.name ".senseAdd") on=row.senseAdd label="WILDPATH.RULES.SenseAdd"}}
         {{> checkbox name=(concat row.name ".senseExtend") on=row.senseExtend label="WILDPATH.RULES.SenseExtend"}}
       {{/if}}
+      {{#if row.takesCreature}}{{#if row.creatureReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>
+        {{else if row.isSense}}{{> choice name=(concat row.name ".creature") from=../ctx.sensed selected=row.creature label="WILDPATH.RULES.Creature.Notices"}}
+        {{else}}{{> choice name=(concat row.name ".creature") from=../ctx.creatures selected=row.creature label="WILDPATH.RULES.Creature.By"}}{{/if}}
+      {{/if}}
+      {{#if row.isCompel}}{{> choice name=(concat row.name ".compelMove") from=../ctx.compelMoves selected=row.compelMove label="WILDPATH.RULES.Compel.MoveLabel"}}
+        {{#if row.compelBands}}<label>{{localize "WILDPATH.RULES.Range"}}
+          <input type="number" name="{{row.name}}.compelFeet" value="{{row.compelFeet}}" min="5" step="5"></label>{{/if}}
+        {{> choice name=(concat row.name ".compelAttack") from=../ctx.compelAttacks selected=row.compelAttack label="WILDPATH.RULES.Compel.AttackLabel"}}
+        {{#if row.compelAnchors}}{{> choice name=(concat row.name ".compelAnchor") from=../ctx.compelFrom selected=row.compelAnchor label="WILDPATH.RULES.Compel.AnchorLabel"}}
+          {{#if row.compelMarked}}<input type="text" name="{{row.name}}.compelCondition" value="{{row.compelCondition}}" placeholder="charmed" aria-label="{{localize "WILDPATH.RULES.Compel.Anchor.condition"}}">{{/if}}{{/if}}
+        {{> checkbox name=(concat row.name ".compelForced") on=row.compelForced label="WILDPATH.RULES.Compel.Forced"}}
+      {{/if}}
       {{#if row.isLanguage}}
         <select name="{{row.name}}.language" aria-label="{{localize "WILDPATH.RULES.LanguageLabel"}}">
           {{selectOptions ../ctx.languages selected=row.language localize=true}}</select>

@@ -10,7 +10,7 @@ import { formatFormula, parseFormula } from "./formula.mjs";
 import { VALUE_EXPRESSION_CODES, evaluateValueExpression, withEventNumbers } from "./value-expressions.mjs";
 import { modifierDice } from "./modifiers.mjs";
 import { WILDPATH } from "../config.mjs";
-import { DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
+import { DEFAULT_RULE_ELEMENT_REGISTRY, LIMITED_SENSES, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
 import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./trigger-builder.mjs";
 import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
@@ -18,7 +18,7 @@ const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "Gra
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
     forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
     proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer",
-    attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable" };
+    attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable", unseen: "Unseen", compel: "Compel" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
 /** The kinds an aura passes on to the creatures in it: only these are read from the auras around a creature (auraOwners). */
@@ -47,7 +47,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "critical-on-margin": { on: ATTACK_DOMAINS, number: "margin", min: 1, max: 30, initial: 10 },
     "critical-on-doubles": { on: ATTACK_DOMAINS },
     "no-critical": { on: ["attacked", ...ATTACK_DOMAINS] },
-    "automatic-miss": { on: ["attacked"] },
+    "automatic-miss": { on: ["attacked", ...ATTACK_DOMAINS] },
     "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
     "damage-types": { on: DAMAGE_DOMAINS, types: true, fromTypes: true, critical: true },
     "reroll-damage-die": { on: [...DAMAGE_DOMAINS, "attacked"], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional" },
@@ -105,7 +105,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
         return [...DAMAGE_DOMAINS, "attacked"];
     return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
         "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold",
-        "healing.received.ceiling", "temporaryHealth.received", "fall.ignored", "fall.glide", "attunement.max", ...DAMAGE_DOMAINS];
+        "healing.received.ceiling", "temporaryHealth.received", "fall.ignored", "fall.glide", "attunement.max", "castingLevel", "castingLevel.slot", "castingLevel.ceiling", "concentration.max", "pushed", "pushed.away", "pushed.toward", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
@@ -149,6 +149,17 @@ export const TARGET_PREDICATES = Object.freeze({
     ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }])),
     ...Object.fromEntries(ALIGNMENT_WORDS.map(word => [`@targetAligned:${word}`, { equals: { path: "attack.targetAlignment", value: word } }]))
 });
+/** The creatures a sense notices alone (`of`) or a creature is unseen by (`by`), by key ("from:<condition>": one it gave). */
+export const CREATURE_PREDICATES = Object.freeze({
+    damaged: { equals: { path: "damaged", value: true } },
+    bloodied: { bloodied: true },
+    ...Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, { equals: { path: "actor.system.details.type", value: type } }])),
+    ...Object.fromEntries(Object.keys(WILDPATH.CONDITIONS)
+        .map(condition => [`from:${condition}`, { equals: { path: `fromSource.${condition}`, value: true } }]))
+});
+/** Its key, "" for none, null for one only Advanced can show. */
+const creatureKey = (predicate) => ((predicate == null) ? "" : (Object.entries(CREATURE_PREDICATES)
+    .find(([, known]) => JSON.stringify(known) === JSON.stringify(predicate))?.[0] ?? null));
 export const TARGET_KINDS = Object.freeze(["bonus", "rollMode", "extraDamage", "rollOutcome"]);
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
 export const WHILE_PREDICATES = Object.freeze({
@@ -204,7 +215,7 @@ export function readableWhiles(kind, domain = "") {
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
     if ((kind === "bonus") && ["healing.received", "healing.received.multiplier", "healing.received.ceiling"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth", "fall"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth", "fall", "castingLevel", "concentration"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -295,6 +306,9 @@ function ruleToRow(rule, abilities) {
         language: typeof data.language === "string" ? data.language : "common",
         range: number(data.range ?? data.value),
         senseAdd: data.add === true, senseExtend: data.extend === true,
+        creature: creatureKey((kind === "unseen") ? data.by : data.of) ?? "", creatureReadOnly: creatureKey((kind === "unseen") ? data.by : data.of) === null,
+        ...((kind === "compel") ? { compelMove: data.move ?? "", compelFeet: number(data.feet) ?? "", compelAttack: data.attack ?? "", compelForced: data.forced === true,
+            compelAnchor: data.anchor?.condition ? "condition" : (data.anchor ?? ""), compelCondition: data.anchor?.condition ?? "" } : {}),
         resourceId: data.resourceId ?? data.resource ?? "",
         resourceLabel: data.label ?? "",
         maximum: maximum ?? "",
@@ -372,7 +386,7 @@ const ROW_DATA = {
     conditionImmunity: ["conditions"],
     reveal: ["details"],
     speed: ["mode", "movementMode", "distance", "value", "hover", "extend", "aloft", "safeDescent"],
-    sense: ["sense", "range", "value", "add", "extend"],
+    sense: ["sense", "range", "value", "add", "extend", "of"],
     language: ["language", "range"],
     resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
     extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
@@ -390,7 +404,9 @@ const ROW_DATA = {
     attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
     creatureType: ["creatureType", "subtype", "mode"],
     attunementGroup: ["group", "shares", "single"],
-    unremovable: ["tags"]
+    unremovable: ["tags"],
+    unseen: ["by"],
+    compel: ["move", "feet", "attack", "anchor", "forced"]
 };
 /**
  * What of a list of RuleElements the rule rows cannot show or edit, as `<Type>` (a type with no row) or
@@ -442,6 +458,8 @@ export function ruleGaps(ruleElements, { abilities = [] } = {}) {
                 gaps.add(`${name}.before`);
             if ((row.kind === "testOffer") && (typeof rule.data?.setNatural === "object"))
                 gaps.add(`${name}.setNatural`);
+            if (row.creatureReadOnly)
+                gaps.add(`${name}.${(row.kind === "unseen") ? "by" : "of"}`);
             if (row.forbidReadOnly)
                 gaps.add(`${name}.actions`);
             const data = { ...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {}) };
@@ -485,6 +503,8 @@ export function defaultRule(kind, id) {
         case "creatureType": return rule({ creatureType: "undead" });
         case "attunementGroup": return rule({ group: "set", shares: true });
         case "unremovable": return rule({ tags: ["curse"] });
+        case "unseen": return rule({ by: clone(CREATURE_PREDICATES.undead) });
+        case "compel": return rule({ attack: "nearest", forced: true });
         case "attunement": return rule({ label: "a spellcaster", spellcaster: true });
         case "aura": return rule({ radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)] });
         default: return { schemaVersion: 1, id, type: "Modifier", data: { domains: ["defense.ac"], value: 1, modifierType: "untyped" } };
@@ -618,6 +638,14 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("add", undefined);
             else if (changed("senseAdd") && row.senseAdd)
                 set("extend", undefined);
+            if (changed("creature") && !model.creatureReadOnly)
+                set("of", row.creature ? clone(CREATURE_PREDICATES[row.creature]) : undefined);
+            // Only some senses notice some creatures alone, and then neither adds to another.
+            if (!LIMITED_SENSES.includes(rule.data.sense))
+                set("of", undefined);
+            if (rule.data.of)
+                for (const key of ["add", "extend"])
+                    set(key, undefined);
             if (changed("range")) {
                 set("value", undefined);
                 set("range", Math.max(0, number(row.range) ?? 0));
@@ -930,6 +958,27 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 for (const mode of ["shares", "single"])
                     set(mode, (row.groupMode === mode) ? true : undefined);
             break;
+        case "unseen":
+            if (changed("creature") && row.creature)
+                set("by", clone(CREATURE_PREDICATES[row.creature]));
+            break;
+        case "compel": {
+            const fields = ["compelMove", "compelFeet", "compelAttack", "compelAnchor", "compelCondition", "compelForced"];
+            if (!fields.some(changed))
+                break;
+            // Written whole, so what no longer goes with its move or attack is never left behind.
+            const now = Object.fromEntries(fields.map(key => [key, row[key] ?? model[key]]));
+            const move = String(now.compelMove || ""), attack = String(now.compelAttack || (move ? "" : "nearest"));
+            const condition = String(now.compelCondition ?? "").trim();
+            const anchor = (now.compelAnchor === "condition") ? { condition: condition || "charmed" } : now.compelAnchor;
+            set("move", move || undefined);
+            set("feet", ["within", "outside"].includes(move) ? Math.max(number(now.compelFeet) ?? 0, 0) || 30 : undefined);
+            set("attack", attack || undefined);
+            set("anchor", (anchor && ((move && (move !== "random")) || (attack === "anchor"))) ? anchor : undefined);
+            // What is random is only ever forced.
+            set("forced", (now.compelForced || [move, attack].includes("random")) ? true : undefined);
+            break;
+        }
         case "unremovable":
             if (changed("freedBy"))
                 set("tags", listOf(row.freedBy).length ? listOf(row.freedBy) : undefined);
@@ -1050,7 +1099,7 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable"]);
+    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable", "Unseen", "Compel", "GrantSense"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
 /**
@@ -1100,6 +1149,7 @@ export function ruleIssues(ruleElements) {
         const result = evaluateRuleElement({ ...unconditional, type: normalizeRuleElementType(rule.type),
             ...(aura ? { data: { ...validation.ruleElement.data, radius: 5 } } : {}),
             // An amount its creature works out is known only with one, too.
+            ...((type === "GrantSense") ? { data: { ...validation.ruleElement.data, range: 5 } } : {}),
             ...(((type === "DamageReduction") && (typeof validation.ruleElement.data.amount === "object")) ? { data: { ...validation.ruleElement.data, amount: 1 } } : {}) }, {}, { index });
         if (!result.ok)
             return [{ index, text: result.reason ?? result.failure?.reason ?? "Invalid" }];
@@ -1109,9 +1159,9 @@ export function ruleIssues(ruleElements) {
 }
 /** The kinds read only from what a creature has standing (grantOwners in documents/actor.mjs), never from an Action. */
 const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
-    "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable"]);
+    "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable", "unseen", "compel"]);
 /** And what a bonus on an Action never reaches: no use of the Action asks for these. */
-const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying|attunement)(\.|$)/;
+const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying|attunement|pushed)(\.|$)/;
 /** The rules of an Action Item, by index, that do nothing there. Not an issue of the list: a save is not refused for it. */
 export function standingRules(ruleElements) {
     return (Array.isArray(ruleElements) ? ruleElements : []).flatMap((rule, index) => {
@@ -1122,7 +1172,7 @@ export function standingRules(ruleElements) {
     });
 }
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth|fall|attunement)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth|fall|attunement|pushed)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node) => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */

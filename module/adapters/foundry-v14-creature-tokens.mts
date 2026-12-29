@@ -50,6 +50,28 @@ export function combatOf<C extends FightingCombat>(token: PlacedToken | null | u
   return holding.find(combat => combat.started) ?? holding[0] ?? null;
 }
 
+interface InitiativeCombatant extends PlacedCombatant {id: string; initiative?: number | null}
+interface InitiativeCombat extends FightingCombat<InitiativeCombatant> {turn?: number | null; turns?: InitiativeCombatant[];
+  updateEmbeddedDocuments?(type: "Combatant", updates: object[]): Promise<unknown>}
+
+/**
+ * The fight in which two Tokens may trade Initiative (an Action's `swapInitiative`) and the update that does it, or null:
+ * both have rolled in it. V14 keeps the turn with the creature on it, so once the fight has begun neither may be on its turn,
+ * and both turns of this round are still to come or both are over: else one would act twice and the other not at all.
+ */
+export function initiativeSwap(token: PlacedToken | null | undefined, other: PlacedToken | null | undefined,
+  game?: CombatsGame<InitiativeCombat> | null): {combat: InitiativeCombat; updates: {_id: string; initiative: number}[]} | null {
+  const combat = combatOf(token, game ?? undefined);
+  const [own, theirs] = [combatantOf(token, combat), combatantOf(other, combat)];
+  if ( !combat || !own || !theirs || (own === theirs) || !Number.isFinite(own.initiative) || !Number.isFinite(theirs.initiative) ) return null;
+  if ( combat.started ) {
+    const now = combat.turn ?? 0;
+    const [mine, others] = [own, theirs].map(entry => Math.sign((combat.turns ?? []).findIndex(({id}) => id === entry.id) - now));
+    if ( !mine || (mine !== others) ) return null;
+  }
+  return {combat, updates: [{_id: own.id, initiative: theirs.initiative!}, {_id: theirs.id, initiative: own.initiative!}]};
+}
+
 /**
  * Whether `actor` is dead (Foundry's Defeated status, `CONFIG.specialStatusEffects.DEFEATED`): an object, no longer a
  * creature, so an area or an aura passes it by. An Action aimed at it alone still reaches it (Revivify).
