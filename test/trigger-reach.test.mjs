@@ -5,8 +5,8 @@ import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {applyItemOutcomes} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
-import {collectReactionWindows, createAutomationEvent} from "../module/helpers/automation-events.mjs";
-import {summonRulesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {collectReactionWindows, createAutomationEvent, hoursPassed, inRounds} from "../module/helpers/automation-events.mjs";
+import {evaluateRuleElement, summonRulesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {pickEligible} from "../module/resolvers/reaction-resolver.mjs";
 import {redirectCandidates} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -84,6 +84,92 @@ test("around.on others reads its condition beside its radius, its Action's limit
   assert.equal(await ran({around: {condition: "grappled", from: "it"}, holder: "someone"}), 0, "held by another");
   assert.equal(await ran({around: {condition: "grappled", from: "it"}, column: 15}), 0, "beyond its radius");
   assert.equal(await ran({around: {condition: "grappled", from: "it", radius: undefined}, column: 15}), 1, "no radius: wherever it is");
+});
+
+/** Lets the answers that nobody awaits run. */
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test("around.on others answers another creature dropping to 0, dying or healed, on it or on its own creature", async () => {
+  const ran = async (event, {around={}, action={}, column=6, bearer={}, statuses=[]}={}) => {
+    const place = scene([["fallen", column, {disposition: -1, statuses: new Set(statuses)}],
+      ["bearer", 5, {system: {resources: {}, pools: [{id: "embers", label: "Embers", value: 1, max: 1}]}, items: [charm(trigger({event, around: {on: "others", radius: 10, ...around}}, action))], ...bearer}]]);
+    const {automation, ran} = dispatcher();
+    const token = place.tokens.get("fallen");
+    await automation.dispatch(event, {actor: token.actor, token, data: {amount: 4}});
+    await settled();
+    return ran.map(([, targets]) => targets.join());
+  };
+  const dead = {statuses: ["dead"]};
+  assert.deepEqual(await ran("creature.died", dead), ["fallen"], "on the dead creature");
+  assert.deepEqual(await ran("creature.died", {...dead, action: {targeting: {type: "self"}}}), ["bearer"], "on itself");
+  assert.deepEqual(await ran("creature.downed"), ["fallen"]);
+  assert.deepEqual(await ran("healing.received"), ["fallen"]);
+  assert.deepEqual(await ran("creature.died", {...dead, column: 15}), [], "too far");
+  assert.deepEqual(await ran("creature.died", {...dead, action: {targeting: {type: "self", notHostile: true}}}), [], "an enemy's death, not a friend's");
+  assert.deepEqual(await ran("creature.died", {...dead, bearer: {statuses: new Set(["dead"])}}), [], "itself dead");
+  assert.deepEqual(await ran("damage.taken"), [], "no event others answer");
+});
+
+test("an answer to another's death is not awaited, and one spent by an earlier death is not paid twice", async () => {
+  const place = scene([["fallen", 6], ["bearer", 5, {system: {resources: {}, pools: [{id: "embers", label: "Embers", value: 1, max: 1}]}}]]);
+  const bearer = place.tokens.get("bearer").actor;
+  const feast = {event: "creature.died", around: {on: "others", radius: 10}};
+  bearer.items = ["first", "second"].map(id => ({...charm({...trigger(feast, {targeting: {type: "self"}, costs: {allOf: [{capability: "embers", amount: 1}]}}), id}), id}));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const ran = [];
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, logger: {warn() {}},
+    coordinator: {resolveAuthorityAction: async ({resolutionId, onComplete}) => { ran.push(resolutionId); await held; bearer.system.pools[0].value = 0; onComplete({state: {status: "completed"}}); return {ok: true}; }},
+    resolveAction: async () => ({ok: true})});
+  const token = place.tokens.get("fallen");
+  await automation.dispatch("creature.died", {actor: token.actor, token, key: "blow:healed:1"});
+  await settled();
+  assert.equal(ran.length, 1, "the death went on while the first answer waits");
+  assert.match(ran[0], /:healed:/, "keyed by its event, so healing that heals does not loop");
+  release();
+  await settled();
+  assert.equal(ran.length, 1, "nothing left to pay the second");
+});
+
+test("a round Trigger answers from its round on, every so many, for each living creature in the fight once", async () => {
+  const numbers = rounds => [1, 2, 3, 4, 5, 6].filter(round => inRounds(rounds, round));
+  assert.deepEqual([numbers(), numbers({from: 4}), numbers({every: 3}), numbers({from: 2, every: 3})], [[1, 2, 3, 4, 5, 6], [4, 5, 6], [3, 6], [2, 5]]);
+  const pulse = () => ({items: [charm(trigger({event: "round.started", rounds: {from: 2}}, {targeting: {type: "self"}}))]});
+  const place = scene([["bearer", 1, pulse()], ["corpse", 2, {...pulse(), statuses: new Set(["dead"])}], ["bystander", 3]]);
+  const {automation, ran} = dispatcher();
+  const fight = [...place.tokens, place.tokens.get("bearer")].map(token => ({actor: token.actor, token}));
+  await automation.onRound("round.started", 1, fight);
+  assert.deepEqual(ran, []);
+  await automation.onRound("round.started", 2, fight);
+  await automation.onRound("round.ended", 2, fight);
+  assert.deepEqual(ran.map(([, targets]) => targets), [["bearer"]]);
+});
+
+test("a Trigger at an hour runs once each time the clock passes it, however far time jumps, and counts nothing on", async () => {
+  const hours = count => count * 3600;
+  assert.deepEqual([hoursPassed(6, hours(1), hours(6)), hoursPassed(6, hours(1), hours(7)), hoursPassed(0, hours(48), hours(50)), hoursPassed(0, hours(2), hours(1))], [1, 0, 2, 1]);
+  assert.equal(hoursPassed(5, hours(20), hours(20), {hoursPerDay: 10, minutesPerHour: 60, secondsPerMinute: 60}), 2, "a shorter day");
+  const dawn = scene([["bearer", 1, {items: [charm(trigger({event: "time.elapsed", at: 6}, {targeting: {type: "self"}}))]}]]);
+  const ran = [];
+  const updates = [];
+  dawn.tokens[0].actor.items[0].update = async data => updates.push(data);
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [dawn]}, logger: {warn() {}},
+    coordinator: {resolveAuthorityAction: async ({resolutionId, onComplete}) => { ran.push(resolutionId); onComplete({state: {status: "completed"}}); return {ok: true}; }},
+    resolveAction: async () => ({ok: true})});
+  await automation.onWorldTime(hours(3), hours(5));
+  assert.equal(ran.length, 0);
+  await automation.onWorldTime(hours(1), hours(6));
+  assert.equal(ran.length, 1);
+  await automation.onWorldTime(hours(72), hours(78));
+  assert.deepEqual([ran.length, new Set(ran).size, updates], [4, 4, []]);
+});
+
+test("a round's rounds and an hour's at are refused in any other shape or on another event", () => {
+  const taken = data => evaluateRuleElement({schemaVersion: 1, id: "rule", type: "Trigger", data}).ok;
+  const every = {value: 1, units: "hours"};
+  for ( const data of [{event: "round.started"}, {event: "round.ended", rounds: {from: 3, every: 2}}, {event: "time.elapsed", at: 0}, {event: "time.elapsed", every}] ) assert.equal(taken(data), true, JSON.stringify(data));
+  for ( const data of [{event: "round.ended", rounds: 3}, {event: "round.ended", rounds: {from: 0}}, {event: "round.ended", rounds: {until: 3}}, {event: "turn.started", rounds: {from: 2}},
+    {event: "time.elapsed"}, {event: "time.elapsed", at: 24}, {event: "time.elapsed", at: "dawn"}, {event: "time.elapsed", at: 6, every}, {event: "turn.started", at: 6}] ) assert.equal(taken(data), false, JSON.stringify(data));
 });
 
 test("damage repeats no save of an effect its own Action, or a reaction to it, gave", async t => {

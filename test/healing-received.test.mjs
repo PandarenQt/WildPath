@@ -93,3 +93,14 @@ test("what landed counts, where the creature's own rules changed the healing", a
   assert.deepEqual(await run(() => 2), {amount: 0, overheal: 0}, "it can't regain Hit Points");
   assert.deepEqual(await run(value => value + 2), {amount: 5, overheal: 0}, "2 more to healing it receives");
 });
+
+test("healing a creature without such a Trigger is still told where one near it answers", async () => {
+  const scene = setting(["caster", "a", "near"], []);
+  scene.tokens[Symbol.iterator] = scene.tokens.values; // Foundry's Collection iterates its values.
+  Object.assign(scene, {grid: {type: 1, size: 100, distance: 5}});
+  const state = stateOf([heals("a", 5, 7)]);
+  assert.deepEqual((await report(scene, state)).seen, [], "nobody answers, so no event");
+  scene.tokens.get("token-near").actor.items.push({id: "bell", type: "feature", name: "Bell", system: {active: true,
+    ruleElements: [{type: "Trigger", id: "bell", data: {event: "healing.received", around: {on: "others", radius: 30}, action: overflow.data.action}}]}});
+  assert.deepEqual((await report(scene, state)).seen.map(event => [event.actor.id, event.data.amount]), [["a", 4]]);
+});

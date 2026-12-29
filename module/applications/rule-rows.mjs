@@ -96,7 +96,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     return {
       name: action,
       moments: options(moments, "WILDPATH.RULES.Trigger.When."), momentLabel: `WILDPATH.RULES.Trigger.When.${row.when}`,
-      isAttack: moment.attack === true, takesTypes: moment.types === true, takesDamage: Boolean(moment.damage), isInterval: moment.every === true, isPool: moment.pool === true,
+      isAttack: moment.attack === true, takesTypes: moment.types === true, takesDamage: Boolean(moment.damage), isInterval: moment.every === true, isRound: moment.rounds === true, isHour: moment.at === true, isPool: moment.pool === true,
       canUseOwn: (moment.kind === "reaction") && (row.own || (ownAction && (at.length === 1))), isReaction: moment.kind === "reaction",
       canNameThis: Boolean(moment.mine) && (row.withThis || (ownAttack && (at.length === 1))),
       while: keep({"": "WILDPATH.RULES.While.Always",

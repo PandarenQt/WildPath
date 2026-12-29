@@ -1738,10 +1738,13 @@
           "healed": "you regain Hit Points",
           "turnStart": "your turn starts",
           "turnEnd": "your turn ends",
+          "roundStart": "a combat round starts",
+          "roundEnd": "a combat round ends",
           "initiative": "you roll Initiative",
           "shortRest": "you finish a Short Rest",
           "longRest": "you finish a Long Rest",
           "anyRest": "you finish a Short or Long Rest",
+          "downed": "you drop to 0 Hit Points",
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
           "summonEnds": "a creature you summoned drops to 0 Hit Points or leaves",
@@ -1758,7 +1761,8 @@
           "equipped": "this item is equipped",
           "attuned": "this item's bearer attunes to it",
           "ended": "this effect ends",
-          "every": "time passes: every"
+          "every": "time passes: every",
+          "hour": "the clock passes an hour of the day"
         },
         "AttackLabel": "Kind of attack",
         "Attack": {
@@ -1771,6 +1775,9 @@
         "AnyType": "any",
         "DamageAtLeast": "Damage of at least",
         "EveryLabel": "How often",
+        "FromRound": "From round",
+        "EveryRounds": "Every so many rounds",
+        "Hour": "Hour (0 is midnight)",
         "If": "If",
         "AskFirst": "Ask first",
         "WithThis": "Only with this item",

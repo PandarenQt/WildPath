@@ -3,7 +3,7 @@ import { actionTags } from "../helpers/rule-elements.mjs";
 import { poolChanges, resolveActorResourcePayment } from "../resolvers/resource-resolver.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { commonAction, effectGroupKey } from "../helpers/common-actions.mjs";
-import { AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, evaluateTrigger, reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, evaluateTrigger, hoursPassed, inRounds, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
 import { effectSourceOutOfSight } from "./foundry-v14-fear.mjs";
@@ -14,7 +14,7 @@ import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-are
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
 import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, ruleAttuned, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
-import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
+import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worldTimeOf, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice, noticeText } from "../helpers/gm-notice.mjs";
 import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 import { atCastLevel } from "../helpers/spellcasting.mjs";
@@ -69,10 +69,10 @@ function barredTarget(definition, token, other) {
 }
 /**
  * Whether an Action from `token` acts on `other`, one of the creatures its area or `around` reaches (an aura Trigger's, a
- * used Emanation's): never a dead creature, one immune to the Action for now, nor one its `targeting` leaves out
+ * used Emanation's): never a dead creature (but one whose death it answers, `dead`), one immune to the Action for now, nor one its `targeting` leaves out
  * (ineligibleTarget: "that can hear it"; barredTarget: "each ally").
  */
-const actsOn = (definition, token) => (other) => !deadCreature(other.actor)
+const actsOn = (definition, token, dead = false) => (other) => (dead || !deadCreature(other.actor))
     && !immuneTo(other.actor, definition) && !barredTarget(definition, token, other)
     && !ineligibleTarget(definition.targeting?.eligible, other, token);
 /** The query a Player's client uses to report an event on an Actor it owns to the active GM. */
@@ -130,7 +130,10 @@ function creaturesInRange(token, definition) {
         && !ineligibleTarget(definition.targeting?.eligible, other, token)
         && !(choice?.notAllied && alliedTokens(token, other)));
 }
-const { EFFECT_APPLIED, EFFECT_ENDED, GEAR_EQUIPPED, GEAR_ATTUNED, TIME_ELAPSED, POOL_CHANGED } = AUTOMATION_EVENT_TYPES;
+const { EFFECT_APPLIED, EFFECT_ENDED, GEAR_EQUIPPED, GEAR_ATTUNED, TIME_ELAPSED, POOL_CHANGED, ROUND_STARTED, ROUND_ENDED, TURN_STARTED, TURN_ENDED, CREATURE_DIED, CREATURE_DOWNED, HEALING_RECEIVED } = AUTOMATION_EVENT_TYPES;
+const TURN_EVENTS = [TURN_STARTED, TURN_ENDED];
+/** The events of another creature that `around.on: "others"` answers. */
+const OTHERS_EVENTS = [...TURN_EVENTS, CREATURE_DIED, CREATURE_DOWNED, HEALING_RECEIVED];
 // One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
 // areas adapter's world-time clock ticks under the same cap.
 export const MAX_INTERVAL_RUNS = 24;
@@ -159,6 +162,9 @@ export function creaturesWithEffects(game, carries = (delta, base) => holds(delt
 const triggerEvent = (data) => data.event ?? data.eventType ?? data.match?.type;
 /** A creature's effects, those on its Items too, built or only stored. */
 const allEffects = ({ items, effects }) => [...(effects ?? []), ...[...(items ?? [])].flatMap(item => [...(item.effects ?? [])])];
+/** Whether a creature has a Trigger on `type`, so one without costs no event. */
+export const answersEvent = (actor, type) => [...(actor?.items ?? []), ...(actor?.effects ?? []), ...summonedOwners(actor)]
+    .some(owner => [owner.system?.ruleElements ?? []].flat().some(rule => (rule?.type === "Trigger") && (triggerEvent(rule.data ?? {}) === type)));
 /** Whether an Item or effect of this creature carries a `time.elapsed` Trigger (one a summoner gives is refused: SummonRules). */
 const countsTime = (creature) => [...(creature.items ?? []), ...allEffects(creature)].some(owner => (owner.system?.ruleElements ?? []).some((element) => (element.type === "Trigger") && (triggerEvent(element.data ?? {}) === TIME_ELAPSED)));
 /** Whether an effect of this creature runs out, by time or at an event (`expiry`): V14 tracks those only once it has built the creature. */
@@ -443,7 +449,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
             || ((data.kind ?? data.triggerKind ?? "automation") !== "automation"))
             return [];
         const type = triggerEvent(data);
-        if (!type)
+        if (!type || ((type === event.type) && data.rounds && !inRounds(data.rounds, event.data?.round)))
             return [];
         // An id-less rule is told apart by its place, as normalizeRuleElementDefinition names it.
         const elementId = String(element.id ?? `Trigger:${index}`);
@@ -481,6 +487,8 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
                 policy, around: data.around ?? null,
                 // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
                 owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every),
+                // `at`: the hour of the day a `time.elapsed` Trigger runs at instead.
+                at: Number.isInteger(data.at) ? Number(data.at) : null,
                 // `actsFor`: the related creature (RELATED_CREATURES) its Action runs as instead of its own (dispatch).
                 actsFor: (typeof data.actsFor === "string") ? data.actsFor : null,
                 // `endsEffect`: an effect's Trigger ends that effect as it fires, before its Action runs (dispatch).
@@ -623,8 +631,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         const eventSequence = key ?? dispatchId;
         // An Emanation on a turn event is a lasting aura, which gives no cover (Q37); one on another event (a death burst) is
         // an instant area, which keeps it from its creature (Q103 default), as do the swallowed and the held.
-        const lastingAura = (around) => Boolean(around?.radius) && ["turn.started", "turn.ended"].includes(type);
-        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, actsFor, endsEffect } of automationTriggers(actor, event, contextOf(), owners, token)) {
+        const lastingAura = (around) => Boolean(around?.radius) && TURN_EVENTS.includes(type);
+        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, at: hour, actsFor, endsEffect } of automationTriggers(actor, event, contextOf(), owners, token)) {
             if (["others", "swallowed"].includes(String(around?.on)))
                 continue;
             // A "you can" (Persistent Rage when initiative is rolled): Never skips it, Always uses it, Ask asks its controller.
@@ -634,7 +642,11 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             // Once per interval the time covered, counting on from what earlier time changes left over (its owner's
             // `flags.wildpath.elapsed`). An earlier interval's Actions may have changed the creature (healed it full): time counts
             // only while its predicate holds, and stands still, kept, while it does not.
-            if ((type === TIME_ELAPSED) && (!(every > 0) || (states.length && !stillHolds(id))))
+            if ((type === TIME_ELAPSED) && ((!(every > 0) && (hour === null)) || (states.length && !stillHolds(id))))
+                continue;
+            // One at an hour counts nothing on: it runs once for each time the clock passed it.
+            const passed = ((type === TIME_ELAPSED) && (hour !== null)) ? hoursPassed(hour, Math.max(0, Number(data.seconds) || 0), Number(data.worldTime ?? worldTimeOf(game)), game.time?.calendar?.days) : null;
+            if (passed === 0)
                 continue;
             const elapsed = (type === TIME_ELAPSED) ? (Number(owner.flags?.wildpath?.elapsed?.[carryKey]) || 0) + Math.max(0, Number(data.seconds) || 0) : 0;
             // One that ends its own effect (`endsEffect`: Oil's extra Fire, "and the oil is gone") does so as its event comes,
@@ -642,7 +654,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             // damage lands, so that damage cannot fire it again; a second event that listed it before then finds it ending or
             // gone and runs nothing. Not an Item's, nor one an ended effect's own dispatch (`owners`) runs, nor an interval's
             // before it is over.
-            const ends = endsEffect && !owners && ![...(actor.items ?? [])].includes(owner) && ((type !== TIME_ELAPSED) || (elapsed >= every));
+            const ends = endsEffect && !owners && ![...(actor.items ?? [])].includes(owner) && ((type !== TIME_ELAPSED) || (passed !== null) || (elapsed >= every));
             if (ends && !unanswered.has(owner.id)) {
                 if (ending.has(`${actor.uuid}:${owner.id}`) || ![...(actor.effects ?? [])].includes(owner))
                     continue;
@@ -703,7 +715,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             let runs = 1;
             // An interval's rest is written before any run, so a failed or repeated run never runs twice. One whose effect it just
             // ended runs once, with nothing left to write on.
-            if ((type === TIME_ELAPSED) && !ends) {
+            if ((passed !== null) && !ends)
+                runs = Math.min(passed, MAX_INTERVAL_RUNS);
+            else if ((type === TIME_ELAPSED) && !ends) {
                 runs = Math.min(Math.floor(elapsed / every), MAX_INTERVAL_RUNS);
                 await owner.update?.({ [`flags.wildpath.elapsed.${carryKey}`]: elapsed % every });
             }
@@ -725,7 +739,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         }
         // Others' auras around it (a Pit Fiend's Fear Aura: "any enemy that starts its turn in the aura").
         const placed = token;
-        for (const bearer of (["turn.started", "turn.ended"].includes(type) && placed?.parent?.tokens) ? [...placed.parent.tokens] : []) {
+        for (const bearer of (TURN_EVENTS.includes(type) && placed?.parent?.tokens) ? [...placed.parent.tokens] : []) {
             if ((bearer.id === placed?.id) || !bearer.actor)
                 continue;
             // Swallowed by it: its Hit Points as this turn starts, and its regurgitating save as it ends (regurgitate).
@@ -740,24 +754,19 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                     states.push(...await regurgitate(bearer, lost, `${dispatchId}:${bearer.id}:${placed?.id}`));
                 }
             }
-            const theirs = { ...sunlightContext(bearer), ...environmentContext(bearer), conditions: [...(bearer.actor.statuses ?? [])] };
-            for (const { id, definition, label, policy, around, runsFor } of automationTriggers(bearer.actor, event, theirs, null, bearer)) {
-                // Its "can" (Stony Lethargy: "the spirit can target it") as its own triggers' "you can": Never, Always or Ask.
-                const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
-                // Within its Emanation, bound to it by its condition (`condition`, `from`), or both when it says both.
-                if ((around?.on !== "others") || (optional && (policy === "never")) || !actsOn(definition, bearer)(placed)
-                    || ((around.radius || !around.condition) && !tokensAround(bearer, around).some(other => other.id === placed?.id))
-                    || (around.condition && !heldBy(bearer.actor, bearer, around).some(other => other.actor === actor))
-                    || !affordable(bearer.actor, definition, event))
-                    continue;
-                const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
-                    resolutionId: `${id}:${dispatchId}:${bearer.id}:${placed?.id}`, definition, label, actorRef: bearer.actor.uuid,
-                    source: { tokenId: bearer.id, sceneId: placed?.parent?.id }, target: self, initiatorUserId: playerOf(game, bearer.actor),
-                    noCover: lastingAura(around), item: runsFor,
-                    ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
+            for (const run of othersAnswers(bearer, event, actor, placed, self, eventSequence)) {
+                const state = await run();
                 if (state)
                     states.push(state);
             }
+        }
+        // Not a turn: whoever stands near answers apart, never awaited, as the Action that killed or healed it is still going on
+        // and a bearer's own answer may wait on a prompt. Who answers is settled now, while its Token stands.
+        if (!TURN_EVENTS.includes(type) && OTHERS_EVENTS.includes(type) && placed?.parent?.tokens) {
+            const answers = [...placed.parent.tokens].filter(bearer => (bearer.id !== placed.id) && bearer.actor && !deadCreature(bearer.actor) && answersEvent(bearer.actor, type))
+                .flatMap(bearer => othersAnswers(bearer, event, actor, placed, self, eventSequence));
+            void (async () => { for (const run of answers)
+                await run(); })().catch(error => logger.warn(`Wild Path | An answer to ${type} failed`, error));
         }
         // A table its effect draws as its turn starts (2024 Confusion's behavior), posted as its creature's.
         if (type === "turn.started")
@@ -824,6 +833,60 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             else if (present.length && ((group.successes ?? 1) > 1 || (group.failures != null))) {
                 await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({ _id, "flags.wildpath.repeatTally": tally })));
             }
+        }
+        return states;
+    }
+    /**
+     * What `bearer`'s `around.on: "others"` Triggers do at this event of another creature (`actor`, its Token `placed`, its ref
+     * `self`): a run for each that answers, which does nothing when it can't be paid by then.
+     */
+    function othersAnswers(bearer, event, actor, placed, self, sequence) {
+        const own = bearer.actor;
+        const type = String(event.type);
+        const turn = TURN_EVENTS.includes(type);
+        // It lies dead, or a monster that dropped does: that is what is answered.
+        const dead = [CREATURE_DIED, CREATURE_DOWNED].includes(type);
+        const theirs = { ...sunlightContext(bearer), ...environmentContext(bearer), conditions: [...(own.statuses ?? [])] };
+        return automationTriggers(own, event, theirs, null, bearer).flatMap(({ id, definition, label, policy, around, runsFor }) => {
+            // Its "can" (Stony Lethargy: "the spirit can target it") as its own triggers' "you can": Never, Always or Ask.
+            const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
+            // Within its Emanation, bound to it by its condition (`condition`, `from`), or both when it says both.
+            if ((around?.on !== "others") || (optional && (policy === "never")))
+                return [];
+            const reached = () => actsOn(definition, bearer, dead)(placed)
+                && (Boolean(around.condition && !around.radius) || tokensAround(bearer, { ...around, dead }).some(other => other.id === placed.id))
+                && (!around.condition || heldBy(own, bearer, around).some(other => other.actor === actor));
+            // On a turn it is asked as its run comes, after those before it; any other event finds who stood there as it happened.
+            if (!turn && !reached())
+                return [];
+            const at = { tokenId: bearer.id, sceneId: placed.parent?.id };
+            // One that targets itself ("when a creature near it dies, it regains 5 Hit Points") acts on its own creature; on a turn,
+            // as ever, on the creature whose turn it is.
+            const onItself = !turn && (definition.targeting?.type === "self");
+            return [async () => {
+                    // An answer before it may have spent what this one costs.
+                    if ((turn && !reached()) || !affordable(own, definition, event))
+                        return null;
+                    return runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
+                        resolutionId: `${id}:${sequence}:${bearer.id}:${placed.id}`, definition, label, actorRef: own.uuid,
+                        source: at, target: onItself ? { actorRef: own.uuid, ...at } : self, initiatorUserId: playerOf(game, own),
+                        noCover: turn && Boolean(around.radius), item: runsFor,
+                        ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
+                }];
+        });
+    }
+    /**
+     * A round of `creatures`' combat began or is over (Combat): `round.started` or `round.ended` on each living one that answers
+     * it, in turn order. The active GM only; Combat raises each round's once.
+     */
+    async function onRound(type, round, creatures) {
+        const states = [];
+        const told = new Set();
+        for (const { actor, token } of creatures) {
+            if (!actor || told.has(actor) || deadCreature(actor) || !answersEvent(actor, type))
+                continue;
+            told.add(actor);
+            states.push(...await dispatch(type, { actor, token: token ?? null, data: { round } }));
         }
         return states;
     }
@@ -1206,7 +1269,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * count the same carry.
      */
     let worldTimeQueue = Promise.resolve();
-    function onWorldTime(seconds) {
+    function onWorldTime(seconds, worldTime = worldTimeOf(game)) {
         // Nothing to run: not the queue, which may still hold an earlier change's failure.
         if (!isActiveGM() || !(seconds > 0))
             return Promise.resolve();
@@ -1215,7 +1278,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             for (const actor of creatures) {
                 // An event reads the light on its Scene, which asks every creature there: only for one with something to run.
                 if (countsTime(actor))
-                    await dispatch(TIME_ELAPSED, { actor, token: creatureToken(actor), data: { seconds } });
+                    await dispatch(TIME_ELAPSED, { actor, token: creatureToken(actor), data: { seconds, worldTime } });
             }
         });
         return worldTimeQueue;
@@ -1230,5 +1293,5 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     }
     /** A creature repeats now the saves of these effects of its (`ends.instead.repeatSave`). */
     const repeatSaves = (actor, token, effectIds) => dispatch(SAVE_NOW, { actor, token, data: { effectIds } });
-    return { onBreathChanged, onGearChanged, repeatSaves, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
+    return { onRound, onBreathChanged, onGearChanged, repeatSaves, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
 }

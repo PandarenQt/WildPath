@@ -41,11 +41,14 @@ const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportu
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "check.failed", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
 const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
-const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "damage.subjected", "creature.dropped", "summon.ended", "gear.equipped", "gear.attuned", "creature.died", "healing.received", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "damage.subjected", "creature.dropped", "summon.ended", "gear.equipped", "gear.attuned", "creature.died", "creature.downed", "round.started", "round.ended", "healing.received", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+
+/** What `around.on: "others"` answers of another creature (the automation dispatcher's). */
+const OTHERS_EVENTS = ["turn.started", "turn.ended", "creature.died", "creature.downed", "healing.received"];
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];
-const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
+const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended", "round.started", "round.ended"], worldTime: ["time.elapsed"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded", "check.failed"], ...Object.fromEntries(["ability", "skill", "concentration", "dropped", "doubles"].map(fact => [fact, ["test.resolved"]])), test: ["test.resolved", "pool.changed"], rolled: ["pool.changed"],
   success: ["test.resolved", "deathSave.resolved"], natural: ["test.resolved", "deathSave.resolved", "initiative.rolled"], margin: ["test.resolved", "deathSave.resolved", "check.failed"], ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS,
   reducers: ["damage.reduced"], healing: ["action.completed"], ...Object.fromEntries(["amount", "overheal", "self", "healer", "hitDice"].map(fact => [fact, ["healing.received"]]))};
@@ -90,7 +93,8 @@ export const LINTS = [
   {says: "data.policy is only read beside an inline data.action", rule: value => reaction(value) && value.data.policy && !value.data.action},
   {says: "an automatic Trigger does not read once, onceKey, ownTurn, whileStatus, whileFeature or policy: say it in its predicate, or spend a pool", rule: value => automation(value)
     && ["once", "onceKey", "ownTurn", "whileStatus", "whileFeature", "policy"].some(key => value.data[key] != null)},
-  {says: "only an automatic Trigger reads around, actsFor, every and endsEffect", rule: value => reaction(value) && ["around", "actsFor", "every", "endsEffect"].some(key => value.data[key] != null)},
+  {says: `around.on "others" answers only another creature's ${OTHERS_EVENTS.join(", ")}`, rule: value => automation(value) && (value.data.around?.on === "others") && !OTHERS_EVENTS.includes(value.data.event)},
+  {says: "only an automatic Trigger reads around, actsFor, every, at, rounds and endsEffect", rule: value => reaction(value) && ["around", "actsFor", "every", "at", "rounds", "endsEffect"].some(key => value.data[key] != null)},
   {says: "around.includeSelf does nothing beside anchor \"trigger-target\", whose creature is in it already", rule: ({data}) => data.around?.includeSelf && (data.around.anchor === "trigger-target")},
   {says: "what is dealt is tagged damage:<type> only on damage.applied before it is dealt (match.phase \"before\") and on damage.reduced; elsewhere the tag is its Action's own, as most spells have: ask event.data.damageTypes.<n> on damage.applied", rule: value => reaction(value) && tagsOf(asked(value.data)).some(tag => /^damage:/.test(tag))
     && !((value.data.event === "damage.reduced") || ((value.data.event === "damage.applied") && (value.data.match?.phase === "before")) || (value.data.event === "action.declared"))},

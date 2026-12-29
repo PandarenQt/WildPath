@@ -33,10 +33,14 @@ export const TRIGGER_MOMENTS = Object.freeze({
     healed: { event: "healing.received", kind: "automation", match: {}, who: AROUND },
     turnStart: { event: "turn.started", kind: "automation", who: AROUND },
     turnEnd: { event: "turn.ended", kind: "automation", who: AROUND },
+    roundStart: { event: "round.started", kind: "automation", rounds: true, who: AROUND },
+    roundEnd: { event: "round.ended", kind: "automation", rounds: true, who: AROUND },
     initiative: { event: "initiative.rolled", kind: "automation", who: AROUND },
     shortRest: { event: "rest.completed", kind: "automation", rest: "shortRest", who: AROUND },
     longRest: { event: "rest.completed", kind: "automation", rest: "longRest", who: AROUND },
     anyRest: { event: "rest.completed", kind: "automation", who: AROUND },
+    // Whatever took its last Hit Points; `drops` below is another creature's fall by its own hand.
+    downed: { event: "creature.downed", kind: "automation", who: AROUND },
     dies: { event: "creature.died", kind: "automation", who: ["others", "enemies"] },
     // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
     drops: { event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND },
@@ -58,7 +62,8 @@ export const TRIGGER_MOMENTS = Object.freeze({
     attuned: { event: "gear.attuned", kind: "automation", who: AROUND },
     // Only an effect's own ending: offered on an effect's rules alone.
     ended: { event: "effect.ended", kind: "automation", who: AROUND },
-    every: { event: "time.elapsed", kind: "automation", every: true, who: AROUND }
+    every: { event: "time.elapsed", kind: "automation", every: true, who: AROUND },
+    hour: { event: "time.elapsed", kind: "automation", at: true, who: AROUND }
 });
 /** Attack kinds as the attack events' tags (attackKindTags). */
 export const ATTACK_KINDS = Object.freeze(["melee", "ranged", "weapon", "spell"]);
@@ -70,7 +75,7 @@ export const TRIGGER_PLACES = Object.freeze({
 });
 /** On an attack made with the Trigger's own Item: the reaction provider binds `{item}`. */
 const THIS_ITEM = "item:{item}";
-const HEAD_FIELDS = ["when", "own", "attack", "withThis", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"];
+const HEAD_FIELDS = ["when", "own", "attack", "withThis", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "fromRound", "everyRounds", "hour", "while", "ask", "oncePerTurn", "who", "radius"];
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -93,6 +98,7 @@ function readHead(rule) {
     const tags = [...listOf(tagsAll), ...(listOf(tagsAny).length === 1 ? tagsAny : [])];
     const critical = tags.includes("critical");
     const found = Object.entries(TRIGGER_MOMENTS).find(([, moment]) => (moment.event === event) && (moment.kind === kind)
+        && (Boolean(moment.at) === ((event === "time.elapsed") && (rest.at != null)))
         && (Boolean(moment.critical) === (critical && (moment.match === MINE)))
         && (!moment.match?.sourceTokenId || (bound.sourceTokenId === "{self}")) && (!moment.match?.targetTokenId || (bound.targetTokenId === "{self}")));
     // Another creature's turn near it, or a swallowed one's: not its own turn, so no moment here.
@@ -162,6 +168,7 @@ function readHead(rule) {
     const units = text(rest.every?.units);
     if (moment.every && (!EVERY_UNITS.includes(units) || !(Number(rest.every?.value) > 0)))
         gaps.add("every");
+    const { rounds, at } = rest;
     // Who it acts on, as its engine reads it: a reaction's targeting, or the Emanation (`around`) of any other.
     const targeting = action?.targeting ?? {};
     const around = rest.around ?? null;
@@ -188,12 +195,17 @@ function readHead(rule) {
         gaps.add("policy");
     if (moment.every)
         delete rest.every;
+    if (moment.rounds)
+        delete rest.rounds;
+    if (moment.at)
+        delete rest.at;
     delete rest.around;
     for (const name of Object.keys(rest))
         if (rest[name] != null)
             gaps.add(name);
     return { gaps: [...gaps], fields: { when, own, attack, withThis, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
-            every: moment.every ? Number(data.every?.value) || "" : "", everyUnits: units || "minutes", while: condition,
+            every: moment.every ? Number(data.every?.value) || "" : "", everyUnits: units || "minutes",
+            fromRound: rounds?.from ?? "", everyRounds: rounds?.every ?? "", hour: at ?? "", while: condition,
             ask: kind === "reaction" ? (data.policy !== "always") : listOf(action?.configuration).some(isAsk),
             oncePerTurn: (kind === "reaction") && (data.once === "turn"), who, radius: Number(around?.radius) || 10 } };
 }
@@ -297,6 +309,13 @@ function writeHead(fields, action, was) {
             data.predicate = parts.length === 1 ? parts[0] : { all: parts };
         if (moment.every)
             data.every = { value: positive(fields.every, 1), units: EVERY_UNITS.includes(fields.everyUnits) ? fields.everyUnits : "minutes" };
+        // Each round has none stored, nor has a number left empty.
+        const rounds = Object.fromEntries([["from", fields.fromRound], ["every", fields.everyRounds]].map(([key, value]) => [key, Math.trunc(Number(value))])
+            .filter(([, value]) => Number(value) > 0));
+        if (moment.rounds && Object.keys(rounds).length)
+            data.rounds = rounds;
+        if (moment.at)
+            data.at = Math.min(23, Math.max(0, Math.trunc(Number(fields.hour)) || 0));
     }
     // An Action Item's own reaction: its cost, targets and reaction setting are the Item's.
     if (reaction && fields.own)

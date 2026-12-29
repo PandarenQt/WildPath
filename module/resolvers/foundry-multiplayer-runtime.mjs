@@ -34,7 +34,7 @@ import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, telepor
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
@@ -121,7 +121,7 @@ import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -380,7 +380,7 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteActor", (actor, options) => itemsGone(actor.items, options));
   globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink && !changedScene(token, options) ) itemsGone(token.actor?.items, options); });
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
-  onTimePassed("Interval", (worldTime, dt) => automation.onWorldTime(dt));
+  onTimePassed("Interval", (worldTime, dt) => automation.onWorldTime(dt, worldTime));
   // A new hour: what each client worked out by the time of day (an AC at night) is worked out again, on every client.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => refreshTimeOfDay({dt, game}));
   // Dying and death (2024 death saves): after Actions, at turn start, and when Exhaustion reaches 6.
@@ -2628,10 +2628,6 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
 /** What reportTests keys a test by, found in the id of every resolution that answers it, however far down. */
 const TEST_KEY = /:test:(check|save|attack):\d+(:|$)/;
 
-/** Whether a creature has a Trigger on `event`, so a creature without one costs no event. */
-const answersEvent = (actor, event) => [...(actor?.items ?? []), ...(actor?.effects ?? []), ...summonedOwners(actor)].some(owner => normalizeArray(owner.system?.ruleElements)
-  .some(rule => (rule?.type === "Trigger") && ((rule.data?.event ?? rule.data?.eventType ?? rule.data?.match?.type) === event)));
-
 /**
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
  * `target` the creature that rolled (null: the Action's own). `data` is what `test.resolved` tells: `{test, ability, skill,
@@ -2726,7 +2722,9 @@ export async function reportHealed({resolutionId, state, initiatorUserId=null}={
   const runs = await Promise.all([...healed.values()].map(async ({target, amount, overheal}) => {
     const placed = own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? "")) ?? null;
     const actor = placed?.actor ?? placed;
-    if ( !answersEvent(actor, AUTOMATION_EVENT_TYPES.HEALING_RECEIVED) ) return [];
+    // Its own, or those of a creature near it (`around.on: "others"`).
+    if ( ![actor, ...[...((placed?.actor ? placed : creatureToken(actor))?.parent?.tokens ?? [])].map(token => token.actor)]
+      .some(each => answersEvent(each, AUTOMATION_EVENT_TYPES.HEALING_RECEIVED)) ) return [];
     const self = (healer?.tokenId && target.tokenId) ? healer.tokenId === target.tokenId : Boolean(healer?.actorId) && (healer.actorId === target.actorId);
     return automation.dispatch(AUTOMATION_EVENT_TYPES.HEALING_RECEIVED, {actor, token: placed?.actor ? placed : creatureToken(actor),
       tags: [...tags, ...((tags.includes("spell") && !tags.includes("magical")) ? ["magical"] : [])], targets: healer ? [healer] : [],

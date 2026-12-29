@@ -177,9 +177,9 @@ A `Trigger` RuleElement is a rule row (`module/helpers/trigger-builder.mts`), in
 A new one starts as "when you hit, 1d6 fire damage to the target".
 
 - **When:** you hit, you deal damage, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
-  damage makes you Bloodied (`damage.subjected`), you regain Hit Points (`healing.received`), your turn starts or ends, you roll Initiative, you finish a rest, you die, you reduce a
+  damage makes you Bloodied (`damage.subjected`), you regain Hit Points (`healing.received`), your turn starts or ends, a combat round starts or ends (from a round, every so many: `rounds`), you roll Initiative, you finish a rest, you drop to 0 Hit Points (`creature.downed`), you die, you reduce a
   creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
-  minutes, hours or days; you fail or succeed on a save or check an Action asked for, you roll a 1 or 20 on such a d20
+  minutes, hours or days, or as the clock passes an hour (`at`); you fail or succeed on a save or check an Action asked for, you roll a 1 or 20 on such a d20
   (`test.resolved`); and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
 - **Only with this item** (2026-12-27), when you hit or score a Critical Hit, on the Rules tab of an Action with an attack or
   of gear: a match tag `item:{item}` (rule-elements.md). Not offered on "you deal damage": a save's damage names no Item.

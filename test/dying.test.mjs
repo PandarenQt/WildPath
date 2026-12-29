@@ -175,17 +175,17 @@ test("a Dead an Action committed (Divine Word) is a death; a GM-toggled Dead sta
   dead({wildpath: {conditionEffect: {conditionId: "dead", sourceRef: "Actor.cleric", metadata: {}}}});
   assert.deepEqual(await dying.afterResolution(event(hero, givesDead())), ["Actor.hero"], "killed by this Action (summon.fromKilled)");
   assert.deepEqual([hero.system.resources.health.value, hero.system.deathSaves.failures, combatant.defeated], [0, 3, true]);
-  assert.deepEqual(dispatched, ["creature.died"]);
+  assert.deepEqual(dispatched, ["creature.downed", "creature.died"]);
   assert.ok(!hero.calls.some(call => call[0] === "status"), "the committed Dead is the Defeated status; none is added");
   assert.deepEqual(await dying.afterResolution(event(hero, givesDead())), [], "Dead given again does not kill again");
-  assert.deepEqual(dispatched, ["creature.died"]);
+  assert.deepEqual(dispatched, ["creature.downed", "creature.died"]);
 
   dispatched.length = 0;
   const both = setup();
   both.dead({wildpath: {conditionEffect: {conditionId: "dead"}}});
   assert.deepEqual(await both.dying.afterResolution(event(both.hero, {type: "durabilityDamage", target, plan: damage(20, 45)}, givesDead())),
     ["Actor.hero"], "its lethal damage and its Dead are one death");
-  assert.deepEqual(dispatched, ["creature.died"]);
+  assert.deepEqual(dispatched, ["creature.downed", "creature.died"]);
 
   const ended = setup();
   assert.deepEqual(await ended.dying.afterResolution(event(ended.hero, givesDead(-1))), [], "a Dead removed is no death");
@@ -863,7 +863,7 @@ test("a possessed NPC body dropped to 0 dies, its creature gets its own Hit Poin
   assert.deepEqual(self.calls.filter(call => call[0] === "revert").length, 1);
   assert.deepEqual([host.system.resources.health.value, host.system.deathSaves.failures], [0, 3]);
   assert.ok(types(host).includes("dead"));
-  assert.deepEqual(dispatched, [["creature.died", "Actor.body", undefined, 12],
+  assert.deepEqual(dispatched, [["creature.downed", "Actor.body", undefined, 12], ["creature.died", "Actor.body", undefined, 12],
     ["form.dropped", "Actor.hero", {formRef: "Actor.body", died: true}, 12]], "once, after the creature is restored");
 });
 

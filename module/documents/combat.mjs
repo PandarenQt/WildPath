@@ -162,7 +162,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
   async _preUpdate(changes, options, user) {
     if ( (await super._preUpdate(changes, options, user)) === false ) return false;
     if ( this.round || !(changes.round > 0) ) return undefined;
-    if ( this.flags?.wildpath?.lairRound ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, lairRound: 0}};
+    const counted = ["lairRound", "roundStarted", "roundEnded"].filter(key => this.flags?.wildpath?.[key]);
+    if ( counted.length ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, ...Object.fromEntries(counted.map(key => [key, 0]))}};
     const ran = [...this.combatants].filter(({flags}) => flags?.wildpath?.turnStarted || flags?.wildpath?.turnEnded);
     if ( ran.length ) await this.updateEmbeddedDocuments("Combatant",
       ran.map(({id}) => ({_id: id, "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0,
@@ -249,6 +250,35 @@ export default class WildPathCombat extends FoundryCombatDocument {
     })();
     this.#turnWork = Promise.allSettled([work]);
     await work;
+  }
+
+  /**
+   * Foundry V14 awaits these between the last turn's end and the first turn's start, on the active GM's client.
+   * @override
+   */
+  async _onEndRound(context={}) {
+    await super._onEndRound(context);
+    await this.#raiseRound("round.ended", "roundEnded", context);
+  }
+
+  /** @override */
+  async _onStartRound(context={}) {
+    await super._onStartRound(context);
+    await this.#raiseRound("round.started", "roundStarted", context);
+  }
+
+  /**
+   * The creatures' Triggers on a round's start or end, once for that round: `key` on the combat's flags holds the last one
+   * raised, as stepping the rounds back and forward is no new round. Round 0, before a fight begins, is none.
+   */
+  async #raiseRound(event, key, {round}) {
+    if ( !(round > (this.flags?.wildpath?.[key] ?? 0)) || this.#takenOver() ) return;
+    try {
+      await this.setFlag("wildpath", key, round);
+      await globalThis.game?.wildpath?.automation?.onRound?.(event, round, this.turns ?? this.combatants ?? []);
+    } catch (error) {
+      console.warn(`Wild Path | Automatic triggers failed on ${event}`, error);
+    }
   }
 
   /**

@@ -152,6 +152,17 @@ test("ask, once per turn, a pool cost and a condition reach the reaction's offer
   assert.deepEqual(free[0].data.action.costs, {allOf: []}, "a cleared cost is none, never the Reaction a missing one means");
 });
 
+test("a round's and an hour's row write which rounds and which hour, and read them back", () => {
+  const rounds = when("roundEnd", {fromRound: "3", everyRounds: "2"});
+  assert.deepEqual(rounds[0].data.rounds, {from: 3, every: 2});
+  assert.equal("rounds" in when("roundStart")[0].data, false, "each round");
+  assert.equal("rounds" in edit(rounds, {when: "turnStart"})[0].data, false);
+  const dawn = when("hour", {hour: "6"});
+  assert.deepEqual([dawn[0].data.at, dawn[0].data.every], [6, undefined]);
+  const [first, second] = [rounds, dawn].map(rules => rulesToRows(rules, {abilities})[0]);
+  assert.deepEqual([first.fromRound, first.everyRounds, second.when, second.hour], [3, 2, "hour", 6]);
+});
+
 test("the other moments run through the automation dispatcher, only on their own event", async () => {
   const raised = {damaged: ["damage.taken", {damageTaken: {fire: true}}], turnStart: ["turn.started"], turnEnd: ["turn.ended"],
     bloodied: ["damage.subjected", {damage: 6, becameBloodied: true}], initiative: ["initiative.rolled"], shortRest: ["rest.completed", {restType: "shortRest"}], longRest: ["rest.completed", {restType: "longRest"}],
@@ -161,7 +172,8 @@ test("the other moments run through the automation dispatcher, only on their own
     checkFailed: ["test.resolved", {test: "check", success: false}], checkMade: ["test.resolved", {test: "check", success: true}],
     natural1: ["test.resolved", {test: "attack", natural: 1}], natural20: ["test.resolved", {test: "save", natural: 20}], doubles: ["test.resolved", {test: "attack", doubles: true}],
     deathSaveFailed: ["deathSave.resolved", {success: false}], deathSaveMade: ["deathSave.resolved", {success: true}],
-    equipped: ["gear.equipped"], attuned: ["gear.attuned"], ended: ["effect.ended"], every: ["time.elapsed", {seconds: 1200}]};
+    equipped: ["gear.equipped"], attuned: ["gear.attuned"], ended: ["effect.ended"], every: ["time.elapsed", {seconds: 1200}],
+    hour: ["time.elapsed", {seconds: 7200, worldTime: 86400 + 3600}], roundStart: ["round.started", {round: 1}], roundEnd: ["round.ended", {round: 1}], downed: ["creature.downed"]};
   for ( const [moment, [type, data]] of Object.entries(raised) ) {
     const runs = await dispatched(when(moment, {every: "10", pool: "embers"}), type, data);
     assert.equal(runs.length, moment === "every" ? 2 : 1, moment);

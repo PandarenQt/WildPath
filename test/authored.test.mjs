@@ -338,6 +338,7 @@ test("the check tells what does nothing, what is there twice and what is still b
     [optioned([{type: "add-healing", healing: [{expression: dice(1, 4), predicate: poisoned}]}]), /row's predicate is never read/, optioned([{type: "add-healing", healing: [{id: "more", expression: dice(1, 4), healingType: "temporary"}]}])],
     [reaction("attack.hit", {match: {notTargetTokenId: "{self}"}}), /match reads only/, reaction("attack.hit", {predicate: {not: {equals: {path: "toTarget.{self}.self", value: true}}}})],
     [reaction("attack.hit", {endsEffect: true}), /only an automatic Trigger reads/, automatic({endsEffect: true})],
+    [automatic({around: {on: "others", radius: 10}, event: "damage.taken"}), /around\.on "others"/, automatic({around: {on: "others", radius: 10}, event: "creature.died"})],
     [automatic({around: {radius: 10, affects: "allies"}}), /around\.affects/, automatic({around: {radius: 10, affects: "others", includeSelf: true}})],
     [automatic({around: {condition: "grappled"}}), /around\.condition needs around\.from/, automatic({around: {condition: "grappled", from: "it"}})],
     [many({count: 3}), /exactly count targets/, many({count: 3, refinementPolicy: {minSelections: 1}})],
