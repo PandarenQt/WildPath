@@ -85,3 +85,7 @@ test("a Bastion's facility has a Delete button of its own: no other list on the 
   const list = read("templates/actor/actor-sheet.hbs").match(/\{\{#each bastion as \|facility\|\}\}[\s\S]*?<\/li>/u)[0];
   assert.match(list, /data-action="deleteItem"[^>]*\{\{facility\.name\}\}/u);
 });
+
+test("a rule row's lists are as wide as the name chosen, so a long one is never cut", () => {
+  assert.match(bodyOf(".rule-row > select"), /flex-basis: auto; max-width: 100%; field-sizing: content/u);
+});

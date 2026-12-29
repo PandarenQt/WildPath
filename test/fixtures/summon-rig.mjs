@@ -31,7 +31,7 @@ export function summonRig(source, {token=() => ({}), game={}, documents={}, ...p
     companions: {setControllers: async () => {}}, fromUuid: uuid => found[uuid] ?? null, ...ports});
   /** Resolves an Action with this `summon` for the caster; the Tokens it made. */
   const cast = (summon, {actor={uuid: "Actor.caster", system: {}}, summonPoints, configuration, ...definition}={}) =>
-    summons.afterResolution({options: {actor, summonPoints}, state: {source: {tokenRef: "Scene.s.Token.caster"}, configuration,
+    summons.afterResolution({options: {actor, summonPoints}, state: {id: "cast", source: {tokenRef: "Scene.s.Token.caster"}, configuration,
       actionDefinition: {...definition, summon: {actorRef: source.uuid, ...summon}}}});
   return {scene, scenes, tokens, summons, cast};
 }

@@ -125,24 +125,32 @@ export function entityRefId(value) {
 }
 
 /**
+ * Whether public results and prompts leave a Token's name out: the GM hides it, or no player can see its plane (`unseen`).
+ * @param {{hidden?: boolean, unseen?: boolean} | null | undefined} token
+ */
+export function isUnnamed(token) {
+  return (token?.hidden === true) || (token?.unseen === true);
+}
+
+/**
  * A Token's public name, as `{name}` to spread into a ref (else `{}`): the Token's, which players see (a synthetic
- * Actor's base name a renamed Token may conceal), never a hidden Token's, since results and prompts are public.
+ * Actor's base name a renamed Token may conceal), never one's that isUnnamed, since results and prompts are public.
  * @param {{name?: string, hidden?: boolean} | null | undefined} token
  * @returns {{name?: string}}
  */
 export function publicName(token) {
-  const name = (token && (token.hidden !== true)) ? normalizeSegment(token.name) : null;
+  const name = (token && !isUnnamed(token)) ? normalizeSegment(token.name) : null;
   return name ? {name} : {};
 }
 
 /**
- * Who speaks a public card for a GM-hidden Token: `alias` ("A creature") and no document, which would name it; null for
+ * Who speaks a public card for a Token that isUnnamed: `alias` ("A creature") and no document, which would name it; null for
  * any other Token. Every key is set, as `RollTable#toMessage` merges it over the GM's controlled Token.
  * @param {{hidden?: boolean} | null | undefined} token
  * @param {string} alias
  */
 export function hiddenSpeaker(token, alias) {
-  return (token?.hidden === true) ? {scene: null, actor: null, token: null, alias} : null;
+  return isUnnamed(token) ? {scene: null, actor: null, token: null, alias} : null;
 }
 
 /* -------------------------------------------- */

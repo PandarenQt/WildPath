@@ -104,7 +104,7 @@ async function exhaustingSaves(actor, save, dcs) {
  * What a journey of `hours` asks of each of `actors` besides a forced march: `trial` (`{ability, dc, each: "hour"|"journey",
  * rises}`), a save each hour or once, its DC 1 higher each time when it `rises`; and `forage` (`{skill, dc}`), one check, with the
  * pace's own roll mode; and `supplies`, the day's food and water, `now` the world time it starts. Returns the names of those
- * worn out, of those who found something and, with `supplies`, of those without enough (`unfed`).
+ * worn out, of those who found something and, with `supplies`, of those without enough (`unfed`; null when nobody needed any).
  */
 export async function hardships({actors, hours, pace=null, trial=null, forage=null, supplies=false, now=0}) {
   const [worn, foraged, fed] = [[], [], []];

@@ -128,6 +128,15 @@ function planeHidesToken(token: CanvasToken) {
     && !hiddenByPlane(viewer.document.actor, token.document.actor, tokenDistance(viewer.document as never, token.document as never)));
 }
 
+interface SceneToken {id?: string; actor?: (Creature & {hasPlayerOwner?: boolean}) | null; parent?: {tokens?: Iterable<SceneToken>} | null}
+
+/** Whether the plane a Token is on hides it from every player's creature on its Scene, so nothing public names it (isUnnamed). */
+export function planeHidesFromPlayers(token: SceneToken) {
+  if ( !planeSeenBy(token.actor as never) || token.actor?.hasPlayerOwner ) return false;
+  return ![...(token.parent?.tokens ?? [])].some(viewer => viewer.actor?.hasPlayerOwner
+    && !hiddenByPlane(viewer.actor as never, token.actor as never, tokenDistance(viewer as never, token as never)));
+}
+
 type Placed = Parameters<typeof lightAt>[0] & Parameters<typeof onGround>[0];
 
 /**

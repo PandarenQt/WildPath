@@ -457,7 +457,9 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
       source: "foundry-v14-token-movement",
       movementId: sanitized.movementId,
       sceneRef: sanitized.sceneRef?.ref ?? sanitized.sceneRef?.id ?? null,
-      tokenRef: sanitized.tokenRef?.ref ?? sanitized.tokenRef?.id ?? null
+      tokenRef: sanitized.tokenRef?.ref ?? sanitized.tokenRef?.id ?? null,
+      // A creature thrown, or gliding as it falls: Foundry's Blink sets it down there, with no path between.
+      ...(((sanitized.movementKind === MOVEMENT_KINDS.FORCED) && isTeleportAction(sanitized.movementMode)) ? {jumps: true} : {})
     }
   });
 
@@ -1632,6 +1634,8 @@ function resolveTokenDocument(token) {
   return token?.document ?? token ?? null;
 }
 
+const isTeleportAction = action => globalThis.CONFIG?.Token?.movement?.actions?.[action]?.teleport === true;
+
 function movementKindFromFoundryOperation({movement=null, operation={}}={}) {
   const action = movement?.passed?.waypoints?.at(-1)?.action ?? movement?.destination?.action;
   return normalizeMovementKind(
@@ -1641,7 +1645,7 @@ function movementKindFromFoundryOperation({movement=null, operation={}}={}) {
     ?? operation?.movementKind
     ?? movement?.movementKind
     // V14 actions that teleport (Displace, Blink) jump to their destination rather than walk there.
-    ?? (globalThis.CONFIG?.Token?.movement?.actions?.[action]?.teleport ? MOVEMENT_KINDS.TELEPORT : null)
+    ?? (isTeleportAction(action) ? MOVEMENT_KINDS.TELEPORT : null)
   );
 }
 

@@ -427,6 +427,12 @@ test("an effect that holds a creature up lifts it as it comes, keeps it up, and 
     await made.falling.onFlightEnded(effect);
     assert.deepEqual([made.of("ogre").elevation, made.hurt], [0, hurt]);
     assert.deepEqual(await made.falling.onLifted({...lifting(data), parent: made.of("kite").actor}), [], "one higher already stays");
+    // The Action that raised it taken back: down unhurt, whatever its end would do.
+    movement.ogre = [{mode: "fly", distance: 0, hover: true}];
+    await made.falling.onLifted(effect);
+    movement.ogre = [];
+    await made.falling.onFlightEnded(effect, {wildpath: {ended: false, rollback: true}});
+    assert.deepEqual([made.of("ogre").elevation, made.hurt], [0, hurt]);
   }
   const flight = data => evaluateRuleElement({schemaVersion: 1, id: "up", type: "GrantMovement", data: {mode: "fly", distance: 0, ...data}}, {});
   assert.equal(flight({aloft: 20}).contributions.movement[0].hover, true, "it counts as hovering");

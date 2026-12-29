@@ -102,6 +102,12 @@ test("whom an Action rests: those that failed its save, each less the pools it p
     await grantRests({state: settled}, {...ports, game: world});
     assert.deepEqual(rested, [["Actor.bo", "longRest", []]]);
   }
+  // A target on the Scene is named by its Token's uuid; the pools it paid with stay spent all the same.
+  rested.length = 0;
+  actors["Scene.s.Token.bo"] = {uuid: "Scene.s.Token.bo", actor: actors["Actor.bo"]};
+  await grantRests({options: {actor: {uuid: "Actor.bo"}}, state: {actionDefinition: {rest: "longRest"}, targets: [{uuid: "Scene.s.Token.bo"}, {actorRef: "Actor.bo"}],
+    mutationPlans: [{type: "resourcePayment", plan: {payments: [{resourceId: "horn", amount: 1}]}}]}}, {...ports, game: world});
+  assert.deepEqual(rested, [["Actor.bo", "longRest", ["horn"]]]);
   // A creature no player owns is told to the GMs alone, not beside the others.
   said.length = 0;
   actors["Actor.bo"].hasPlayerOwner = false;

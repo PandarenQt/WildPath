@@ -8,12 +8,12 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
  * A creature summoned at world time 1000 with this `summon` (10 rounds unless it says), outside a fight unless `fight` is its
  * caster's. `pass(seconds)` moves the world's clock as V14 does: the time first, then the updateWorldTime hook.
  */
-async function conjure(spec={}, {fight=null, dead=false, wildpath={}}={}) {
+async function conjure(spec={}, {fight=null, dead=false, wildpath={}, ...more}={}) {
   const caster = {uuid: "Actor.caster", isToken: true, system: {}, effects: [],
     createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...entry, id: `m${i}`}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
   const users = {activeGM: {id: "gm"}};
-  const game = {combat: fight, combats: fight ? [fight] : [], time: {worldTime: 1000}, users};
+  const game = {combat: fight, combats: fight ? [fight] : [], time: {worldTime: 1000}, users, ...more};
   const dismissed = [];
   const updates = [];
   game.wildpath = {...wildpath, automation: {dispatch: async (type, {token}) => { dismissed.push(`${type} ${token.id}`); }}};
@@ -55,6 +55,10 @@ test("a summon's rounds may be a formula or dice, worked out once as they appear
   const roller = total => ({requestRoll: async ({formula}) => { asked.push(formula); return total && {total}; }});
   const rolled = await conjure({count: 2, rounds: {type: "dice", number: 1, faces: 4}}, {wildpath: roller(3)});
   assert.deepEqual([rolled.flag().rounds, rolled.flag("t1").rounds, asked], [3, 3, ["1d4"]], "one roll for all of them");
+  const cards = ["other", "cast"].map(resolutionId => ({content: "<div><h4>Call</h4>\n</div>\n", flags: {wildpath: {resolutionId}},
+    async update({content}) { this.content = content; }}));
+  await conjure({rounds: {type: "dice", number: 1, faces: 4}}, {wildpath: roller(3), messages: cards, i18n: {format: (key, {rounds}) => `${key} ${rounds}`}});
+  assert.deepEqual(cards.map(card => card.content.includes("WILDPATH.SUMMON.Rounds 3</p></div>")), [false, true], "the Action's own card says how many");
   const closed = await conjure({rounds: {type: "dice", number: 1, faces: 4}}, {wildpath: roller(null)});
   assert.equal(closed.flag().rounds, null, "its roll closed: until dismissed");
   const unread = await conjure({rounds: {type: "class-level", class: "tinker"}});

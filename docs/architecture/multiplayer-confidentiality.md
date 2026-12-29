@@ -233,7 +233,9 @@ which on the authority's client picks a linked Token on the Scene the GM is view
 cards (Recharge, a drawn turn table) speak as the turn's Token the same way, and Dispel Magic's caster check, rolled
 on the authority, as the Action's source Token (`Actor#rollTest({token})`). A GM-hidden Token never speaks a public
 card: the Action's card, its item lines, a death line and a drawn turn table are spoken by "A creature" with no document (`hiddenSpeaker`), and an
-Action's whispered card names it, as only GMs and its user read that.
+Action's whispered card names it, as only GMs and its user read that. A creature on a plane no player's creature sees into
+(an Ethereal one) counts as hidden in all of these and in public refs (`isUnnamed`: `hidden`, or `WildPathTokenDocument#unseen`);
+the turn order still names it.
 
 A reaction is an Action too. When its child resolution completes, it posts its own card from that
 child's `BROADCAST_SAFE` projection. The card is posted once and authored by the reactor's controller.

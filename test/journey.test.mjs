@@ -217,7 +217,7 @@ test("a journey's supplies: a day's food and water in 24 hours, its own first, t
   assert.deepEqual((await go(8, {forage: {skill: "survival", dc: 15}})).unfed, [], "Cy forages for itself");
   assert.deepEqual([rations.system.quantity, pints.system.quantity, own.system.quantity, bo.items[1].system.quantity, tent.system.quantity], [2, 4, 0, 0, 1]);
   await time.advance(8 * 3600);
-  assert.deepEqual((await go(1)).unfed, [], "still the same day");
+  assert.equal((await go(1)).unfed, null, "still the same day: nobody eats, and the card doesn't say so");
   assert.equal(rations.system.quantity, 2);
   await time.advance(8 * 3600);
   assert.deepEqual([(await go(8)).unfed, worn], [["Ana", "Bo", "Cy"], ["Ana", "Bo", "Cy"]], "4 pints are nobody's day; no level twice for one lack of water");

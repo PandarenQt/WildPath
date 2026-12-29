@@ -1,7 +1,7 @@
 import { CHAT_OUTCOME_KEYS, chatVisibilityForMode, createResolutionCardViewModel } from "../helpers/chat-card-view-model.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { needsImmuneStatus } from "../helpers/effect-sources.mjs";
-import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
+import { hiddenSpeaker, isUnnamed } from "../helpers/entity-refs.mjs";
 export const RESOLUTION_CARD_TEMPLATE = "systems/wildpath/templates/chat/resolution-card.hbs";
 /**
  * A roll's label in words ("Fire damage", "Less damage", "Attack", "Precision Attack (new total 12)"), or undefined
@@ -44,8 +44,8 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
                 if (!target.uuid)
                     return target;
                 const document = globalThis.fromUuidSync?.(target.uuid);
-                // An area's targets come from the Tokens in it, names and all: a GM-hidden one is not named to the table.
-                const { name, uuid } = (document?.hidden === true) ? { name: null, uuid: null } : target;
+                // An area's targets come from the Tokens in it, names and all: a hidden one is not named to the table.
+                const { name, uuid } = isUnnamed(document) ? { name: null, uuid: null } : target;
                 if (!target.effects?.length)
                     return { ...target, name, uuid };
                 const immune = (document?.actor ?? document)?.getConditionImmunities?.(actor, { giving: true }) ?? [];

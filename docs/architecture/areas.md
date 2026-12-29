@@ -1851,7 +1851,7 @@ fell; with Bludgeoning immunity it took nothing and stayed standing, without it 
   suppressed drops nobody.
 - **Held up (2026-12-29).** An effect whose fly Speed has `aloft: <feet>` (Levitate) raises its Token to that height above its
   Level's floor as it comes (`onLifted`; one higher already stays, a rider stays with its mount), and it hovers there until the effect
-  ends, when it falls, or with `safeDescent` comes down unhurt. Changing its height meanwhile is by hand.
+  ends, when it falls, or with `safeDescent` comes down unhurt, as it does when the Action that raised it is taken back. Changing its height meanwhile is by hand.
 - **Fewer feet, a glide, a landing (2026-12-29).** `fall.ignored` takes feet off what hurts, in openings too. With `fall.glide` a
   creature that falls to its Level's floor and is not Incapacitated may land aside: its player (else the GM) clicks a free field within
   that many feet for each foot fallen, with no wall between (`glideLanding`, judged again by the authority); Escape, no answer within a

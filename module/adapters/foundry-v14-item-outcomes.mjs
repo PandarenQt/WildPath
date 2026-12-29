@@ -14,6 +14,7 @@
 import { chatVisibilityForMode } from "../helpers/chat-card-view-model.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { shownName } from "../helpers/effect-sources.mjs";
+import { isUnnamed } from "../helpers/entity-refs.mjs";
 import { normalizeRuleElementType } from "../helpers/rule-elements.mjs";
 import { magicalItem } from "../helpers/action-definitions.mjs";
 import { weaponForms } from "../helpers/combat-statistics.mjs";
@@ -252,11 +253,11 @@ export async function wearDown(holder, wear, format, eventTags = []) {
                 system: { ruleElements: wearRules(kind, penalty, kin) }, flags: { wildpath: { wear: { penalty } } } }]);
     return format("WILDPATH.ITEM.WornDown", { name: holder.name ?? "", item: shownName(item), penalty });
 }
-/** `creature`'s name in these lines: "A creature" where everyone reads them and its Token is hidden. */
+/** `creature`'s name in these lines: "A creature" where everyone reads them and its Token isUnnamed. */
 function nameIn(options, creature, game) {
     const { whisper } = chatVisibilityForMode(options?.context?.messageMode ?? null, { gmUserIds: ["gm"] });
     const token = whisper.length ? null : creatureToken(creature);
-    return token?.hidden ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
+    return isUnnamed(token) ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
 }
 /**
  * Applies a completed Action's item outcomes (`results.itemOutcomes`). A held drop resolves its creature through its

@@ -301,13 +301,16 @@ export async function announceRest(kind, actors, key="WILDPATH.REST.PartyRested"
 export async function grantRests({options, state}, {game=globalThis.game, fromUuid=globalThis.fromUuid}={}) {
   const definition = state?.actionDefinition;
   if ( !definition?.rest || !game?.user?.id || (game.users?.activeGM?.id !== game.user.id) ) return [];
-  // One that rolled, or was picked at a prompt, keeps its Actor's uuid alone.
-  const targets = [...new Set(rolledTargets(state, definition).map(target => normalizeTargetRef(target ?? {}).uuid ?? target?.actorRef).filter(Boolean))];
+  // A target on the Scene is its Token's uuid, and may stand here twice as its Actor's.
+  const targets = new Set();
+  for ( const target of rolledTargets(state, definition) ) {
+    const document = await fromUuid(String(normalizeTargetRef(target ?? {}).uuid ?? target?.actorRef ?? ""));
+    targets.add(document?.actor ?? document);
+  }
   const paid = (state.mutationPlans ?? []).filter(plan => plan?.type === "resourcePayment");
   const rested = [];
-  for ( const uuid of targets ) {
-    const actor = await fromUuid(uuid);
-    const spent = paid.filter(plan => (plan.payerRef ?? options?.actor?.uuid ?? state.source?.actorRef) === uuid)
+  for ( const actor of targets ) {
+    const spent = paid.filter(plan => (plan.payerRef ?? options?.actor?.uuid ?? state.source?.actorRef) === actor?.uuid)
       .flatMap(({plan}) => (plan?.payments ?? []).map(({resourceId}) => resourceId));
     if ( actor?.restBenefits?.(definition.rest, {limited: false}) && await actor.rest(definition.rest, {granted: spent}) ) rested.push(actor);
   }

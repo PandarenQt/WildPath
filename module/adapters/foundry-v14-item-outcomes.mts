@@ -14,6 +14,7 @@
 import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {shownName} from "../helpers/effect-sources.mjs";
+import {isUnnamed} from "../helpers/entity-refs.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
 import {weaponForms} from "../helpers/combat-statistics.mjs";
@@ -298,11 +299,11 @@ export async function wearDown(holder: OutcomeActor, wear: Wear, format: (key: s
   return format("WILDPATH.ITEM.WornDown", {name: holder.name ?? "", item: shownName(item), penalty});
 }
 
-/** `creature`'s name in these lines: "A creature" where everyone reads them and its Token is hidden. */
+/** `creature`'s name in these lines: "A creature" where everyone reads them and its Token isUnnamed. */
 function nameIn(options: OutcomeEvent["options"], creature: OutcomeActor | null | undefined, game: OutcomeGame) {
   const {whisper} = chatVisibilityForMode(options?.context?.messageMode ?? null, {gmUserIds: ["gm"]});
-  const token = whisper.length ? null : creatureToken(creature as never) as {hidden?: boolean} | null;
-  return token?.hidden ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
+  const token = whisper.length ? null : creatureToken(creature as never) as {hidden?: boolean; unseen?: boolean} | null;
+  return isUnnamed(token) ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
 }
 
 /**

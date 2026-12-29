@@ -4,7 +4,7 @@ import {
 import {movementMessage} from "../helpers/refusal-messages.mjs";
 import {prepareFoundryReactionCheckpoints} from "../adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
 import {isStagedMovementWrite} from "../adapters/foundry-v14-staged-movement-commit.mjs";
-import {applyLightToToken, applySensesToToken, sensesKey} from "../adapters/foundry-v14-senses.mjs";
+import {applyLightToToken, applySensesToToken, planeHidesFromPlayers, sensesKey} from "../adapters/foundry-v14-senses.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 
 const BaseTokenDocument = globalThis.TokenDocument ?? class {};
@@ -21,6 +21,11 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     applySensesToToken(this);
     PREPARED_SENSES.set(this, sensesKey(this));
     super._prepareDetectionModes();
+  }
+
+  /** Whether no player's creature sees the plane it is on: no public card or prompt names it (isUnnamed). */
+  get unseen() {
+    return planeHidesFromPlayers(this);
   }
 
   /** @inheritDoc Its light follows its creature's (a lit Torch: adapters/foundry-v14-senses.mts). */

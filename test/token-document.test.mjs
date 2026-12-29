@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import WildPathTokenDocument from "../module/documents/token.mjs";
+import {hiddenSpeaker, publicName} from "../module/helpers/entity-refs.mjs";
 
 /** A pending Token as Foundry's client builds it before creation, with the inherited _preCreate answering `inherited`. */
 async function preCreate({actorLink=false, actorId="actor", delta=null, inherited=undefined}={}) {
@@ -26,4 +27,24 @@ test("an unlinked Token is created with its ActorDelta in its source, so the ser
   const refused = await preCreate({inherited: false});
   assert.equal(refused.allowed, false);
   assert.deepEqual(refused.updates, [], "a creation the inherited workflow refuses is left alone");
+});
+
+test("a creature on a plane no player's creature sees into is named by no public card, as a hidden one", () => {
+  const parent = {grid: {distance: 5, size: 100, type: 1}, tokens: []};
+  const place = (name, x, {statuses=[], senses={}, hasPlayerOwner=false}={}) => {
+    const token = Object.assign(new WildPathTokenDocument(), {id: name, name, x, y: 0, width: 1, height: 1, elevation: 0, parent, hidden: false,
+      actor: {uuid: `Actor.${name}`, statuses: new Set(statuses), system: {senses}, hasPlayerOwner}});
+    parent.tokens.push(token);
+    return token;
+  };
+  const ghost = place("Ghost", 0, {statuses: ["ethereal"]});
+  const hero = place("Hero", 300, {hasPlayerOwner: true});
+  assert.deepEqual(publicName(ghost), {});
+  assert.equal(hiddenSpeaker(ghost, "A creature").alias, "A creature");
+  assert.deepEqual(publicName(hero), {name: "Hero"});
+  hero.actor.system.senses.etherealSight = 60;
+  assert.deepEqual(publicName(ghost), {name: "Ghost"}, "one player's creature sees it");
+  hero.actor.system.senses = {};
+  ghost.actor.hasPlayerOwner = true;
+  assert.equal(hiddenSpeaker(ghost, "A creature"), null, "a player's own");
 });

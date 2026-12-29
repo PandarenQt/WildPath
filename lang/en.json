@@ -560,7 +560,8 @@
       "Place": "Click where each creature appears. Press Esc to cancel.",
       "Level": "Summoned at level {level}",
       "CopyName": "{name} ({action})",
-      "Fades": "{name} is fading. It will be gone in {rounds} rounds."
+      "Fades": "{name} is fading. It will be gone in {rounds} rounds.",
+      "Rounds": "Rounds it stays: {rounds}"
     },
     "DYING": {
       "DeathSave": "Death Saving Throw",

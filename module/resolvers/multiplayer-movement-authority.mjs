@@ -751,6 +751,10 @@ export function createMultiplayerMovementAuthority({
       // Identity and ordered route must match before classifying history. A strictly
       // older prefix cannot change facts/payment and may arrive against a newer source.
       if ( count < record.progress.completedTransitionCount ) return {ok: true, duplicate: true, stale: true};
+      // Held for what its last step met, which moved the Token itself (an area pushed it): that ends the move as it closes.
+      if ( record.reactionPending && (status === "interrupted") && (count === record.progress.completedTransitionCount) ) {
+        return {ok: true, duplicate: true, stale: true};
+      }
       if ( !sameMovementFootprint(verified.destination.footprint, record.progress.approvedFootprints[count]) ) {
         throw new Error("Observed source footprint differs from the completed prefix.");
       }

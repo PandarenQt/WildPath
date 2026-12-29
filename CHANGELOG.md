@@ -33,6 +33,10 @@
 - The prompt, the chat card, the odds and the text over the Token call such a roll a check.
 - Creatures and characters have an Alignment field on their sheet. The SRD creatures come with theirs filled in.
 - The Blinded condition from Sight Rot now goes away when the contagion is cured in any way.
+- An unseen creature on the Ethereal Plane is not named in the chat cards players read.
+- The card of a summon with a rolled duration says how many rounds the creature stays.
+- A lasting area that pushes or teleports a creature entering it no longer tells the mover that the move can't be made.
+- The rule rows show long option names in full.
 
 **For homebrew**
 

@@ -217,7 +217,8 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
    * An effect that gave a Fly Speed ended or was disabled (the Fly spell): its creature falls when no other is left, or
    * with `safeDescent` on that Speed (Wind Walk, Winged Boots) comes down unhurt. So does one its grappler lifted fall
    * as that hold ends (`aloft`: foundry-v14-carry.mts).
-   * shortcut: a safe descent lands at once, not at its feet per round; upgrade with a descent each round. A deletion that is no ending (its replacement, a rollback) drops nobody; a recast's new effect is already there.
+   * shortcut: a safe descent lands at once, not at its feet per round; upgrade with a descent each round. A deletion that is no ending (its replacement, a rollback) drops nobody, but one that
+   * raised its creature (`aloft`) sets it down unhurt, as taking the raising back does; a recast's new effect is already there.
    * shortcut: a Fly Speed lost with an Item (unequipped, deleted) or suppressed (an antimagic area) drops nobody; watch
    * those changes when content needs it.
    */
@@ -225,8 +226,10 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     options: {wildpath?: {ended?: boolean; rollback?: boolean}} = {}) {
     const actor = effect.parent as FallActor | null;
     const flights = flightsOf(effect);
-    if ( !isActiveGM() || !actor?.uuid || (options.wildpath?.ended === false) || options.wildpath?.rollback || !(flights.length || effect.flags?.wildpath?.aloft) || flies(actor) ) return [];
-    return fallOnce(actor, {safely: flights.some(rule => rule.data?.safeDescent)});
+    const undone = (options.wildpath?.ended === false) || Boolean(options.wildpath?.rollback);
+    if ( !isActiveGM() || !actor?.uuid || (undone && !flights.some(rule => rule.data?.aloft))
+      || !(flights.length || effect.flags?.wildpath?.aloft) || flies(actor) ) return [];
+    return fallOnce(actor, {safely: undone || flights.some(rule => rule.data?.safeDescent)});
   }
 
   /** `actor` falls (`fall`) where it is now (creatureToken): a Token it left in the air on another Scene hurts it no more. */

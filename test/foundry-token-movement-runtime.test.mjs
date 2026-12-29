@@ -39,6 +39,7 @@ import {
   classifyFoundryTokenOperation,
   foundryMovementIntentToMovementPath
 } from "../module/adapters/foundry-v14-movement-adapter.mjs";
+import {evaluateMovementPath} from "../module/helpers/movement-paths.mjs";
 import {createMultiplayerMovementAuthority} from "../module/resolvers/multiplayer-movement-authority.mjs";
 import {onFoundryV14MoveToken, onFoundryV14PauseToken, onFoundryV14StopToken, registerFoundryV14MultiplayerResolution} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import WildPathTokenDocument from "../module/documents/token.mjs";
@@ -725,6 +726,27 @@ for ( const kind of [null, "forced"] ) test(`a ${kind ?? "voluntary"} move into 
   assert.equal(fixture.actor.system.resources.movement.value, 25, "the remaining movement is kept");
   assert.equal(progressOf(fixture, root).status, "interrupted");
   assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area");
+});
+
+test("an area that pushes on the creature it stopped tells nobody that the move failed", async () => {
+  const hazard = burningGround();
+  const fixture = movementReactionFixture({count: 0, areas: hazard.port});
+  fixture.scene.regions = new Map([["fire", hazard.region]]);
+  let stopped = null;
+  hazard.port.apply = async () => {
+    // The push is a move of its own: Foundry stops the held one, whose Token stands elsewhere by the time that is told.
+    fixture.token.setOffset({i: 1, j: 2});
+    fixture.token.movement = {...fixture.token.movement, state: "stopped"};
+    stopped = await onFoundryV14StopToken(fixture.token, {game: fixture.gmGame});
+    return [{status: "completed"}];
+  };
+  const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
+  await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
+  const root = await openMovementReaction(fixture);
+  assert.equal(stopped?.ok, true, stopped?.reason);
+  assert.equal(progressOf(fixture, root).status, "interrupted");
+  assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area", "its mover is still told what stopped it");
+  assert.equal(fixture.actor.system.resources.movement.value, 25, "only the step taken is paid");
 });
 
 test("a mover's own aura enters a creature it sweeps over, without holding the mover", async () => {
@@ -3752,6 +3774,21 @@ test("a move by a V14 action that teleports (Displace, Blink) is a teleport, not
   assert.equal(kind("walk"), "voluntary");
   assert.equal(buildFoundryMovementIntent({tokenDocument: token, movement, user: PLAYER,
     operation: {wildpath: {movementKind: "forced"}}}).intent.movementKind, "forced");
+});
+
+test("a creature thrown, or gliding as it falls, lands far off as a forced Blink; a forced walk still needs its path", t => {
+  restoreGlobals(t, "CONFIG");
+  globalThis.CONFIG = {Token: {movement: {actions: {blink: {teleport: true}, walk: {teleport: false}}}}};
+  const lands = action => {
+    const {token, scene, playerGame} = createMovementRuntimeFixture();
+    token.getCompleteMovementPath = points => points;
+    const movement = movementOperation(token, {offsets: [{i: 5, j: 3}]});
+    movement.pending.waypoints[0].action = action;
+    const {intent} = buildFoundryMovementIntent({tokenDocument: token, movement, user: PLAYER, game: playerGame, operation: {wildpath: {movementKind: "forced"}}});
+    const {path} = foundryMovementIntentToMovementPath({intent, tokenDocument: token, scene});
+    return [path.movementKind, evaluateMovementPath(path, {gridDistance: 5}).ok];
+  };
+  assert.deepEqual([lands("blink"), lands("walk")], [["forced", true], ["forced", false]]);
 });
 
 /** Foundry's Ctrl+Z on a move: the Token displaced back to `offset` with method "undo". Null when refused. */

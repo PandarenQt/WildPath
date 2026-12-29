@@ -59,6 +59,7 @@ export const MOVEMENT_PATH_CODES = Object.freeze({
  * @param {string} [options.size]
  * @param {object} [options.footprintDefinition]
  * @param {object} [options.provider]
+ * @param {object} [options.metadata]  `jumps`: a forced move that lands far off with no fields between (a throw, a glide)
  * @returns {import("./movement-events.mjs").MovementPathSnapshot}
  */
 export function createMovementPath({
@@ -300,7 +301,7 @@ function createTransitions({
       }));
     }
 
-    if ( !repeated && !adjacent && movementKind !== MOVEMENT_KINDS.TELEPORT ) {
+    if ( !repeated && !adjacent && (movementKind !== MOVEMENT_KINDS.TELEPORT) && !path.metadata?.jumps ) {
       failures.push(createFailure({
         code: MOVEMENT_PATH_CODES.NON_ADJACENT_STEP,
         reason: "Ordinary movement transitions must move between adjacent anchors.",

@@ -403,7 +403,7 @@ export function registerFoundryV14MultiplayerResolution({
   const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, chooseGlide,
     raise: (type, options) => automation.dispatch(type, options), damageOf: state => damageFacts(dealtDamageResults(state)).damage});
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onEffectCreated(effect), "moved").catch(stepFailed("Fall")));
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onLifted(effect), "moved").catch(stepFailed("Fall")));
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onLifted(effect)).catch(stepFailed("Fall")));
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
     if ( !effect.disabled ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
   });

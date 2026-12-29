@@ -418,6 +418,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     actors?: Iterable<SummonActor & {id?: string; ownership?: Record<string, number>; delete?(): Promise<unknown>;
       flags?: {wildpath?: {summonSource?: string; summonImport?: string; summonStamp?: string; summonCopy?: string}}}>;
     i18n?: {format(key: string, data: Data): string};
+    messages?: Iterable<{content?: string; flags?: {wildpath?: {resolutionId?: string}}; update(data: Data): Promise<unknown>}>;
     wildpath?: {automation?: {dispatch?(type: string, data: {actor: unknown; token: unknown}): Promise<unknown>}}};
   companions: {setControllers(companion: unknown, options: {controllers: string[]; kind?: string}): Promise<unknown>};
   fromUuid: (uuid: string) => Promise<unknown> | unknown;
@@ -701,13 +702,19 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   /**
    * The rounds a summon stays, a ValueExpression of them (`rounds: {type: "dice", number: 1, faces: 4}`), worked out once for
    * all it brings with its caster and the level it was cast at, its dice by the dice policy. One that can't be read, or whose
-   * roll is closed, is told to the GM, and they stay until dismissed, as a lasting area's does (workDuration).
+   * roll is closed, is told to the GM, and they stay until dismissed, as a lasting area's does (workDuration). The Action's own card, posted by
+   * now, gets the number, so whoever may read that card knows it.
    */
-  async function workRounds(expression: Data, caster: CasterActor, level: number, name: string): Promise<number | null> {
+  async function workRounds(expression: Data, caster: CasterActor, level: number, name: string, resolutionId: unknown): Promise<number | null> {
     const context = {actor: caster, actorSystem: caster.system, castLevel: level};
     const rolled = await rollAmount(expression as never, context as never,
       game.i18n?.format("WILDPATH.ROLL.SummonRounds", {label: name}) ?? name, {game} as never) as {total: number} | null;
-    if ( (rolled?.total ?? 0) > 0 ) return rolled!.total;
+    if ( (rolled?.total ?? 0) > 0 ) {
+      const card = [...(game.messages ?? [])].reverse().find(message => resolutionId && (message.flags?.wildpath?.resolutionId === resolutionId));
+      const line = `<p class="card-rounds">${game.i18n?.format("WILDPATH.SUMMON.Rounds", {rounds: String(rolled!.total)}) ?? ""}</p>`;
+      await card?.update({content: String(card.content ?? "").replace(/<\/div>\s*$/u, `${line}</div>`)});
+      return rolled!.total;
+    }
     gmNotice("WILDPATH.NOTICE.SummonRoundsUnread", {name}, expression, {logger});
     return null;
   }
@@ -866,7 +873,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // instead (plan S7): true for one lasting until dispelled (a Simulacrum), false for one no Dispel ends.
     const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
     const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
-    const rounds = (spec.rounds && (typeof spec.rounds === "object")) ? await workRounds(spec.rounds, caster, level, definition?.label ?? "")
+    const rounds = (spec.rounds && (typeof spec.rounds === "object")) ? await workRounds(spec.rounds, caster, level, definition?.label ?? "", state?.id)
       : Number(spec.rounds) || null;
     // A fight not begun yet counts nothing: it takes the summon up at its first turn (joinedClock).
     const summon: SummonFlag = {casterUuid: caster.uuid, kind: "summon", rounds,

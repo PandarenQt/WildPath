@@ -47,11 +47,13 @@ export function daysMeals(eaters, actors=eaters) {
 /**
  * The day's food and water of `actors` on a journey from `now` to `until` (world time), once in 24 hours
  * (`flags.wildpath.fedAt`, when its last day of supplies began). One of `foraged` finds its own; one without enough food or
- * water gains 1 Exhaustion level, unless it is immune. The dead need none. Returns the names of those who gained it.
+ * water gains 1 Exhaustion level, unless it is immune. The dead need none. Returns the names of those who gained it,
+ * or null while everyone's last day of supplies still lasts.
  */
 export async function eatAndDrink({actors, now, until, foraged=[]}) {
   const since = actor => until - (actor.flags?.wildpath?.fedAt ?? -Infinity);
   const due = actors.filter(actor => !actor.statuses?.has?.("dead") && ((since(actor) > DAY) || (since(actor) < 0)));
+  if ( !due.length ) return null;
   const {left, hungry} = daysMeals(due.filter(actor => !foraged.includes(actor)), actors);
   for ( const [item, quantity] of left ) await item.update({"system.quantity": quantity});
   for ( const actor of due ) {

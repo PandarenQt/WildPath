@@ -108,6 +108,13 @@ function planeHidesToken(token) {
     return !viewers.some(viewer => viewer?.document
         && !hiddenByPlane(viewer.document.actor, token.document.actor, tokenDistance(viewer.document, token.document)));
 }
+/** Whether the plane a Token is on hides it from every player's creature on its Scene, so nothing public names it (isUnnamed). */
+export function planeHidesFromPlayers(token) {
+    if (!planeSeenBy(token.actor) || token.actor?.hasPlayerOwner)
+        return false;
+    return ![...(token.parent?.tokens ?? [])].some(viewer => viewer.actor?.hasPlayerOwner
+        && !hiddenByPlane(viewer.actor, token.actor, tokenDistance(viewer, token)));
+}
 /**
  * Whether an attacker and its target see each other (2024): despite Blinded and Invisible (`perceives`), and in the
  * light each stands in (`obscured`): `seesTarget`, `seenByTarget`. `targetHidden` and `attackerHidden` mark one that
