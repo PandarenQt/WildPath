@@ -1,7 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {combatantOf, combatOf, creatureToken, creatureTokens, planeOf} from "../module/adapters/foundry-v14-creature-tokens.mjs";
+import {combatantOf, combatOf, creatureToken, creatureTokens, initiativeSwap, planeOf} from "../module/adapters/foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../module/config.mjs";
+import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {swapInitiative} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
 test("a creature's Tokens are found on every Scene, not only the one the canvas shows", () => {
   const own = {id: "own", parent: {id: "s"}};
@@ -46,4 +48,46 @@ test("a creature's plane is the plane its status config names; a homebrew status
   WILDPATH.CONDITIONS.shadowed = {id: "shadowed", plane: "shadow", ruleElements: []};
   t.after(() => { delete WILDPATH.CONDITIONS.shadowed; });
   assert.equal(planeOf({statuses: ["shadowed"]}), "shadow");
+});
+
+test("two creatures trade Initiative only where neither would lose a turn or get two (swapInitiative)", async () => {
+  const parent = {id: "s"};
+  const [a, b, c] = ["a", "b", "c"].map(id => ({id, parent}));
+  const turns = [["a", 20], ["b", 15], ["c", 8]].map(([id, initiative]) => ({id: `${id}-fighter`, tokenId: id, sceneId: "s", initiative}));
+  const written = [];
+  const fight = {started: false, turn: null, combatants: turns, turns, updateEmbeddedDocuments: async (...args) => { written.push(args); }};
+  const game = {combats: [fight]};
+  const trades = (one, other) => initiativeSwap(one, other, game)?.updates ?? null;
+  const traded = [{_id: "a-fighter", initiative: 8}, {_id: "c-fighter", initiative: 20}];
+  assert.deepEqual(trades(a, c), traded, "before the fight begins");
+  Object.assign(fight, {started: true, turn: 0});
+  assert.equal(trades(a, c), null, "one is on its turn");
+  assert.ok(trades(b, c), "both turns still to come");
+  fight.turn = 1;
+  assert.equal(trades(a, c), null, "one turn over, the other not");
+  fight.turn = 2;
+  assert.ok(trades(a, b), "both over");
+  Object.assign(fight, {started: false, turn: null});
+  assert.equal(trades(a, a), null);
+  assert.equal(trades(a, {id: "d", parent}), null, "not in the fight");
+  turns[1].initiative = null;
+  assert.equal(trades(a, b), null, "not rolled yet");
+
+  const gm = {id: "gm"};
+  Object.assign(game, {user: gm, users: {activeGM: gm}, scenes: [{tokens: new Map([a, b, c].map(token => [token.id, token]))}]});
+  const state = {actionDefinition: {swapInitiative: true}, source: {tokenId: "a"}, targets: [{tokenId: "c"}]};
+  await swapInitiative({state: {...state, results: {checkResolution: {success: false}}}}, {game});
+  await swapInitiative({state}, {game: {...game, user: {id: "player"}}});
+  await swapInitiative({state: {...state, actionDefinition: {}}}, {game});
+  assert.deepEqual(written, [], "a failed check, another client, an Action without it");
+  await swapInitiative({state}, {game});
+  assert.deepEqual(written, [["Combatant", traded]]);
+});
+
+test("an Action that trades Initiative has one target, and keeps it stored", () => {
+  const definition = {schemaVersion: 1, id: "action:after-you", label: "After You", costs: {allOf: []},
+    range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1}, swapInitiative: true};
+  assert.equal(normalizeActionDefinition(definition).swapInitiative, true);
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.equal(validateActionDefinition({...definition, targeting: {type: "multiple", required: true, count: 2}}).ok, false);
 });

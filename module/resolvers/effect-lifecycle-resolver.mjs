@@ -288,7 +288,7 @@ function concentrationBreakForEntry(entry, matcher) {
     concentration.originRef,
     entry.lifecycle.sourceRef,
     entry.lifecycle.originRef
-  ]);
+  ], String(concentration.cast ?? ""));
 }
 
 function createConcentrationBreakMatcher(events) {
@@ -298,10 +298,12 @@ function createConcentrationBreakMatcher(events) {
     return {refs: new Set(refs), ids: new Set(refs.map(refId).filter(Boolean)), event: clonePlain(event)};
   });
   return {
-    findMatch(values) {
+    // A break that names a `cast` is of that one alone, of several its creature keeps.
+    findMatch(values, cast) {
       const refs = values.map(normalizeRef).filter(Boolean);
       const ids = refs.map(refId).filter(Boolean);
       return breaks.find(entry => {
+        if ( (entry.event.cast != null) && (entry.event.cast !== cast) ) return false;
         if ( refs.some(ref => entry.refs.has(ref)) ) return true;
         return ids.some(id => entry.ids.has(id));
       }) ?? null;

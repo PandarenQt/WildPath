@@ -4146,6 +4146,20 @@ test("a swap with its target (swap: Bait and Switch) is refused before anything 
   assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
 });
 
+test("trading Initiative (swapInitiative) is refused before anything is spent unless both have it in one fight", async t => {
+  const definition = {schemaVersion: 1, id: "action:after-you", label: "After You", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true}, swapInitiative: true};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  const alone = await use();
+  assert.deepEqual([alone.ok, alone.reason], [false, "WILDPATH.REFUSAL.SwapInitiative"]);
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+  fixture.game.combats = [{started: false, combatants: [fixture.sourceToken, fixture.targetToken].map((token, i) => ({id: `c${i}`,
+    tokenId: token.id, sceneId: token.parent.id, initiative: 10 + i}))}];
+  const fighting = await use();
+  assert.equal(fighting.ok, true, JSON.stringify(fighting.reason));
+});
+
 /** A Scene whose Tokens land on 50-px fields, with a lasting area over `field` barring teleports in (`bars.moves`), `area` merged in. */
 function teleportWard(fixture, field, area={}) {
   Object.assign(fixture.scene.grid, {getTopLeftPoint: offset => ({x: offset.i * 50, y: offset.j * 50}),

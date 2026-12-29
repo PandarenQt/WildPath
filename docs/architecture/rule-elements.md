@@ -1522,6 +1522,9 @@ the Hit Points then (`{bloodied: true}`) and the healing's tags. A number that i
 healing at all use the `ResourceCap`. Hit Points gained with their maximum are no healing. shortcut: a 2014 form's healing
 (its Temporary Hit Points) is not held.
 
+**More than one concentration (2026-12-29).** `Modifier {domains: ["concentration.max"], value: 1}` lets its creature keep one
+more concentration at once; everybody else keeps one (concentration-resolver.md, "Several concentrations").
+
 **More Temporary Hit Points (2026-12-29).** `Modifier {domains: ["temporaryHealth.received"], value: 2}` is added to any
 Temporary Hit Points an Action or a rule's reward gives its creature (a negative one takes off, never below 0), before they
 are compared with what it has. The Actor snapshot carries it (`temporaryHealthReceived`) and the healing plan adds it, so

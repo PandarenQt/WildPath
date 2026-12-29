@@ -33,13 +33,13 @@
           </span>
         {{/each}}
       </span>
-      {{#if concentration}}
+      {{#each concentrations as |concentration|}}
         <span class="bar-concentration">
           {{#if concentration.img}}<img src="{{concentration.img}}" alt="" width="20" height="20">{{/if}}
           <span>{{localize "WILDPATH.AREA.Concentrating" area=concentration.name}}{{#if concentration.remaining}} ({{concentration.remaining}}){{/if}}</span>
-          <button type="button" name="endConcentration" data-action="endConcentration" aria-label="{{localize "WILDPATH.CONCENTRATION.EndOf" name=concentration.name}}">{{localize "WILDPATH.CONCENTRATION.EndShort"}}</button>
+          <button type="button" name="endConcentration" data-action="endConcentration" data-cast="{{concentration.cast}}" aria-label="{{localize "WILDPATH.CONCENTRATION.EndOf" name=concentration.name}}">{{localize "WILDPATH.CONCENTRATION.EndShort"}}</button>
         </span>
-      {{/if}}
+      {{/each}}
     </header>
     <div class="bar-resources">
       {{#each counters.turn as |resource|}}{{> counter resource=resource}}{{/each}}

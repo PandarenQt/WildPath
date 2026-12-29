@@ -187,6 +187,7 @@ export function createActionResolutionState({
   durability=null,
   slotRecall=null,
   concentration=null,
+  concentrationCast=null,
   reactions=null,
   configuration=null,
   context={},
@@ -236,6 +237,7 @@ export function createActionResolutionState({
       durability,
       slotRecall,
       concentration,
+      ...(concentrationCast ? {concentrationCast} : {}),
       reactions,
       configuration,
       context,
@@ -3918,6 +3920,7 @@ function landedEffects(effects, {save}, state) {
   const saveDC = finiteNumber(save?.dc?.value ?? saveResolution?.results?.[0]?.dc?.value);
   // A check that succeeded without a roll (`automatic-success`) has no total: its own DC, the least a success shows.
   const checkTotal = finiteNumber(check?.total) ?? (check?.success ? finiteNumber(check.dc?.value ?? check.dc) : null);
+  const cast = state.input?.concentrationCast;
   const spellLevel = castLevelOf(state);
   const strings = values => normalizeArray(values).filter(value => typeof value === "string");
   const tags = uniqueStrings(strings(state.actionDefinition?.tags));
@@ -3944,7 +3947,10 @@ function landedEffects(effects, {save}, state) {
       ...((entry?.concentration || definition?.replacesEarlier || (repeat?.onDamage === true)
         || state.actionDefinition?.ends?.statuses || effectEndings({definition, metadata}).length) ? {resolutionIds} : {})
     };
-    return Object.keys(landed).length ? {...entry, metadata: {...metadata, ...landed}} : entry;
+    // Which of several casts its creature keeps it is of (runtime `concentrationCast`).
+    const sustained = (entry?.concentration && cast) ? {...entry, concentration: {...((typeof entry.concentration === "object")
+      ? entry.concentration : {}), cast}} : entry;
+    return Object.keys(landed).length ? {...sustained, metadata: {...metadata, ...landed}} : sustained;
   })};
 }
 
@@ -4313,7 +4319,7 @@ function createConcentrationStage() {
       const planning = ensureActionPlanningResult(current, input);
       if ( planning.failed ) return planning.failed;
       const startedLost = !!starting && checks.decisions.some(decision => (decision.outcome === CONCENTRATION_OUTCOMES.BROKEN)
-        && starting.refs.includes(decision.checkRequest?.targetRef));
+        && starting.refs.includes(decision.checkRequest?.targetRef) && [undefined, input.concentrationCast].includes(decision.cast));
       // Its own concentration effects, planned by the effects stage, are never created.
       const kept = startedLost ? {...planning.actionResult, mutationPlans: planning.actionResult.mutationPlans.filter(plan => !plan?.concentration)}
         : planning.actionResult;
@@ -4571,7 +4577,8 @@ function sameCreature(left, right) {
  * Points, Relentless Rage's, is asked here too).
  */
 function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=null,
-  metadata={rollKind: "concentration", labelKey: "WILDPATH.CHAT.Roll.Concentration"}}={}) {
+  metadata={rollKind: "concentration", ...(check.name ? {labelKey: "WILDPATH.CHAT.Roll.ConcentrationOn", labelName: check.name}
+    : {labelKey: "WILDPATH.CHAT.Roll.Concentration"})}}={}) {
   // The DC stays on the authority (the chooser projection never sends it); the roller sees a plain save.
   const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus + extra : (extra || null);
   const dice = bonusDiceRequest(check.saveDice, {known: bonus != null, value: bonus});

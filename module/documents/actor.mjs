@@ -4,6 +4,7 @@ import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
 import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {crowdedConcentrations} from "../adapters/foundry-v14-concentration.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
@@ -271,6 +272,11 @@ export default class WildPathActor extends Actor {
     const on = owner => (owner?.ruleElements ?? []).some(rule => (rule?.type === "Modifier") && [rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector].flat()
       .some(domain => domains.includes(domain)));
     return on(item?.system) || cachedRules(this, `modifiers:${domains.join()}`, () => [...grantOwners(this), ...this.auraOwners()].some(on));
+  }
+
+  /** The casts it keeps, when a new concentration must end one of several (crowdedConcentrations); null otherwise. */
+  crowdedConcentrations() {
+    return crowdedConcentrations(this);
   }
 
   /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */
@@ -1023,14 +1029,14 @@ export default class WildPathActor extends Actor {
    * `inPlace` (a possession whose creature stands in its body's place: `{tokenUuid, formTokenUuid, formEffectGroup,
    * from}`) is stored as it is, for the ending to trade the two Tokens back and end that group (`releasePlace`).
    * @param {{takes?: string[], keepItemTypes?: string[], temporaryHealth?: number, untilTemporaryHealthLost?: boolean,
-   *   concentrationRef?: string, concentrationOrigin?: string|null, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
+   *   concentrationRef?: string, concentrationOrigin?: string|null, concentrationCast?: string|null, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
    *   status?: string|null, copies?: string[], hitPoints?: "form"|"fresh"|null,
    *   inPlace?: {tokenUuid: string|null, formTokenUuid: string|null, formEffectGroup: string|null,
    *     from: {x: number, y: number}|null}|null}} [policy]
    * @returns {Promise<ActiveEffect>}
    */
   async transform(form, {takes=DEFAULT_FORM_STATISTICS, keepItemTypes=DEFAULT_KEPT_ITEM_TYPES, temporaryHealth=0,
-    untilTemporaryHealthLost=false, concentrationRef=null, concentrationOrigin=null, duration=null, keepsSpellcasting=false, status=null,
+    untilTemporaryHealthLost=false, concentrationRef=null, concentrationOrigin=null, concentrationCast=null, duration=null, keepsSpellcasting=false, status=null,
     copies: copiedTypes=DEFAULT_COPIED_ITEM_TYPES, hitPoints=null, inPlace=null}={}) {
     if ( this.transformation ) await this.revertTransformation();
     // The creature's Tokens take the form's size; each one's own is kept to restore on revert.
@@ -1057,7 +1063,7 @@ export default class WildPathActor extends Actor {
         ...(inPlace ? {inPlace: {...inPlace}} : {})},
       // It ends with its caster's concentration (sustainedEffects), as a lasting area's marker does.
       ...(concentrationRef ? {conditionEffect: {concentration: {sourceRef: concentrationRef,
-        ...(concentrationOrigin ? {originRef: concentrationOrigin} : {})}}} : {})}},
+        ...(concentrationOrigin ? {originRef: concentrationOrigin} : {}), ...(concentrationCast ? {cast: concentrationCast} : {})}}} : {})}},
       ...(duration ? {duration: {value: duration.value, units: duration.units}} : {})
     }]);
     if ( temporaryHealth > 0 ) await this.update({"system.resources.health.temp": Math.max(existingTemporaryHealth, temporaryHealth)});

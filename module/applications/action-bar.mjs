@@ -10,7 +10,8 @@ import { mayMount } from "../adapters/foundry-v14-mounts.mjs";
 import { mountOf } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
 import { actionDefinitionFromAction, controllerPaid, startsConcentration } from "../helpers/action-definitions.mjs";
-import { concentrationView, endConcentration } from "../adapters/foundry-v14-concentration.mjs";
+import { concentrationViews, endConcentration } from "../adapters/foundry-v14-concentration.mjs";
+import { concentrationLimit } from "../helpers/effect-sources.mjs";
 import { actionLines } from "../adapters/foundry-v14-prompt-adapter.mjs";
 import { foundryActorSystemSnapshot } from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import { followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
@@ -63,8 +64,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const token = this.#sourceToken(actor);
         if (sustained?.actor !== actor)
             sustained = { actor, entries: sustainedEffects(actor, globals.game) };
-        const concentration = concentrationView(actor, sustained.entries, globals.game.i18n);
-        const context = actionBarContext({ actor, without: concentration?.markers ?? [], localize: (key) => globals.game.i18n.localize(key),
+        const concentrations = concentrationViews(actor, sustained.entries, globals.game.i18n);
+        const context = actionBarContext({ actor, without: concentrations.flatMap(({ markers }) => markers), localize: (key) => globals.game.i18n.localize(key),
             conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
             odds: this.#odds(actor, common), common, place: placeContext(token),
             targetInRange: definition => eligibleTargetInRange(definition, token) });
@@ -105,7 +106,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         }
         for (const condition of context.conditions)
             Object.assign(condition, { tooltipName: escapeHTML(i18n.localize(condition.name)) });
-        // A concentration spell cast now ends the one it has.
+        // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
+        const concentration = (concentrationLimit(actor) > 1) ? null : concentrations[0];
         if (concentration)
             for (const action of context.groups.flatMap(group => group.actions)) {
                 const definition = actor.items.get(action.id ?? "")?.system?.definition;
@@ -123,7 +125,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const folded = foldedGroups();
         for (const group of context.groups)
             Object.assign(group, { folded: folded.includes(group.id) });
-        return { shown: true, ...context, concentration, knockOut: knocksOut(actor.uuid),
+        return { shown: true, ...context, concentrations, knockOut: knocksOut(actor.uuid),
             endTurn: this.endTurn && { asking: this.endTurn === "asking" } };
     }
     /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
@@ -300,15 +302,16 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         await this.render();
     }
     /** End what the creature concentrates on, asked first: it may dismiss summons or remove an area. */
-    static async #onEndConcentration() {
+    static async #onEndConcentration(_event, target) {
         const actor = this.shownActor;
         const { game: { i18n, user }, foundry: { applications: { api: { DialogV2 } }, utils: { escapeHTML } }, ui } = globals;
-        const name = actor ? concentrationView(actor, sustainedEffects(actor, globals.game), i18n)?.name : null;
+        const held = actor ? concentrationViews(actor, sustainedEffects(actor, globals.game), i18n) : [];
+        const { name, cast } = held.find(each => each.cast === (target.dataset.cast ?? "")) ?? {};
         if (!actor || !name)
             return;
         const yes = await DialogV2.confirm({ classes: ["wildpath", "themed", "theme-light"], window: { title: i18n.localize("WILDPATH.CONCENTRATION.End") },
             content: `<p>${escapeHTML(i18n.format("WILDPATH.CONCENTRATION.EndAsk", { name }))}</p>`, rejectClose: false });
-        if (yes && !(await endConcentration(actor.uuid, user)).ok)
+        if (yes && !(await endConcentration(actor.uuid, user, globals.game, (held.length > 1) ? cast : null)).ok)
             ui?.notifications?.warn(i18n.localize("WILDPATH.CONCENTRATION.EndFailed"));
     }
     /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */

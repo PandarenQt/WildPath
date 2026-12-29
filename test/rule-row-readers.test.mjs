@@ -20,6 +20,8 @@ const {default: WildPathCombatant} = await import("../module/documents/combatant
 const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, dropVerdict, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
 const {foundryActorSystemSnapshot} = await import("../module/adapters/foundry-v14-actor-system-adapter.mjs");
+const {withCastOptions} = await import("../module/helpers/cast-options.mjs");
+const {concentrationLimit} = await import("../module/helpers/effect-sources.mjs");
 const {spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 const {AURA_KINDS, ROLL_OUTCOMES, WHILE_PREDICATES, defaultRule, readableWhiles, ruleDomains, ruleIssues, rulesToRows} =
@@ -44,6 +46,8 @@ const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), 
   // Attacks another one opened (AttackOpening), which leave out the ability modifier.
   ...["melee", "ranged"].map(type => { const definition = attackWith(type, "weapon"); definition.attack.abilityDamage = false; return definition; })];
 const MEND = {tags: ["spell"], healing: [{id: "mend", healingType: "healing", expression: {type: "dice", number: 1, faces: 8}}]};
+
+const BOLT = {tags: ["spell"], configuration: [{id: "spell-slot", type: "resource", levelByResourceId: {"spell-slot.1": 1, "spell-slot.2": 2}}]};
 
 /** Everything the engine works out of `actor`'s rolls: as attacker, target, saver, checker, and by what it receives. */
 function everyRoll(actor, {context={attack: {}}}={}) {
@@ -71,7 +75,8 @@ function everyRoll(actor, {context={attack: {}}}={}) {
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
     resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes(),
     spellDcBreakdowns(actor), actor.getDamageProfile(), actor.healingCeiling(),
-    foundryActorSystemSnapshot(Object.assign(Object.create(actor), {toObject: () => ({system: {}})})).temporaryHealthReceived]);
+    foundryActorSystemSnapshot(Object.assign(Object.create(actor), {toObject: () => ({system: {}})})).temporaryHealthReceived,
+    withCastOptions(BOLT, actor).configuration, concentrationLimit(actor)]);
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space and damage-attack-rules tests), or as a shot is paid for (ammunition); prepared spells and breath (creature-grants test). */

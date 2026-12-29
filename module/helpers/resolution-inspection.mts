@@ -54,14 +54,14 @@ const KIND_SUFFIXES: Array<[string, string]> = [["-added-die", "AddedDie"], ["-a
   ["-empowered", "Empowered"], ["-uncritical", "Uncritical"]];
 /** A roll's kind in words: the chat card's (`rollLabel`, typed damage with its type's key), else by its suffix, else as it is. */
 function kindWords(request: Data | undefined, kind: string) {
-  const label = (rollLabel as (request: unknown) => {key: string; damageType?: string} | null)(request);
+  const label = (rollLabel as (request: unknown) => {key: string; damageType?: string; name?: string} | null)(request);
   if ( label?.damageType ) {
     // A type with no lang entry (homebrew) in words, as the chat card names it; the template localizes a key and keeps words.
     const key = damageTypeKey(label.damageType);
     const i18n = (globalThis as {game?: {i18n?: {has(key: string): boolean; localize(key: string): string}}}).game?.i18n;
     return {kindLabel: "WILDPATH.CHAT.Roll.TypedDamage", kindType: !i18n || i18n.has(key) ? key : damageTypeLabel(label.damageType, i18n)};
   }
-  if ( label ) return {kindLabel: label.key};
+  if ( label ) return {kindLabel: label.key, ...(label.name ? {kindName: label.name} : {})};
   const suffix = KIND_SUFFIXES.find(([end]) => kind.endsWith(end));
   return {kindLabel: suffix ? `WILDPATH.INSPECTOR.Kind.${suffix[1]}` : kind};
 }

@@ -89,6 +89,7 @@ ActionDefinition
 |- deathSaves?      ({failures?, successes?: {add} or {set}, on?}: its dying targets' death saves; dying-and-death.md)
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
+|- swapInitiative? (true: "Trading Initiative")
 |- rest?            ("shortRest" | "longRest": "Giving a rest's benefits")
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
 |- targetPools[]   (what it gives back to or takes from its targets' pools, below; restores[] refills its user's)
@@ -506,6 +507,16 @@ advances it. The conversion writes it from an activation in minutes, hours or da
 are used in combat too: a cast an item or stat block pays with an Action; a spell's attack or damage Action beside a long
 one with neither (the cast), which happens later; and a spell's follow-up with only its cast's own time (Instant Summons'
 Recall Object, Control Weather's Change Conditions).
+
+## Trading Initiative (2026-12-29)
+
+`swapInitiative: true`, on an Action with one target, has its creature and the target it affected trade their Initiative
+(`initiativeSwap`, foundry-v14-creature-tokens). It takes a made check, a hit or a failed save where the Action has one.
+Refused before anything is spent unless both have Initiative in the same fight and, once it has begun, neither is on its
+turn and both turns this round are still to come or both over: V14 keeps the turn's place in the order, so any other
+trade would give one of them two turns and the other none. The active GM judges it again and writes both in one update.
+It sets no new roll, so nothing that answers a rolled Initiative runs. Who may be picked is `targeting` (`notHostile`,
+`eligible`), and how often is a cost. Taking the Action back leaves the trade. JSON only, like `swap`.
 
 ## Giving a rest's benefits (2026-12-29)
 

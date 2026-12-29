@@ -259,6 +259,7 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.stableAtZero != null ? {stableAtZero: raw.stableAtZero} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
+    ...(raw.swapInitiative === true ? {swapInitiative: true} : {}),
     ...(["on", "off"].includes(raw.mount) ? {mount: raw.mount} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
     // its use cancels it (an Ioun Stone of Absorption). `wastes`: "any resources used to cast it are wasted", its slot too.
@@ -465,8 +466,10 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   });
   validateUses(definition, errors, options);
   validateTargetChoice(definition.targetChoice, definition.targeting, errors);
-  if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "swap", "A swap trades places with one target."));
+  for ( const [part, what] of [["swap", "places"], ["swapInitiative", "Initiative"]] ) {
+    if ( definition[part] && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, part, `A swap trades ${what} with one target.`));
+    }
   }
   if ( definition.rider?.swap && !definition.rider.redirectDamage ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.swap", "A rider's swap trades places with the creature its redirect picks."));
@@ -529,8 +532,8 @@ export function actionDefinitionFromItem(item, options={}) {
   // A held spell's slot was paid as it was readied: it is cast free at that level, whatever other ways it has.
   const held = (stored !== bound) ? readiedCast(actor) : null;
   const free = definition => (held ? atCastLevel(definition, held.level) : definition);
-  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(free(withUnpreparedCast(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor, item), item), item), item)), actor), item), item), item), actor ?? options.actor ?? null);
+  const raw = withItemCounts(withEndedConcentration(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(free(withUnpreparedCast(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor, item), item), item), item)), actor), item), item), item), actor), actor ?? options.actor ?? null);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -853,6 +856,19 @@ function withContributedChoices(raw, item) {
     && choiceFits(feature?.flags?.wildpath?.choiceFor, raw, item)).map(feature => feature.flags.wildpath.choiceFor.choice)
     .filter(choice => choice?.id && !seen.has(choice.id) && seen.add(choice.id));
   return added.length ? {...raw, configuration: [...(raw.configuration ?? []), ...clonePlain(added)]} : raw;
+}
+
+/** The choice of which concentration a new one ends, its options' values this prefix and the cast (a stored cast may be ""). */
+export const ENDS_CONCENTRATION_CHOICE = "ends-concentration";
+export const ENDS_CAST_PREFIX = "cast:";
+
+/** An Action that starts a concentration, of a creature keeping several and with no room for one more: which it ends, the oldest first. */
+function withEndedConcentration(raw, actor) {
+  const kept = startsConcentration(raw) ? actor?.crowdedConcentrations?.() : null;
+  if ( !kept?.length ) return raw;
+  const options = kept.map(({cast, name}) => ({id: `${ENDS_CAST_PREFIX}${cast}`, value: `${ENDS_CAST_PREFIX}${cast}`, label: name}));
+  return {...raw, configuration: [...(raw.configuration ?? []), {id: ENDS_CONCENTRATION_CHOICE, type: "select-one", label: "WILDPATH.CONCENTRATION.WhichEnds",
+    required: true, defaultValue: options[0].id, options}]};
 }
 
 /**
@@ -2196,7 +2212,7 @@ export function usedDefinition(own, use={}) {
 export function rollsWithoutTarget(definition) {
   const {type, required, selfIfNone, sourceCondition} = definition?.targeting ?? {};
   return ["single", "multiple"].includes(type) && (required === true) && !selfIfNone && !sourceCondition && (definition.range?.type !== "self")
-    && !definition.draw && !definition.retarget && !definition.swap && !definition.push?.choose && !definition.moveArea && !definition.ends?.areas
+    && !definition.draw && !definition.retarget && !definition.swap && !definition.swapInitiative && !definition.push?.choose && !definition.moveArea && !definition.ends?.areas
     && Boolean(definition.attack || definition.damage?.length || definition.healing?.length);
 }
 

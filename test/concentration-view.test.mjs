@@ -20,7 +20,7 @@ test("the chip names the spell from an ally's effect, or from the caster's marke
   blessed.flags.wildpath.conditionEffect.concentration.originRef = "uuid:Actor.cleric.Item.bless";
   const cleric = creature("cleric");
   assert.deepEqual(concentrationView(cleric, [{holder: creature("ally", [blessed]), effect: blessed}], i18n),
-    {name: "Bless", img: "Blessed.webp", remaining: "9 Rounds", markers: []});
+    {name: "Bless", img: "Blessed.webp", remaining: "9 Rounds", markers: [], cast: ""});
   const marker = effect("m", "token:t1", {name: "Concentrating: Fog Cloud", flags: {concentrationMarker: true}});
   cleric.effects = [marker, effect("Dodging", null)];
   const view = concentrationView(cleric, [{holder: cleric, effect: marker}], i18n);

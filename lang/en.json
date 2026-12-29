@@ -183,6 +183,7 @@
         "Healing": "Healing",
         "TemporaryHitPoints": "Temporary Hit Points",
         "Concentration": "Concentration save",
+        "ConcentrationOn": "Concentration save for {name}",
         "SlotKept": "Spell Recall: slot kept",
         "SlotSpent": "Spell Recall: slot spent",
         "Restored": "Uses regained",
@@ -642,6 +643,7 @@
         "summon": "summoned creatures",
         "concentration": "concentration it ended",
         "moved": "creatures it moved",
+        "initiative": "Initiative it traded",
         "form": "a changed form",
         "items": "items, spells and enchantments on them, and ammunition",
         "lock": "an opened lock and its door",
@@ -1226,6 +1228,7 @@
     },
     "CONCENTRATION": {
       "Ends": "Ends your concentration on {name}.",
+      "WhichEnds": "Concentration it ends",
       "End": "End Concentration",
       "EndShort": "End",
       "EndOf": "End your concentration on {name}",
@@ -2943,6 +2946,7 @@
       }
     },
     "REFUSAL": {
+      "SwapInitiative": "Both creatures need Initiative in the same fight, with neither on its turn and both turns this round still to come or both over.",
       "Generic": "That can't be done right now. The GM can see why.",
       "Forbidden": "{name} can't do that: {by}.",
       "LongUse": "{name} takes too long to use in combat.",

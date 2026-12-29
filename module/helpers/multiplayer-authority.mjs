@@ -280,8 +280,8 @@ const ROLL_REQUEST_CHOOSER_KEYS = Object.freeze([
   "schemaVersion", "id", "resolutionId", "type", "formula", "definition", "modifiers", "rollMode", "visibility",
   "chooser", "authority", "provenance", "expected"
 ]);
-// `labelKey` is a lang key naming the roll (rollLabel), so the roller's prompt says which roll it is.
-const ROLL_METADATA_CHOOSER_KEYS = Object.freeze(["rollKind", "d20", "providerId", "labelKey"]);
+// `labelKey` is a lang key naming the roll (rollLabel), so the roller's prompt says which roll it is, with `labelName` for its {name}.
+const ROLL_METADATA_CHOOSER_KEYS = Object.freeze(["rollKind", "d20", "providerId", "labelKey", "labelName"]);
 
 export function projectRollRequestForChooser(rollRequest) {
   const data = clonePlainData(rollRequest, "rollRequest");
@@ -550,7 +550,8 @@ const FOOTPRINT_KEYS = Object.freeze(["type", "topology", "size", "anchor", "fie
  * for one the card names no other way (Empowered Spell's rerolled dice).
  */
 export function rollLabel(request) {
-  if ( typeof request?.metadata?.labelKey === "string" ) return {key: request.metadata.labelKey};
+  if ( typeof request?.metadata?.labelKey === "string" ) return {key: request.metadata.labelKey,
+    ...(stringOrNull(request.metadata.labelName) ? {name: request.metadata.labelName} : {})};
   const component = request?.definition?.components?.[0] ?? null;
   const damageType = (typeof component?.damageType === "string") ? component.damageType : null;
   switch ( request?.type ) {

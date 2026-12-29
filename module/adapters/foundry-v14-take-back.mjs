@@ -54,6 +54,7 @@ export function leftInPlace(state, options = {}) {
         summon: definition.summon || ends.summons || ends.control,
         concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
         moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,
+        initiative: definition.swapInitiative,
         form: definition.transform,
         rest: definition.rest,
         items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held

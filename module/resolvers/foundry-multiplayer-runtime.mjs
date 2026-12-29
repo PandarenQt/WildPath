@@ -3,7 +3,7 @@ import {eligibilityRefusal, movementMessage, refusalMessage} from "../helpers/re
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatOf, combatTurnContext, creatureToken, creatureTokens, initiativeSwap, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -18,7 +18,7 @@ import {
   foundryUserDirectory
 } from "../adapters/foundry-v14-resolution-socket-adapter.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {brokenConcentrationTargets, outcomeTargets, pushable, rolledTargets} from "../helpers/forced-movement.mjs";
+import {brokenConcentrationTargets, outcomeTargets, pushable, pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {createFoundryV14UserQueryTransport} from "../adapters/foundry-v14-user-query-transport.mjs";
 import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-transport.mjs";
 import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card-adapter.mjs";
@@ -40,6 +40,7 @@ import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
 import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
+import {castName} from "../adapters/foundry-v14-concentration.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
 import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
@@ -107,7 +108,7 @@ import {
   clonePlainData,
   sanitizeActionIntentPayload
 } from "../helpers/multiplayer-authority.mjs";
-import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
+import {ENDS_CAST_PREFIX, ENDS_CONCENTRATION_CHOICE, actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {passiveScore, signed} from "../helpers/breakdowns.mjs";
@@ -124,7 +125,7 @@ import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {attunementLets, castFor, concentrationCast, concentrationGroups, concentrationLimit, conditionsFrom, creatureRefs, endedByNew, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -1499,6 +1500,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A swap is a teleport for both creatures: refused when either would land across a teleport bar. Both move at once,
   // so an area attached to the other moves with it and is skipped (`along`).
   if ( swapping?.ok && swapBarred(sourceToken, swapPartner, swapping) ) return refused("WILDPATH.TELEPORT.Barred");
+  if ( definition?.swapInitiative && targetEntries[0] && !initiativeSwap(sourceToken, tokenOf(targetEntries[0]), game) ) {
+    return refused("WILDPATH.REFUSAL.SwapInitiative");
+  }
   // What the attack's rules see of each target, worked out once.
   const seenBySource = new Map();
   const seenOf = entry => {
@@ -1565,8 +1569,18 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       if ( profile ) targetProfiles[key] = clonePlainData(profile, "source.damageProfile");
     }
   }
+  // What it concentrates on now, by cast (one, unless its rules let it keep more), what a new one ends, and the cast this
+  // Action's effects are of (null for a creature that keeps one).
+  const starts = startsConcentration(definition);
+  const heldCasts = (starts || startsConcentration({...definition, metadata: null})) ? concentrationGroups(sustainedEffects(actor, game)) : [];
+  const limit = starts ? concentrationLimit(actor) : 1;
+  const endsConcentration = !starts ? [] : endedByNew(heldCasts, limit,
+    configured?.choices?.find(choice => choice.id === ENDS_CONCENTRATION_CHOICE)?.value?.slice?.(ENDS_CAST_PREFIX.length) ?? null)
+    .flatMap(({entries}) => entries.map(({effect}) => effect.uuid));
+  const cast = parentArea ? game?.scenes?.get?.(parentArea.sceneId)?.regions?.get?.(parentArea.regionId)?.flags?.wildpath?.area?.concentrationCast ?? null
+    : castFor({held: heldCasts, limit, starts, spell: spellKey(action) ?? spellKey(item) ?? action?.id ?? definition?.id});
   const concentration = foundryConcentrationContext({targetEntries: ownEntry ? [...targetEntries, ownEntry] : targetEntries, game,
-    scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null,
+    scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && starts) ? actor : null, cast, ending: endsConcentration,
     offers: (saver, saverToken) => concentrationOffer(saver, saverToken, game, {payers, spentTags: chosenTags ?? [],
       register})});
   addConcentrationHolders(targetActors, concentration);
@@ -1755,7 +1769,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...(dispelArea ? {dispelArea: {sceneId: sourceToken.parent.id, regionId: dispelArea.region.id}} : {}),
       ...(dispelObject ? {dispelObject: {effectUuid: dispelObject.effect.uuid}} : {}),
       // A new concentration ends the caster's earlier one once it completes: what it sustains now, by uuid.
-      ...(startsConcentration(definition) ? {endsConcentration: sustainedEffects(actor, game).map(({effect}) => effect.uuid)} : {}),
+      ...(starts ? {endsConcentration} : {}),
+      ...(cast ? {concentrationCast: cast} : {}),
       ...(controller.actor ? {controller: {actorRef: controller.actor.uuid, actorSystem: controllerSystem}} : {}),
       persistencePort
     },
@@ -2186,7 +2201,8 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
   const actor = options?.actor ?? null;
   if ( !spec || (typeof actor?.transform !== "function") ) return null;
   if ( spec.revert ) return actor.revertTransformation();
-  const origin = options?.action?.uuid ? {concentrationOrigin: options.action.uuid} : {};
+  const cast = state.input?.concentrationCast;
+  const origin = {...(options?.action?.uuid ? {concentrationOrigin: options.action.uuid} : {}), ...(cast ? {concentrationCast: cast} : {})};
   const formRef = chosenFormRef(spec, state.configuration?.choices) ?? drawnChoiceValue(state, spec.choiceId);
   const [host] = (spec.formFrom === "target") ? outcomeTargets(state, state.actionDefinition, "failure") : [];
   // A possession whose every target made its save does nothing.
@@ -2264,7 +2280,8 @@ export async function markCasterConcentration({options, state}={}, {game=globalT
     data: {domains: ["concentration"], mode: "advantage"}}]} : {};
   const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [{name, type: "effect", system,
     ...(duration ? {duration} : {}),
-    flags: {wildpath: {concentrationMarker: true, conditionEffect: {concentration: {sourceRef: `token:${tokenId}`}}}}}]) ?? [];
+    flags: {wildpath: {concentrationMarker: true, conditionEffect: {concentration: {sourceRef: `token:${tokenId}`,
+      ...(state.input?.concentrationCast ? {cast: state.input.concentrationCast} : {})}}}}}]) ?? [];
   return effect ?? null;
 }
 
@@ -2363,9 +2380,22 @@ export function usedDefinitionActions(state, answered=null) {
     .filter(({use, actionId}) => actionId && ((use?.when !== "missed") || (answered?.missed === true)));
 }
 
+/**
+ * An Action's `swapInitiative`: its creature and the target it affected trade Initiative, on the active GM. Judged again:
+ * the turn may have moved on since it was declared.
+ */
+export async function swapInitiative({state}={}, {game=globalThis.game}={}) {
+  const definition = state?.actionDefinition;
+  if ( !definition?.swapInitiative || (state.results?.checkResolution?.success === false) || (game?.users?.activeGM?.id !== game?.user?.id) ) return;
+  const [target] = pushedTargets(state, definition);
+  const trade = target ? collectionContents(game.scenes).map(({tokens}) => initiativeSwap(tokens?.get?.(state.source?.tokenId),
+    tokens?.get?.(target.tokenId), game)).find(Boolean) : null;
+  if ( trade ) await trade.combat.updateEmbeddedDocuments("Combatant", trade.updates);
+}
+
 /** The steps after a completed Action or reaction that no adapter holds; a test gives recording ones in their place. */
 export const COMPLETION_STEPS = Object.freeze({
-  endEarlierConcentration, endReplacedEffects, applyActionTransformation, grantChosenItems, spendAmmunition,
+  endEarlierConcentration, endReplacedEffects, applyActionTransformation, swapInitiative, grantChosenItems, spendAmmunition,
   afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
   endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
@@ -2456,6 +2486,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await falling.afterResolution(event);
   await areas.move(event);
   await teleports.afterResolution(event);
+  await steps.swapInitiative(event, {game});
   // Up on its mount, or off it.
   await mounts.afterResolution(event);
   await masteries.afterResolution(event);
@@ -3207,22 +3238,24 @@ export async function endWithDeletedToken(token, {areas, summons, game=globalThi
  * A source that failed the check to keep the concentration its Action started (its own damage: Overchannel's backlash)
  * loses it: what it sustains once the Action completes, its lasting area's, summons' and marker's effects. Its earlier
  * concentration ended first (`endEarlierConcentration`), and the pipeline never created that concentration's effects.
+ * Of several kept, only the one this Action started.
  */
 export async function endLostConcentration({options, state}={}, {game=globalThis.game}={}) {
   if ( !state?.results?.concentrationResolution?.startedLost || !options?.actor?.uuid ) return [];
-  return endSustained(options.actor, game);
+  return endSustained(options.actor, game, state.input?.concentrationCast ?? null);
 }
 
 /**
- * Each creature whose Concentration check this Action's damage broke loses all it sustains: the check's own commit ends
+ * Each creature whose Concentration check this Action's damage broke loses all it sustains (of several casts kept, the one
+ * checked): the check's own commit ends
  * the conditions, and this the markers (a lasting area's, its summons', an unautomated spell's) and the forms it gave.
  */
 export async function endFailedConcentration({state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
   const broken = state?.results?.concentrationResolution?.checks?.breakEvents ?? [];
   const ended = [];
-  for ( const ref of uniqueStrings(broken.map(event => event.actorRef)) ) {
-    const actor = await fromUuid?.(ref);
-    if ( actor?.uuid ) ended.push(...await endSustained(actor, game));
+  for ( const {actorRef: ref, cast=null} of new Map(broken.map(event => [`${event.actorRef}|${event.cast ?? ""}`, event])).values() ) {
+    const actor = ref ? await fromUuid?.(ref) : null;
+    if ( actor?.uuid ) ended.push(...await endSustained(actor, game, cast));
   }
   return ended;
 }
@@ -3247,9 +3280,9 @@ export async function endBrokenConcentration({state}={}, {fromUuid=globalThis.fr
 /** The uuids of sustained effects being deleted: a blow that breaks concentration may also knock its creature out, which ends it too. */
 const endingSustained = new Set();
 
-/** Ends every effect `actor` sustains; their uuids. */
-export async function endSustained(actor, game) {
-  return deleteSustained(sustainedEffects(actor, game));
+/** Ends every effect `actor` sustains, or those of one `cast` it keeps ("" for those that name none); their uuids. */
+export async function endSustained(actor, game, cast=null) {
+  return deleteSustained(sustainedEffects(actor, game).filter(({effect}) => (cast === null) || (concentrationCast(effect) === cast)));
 }
 
 /**
@@ -5289,9 +5322,11 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
  * source the Action damages that starts a concentration with it, gets a state either way: its check keeps that one.
  * A reaction's child builds its own the same way (foundry-v14-reaction-services). `offers(actor, token)`, the runtime's
  * concentrationOffer, gives each checking creature's offers (`offersBySource`, by its source ref).
+ * A creature that keeps several casts checks for each (`state.casts`, `{cast, name}`); `cast` and `ending` are those of the
+ * Action `starting` one, which is checked beside the kept, not the ended.
  */
 export function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null,
-  offers=null}={}) {
+  cast=null, ending=[], offers=null}={}) {
   const offersBySource = {};
   const holders = [...new Set([
     ...collectionContents(scene?.tokens).map(token => token?.actor).filter(Boolean),
@@ -5315,16 +5350,21 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     const token = targetTokenFor(actor, hint, game);
     const refs = uniqueStrings([token?.id ? `token:${token.id}` : null, ...targetControllerKeys(actor, hint, game)]);
     const known = new Set([...refs, ...creatureRefs(actor, game)]);
-    const own = sustained.filter(({holder, effect}) => sustainsEffect(actor, effect, holder, known, game));
+    const begins = (actor === starting) ? cast : null;
+    const own = sustained.filter(({holder, effect}) => sustainsEffect(actor, effect, holder, known, game) && !(begins && ending.includes(effect.uuid)));
     // As its effects store it, so the check's commit finds them by it; what another ref names ends once the Action completes.
     const stored = own.map(sourceRefOf);
     const sourceRef = refs.find(ref => stored.includes(ref)) ?? stored[0] ?? ((actor === starting) ? refs[0] : null);
     if ( !sourceRef ) continue;
+    const kept = [...concentrationGroups(own), ...(begins ? [{cast: begins, entries: []}] : [])];
     // 2024 Relentless Hunter: damage can't break its concentration on what a rule names (`automatic-success` on
     // `concentration`, whose predicate sees the statuses of what it sustains: `concentration.sustains.hunters-mark`).
-    const sustains = Object.fromEntries(own.flatMap(({effect}) => [...(effect.statuses ?? [])]).map(id => [id, true]));
-    if ( (actor.getRollOutcomes?.(["concentration"], {context: {concentration: {sustains}}}) ?? [])
-      .some(entry => entry.outcome === "automatic-success") ) continue;
+    const safe = entries => {
+      const sustains = Object.fromEntries(entries.flatMap(({effect}) => [...(effect.statuses ?? [])]).map(id => [id, true]));
+      return (actor.getRollOutcomes?.(["concentration"], {context: {concentration: {sustains}}}) ?? []).some(entry => entry.outcome === "automatic-success");
+    };
+    const checked = (kept.length > 1) ? kept.filter(({entries}) => !safe(entries)) : kept;
+    if ( (kept.length > 1) ? !checked.length : safe(own) ) continue;
     // Its concentration save adds its Fortitude save bonus (ability modifier and Modifiers) and its Modifiers on
     // `concentration` (Bladesong), their dice rolled with the d20 (Bless, Synaptic Static's 1d4 off).
     // Its Advantage or Disadvantage on it too: on Fortitude saves, and on Concentration (War Caster, Eldritch Mind).
@@ -5333,7 +5373,8 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     const state = {concentrating: true, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, sourceRef,
       saveBonus: statistic?.totalModifier ?? null, ...(statistic?.dice?.length ? {saveDice: statistic.dice} : {}),
       ...(statistic?.naturalMinimum ? {naturalMinimum: statistic.naturalMinimum} : {}),
-      rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? [])};
+      rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? []),
+      ...((kept.length > 1) ? {casts: checked.map(({cast, entries}) => ({cast, name: entries.length ? castName(entries, game) : null}))} : {})};
     // Its own and its allies' test offers on a save (Mind Sharpener, Heroic Inspiration), from the runtime (`offers`).
     const offer = offers?.(actor, token);
     if ( offer ) offersBySource[sourceRef] = offer;
@@ -5509,7 +5550,7 @@ function foundryDispositionLabel(disposition) {
 /* -------------------------------------------- */
 
 /** The parts of an Action that only the active GM's client carries out, once it has been paid for (`afterCompleted`). */
-const ACTIVE_GM_PARTS = Object.freeze(["mount", "teleport", "summon", "push", "swap", "fall", "enchant", "moveArea", "gmPrompt", "opens"]);
+const ACTIVE_GM_PARTS = Object.freeze(["mount", "teleport", "summon", "push", "swap", "swapInitiative", "fall", "enchant", "moveArea", "gmPrompt", "opens"]);
 
 /** Whether an Action, configured as `choices` have it, leaves something only an active GM's client carries out. */
 function needsActiveGM(action, actor, choices) {

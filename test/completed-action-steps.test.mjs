@@ -44,7 +44,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "gmPrompts.afterResolution", "grantChosenItems", "grantRests", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportHealed", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
-  "summons.onDamaged", "teleports.afterResolution", "teleports.toMarks"];
+  "summons.onDamaged", "swapInitiative", "teleports.afterResolution", "teleports.toMarks"];
 
 test("a completed Action runs every step once, each finished before the next", async () => {
   const run = recording();

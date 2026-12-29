@@ -172,6 +172,8 @@ export interface AreaFlag extends LastingClock {
   applied: Record<string, string>;
   /** The caster's marker, for a concentration area or one with `sourceRules` (its uuid; markSource). */
   concentrationEffect?: string | null;
+  /** Which of several casts its caster keeps it is of (`concentration.max`; none for a caster that keeps one). */
+  concentrationCast?: string;
   /** The ambient light the area sheds (its id on the Scene). */
   lightId?: string | null;
   /**
@@ -968,6 +970,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const spellLevel = Number((placement.definition.metadata as {spellLevel?: unknown} | undefined)?.spellLevel);
     flag.castLevel = (persistence.dispellable === false) ? null : state?.configuration?.castingLevel ?? flag.persistence.light?.spellLevel
       ?? (Number.isFinite(spellLevel) ? spellLevel : null);
+    const cast = (state as {input?: {concentrationCast?: string}} | null | undefined)?.input?.concentrationCast;
+    if ( cast && flag.persistence.concentration ) flag.concentrationCast = cast;
     await workDuration(flag, token, state?.configuration?.castingLevel ?? (Number.isFinite(spellLevel) ? spellLevel : null));
     // Cast on an object (Daylight, Darkness): the area surrounds the Token at its center and goes where it goes.
     const chosen = persistence.onObject && (state?.configuration?.choices ?? []).some(choice => (choice.id === persistence.onObject)
@@ -1640,15 +1644,17 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const [effect] = await caster.actor?.createEmbeddedDocuments?.("ActiveEffect", [{name, type: "effect",
       system: rules.length ? {ruleElements: structuredClone(rules)} : {},
       flags: {wildpath: {areaRegion: {sceneId: caster.parent.id, regionId: region.id},
-        ...(flag.persistence.concentration ? {conditionEffect: {concentration: {sourceRef: `token:${caster.id}`}}} : {})}}}]) as Effect[] ?? [];
+        ...(flag.persistence.concentration ? {conditionEffect: {concentration: {sourceRef: `token:${caster.id}`,
+          ...(flag.concentrationCast ? {cast: flag.concentrationCast} : {})}}} : {})}}}]) as Effect[] ?? [];
     if ( effect ) await region.update({"flags.wildpath.area.concentrationEffect": effect.uuid});
   }
 
-  /** The creatures (`token:<id>`) whose concentration a resolved Action's checks broke. */
+  /** The concentrations a resolved Action's checks broke: `token:<id>`, or `token:<id>|<cast>` for one of several kept. */
   function brokenConcentration(state: unknown) {
     const checks = (state as {results?: {concentrationResolution?: {checks?: {
-      breakEvents?: Array<{sourceRef?: string; ref?: string}>}}}} | null)?.results?.concentrationResolution?.checks;
-    return new Set((checks?.breakEvents ?? []).map(event => event.sourceRef ?? event.ref).filter(Boolean));
+      breakEvents?: Array<{sourceRef?: string; ref?: string; cast?: string}>}}}} | null)?.results?.concentrationResolution?.checks;
+    return new Set((checks?.breakEvents ?? []).filter(event => event.sourceRef ?? event.ref)
+      .map(event => `${event.sourceRef ?? event.ref}${(event.cast != null) ? `|${event.cast}` : ""}`));
   }
 
   /** The active GM keeps a concentration area and its marker together: either one ending ends the other. */
@@ -2107,8 +2113,10 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       && flag.persistence.triggers.some(trigger => (trigger.turnOf === "source") && trigger.on.includes(event)));
     // Ended: deleted, or a concentration area whose caster's concentration a trigger here broke. A resolved Action returns
     // before its follow-ups (endFailedConcentration) delete the area, so its Region is still on the Scene then.
-    let broken = false;
-    const ended = (region: AreaRegion, flag: AreaFlag) => (broken && flag.persistence.concentration)
+    const own = `token:${caster.id}`;
+    const broken = new Set<string>();
+    const ended = (region: AreaRegion, flag: AreaFlag) => (flag.persistence.concentration
+      && (broken.has(own) || broken.has(`${own}|${flag.concentrationCast ?? ""}`)))
       || ![...(scene.regions ?? [])].some(entry => entry.id === region.id);
     for ( const {region, flag} of areas ) {
       if ( ended(region, flag) ) continue;
@@ -2120,9 +2128,10 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
         if ( ended(region, flag) ) break;
         states.push(...await runGroup(region, flag, trigger, index, group, "source"));
         // Only a completed Action's follow-ups end anything (afterCompleted); a failed or cancelled one broke nothing.
-        broken ||= states.some(state => ((state as {status?: string} | null)?.status === "completed")
-          && (brokenConcentration(state).has(`token:${caster.id}`)
-            || brokenConcentrationTargets(state as Data).some(target => target?.tokenId === caster.id)));
+        for ( const state of states ) if ( (state as {status?: string} | null)?.status === "completed" ) {
+          for ( const lost of brokenConcentration(state) ) broken.add(lost);
+          if ( brokenConcentrationTargets(state as Data).some(target => target?.tokenId === caster.id) ) broken.add(own);
+        }
       }
       const done = states.filter(Boolean);
       if ( spent && !ended(region, flag) ) done.push(...await springOut(region));
