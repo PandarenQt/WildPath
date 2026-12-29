@@ -844,6 +844,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   once its time has passed, and is gone after a Long Rest. `onWorldTime` (the `updateWorldTime` hook, active GM) deletes the
   Regions whose time is up, on every Scene, as the turn does, so all that hangs on them ends the same way
   (`onRegionDeleted`). An area with no duration stays, and one another area left (`parentRegionId`) lasts as its parent does.
+  - **After the summons.** The runtime lets summons whose time is up leave first: V14 writes each Token an ended Region held,
+    and the server refuses that write for a Token deleted meanwhile, with an error on the GM's screen.
   - **Stored.** `flags.wildpath.area.lasted: {at, seconds}` (optional): the seconds it had lasted at world time `at`.
     `areaExpired` adds the world time since, and the rounds of the fight that counts it (`createdAt`). Nothing is written
     as time passes. The clock itself (`timeUp`, `joinedClock`, `carriedClock`, `clockAfter`, foundry-v14-creature-tokens) is

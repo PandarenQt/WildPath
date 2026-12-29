@@ -43,7 +43,7 @@ function world(t, {users=[], me}) {
     Hooks: {on: (hook, fn) => { handlers.set(hook, [...(handlers.get(hook) ?? []), fn]); return fn; }, off: (hook, fn) => { handlers.set(hook, handlers.get(hook).filter(each => each !== fn)); }},
     foundry: {utils: {escapeHTML: String}, applications: {api: {DialogV2: {wait: config => new Promise(resolve => {
       const list = {innerHTML: ""};
-      const shown = {title: config.window.title, list, element: {querySelector: () => list}, close: async () => resolve(null), press: () => resolve(config.buttons[0].action)};
+      const shown = {title: config.window.title, position: config.position, list, element: {querySelector: () => list}, close: async () => resolve(null), press: () => resolve(config.buttons[0].action)};
       windows.push(shown);
       config.render(null, shown);
     })}}}}
@@ -192,6 +192,17 @@ test("on a player's client: only a GM opens the window, it follows the slots lef
   ask({done: true});
   await settle();
   assert.equal(told.length, 3, "closed by the GM: nothing to tell");
+});
+
+test("the casting windows of one player's two characters don't hide each other", async t => {
+  const [ana, gm] = [player("ana"), master({isSelf: false})];
+  const {windows} = world(t, {users: [ana, gm], me: ana});
+  const actors = [caster("Ana"), caster("Bo", {owner: "ana"})];
+  setGlobals(t, {fromUuidSync: uuid => actors.find(actor => actor.uuid === uuid)});
+  for ( const {uuid} of actors ) globalThis.CONFIG.queries[REST_CASTING_QUERY]({actorUuid: uuid}, {user: gm});
+  assert.ok(windows[1].position.top >= windows[0].position.top + 40, "the first one's title bar shows");
+  for ( const shown of windows ) shown.press();
+  await settle();
 });
 
 test("a Long Rest from the sheet asks its own user first, moves no clock, and is not taken twice", async t => {

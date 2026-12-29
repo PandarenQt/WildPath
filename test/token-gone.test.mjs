@@ -374,6 +374,12 @@ test("a Party Rest's question is answered once what the hours started has run on
   const camp = scene("camp");
   token(camp, "sphere", {flags: {wildpath: {summon: {casterUuid: "Actor.sleeper", kind: "summon", rounds: 600, createdAt: null, lasted: {at: 0, seconds: 0}}}}});
   await camp.createEmbeddedDocuments("Region", [{attachment: {token: "sphere"}, flags: {}}]);
+  // A cloud of 1 hour the summon stands in.
+  const [cloud] = await camp.createEmbeddedDocuments("Region", [{flags: {wildpath: {area: {fields: [], sourceActorRef: "Actor.sleeper",
+    persistence: {duration: {unit: "round", value: 600}, triggers: []}, createdAt: null, lasted: {at: 0, seconds: 0}}}}}]);
+  const dissolve = cloud.delete;
+  let standing = null;
+  cloud.delete = function() { standing = camp.tokens.length; return dissolve.call(this); };
   const ask = globalThis.CONFIG.queries["wildpath.timeWork"];
   assert.deepEqual(await ask(), {ok: true}, "nothing to wait for");
   game.time = {worldTime: 8 * 3600};
@@ -382,6 +388,7 @@ test("a Party Rest's question is answered once what the hours started has run on
   assert.deepEqual(await ask(), {ok: true});
   assert.ok(written.includes("system.resources.health.value"), String(written));
   assert.equal(camp.tokens.length, 0, "the summon has left");
+  assert.equal(standing, 0, "before the cloud ends: V14 then writes each Token the cloud held, and fails for one just deleted");
   await settled();
   assert.equal(camp.regions.length, 0, "its area with it");
 });

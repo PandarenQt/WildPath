@@ -104,7 +104,9 @@ async function castingWindow(actor) {
   const hook = Hooks.on("updateActor", updated => { if ( updated.uuid === actor.uuid ) draw(); });
   try {
     for ( ;; ) {
+      // Beside the map's middle, the sheet and the action bar; each further creature's window lower, so none hides another.
       await wait({window: {title: format("WILDPATH.REST.LongRestTitle", {name: actor.name})},
+        position: {width: 340, left: 110, top: 90 + (40 * [...casting.keys()].indexOf(actor.uuid))},
         content: `<p>${localize("WILDPATH.REST.CastHint")}</p><ul role="status"></ul>`,
         buttons: [{action: "finish", label: localize("WILDPATH.REST.CastFinish")}],
         render: (_event, shown) => { dialog = shown; if ( over ) void shown.close(); else draw(); }});

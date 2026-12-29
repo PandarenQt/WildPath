@@ -346,8 +346,6 @@ export function registerFoundryV14MultiplayerResolution({
     while ( timeWork.size ) await Promise.all(timeWork);
     return {ok: true};
   };
-  // World time the GM moves on ends the lasting areas whose time is up, and ages those whose clocks count minutes or more.
-  onTimePassed("AreaClock", (worldTime, dt) => areas.onWorldTime(dt, worldTime));
   // Items' and effects' automatic triggers: turns and rests reach them from Combat and Actor#rest.
   const automation = createFoundryAutomationDispatcher({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
     // Built below; only called as a turn ends.
@@ -468,7 +466,14 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void companions.onEffectDeleted(effect).catch(stepFailed("Control")));
   // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or their time.
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
-  onTimePassed("DismissSummons", (worldTime, dt) => summons.onWorldTime(dt, worldTime));
+  let dismissed;
+  onTimePassed("DismissSummons", (worldTime, dt) => (dismissed = summons.onWorldTime(dt, worldTime)));
+  // World time the GM moves on ends the lasting areas whose time is up, and ages those whose clocks count minutes or more.
+  // After the summons: V14 writes each Token an ended area held, and the server refuses that for one deleted meanwhile.
+  onTimePassed("AreaClock", async (worldTime, dt) => {
+    await dismissed.catch(() => {});
+    await areas.onWorldTime(dt, worldTime);
+  });
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void summons.onEffectDeleted(effect));
   // A compendium summon's world import goes with its last Token, and comes back with a Token brought back (undo).
   globalThis.Hooks?.on?.("deleteToken", (token, options) => {
