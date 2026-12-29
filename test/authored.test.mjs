@@ -9,9 +9,11 @@ import {realGapNotes} from "../module/helpers/conversion-notes.mjs";
 import {applyAuthored, applyEntry, authoredReport, named, problemsOf, readAuthored, textHash, textOf, unnamed} from "../scripts/content/authored.mjs";
 import {checkEntries, checkEntry, knownWords} from "../scripts/content/authored-check.mjs";
 import {CHOICE_EFFECTS, REACTION_EVENTS, lintsOf} from "../scripts/content/authored-lints.mjs";
+import {owningItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {TRIGGER_MOMENTS} from "../module/helpers/trigger-builder.mjs";
 import {readPack} from "../scripts/content/packs.mjs";
-import {slugify} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {flagIssues, flagsOf} from "../scripts/content/authored-flags.mjs";
+import {OWN_ATTACK_NOTE, slugify} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {convertedState, unmatched, workOf, workText} from "../scripts/content/authored-work.mjs";
 
 // Made-up items and texts.
@@ -185,10 +187,14 @@ test("an entry with anything wrong is refused whole", () => {
   refused({ruleElements: [{type: "Trigger", predicate: {bloodied: true}, data: {event: "turn.started", action: {}}}]}, /goes in its data/);
   refused({add: [{name: "Bless", definition: {effects: [{type: "effect", name: "Blessed", ruleElements: [{type: "NoSuchRule", data: {}}]}]}}]}, /NoSuchRule|type/);
   refused({attackRules: [good]}, /no weapon attack/);
-  const potion = lamp();
-  potion[0].type = "consumable";
-  potion[1].items.shift();
-  refused({ruleElements: [good]}, /consumable without gear/, potion);
+  const spell = lamp();
+  spell[0].type = "spell";
+  spell[1].items.shift();
+  refused({ruleElements: [good]}, /spell without gear/, spell);
+  // A name no reader of a cap knows caps nothing.
+  const cap = resources => ({add: [{name: "Daze", definition: {effects: [{type: "effect", name: "Dazed", slug: "@{item}-dazed", ruleElements: [{type: "ResourceCap", data: {resources, maximum: 0}}]}]}}]});
+  refused(cap(["bonus-action"]), /caps no "bonus-action"/);
+  assert.equal(applyEntry(...lamp(), cap(["bonus", "stabilizing"])).ok, true);
   const pooled = lamp();
   pooled[1].items[1].system.ruleElements = [{schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 1}}];
   refused({pools: [{maximum: 2}]}, /already/, pooled);
@@ -608,11 +614,90 @@ test("a weapon's gear and new Actions are its own, not those of the spell it cas
   const [potion, brewed] = lamp();
   potion.type = "consumable";
   brewed.items.shift();
-  const refused = applyEntry(potion, brewed, {ruleElements: [who]}).problems.join("\n");
-  assert.match(refused, /only gear can be attuned to/);
-  assert.doesNotMatch(refused, /being carried/);
+  assert.deepEqual(applyEntry(potion, brewed, {ruleElements: [who]}).result.items.map(item => item.type), ["gear", "action"]);
   assert.equal(applyEntry(document, result, {ruleElements: [who]}).ok, true);
   const feature = {...action("feat", "Test Blade", "Test Blade", [], {}), type: "feature", system: {active: true, ruleElements: []}};
   assert.match(checkEntry(document, {...result, items: [feature, ...result.items]}, {ruleElements: [light]}, known).checks.join("\n"), /converted to a feature/);
   assert.doesNotMatch(checkEntry(document, result, {ruleElements: [light]}, known).checks.join("\n"), /converted to a feature/);
+});
+
+test("a consumable that converted to Actions alone gets gear for its rules, which brings them", () => {
+  const [document, result] = lamp();
+  document.type = "consumable";
+  document.system.attunement = "required";
+  result.items = result.items.slice(1);
+  const {ok, result: made} = applyEntry(document, result, {ruleElements: [{type: "GrantLight", data: {bright: 10, dim: 20}}], add: [{name: "Hum", narrative: true, definition: {range: {type: "self"}}}]});
+  assert.equal(ok, true);
+  const [gear, ...actions] = made.items;
+  assert.deepEqual([gear.type, gear.system.attunement, gear.system.ruleElements.map(rule => rule.type)], ["gear", "required", ["GrantLight"]]);
+  assert.deepEqual(gear.flags.wildpath.grants, actions.map(item => item._id), "it brings what converted and what is new");
+  // Used up, it is the gear that has one fewer, however the Action that says so came to be.
+  const items = new Map(made.items.map(({_id: id, ...item}) => [id, {...item, id, flags: {wildpath: {...item.flags.wildpath, ...((item.type === "action") ? {grantedBy: gear._id} : {})}}}]));
+  for ( const {_id: id} of actions ) assert.equal(owningItem({items}, {id}).id, gear._id);
+  // With no rule of its own it stays its Actions, as before; a pool goes on what spends it.
+  const {result: plain} = applyEntry(document, result, {pools: [{maximum: 2}], actions: {"@{name} (Shake)": {definition: {costs: {allOf: [{capability: "@{item}", amount: 1}]}}}}});
+  assert.deepEqual(plain.items.map(item => [item.type, item.system.ruleElements.map(rule => rule.type)]), [["action", ["GrantResource"]]]);
+});
+
+test("an entry sets the flags the engine reads, on its holder or on one Action, and takes the converted ones away", () => {
+  const [document, result] = lamp(), offer = {tests: ["attack"], pool: "humming-lamp", reaction: true};
+  const [gear, shake] = result.items;
+  shake.flags.wildpath.rollModeOffer = offer;
+  const apply = entry => applyEntry(document, result, entry);
+  const flagsAt = (entry, key) => apply(entry).result.items.map(item => item.flags.wildpath[key]);
+  assert.deepEqual(flagsAt({flags: {damageTwice: {tagsAll: ["spell"], once: null}, trained: true}}, "damageTwice"), [{tagsAll: ["spell"], once: null}, undefined]);
+  assert.deepEqual(flagsAt({flags: {rollModeOffer: {tests: ["save"]}}}, "rollModeOffer"), [{tests: ["save"]}, undefined], "the entry's in place of the converted");
+  assert.deepEqual(flagsAt({flags: {rollModeOffer: null}}, "rollModeOffer"), [undefined, undefined]);
+  assert.deepEqual(flagsAt({actions: {"@{name} (Shake)": {flags: {rollModeOffer: null, slotRecall: {dice: dice(1, 4), maxLevel: 4}}}}}, "slotRecall"), [undefined, {dice: dice(1, 4), maxLevel: 4}]);
+  assert.deepEqual(flagsAt({ruleElements: [{type: "GrantSense", data: {sense: "darkvision", range: 60}}]}, "rollModeOffer"), [undefined, offer], "left alone, it stays");
+  assert.equal(apply({flags: {freeCast: {spells: ["gleam"], resourceId: "@{item}"}}}).result.items[0].flags.wildpath.freeCast.resourceId, "humming-lamp");
+  assert.equal(gear.flags.wildpath.source.identifier, "humming-lamp");
+
+  const wrong = [[{grants: ["x"]}, /no flag "grants"/], [{trained: "yes"}, /trained: it is true/], [{damageTwice: {tagsAny: ["spell"]}}, /unknown key "tagsAny"/], [{slotRecall: {maxLevel: 4}}, /slotRecall: it needs dice/],
+    [{freeCast: {resourceId: "x"}}, /it needs spells/], [{freeCast: {spells: ["gleam"]}}, /it needs resourceId/], [{rollModeOffer: {tests: ["damage"]}}, /tests has a wrong value/], [{rollModeOffer: []}, /an object/],
+    [{castOption: {cost: {capability: "x"}, effects: []}}, /it needs name/], [{castOption: {name: "Far", effects: [{type: "scale-nothing"}]}}, /no effect "scale-nothing"/],
+    [{castOption: {name: "Far", label: "Far away"}}, /language key/], [{castOption: {slot: true, effects: [{type: "scale-range", factor: 2}]}}, /needs a cost/], [{castOption: {name: "Far", when: {nonsense: 1}}}, /when has a wrong value/]];
+  for ( const [flags, pattern] of wrong ) assert.match(apply({flags}).problems.join("\n"), pattern, JSON.stringify(flags));
+  assert.match(apply({actions: {"@{name} (Shake)": {flags: {trained: true}}}}).problems.join(), /the entry's own/);
+  // Every SRD Item's own are of the shapes an entry may write.
+  const own = ["srd-items", "srd-classes"].flatMap(pack => readPack(new URL("../packs/_source", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"), pack)).map(flagsOf).filter(flags => Object.keys(flags).length);
+  assert.ok(own.length > 20);
+  for ( const flags of own ) assert.deepEqual(flagIssues(flags, {gear: true}), [], JSON.stringify(flags));
+
+  // What they spend, ask for and name is checked as a rule's is.
+  const checks = flags => checkEntry(document, result, {flags}, known).checks.join("\n");
+  const offered = checks({rollModeOffer: {tests: ["attack"], pool: "humming-lamps", whileStatus: "humming-lamp-lit"}});
+  assert.match(offered, /nobody grants the pool "humming-lamps"/);
+  assert.match(offered, /nothing gives the status "humming-lamp-lit"/);
+  assert.match(checks({freeCast: {spells: ["no-such-spell"], resourceId: "{item}-{spell}"}}), /"no-such-spell"/);
+  assert.doesNotMatch(checks({freeCast: {spells: ["no-such-spell"], resourceId: "{item}-{spell}"}}), /nobody grants/);
+  assert.match(checks({castOption: {name: "Far", cost: {capability: "humming-lamps", amount: 1}, effects: [{type: "scale-range", factor: 2}]}}), /nobody grants the pool "humming-lamps"/);
+  document.system.attunement = "required";
+  assert.match(checks({damageTwice: true}), /flag damageTwice is read while it is equipped/);
+});
+
+test("the attack a weapon got for want of one gives way to its entry's, whose attacks take its attack rules and its hit tag", () => {
+  const [document, result] = blade(), attack = result.items[0].system.definition.attack;
+  result.items[0].flags.wildpath.conversion.notes = [OWN_ATTACK_NOTE];
+  const strike = (name, rest={}) => ({name, definition: {attack, damage: [{expression: dice(2, 8), damageType: "slashing"}], targeting: {type: "single", count: 1}, range: {type: "reach", distance: {value: 5, unit: "ft"}}}, ...rest});
+  const keen = {type: "RollOutcome", data: {domains: ["attack"], outcome: "critical-range", threshold: 19}}, bonus = {type: "Modifier", data: {domains: ["damage"], value: 1}, predicate: {tagsAny: ["hit:@{item}"]}};
+  const {ok, result: made} = applyEntry(document, result, {attackRules: [keen], ruleElements: [bonus], add: [strike("@{name}: Cleave"), strike("@{name}: Thrust", {ruleElements: [keen]})]});
+  assert.equal(ok, true);
+  const [gear, ...attacks] = made.items;
+  assert.deepEqual(attacks.map(item => [item.name, item.system.ruleElements.length, item.system.definition.tags.includes("hit:test-blade")]), [["Test Blade: Cleave", 1, true], ["Test Blade: Thrust", 1, true]]);
+  assert.deepEqual(gear.flags.wildpath.grants, attacks.map(item => item._id));
+  // Named by its entry, it stays.
+  assert.equal(applyEntry(document, result, {actions: {"@{name} (Attack)": {narrative: true}}, add: [strike("@{name}: Cleave")]}).result.items.length, 3);
+  assert.deepEqual(realGapNotes([OWN_ATTACK_NOTE]), []);
+});
+
+test("a pool taken away is not still used by a rule that names its gear, which is spelled alike", () => {
+  const [document, result] = blade();
+  result.items[0].system.ruleElements = [{schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "test-blade", maximum: 1}}];
+  const entry = {pools: [{id: "@{item}", remove: true}], ruleElements: [{type: "Trigger", data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}"}, policy: "always", action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}]}}}]};
+  const {ok, problems, result: made} = applyEntry(document, result, entry);
+  assert.deepEqual([ok, problems], [true, []]);
+  assert.equal(made.items[0].system.ruleElements[0].data.whileFeature, "test-blade");
+  entry.ruleElements[0].data.action.costs = {allOf: [{capability: "@{item}", amount: 1}]};
+  assert.match(applyEntry(document, result, entry).problems.join(), /still names the pool "test-blade"/);
 });

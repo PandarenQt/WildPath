@@ -1459,6 +1459,8 @@ Modifiers").
 **Resource caps.** A `ResourceCap` RuleElement puts a ceiling on resource maxima:
 - `{resources: ["action", "bonus", "reaction"], maximum: 0}` is Incapacitated: no actions of any kind, so
   nothing can be paid and no reaction offered.
+- Its names are `movement`, `action`, `bonus`, `reaction`, `healing`, `temporaryHealth`, `deathSaves`, `stabilizing`, `attacks` and
+  `health`: another caps nothing (`bonus-action`, say), so an authored entry with one is refused (authored.mjs).
 - `{resources: ["movement"], maximum: 0}` is Speed 0, and it caps every granted Speed too.
 - `{resources: ["healing"], maximum: 0}` (2026-10-22) is "can't regain Hit Points" (Chill Touch): `WildPathActor#_preUpdate`
   keeps its Hit Points where they are on any raise, and says so. Losing them is unchanged.

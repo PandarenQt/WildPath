@@ -3,10 +3,11 @@ import {existsSync, readdirSync, readFileSync} from "node:fs";
 import {join} from "node:path";
 import {validateActionDefinition, validateCarriedArea} from "../../module/helpers/action-definitions.mjs";
 import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
-import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
+import {CAP_RESOURCES, ruleIssues} from "../../module/helpers/rule-builder.mjs";
 import {evaluateRuleElement, normalizeRuleElementType, RULE_ELEMENT_CODES} from "../../module/helpers/rule-elements.mjs";
 import {VALUE_EXPRESSION_CODES} from "../../module/helpers/value-expressions.mjs";
-import {gearOf, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
+import {flagIssues, flagsOf, writeFlags} from "./authored-flags.mjs";
+import {GEAR_TYPES, gearOf, OWN_ATTACK_NOTE, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
 import {plain} from "./item-text/parse.mjs";
 import {insideRepository} from "./local-module.mjs";
 
@@ -15,16 +16,21 @@ import {insideRepository} from "./local-module.mjs";
  * where the converter and the item-text readers could not. It is licensed text's rules, so its files stay outside this
  * repository. Each file is `{entries: [entry, ...]}`; an entry is
  * - `ids`: the dnd5e ids of every item of this text (a weapon's kinds), and `textHash` (textHash below) of the text read;
- * - `ruleElements`: rules its holder has (on its gear, or its feature); `attackRules`: rules on each of its weapon attacks;
+ * - `ruleElements`: rules its holder has (on its gear, or its feature); `attackRules`: rules on each of its weapon attacks, those
+ *   the entry adds too. A weapon, wand or potion that converted to Actions alone gets gear for them, which brings its Actions;
+ * - `flags`: `{castOption?, rollModeOffer?, freeCast?, slotRecall?, damageTwice?, trained?}`, the rules read from an Item's flags
+ *   alone (authored-flags.mjs), on its holder; null takes away what the conversion wrote. An Action's own go in its `flags`
+ *   (not `trained`): one that pays from a pool belongs there, as gear that is put away grants none;
  * - `pools`: `[{id?, label?, maximum, recovery?, regain?, ...}]`, a GrantResource's data; its id is `@{item}` when not given.
  *   With the id of a pool the conversion gave, it changes that pool: the keys written (null removes one), or `remove: true`;
  * - `converted`: `{"<rule's id>": null | {type, data, predicate?}}`, a rule the conversion made taken away or replaced;
- * - `actions`: `{"<Action's name, id or definition id>": {name?, definition?, ruleElements?, narrative?}}`, `definition`
+ * - `actions`: `{"<Action's name, id or definition id>": {name?, definition?, ruleElements?, flags?, narrative?}}`, `definition`
  *   replacing whole top-level keys (null removes one). null takes the Action away; `{into: "<another>"}` too, its damage,
  *   healing, effects, choices, tags and rules added to the other one, and any other part the other has not (never its cost, nor
  *   its area where the other has targets). What it did for its own user stays on its user (`appliesTo: "source"`).
  *   Of several Actions sharing a name, "<name> #2" is the second;
- * - `add`: `[{name, definition, ruleElements?, narrative?}]`, new Actions;
+ * - `add`: `[{name, definition, ruleElements?, flags?, narrative?}]`, new Actions. A weapon attack takes the place of the one the
+ *   conversion made for a weapon whose source had none to use;
  * - `byHand`: `["what stays by hand", ...]`.
  * `@{name}` and `@{item}` in any text stand for the item's name and its slug, which its ids are made of. A weapon attack's
  * hits are told apart by the tag `hit:@{item}`: an entry naming it has it put on each of them.
@@ -36,8 +42,10 @@ const BY_HAND = /^not automated/;
 const LEFT = /^text: (?:also by hand: |.*\(by hand\)$)/s;
 const notesOf = item => item.flags?.wildpath?.conversion?.notes ?? [];
 const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
-const ENTRY_KEYS = new Set(["ids", "name", "names", "textHash", "ruleElements", "attackRules", "pools", "converted", "actions", "add", "byHand"]);
-const PATCH_KEYS = new Set(["name", "definition", "ruleElements", "narrative"]);
+const ENTRY_KEYS = new Set(["ids", "name", "names", "textHash", "ruleElements", "attackRules", "flags", "pools", "converted", "actions", "add", "byHand"]);
+/** The keys that hold the names of Items, effects and tags: one may be spelled as a pool is (its gear's identifier) and is no use of it. */
+const NOT_POOLS = new Set(["whileFeature", "hasFeature", "items", "fromFeatures", "spells", "slug", "statuses", "whileStatus", "unlessStatus", "hasCondition", "missingCondition", "tags", "tagsAll", "tagsAny", "notTagsAny"]);
+const PATCH_KEYS = new Set(["name", "definition", "ruleElements", "flags", "narrative"]);
 /** What joins when one Action is merged into another; of everything else the other's own is kept. */
 const JOINED = ["damage", "healing", "effects", "configuration", "tags", "ruleElements"];
 
@@ -71,6 +79,9 @@ export function unnamed(value, name) {
 /** Expression shapes have no validator of their own, so one is checked as a damage part. */
 const expressionIssue = expression => validateActionDefinition({id: "value", damage: [{expression, damageType: "fire"}]}).errors?.[0]?.reason ?? null;
 
+/** What a ResourceCap can close (its readers: actor resources, action-economy.mjs, healing and hit-point resolution). */
+const CAPPED = [...CAP_RESOURCES, "health", "stabilizing"];
+
 /** What is wrong with one rule, deeper than the rule rows' own check: its handler, its amounts, the Action a Trigger runs. */
 function ruleProblems(rule) {
   const issues = ruleIssues([rule]).map(issue => issue.text);
@@ -85,6 +96,8 @@ function ruleProblems(rule) {
     if ( isObject(value) && (typeof value.type === "string") ) { const issue = expressionIssue(value); if ( issue ) issues.push(issue); }
   }
   if ( type === "CarriedArea" ) issues.push(...validateCarriedArea(rule).errors.map(entry => `${entry.path}: ${entry.reason}`));
+  // A name nobody reads caps nothing, without a word ("bonus-action" for "bonus").
+  if ( type === "ResourceCap" ) for ( const id of [data.resources ?? []].flat() ) if ( !CAPPED.includes(id) && !/\{\{.+\}\}/.test(id) ) issues.push(`a ResourceCap caps no "${id}": it reads ${CAPPED.join(", ")}`);
   if ( type === "Trigger" ) {
     if ( rule.predicate ) issues.push("a Trigger's predicate goes in its data: one at its root is only read while its creature's rules are collected, not on the event.");
     if ( data.action && !data.event ) issues.push("a Trigger needs data.event.");
@@ -209,6 +222,7 @@ function shapeProblems(entry) {
   for ( const key of ["ruleElements", "attackRules", "pools", "add", "byHand"] ) if ( (entry[key] != null) && !Array.isArray(entry[key]) ) problems.push(`${key} is a list`);
   if ( (entry.actions != null) && !isObject(entry.actions) ) problems.push("actions is an object by Action name");
   if ( (entry.converted != null) && !isObject(entry.converted) ) problems.push("converted is an object by rule id");
+  if ( entry.flags != null ) problems.push(...flagIssues(entry.flags, {gear: true}).map(issue => `flags: ${issue}`));
   if ( problems.length ) return problems;
   const patch = (value, at, adds) => {
     if ( !isObject(value) ) return problems.push(`${at} is an object`);
@@ -216,6 +230,7 @@ function shapeProblems(entry) {
     if ( (value.ruleElements != null) && !Array.isArray(value.ruleElements) ) problems.push(`${at}.ruleElements is a list`);
     if ( ((value.definition != null) || adds) && !isObject(value.definition) ) problems.push(`${at}.definition is an object`);
     if ( adds && !(typeof value.name === "string" && value.name.trim()) ) problems.push(`${at}.name is a name`);
+    if ( value.flags != null ) problems.push(...flagIssues(value.flags).map(issue => `${at}.flags: ${issue}`));
     if ( (value.narrative != null) && (value.narrative !== true) ) problems.push(`${at}.narrative is true`);
   };
   for ( const [key, value] of Object.entries(entry.actions ?? {}) ) {
@@ -284,10 +299,10 @@ export function applyEntry(document, source, rawEntry) {
   // Read before any Action goes: a pool only that Action spent is still the item's, for a new Action to spend.
   const converted = new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule]));
 
-  /** What gives its holder rules and brings its Actions; a weapon that had none gets one, as the item-text readers make it. */
+  /** What gives its holder rules and brings its Actions; a weapon or another thing carried that had none gets one, as the item-text readers make it. */
   const holder = why => {
     if ( gear ) return gear;
-    if ( document.type !== "weapon" ) { problems.push(`${why}: a ${document.type} without gear gives nothing by being carried; put it in an Action's effect`); return null; }
+    if ( (document.type !== "weapon") && !GEAR_TYPES.has(document.type) ) { problems.push(`${why}: a ${document.type} without gear gives nothing by being carried; put it in an Action's effect`); return null; }
     if ( actions.some(item => item.system.definition?.enchant) ) { problems.push(`${why}: this weapon is a template; put it in its enchantment's effects (definition.enchant)`); return null; }
     gear = gearOf(document, {id: stableId(`${document._id}:gear`), img: first.img, description, source: wildpath.source, notes: result.notes ?? [], grants: items.map(item => item._id)});
     items.unshift(gear);
@@ -317,11 +332,14 @@ export function applyEntry(document, source, rawEntry) {
     if ( problem ) problems.push(`"${key}" into "${patch.into}": ${problem}`);
   }
   const gone = new Set(patches.filter(([, patch, item]) => item && ((patch === null) || patch.into)).map(([, , item]) => item));
+  // The attack the conversion made for want of one gives way to its author's, unless the entry names it.
+  if ( (entry.add ?? []).some(({definition}) => definition.attack?.statistic === "weapon") )
+    for ( const item of actions ) if ( notesOf(item).includes(OWN_ATTACK_NOTE) && !patches.some(([, , own]) => own === item) ) gone.add(item);
   if ( gone.size ) {
     actions = actions.filter(item => !gone.has(item));
     items.splice(0, items.length, ...items.filter(item => !gone.has(item)));
     if ( gear?.flags.wildpath.grants ) gear.flags.wildpath.grants = gear.flags.wildpath.grants.filter(id => ![...gone].some(item => item._id === id));
-    if ( !items.length ) return {ok: false, problems: [...problems, "nothing is left of it"]};
+    if ( !items.length && !entry.add?.length ) return {ok: false, problems: [...problems, "nothing is left of it"]};
   }
   for ( const [id, rule] of Object.entries(entry.converted ?? {}) ) {
     const owners = items.filter(item => (item.system.ruleElements ?? []).some(own => own.id === id));
@@ -332,10 +350,10 @@ export function applyEntry(document, source, rawEntry) {
       return rule ? [whenAttuned({...completeRules([{...rule, id}], base, look)[0], id}, item)] : [];
     });
   }
-  const attacks = actions.filter(item => item.system.definition?.attack?.statistic === "weapon");
   const settle = (item, patch) => {
     if ( patch.ruleElements ) item.system.ruleElements = [...(item.system.ruleElements ?? []), ...completeRules(patch.ruleElements, `${base}-${slugify(item.name.replace(document.name, "")) || "use"}`, {...look, name: item.name}, taken)];
-    if ( !patch.definition && !patch.ruleElements && !patch.narrative ) return;
+    if ( patch.flags ) writeFlags(item, patch.flags);
+    if ( !patch.definition && !patch.ruleElements && !patch.flags && !patch.narrative ) return;
     touched.add(item);
     // Its author read all of its text: what is not automated is named in byHand.
     const kept = notesOf(item).filter(note => !realGapNotes([note]).length && !BY_HAND.test(note));
@@ -366,17 +384,28 @@ export function applyEntry(document, source, rawEntry) {
     actions.push(item);
     if ( brings?.type === "gear" ) brings.flags.wildpath.grants = [...(brings.flags.wildpath.grants ?? []), id];
   }
-  // The sheet attunes to gear alone (GearData's attunement), so on anything else nobody would be asked.
-  const attuning = !gear && (document.type !== "weapon") && (entry.ruleElements ?? []).some(rule => normalizeRuleElementType(rule.type) === "AttunementRequirement");
-  if ( attuning ) problems.push(`AttunementRequirement: a ${document.type} without gear is an Action, and only gear can be attuned to: leave the rule out and say who may attune in byHand`);
-  if ( entry.ruleElements?.some(rule => !attuning || (normalizeRuleElementType(rule.type) !== "AttunementRequirement")) ) {
+  if ( entry.ruleElements?.length ) {
     const own = holder("ruleElements");
     if ( own ) own.system.ruleElements = [...(own.system.ruleElements ?? []), ...completeRules(entry.ruleElements, base, look, taken).map(rule => whenAttuned(rule, own))];
   }
+  if ( entry.flags ) {
+    const written = Object.fromEntries(Object.entries(entry.flags).filter(([, value]) => value !== null));
+    // What the conversion wrote is on whichever of its Items it chose: the entry's stands in its place.
+    for ( const item of items ) writeFlags(item, Object.fromEntries(Object.keys(entry.flags).map(key => [key, null])));
+    const own = Object.keys(written).length ? holder("flags") : null;
+    if ( own && ("trained" in written) && (own.type !== "gear") ) problems.push("flags: trained is for gear alone");
+    if ( own ) writeFlags(own, written);
+  }
+  const attacks = actions.filter(item => item.system.definition?.attack?.statistic === "weapon");
   if ( entry.attackRules?.length ) {
     if ( !attacks.length ) problems.push("attackRules: it has no weapon attack");
     const rules = completeRules(entry.attackRules, `${base}-attack`, look, taken);
-    for ( const attack of attacks ) attack.system.ruleElements = [...(attack.system.ruleElements ?? []), ...structuredClone(rules)];
+    // One an attack was given word for word already counts once.
+    const same = ({id: _id, ...rule}) => JSON.stringify([normalizeRuleElementType(rule.type), rule.data, rule.predicate ?? null]);
+    for ( const attack of attacks ) {
+      const own = attack.system.ruleElements ?? [], had = new Set(own.map(same));
+      attack.system.ruleElements = [...own, ...structuredClone(rules.filter(rule => !had.has(same(rule))))];
+    }
   }
 
   const tag = `hit:${base}`;
@@ -386,14 +415,14 @@ export function applyEntry(document, source, rawEntry) {
   }
 
   const pools = new Map(converted);
-  const names = (item, id) => JSON.stringify([item.system.definition ?? null, item.system.ruleElements ?? []]).includes(JSON.stringify(id));
+  const names = (item, id, skip=new Set()) => JSON.stringify([item.system.definition ?? null, item.system.ruleElements ?? [], flagsOf(item)], (key, value) => (skip.has(key) ? undefined : value)).includes(JSON.stringify(id));
   for ( const {id: own, remove, ...data} of entry.pools ?? [] ) {
     const id = own ?? base, grants = [...new Set([...items.flatMap(item => item.system.ruleElements ?? []).filter(rule => (rule.type === "GrantResource") && (rule.data.resourceId === id)),
       ...(converted.has(id) ? [converted.get(id)] : [])])];
     if ( remove && grants.length ) {
       for ( const item of items ) item.system.ruleElements = (item.system.ruleElements ?? []).filter(rule => !grants.includes(rule));
       pools.delete(id);
-      const spender = items.find(item => names(item, id));
+      const spender = items.find(item => names(item, id, NOT_POOLS));
       if ( spender ) problems.push(`"${spender.name}" still names the pool "${id}" that is taken away`);
     }
     else if ( remove ) problems.push(`no pool "${id}" to take away`);

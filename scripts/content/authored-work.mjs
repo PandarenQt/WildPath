@@ -1,6 +1,7 @@
 import {mkdirSync, writeFileSync} from "node:fs";
 import {basename, join, resolve} from "node:path";
 import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
+import {flagsOf} from "./authored-flags.mjs";
 import {applyEntry, textHash, textOf, unnamed} from "./authored.mjs";
 import {insideRepository} from "./local-module.mjs";
 import {convertModule} from "./module-conversion.mjs";
@@ -35,10 +36,10 @@ export function convertedState(document, {items}) {
   const actions = items.filter(item => item.type === "action");
   // As an entry names it: "<name> #2" where two share a name (authored.mjs).
   const nameOf = item => { const same = actions.filter(own => own.name === item.name); return (same.length > 1) ? `${item.name} #${same.indexOf(item) + 1}` : item.name; };
-  const state = {gear: gear ? {rules: rulesOf(gear), notes: notesOf(gear)} : null, pools: [...pools.values()],
+  const state = {gear: gear ? {rules: rulesOf(gear), flags: flagsOf(gear), notes: notesOf(gear)} : null, pools: [...pools.values()],
     actions: actions.map(item => {
       const {id, label, costs, ...definition} = item.system.definition;
-      return {name: nameOf(item), id, costs: costs?.allOf ?? costs, definition, rules: rulesOf(item), notes: notesOf(item)};
+      return {name: nameOf(item), id, costs: costs?.allOf ?? costs, definition, rules: rulesOf(item), flags: flagsOf(item), notes: notesOf(item)};
     })};
   return unnamed({actions: [], ...compact(state)}, document.name);
 }

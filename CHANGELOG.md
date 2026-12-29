@@ -139,6 +139,8 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Older worlds are cleaned once of an ownership setting that shut players out of creatures they had controlled. Nobody gets more access by it.
 - Passing time and resting no longer load every unlinked creature on every map.
 - The guide has a page for macros and modules, and lists every setting.
+- Converting your own books (convert them again to get these): a weapon whose data gives it no attack can now attack, and one with no damage in its data becomes gear instead of a feature. A spell an item lists with only its cost, such as "(2 charges)", is cast at its own level. Hand-written entries can set `flags` (cast options, free casts, roll-mode offers and more), can give rules to potions, wands and other things that had no gear, and are refused when a limit names something that can't be limited.
+- Breath weapons carry the tag `breath-weapon`, so a homebrew rule can be about them, such as Advantage on saves against them.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)
