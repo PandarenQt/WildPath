@@ -2649,7 +2649,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Its clock (the areas adapter's tickClock, and onWorldTime for a minute or more outside its caster's combat): one tick
   // every `every` (a round by default) of its caster's turns, at `at`; never less than a round, as each caster turn counts
   // a round and a shorter one would skip a single-tick stage. `ends`: it ends at that many ticks. `resize`: each tick an
-  // attached area's size changes by `size` feet (within `min`, 0 by default, and `max`) and its band's top by `top` feet.
+  // attached or radial area's size changes by `size` feet (within `min`, 0 by default, and `max`) and its band's top by `top` feet.
   // `drift`: each tick a placed area moves `distance` feet straight away from its caster, `carries` taking the creatures in
   // it along (driftArea); not a wall that blocks (it stays where it was made), nor one barring the creatures it carries.
   const clock = persistence.clock;
@@ -2674,8 +2674,8 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     && ((resize.min == null) || (resize.max == null) || (resize.min <= resize.max))) ) {
     fail(".clock.resize", "An area's resize is {size?, top?: feet a tick other than 0, one at least; min?, max?: feet of 0 or more, "
       + "only with size, min not above max}.");
-  } else if ( (resize?.size != null) && !surrounds ) {
-    fail(".clock.resize.size", "Only an area that surrounds a creature or object grows or shrinks: an emanation, or one cast on an object.");
+  } else if ( (resize?.size != null) && !surrounds && ((shape !== "radial") || (blocks != null)) ) {
+    fail(".clock.resize.size", "Only an emanation, an area cast on an object or a full radial area without walls grows or shrinks.");
   } else if ( (resize?.top != null) && (persistence.elevation?.top == null) ) {
     fail(".clock.resize.top", "Only an area whose band has a top (elevation.top) rises or sinks.");
   }

@@ -578,6 +578,16 @@ function coveredTokens(flag: AreaFlag, scene: AreaScene, tokens: Iterable<AreaTo
   return [...tokens].filter(token => areaCovers(flag, token, {fields}));
 }
 
+/** A placed area's fields `rows` rows wider all round, or narrower when below 0 (none left once it is too narrow). */
+function grown({topology, fields}: AreaFlag, rows: number): Field[] {
+  const near = (around: Field[]) => reachFootprint({source: {topology, fields: around}, reachDistance: Math.abs(rows), gridDistance: 1,
+    includeOccupied: true}).fields;
+  if ( rows >= 0 ) return near(fields);
+  const own = coveredKeys(fields, topology);
+  const lost = coveredKeys(near(near(fields).filter(field => !own.has(keyOf(field, topology)))), topology);
+  return fields.filter(field => !lost.has(keyOf(field, topology)));
+}
+
 /** The keys of an area's covered fields: every Token and step of a path asks the same array, which is replaced, never changed. */
 const COVERED_KEYS = new WeakMap<Field[], Set<string>>();
 function coveredKeys(covered: Field[], topology: AreaFlag["topology"]) {
@@ -2182,19 +2192,18 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   /**
-   * `gained` ticks of its clock's `resize`: an attached area's size changes by `size` a tick, kept within `min` (0 by
-   * default) and `max`, its Region redrawn around its anchor (Eversmoking Bottle's smoke growing to 120 feet), and its
+   * `gained` ticks of its clock's `resize`: an attached or placed radial area's size changes by `size` a tick, kept within `min` (0 by
+   * default) and `max`, its Region redrawn around its anchor (Eversmoking Bottle's smoke growing to 120 feet) or a row
+   * of fields wider or narrower all round for each grid distance (grown), and its
    * band's top by `top` a tick, its Region's with it (Tsunami's falling wall). At a size of 0, or a top at or below its
    * bottom, it ends (end); else each creature it now covers is entered and what each it left held while in it ends
    * (rehome). Its flag as it stands after, or null once it has ended.
-   * shortcut: a placed area (an onObject area cast without its object) keeps its size, as it would not grow from its
-   * center; upgrade by storing its origin field when a homebrew needs it.
    */
   async function resizeArea(region: AreaRegion, flag: AreaFlag, gained: number) {
     const resize = flag.persistence.clock?.resize;
     const scene = region.parent;
     if ( !resize || !scene ) return flag;
-    const size = (resize.size && flag.attached)
+    const size = (resize.size && (flag.attached || (flag.shape === AREA_SHAPES.RADIAL)))
       ? Math.min(Math.max(flag.size + (resize.size * gained), Number(resize.min) || 0), resize.max ?? Infinity) : flag.size;
     const top = (resize.top && (flag.band.top !== null)) ? flag.band.top + (resize.top * gained) : flag.band.top;
     if ( (size === flag.size) && (top === flag.band.top) ) return flag;
@@ -2204,12 +2213,23 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       await end(region);
       return null;
     }
-    const resized = {...flag, size, band: {...flag.band, top}};
+    const fields = (flag.attached || (size === flag.size)) ? flag.fields
+      : grown(flag, Math.floor(size / scene.grid.distance) - Math.floor(flag.size / scene.grid.distance));
+    if ( !fields.length ) {
+      await end(region);
+      return null;
+    }
+    const resized = {...flag, size, fields, band: {...flag.band, top}};
     const before = new Set(coveredTokens(flag, scene).map(token => token.id));
     await region.update({"flags.wildpath.area.size": size, "flags.wildpath.area.band.top": top, "elevation.top": top,
+      ...((fields === flag.fields) ? {} : {"flags.wildpath.area.fields": fields}),
       ...((size === flag.size) ? {} : {shapes: gridShapes(areaFields(resized, scene), scene)})}, {wildpath: {areaMove: true}});
     const live = region.flags?.wildpath?.area ?? resized;
     await rehome(region, before, live);
+    if ( fields !== flag.fields ) {
+      if ( live.persistence.walls === "open" ) await syncOpenedWalls(region);
+      await layMargin(region);
+    }
     return live;
   }
 

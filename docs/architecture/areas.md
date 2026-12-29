@@ -598,13 +598,14 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     before that tick's triggers; a `turn.ended` clock's last tick ends it once that turn's end has been answered. Uses: Eversmoking Bottle's smoke dispersing 10 minutes after it is closed, a homebrew
     fuse of 3 turn ends (`at: "turn.ended", ends: 3`) with an `area.ended` blast.
   - **`resize: {size?, top?, min?, max?}`** (feet a tick, at least one of `size` and `top`, neither 0): each tick
-    changes an attached area's size (an emanation, an `onObject` area or a summon's carried area) by `size`, kept
-    within `min` (0 by default) and `max`, its Region redrawn around its anchor (`resizeArea`); and its band's top by
+    changes an attached area's size (an emanation, an `onObject` area or a summon's carried area), or since 2026-12-29 a placed
+    full radial area's, by `size`, kept within `min` (0 by default) and `max`, its Region redrawn around its anchor (`resizeArea`); and its band's top by
     `top`, the Region's `elevation.top` with it. A change that brings its size to 0, or its top to or below its bottom,
     ends it; otherwise each creature it now covers is entered and what each it left held while in it ends (`rehome`,
-    shared with a moved area's `relocate`). Validation wants `size` only on an area that surrounds a Token and `top`
-    only under an `elevation.top`; shortcut: an `onObject` area cast without its object is placed and keeps its size,
-    as a placed area would not grow from its center. Uses: Eversmoking Bottle's smoke (`{size: 10, max: 120}` with a
+    shared with a moved area's `relocate`). Validation wants `size` only on an area that surrounds a Token or a full
+    radial one without `blocks`, and `top` only under an `elevation.top`. A placed one is a row of fields wider or narrower all
+    round for each grid distance (`grown`), so it needs no center, and one moved or burnt in part grows from what it covers;
+    so does an `onObject` area cast without its object. Uses: Eversmoking Bottle's smoke (`{size: 10, max: 120}` with a
     minute clock), Tsunami's falling wall (`{top: -50}`), a homebrew Gathering Storm (`{size: 5, max: 30}` and a
     caster-turn trigger of 1d6 + `area.ticks`d6).
   - **`drift: {distance, carries?}`** (wave E A11; feet a tick above 0): after any resize, each tick moves a placed

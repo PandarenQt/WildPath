@@ -127,6 +127,23 @@ test("a drifting area moves its distance a tick straight away from its caster, t
   assert.deepEqual([over.fields()[0], over.ran], [[3, 4], []]);
 });
 
+test("a placed radial area grows and shrinks with its clock, entering whom it reaches, and ends once nothing is left", async () => {
+  const scene = world([["caster", 0, 300], ["near", 500, 300]]);
+  const {region, ran, tick, fields} = driftingArea(scene, [[3, 3]], undefined);
+  Object.assign(region.flags.wildpath.area, {shape: "radial", size: 0, persistence: {...region.flags.wildpath.area.persistence, clock: {resize: {size: 5, max: 10}}}});
+  await tick(1);
+  assert.deepEqual([fields().length, region.flags.wildpath.area.size, ran], [9, 5, []], "a row of fields wider");
+  await tick(2);
+  assert.deepEqual([fields().length, region.shapes[0].offsets.length, ran], [25, 25, ["near"]]);
+  await tick(3);
+  assert.equal(fields().length, 25, "its max");
+  region.flags.wildpath.area.persistence.clock = {resize: {size: -5}};
+  await tick(4);
+  assert.deepEqual([fields().length, fields()[0], region.flags.wildpath.area.size], [9, [2, 2], 5]);
+  await tick(5);
+  assert.deepEqual(scene.regions, [], "nothing left of it");
+});
+
 test("an even-width area drifts alike from casters mirrored either side of its line (its center is a vertex)", async () => {
   for ( const row of [2, 3] ) {
     const {tick, fields} = driftingArea(world([["caster", 0, row * 100]]), [[2, 6], [2, 7], [3, 6], [3, 7]], {distance: 10});
