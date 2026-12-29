@@ -1203,6 +1203,14 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   effect landing on a creature already farther away lasts until one of them moves; a move on a gridless Scene ends nothing.
   `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
+  `{when: "turnEndFar", feet: N}` (2026-12-29) is judged only as its creature ends a turn (`endEffectsAtTurnEnd`): it may
+  stray and come back.
+- **A mark ending by what its giver does (2026-12-29).** `"sourceAttacksOther"` ends it once its giver has attacked a
+  creature other than its own, hit or miss, on any turn (`{when, actions}` narrows it to some attacks); an attack that has
+  just given it does not. `"sourceTurnWithoutAttack"` ends it as its giver ends a turn, the one it was given in too, without having
+  attacked its creature in that turn; the marked creatures attacked are kept on the giver (`flags.wildpath.attackedTurn = {turn,
+  actors}`), written only for an effect with this ending. Outside combat no turn ends. A homebrew duelist's mark is
+  `endsWhen: ["sourceAttacksOther", "sourceTurnWithoutAttack"]`.
 - **Ending by place (2026-12-25).** `{when: "place", where: <predicate>}` (`where` required): the effect ends once its
   creature finishes a move of any kind where `where` holds, on the active GM (`endEffectsByPlace`). `where` reads what
   its Token stands in: `inSunlight`, `inBrightLight`, `environment.<tag>`. A homebrew hood of dusk is `endsWhen: {when:

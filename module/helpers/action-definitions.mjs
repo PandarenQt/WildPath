@@ -37,19 +37,21 @@ import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNul
  * unattuned or no longer carried (`itemLost`); its creature's move ended where `where` holds (`place`: `inSunlight`,
  * `inBrightLight`, `environment.<tag>`); or its creature, or its giver (`of: "source"`), gets a condition that includes
  * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's), or only one of `status` (Warding Bond's Unconscious
- * or Dead: "if you drop to 0 Hit Points"); or its creature no longer rides a mount (`dismounts`: "while it is on the nightmare").
+ * or Dead: "if you drop to 0 Hit Points"); or its creature no longer rides a mount (`dismounts`: "while it is on the nightmare");
+ * or its giver attacks a creature other than its own (`sourceAttacksOther`), or ends a turn in which it did not attack its
+ * creature (`sourceTurnWithoutAttack`): a mark; or its creature ends its turn more than `feet` from its giver (`turnEndFar`).
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "damagedByAllyOfSource", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
   "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place", "incapacitated",
-  "dismounts"]);
+  "dismounts", "sourceAttacksOther", "sourceTurnWithoutAttack", "turnEndFar"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
  * Action's tags, endsOn). Not `checks`: a check rolled from the sheet has no Action.
  */
 export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
-  "hits", "saves", "savedBySource", "damaged", "damagedByAllyOfSource", "damages", "forcesSave", "acts", "healed"]);
+  "hits", "saves", "savedBySource", "damaged", "damagedByAllyOfSource", "damages", "forcesSave", "acts", "healed", "sourceAttacksOther"]);
 
 /**
  * When a creature an effect reached repeats the save that let it in (2024: "At the end of each of its turns, the target
@@ -3187,7 +3189,7 @@ function validateGrantedActions(grantedActions, path, errors) {
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
  * ACTION_ENDINGS value; `status` (required) only on `statusEnds`; `of` on it and on `incapacitated`; `feet` (0 or more) and `willing` (a boolean)
- * only on `moves`; `feet` (above 0, required) on `sourceFar`; `where` (a predicate, required) on `place`. An object's other keys are refused until an ending reads them.
+ * only on `moves`; `feet` (above 0, required) on `sourceFar` and `turnEndFar`; `where` (a predicate, required) on `place`. An object's other keys are refused until an ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
@@ -3199,14 +3201,14 @@ function validateEndsWhen(endsWhen, path, errors) {
     const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
     const watched = when === "statusEnds";
     const moves = when === "moves";
-    const far = when === "sourceFar";
+    const far = ["sourceFar", "turnEndFar"].includes(when);
     const place = when === "place";
     const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
       || (["status", "of"].includes(key) && (watched || incapacitated)) || (["feet", "willing"].includes(key) && moves)
       || ((key === "feet") && far) || ((key === "where") && place))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar and turnEndFar; where on place).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -3220,7 +3222,7 @@ function validateEndsWhen(endsWhen, path, errors) {
       return;
     }
     if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "sourceFar is {when: \"sourceFar\", feet: a number above 0}."));
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, `${when} is {when: "${when}", feet: a number above 0}.`));
       return;
     }
     if ( place ) {

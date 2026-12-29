@@ -439,7 +439,7 @@ export function registerFoundryV14MultiplayerResolution({
   onTimePassed("Contagion", () => contagions.onWorldTime());
   // A condition's damage at turn start (Bleeding), resolved like any other damage (reactions, rescue, dying).
   const turnDamage = createFoundryTurnDamage({game, coordinator, logger, resolveAction});
-  game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, contagions};
+  game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, endEffectsAtTurnEnd, contagions};
   // 2024: an Incapacitated creature's concentration ends; everything it sustains ends with it (active GM).
   globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game, areas).catch(stepFailed("EndConcentration")));
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, _changed, options, userId) => void dying.onEffectChanged(effect, options, userId));
@@ -4193,7 +4193,7 @@ async function foundryActionController({action, actor, intent, sender, game, acc
  * (Death Ward) ends, and a phase that did (a mythic creature's) begins.
  */
 export async function endEffectsAfterAction(event, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
-  await endEffectsWhenAttacked(event, {fromUuid});
+  await endEffectsWhenAttacked(event, {fromUuid, game});
   await spendDecoys(event, {fromUuid});
   await endEffectsWhenSaved(event, {fromUuid});
   await endEffectsWhenDamaged(event, {fromUuid});
@@ -4703,7 +4703,61 @@ export async function spendDecoys({state}={}, {fromUuid=globalThis.fromUuid}={})
   return changed;
 }
 
-export async function endEffectsWhenAttacked({state, options}, {fromUuid}) {
+/**
+ * The marks its attacker gave (`attacked`, the creatures it attacked): `sourceAttacksOther` ends one whose creature is not
+ * the only one attacked, on any creature; for `sourceTurnWithoutAttack`, the marked creatures attacked this combat turn are kept
+ * on the attacker (`flags.wildpath.attackedTurn`, `{turn, actors}`) until its turn ends (endEffectsAtTurnEnd). One this
+ * attack has just given stays.
+ */
+async function markAttacks(attacker, attacked, {ends, appliedNow, game}) {
+  if ( !game || !attacker?.uuid || !attacked.length ) return [];
+  const ended = [];
+  for ( const holder of new Set([...attacked, ...creaturesWithEffects(game)]) ) {
+    if ( attacked.every(({uuid}) => uuid === holder.uuid) ) continue;
+    const marks = effectsFrom(holder, attacker, game).filter(effect => ends(effect, "sourceAttacksOther", appliedNow(effect)));
+    if ( marks.length ) ended.push(...await endEffects(holder, marks.map(effect => ({effect, when: "sourceAttacksOther"}))));
+  }
+  const turn = combatTurnKey(attacker, game);
+  const marked = attacked.filter(holder => effectsFrom(holder, attacker, game).some(effect => endsOn(effect, "sourceTurnWithoutAttack")))
+    .map(holder => holder.uuid);
+  const record = attacker.flags?.wildpath?.attackedTurn;
+  const earlier = (record?.turn === turn) ? normalizeArray(record.actors) : [];
+  if ( turn && marked.some(uuid => !earlier.includes(uuid)) ) {
+    await attacker.setFlag?.("wildpath", "attackedTurn", {turn, actors: [...new Set([...earlier, ...marked])]});
+  }
+  return ended;
+}
+
+/**
+ * As a combatant's turn ends, on the GM who runs it: the marks it gave whose creature it did not attack this turn
+ * (`sourceTurnWithoutAttack`), and the effects on it whose giver stands more than `feet` away (`turnEndFar`), measured as
+ * endEffectsBeyondGiver does: a giver with no Token on its Scene is not judged.
+ */
+export async function endEffectsAtTurnEnd({combatant, context}, {game=globalThis.game}={}) {
+  const {actor, combat} = combatant ?? {};
+  if ( !actor?.uuid ) return [];
+  // The combat has already passed on, so the turn is the one that ended.
+  const record = actor.flags?.wildpath?.attackedTurn;
+  const attacked = (record?.turn === `${combat?.id}:${context?.round}:${context?.turn ?? 0}`) ? normalizeArray(record.actors) : [];
+  const ended = [];
+  for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
+    if ( attacked.includes(holder.uuid) ) continue;
+    const marks = effectsFrom(holder, actor, game).filter(effect => endsOn(effect, "sourceTurnWithoutAttack"));
+    if ( marks.length ) ended.push(...await endEffects(holder, marks.map(effect => ({effect, when: "sourceTurnWithoutAttack"}))));
+  }
+  const token = combatant.token ?? null;
+  const far = collectionContents(actor.effects).filter(effect => {
+    const feet = Math.min(...effectEndings(effect).filter(ending => ending.when === "turnEndFar").map(ending => Number(ending.feet)));
+    const giver = Number.isFinite(feet) ? effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid : null;
+    const apart = giver ? collectionContents(token?.parent?.tokens).filter(other => other.actor?.uuid === giver)
+      .map(other => tokenDistance(token, other, {committed: true})).filter(distance => distance !== null) : [];
+    return (apart.length > 0) && (Math.min(...apart) > feet);
+  });
+  if ( far.length ) ended.push(...await endOnce(actor, far.map(effect => ({effect, when: "turnEndFar"}))));
+  return ended;
+}
+
+export async function endEffectsWhenAttacked({state, options}, {fromUuid, game=globalThis.game}) {
   const attacked = new Map();
   for ( const result of state?.results?.attackResolution?.results ?? [] ) {
     const tokenId = result?.target?.tokenId;
@@ -4742,6 +4796,7 @@ export async function endEffectsWhenAttacked({state, options}, {fromUuid}) {
   const hitAny = [...attacked.values()].some(Boolean);
   const own = (effect, when) => ends(effect, when, appliedNow(effect));
   if ( attacker ) await end(attacker, effect => (own(effect, "attacks") ? "attacks" : null) ?? ((hitAny && own(effect, "hits")) ? "hits" : null));
+  ended.push(...await markAttacks(attacker, [...attacked.keys()].map(id => scene?.tokens?.get(id)?.actor).filter(Boolean), {ends, appliedNow, game}));
   return ended;
 }
 

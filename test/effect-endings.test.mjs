@@ -5,7 +5,7 @@ import {actionDefinitionToResolverInput, normalizeActionDefinition, validateActi
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {endEffectsOnActing, endEffectsWhenAttacked, endEffectsWhenChecked, endEffectsWhenDamaged, endEffectsWhenHealed,
-  endEffectsWhenSaved, afterActionCancelled, endEffectsOnStatusChange, endEffectsWhenMoved, endEffects, endEffectsBeyondGiver} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+  endEffectsWhenSaved, afterActionCancelled, endEffectsOnStatusChange, endEffectsWhenMoved, endEffects, endEffectsBeyondGiver, endEffectsAtTurnEnd} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {setGlobals, restoreGlobals} from "./fixtures/restore-globals.mjs";
@@ -619,4 +619,53 @@ test("damagedByAllyOfSource: a charm ends on damage from its giver or the giver'
   assert.deepEqual(await run("bard", {actions: {tagsAll: ["attack"]}}), ["sleep"], "narrowed to some Actions");
   const valid = endsWhen => validEffects([charmedRow(endsWhen)]).ok;
   assert.deepEqual([valid("damagedByAllyOfSource"), valid({when: "damagedByAllyOfSource", actions: {tagsAll: ["spell"]}})], [true, true]);
+});
+
+test("a mark ends once its giver attacks another creature, or ends its turn without having attacked its own", async () => {
+  const mark = (id, endsWhen, extra={}) => ({id, flags: {wildpath: {conditionEffect: {sourceRef: "actor:knight", definition: {endsWhen}, ...extra}}}});
+  const run = async (attacked, {then=[], turn=0, round=2}={}) => {
+    const actor = (id, effects) => Object.assign(recorded(id, []), {id, uuid: `Actor.${id}`, documentName: "Actor", effects, flags: {wildpath: {}},
+      setFlag: async function(_scope, key, value) { this.flags.wildpath[key] = value; }});
+    const knight = actor("knight", []);
+    const orc = actor("orc", [mark("duel", "sourceAttacksOther"), mark("stay", "sourceTurnWithoutAttack"),
+      mark("new", "sourceAttacksOther", {metadata: {resolutionIds: ["now"]}}), mark("spells", {when: "sourceAttacksOther", actions: {tagsAny: ["spell"]}})]);
+    const goblin = actor("goblin", []);
+    const actors = [knight, orc, goblin];
+    const tokens = new Map(actors.map(entry => [entry.id, {id: entry.id, actor: entry}]));
+    const scene = {id: "s", tokens};
+    for ( const token of tokens.values() ) token.parent = scene;
+    const combat = {id: "c", round: 2, turn: 0, started: true, combatants: actors.map(entry => ({actor: entry, tokenId: entry.id}))};
+    const game = {...gmGame(actors), scenes: [scene], combats: [combat], combat};
+    for ( const target of attacked ) await endEffectsWhenAttacked({state: {id: "now", source: {tokenRef: "knight"},
+      results: {attackResolution: {results: target.map(id => ({ok: true, hit: false, target: {tokenId: id}}))}}}}, {fromUuid: async () => tokens.get("knight"), game});
+    const during = [...orc.deletions];
+    await endEffectsAtTurnEnd({combatant: {actor: knight, token: tokens.get("knight"), combat}, context: {round, turn}}, {game});
+    return [during, orc.deletions.slice(during.length)].map(list => list.map(({ids, options}) => [ids, options.wildpath.endedBy]));
+  };
+  const unattacked = [[["stay"], "sourceTurnWithoutAttack"]];
+  assert.deepEqual(await run([]), [[], unattacked]);
+  assert.deepEqual(await run([["orc"]]), [[], []], "attacked, even on a miss");
+  assert.deepEqual(await run([["orc"]], {round: 3}), [[], unattacked], "not in the turn that ended");
+  assert.deepEqual(await run([["goblin"]]), [[[["duel"], "sourceAttacksOther"]], unattacked], "the mark this attack gave, and one ended by spell attacks, stay");
+  assert.deepEqual(await run([["goblin", "orc"]]), [[[["duel"], "sourceAttacksOther"]], []], "both at once");
+});
+
+test("turnEndFar: an effect ends as its creature ends its turn too far from its giver, not before", async () => {
+  const paths = endsWhen => validEffects([{...row, endsWhen}]).errors.map(error => error.path);
+  assert.deepEqual([paths({when: "turnEndFar", feet: 30}), paths("turnEndFar"), paths(["sourceAttacksOther", "sourceTurnWithoutAttack"])], [[], ["effects.0.endsWhen"], []]);
+  const run = async field => {
+    const actor = (id, effects) => Object.assign(recorded(id, []), {id, uuid: `Actor.${id}`, documentName: "Actor", effects});
+    const [warden, held] = [actor("warden", []), actor("held", [{id: "leash", flags: {wildpath: {conditionEffect: {sourceRef: "actor:warden",
+      definition: {endsWhen: {when: "turnEndFar", feet: 30}}}}}}])];
+    const scene = {id: "s", grid: {type: 1, isSquare: true, isHexagonal: false, isGridless: false, distance: 5, size: 100, sizeX: 100, sizeY: 100, units: "ft",
+      getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)})}, dimensions: {distance: 5, size: 100, units: "ft"}};
+    const token = (id, x, owner) => ({id, documentName: "Token", parent: scene, actor: owner, width: 1, height: 1, elevation: 0, x: x * 100, y: 0,
+      _source: {x: x * 100, y: 0, elevation: 0}, getOccupiedGridSpaceOffsets: (at={}) => [{i: 0, j: (at.x ?? 0) / 100}]});
+    scene.tokens = [token("w", 0, warden), token("h", field, held)];
+    await endEffectsAtTurnEnd({combatant: {actor: held, token: scene.tokens[1], combat: {id: "c"}}, context: {round: 1, turn: 0}},
+      {game: {...gmGame([warden, held]), scenes: [scene]}});
+    return held.deletions;
+  };
+  assert.deepEqual(await run(6), [], "exactly 30 feet");
+  assert.deepEqual(await run(7), [{ids: ["leash"], options: endedBy("turnEndFar")}]);
 });

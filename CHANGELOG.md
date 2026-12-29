@@ -141,6 +141,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The guide has a page for macros and modules, and lists every setting.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 - A rolled result table can add a bonus to its roll: a pool's count, for a chance that grows with each use, or minus the target's Hit Points. Its lowest and highest results can be open-ended.
+- Effects have three more endings: the giver attacks another creature, the giver ends a turn without attacking its creature (both in the Builder's list), and its creature ends a turn too far from the giver.
 
 ## 0.11.1 (2026-12-28)
 

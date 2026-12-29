@@ -98,7 +98,7 @@ function requirement(predicate: Data | null | undefined) {
 /** The early endings the Builder offers, by key: the engine's own that need nothing more, and casting a spell. */
 const CASTS: Data = {when: "acts", actions: {tagsAny: ["cast"]}};
 const CASTS_ALOUD: Data = {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}};
-export const EFFECT_ENDINGS: readonly string[] = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending: string) => !["statusEnds", "sourceFar", "place"].includes(ending)), "sourceIncapacitated", "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
+export const EFFECT_ENDINGS: readonly string[] = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending: string) => !["statusEnds", "sourceFar", "turnEndFar", "place"].includes(ending)), "sourceIncapacitated", "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
 /** Endings by where its creature's move ends (`place`). */
 const PLACE_ENDINGS: Record<string, Data> = {
   brightLight: {when: "place", where: {equals: {path: "inBrightLight", value: true}}},

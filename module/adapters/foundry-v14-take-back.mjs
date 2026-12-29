@@ -15,7 +15,7 @@ import { rollbackOperations } from "../resolvers/resolution-transaction-resolver
 const HEALTH = "system.resources.health.value";
 const DEATH_SAVES = "system.deathSaves";
 /** What the steps after an Action note on a creature: what would refuse or change using it again this turn, or a phase begun. */
-const NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
+const NOTES = ["slotSpellTurn", "attackTurn", "attackedTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
 // Passed as a copy: Foundry writes the parent and pack onto the operation it gets.
 const UNDO = Object.freeze({ wildpath: { rollback: true } });
 /** A deletion that is no ending: its `effect.ended` Triggers don't run. */
