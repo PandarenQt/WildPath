@@ -10,16 +10,16 @@ import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpe
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {HOTBAR_DRAG} from "./item-macro.mjs";
-import {levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
-import {announceRest, earlyRestText, restActor} from "./party-rest.mjs";
+import {changeRestPicks, levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
+import {announceRest, earlyRestText, freeToRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
-import {identifierOf, restTags} from "../documents/actor.mjs";
-import {movementTracked, payDonning} from "../helpers/combat.mjs";
+import {identifierOf} from "../documents/actor.mjs";
+import {movementTracked, payDonning, restTags} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
-import {LANGUAGES, ORIGIN_TYPES, raisedPools, TOOLS, toolKey} from "../helpers/level-up.mjs";
+import {LANGUAGES, ORIGIN_TYPES, raisedPools, restSwapsOf, spellSwapsOf, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {keepEdited, KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
@@ -167,6 +167,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       toggleEquipped: WildPathActorSheet.#onToggleEquipped,
       toggleAttuned: WildPathActorSheet.#onToggleAttuned,
       endEnchantment: WildPathActorSheet.#onEndEnchantment,
+      restPicks: function() { return changeRestPicks(this.actor); },
       levelUp: WildPathActorSheet.#onLevelUp,
       abilityScores: WildPathActorSheet.#onAbilityScores,
       pickOrigin: WildPathActorSheet.#onPickOrigin,
@@ -304,6 +305,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
         ...grants(key)].join(", ")}));
     context.controllers = controllersOf(this.actor).map(entry => entry.name).join(", ");
     context.canSpendHitDice = hitDicePools(this.actor).length > 0;
+    context.canChangeRestPicks = this.isEditable && ((restSwapsOf(this.actor.items, {skills: []}).length > 0) || (spellSwapsOf(this.actor.items).length > 0));
     context.canSetCompanion = game.user.isGM && (this.actor.type === "npc");
     context.typeLabel = CONFIG.Actor.typeLabels?.[this.actor.type] ?? this.actor.type;
     // A creature's Challenge Rating, fractions included (1/8, 1/4, 1/2).
@@ -612,12 +614,13 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const recovery = target.dataset.recovery;
     // A barred rest spends no Hit Dice either.
     if ( this.actor.forbidsActivity(restTags(recovery)) ) return;
-    const refusedInFight = () => {
+    const inFight = () => {
       if ( game.user.isGM || !movementTracked(this.actor) ) return false;
       ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.REST.InCombat", {name: this.actor.name})));
       return true;
     };
-    if ( refusedInFight() ) return;
+    const refused = () => !freeToRest([this.actor]).length || inFight();
+    if ( refused() ) return;
     if ( (recovery === "longRest") && !(await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
       window: {title: game.i18n.format("WILDPATH.REST.LongRestTitle", {name: this.actor.name})},
       content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>${earlyRestText([this.actor])}`, rejectClose: false})) ) return;
@@ -627,9 +630,9 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const dice = asksDice ? await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.ShortRest") : {};
     if ( dice === null ) return;
     // A fight can begin while either window is open.
-    if ( refusedInFight() ) return;
+    if ( refused() ) return;
     if ( asksDice ) await this.actor.spendHitDice(dice);
-    if ( await restActor(recovery, this.actor) ) await announceRest(recovery, [this.actor]);
+    if ( await restActor(recovery, this.actor, {refused: inFight}) ) await announceRest(recovery, [this.actor]);
   }
 
   /** @this {WildPathActorSheet} Hit Dice for a Short Rest already taken (the GM's Party Rest): no second rest. */

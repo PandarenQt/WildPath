@@ -21,6 +21,8 @@ export const EFFECT_LIFECYCLE_COMMIT_CODES = Object.freeze({
 
 export async function executeEffectLifecycleCommit({
   actors=[],
+  // Which of their effects the events may count down or end.
+  ends=() => true,
   events=[],
   authority=null,
   metadata={}
@@ -42,7 +44,7 @@ export async function executeEffectLifecycleCommit({
   for ( const actor of actorList ) {
     const result = planEffectLifecycle({
       actor,
-      effects: actor.effects ?? [],
+      effects: collectionContents(actor.effects ?? []).filter(ends),
       events,
       metadata: {
         ...(clonePlain(metadata) ?? {}),

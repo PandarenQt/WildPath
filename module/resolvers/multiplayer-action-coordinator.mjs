@@ -230,6 +230,8 @@ export function createMultiplayerActionCoordinator({
       };
       return transport.register(envelope => handleEnvelope(envelope));
     },
+    /** Whether an Action of `actor` is still running, as far as this client knows: any this user declared, or one it runs itself. */
+    isActing: actor => (unfinishedIntents.size > 0) || actingHere(actor),
     async declareActionIntent(intent={}) {
       const sanitizedIntent = sanitizeActionIntentPayload(intent);
       const resolutionId = stringOrNull(sanitizedIntent.resolutionId) ?? createResolutionId("resolution:multiplayer");
@@ -430,9 +432,7 @@ export function createMultiplayerActionCoordinator({
     // target is picked on the battlefield the last one left (Q27). A move waits only for another move (Q98 (d) default).
     const acting = options.actor ?? null;
     const movement = intent.resolutionKind === "movement";
-    if ( acting && [...records.values()].some(other => (other.intentId || other.holdsActor)
-      && sameActor(other.options?.actor, acting) && (!movement || other.movement)
-      && (!isTerminalState(other.state) || other.followingUp || other.held)) ) {
+    if ( acting && actingHere(acting, movement) ) {
       return sendError({
         resolutionId: envelope.resolutionId,
         recipientUserId: envelope.senderUserId,
@@ -1028,6 +1028,13 @@ export function createMultiplayerActionCoordinator({
       request: pending,
       expectation
     };
+  }
+
+  /** Whether an Action of `actor` (for a `movement`, only another move) runs on this client. */
+  function actingHere(actor, movement=false) {
+    return [...records.values()].some(other => (other.intentId || other.holdsActor)
+      && sameActor(other.options?.actor, actor) && (!movement || other.movement)
+      && (!isTerminalState(other.state) || other.followingUp || other.held));
   }
 
   function receiveResolutionResult(envelope) {

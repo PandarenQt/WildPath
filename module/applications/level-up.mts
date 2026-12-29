@@ -941,11 +941,11 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
 }
 
 /**
- * After a Long Rest, ask which of its picks a creature changes (restSwapsOf: 2024 Weapon Mastery) and which of its classes'
+ * What a Long Rest lets a creature change, asked from its sheet's button: which of its picks (restSwapsOf: 2024 Weapon Mastery) and which of its classes'
  * cantrips and prepared spells (spellSwapsOf), the present ones ticked. A spell no longer prepared stays, unprepared; a
  * replaced cantrip stays, switched off.
- * Keeping them, or closing the window, changes nothing. No window when nothing else can be picked. A window still open from
- * an earlier rest closes; one answered on another client first leaves this one's answer unused, with a warning.
+ * Keeping them, or closing the window, changes nothing. No window, but a notice, when nothing else can be picked. A window
+ * still open from an earlier press closes; one answered on another client first leaves this one's answer unused, with a warning.
  */
 export async function changeRestPicks(actor: LevelActor): Promise<void> {
   const {foundry: {applications: {instances}}, CONFIG: {WILDPATH}, ui} = globals();
@@ -954,7 +954,6 @@ export async function changeRestPicks(actor: LevelActor): Promise<void> {
   const swaps = restSwapsOf(actor.items.filter(() => true) as HeldItem[], {skills: Object.keys(WILDPATH.SKILLS)}).map(swap => ({...swap,
     options: swap.options.filter(key => !hasTrait(key, actor.system) && canMaster(key, actor, []))})).filter(swap => swap.options.length);
   const spells = spellSwapsOf(actor.items.filter(() => true) as unknown as SwapSpell[]);
-  if ( !swaps.length && !spells.length ) return;
   const entries = new Map((await offeredEntries()).filter(({offered}) => offered).map(({entry}) => [entry.uuid, entry]));
   const has = new Set(actor.items.filter(isActive).map(sourceOf));
   const heldOption = ({items, name: label, level}: OwnSpell<SwapSpell>, checked: boolean): SpellOption => ({value: items.map(({id}) => id).join(","), label, level, checked,
@@ -967,12 +966,12 @@ export async function changeRestPicks(actor: LevelActor): Promise<void> {
       localize(`WILDPATH.LEVELUP.Step.${kind}`)}</legend><p class="hint">${format("WILDPATH.REST.SwapSpells", {count, swaps: changes})}</p>${
       spellBoxes(options, `spells${index}`, kind === "spells")}</fieldset>`;
   }).join("");
-  if ( !swaps.length && !spellSections ) return;
+  if ( !swaps.length && !spellSections ) return ui.notifications.warn(noticeText(format("WILDPATH.REST.SwapNothing", {name: actor.name})));
   const sections = swaps.map(({feature, owner, picked, options, count}, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${
     escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${
     format("WILDPATH.REST.Swap", {count: picked.length, swaps: count})}</p>${[...picked, ...options].map(key => ({key, label: traitLabel(key, {kindless: true})}))
     .sort((a, b) => a.label.localeCompare(b.label)).map(({key, label}) => checkbox(`s${index}`, key, label, {checked: picked.includes(key), uuids: weaponOf(key, entries)})).join("")}</fieldset>`).join("");
-  const form = await askForm({title: format("WILDPATH.REST.LongRestTitle", {name: actor.name}), id, width: 520, watch: watchForm, ok: localize("WILDPATH.REST.Change"),
+  const form = await askForm({title: format("WILDPATH.REST.SwapTitle", {name: actor.name}), id, width: 520, watch: watchForm, ok: localize("WILDPATH.REST.Change"),
     content: `<div class="wildpath level-up">${sections}${spellSections}</div><p class="level-up-missing" role="status"></p>`,
     // Keep first: Enter in a checkbox presses a form's first button.
     before: [{action: "keep", label: localize("WILDPATH.REST.Keep"), default: true}]});

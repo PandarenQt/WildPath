@@ -87,7 +87,7 @@ import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scro
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
-import {partyMembers} from "../applications/party-rest.mjs";
+import {TIME_WORK_QUERY, partyMembers} from "../applications/party-rest.mjs";
 import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
 import {createFoundryContagions} from "../adapters/foundry-v14-contagions.mjs";
@@ -336,8 +336,18 @@ export function registerFoundryV14MultiplayerResolution({
   });
   // The GM dragging a lasting area's Region moves the area itself (its fields follow its cells).
   globalThis.Hooks?.on?.("updateRegion", (region, changed, operation) => void areas.onRegionUpdated(region, changed, operation).catch(stepFailed("AreaMove")));
+  // What world time moving on starts here, for a Party Rest that waits for it to be done.
+  const timeWork = new Set();
+  const onTimePassed = (step, run) => globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => {
+    const work = run(worldTime, dt).catch(stepFailed(step)).finally(() => timeWork.delete(work));
+    timeWork.add(work);
+  });
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[TIME_WORK_QUERY] = async () => {
+    while ( timeWork.size ) await Promise.all(timeWork);
+    return {ok: true};
+  };
   // World time the GM moves on ends the lasting areas whose time is up, and ages those whose clocks count minutes or more.
-  globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void areas.onWorldTime(dt, worldTime).catch(stepFailed("AreaClock")));
+  onTimePassed("AreaClock", (worldTime, dt) => areas.onWorldTime(dt, worldTime));
   // Items' and effects' automatic triggers: turns and rests reach them from Combat and Actor#rest.
   const automation = createFoundryAutomationDispatcher({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
     // Built below; only called as a turn ends.
@@ -362,7 +372,7 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteActor", (actor, options) => itemsGone(actor.items, options));
   globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink && !changedScene(token, options) ) itemsGone(token.actor?.items, options); });
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
-  globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void automation.onWorldTime(dt).catch(stepFailed("Interval")));
+  onTimePassed("Interval", (worldTime, dt) => automation.onWorldTime(dt));
   // A new hour: what each client worked out by the time of day (an AC at night) is worked out again, on every client.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => refreshTimeOfDay({dt, game}));
   // Dying and death (2024 death saves): after Actions, at turn start, and when Exhaustion reaches 6.
@@ -423,12 +433,12 @@ export function registerFoundryV14MultiplayerResolution({
   // Weapon Mastery that follows an attack (Topple, Graze), each as its own authority Action.
   const masteries = createFoundryWeaponMastery({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction});
   // 2024: a stable creature regains 1 health after 1d4 hours; world time moving on (or a rest, Actor#rest) counts.
-  globalThis.Hooks?.on?.("updateWorldTime", worldTime => void dying.onWorldTime(worldTime).catch(stepFailed("StableRecovery")));
+  onTimePassed("StableRecovery", worldTime => dying.onWorldTime(worldTime));
   // Contagions (helpers/contagions.mjs): an infection's incubation, its symptoms as time passes, its fight after a rest.
   const contagions = createFoundryContagions({game, logger});
   globalThis.Hooks?.on?.("createActiveEffect", effect => void contagions.onEffectCreated(effect).catch(stepFailed("Contagion")));
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void contagions.onEffectDeleted(effect, options).catch(stepFailed("Contagion")));
-  globalThis.Hooks?.on?.("updateWorldTime", () => void contagions.onWorldTime().catch(stepFailed("Contagion")));
+  onTimePassed("Contagion", () => contagions.onWorldTime());
   // A condition's damage at turn start (Bleeding), resolved like any other damage (reactions, rescue, dying).
   const turnDamage = createFoundryTurnDamage({game, coordinator, logger, resolveAction});
   game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, contagions};

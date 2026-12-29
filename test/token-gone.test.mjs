@@ -145,7 +145,7 @@ function world(t, {gm="gm"}={}) {
   assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
   // It warns that there is no CONFIG.queries here.
   failures.length = 0;
-  return {game, scene, hero, token, travel, failures};
+  return {game, scene, hero, token, travel, failures, fire};
 }
 
 /** An effect given by the creature of `sourceRef`, ending on `endsWhen`, or sustained by its concentration. */
@@ -358,4 +358,23 @@ test("an unlinked caster's marker, and a summon's area, follow too; a carried ar
   const last = await travel(there, plain);
   assert.deepEqual([plain.regions.length, ids(hall.regions), ids(last.actor.effects)], [0, [held.id], []], "nor does it concentrate on nothing");
   assert.deepEqual(failures, []);
+});
+
+test("a Party Rest's question is answered once what the hours started has run on the active GM's client", async t => {
+  const {CONFIG} = globalThis;
+  globalThis.CONFIG = {...CONFIG, queries: {}};
+  t.after(() => { globalThis.CONFIG = CONFIG; });
+  const {game, hero, fire} = world(t);
+  const sleeper = hero("sleeper");
+  Object.assign(sleeper, {type: "character", flags: {wildpath: {stableSince: {worldTime: 0, hours: 2}}}});
+  sleeper.system.resources.health.value = 0;
+  const written = [];
+  sleeper.update = async changes => { await settled(); written.push(...Object.keys(changes)); };
+  const ask = globalThis.CONFIG.queries["wildpath.timeWork"];
+  assert.deepEqual(await ask(), {ok: true}, "nothing to wait for");
+  game.time = {worldTime: 8 * 3600};
+  fire("updateWorldTime", 8 * 3600, 8 * 3600);
+  assert.deepEqual(written, []);
+  assert.deepEqual(await ask(), {ok: true});
+  assert.ok(written.includes("system.resources.health.value"), String(written));
 });
