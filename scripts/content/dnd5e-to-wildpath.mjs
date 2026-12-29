@@ -3136,7 +3136,7 @@ const ATTACHED = "attached";
 /**
  * A stat block's attack whose hit attaches its creature to the target (2024 Stirge: "the stirge attaches to the target ...
  * The target or a creature within 5 feet of it can detach the stirge as an action"): its `definition` giving the target a
- * hold of its own, status `attached`, that Escape or another's Free ends with no check, and, where "While attached, the
+ * hold of its own, status `attached`, that takes it along (`carriesGiver`), that Escape or another's Free ends with no check, and, where "While attached, the
  * stirge can't make <its own> attacks", refused while its creature holds anyone so (`holding.attached`). Unchanged for any other.
  */
 function withAttachment(document, definition) {
@@ -3147,7 +3147,7 @@ function withAttachment(document, definition) {
   return {...definition, ...((barred === document.name) ? {requires: {not: {equals: {path: `holding.${ATTACHED}`, value: true}}}} : {}),
     effects: [...(definition.effects ?? []), {id: ATTACHED, type: "effect", name: `${document.name}: Attached`, slug: ATTACHED, ruleElements: [],
       // Each creature's own hold: a second one attached to the same target does not take over the first's.
-      stack: "separate", metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}}]};
+      stack: "separate", metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies", carriesGiver: true}}]};
 }
 
 /** One of hitParts' amounts, its dice with its number. */
@@ -8922,6 +8922,11 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
     predicate: {tagsAll: ["ranged", "thrown"]}, data: {domains: ["damage.weapon"], modifierType: "untyped", value: 2}},
   // A creature's Fey Ancestry that says magic can't put it to sleep: Trance's rule (the saves part is SAVES_AGAINST's).
   "fey-ancestry": document => (/\bmagic can[’']t put (?:it|you) to sleep\b/u.test(plainText(document)) ? TRAITS.trance() : null),
+  // "can see 60 feet into the Ethereal Plane" (a ghost, a phase spider).
+  "ethereal-sight": document => {
+    const range = Number(/\bsee (\d+) feet into the Ethereal Plane\b/u.exec(plainText(document))?.[1]);
+    return range ? {rules: [{schemaVersion: 1, id: "ethereal-sight", type: "GrantSense", data: {sense: "etherealSight", range}}], notes: []} : null;
+  },
   // Sentinel (Guardian): an Opportunity Attack against a hostile creature within 5 feet that takes the Disengage action
   // (any that disengages: Cunning Action's too; as it declares it: shortcut, not after) or hits a creature other than it. Its Halt is its own Action (FEATURE_ACTIONS).
   sentinel: () => ({rules: [
@@ -10763,8 +10768,8 @@ const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Dete
   "Spiked", "Indifference", "Saltatorial Soul",
   // Arcanist's Magic Aura's "Masked"; telepathy and speech only.
   "Masked", "Psychic Whispers", "Telepathically Linked", "Universal Speech",
-  // Levitate's hovering (heights are not tracked), Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
-  "Levitating", "Divine Sense", "Water Breather", "Changed Appearance", "X-Ray Vision",
+  // Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
+  "Divine Sense", "Water Breather", "Changed Appearance", "X-Ray Vision",
   // Arcane Hand's Interposing Hand
   // (its Half Cover is the other option), a Fan token's wind (a ship's travel speed is not a rule), and Alter Self's
   // chosen Natural Weapons (their attacks are Actions of their own). Not Phantasmal Force's "Seeing Illusions": its
@@ -14872,6 +14877,10 @@ const EFFECTS_BY_NAME = Object.freeze({
     data: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}}]},
   // A Broom of Flying: "a Fly Speed of 50 feet"; 30 feet carrying over 200 pounds. It hovers.
   "Riding Broom (Low Weight)": {ruleElements: [{schemaVersion: 1, id: "broom", type: "GrantMovement", data: {mode: "fly", distance: 50, hover: true}}]},
+  // Levitate: "rises vertically up to 20 feet and remains suspended there"; "When the spell ends, the target floats gently to
+  // the ground". It can't fly: raising or lowering it later is by hand.
+  "Levitating": {ruleElements: [{schemaVersion: 1, id: "levitating", type: "GrantMovement",
+    data: {mode: "fly", distance: 0, aloft: 20, safeDescent: true}}]},
   // Prayer of Healing: "a target can't regain Hit Points from it again until it finishes a Long Rest" (dnd5e gives it no
   // duration). shortcut: refusing the spell on a creature that has it is by hand.
   "Healed by Prayer": {restsLeft: 1, ruleElements: []},

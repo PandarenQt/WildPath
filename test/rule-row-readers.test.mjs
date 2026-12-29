@@ -78,7 +78,9 @@ function everyRoll(actor, {context={attack: {}}}={}) {
 const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, "movement.free": 1, "speed.dash.feet": 1, "spells.prepared": 1, breath: 1, perceived: 1, "dc.feature": 1, "dc.escape": 1, passive: 1, "passive.perception": 1, checked: 1, "checked.insight": 1, reach: 1,
   "reach.touch": 1, range: 1, "range.normal": 1, "range.long": 1, "range.multiplier": 1, ammunition: 1,
   // As its creature attunes (attunement-groups and actor-sheet-forbid tests).
-  "attunement.max": 1};
+  "attunement.max": 1,
+  // As its creature falls (falling test).
+  "fall.ignored": 1, "fall.glide": 1};
 
 const offered = [
   ...["bonus", "rollMode", "extraDamage"].flatMap(kind => ruleDomains(kind, ABILITIES).map(domain => ({kind, domain, rule: defaultRule(kind, "r")}))),
@@ -112,7 +114,7 @@ test("a new reroll of damage dice is on its own low dice, not on every die of th
 test("every domain an aura's row offers reaches the creature in the aura", () => {
   const bare = everyRoll(creature());
   for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {
-    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked|ammunition)/u); continue; }
+    if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked|ammunition|fall)/u); continue; }
     const rule = defaultRule(kind, "r");
     assert.ok(everyRoll(creature([], {auras: [{...rule, data: {...rule.data, domains: [domain]}}]})) !== bare, `${kind}: ${domain}`);
   }

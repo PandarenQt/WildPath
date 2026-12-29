@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
-import {cancelPicking, placeFoundryArea} from "../module/applications/area-placement.mjs";
+import {GLIDE_WAIT, cancelPicking, isPicking, placeFoundryArea, placeFoundryGlide} from "../module/applications/area-placement.mjs";
 import {GRID_TOPOLOGIES, fieldKey, footprintDistance} from "../module/helpers/grid-footprints.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
@@ -193,4 +193,22 @@ test("the preview is worked out again only on another field or corner, and alway
     cancelPicking();
     assert.equal(await placing, null);
   }
+});
+
+test("a glide nobody answers is let go of, so the next fall is asked for", async t => {
+  const {caster} = casterScene();
+  const layer = {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer() {}, highlightPosition() {}};
+  const told = [];
+  setGlobals(t, {canvas: {scene: {id: "scene", tokens: {get: () => caster}}, grid: caster.parent.grid, app: {view: {addEventListener() {}, removeEventListener() {}}}, interface: {grid: layer}},
+    game: {user: {color: 1}, i18n: {localize: key => key, format: key => key}}, ui: {notifications: {info: text => told.push(text), warn() {}}},
+    addEventListener() {}, removeEventListener() {}});
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const falls = [1, 2].map(() => placeFoundryGlide({sceneId: "scene", tokenId: caster.id, feet: 40}));
+  for ( const [index, fall] of falls.entries() ) {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual([told.length, isPicking()], [index + 1, true]);
+    t.mock.timers.tick(GLIDE_WAIT);
+    assert.equal(await fall, null);
+  }
+  assert.equal(isPicking(), false);
 });

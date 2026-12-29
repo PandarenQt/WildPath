@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryFalling, fallDamageDice} from "../module/adapters/foundry-v14-falling.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {evaluateRuleElement, grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
 
 const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
 const resolveAction = async options => ({ok: true, action: options.action});
@@ -360,4 +360,75 @@ test("a rider falls as far as its mount and is hurt with it, and not by itself w
   await pit.afterResolution({state: {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: {fall: {feet: 40}},
     targets: [{tokenId: "rider"}, {tokenId: "griffon"}]}});
   assert.deepEqual(hurt, [[7], [7]]);
+});
+
+/** A 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, row, column, elevation, rules]`); `rules`: a creature's fall statistics by domain. */
+function drops(list, {statuses={}, movement={}, chooseGlide=null, wall=null}={}) {
+  const scene = {id: "scene", grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}),
+    getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100}), getCenterPoint: ({i, j}) => ({x: (j * 100) + 50, y: (i * 100) + 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})},
+  dimensions: {sceneRect: {contains: () => true}}, levels: {get: () => undefined},
+  walls: (wall == null) ? [] : [{c: [wall, 0, wall, 3000], move: 20, sight: 20, light: 20, dir: 0, door: 0, ds: 0}]};
+  const tokens = list.map(([id, row, column, elevation=0, rules={}]) => {
+    const token = {id, x: column * 100, y: row * 100, elevation, level: null, width: 1, height: 1, parent: scene, updates: [],
+      getCenterPoint: (p=token) => ({x: p.x + 50, y: p.y + 50}), getOccupiedGridSpaceOffsets: (p=token) => [{i: p.y / 100, j: p.x / 100}],
+      update: async (data, operation) => { token.updates.push({data, operation}); Object.assign(token, data); }};
+    token.actor = {uuid: `Actor.${id}`, isToken: true, token, statuses: new Set(statuses[id] ?? []), getGrantedMovement: () => movement[id] ?? [],
+      getStatistic: ([domain], {context}) => ({totalModifier: (typeof rules[domain] === "function") ? rules[domain](context.fall) : (rules[domain] ?? 0)})};
+    return token;
+  });
+  scene.tokens = Object.assign(tokens, {get: id => tokens.find(token => token.id === id)});
+  const [hurt, raised] = [[], []];
+  const falling = createFoundryFalling({game, resolveAction, chooseGlide,
+    coordinator: completing(({resolved}) => hurt.push(resolved.action.system.definition.damage[0].expression.number)),
+    raise: async (type, {actor, data, targets}) => { raised.push([type, actor.uuid, data, targets.map(target => target.tokenId)]); }, damageOf: state => (state ? 7 : 0)});
+  return {scene, falling, hurt, raised, of: id => scene.tokens.get(id)};
+}
+const prone = token => ({parent: token.actor, statuses: new Set(["prone"])});
+
+test("feet of a fall a rule ignores do not hurt, and its landing tells how far it fell, what it took and whom it landed on", async () => {
+  const {falling, hurt, raised, of} = drops([["cat", 2, 2, 60, {"fall.ignored": 30}], ["owl", 5, 5, 40, {"fall.ignored": 200}], ["ox", 5, 5], ["bird", 5, 5, 30],
+    ["brick", 8, 8, 40, {"fall.ignored": ({landedOn}) => (landedOn ? 1000 : 0)}], ["mat", 8, 8]]);
+  for ( const id of ["cat", "owl", "brick"] ) await falling.onEffectCreated(prone(of(id)));
+  assert.deepEqual(hurt, [3], "60 feet less 30, and nothing for the others");
+  assert.deepEqual(raised, [["fall.landed", "Actor.cat", {feet: 60, landedOn: 0, damage: 7}, []],
+    ["fall.landed", "Actor.owl", {feet: 40, landedOn: 1, damage: 0}, ["ox"]], ["fall.landed", "Actor.brick", {feet: 40, landedOn: 1, damage: 0}, ["mat"]]],
+  "one in the air above is not landed on; a predicate may ask whom it lands on");
+});
+
+test("a glide lands where its player picks, within its feet and past no wall; else straight down", async () => {
+  const asked = [];
+  const glide = async (point, options={}) => {
+    const made = drops([["bat", 2, 2, 20, {"fall.glide": 2}]], {...options, chooseGlide: async (_token, feet) => { asked.push(feet); return point; }});
+    await made.falling.onEffectCreated(prone(made.of("bat")));
+    return [made.of("bat").x, made.of("bat").elevation, made.hurt];
+  };
+  assert.deepEqual(await glide({x: 950, y: 250}), [900, 0, [2]], "35 feet aside of 40, and still hurt");
+  assert.deepEqual(await glide({x: 1550, y: 250}), [200, 0, [2]], "too far");
+  assert.deepEqual(await glide({x: 950, y: 250}, {wall: 500}), [200, 0, [2]], "a wall between");
+  assert.deepEqual(await glide(null), [200, 0, [2]], "declined");
+  assert.deepEqual(asked, [40, 40, 40, 40]);
+  await glide({x: 950, y: 250}, {statuses: {bat: ["incapacitated"]}});
+  assert.equal(asked.length, 4, "one Incapacitated is not asked");
+});
+
+test("an effect that holds a creature up lifts it as it comes, keeps it up, and drops it as it ends", async () => {
+  const lifting = data => ({system: {ruleElements: [{type: "GrantMovement", data: {mode: "fly", distance: 0, aloft: 20, ...data}}]}});
+  for ( const [data, hurt] of [[{}, [2]], [{safeDescent: true}, []]] ) {
+    const movement = {};
+    const made = drops([["ogre", 2, 2], ["kite", 4, 4, 50]], {movement});
+    const effect = {...lifting(data), parent: made.of("ogre").actor};
+    movement.ogre = [{mode: "fly", distance: 0, hover: true}];
+    await made.falling.onLifted(effect);
+    assert.deepEqual([made.of("ogre").elevation, made.of("ogre").updates[0].operation.wildpath.movementKind], [20, "forced"]);
+    await made.falling.onEffectCreated(prone(made.of("ogre")));
+    assert.equal(made.of("ogre").elevation, 20, "Prone, it stays up");
+    movement.ogre = [];
+    await made.falling.onFlightEnded(effect);
+    assert.deepEqual([made.of("ogre").elevation, made.hurt], [0, hurt]);
+    assert.deepEqual(await made.falling.onLifted({...lifting(data), parent: made.of("kite").actor}), [], "one higher already stays");
+  }
+  const flight = data => evaluateRuleElement({schemaVersion: 1, id: "up", type: "GrantMovement", data: {mode: "fly", distance: 0, ...data}}, {});
+  assert.equal(flight({aloft: 20}).contributions.movement[0].hover, true, "it counts as hovering");
+  assert.deepEqual([flight({aloft: 0}).ok, flight({aloft: "high"}).ok, flight({mode: "walk", aloft: 20}).ok], [false, false, false]);
 });

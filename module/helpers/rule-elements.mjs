@@ -1088,6 +1088,10 @@ function grantMovementRuleElement(ruleElement, context) {
   if ( data.extend && ((data.mode ?? data.movementMode ?? "walk") === "walk") ) {
     return handlerFailure("GrantMovement extend is for another Speed than walking, which every creature has: use a Modifier on resources.movement.max.");
   }
+  // `aloft`: an effect holds its creature that many feet up while it lasts (foundry-v14-falling), so it does not fall meanwhile.
+  if ( (data.aloft != null) && !(Number.isFinite(data.aloft) && (data.aloft > 0) && (data.mode === "fly")) ) {
+    return handlerFailure("GrantMovement aloft is a number of feet above 0, on the mode fly.");
+  }
   const distance = evaluateNumeric(data.distance ?? data.value ?? 0, context);
   if ( !distance.ok ) return distance;
   return success({
@@ -1099,7 +1103,7 @@ function grantMovementRuleElement(ruleElement, context) {
         unit: data.unit ?? "ft"
       }),
       // A flying creature that can hover does not fall when it is knocked Prone (2024).
-      ...(data.hover === true ? {hover: true} : {}),
+      ...(((data.hover === true) || data.aloft) ? {hover: true} : {}),
       ...(data.extend ? {extend: true} : {}),
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)
@@ -1777,6 +1781,28 @@ function numbersWritten(expression, context) {
   return Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, numbersWritten(value, context)]));
 }
 
+const triggerKindOf = data => data?.kind ?? data?.triggerKind ?? "automation";
+
+/** Whether a Trigger needs an Item or effect of its creature to be on: to end, to count an interval on, or for the dying rules. */
+const needsDocument = ({type, data={}}) => (normalizeRuleElementType(type) === RULE_ELEMENT_TYPES.TRIGGER)
+  && (!["automation", "reaction"].includes(triggerKindOf(data)) || (data.endsEffect === true) || data.stoppedBy || data.deferDeath
+    || [AUTOMATION_EVENT_TYPES.EFFECT_ENDED, AUTOMATION_EVENT_TYPES.TIME_ELAPSED].includes(data.event ?? data.eventType ?? data.match?.type));
+
+/** The rules read only from an Item or effect of the creature's own (a pool is stored as one comes), never from the place it stands in. */
+const OWN_ONLY = new Set([RULE_ELEMENT_TYPES.GRANT_RESOURCE, RULE_ELEMENT_TYPES.SUPPRESS, RULE_ELEMENT_TYPES.PHASE, RULE_ELEMENT_TYPES.CARRIED_AREA, RULE_ELEMENT_TYPES.COMPEL,
+  RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, RULE_ELEMENT_TYPES.UNREMOVABLE]);
+
+/** The lang key of why a well-formed rule does nothing as a place's or a fight's (foundry-v14-place-rules.mts), or null. */
+export function placeRuleProblem(rule) {
+  const type = normalizeRuleElementType(rule?.type);
+  if ( OWN_ONLY.has(type) ) return "WILDPATH.PLACE.OwnOnly";
+  if ( type !== RULE_ELEMENT_TYPES.TRIGGER ) return null;
+  const {action, commonAction, eachAction} = rule.data ?? {};
+  if ( needsDocument(rule) ) return "WILDPATH.PLACE.OwnTrigger";
+  // An automatic one runs only an Action of its own; a reaction may offer a common one or its creature's.
+  return (action || ((triggerKindOf(rule.data) === "reaction") && (commonAction || eachAction))) ? null : "WILDPATH.PLACE.NoAction";
+}
+
 /**
  * What its creature's summons gain (`{rules: [RuleElement, ...]}`): each creature an Action of its creature summons reads
  * `rules` as its own while it stays (Actor#summonOwners). Its predicate is judged with the summoner as `actor` and the
@@ -1792,9 +1818,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   if ( invalid ) return invalid;
   // A summon reads its Triggers as its Items' (summonedOwners), but has no document of them to end, to count an interval
   // on, or that the dying rules look through.
-  const unrun = rules.findIndex(({type, data={}}) => (normalizeRuleElementType(type) === RULE_ELEMENT_TYPES.TRIGGER)
-    && (!["automation", "reaction"].includes(data.kind ?? data.triggerKind ?? "automation") || (data.endsEffect === true) || data.stoppedBy || data.deferDeath
-      || [AUTOMATION_EVENT_TYPES.EFFECT_ENDED, AUTOMATION_EVENT_TYPES.TIME_ELAPSED].includes(data.event ?? data.eventType ?? data.match?.type)));
+  const unrun = rules.findIndex(needsDocument);
   if ( unrun >= 0 ) return handlerFailure(`SummonRules rule ${unrun}: a summon's Trigger is automatic or a reaction, not `
     + "effect.ended or time.elapsed, without endsEffect, stoppedBy or deferDeath; give the summon an effect or an Item of its own for those.");
   const granted = rules.map(nested => nestedWorkedOut(nested, context));

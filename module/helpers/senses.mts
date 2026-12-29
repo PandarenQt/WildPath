@@ -4,12 +4,13 @@
  * grants (`GrantSense` RuleElements on its species, features, gear and effects). Its Token's vision follows them
  * (documents/token.mjs), and the rules read them: Truesight sees the Invisible, Blindsight sees without sight. See
  * Invisibility (the spell) sees the Invisible too, and nothing else. `fogSight` sees through Heavily Obscured areas and
- * `ownAreaSight` through those its creature made, the light there still counting (attackSight). `blindBeyond` is a limit, not a sense: the creature
+ * `ownAreaSight` through those its creature made, the light there still counting (attackSight). `etherealSight` sees into
+ * the Ethereal Plane from another (a plane's `seenBy`, config.mjs). `blindBeyond` is a limit, not a sense: the creature
  * sees nothing beyond its range ("blind beyond this radius", a construct perceiving only by its Blindsight); 0 is no limit.
  */
 
 export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight", "devilsSight", "seeInvisibility",
-  "fogSight", "ownAreaSight", "blindBeyond"] as const);
+  "fogSight", "ownAreaSight", "etherealSight", "blindBeyond"] as const);
 export type Sense = typeof SENSES[number];
 export type Senses = Record<Sense, number>;
 

@@ -45,6 +45,16 @@ Characters, monsters and items already in your world keep the rules they were ma
 
 Paint a Region and give it the **Modify Movement Cost** behavior: a difficulty of 2 is Difficult Terrain, where each foot of movement costs 2. Spells that make Difficult Terrain (Web, Spike Growth, Grease) do the same with their area. Freedom of Movement and the like ignore it.
 
+## Rules of a place or a fight
+
+A Scene, a Region or a fight can have rules of its own, which count for every creature there: a bonus to saves on holy ground, a lower Speed in a storm.
+
+1. Press **Edit Rules** in a Region's configuration (**Appearance** tab) or a Scene's (**Environment** tab). For a fight, open the combat tracker's menu and pick **Rules of This Fight**.
+2. Give the rules a name. Make them on an Item with its **Builder**, then drop the Item on the window.
+3. To leave some creatures out, write a condition in the last field.
+
+The rules stop when a creature leaves, or when you delete the Region, the Scene or the fight.
+
 ## Characters
 
 Make each player **Owner** of their character (right-click the Actor, **Configure Ownership**). Party Rest, experience and **Buy** count only characters a player owns.

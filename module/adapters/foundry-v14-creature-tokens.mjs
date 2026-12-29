@@ -88,6 +88,15 @@ export function planeOf(actor) {
     }
     return null;
 }
+/**
+ * The senses by which a creature elsewhere sees into the plane `actor` is on (its status's `seenBy`), or null where anyone
+ * sees it: in the world, or on a plane whose status names none.
+ */
+export function planeSeenBy(actor) {
+    const conditions = WILDPATH.CONDITIONS ?? {};
+    const plane = planeOf(actor);
+    return [...(actor?.statuses ?? [])].map(status => conditions[status]).find(config => config?.plane && (config.plane === plane))?.seenBy ?? null;
+}
 /** One Token of `actor`: the one fighting in a started combat, else one on the active Scene, else its first; or null. */
 export function creatureToken(actor, game = globalThis.game) {
     const tokens = creatureTokens(actor);

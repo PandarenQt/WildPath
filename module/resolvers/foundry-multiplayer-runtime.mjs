@@ -5,6 +5,7 @@ import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mj
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
+import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -34,7 +35,7 @@ import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, telepor
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, playerOf, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
@@ -88,7 +89,7 @@ import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adap
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
-import {placeReactionAim} from "../applications/area-placement.mjs";
+import {GLIDE_QUERY, GLIDE_WAIT, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
 import {TIME_WORK_QUERY, grantRests, partyMembers} from "../applications/party-rest.mjs";
 import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
@@ -328,6 +329,7 @@ export function registerFoundryV14MultiplayerResolution({
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createItem", "updateItem", "deleteItem"] ) {
     globalThis.Hooks?.on?.(hook, document => refreshSummonsOf(document, {game}));
   }
+  followPlaceRules(game);
   // An effect whose duration runs out is deleted by V14 itself (CONFIG.ActiveEffect.expiryAction "delete", wildpath.mjs).
   globalThis.Hooks?.on?.("deleteRegion", region => areas.onRegionDeleted(region));
   // A Token taken to another Scene (a portal, cut and paste) is made there and deleted here, `replacements` naming the new
@@ -391,13 +393,22 @@ export function registerFoundryV14MultiplayerResolution({
     endWithSource: actor => areas.endWithSource(actor)});
   globalThis.Hooks?.on?.("createActiveEffect", (effect, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // A creature in the air that gets Prone, or loses its Speed or its flight, falls (2024).
-  const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction});
+  // Where one glides to is asked of its player, else of this GM.
+  const chooseGlide = async (token, feet) => {
+    const [data, player] = [{sceneId: token.parent.id, tokenId: token.id, feet}, game.users?.get?.(playerOf(game, token.actor))];
+    return player ? (await player.query(GLIDE_QUERY, data, {timeout: GLIDE_WAIT}).catch(() => null)) : placeFoundryGlide(data);
+  };
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GLIDE_QUERY] = (data, {user}={}) => (user?.isGM ? placeFoundryGlide(data) : null);
+  const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, chooseGlide,
+    raise: (type, options) => automation.dispatch(type, options), damageOf: state => damageFacts(dealtDamageResults(state)).damage});
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onEffectCreated(effect), "moved").catch(stepFailed("Fall")));
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onLifted(effect), "moved").catch(stepFailed("Fall")));
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
     if ( !effect.disabled ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
   });
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
     if ( changed?.disabled === true ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
+    if ( changed?.disabled === false ) void takeBack.follow(() => falling.onLifted(effect), "moved").catch(stepFailed("Fall"));
   });
   // The GM's decision card (`gmPrompt`): its buttons on a GM's client, a press from another GM's client run here. Its roll and
   // Open entries (an Action's `opens`) lay out and open the openings through the areas adapter.
@@ -4797,7 +4808,9 @@ export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
   // One V14 has not built yet (`isLazyDelta`) is prepared with this hour once something asks for it.
   const scenes = collectionContents(game.scenes).map(scene => ({tokens: collectionContents(scene.tokens).filter(token => !token.isLazyDelta)}));
   const reading = worldCreatures({actors: game.actors, scenes}).filter(actor => collectionContents(actor.items)
-    .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads));
+    .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads)
+    // Those of the place it stands in too.
+    || (actor.placeOwners?.() ?? []).some(system => reads({system})));
   // Its summons read its `SummonRules`, so they are prepared after it.
   const [prepared, summoners] = [new Set(reading), new Set(reading.map(actor => actor.uuid))];
   if ( summoners.size ) for ( const scene of scenes ) for ( const token of scene.tokens ) {
@@ -4823,6 +4836,35 @@ export function refreshSummonsOf(document, {game=globalThis.game}={}) {
   const summons = collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
     .filter(token => summonerFromToken(token)?.uuid === summoner.uuid).map(token => token.actor).filter(Boolean);
   return prepareAgain([...new Set(summons)], game);
+}
+
+/**
+ * Of `actors`, those now under other rules of a place or a fight than they were prepared with (Actor#placeChanged) are
+ * prepared again on this client: one came into a ruled Region or left it, or the GM changed its rules. Nothing is written.
+ */
+export function refreshPlaceRules(actors, {game=globalThis.game}={}) {
+  const changed = [...new Set(actors)].filter(actor => actor?.placeChanged?.());
+  return changed.length ? prepareAgain(changed, game) : [];
+}
+
+/** Runs refreshPlaceRules when a Token, a Region, a Scene's flags or a fight may have changed whose rules hold for whom. */
+function followPlaceRules(game) {
+  // One V14 has not built yet (`isLazyDelta`) is prepared where it stands once something asks for it.
+  const creaturesOf = tokens => collectionContents(tokens).filter(token => !token.isLazyDelta).map(token => token.actor);
+  const follow = (hooks, actorsOf) => {
+    for ( const hook of hooks ) globalThis.Hooks?.on?.(hook, (...args) => refreshPlaceRules(actorsOf(...args), {game}));
+  };
+  follow(["createToken", "updateToken"], token => creaturesOf([token]));
+  // An unlinked one's creature goes with it.
+  follow(["deleteToken"], token => (token.actorLink ? creaturesOf([token]) : []));
+  // Lasting areas come and move all the time: only a Region with rules, or whose flags changed, is looked at.
+  follow(["createRegion", "updateRegion", "deleteRegion"], (region, changed) => ((carriesRules(region) || changed?.flags?.wildpath)
+    ? creaturesOf(region.parent?.tokens) : []));
+  follow(["updateScene", "deleteScene"], scene => creaturesOf(scene.tokens));
+  follow(["createCombat", "updateCombat", "deleteCombat"], combat => collectionContents(combat.combatants).map(combatant => combatant.actor));
+  follow(["createCombatant", "deleteCombatant"], combatant => [combatant.actor]);
+  // The world's Actors were prepared before its Scenes were there.
+  refreshPlaceRules([...collectionContents(game.actors), ...collectionContents(game.scenes).flatMap(scene => creaturesOf(scene.tokens))], {game});
 }
 
 /** Prepares `changed` again on this client, their sheets and their Tokens' vision and light with them; nothing is written. */

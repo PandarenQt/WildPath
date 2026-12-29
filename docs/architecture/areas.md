@@ -1778,7 +1778,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   An `impact` may carry `effects`, beside its damage or alone: an Action's effects on the creatures it hurts, on a failed
   save for one struck that saves. shortcut: no ceiling stops a lift.
   Toward a creature it hit (a grapnel) is `{self: true, toward: true}`; from a burst's centre `{from: "area"}`; sideways
-  `{choose: "space"}`.
+  `{choose: "space"}`. `{self: true, out: true}` steps its user out of the space it shares with the creature it acts on (it
+  fell on it), to the nearest free space beside (`stepOut`); not without a grid.
 - **Worked-out distance (2026-12-06, SRD gap push-distance-expression).** `push.distanceExpression` (a ValueExpression)
   gives the feet for its user in place of `distance`, never below 0 (`pushDistance` in `module/helpers/forced-movement.mts`),
   read alike by the before-push window (its event's `distance`) and the adapter; `distance` stays required, the fallback when
@@ -1846,8 +1847,16 @@ fell; with Bludgeoning immunity it took nothing and stayed standing, without it 
   condition's fall and an Action's `fall`, each drop counted), and a condition arriving meanwhile (the fall's own Prone,
   created before the Token's new elevation lands, a second condition at once, or the Unconscious the dying step gives at
   0 HP after a fall that paused for a prompt) does not drop it again.
-- Shortcuts: a Levitate-like effect that holds a creature up is not known, so it falls too. A Fly Speed lost with an Item or
+- Shortcuts: a Fly Speed lost with an Item or
   suppressed drops nobody.
+- **Held up (2026-12-29).** An effect whose fly Speed has `aloft: <feet>` (Levitate) raises its Token to that height above its
+  Level's floor as it comes (`onLifted`; one higher already stays, a rider stays with its mount), and it hovers there until the effect
+  ends, when it falls, or with `safeDescent` comes down unhurt. Changing its height meanwhile is by hand.
+- **Fewer feet, a glide, a landing (2026-12-29).** `fall.ignored` takes feet off what hurts, in openings too. With `fall.glide` a
+  creature that falls to its Level's floor and is not Incapacitated may land aside: its player (else the GM) clicks a free field within
+  that many feet for each foot fallen, with no wall between (`glideLanding`, judged again by the authority); Escape, no answer within a
+  minute, or another Scene in view drops it straight down. shortcut: a creature with riders does not glide. Then its `fall.landed`
+  Triggers run (rule-elements.md).
 - **Into an opening (2026-11-22, wave D A17).** An Action with `fall: {feet}` drops each creature it acts on
   (`rolledTargets`, a push's gate: with a save, each that fails it; else with an attack, each it hit; else every target)
   into an opening `feet` deep in its Level's floor, as forced movement: one above the floor falls through the air into
@@ -1876,6 +1885,26 @@ what place a creature in it stands in: a river, a lake, an underwater Scene. The
 Region sheet. `environmentContext` tests only tagged Regions, by the Token's center and elevation, and rules read the
 tags as `environment.<tag>` (rule-elements.md, "Water and other environment tags"). A lasting area's own Region is not
 tagged and is never tested.
+
+## Rules of a place or a fight (2026-12-29)
+
+A Scene, a Region or a combat may carry rule elements and Triggers of its own, which count for every creature there:
+
+```json
+"flags.wildpath.rules": {
+  "name": "Holy ground",
+  "ruleElements": [{"schemaVersion": 1, "id": "font", "type": "Modifier", "data": {"domains": ["save"], "value": 2}}],
+  "except": {"equals": {"path": "actor.system.details.type", "value": "undead"}}
+}
+```
+
+`except` is a Predicate over the creature; one it holds for is left out. Only the GM edits the flag, from the Region or Scene
+configuration ("Edit Rules") or the combat tracker's menu ("Rules of This Fight"); `readPlaceRules` checks what is typed and
+`placeRuleProblem` (rule-elements.mjs) refuses parts that need an owning Item, effect or creature (a pool too: it is stored as one comes). `placeRules(actor)` finds the
+places a creature is in: its Token's Scene, the Regions its center and elevation are in, and its combat (also with no map).
+Each is one more owner in `grantOwners`, `getStatistic` and the automation dispatcher, never stored on the creature.
+The runtime prepares a creature again on every client when it enters or leaves, or when the rules or their place change.
+A Trigger runs for each creature there, on the active GM like any other; its Action is written in it, as a place owns no Actions.
 
 ## Auras and Emanations
 

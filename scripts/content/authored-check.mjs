@@ -51,7 +51,7 @@ const ALSO_READ_AT = {
   GrantImmunity: "from notFrom heals",
   GrantVulnerability: "from notFrom",
   GrantSense: "add extend",
-  GrantMovement: "extend",
+  GrantMovement: "extend aloft",
   GrantLight: "sunlight",
   GrantLanguage: "writtenOnly spokenOnly understood",
   Proficiency: "domains level",
@@ -92,13 +92,13 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "attunement.max(|.<id>)", "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier|.received.ceiling)", "temporaryHealth.received", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
+  Modifier: anyOf([`speed.${SPEED}`, "attunement.max(|.<id>)", "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier|.received.ceiling)", "temporaryHealth.received", "fall.(ignored|glide)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "creature.downed", "round.started", "round.ended", "action.cast", "check.failed", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "creature.downed", "fall.landed", "round.started", "round.ended", "action.cast", "check.failed", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|tool|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
@@ -127,6 +127,7 @@ const ALSO_FACTS = anyOf([
   "event.data.(|relations.{self}.)(damage|wouldDrop|saveSuccess)", "event.data.(|relations.{self}.)health(|Coming).(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
+  "fall.(feet|landedOn)", "event.data.(feet|landedOn)",
   "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)",
   // Hit Points regained, an Action's healing, and what a reaction took off a hit.
   "event.data.(amount|overheal|self|hitDice)", "event.data.healing.(|targets.<digit>.)(amount|overheal)", "event.data.healing.total",

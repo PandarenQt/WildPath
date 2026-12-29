@@ -306,6 +306,7 @@
       "seeInvisibility": "See Invisibility",
       "fogSight": "Sight through fog",
       "ownAreaSight": "Sight through its own areas",
+      "etherealSight": "Ethereal Sight",
       "blindBeyond": "Blind beyond"
     },
     "CONDITIONS": {
@@ -357,7 +358,7 @@
         "Exhaustion2014": "Level 1: disadvantage on checks. 2: half Speed. 3: disadvantage on attacks and saves. 4: half Hit Point maximum. 5: Speed 0. 6: death.",
         "Burning": "1d4 Fire damage at the start of each of your turns, until the fire is put out.",
         "Cursed": "A curse is on you; its effect or text says what it does. Remove Curse ends it.",
-        "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover.",
+        "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover. They don't see you without Ethereal Sight, See Invisibility or Truesight.",
         "Trapped": "You are held away from the scene: you can't act, and only the one holding you can reach you.",
         "Banished": "You are sent away from the scene: you can still act, but only on yourself, and nobody else can reach you.",
         "CoverHalf": "+2 to your AC and Agility saves wherever you stand.",
@@ -806,6 +807,25 @@
       "RunningWaterHint": "Creatures standing here are in running water, such as a river. Running water is also water.",
       "LightlyObscured": "Lightly obscured",
       "LightlyObscuredHint": "Creatures standing here are lightly obscured, such as by fog or foliage, even in bright light."
+    },
+    "PLACE": {
+      "Title": "Rules of This Place",
+      "Fight": "Rules of This Fight",
+      "Edit": "Edit Rules",
+      "Save": "Save Rules",
+      "Intro": "These rules count for every creature here, for as long as it is here. Leave them empty for none.",
+      "Name": "Name",
+      "NameHint": "Shown where a roll's bonuses are listed.",
+      "DefaultName": "Rules of this place",
+      "Rules": "Rules",
+      "RulesHint": "Build the rules on an item, then drop the item here to add them. Or write them as on an item's Advanced tab.",
+      "Except": "Not for creatures that match",
+      "ExceptHint": "A condition as on an item's Advanced tab, for example {\"equals\": {\"path\": \"actor.system.details.type\", \"value\": \"undead\"}}. Empty: everyone.",
+      "BadJson": "{field}: this is not valid JSON. {reason}",
+      "BadExcept": "Not for creatures that match: this condition can't be read.",
+      "OwnOnly": "This kind of rule works only on an item or effect of the creature's own.",
+      "OwnTrigger": "This Trigger works only on an item or effect of the creature's own.",
+      "NoAction": "This Trigger needs an Action written in it (action)."
     },
     "WILLING": {
       "Title": "Willing target",
@@ -1280,6 +1300,7 @@
     },
     "FALLING": {
       "Fall": "Falling",
+      "Glide": "{name} falls: click where it glides to, up to {feet} feet away. Escape lets it fall straight down.",
       "Spared": "{name} takes no damage from the fall ({by})"
     },
     "RECHARGE": {
@@ -1713,6 +1734,9 @@
       "ForbidTagsHint": "Comma-separated tags: spell, spell:leveled, attack, component:verbal, component:somatic, cost:action, cost:bonus-action, cost:reaction",
       "Hover": "Can hover",
       "SubtypeKept": "Unchanged",
+      "Aloft": "Held up (feet)",
+      "AloftHint": "On an effect: it lifts its creature this high and holds it there. When it ends, the creature falls.",
+      "SafeDescent": "Comes down unhurt when it ends",
       "SpeedExtend": "Give the Speed, or add to it if it already has it",
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",
@@ -1850,6 +1874,7 @@
           "longRest": "you finish a Long Rest",
           "anyRest": "you finish a Short or Long Rest",
           "downed": "you drop to 0 Hit Points",
+          "landed": "you land after a fall",
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
           "summonEnds": "a creature you summoned drops to 0 Hit Points or leaves",
@@ -1983,6 +2008,8 @@
         "damageThreshold": "Damage Threshold",
         "healingCeiling": "Most it can be healed to (share of its Hit Point maximum: 0.5 is half)",
         "temporaryHealthReceived": "Temporary Hit Points it gains",
+        "fallIgnored": "Feet of a fall that don't hurt it",
+        "fallGlide": "Feet it glides for each foot it falls",
         "damage": "Damage",
         "damageMelee": "Melee damage",
         "damageRanged": "Ranged damage",

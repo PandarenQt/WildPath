@@ -34,21 +34,21 @@ const ROLL_FACT = /^(?:attack|save|check|event|environment|enemiesWithin|target\
 const asksUnread = (domain, value) => { const seen = ROLL_FACTS.find(([on]) => on.test(domain))?.[1];
   return some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && ROLL_FACT.test(path) && !seen?.test(path))); };
 /** Statistics read with no tags of the Action. */
-const UNTAGGED = /^(?:initiative|perceived|passive|concentration|speed|resources|temporaryHealth)(?:\.|$)/;
+const UNTAGGED = /^(?:initiative|perceived|passive|concentration|speed|resources|temporaryHealth|fall)(?:\.|$)/;
 /** Tags no attack has where its rules are read (attackTags): some are on a reaction's event only. An unarmed strike's own tag `unarmed` is there. */
 const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportunity|attack|attack:.*)$/;
 /** Events an Action opens a reaction window on (REACTION_STAGE_BY_TIMING), which automatic Triggers never see. */
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "check.failed", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
 const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
-const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "damage.subjected", "creature.dropped", "summon.ended", "gear.equipped", "gear.attuned", "creature.died", "creature.downed", "round.started", "round.ended", "healing.received", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "damage.subjected", "creature.dropped", "summon.ended", "gear.equipped", "gear.attuned", "creature.died", "creature.downed", "fall.landed", "round.started", "round.ended", "healing.received", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
 
 /** What `around.on: "others"` answers of another creature (the automation dispatcher's). */
 const OTHERS_EVENTS = ["turn.started", "turn.ended", "creature.died", "creature.downed", "healing.received"];
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];
-const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended", "round.started", "round.ended"], worldTime: ["time.elapsed"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
+const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended", "round.started", "round.ended"], worldTime: ["time.elapsed"], feet: ["fall.landed"], landedOn: ["fall.landed"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded", "check.failed"], ...Object.fromEntries(["ability", "skill", "concentration", "dropped", "doubles"].map(fact => [fact, ["test.resolved"]])), test: ["test.resolved", "pool.changed"], rolled: ["pool.changed"],
   success: ["test.resolved", "deathSave.resolved"], natural: ["test.resolved", "deathSave.resolved", "initiative.rolled"], margin: ["test.resolved", "deathSave.resolved", "check.failed"], ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS,
   reducers: ["damage.reduced"], healing: ["action.completed"], ...Object.fromEntries(["amount", "overheal", "self", "healer", "hitDice"].map(fact => [fact, ["healing.received"]]))};
@@ -116,7 +116,7 @@ export const LINTS = [
   {says: "creatures around it are not counted for what is worked out before a roll (Speed, maximums, pools, senses, armor), as no move works it out again: count them in a rule on a roll, in requires or in a Trigger", rule: ({type, data, predicate}) =>
     (["GrantResource", "GrantMovement", "GrantSense", "ArmorClass", "AbilityScore"].includes(type) || ((type === "Modifier") && domainsOf(data).some(domain => /^(?:resources|movement|speed)(?:\.|$)/.test(domain))))
       && countsCreatures([predicate, data], () => true)},
-  {says: "a Modifier on Initiative, Concentration, Speed, resources, `perceived`, passive scores and `temporaryHealth.received` sees no tags: say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
+  {says: "a Modifier on Initiative, Concentration, Speed, resources, `perceived`, passive scores, `temporaryHealth.received` and a fall sees no tags: say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
     && domainsOf(data).some(domain => UNTAGGED.test(domain)) && tagsOf([predicate, data.predicate]).length},
   {says: "an automatic Trigger does not know {self}: it is always its own creature's event", rule: value => automation(value) && JSON.stringify(asked(value.data)).includes("{self}")},
   {says: "an automatic Trigger's event has no phase but \"after\"", rule: value => automation(value) && !["after", undefined, null].includes(value.data.match?.phase)},

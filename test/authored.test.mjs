@@ -455,6 +455,8 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [react("test.resolved", is("event.data.test", "save")), /a reaction never sees/, auto("test.resolved", is("event.data.concentration", true))],
     [auto("creature.dropped", is("event.data.reason", "dropped")), /does not tell this fact/, auto("summon.ended", is("event.data.reason", "dropped"))],
     [auto("test.resolved", least("event.data.overheal", 1)), /does not tell this fact/, auto("healing.received", least("event.data.overheal", 1), {match: {tagsAny: ["magical"]}})],
+    [auto("damage.taken", least("event.data.landedOn", 1)), /does not tell this fact/, auto("fall.landed", least("event.data.feet", 20))],
+    [rule("Modifier", {domains: ["fall.distance"], value: 10}), /fall\.distance/, rule("Modifier", {domains: ["fall.ignored"], value: 10})],
     [auto("damage.taken", least("event.data.healing.overheal", 1)), /does not tell this fact/, auto("action.completed", least("event.data.healing.overheal", 1))],
     [react("damage.applied", least("event.data.reducers.{self}.amount", 1)), /does not tell this fact/, react("damage.reduced", least("event.data.reducers.{self}.amount", 1))],
     [react("attack.hit", is("firstTurn", true)), /does not know firstTurn/, react("attack.hit", is("round", 1), {ownTurn: true})],

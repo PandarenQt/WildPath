@@ -9,7 +9,7 @@ import {WILDPATH} from "../module/config.mjs";
 test("a creature's senses are the best range each grant gives", () => {
   assert.deepEqual(bestSenses([{sense: "darkvision", range: 60}, {sense: "darkvision", range: 120}, {sense: "truesight", range: 30},
     {sense: "smell", range: 10}]), {darkvision: 120, blindsight: 0, tremorsense: 0, truesight: 30, devilsSight: 0, seeInvisibility: 0,
-    fogSight: 0, ownAreaSight: 0, blindBeyond: 0});
+    fogSight: 0, ownAreaSight: 0, etherealSight: 0, blindBeyond: 0});
   assert.equal(bestSenses([{sense: "blindBeyond", range: 60}, {sense: "blindBeyond", range: 0}, {sense: "blindBeyond", range: 30},
     {sense: "darkvision", range: 60}]).blindBeyond, 30, "the tightest limit, a zero range no limit");
 });
@@ -78,6 +78,53 @@ test("perceiving despite Blinded and Invisible: Blindsight, Truesight and Tremor
   applySensesToToken(token);
   assert.deepEqual([token.sight.visionMode, token.detectionModes.seeInvisibility], ["basic", {enabled: true, range: 5280}]);
   assert.equal(onGround({elevation: 20, level: "l", parent: {levels: {get: () => ({elevation: {bottom: 0}})}}}), false);
+});
+
+test("a creature on the Ethereal Plane is seen only from there or by a sense that sees into it; it sees out", () => {
+  const creature = (statuses=[], senses={}) => ({statuses: new Set(statuses), system: {senses}});
+  const ghost = creature(["ethereal"]);
+  const sees = (attacker, target, distance=30) => attackSight({attacker, target, distance}).seesTarget;
+  assert.deepEqual([sees(creature(), ghost), sees(ghost, creature()), sees(creature(["ethereal"]), ghost)], [false, true, true]);
+  assert.deepEqual([sees(creature([], {etherealSight: 60}), ghost, 60), sees(creature([], {etherealSight: 60}), ghost, 65)], [true, false]);
+  assert.deepEqual([sees(creature([], {truesight: 60}), ghost), sees(creature([], {seeInvisibility: 60}), ghost), sees(creature([], {blindsight: 60}), ghost)],
+    [true, true, false]);
+  assert.equal(attackSight({attacker: ghost, target: creature(), distance: 30}).seenByTarget, false);
+});
+
+test("a homebrew plane hides its creatures only when its status says which senses see into it", t => {
+  t.after(() => { delete WILDPATH.CONDITIONS.shadowed; });
+  const at = {statuses: new Set(["shadowed"]), system: {senses: {}}};
+  WILDPATH.CONDITIONS.shadowed = {plane: "shadow"};
+  assert.equal(attackSight({attacker: {statuses: new Set(), system: {senses: {}}}, target: at, distance: 5}).seesTarget, true);
+  WILDPATH.CONDITIONS.shadowed.seenBy = [];
+  assert.equal(attackSight({attacker: {statuses: new Set(), system: {senses: {}}}, target: at, distance: 5}).seesTarget, false);
+});
+
+test("a Token on the Ethereal Plane is drawn for the GM, its owners and those who see into it, with Token vision or without", t => {
+  const {game, canvas} = globalThis;
+  t.after(() => Object.assign(globalThis, {game, canvas}));
+  const config = {Token: {objectClass: class { get isVisible() { return true; } _getVisionSourceData() { return {}; } }}};
+  registerDarknessSight(config);
+  const parent = {grid: {distance: 5, size: 100, type: 1}};
+  const token = (id, x, {statuses=[], senses={}, isOwner=false}={}) => Object.assign(new config.Token.objectClass(), {center: {x, y: 0},
+    document: {id, x, y: 0, width: 1, height: 1, elevation: 0, parent, isOwner, actor: {uuid: `Actor.${id}`, statuses: new Set(statuses), system: {senses}}}});
+  const ghost = token("ghost", 200, {statuses: ["ethereal"]});
+  const shown = (viewers, {isGM=false, tokenVision=false, reaches=true}={}) => {
+    globalThis.game = {user: {isGM}};
+    globalThis.canvas = {visibility: {tokenVision}, tokens: {placeables: [ghost, ...viewers]},
+      effects: {visionSources: viewers.map(object => ({active: true, object, los: {contains: () => reaches}}))}};
+    return ghost.isVisible;
+  };
+  const plain = token("hero", 0, {isOwner: true});
+  const seer = token("seer", 0, {isOwner: true, senses: {etherealSight: 60}});
+  for ( const tokenVision of [false, true] ) {
+    assert.deepEqual([shown([plain], {tokenVision}), shown([plain, seer], {tokenVision}), shown([], {tokenVision}), shown([plain], {tokenVision, isGM: true})],
+      [false, true, false, true], `Token vision ${tokenVision}`);
+  }
+  assert.equal(shown([plain, seer], {tokenVision: true, reaches: false}), false, "a wall between it and the one that sees there");
+  assert.equal(shown([token("other", 0, {statuses: ["ethereal"], isOwner: true})]), true, "from the same plane");
+  ghost.document.isOwner = true;
+  assert.equal(shown([plain]), true, "its owner");
 });
 
 test("Invisible and Blinded give their roll modes only while the other creature can't perceive them", () => {

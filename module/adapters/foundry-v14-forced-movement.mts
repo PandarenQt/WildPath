@@ -3,13 +3,13 @@ import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {outcomeTargets, pushDistance, pushFeet, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
 import {castLevelOf} from "../helpers/action-definitions.mjs";
-import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {foundryOffsetToGridField, foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {keepsFlying} from "./foundry-v14-falling.mjs";
-import {deadCreature, liesOnCreature, mountOf, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {deadCreature, liesOnCreature, mountOf, ownTurnCombat, planeOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding, areaFieldsCenter, areaHeading} from "./foundry-v14-persistent-areas.mjs";
 /**
  * Forced movement (G6, areas.md): when an Action with `push` completes, the active GM moves each creature it pushed
@@ -153,6 +153,18 @@ function overlapping(scene: PushScene, token: PushToken, others: readonly PushTo
     const own = tokenBox(token, position);
     return boxes.filter(([, box]) => boxesOverlap(own, box)).map(([other]) => other);
   };
+}
+
+/** The living creatures on whose space `token` stands now, at its height: those it came down on. None beside its own mount or riders. */
+export function creaturesUnder(token: PushToken): PushToken[] {
+  const scene = token.parent;
+  if ( !scene?.grid ) return [];
+  const at = standingAt(token);
+  const spaces = new Set(spacesOf(token).map(key));
+  const inWay = inTheWay(scene, token, [mountOf(token as never), ...ridersOf(token as never)] as never);
+  const under = overlapping(scene, token, inWay)(at);
+  return inWay.filter(other => ((other.level ?? null) === (token.level ?? null)) && (Math.abs(standingAt(other).elevation - at.elevation) < 5)
+    && (under.includes(other) || spacesOf(other).some(offset => spaces.has(key(offset)))));
 }
 
 /**
@@ -406,8 +418,13 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
     // Out of the Action's own lasting area (each of several it placed: persistence.count), else out of the area whose
     // trigger ran it (`parentArea`: a fissure's edge).
     const placed = options?.persistentArea?.footprint?.fields;
-    const outOf = placed ? [...placed, ...(options?.persistentArea?.more ?? []).flatMap(footprint => footprint.fields ?? [])]
-      : (options?.parentArea?.fields ?? []);
+    // Its own user, out of the space it shares with those it acts on (it came down on them).
+    const shared = (spec.self && spec.out) ? others.flatMap(other => spacesOf(other)).flatMap(offset => {
+      const {field} = foundryOffsetToGridField(offset as never, {grid: scene.grid} as never) as {field?: unknown};
+      return field ? [field] : [];
+    }) : null;
+    const outOf = shared ?? (placed ? [...placed, ...(options?.persistentArea?.more ?? []).flatMap(footprint => footprint.fields ?? [])]
+      : (options?.parentArea?.fields ?? []));
     for ( const token of tokens ) {
       // Out of an area: to the nearest free space beside it (Q142 default), one outside it already staying.
       if ( spec.out ) {

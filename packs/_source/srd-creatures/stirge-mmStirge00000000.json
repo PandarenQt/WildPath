@@ -129,7 +129,8 @@
               "metadata": {
                 "escapeDC": "none",
                 "escapeByOthers": true,
-                "endsWhen": "sourceDies"
+                "endsWhen": "sourceDies",
+                "carriesGiver": true
               }
             }
           ],

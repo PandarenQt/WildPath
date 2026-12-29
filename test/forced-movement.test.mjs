@@ -536,6 +536,7 @@ test("push.self moves its user away from, or toward, the nearest creature it wou
     targeting: {type: "single", required: true, count: 1}, push}).errors.map(error => error.path);
   assert.deepEqual([paths({distance: 10, self: true}), paths({distance: 10, self: "yes"}), paths({distance: 10, self: true, half: true}),
     paths({distance: 10, self: true, maxSize: "large"})], [[], ["push.self"], ["push.half"], ["push.maxSize"]]);
+  assert.deepEqual(paths({self: true, out: true}), []);
 });
 
 /** Runs `push` on `targets` (hit) of a scene, its authority Actions recorded and its dice given (`faces`). */
@@ -822,4 +823,13 @@ test("push.impact.effects reach those it hurts, one that saves only on a failure
     push: {distance: 5, impact}}).errors.map(error => error.path);
   assert.deepEqual([paths({effects: [prone]}), paths({...slam, effects: [prone]}), paths({effects: []}), paths({effects: "prone"}).includes("push.impact.effects")],
     [[], [], ["push.impact.effects", "push.impact.expression", "push.impact.damageType"], true]);
+});
+
+test("a push that steps its user out moves it off the creature it landed on, to the nearest free space", async () => {
+  const world = scene([["caster", 1000, 1000], ["under", 1000, 1000], ["beside", 1100, 1000]]);
+  await resolvePush(world, {actionDefinition: {push: {self: true, out: true}}, targets: [{tokenId: "under"}]});
+  const {x, y} = world.tokens.get("caster");
+  assert.equal(Math.max(Math.abs(x - 1000), Math.abs(y - 1000)), 100, `one field aside, at ${x},${y}`);
+  assert.notDeepEqual([x, y], [1100, 1000], "not on the creature beside it");
+  assert.deepEqual(world.tokens.get("under").updates, []);
 });

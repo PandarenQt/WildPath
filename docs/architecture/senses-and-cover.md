@@ -20,6 +20,7 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 | Tremorsense | adds `feelTremor` |
 | See Invisibility | adds Foundry's `seeInvisibility` detection mode within its range |
 | Blindsight | adds `blindsight`, a WildPath detection mode |
+| Ethereal Sight, See Invisibility, Truesight | a creature on the Ethereal Plane is drawn for it within their range (below) |
 | Sight through fog, or through its own areas | nothing: an area's fog is not drawn into Token vision |
 | Blind beyond (a limit) | caps the sight range, Foundry's `lightPerception`, `seeAll` and `seeInvisibility` at its range |
 
@@ -36,6 +37,13 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 - A Blinded creature perceives only by Blindsight within range, or by Tremorsense a creature on the ground.
 - An Invisible creature is perceived by Truesight, Blindsight or Tremorsense within range.
 - Blinded's and Invisible's Advantage and Disadvantage apply only while the other creature does not perceive them.
+
+**Another plane (2026-12-29, Q173 (a)).** A condition's `plane` may say which senses see into it from elsewhere: Ethereal's
+`seenBy: ["etherealSight", "seeInvisibility", "truesight"]` (config.mjs). A creature on another plane without one of them
+in range does not see it (`hiddenByPlane`, read by `attackSight`, so by every "a creature you can see"), and its Token is
+not drawn for that player (`WildPathToken#isVisible`, `planeHidesToken`), with Token vision or without. The GM and its
+owners always see it. A creature on that plane sees out as before. A homebrew plane without `seenBy` hides no one.
+shortcut: how far an Ethereal creature sees out (60 feet) is not measured. Its name stays in the turn order.
 
 **"A creature you can see" (2026-11-20).** `tokenSees(scene, viewer, seen)` (`adapters/foundry-v14-senses.mts`) is the
 one directional sight check between two Tokens: the viewer perceives the other in its light (`attackSight().seesTarget`)

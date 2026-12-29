@@ -15,6 +15,7 @@ import {registerClickAttack} from "./module/applications/click-attack.mjs";
 import {focusActionBar, focusTurnOrder, followHotbar, keepKeyboardFocus, pressEndTurn} from "./module/applications/hud-focus.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
+import {registerPlaceRules} from "./module/applications/place-rules.mjs";
 import {registerPartyRest} from "./module/applications/party-rest.mjs";
 import {registerGmDamage} from "./module/applications/gm-damage.mjs";
 import {registerConcentration} from "./module/adapters/foundry-v14-concentration.mjs";
@@ -87,7 +88,7 @@ Hooks.once("init", () => {
   CONFIG.Actor.documentClass = WildPathActor;
   // A moved Token, a changed Scene, floor (a Region's Define Surface), combat or setting may change who stands in which aura,
   // and who provokes.
-  for ( const hook of ["createToken", "updateToken", "deleteToken", "canvasReady", "updateScene", "createCombat", "updateCombat",
+  for ( const hook of ["createToken", "updateToken", "deleteToken", "canvasReady", "updateScene", "deleteScene", "createCombat", "updateCombat",
     "createRegion", "updateRegion", "deleteRegion", "createRegionBehavior", "updateRegionBehavior", "deleteRegionBehavior",
     "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "updateSetting", "updateWorldTime"] ) {
     Hooks.on(hook, invalidateRules);
@@ -142,6 +143,7 @@ Hooks.once("init", () => {
   registerTokenRuler();
   registerSunlightConfig();
   registerEnvironmentConfig();
+  registerPlaceRules();
   registerPartyRest();
   registerGmDamage();
   registerRollRequests();

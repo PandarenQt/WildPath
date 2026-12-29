@@ -5,6 +5,8 @@ import { pushLanding } from "../adapters/foundry-v14-forced-movement.mjs";
 import { areaBarsLanding } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
 import { tokenDistance } from "../adapters/foundry-v14-auras.mjs";
+import { glideLanding } from "../adapters/foundry-v14-falling.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 /** Creatures an area would hit: allies (the caster's own disposition) in amber, the others in red. */
 const ALLY = 0xffaa00;
 const OTHER = 0xff3333;
@@ -173,6 +175,36 @@ export async function placeReactionAim(aim, reactor) {
     const landing = await placeFoundryPush({ targetToken, sourceToken, definition: { push: aim.push, range: aim.range },
         hint: "WILDPATH.PUSH.PlaceReaction" });
     return landing?.points[0] ?? null;
+}
+/** Asks the player of a falling creature where it glides to (foundry-v14-falling, `fall.glide`). */
+export const GLIDE_QUERY = "wildpath.glide";
+/** How long it is asked for (ms), then the creature falls straight down. */
+export const GLIDE_WAIT = 60_000;
+// Several that fall at once are asked for one after another, as a new placement ends the one under way.
+let gliding = Promise.resolve();
+/**
+ * Choose where a falling Token of the viewed Scene glides to, up to `feet` away (glideLanding). The authority checks the point again.
+ * @returns the point, or null when cancelled or its Scene is not in view: it falls straight down.
+ */
+export async function placeFoundryGlide({ sceneId, tokenId, feet }) {
+    const { canvas, game, ui } = globalThis;
+    const token = (canvas.scene?.id === sceneId) ? canvas.scene.tokens.get(tokenId) : undefined;
+    if (!token)
+        return null;
+    const asked = gliding.then(async () => {
+        ui.notifications.info(noticeText(game.i18n.format("WILDPATH.FALLING.Glide", { name: token.name ?? "", feet })));
+        const landing = placeLanding({ token, hint: null, landingAt: point => glideLanding({ token, point, feet }) });
+        // The authority waits no longer; left open, it would hold up the next fall's.
+        const late = setTimeout(cancelPicking, GLIDE_WAIT);
+        try {
+            return await landing;
+        }
+        finally {
+            clearTimeout(late);
+        }
+    });
+    gliding = asked.catch(() => undefined);
+    return (await asked)?.points[0] ?? null;
 }
 /** One click on where `token` lands, as `landingAt` judges it (a refusal is a lang key); the highlight is its footprint there. */
 function placeLanding({ token, hint, landingAt }) {
