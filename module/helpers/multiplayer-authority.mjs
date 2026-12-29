@@ -492,7 +492,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         visibility,
         // Who rolls and what was rolled, from the authority's own request; the roller's copies are not trusted.
         rollerKind: request?.authority?.kind ?? null,
-        label: label ?? (several ? withSaver(rollLabel(request), request) : rollLabel(request)),
+        label: label ?? withDealtType(several ? withSaver(rollLabel(request), request) : rollLabel(request), requestId, current.results?.damageResolution),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null
       }];
@@ -563,6 +563,18 @@ export function rollLabel(request) {
     case ROLL_TYPES.CONCENTRATION: return {key: "WILDPATH.CHAT.Roll.Concentration"};
     default: return null;
   }
+}
+
+/**
+ * A damage roll's label with the type it dealt, where that is one type: what the hit settled after the roll was asked
+ * (`damage-types` with `critical`, the better of several types), not the type the request names.
+ */
+function withDealtType(label, requestId, damageResolution) {
+  if ( !label?.damageType || !requestId ) return label;
+  const types = new Set(normalizeArray(damageResolution?.results).flatMap(result => normalizeArray(result?.components))
+    .filter(component => component?.metadata?.rollRequestId === requestId).map(component => component.damageType));
+  const [type] = types;
+  return ((types.size === 1) && type) ? {...label, damageType: type} : label;
 }
 
 /** `label` with the creature that rolled this save (`creature`), by its public name: a hidden Token has none (publicName). */

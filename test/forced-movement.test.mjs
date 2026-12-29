@@ -794,6 +794,23 @@ test("push.up lifts its creature after the push, and one that can't fly falls fr
   assert.deepEqual([at("orc")[2], fallen.length], [20, 1], "a rider goes up only with its mount: fall would leave it in the air");
 });
 
+test("push.up waits for the whole push and lifts in one update, though a fight returns a move at its first field (live, 1.0)", async () => {
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000]]);
+  const orc = world.tokens.get("orc");
+  orc.actor = {uuid: "orc", statuses: new Set(), getGrantedMovement: () => []};
+  orc.getCompleteMovementPath = ([from, to]) => Array.from({length: ((to.x - from.x) / 100) + 1}, (_, n) => ({x: from.x + (n * 100), y: from.y, action: "walk"}));
+  // As the reaction checkpoints split it: a walked move stands at its first field when its update returns, a Blink at its end.
+  orc.update = async (data, operation) => {
+    const step = (key, size) => ((data[key] == null) || operation.movement) ? {} : {[key]: (orc[key] ?? 0) + Math.min(size, data[key] - (orc[key] ?? 0))};
+    Object.assign(orc, data, step("x", 100), step("elevation", 5));
+  };
+  const fallen = [];
+  await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster"), fall: async (_actor, token) => fallen.push(token.elevation)})
+    .afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: {distance: 15, up: 20}},
+      results: {saveResolution: {results: [failedSave("orc")]}}}});
+  assert.deepEqual([orc.x, orc.y, orc.elevation, fallen], [1400, 1000, 20, [20]]);
+});
+
 test("push.impact.effects reach those it hurts, one that saves only on a failure, with damage or alone", async () => {
   const prone = {id: "down", type: "condition", conditionId: "prone"};
   const save = {ability: "agility", dc: {value: 13}};

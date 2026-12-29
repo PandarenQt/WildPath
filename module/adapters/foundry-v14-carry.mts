@@ -5,7 +5,7 @@ import {parseEntityRef} from "../helpers/entity-refs.mjs";
 import {createBoundedIdCache} from "../helpers/multiplayer-authority.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {CREATURE_SIZE_ORDER, fieldDistance, fieldsToFeet, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
-import {forcedStepBlocker, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
+import {forcedStepBlocker, walk, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
 import {blink} from "./foundry-v14-teleport.mjs";
 import {mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
 /**
@@ -92,18 +92,6 @@ export function dragPolicy(mover: CarryToken | null | undefined, {game=(globalTh
     return footprint ? [{footprint, feet}] : [];
   });
   return fields => places.some(({footprint, feet}) => fieldsToFeet(apart(fields, footprint.fields, footprint.topology), feetPerField(scene)) > feet);
-}
-
-/**
- * Walks `token` through `waypoints` as forced movement, one space an update: a longer move may be committed one checkpoint at
- * a time, the rest after its update returns (prepareFoundryReactionCheckpoints), when the carry would count as run too soon.
- */
-async function walk(token: CarryToken, waypoints: (Point & {elevation?: number})[]) {
-  for ( const point of waypoints ) {
-    await token.update({...point}, {wildpath: {movementKind: "forced"}});
-    const at = standingAt(token);
-    if ( (at.x !== point.x) || (at.y !== point.y) ) return;
-  }
 }
 
 export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};

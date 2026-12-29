@@ -1738,7 +1738,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   moves a creature that succeeds 5 feet and one that fails by 5 or more 20 (`pushFeet`, read by the before-push window
   and the adapter); `distance` may be absent, so only a success or a bad failure moves anyone. `up: 10` lifts each creature it
   acts on (not one that succeeded) 10 feet once it is pushed, or where it stands with no `distance`; one with no Fly
-  Speed it can use falls from there and takes the fall (`falling.fall`); a rider goes up only with its mount. None goes with `choose`, `out` or `self`.
+  Speed it can use falls from there and takes the fall (`falling.fall`); a rider goes up only with its mount. In a fight
+  the push is walked field by field to its end first (a move there returns at its first field), then the lift is one update. None goes with `choose`, `out` or `self`.
   An `impact` may carry `effects`, beside its damage or alone: an Action's effects on the creatures it hurts, on a failed
   save for one struck that saves. shortcut: no ceiling stops a lift.
   Toward a creature it hit (a grapnel) is `{self: true, toward: true}`; from a burst's centre `{from: "area"}`; sideways

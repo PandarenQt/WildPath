@@ -1526,6 +1526,21 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
   assert.deepEqual([reduced.dealt, reduced.rows.at(-1)], [15, ["fixed-damage", {key: "WILDPATH.CHAT.Roll.LessDamage"}, 3, "gm-only"]]);
 });
 
+test("a damage roll's card row names the type a Critical Hit dealt, not the one asked for (live, 1.0)", () => {
+  const row = (id, die) => {
+    const definition = {schemaVersion: 1, id: "action:blade", label: "Blade", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+      damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base",
+        metadata: {onCritical: [{fromTypes: ["slashing"], damageTypes: ["cold"], force: true}]}}]};
+    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
+      source: {actorId: "actor-source"}, targeting: orcAt(12)}).state;
+    for ( const value of [{total: die + 5, die, natural: die}, {total: 6}] ) state = respond(state, value).state;
+    return [state.results.damageResolution.results[0].components[0].damageType, sanitizeResolutionResultForTransport({state}).rolls.at(-1).label];
+  };
+  assert.deepEqual(row("resolution:row-critical", 20), ["cold", {key: "WILDPATH.CHAT.Roll.Damage", damageType: "cold"}]);
+  assert.deepEqual(row("resolution:row-hit", 15), ["slashing", {key: "WILDPATH.CHAT.Roll.Damage", damageType: "slashing"}]);
+});
+
 test("healing given with no roll has its own card row (Heal's 70), a rolled one none", () => {
   const heal = (id, expression, healingType="healing") => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
     action: actionItem({schemaVersion: 1, id: "action:heal", label: "Heal", costs: {allOf: []},

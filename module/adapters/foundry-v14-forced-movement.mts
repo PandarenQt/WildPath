@@ -39,6 +39,7 @@ export interface PushToken {
   getCenterPoint(position?: Point): Point;
   getSnappedPosition(position?: Point): Point;
   getOccupiedGridSpaceOffsets?(position?: Point): Offset[];
+  getCompleteMovementPath?(waypoints: Point[]): Point[];
   update(data: Data, operation?: Data): Promise<unknown>;
   object?: {checkCollision?(destination: Point, options: {origin: Point; type: string; mode: string}): boolean} | null;
 }
@@ -85,6 +86,18 @@ export function movedToward(token: (PushToken & {movementHistory?: Array<Point &
     if ( straight ) feet = lineFields(grid, dx, dy) * (Number(grid.distance) || 5);
   }
   return feet;
+}
+
+/**
+ * Walks `token` through `waypoints` as forced movement, one space an update: a longer move may be committed one checkpoint at
+ * a time, the rest after its update returns (prepareFoundryReactionCheckpoints), when what follows (a carry, a lift) would run too soon.
+ */
+export async function walk(token: Pick<PushToken, "x" | "y" | "update">, waypoints: (Point & {elevation?: number})[]) {
+  for ( const point of waypoints ) {
+    await token.update({...point}, {wildpath: {movementKind: "forced"}});
+    const at = standingAt(token);
+    if ( (at.x !== point.x) || (at.y !== point.y) ) return;
+  }
 }
 
 /** How many whole fields a push of `feet` goes: one at least from 5 feet up, on squares larger than that (Q168). */
@@ -387,6 +400,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         && pushable(foundryTokenCreatureSize(token), spec.maxSize))
       // The farthest moves first when pushed, the nearest when pulled, so none blocks another needlessly.
       .sort((a, b) => (spec.toward ? 1 : -1) * (distanceOf(a) - distanceOf(b)));
+    const lifts = (token: PushToken) => (Number(spec.up) > 0) && !saved.has(token.id) && !mountOf(token as never);
     const moved = [];
     const impacts: Array<[PushImpact, Parameters<typeof collide>[1]]> = [];
     // Out of the Action's own lasting area (each of several it placed: persistence.count), else out of the area whose
@@ -435,7 +449,9 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         {toward: true, blocked, until: {x: aimed.x, y: aimed.y}}) : forcedDestination(token, origin, fields, {toward: spec.toward === true, blocked});
       const start = standingAt(token);
       if ( destination ) {
-        await token.update({...destination}, {wildpath: {movementKind: "forced"}});
+        // One lifted next must stand there first, so it goes a field an update.
+        if ( lifts(token) ) await walk(token, token.getCompleteMovementPath?.([start, destination]).slice(1).map(({x, y}) => ({x, y})) ?? [destination]);
+        else await token.update({...destination}, {wildpath: {movementKind: "forced"}});
         moved.push(token);
       }
       const stop = stopped as {origin: Point; destination: Point; position: Point} | null;
@@ -453,9 +469,11 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
     }
     // Lifted where the push left them, but a rider only with its mount, off which it could not fall; one with no Fly Speed, or that can't use it now, falls from there.
     // shortcut: no ceiling stops it; upgrade with the Scene's floors (senses-and-cover.md "Floors") when a low room matters.
-    const lifted = (Number(spec.up) > 0) ? tokens.filter(token => !saved.has(token.id) && !mountOf(token as never)) : [];
+    const lifted = tokens.filter(lifts);
     for ( const token of lifted ) {
-      await token.update({elevation: standingAt(token).elevation + Number(spec.up)}, {wildpath: {movementKind: "forced"}});
+      const {x, y, elevation} = standingAt(token);
+      // One update however high: a rise of several fields returns at the first of them in a fight, and the fall with it.
+      await blink(token, {x, y, elevation: elevation + Number(spec.up)}, "forced");
       if ( !moved.includes(token) ) moved.push(token);
     }
     // Once everyone stands where the push left them.
