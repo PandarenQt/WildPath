@@ -1,13 +1,14 @@
 import {boxesOverlap, centreOf, spacesOf, standingAt, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
-import {outcomeTargets, pushDistance, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
+import {outcomeTargets, pushDistance, pushFeet, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
 import {castLevelOf} from "../helpers/action-definitions.mjs";
 import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
+import {keepsFlying} from "./foundry-v14-falling.mjs";
 import {deadCreature, liesOnCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding, areaFieldsCenter, areaHeading} from "./foundry-v14-persistent-areas.mjs";
 /**
@@ -24,7 +25,8 @@ import {areaBarsLanding, areaFieldsCenter, areaHeading} from "./foundry-v14-pers
  * `from: "area"` is measured from its area's centre; `half` moves those that saved half as far, down to a whole field.
  * `self` moves its source instead, away from (or toward) the nearest creature it would have pushed. One `from: "nearest"`
  * is measured from the nearest part of its area; a `random` one goes a rolled way. One a wall or a creature stops short may
- * be hurt by it (`impact`), and what it struck, as Actions the authority runs for its source.
+ * be hurt by it (`impact`), and what it struck, as Actions the authority runs for its source. How far it goes may depend on
+ * its save (pushFeet), and one lifted (`up`) falls from there unless it flies.
  */
 
 type Data = Record<string, unknown>;
@@ -283,9 +285,11 @@ function randomDirections(grid: PushScene["grid"]): Point[] {
   return Array.from({length: 6}, (_, face) => ({x: Math.sin(turn + (face * Math.PI / 3)), y: -Math.cos(turn + (face * Math.PI / 3))}));
 }
 
-export function createFoundryForcedMovement({game, logger=console, fromUuid, coordinator=null, resolveAction=null}: {
+export function createFoundryForcedMovement({game, logger=console, fromUuid, coordinator=null, resolveAction=null, fall=null}: {
   game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string}};
-  logger?: Pick<Console, "warn">; fromUuid: (uuid: string) => Promise<unknown> | unknown; coordinator?: unknown; resolveAction?: unknown}) {
+  logger?: Pick<Console, "warn">; fromUuid: (uuid: string) => Promise<unknown> | unknown; coordinator?: unknown; resolveAction?: unknown;
+  /** Drops a Token to the floor and hurts it (the falling adapter's), unless it hovers. */
+  fall?: ((actor: never, token: never) => Promise<unknown>) | null}) {
   const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
   let sequence = 0;
 
@@ -316,8 +320,9 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         definition: {schemaVersion: 1, id: "action:impact", label, costs: {allOf: []}, tags: ["impact"], range: {type: "special"},
           targeting: {type: (refs.length > 1) ? "multiple" : "single", required: true, count: refs.length},
           ...(saving ? {save: saving} : {}),
-          damage: [{id: "impact", expression, damageType: impact.damageType,
-            ...(saving ? {saveOutcomePolicy: {failure: "full", success: "none"}} : {})}]}});
+          ...((impact.expression == null) ? {} : {damage: [{id: "impact", expression, damageType: impact.damageType,
+            ...(saving ? {saveOutcomePolicy: {failure: "full", success: "none"}} : {})}]}),
+          ...(impact.effects?.length ? {effects: impact.effects.map(effect => ({...effect, ...(saving ? {saveOutcomePolicy: "failure"} : {})}))} : {})}});
     }
   }
 
@@ -363,7 +368,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       if ( spec.from !== "nearest" ) return near[0]!;
       return {x: near.reduce((sum, point) => sum + point.x, 0) / near.length, y: near.reduce((sum, point) => sum + point.y, 0) / near.length};
     };
-    const saved = new Set(spec.half ? outcomeTargets(state, definition ?? {}, "success").map(target => String(target?.tokenId ?? "")) : []);
+    const saved = new Set((spec.half || (spec.success != null)) ? outcomeTargets(state, definition ?? {}, "success").map(target => String(target?.tokenId ?? "")) : []);
     // An aimed push moves only the creature its user aimed, to where they aimed it; none when nothing was aimed. A
     // reaction's landing (`input.pushTo`) came from its chooser's client, so it is checked as the authority checks an
     // Item's; a refused one moves nobody.
@@ -401,8 +406,8 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         moved.push(token);
         continue;
       }
-      const pushed = (feet / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0);
-      const fields = pushFields(pushed, scene.grid);
+      const pushed = pushFeet(spec, feet, state, token.id) - (Number(reduction[token.id]) || 0);
+      const fields = (pushed > 0) ? pushFields(pushed, scene.grid) : 0;
       if ( !fields ) continue;
       const collides = sceneCollision(scene as never, {token});
       const stops = forcedStepBlocker(scene, token, {collides});
@@ -446,8 +451,18 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y) * unit) / unit : 0;
       impacts.push([spec.impact, {source, token, struck, left: Math.min((fields - walked) * gridDistance, pushed), state}]);
     }
+    // Lifted where the push left them; one with no Fly Speed, or that can't use it now, falls from there.
+    // shortcut: no ceiling stops it; upgrade with the Scene's floors (senses-and-cover.md "Floors") when a low room matters.
+    const lifted = (Number(spec.up) > 0) ? tokens.filter(token => !saved.has(token.id)) : [];
+    for ( const token of lifted ) {
+      await token.update({elevation: standingAt(token).elevation + Number(spec.up)}, {wildpath: {movementKind: "forced"}});
+      if ( !moved.includes(token) ) moved.push(token);
+    }
     // Once everyone stands where the push left them.
-    const hurt = (async () => { for ( const [impact, struck] of impacts ) await collide(impact, struck); })();
+    const hurt = (async () => {
+      for ( const [impact, struck] of impacts ) await collide(impact, struck);
+      await Promise.all(lifted.filter(token => token.actor && !keepsFlying(token.actor as never)).map(token => fall?.(token.actor as never, token as never)));
+    })();
     if ( apart ) hurt.catch(error => logger.warn("Wild Path | A push's impact failed", error));
     else await hurt;
     return moved;

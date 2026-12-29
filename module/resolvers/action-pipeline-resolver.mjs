@@ -7,7 +7,7 @@ import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {hitDiceSpend} from "../helpers/spellcasting.mjs";
-import {pushDistance, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
+import {pushDistance, pushFeet, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
   actionDefinitionFromAction,
@@ -765,10 +765,12 @@ function pushComingReactionEvent(state) {
   const spec = state.actionDefinition?.push ?? input.riderPush;
   const distance = pushDistance(spec, {actorSystem: input.actorSystem ?? null, castLevel: castLevelOf(state)});
   // A throw flies over the ground (Q42): nothing along it shortens it. A push of its own user (`self`) moves no target.
-  if ( !(distance > 0) || spec.thrown || spec.self ) return null;
+  if ( !spec || spec.thrown || spec.self ) return null;
+  const feetOf = target => pushFeet(spec, distance, state, target.tokenId);
   const source = state.actionContext?.source ?? input.source ?? state.source ?? null;
   const candidates = pushedTargets(state, state.actionDefinition ?? {})
-    .filter(target => target && !(source?.tokenId && (target.tokenId === source.tokenId)));
+    .filter(target => target && !(source?.tokenId && (target.tokenId === source.tokenId))
+      && (feetOf(target) > 0));
   const sizes = targetRelations(input, candidates).relations ?? {};
   const pushed = eachCreatureOnce(candidates.filter(target => pushable(sizes[target.tokenId ?? target.id]?.size, spec.maxSize)));
   if ( !pushed.length ) return null;
@@ -781,7 +783,7 @@ function pushComingReactionEvent(state) {
     tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), spec.toward ? "pull" : "push"]),
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
-      distance,
+      distance: distance || Math.max(...pushed.map(feetOf)),
       ...targetRelations(input, pushed),
       timing: REACTION_WINDOW_TIMINGS.BEFORE_PUSH
     }

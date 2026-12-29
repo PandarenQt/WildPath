@@ -491,7 +491,8 @@ export function registerFoundryV14MultiplayerResolution({
   // Its caster's death takes the summons that go with it (a Homunculus Servant).
   globalThis.Hooks?.on?.("createActiveEffect", effect => void summons.onCasterDead(effect).catch(stepFailed("DismissSummons")));
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
-  const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction});
+  const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
+    fall: falling.fall});
   const teleports = createFoundryTeleports({game});
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,

@@ -759,3 +759,45 @@ test("push.impact on 10-foot squares counts the feet pushed, not the whole squar
   const {ran} = await pushing(world, {distance: 5, impact: slam}, ["orc"]);
   assert.equal(actionOf(ran[0]).damage[0].expression.number, 1);
 });
+
+test("a push goes as far as its creature's save says: success, failedBy, else its distance", async () => {
+  const push = {distance: 10, success: 5, failedBy: {by: 5, distance: 20}};
+  const moved = async (entries, spec=push) => {
+    const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["elf", 900, 1000], ["ogre", 1000, 1100]]);
+    await resolvePush(world, {actionDefinition: {save: {ability: "might"}, push: spec}, results: {saveResolution: {results: entries}}});
+    return ["orc", "elf", "ogre"].map(id => { const {x, y} = world.tokens.get(id); return Math.max(Math.abs(x - 1000), Math.abs(y - 1000)) / 20; });
+  };
+  const rolls = [{...failedSave("orc"), margin: -4}, {...savedSave("elf"), margin: 2}, {...failedSave("ogre"), margin: -5}];
+  assert.deepEqual(await moved(rolls), [15, 10, 25], "5 feet from the start each");
+  assert.deepEqual(await moved(rolls, {success: 5}), [5, 10, 5], "only the one that saved");
+  const ok = (spec, save={ability: "might", dc: {value: 12}}) => validateActionDefinition({schemaVersion: 1, id: "a", label: "A", save,
+    targeting: {type: "single", required: true, count: 1}, push: spec}).ok;
+  assert.deepEqual([push, {success: 5}, {up: 10}, {distance: 5, success: 0}, {distance: 5, success: 5, half: true}, {distance: 5, failedBy: {by: 5}},
+    {out: true, up: 5}, {distance: 5, self: true, success: 5}, {distance: 5, choose: "space", up: 5}, {}].map(spec => ok(spec)),
+  [true, true, true, false, false, false, false, false, false, false]);
+});
+
+test("push.up lifts its creature after the push, and one that can't fly falls from there", async () => {
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["bat", 1000, 1100], ["elf", 900, 1000]]);
+  for ( const token of world.tokens ) token.actor = {uuid: token.id, statuses: new Set(), getGrantedMovement: () => ((token.id === "bat") ? [{mode: "fly"}] : [])};
+  const fallen = [];
+  await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster"), fall: async (_actor, token) => fallen.push([token.id, token.elevation])})
+    .afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: {distance: 5, success: 5, up: 20}},
+      results: {saveResolution: {results: [failedSave("orc"), failedSave("bat"), savedSave("elf")]}}}});
+  const at = id => { const {x, y, elevation=0} = world.tokens.get(id); return [x, y, elevation]; };
+  assert.deepEqual([at("orc"), at("bat"), at("elf")], [[1200, 1000, 20], [1000, 1200, 20], [800, 1000, 0]]);
+  assert.deepEqual(fallen, [["orc", 20]]);
+});
+
+test("push.impact.effects reach those it hurts, one that saves only on a failure, with damage or alone", async () => {
+  const prone = {id: "down", type: "condition", conditionId: "prone"};
+  const save = {ability: "agility", dc: {value: 13}};
+  const world = () => scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["goblin", 1300, 1000]]);
+  const {ran} = await pushing(world(), {distance: 15, impact: {effects: [prone], struck: {save}}}, ["orc"]);
+  assert.deepEqual(ran.map(entry => [actionOf(entry).damage, actionOf(entry).effects]), [[undefined, [prone]], [undefined, [{...prone, saveOutcomePolicy: "failure"}]]]);
+  assert.ok(ran.every(entry => validateActionDefinition(actionOf(entry)).ok));
+  const paths = impact => validateActionDefinition({schemaVersion: 1, id: "a", label: "A", targeting: {type: "single", required: true, count: 1},
+    push: {distance: 5, impact}}).errors.map(error => error.path);
+  assert.deepEqual([paths({effects: [prone]}), paths({...slam, effects: [prone]}), paths({effects: []}), paths({effects: "prone"}).includes("push.impact.effects")],
+    [[], [], ["push.impact.effects", "push.impact.expression", "push.impact.damageType"], true]);
+});

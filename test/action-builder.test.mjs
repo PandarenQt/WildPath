@@ -346,7 +346,7 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
     push: {distance: 25, toward: true, maxSize: "huge"}};
   assert.deepEqual(builderGaps(harpoon), []);
   const view = definitionToBuilder(harpoon);
-  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false, self: false}]);
+  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false, self: false, success: null, failedBy: null, failedDistance: null, up: null}]);
   assert.equal(submit(harpoon, {}).changed, false);
   const changed = submit(harpoon, {push: {toward: false, maxSize: "", onSuccess: true}, area: {height: ""}, targets: {atLeast: ""}});
   assert.deepEqual(changed.definition.push, {distance: 25, on: "success"});
@@ -809,6 +809,11 @@ test("a push from the middle of the area, half as far on a success, growing with
   assert.deepEqual(made.configuration[0].effects.at(-1), {type: "scalePush", levelChoiceId: made.configuration[0].id, baseLevel: 1, perLevel: 5});
   assert.deepEqual([validateActionDefinition(made).ok, builderGaps(made)], [true, []]);
   assert.deepEqual(built(made, {push: {onSuccess: true}}).push, {distance: 10, from: "area", on: "success"}, "on a success instead: not half");
+  const graded = built(start, {push: {distance: 10, success: 5, failedBy: 5, failedDistance: 20, up: 10}});
+  assert.deepEqual(graded.push, {distance: 10, success: 5, failedBy: {by: 5, distance: 20}, up: 10});
+  assert.deepEqual([validateActionDefinition(graded).ok, builderGaps(graded), built(graded, {push: {up: 5}}).push.success], [true, [], 5]);
+  assert.deepEqual(built(start, {push: {up: 15}}).push, {up: 15}, "straight up");
+  assert.equal(built(built(start, {push: {up: 15}}), {push: {up: ""}}).push, null);
 });
 
 test("own areas ended, an area counted in turns and a push of the user are Builder fields, kept unchanged", () => {

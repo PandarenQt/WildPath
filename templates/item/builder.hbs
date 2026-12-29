@@ -525,6 +525,16 @@
     <legend>{{localize "WILDPATH.BUILDER.Push.Legend"}}</legend>
     <label>{{localize "WILDPATH.BUILDER.Push.Distance"}}
       <input type="number" name="wildpath.builder.push.distance" value="{{b.values.push.distance}}" min="0" step="5"></label>
+    <label>{{localize "WILDPATH.BUILDER.Push.Up"}}
+      <input type="number" name="wildpath.builder.push.up" value="{{b.values.push.up}}" min="0" step="5"></label>
+    {{#if b.rollIsSave}}{{#unless b.values.push.onSuccess}}
+    <label>{{localize "WILDPATH.BUILDER.Push.Success"}}
+      <input type="number" name="wildpath.builder.push.success" value="{{b.values.push.success}}" min="0" step="5"></label>
+    <label>{{localize "WILDPATH.BUILDER.Push.FailedBy"}}
+      <input type="number" name="wildpath.builder.push.failedBy" value="{{b.values.push.failedBy}}" min="0" step="1"></label>
+    <label>{{localize "WILDPATH.BUILDER.Push.FailedDistance"}}
+      <input type="number" name="wildpath.builder.push.failedDistance" value="{{b.values.push.failedDistance}}" min="0" step="5"></label>
+    {{/unless}}{{/if}}
     {{#if b.values.push.distance}}
     {{> checkbox name="wildpath.builder.push.toward" on=b.values.push.toward label="WILDPATH.BUILDER.Push.Toward"}}
     {{> checkbox name="wildpath.builder.push.self" on=b.values.push.self label="WILDPATH.BUILDER.Push.Self"}}

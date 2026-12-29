@@ -2020,6 +2020,10 @@
         "AnySize": "Any size",
         "OnSuccess": "On a successful save instead",
         "Half": "Half as far on a successful save",
+        "Up": "Up into the air (ft)",
+        "Success": "Distance on a successful save (ft)",
+        "FailedBy": "Another distance when the save fails by at least",
+        "FailedDistance": "That distance (ft)",
         "FromArea": "From the center of the area",
         "FromAreaHint": "Away from or toward the middle of the area, for an area or what a lasting area does. Otherwise from the user."
       },

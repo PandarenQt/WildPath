@@ -1719,7 +1719,16 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   `{"save": {"ability": "agility"}, "push": {"out": true, "on": "success"}}`; 2024 Wall of Force's and Wall of Stone's
   "pushed to one side" are `{"push": {"out": true}}` with no save. Validation refuses `out` beside `distance`, `toward`,
   `choose` or `thrown`, and an `out` that is not a boolean; no before-push window opens for it (it has no distance).
-- **Worked-out distance (2026-12-06, SRD gap push-distance-expression).** `push.distanceExpression` (a ValueExpression)
+- **By how the save went, and up (2026-12-29).** With a save, `push: {distance: 10, success: 5, failedBy: {by: 5, distance: 20}}`
+  moves a creature that succeeds 5 feet and one that fails by 5 or more 20 (`pushFeet`, read by the before-push window
+  and the adapter); `distance` may be absent, so only a success or a bad failure moves anyone. `up: 10` lifts each creature it
+  acts on (not one that succeeded) 10 feet once it is pushed, or where it stands with no `distance`; one with no Fly
+  Speed it can use falls from there and takes the fall (`falling.fall`). None goes with `choose`, `out` or `self`.
+  An `impact` may carry `effects`, beside its damage or alone: an Action's effects on the creatures it hurts, on a failed
+  save for one struck that saves. shortcut: no ceiling stops a lift.
+  Toward a creature it hit (a grapnel) is `{self: true, toward: true}`; from a burst's centre `{from: "area"}`; sideways
+  `{choose: "space"}`.
+- **Worked-out distance (2026-12-06, SRD gap push-distance-expression). `push.distanceExpression` (a ValueExpression)
   gives the feet for its user in place of `distance`, never below 0 (`pushDistance` in `module/helpers/forced-movement.mts`),
   read alike by the before-push window (its event's `distance`) and the adapter; `distance` stays required, the fallback when
   the expression cannot be read. Arcane Hand's Forceful Hand is `{distance: 5, distanceExpression: 5 + 5 x summon.mod,

@@ -2111,13 +2111,13 @@ function validatePush(push, errors, targeting, targetChoice) {
   if ( !push ) return;
   // `out` steps its creature out of the area to the nearest free space beside it: no distance, direction or landing.
   if ( push.out ) {
-    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half", "random", "impact"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half", "random", "impact", "success", "failedBy", "up"] ) if ( (push[key] != null) && (push[key] !== false) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push out of an area has no ${key}.`));
     }
-  } else if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
+  } else if ( !(Number(push.distance) > 0) && !((push.distance == null) && [push.up, push.success, push.failedBy].some(value => value != null)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
     "A push moves its creature a positive number of feet."));
   // `self`: its own user moves instead, away from (or toward) the nearest creature it would have pushed.
-  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "out", "half"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "out", "half", "success", "failedBy", "up"] ) if ( (push[key] != null) && (push[key] !== false) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push that moves its own user has no ${key}.`));
   }
   if ( (push.maxSize != null) && !CREATURE_SIZE_ORDER.includes(push.maxSize) ) {
@@ -2135,6 +2135,17 @@ function validatePush(push, errors, targeting, targetChoice) {
   }
   if ( push.random ) for ( const key of ["toward", "from", "choose"] ) if ( push[key] ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push in a random direction has no ${key}.`));
+  }
+  // By how its save went (pushFeet): the feet on a success, and those on a failure by `by` or more.
+  if ( (push.success != null) && (!(Number.isFinite(push.success) && (push.success > 0)) || push.half || push.choose || (push.on != null)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.success", "A push's success is a positive number of feet, without half, on or choose."));
+  }
+  if ( (push.failedBy != null) && (!isPlainObject(push.failedBy) || push.choose || (push.on === "success")
+    || ![push.failedBy.by, push.failedBy.distance].every(value => Number.isFinite(value) && (value > 0))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.failedBy", "A push's failedBy is {by, distance}, numbers above 0, without choose."));
+  }
+  if ( (push.up != null) && (!(Number.isFinite(push.up) && (push.up > 0)) || push.choose) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.up", "A push's up is a positive number of feet, without choose."));
   }
   validatePushImpact(push, errors);
   if ( push.half && ((push.on != null) || push.choose) ) {
@@ -2164,15 +2175,19 @@ function validatePush(push, errors, targeting, targetChoice) {
   }
 }
 
-// What a push's `impact` deals: `{expression, damageType, per?, struck?}`, only where the push goes straight on (away, or
+// What a push's `impact` does: `{expression, damageType, per?, struck?, effects?}` (effects may stand alone), only where the push goes straight on (away, or
 // a random way), so nothing it was drawn or aimed to is run into.
 function validatePushImpact({impact, toward, choose}, errors) {
   if ( impact == null ) return;
   const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.impact${key}`, reason));
-  if ( !isPlainObject(impact) || toward || choose ) return fail("", "An impact is {expression, damageType, per?, struck?}, on a push away or in a random direction.");
-  if ( impact.expression == null ) fail(".expression", "An impact needs a ValueExpression.");
+  if ( !isPlainObject(impact) || toward || choose ) return fail("", "An impact is {expression, damageType, per?, struck?, effects?}, on a push away or in a random direction.");
+  if ( (impact.effects != null) && !(Array.isArray(impact.effects) && impact.effects.length && impact.effects.every(isPlainObject)) ) {
+    fail(".effects", "An impact's effects are a list of effects.");
+  } else if ( impact.effects ) validateEffects(impact.effects, errors, {prefix: "push.impact.effects"});
+  const harmless = (impact.effects?.length > 0) && (impact.expression == null) && (impact.damageType == null);
+  if ( (impact.expression == null) && !harmless ) fail(".expression", "An impact needs a ValueExpression.");
   validateValueExpressionShape(impact.expression, "push.impact.expression", errors);
-  if ( !isValidDamageType(impact.damageType) ) fail(".damageType", "Damage type must be a stable slug.");
+  if ( !harmless && !isValidDamageType(impact.damageType) ) fail(".damageType", "Damage type must be a stable slug.");
   if ( (impact.per != null) && !(Number(impact.per) > 0) ) fail(".per", "An impact is per a positive number of feet left.");
   const {struck} = impact;
   const dc = struck?.save?.dc;

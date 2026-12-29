@@ -462,7 +462,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             ownAreas: Boolean(d.ends?.ownAreas), ownAreaTags: textOf(d.ends?.ownAreas), on: d.ends?.on ?? "" },
         // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
         push: { distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
-            onSuccess: d.push?.on === "success", fromArea: Boolean(d.push?.from), half: d.push?.half === true, self: d.push?.self === true },
+            onSuccess: d.push?.on === "success", fromArea: Boolean(d.push?.from), half: d.push?.half === true,
+            success: d.push?.success ?? null, failedBy: d.push?.failedBy?.by ?? null, failedDistance: d.push?.failedBy?.distance ?? null, up: d.push?.up ?? null, self: d.push?.self === true },
         // A reaction's damage dice rolled again: how many, or (`spent`) as many as the charges its user spends.
         reroll: { count: rerollCount ?? "", countReadOnly: rerollCount === null, spent: rerollSpent, damageTypes: textOf(d.rider?.rerollDamage?.damageTypes) },
         // Its own level (the slot it needs, or what a fixed level grows from), and the level it is cast at with no slot (`fixed`).
@@ -696,11 +697,14 @@ const WRITERS = {
         const { value } = fields(submitted, model);
         const distance = number(value("distance"));
         // A push out of an area (`out`, a Builder gap) has no distance: it is kept, with the fields the Builder edits.
-        if (!distance && !next.push?.out) {
+        const [success, by, further, up] = ["success", "failedBy", "failedDistance", "up"].map(field => number(value(field)));
+        if (!distance && !next.push?.out && !(success || up || (by && further))) {
             next.push = null;
             return;
         }
         const push = { ...(next.push ?? {}), ...(distance ? { distance } : {}) };
+        if (!distance)
+            delete push.distance;
         if (value("toward"))
             push.toward = true;
         else
@@ -718,14 +722,28 @@ const WRITERS = {
         else
             delete push.from;
         // Half as far on a success only when a failure is what pushes.
-        if (value("half") && !push.on)
+        // Without a save nobody succeeds or fails by a number.
+        const saved = Boolean(next.save) && !push.choose && (push.on !== "success");
+        if (saved && !push.on && success)
+            push.success = success;
+        else
+            delete push.success;
+        if (saved && by && further)
+            push.failedBy = { by, distance: further };
+        else
+            delete push.failedBy;
+        if (up && !["choose", "out"].some(key => push[key]))
+            push.up = up;
+        else
+            delete push.up;
+        if (value("half") && !push.on && !push.success)
             push.half = true;
         else
             delete push.half;
         // Its own user moves, whatever its size and wherever the area is.
         if (value("self") && !["choose", "thrown", "out"].some(key => push[key])) {
             push.self = true;
-            for (const key of ["maxSize", "from", "half"])
+            for (const key of ["maxSize", "from", "half", "success", "failedBy", "up"])
                 delete push[key];
         }
         else
@@ -1589,7 +1607,7 @@ const GAP_SPEC = {
     targeting: { type: true, required: true, count: (count) => gapIf(typeof count !== "number"), refinementPolicy: { minSelections: true, requiresSelection: true },
         notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
         eligible: (predicate) => gapIf(eligibility(predicate) === null) },
-    push: { distance: true, toward: true, maxSize: true, from: (from) => gapIf(from !== "area"), half: true, self: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
+    push: { distance: true, toward: true, maxSize: true, from: (from) => gapIf(from !== "area"), half: true, success: true, failedBy: { by: true, distance: true }, up: true, self: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
     teleport: { distance: true, withTargets: true },
     rider: (rider) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
     // `spellLevel` is the cast level its bonuses read when no slot is chosen.

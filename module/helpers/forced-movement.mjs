@@ -19,6 +19,16 @@ export function pushDistance(push, context = {}) {
     }
     return Number(push?.distance) || 0;
 }
+/** The feet a push of `feet` (pushDistance) moves `tokenId`, by how its save went: `success`, `half` or `failedBy`, else all. */
+export function pushFeet(push, feet, state, tokenId) {
+    if ((push.success == null) && !push.half && !push.failedBy)
+        return feet;
+    const results = (state.results ?? {});
+    const entry = (results.saveResolution?.results ?? []).find(each => each.ok && (each.code !== "TARGET_SKIPPED") && (each.target?.tokenId === tokenId));
+    if (entry?.success)
+        return push.success ?? (push.half ? feet / 2 : feet);
+    return (entry && push.failedBy && ((entry.margin ?? 0) <= -push.failedBy.by)) ? push.failedBy.distance : feet;
+}
 /**
  * Whether a creature of `size` (its TokenGridFootprint's size name) is small enough for `maxSize` ("a Large or smaller
  * creature"). An unknown size is.
@@ -67,10 +77,10 @@ export function rolledTargets(state, definition, on) {
         return [];
     return completedTargetRefs(state);
 }
-/** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw without `on`, its one target whatever it rolled (Q42). */
+/** Who an Action pushes (rolledTargets with `push.on`; with `half` or `success`, those that saved too); a throw without `on`, its one target whatever it rolled (Q42). */
 export function pushedTargets(state, definition) {
     if (definition.push?.thrown && !definition.push.on)
         return completedTargetRefs(state).slice(0, 1);
     const pushed = rolledTargets(state, definition, definition.push?.on);
-    return (definition.push?.half && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
+    return ((definition.push?.half || (definition.push?.success != null)) && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
 }

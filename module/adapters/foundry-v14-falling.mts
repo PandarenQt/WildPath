@@ -33,6 +33,11 @@ export const FALLING_CONDITIONS = Object.freeze(["prone", "grappled", "restraine
 const FLYER_CONDITIONS = ["incapacitated", "dead"];
 const flies = (actor: FallActor) => (actor.getGrantedMovement?.() ?? []).some(movement => movement.mode === "fly");
 
+/** Whether a creature in the air stays there by its own Fly Speed: none of the conditions that drop a flyer hold it. */
+export function keepsFlying(actor: FallActor) {
+  return flies(actor) && ![...(actor.statuses ?? [])].some(status => [...FALLING_CONDITIONS, ...FLYER_CONDITIONS].includes(status));
+}
+
 /** The elevation of the floor of `token`'s Level (0 without Levels): the ground it falls to. */
 function floorOf(token: FallToken) {
   return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
