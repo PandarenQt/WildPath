@@ -124,6 +124,15 @@
               "spell"
             ]
           },
+          "triggerPredicate": {
+            "oneOf": {
+              "path": "targetType",
+              "values": [
+                "undead",
+                "fiend"
+              ]
+            }
+          },
           "onlyWithoutOtherSlotSpell": true
         }
       }

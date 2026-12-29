@@ -1438,9 +1438,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   brings two Actions that cast it by the 2014 rules: no action, a slot of 1st to 4th level (2d8 radiant, 1d8 more a
   level, 5d8 at most), as often as the paladin hits, while it has cast no other spell with a slot this combat turn. While
   those are offered the 2024 spell is not. Its free cast (once per Long Rest, no slot) is an option in every Divine
-  Smite's slot choice. Each smite has an "Undead or Fiend" Action, 1d8 more. shortcuts: every eligible Beast is offered,
-  the form lasts until reverted, healing in it heals the druid; the player picks the Undead or Fiend Smite, as converted
-  creatures carry no creature type; another slot spell after a smite in the same turn is not refused.
+  Smite's slot choice. Each smite has an "Undead or Fiend" Action, 1d8 more, offered only on such a creature, and the plain
+  one only on any other (`targetType`; Paladin's Smite's too since 2026-12-29). shortcuts: every eligible Beast is offered,
+  the form lasts until reverted, healing in it heals the druid; another slot spell after a smite in the same turn is not refused.
 - **Spending another feature's uses (2026-10-19).** A feature without uses of its own whose activity spends another's
   (`feat:<identifier>` or a uuid: Channel Divinity's options, Cutting Words, Land's Aid, Wild Companion, Stunning Strike)
   spends that feature's pool, which that feature grants. A feature two classes have under one name has a pool for each
