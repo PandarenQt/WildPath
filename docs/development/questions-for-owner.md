@@ -2009,3 +2009,21 @@ A: (2026-12-29) (b) No: the window no longer opens by itself after a Long Rest; 
 A: (2026-12-29) (a) Yes, areas end when their time is up, also outside a fight. (b) to (f) yes, as recommended. (g) and (h) not answered.
 New: rest-casting. At the end of a Long Rest, before slots come back, ask whether to cast with the old slots; the spell starts with its
 full time left when the rest ends.
+
+### Q172. General parts for the rest of the owner's books (2026-12-29)
+Eleven readers went through the other books; about 36 general parts are missing, to be built after 1.0. These touch rules or stored data:
+- (a) Does damage that can't be reduced also skip Temporary Hit Points and wards, or only Resistance, Immunity, reductions and
+  thresholds? (b) May a subclass belong to several classes (a new optional field)? (c) Which supplies rule should a journey use?
+- (d) Which rules for who may read a spell scroll should the world setting offer? (e) May a penalty to range count? Today it does
+  nothing. (f) When a creature acts from its familiar's or double's space, can it make Opportunity Attacks from there?
+- (g) May Scenes, Regions and fights hold rules of their own (added data, GM only)? (h) When an effect gives a rest's benefits, does
+  it count as a rest, and does it remove Exhaustion? (i) May contagions become data instead of a fixed list of three?
+- (j) When a target rolls a check instead of a save, do bonuses for saves stay out? (k) Is the playtest die that grows and shrinks
+  worth building? (l) The companion house rule: the highest Challenge Rating, how several companions share it, and how sidekick levels
+  come out of what is left. (m) Settings some books ask for: Exhaustion on dropping to 0 Hit Points, another death save DC, limits on
+  rests, sanity.
+- Default until answered: only the parts that need none of these are built.
+- Recommendation: (a) only the second group; (b) yes; (c) one ration and one gallon of water a day, off by default; (d) as today, or
+  anyone; (e) yes; (f) no; (g) yes; (h) it counts for what recovers and not for the one Long Rest a day, and it removes Exhaustion only
+  when its text says so; (i) yes; (j) yes; (k) no; (l) as in the owner's own table; (m) all off by default, sanity left out.
+A:
