@@ -97,7 +97,7 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   if ( kind === "rollMode" ) return [...d20, "attacked", "perceived", "checked", "checked.insight"];
   // `attacked`: on attacks against its bearer (a mark's extra damage).
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
-  return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
+  return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
 }
 
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */

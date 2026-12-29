@@ -1797,6 +1797,8 @@
         "checkOf": "{ability} checks",
         "initiative": "Initiative",
         "spellDc": "Spell save DC",
+        "featureDc": "Save DC of its other Actions",
+        "escapeDc": "DC to escape its holds",
         "ac": "Armor Class",
         "hp": "Hit Point maximum",
         "speed": "Speed",

@@ -234,6 +234,28 @@ test("a spell's effect row with its own repeated save DC expression gets its cas
   assert.equal(await landedDC(seared(11), 2), 11, "a fixed DC is not raised");
 });
 
+test("a feature's worked-out save DC gets `dc.feature`, and the holds an Action gives `dc.escape` on their escape DC", async () => {
+  const snare = (dc, escapeDC, tags=["knack"]) => ({schemaVersion: 1, id: "action:snare", label: "Snare", costs: {allOf: []}, tags,
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "agility", dc},
+    effects: [{id: "held", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure", metadata: {escapeDC}}]});
+  const dcs = async (definition, bonuses) => {
+    const seen = {};
+    const {state} = await plannedWithConditions(definition, {saveRoll: {natural: 1, total: 1}, prepareSource: actor => {
+      const own = actor.getStatistic;
+      actor.getStatistic = function(domain, options) {
+        if ( !Object.hasOwn(bonuses, String(domain)) ) return own.call(this, domain, options);
+        seen[domain] = options.tags;
+        return {totalModifier: bonuses[domain]};
+      };
+    }});
+    return [state.results.saveResolution.results[0].dc.value, state.mutationPlans.find(entry => entry.type === "conditionEffect").metadata.escapeDC, seen];
+  };
+  const worked = {valueExpression: {type: "constant", value: 13}};
+  assert.deepEqual(await dcs(snare(worked, "save"), {"dc.feature": 1, "dc.escape": 2}), [14, 16, {"dc.feature": ["knack"], "dc.escape": ["knack"]}]);
+  assert.deepEqual((await dcs(snare({value: 13}, 12), {"dc.feature": 1, "dc.escape": 2})).slice(0, 2), [13, 14], "a fixed save DC stays");
+  assert.deepEqual((await dcs(snare(worked, 12, ["spell"]), {"dc.feature": 1})).slice(0, 2), [13, 12], "a spell's own is dc.spell");
+});
+
 test("the save an effect gives or answers with keeps the DC of its cast, its caster's spell save DC bonus and all", async () => {
   const save = {ability: "agility", dc: {fromSource: true, valueExpression: {type: "constant", value: 13}}};
   const carried = {schemaVersion: 1, id: "action:carried", label: "Carried", costs: {allOf: []}, save};

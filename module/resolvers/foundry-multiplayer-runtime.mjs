@@ -1201,6 +1201,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const allyPayers = [];
   const register = payer => { allyPayers.push(payer); };
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
+  // Its bonus to the escape DCs of the holds its Action gives (`dc.escape`: landedEffects).
+  const escapeBonus = definition?.effects?.some(effect => effect?.metadata?.escapeDC != null)
+    ? Number(actor.getStatistic?.("dc.escape", {item: action, tags: definition.tags ?? []})?.totalModifier) || 0 : 0;
   // The level it is cast at (its slot's, or its charges'): an Unaffected rule or an area's bars test it (actionFacts, a spell's only).
   const castLevel = configured?.castingLevel ?? null;
   // Healing bonuses read the slot's alone (Disciple of Life: 2 + that level), none on a staff's charges.
@@ -1678,7 +1681,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         // Its creature's bonus to its spells' save DC (Innate Sorcery's +1, a Robe of the Archmagi's +2: `dc.spell`).
         ...(spellDcBonus ? {dcBonus: spellDcBonus} : {})}} : {}),
       // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
-      ...((spellDcBonus && definition?.effects?.length) ? {effects: {dcBonus: spellDcBonus}} : {}),
+      ...(((spellDcBonus || escapeBonus) && definition?.effects?.length) ? {effects: {...(spellDcBonus ? {dcBonus: spellDcBonus} : {}), ...(escapeBonus ? {escapeBonus} : {})}} : {}),
       ...(definition?.check ? {check: {...(((ownCheck.skills?.length > 1) || !(ownCheck.ability || ownCheck.skill)) ? skillChecks(ownCheck.skills, skill => {
         const picked = {...ownCheck, ...checkPick(skill)};
         const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, picked)});
@@ -3925,9 +3928,13 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
 /**
  * `actor`'s bonus to the save DC of its spell `definition` (`dc.spell`: Innate Sorcery's +1, a Robe of the Archmagi's +2):
  * its own save's, or one an effect row carries (its repeated save, repeatSaveMetadata; an Action it gives, withSourceDC).
+ * An Action that is no spell has `dc.feature`, on a DC worked out from its creature alone: a fixed one (an item's 15, a
+ * repeated save's, a trap's) is not its creature's own.
  */
 export function spellSaveDcBonus(actor, definition, item) {
-  if ( !((definition?.save || definition?.effects?.length) && definition.tags?.includes("spell")) ) return 0;
+  if ( !(definition?.save || definition?.effects?.length) ) return 0;
+  if ( !definition.tags?.includes("spell") ) return (!definition.save || definition.save.dc?.valueExpression || definition.save.dc?.expression)
+    ? Number(actor?.getStatistic?.("dc.feature", {item, tags: definition.tags ?? []})?.totalModifier) || 0 : 0;
   // A spell cast with another's numbers (a spell gear holds) keeps its storer's bonus, fixed: `spellDcBonus`.
   if ( Number.isFinite(definition.spellDcBonus) ) return definition.spellDcBonus;
   return Number(actor?.getStatistic?.("dc.spell", {item, tags: definition.tags ?? []})?.totalModifier) || 0;

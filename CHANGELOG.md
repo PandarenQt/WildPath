@@ -147,6 +147,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A contest can be rolled with an ability or a d20 alone (`agility`, `d20`) on either side, and a tie can go to the user or to nobody.
 - A check's DC can be a number of its target: `target ac` or `target passive perception` in the Builder's DC field, or a formula about the target.
 - Fixed: an Action with one effect for a successful check and another for a failed one gave both.
+- New places for a bonus: the save DC of a creature's Actions that are no spells, and the DC to escape the holds it gives, such as a grapple.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

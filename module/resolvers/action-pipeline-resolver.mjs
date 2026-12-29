@@ -3796,7 +3796,7 @@ function createHealingStage() {
  *   out from its Action's save; still without either, it is left as it is. The Action's tags too, so the repeated save is
  *   still against a spell (Magic Resistance) or a magical effect.
  * - `escapeDC: "save"` (Web's "check against your spell save DC"): the DC that save resolved to, which the common Escape
- *   rolls against (common-actions.mts).
+ *   rolls against (common-actions.mts). That DC, or its number, is raised by its user's `dc.escape` (`effects.escapeBonus`).
  * - `foundDC: "check"` (2024 Hide's "make note of your check's total, which is the DC for a creature to find you"): that
  *   check's judged total, which a search must meet (foundry-v14-search.mts).
  * - `spellLevel`: the level a spell was cast at (its slot's, else its own), for what ends spells by level (Dispel Magic).
@@ -3828,9 +3828,10 @@ function landedEffects(effects, {save}, state) {
     const ability = repeat?.ability ?? save?.ability ?? save?.saveKey;
     const dc = finiteNumber(repeat?.dc) ?? saveDC;
     const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
+    const escapeDC = ((metadata?.escapeDC === "save") ? saveDC ?? NaN : Number(metadata?.escapeDC ?? NaN)) + (Number(effects.escapeBonus) || 0);
     const landed = {
       ...((repeat && ability && (dc != null)) ? {repeatSave: {...repeat, ability, dc, ...(tags.length ? {tags} : {})}} : {}),
-      ...(((metadata?.escapeDC === "save") && (saveDC != null)) ? {escapeDC: saveDC} : {}),
+      ...((Number.isFinite(escapeDC) && (escapeDC !== metadata.escapeDC)) ? {escapeDC} : {}),
       ...(((metadata?.foundDC === "check") && (checkTotal != null)) ? {foundDC: checkTotal} : {}),
       ...((Number(entry?.levels) < 0) ? {} : {
         ...((spellLevel != null) ? {spellLevel} : {}),
