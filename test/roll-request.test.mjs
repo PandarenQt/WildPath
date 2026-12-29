@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {onRender, outcomeOf, recordResult, registerRollRequests, requestRolls, resultFrom} from "../module/applications/roll-request.mjs";
+import {applyOutcome, judgeRequest, onRender, outcomeOf, outcomesDue, recordResult, registerRollRequests, requestFromAnswer, requestRolls, resultFrom} from "../module/applications/roll-request.mjs";
 
 const ENTRIES = [{id: "r0", actorUuid: "Actor.ana", name: "Ana", player: true}, {id: "r1", actorUuid: "Actor.orc", name: "Orc", player: false}];
 const perception = {test: {skill: "perception"}, entries: ENTRIES};
@@ -20,7 +20,7 @@ function table(user={id: "gm", isGM: true}) {
     testUserPermission: who => actor.owners.includes(who.id), rollTest: async options => { rolls.push([actor.uuid, options]); return {total: 12}; }});
   messages.contents = messages;
   messages.get = id => messages.find(each => each.id === id);
-  const element = tag => ({tag, children: [], listeners: {}, append(node) { this.children.push(node); }, addEventListener(type, fn) { this.listeners[type] = fn; }});
+  const element = tag => ({tag, children: [], listeners: {}, append(node) { this.children.push(node); }, setAttribute() {}, addEventListener(type, fn) { this.listeners[type] = fn; }});
   Object.assign(globalThis, {game: {user, users: {activeGM: {id: "gm"}}, messages, i18n: {localize: key => key, format: (key, data) => `${key}|${Object.values(data).join("|")}`}},
     CONFIG: {WILDPATH: {SKILLS: {perception: {label: "Perception", ability: "wits"}}, ABILITIES: {wits: {label: "Wits"}}}},
     foundry: {utils: {escapeHTML: text => text}}, document: {createElement: element}, fromUuidSync: uuid => actors[uuid] ?? null,
@@ -121,4 +121,113 @@ test("the GMs' card says who succeeds and how many", async () => {
   const [list, tally] = draw(messages[1]);
   assert.deepEqual(list.children.map(row => row.textContent.split("|")[0].split(".").at(-1)), ["RowSuccess", "RowFailure"]);
   assert.match(tally.textContent, /Tally\|1\|2/);
+});
+
+const four = ["a", "b", "c", "d"].map(id => ({id, actorUuid: `Actor.${id}`, name: id.toUpperCase(), player: true}));
+const check = (group, totals, more={}) => ({test: {skill: "perception"}, entries: four, dc: 15, group,
+  results: Object.fromEntries(Object.entries(totals).map(([id, total]) => [id, (typeof total === "object") ? total : {total}])), ...more});
+
+test("a group check: half of the rolls, the average, or successes before failures", () => {
+  const verdict = card => { const {complete, success, value} = judgeRequest(card); return [complete, success, value]; };
+  assert.deepEqual(verdict(check({mode: "majority"}, {a: 15, b: 20, c: 3, d: 1})), [true, true, 1]);
+  assert.deepEqual(verdict(check({mode: "majority"}, {a: 15, b: 2, c: 3, d: 1})), [true, false, 0]);
+  assert.equal(judgeRequest(check({mode: "majority"}, {a: 15, b: 20})).complete, false, "two have not rolled");
+  assert.deepEqual(verdict(check({mode: "average"}, {a: 25, b: 20, c: 10, d: 6})), [true, true, 15], "15.25, rounded down");
+  assert.deepEqual(verdict(check({mode: "average"}, {a: 25, b: 20, c: 10, d: 4})), [true, false, 14]);
+  assert.deepEqual(verdict(check({mode: "average"}, {a: {succeeded: true}, b: {total: 30, failed: true}, c: 15, d: 15})), [true, false, 14],
+    "a sure success counts as the DC, a sure failure as 1 below it");
+  const running = {mode: "running", successes: 2, failures: 2};
+  assert.deepEqual(verdict(check(running, {a: 15, b: 3}, {rounds: 3})), [false, false, 1]);
+  assert.deepEqual(verdict(check(running, {a: 15, b: 3, "a-2": 16}, {rounds: 3})), [true, true, 2]);
+  assert.deepEqual(verdict(check(running, {a: 15, b: 3, "a-2": 1}, {rounds: 3})), [true, false, 1]);
+  // Two of three rounds, by the average.
+  const rounds = {}; for ( const id of ["a", "b", "c", "d"] ) Object.assign(rounds, {[id]: 16, [`${id}-2`]: 2, [`${id}-3`]: 15});
+  assert.deepEqual(verdict(check({mode: "average"}, rounds, {rounds: 3})), [true, true, 2]);
+});
+
+test("a helper rolls nothing and adds its bonus to the others of its round", () => {
+  const card = check({mode: "average"}, {a: {helped: true}, b: 13, c: 13, d: 13}, {help: 2});
+  assert.deepEqual([judgeRequest(card).value, judgeRequest(card).success], [15, true]);
+  assert.equal(judgeRequest({...card, help: 1}).success, false);
+});
+
+test("the outcome row reached names who its Action is for", () => {
+  const due = card => outcomesDue(card).map(({index, ids}) => [index, ids.join("")]);
+  const outcomes = [{min: 0, uuid: "Item.bad", to: "all"}, {min: 14, uuid: "Item.normal", to: "failed"}, {min: 20, to: "all"}];
+  const average = totals => check({mode: "average"}, totals, {outcomes});
+  assert.deepEqual(due(average({a: 2, b: 2, c: 2, d: 2})), [[0, "abcd"]]);
+  assert.deepEqual(due(average({a: 20, b: 20, c: 14, d: 3})), [[1, "cd"]]);
+  assert.deepEqual(due(average({a: 20, b: 20, c: 20, d: 20})), [], "its row has no Action");
+  assert.deepEqual(due(average({a: 2, b: 2, c: 2})), [], "not until every roll is in");
+  // Each alone, by its own successes in two rolls.
+  const alone = check(null, {a: 15, "a-2": 15, b: 15, "b-2": 1, c: 1, "c-2": 1, d: 1, "d-2": 1}, {rounds: 2,
+    outcomes: [{min: 0, uuid: "Item.worst", to: "all"}, {min: 1, uuid: "Item.some", to: "all"}, {min: 2, to: "all"}]});
+  assert.deepEqual(due(alone), [[0, "cd"], [1, "b"]]);
+});
+
+test("each creature picks a test for each round, rolls once in it, and a decided running count takes no more", async () => {
+  const {messages, creatures, draw, rolls} = table();
+  await requestRolls({test: {skill: "perception"}, tests: [{ability: "wits"}, {skill: "perception"}], dc: 10, help: 1,
+    group: {mode: "running", successes: 1, failures: 2}, creatures});
+  const [card, judged] = messages.map(each => each.flags.wildpath.rollRequest ?? each.flags.wildpath.rollRequestDc);
+  assert.deepEqual([card.tests, card.rounds, card.group, judged.group.mode], [[{skill: "perception"}, {ability: "wits"}], 2, undefined, "running"],
+    "the public card does not say how it is judged");
+  const [select, roll, help] = draw(messages[0])[0].children[0].children;
+  select.value = "1";
+  await roll.listeners.click();
+  assert.deepEqual(rolls, [["Actor.ana", {ability: "wits", request: "m0"}]]);
+  await help.listeners.click();
+  assert.deepEqual(messages.at(-1).flags.wildpath.rollHelp, {actorUuid: "Actor.ana", request: "m0"});
+  const wits = (total, request, more={}) => rolled("Actor.ana", total, {skill: null, ability: "wits", request, ...more});
+  const record = message => recordResult(message, globalThis.game);
+  assert.equal(await record(wits(4, "m0")), true);
+  assert.deepEqual(card.results.r0, {total: 4, hidden: false, test: {ability: "wits"}});
+  assert.equal(await record(wits(19, "m0")), false, "that round is rolled");
+  assert.equal(await record(wits(19, "m0:3")), false, "no third round");
+  assert.equal(await record({author: {id: "gm"}, flags: {wildpath: {rollHelp: {actorUuid: "Actor.orc", request: "m0"}}}}), true);
+  assert.deepEqual(card.results.r1, {helped: true});
+  assert.equal(await record({author: {id: "ana"}, flags: {wildpath: {rollHelp: {actorUuid: "Actor.orc", request: "m0:2"}}}}), false, "not its creature");
+  assert.equal(await record(wits(12, "m0:2")), true);
+  assert.equal(card.done, true);
+  assert.equal(await record(rolled("Actor.orc", 20, {request: "m0:2"}, {author: {id: "gm"}})), false, "decided");
+  assert.equal(await record(wits(3, "m0:2", {rerolled: true})), true);
+  assert.equal(card.done, true, "two failures now");
+});
+
+test("the active GM applies an outcome once, on the Tokens of those it is for", async () => {
+  const {messages, actors, creatures, draw} = table();
+  const ran = [];
+  const warned = [];
+  Object.assign(globalThis, {ui: {notifications: {warn: text => warned.push(text)}}});
+  globalThis.game.wildpath = {dealDamage: async data => { ran.push(data); return {ok: true}; }};
+  actors["Actor.orc"].getDependentTokens = () => [{uuid: "Scene.s.Token.orc"}];
+  await requestRolls({test: {skill: "perception"}, dc: 10, creatures, outcomes: [{min: 0, uuid: "Item.sand", name: "Sand", to: "failed"}]});
+  assert.ok(!JSON.stringify(messages[0]).includes("Sand"), "players are not told what follows");
+  await recordResult(rolled("Actor.ana", 3), globalThis.game);
+  assert.equal(draw(messages[1]).length, 2, "no button before every roll is in");
+  await recordResult(rolled("Actor.orc", 4, {}, {author: {id: "gm"}}), globalThis.game);
+  // The server answers a write only later.
+  const {update} = messages[1];
+  messages[1].update = async change => { await new Promise(resolve => setTimeout(resolve, 5)); await update.call(messages[1], change); };
+  const button = draw(messages[1])[2];
+  assert.match(button.textContent, /Apply\|Sand\|Ana, Orc/);
+  await Promise.all([button.listeners.click(), button.listeners.click()]);
+  assert.deepEqual(ran, [{actionUuid: "Item.sand", tokenUuids: ["Scene.s.Token.orc"]}]);
+  assert.match(warned.join(), /NoToken\|Ana/);
+  assert.equal(draw(messages[1])[2].disabled, true);
+  globalThis.game.user = {id: "gm2", isGM: true};
+  assert.equal(draw(messages[1]).length, 2, "another GM has no button");
+  assert.equal(await applyOutcome(messages[1], 0, globalThis.game), false);
+});
+
+test("the dialog's answer: a plain one asks as before, a group needs a DC, an outcome an Action", async () => {
+  const items = {"Item.sand": {name: "Sand", system: {getActionDefinition: () => ({ok: true})}}, "Item.rope": {name: "Rope", system: {}}};
+  const read = answer => requestFromAnswer({test: "skill:perception", rounds: 1, help: 0, group: "each", successes: 6, failures: 3, ...answer}, uuid => items[uuid] ?? null);
+  assert.deepEqual(await read({dc: null, min0: null, action0: null, to0: "failed"}),
+    {test: {skill: "perception"}, tests: [], dc: null, rounds: 1, help: 0, group: null, outcomes: []});
+  assert.deepEqual(await read({group: "majority"}), {problem: "NeedsDC"});
+  assert.deepEqual(await read({dc: 12, action0: "Item.rope"}), {problem: "NotAnAction"});
+  const full = await read({dc: 12, tests: ["save:wits"], group: "running", action1: "Item.sand", to1: "all", min2: 14});
+  assert.deepEqual([full.tests, full.group, full.outcomes], [[{save: "wits"}], {mode: "running", successes: 6, failures: 3},
+    [{min: 0, to: "all", uuid: "Item.sand", name: "Sand"}, {min: 14, to: "all"}]]);
 });

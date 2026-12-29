@@ -6,12 +6,34 @@
  *
  * The DC is never on the public card: with one, the GMs also get a card of their own, saying who succeeds. A creature no
  * player owns is listed for GMs only, so a hidden one is not named, and a roll its player whispered shows no total.
+ *
+ * A group check (2026-12-29), all of it optional: each creature picks one of several `tests` for each of its rolls
+ * (`rounds`), or helps, adding `help` to the other rolls of that round. The GMs' card judges them each alone, by half of
+ * them, by their average, or as successes counted against failures (`group`), and offers the active GM the Action of the
+ * `outcomes` row reached, on those who failed, those who succeeded or all. It is a button, not run at once: Heroic
+ * Inspiration or another change to the last roll comes after it. The Action resolves as the GM's damage does (gm-damage.mts).
  */
+import { creatureToken } from "../adapters/foundry-v14-creature-tokens.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 import { passivePerception } from "../helpers/breakdowns.mjs";
 import { partyMembers } from "./party-rest.mjs";
 import { gmTool } from "./gm-tool.mjs";
 const globals = () => globalThis;
 const KINDS = ["skill", "save", "ability"];
+const GROUP_MODES = ["each", "majority", "average", "running"];
+const OUTCOME_ROWS = 4;
+const MOST_ROUNDS = 10;
+/** Rolls and outcomes under way on this client (`<message>:<entry>`): a card redrawn meanwhile keeps their buttons disabled. */
+const rolling = new Set();
+const sameTest = (a, b) => KINDS.every(kind => (a?.[kind] ?? null) === (b?.[kind] ?? null));
+const testsOf = (card) => card.tests?.length ? card.tests : [card.test];
+const roundsOf = (card) => card.rounds ?? 1;
+const resultKey = (id, round) => (round > 1) ? `${id}-${round}` : id;
+/** The request a roll's card names, `<message>` or for a later round `<message>:<round>`. */
+function requested(message) {
+    const [messageId = "", round = "1"] = String((message.flags?.wildpath?.rollTest ?? message.flags?.wildpath?.rollHelp)?.request ?? "").split(":");
+    return { messageId, round: Number(round) };
+}
 /** "Perception (Wits) check", in the sheet's own words. */
 function testLabel(test) {
     const { game: { i18n }, CONFIG: { WILDPATH: { SKILLS, ABILITIES } } } = globals();
@@ -28,63 +50,168 @@ export function outcomeOf(result, dc) {
         return null;
     return Boolean(result.succeeded) || !result.failed && (Number(result.total) >= dc);
 }
+/** What the rolls on `card` come to so far. `success` is the group's, null when each creature is judged alone. */
+export function judgeRequest(card) {
+    const { group, dc = 0, help = 0 } = card;
+    const rounds = roundsOf(card);
+    const creatures = card.entries.map(({ id }) => ({ id, rolled: 0, succeeded: 0 }));
+    let [given, won, average] = [0, 0, 0];
+    for (let round = 1; round <= rounds; round++) {
+        const results = card.entries.map(({ id }) => card.results?.[resultKey(id, round)]);
+        given += results.filter(Boolean).length;
+        const bonus = help * results.filter(result => result?.helped).length;
+        const totals = [];
+        let succeeded = 0;
+        results.forEach((result, index) => {
+            const outcome = outcomeOf(result, dc - bonus);
+            if (outcome === null)
+                return;
+            const creature = creatures[index];
+            creature.rolled++;
+            if (outcome) {
+                creature.succeeded++;
+                succeeded++;
+            }
+            // One its rules decide counts as a total that does so too.
+            const total = (Number(result.total) || 0) + bonus;
+            totals.push(result.succeeded ? Math.max(total, dc) : result.failed ? Math.min(total, dc - 1) : total);
+        });
+        if (!totals.length)
+            continue;
+        average = Math.floor(totals.reduce((sum, total) => sum + total, 0) / totals.length);
+        if ((group?.mode === "average") ? (average >= dc) : (succeeded * 2 >= totals.length))
+            won++;
+    }
+    const successes = creatures.reduce((sum, each) => sum + each.succeeded, 0);
+    const failures = creatures.reduce((sum, each) => sum + each.rolled - each.succeeded, 0);
+    const running = group?.mode === "running";
+    const over = running && ((successes >= (group.successes ?? 1)) || (failures >= (group.failures ?? 1)));
+    const value = running ? successes : ((group?.mode === "average") && (rounds === 1)) ? average : won;
+    return { creatures: creatures.map(each => ({ ...each, success: each.rolled ? (each.succeeded * 2 >= each.rolled) : null })),
+        complete: over || (given >= card.entries.length * rounds), over, value, successes, failures,
+        success: !group ? null : running ? (successes >= (group.successes ?? 1)) : (won * 2 >= rounds) };
+}
+/** The Actions the rolls on `card` call for, each with the entries it is for: none until every roll is in. */
+export function outcomesDue(card) {
+    const { creatures, complete, value } = judgeRequest(card);
+    const rows = card.outcomes ?? [];
+    if (!complete || !rows.length)
+        return [];
+    const reached = (result) => rows.reduce((best, row) => ((row.min <= result) && (!best || (row.min > best.min))) ? row : best, null);
+    return rows.map((outcome, index) => ({ index, outcome, ids: creatures.filter(each => (card.group || each.rolled) && (reached(card.group ? value : each.succeeded) === outcome)
+            && ((outcome.to === "all") || (each.success === (outcome.to === "succeeded")))).map(each => each.id) }))
+        .filter(({ outcome, ids }) => outcome.uuid && ids.length);
+}
 /** The entry and result a roll's card gives request `card`, or null: another test, a creature not asked, or rolled already. */
 export function resultFrom(message, card) {
-    const rolled = message.flags?.wildpath?.rollTest;
-    const entry = card.entries.find(each => each.actorUuid === rolled?.actorUuid);
-    if (!entry || KINDS.some(kind => (card.test[kind] ?? null) !== (rolled[kind] ?? null)))
+    const { rollTest: rolled, rollHelp } = message.flags?.wildpath ?? {};
+    const entry = card.entries.find(each => each.actorUuid === (rolled ?? rollHelp)?.actorUuid);
+    const { round } = requested(message);
+    if (!entry || !Number.isInteger(round) || (round < 1) || (round > roundsOf(card)))
         return null;
+    const id = resultKey(entry.id, round);
     // The first roll counts; after it, only what changed that roll (a reroll, a foretelling, an added die).
-    if (card.results?.[entry.id] && !rolled.rerolled)
+    const earlier = card.results?.[id];
+    if (rolled?.rerolled ? earlier?.helped : (earlier || card.done))
+        return null;
+    if (!rolled)
+        return card.help ? { id, result: { helped: true } } : null;
+    const test = testsOf(card).find(each => sameTest(each, rolled));
+    if (!test)
         return null;
     const hidden = Boolean(message.blind || message.whisper?.length);
+    const which = card.tests?.length ? { test } : {};
     if (rolled.succeeded || (rolled.forced === "automatic-success"))
-        return { id: entry.id, result: { succeeded: true, hidden } };
-    return Number.isFinite(rolled.total) ? { id: entry.id, result: { total: rolled.total, hidden,
+        return { id, result: { succeeded: true, hidden, ...which } };
+    return Number.isFinite(rolled.total) ? { id, result: { total: rolled.total, hidden, ...which,
             ...((rolled.forced === "automatic-failure") ? { failed: true } : {}) } } : null;
 }
-/** The active GM writes a requested roll's total on its request, and on the GMs' card with the DC. */
+/** The active GM writes a requested roll's total (or that its creature helps) on its request, and on the GMs' card with the DC. */
 export async function recordResult(message, game) {
-    const requestId = message.flags?.wildpath?.rollTest?.request;
+    const { messageId: requestId } = requested(message);
     if (!requestId || (game.users?.activeGM?.id !== game.user?.id))
         return false;
-    const request = game.messages?.get(String(requestId));
+    const request = game.messages?.get(requestId);
     const card = request?.flags?.wildpath?.rollRequest;
     const found = (card && request.author?.isGM) ? resultFrom(message, card) : null;
-    const { actorUuid, rerolled } = message.flags.wildpath.rollTest;
+    const { actorUuid, rerolled, request: asked } = message.flags.wildpath.rollTest ?? message.flags.wildpath.rollHelp;
     // An ally's reroll (Bountiful Luck) is rolled by the ally, whom the GM let use it on the roll it changes (test-offer-card).
     const allowed = () => globals().fromUuidSync(actorUuid)?.testUserPermission?.(message.author, "OWNER")
         || (rerolled && (game.messages.contents ?? []).some((each) => {
             const earlier = each.flags?.wildpath?.rollTest;
-            return (earlier?.request === requestId) && (earlier.actorUuid === actorUuid) && earlier.rerolledBy && (earlier.rerolledBy === message.author?.id);
+            return (earlier?.request === asked) && (earlier.actorUuid === actorUuid) && earlier.rerolledBy && (earlier.rerolledBy === message.author?.id);
         }));
     if (!found || !allowed())
         return false;
     const { id, result } = found;
-    await request.update({ [`flags.wildpath.rollRequest.results.${id}`]: result.hidden ? { hidden: true } : result });
     const judged = (game.messages.contents ?? []).findLast((each) => each.flags?.wildpath?.rollRequestDc?.requestId === request.id);
+    const judging = judged?.flags.wildpath.rollRequestDc;
+    // A running count that is decided asks for no more rolls, unless a change to one opens it again.
+    const done = (judging?.group?.mode === "running")
+        ? { "flags.wildpath.rollRequest.done": judgeRequest({ ...judging, results: { ...judging.results, [id]: result } }).over } : {};
+    await request.update({ [`flags.wildpath.rollRequest.results.${id}`]: result.hidden ? { hidden: true } : result, ...done });
     await judged?.update({ [`flags.wildpath.rollRequestDc.results.${id}`]: result });
     return true;
 }
-/** Post the request for `creatures` (`{actor, name}`): the public card, and with a `dc` the GMs' own. */
-export async function requestRolls({ test, dc = null, creatures }) {
+/**
+ * Post the request for `creatures` (`{actor, name}`): the public card, and with a `dc` the GMs' own, which alone says how the
+ * group is judged and what follows. A running count gives each creature as many rolls as could decide it.
+ */
+export async function requestRolls({ test, tests = [], dc = null, creatures, rounds = 1, help = 0, group = null, outcomes = [] }) {
     const { ChatMessage, foundry, game } = globals();
     const unique = new Map(creatures.map(each => [each.actor.uuid, each]));
     const entries = [...unique.values()].map(({ actor, name }, index) => ({ id: `r${index}`, actorUuid: actor.uuid, name, player: Boolean(actor.hasPlayerOwner) }));
     if (!entries.length)
         return null;
-    const line = (key, data) => `<p>${foundry.utils.escapeHTML(game.i18n.format(key, data))}</p>`;
-    const card = { test, entries };
+    const line = (key, data = {}) => `<p>${foundry.utils.escapeHTML(game.i18n.format(key, data))}</p>`;
+    const each = (group?.mode === "running") ? (group.successes ?? 1) + (group.failures ?? 1) - 1 : rounds;
+    const offered = [test, ...tests.filter(other => !sameTest(other, test))];
+    const card = { test, entries, ...((offered.length > 1) ? { tests: offered } : {}), ...((each > 1) ? { rounds: each } : {}), ...(help ? { help } : {}) };
+    const label = offered.map(testLabel).join(", ");
+    const rules = [(group?.mode === "running") ? line("WILDPATH.ROLLREQUEST.CardRunning") : (each > 1) ? line("WILDPATH.ROLLREQUEST.CardRounds", { rounds: each }) : "",
+        help ? line("WILDPATH.ROLLREQUEST.CardHelp", { bonus: help }) : ""].join("");
     // A GM's roll mode never hides the request itself from those asked.
-    const message = await ChatMessage.create({ content: line("WILDPATH.ROLLREQUEST.Card", { test: testLabel(test) }),
+    const message = await ChatMessage.create({ content: line((offered.length > 1) ? "WILDPATH.ROLLREQUEST.CardChoice" : "WILDPATH.ROLLREQUEST.Card", { test: label }) + rules,
         flags: { wildpath: { rollRequest: card } } }, { messageMode: "public" });
     if (message && dc)
-        await ChatMessage.create({ content: line("WILDPATH.ROLLREQUEST.GmCard", { test: testLabel(test), dc }),
-            flags: { wildpath: { rollRequestDc: { ...card, dc, requestId: message.id } } } }, { messageMode: "gm" });
+        await ChatMessage.create({ content: line("WILDPATH.ROLLREQUEST.GmCard", { test: label, dc }),
+            flags: { wildpath: { rollRequestDc: { ...card, dc, requestId: message.id, ...(group ? { group } : {}), ...(outcomes.length ? { outcomes } : {}) } } } }, { messageMode: "gm" });
     return message;
 }
-/** Rolls under way on this client (`<message>:<entry>`): a card redrawn meanwhile keeps their buttons disabled. */
-const rolling = new Set();
+/**
+ * Run the Action of `outcomes` row `index` on the GMs' card `message`, once, on the creatures it is for. The card is marked
+ * first, and `rolling` holds it until the mark is written, so a second press does nothing; where nothing could run, the mark goes again.
+ */
+export async function applyOutcome(message, index, game) {
+    const card = message.flags?.wildpath?.rollRequestDc;
+    const due = card ? outcomesDue(card).find(each => each.index === index) : null;
+    const key = `${message.id}:o${index}`;
+    if (!due || rolling.has(key) || card.applied?.[`o${index}`] || (game.users?.activeGM?.id !== game.user?.id))
+        return false;
+    const { fromUuidSync, ui } = globals();
+    const chosen = card.entries.filter(entry => due.ids.includes(entry.id))
+        .map(entry => ({ entry, token: creatureToken(fromUuidSync(entry.actorUuid), game) }));
+    const mark = (applied) => message.update({ [`flags.wildpath.rollRequestDc.applied.o${index}`]: applied });
+    const warn = (key, data) => ui?.notifications?.warn(noticeText(game.i18n.format(`WILDPATH.ROLLREQUEST.${key}`, data)));
+    rolling.add(key);
+    try {
+        await mark(true);
+    }
+    finally {
+        rolling.delete(key);
+    }
+    const tokenUuids = chosen.flatMap(({ token }) => token ? [token.uuid] : []);
+    const result = tokenUuids.length ? await game.wildpath?.dealDamage?.({ actionUuid: due.outcome.uuid, tokenUuids }) : null;
+    const without = chosen.filter(({ token }) => !token).map(({ entry }) => entry.name);
+    if (without.length)
+        warn("NoToken", { names: without.join(", ") });
+    if (result?.ok)
+        return true;
+    if (tokenUuids.length)
+        warn("BadAction", { name: due.outcome.name ?? "" });
+    await mark(false);
+    return false;
+}
 /** The card's rows: a creature's Roll button for its owner, else what it rolled or that it has not. */
 export function onRender(message, html) {
     const { game, document } = globals();
@@ -96,57 +223,132 @@ export function onRender(message, html) {
     const list = document.createElement("ul");
     list.className = "wildpath-roll-request";
     const format = (key, data = {}) => game.i18n.format(`WILDPATH.ROLLREQUEST.${key}`, data);
-    let succeeded = 0;
+    const chatButton = (label, press, disabled = false) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "wildpath-chat-button";
+        button.textContent = label;
+        button.disabled = disabled;
+        button.addEventListener("click", press);
+        return button;
+    };
+    const tests = testsOf(card);
+    const rounds = roundsOf(card);
     for (const entry of card.entries.filter(each => each.player || game.user.isGM)) {
-        const row = document.createElement("li");
-        const result = card.results?.[entry.id];
-        const outcome = card.dc ? outcomeOf(result, card.dc) : null;
-        if (outcome)
-            succeeded++;
-        const actor = (rollRequest && !result) ? globals().fromUuidSync(entry.actorUuid) : null;
-        if (actor?.isOwner) {
-            const key = `${message.id}:${entry.id}`;
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "wildpath-chat-button";
-            button.textContent = format("Roll", { name: entry.name });
-            button.disabled = rolling.has(key);
-            button.addEventListener("click", async () => {
-                if (rolling.has(key))
-                    return;
-                rolling.add(key);
-                button.disabled = true;
-                let rolled = null;
-                try {
-                    rolled = await actor.rollTest({ ...card.test, request: message.id });
-                }
-                finally {
-                    rolling.delete(key);
-                    // Closed unrolled: it may roll again. A rolled one's row comes with the active GM's write.
-                    if (!rolled)
-                        button.disabled = false;
-                }
-            });
-            row.append(button);
+        const actor = rollRequest ? globals().fromUuidSync(entry.actorUuid) : null;
+        for (let round = 1; round <= rounds; round++) {
+            const row = document.createElement("li");
+            const result = card.results?.[resultKey(entry.id, round)];
+            if (!result && card.done)
+                break;
+            if (!result && actor?.isOwner) {
+                const request = (round > 1) ? `${message.id}:${round}` : message.id;
+                const key = `${message.id}:${resultKey(entry.id, round)}`;
+                const select = (tests.length > 1) ? document.createElement("select") : null;
+                tests.forEach((test, index) => {
+                    if (!select)
+                        return;
+                    const option = document.createElement("option");
+                    option.value = String(index);
+                    option.textContent = testLabel(test);
+                    select.append(option);
+                });
+                select?.setAttribute("aria-label", format("Choose", { name: entry.name }));
+                const buttons = [];
+                // Rolled or helped once, whichever is pressed first; closed unrolled, it may be pressed again. A given one's row
+                // comes with the active GM's write.
+                const give = (run) => async () => {
+                    if (rolling.has(key))
+                        return;
+                    rolling.add(key);
+                    for (const each of buttons)
+                        each.disabled = true;
+                    let given = null;
+                    try {
+                        given = await run();
+                    }
+                    finally {
+                        rolling.delete(key);
+                        if (!given)
+                            for (const each of buttons)
+                                each.disabled = false;
+                    }
+                };
+                buttons.push(chatButton(format("Roll", { name: entry.name }), give(() => actor.rollTest({ ...tests[Number(select?.value) || 0], request })), rolling.has(key)));
+                if (card.help)
+                    buttons.push(chatButton(format("Help", { name: entry.name }), give(() => globals().ChatMessage.create({
+                        content: `<p>${globals().foundry.utils.escapeHTML(format("Helps", { name: entry.name }))}</p>`,
+                        flags: { wildpath: { rollHelp: { actorUuid: entry.actorUuid, request } } }
+                    }, { messageMode: "public" })), rolling.has(key)));
+                if (select)
+                    row.append(select);
+                for (const button of buttons)
+                    row.append(button);
+            }
+            else {
+                const helpers = card.help ? card.entries.filter(each => card.results?.[resultKey(each.id, round)]?.helped).length : 0;
+                const bonus = helpers * (card.help ?? 0);
+                const outcome = card.dc ? outcomeOf(result, card.dc - bonus) : null;
+                const total = `${result?.total}${bonus ? ` + ${bonus}` : ""}`;
+                const value = result?.helped ? format("Helped") : result?.succeeded ? format("Succeeded")
+                    : (result?.total != null) ? (result.test ? format("WithTest", { total, test: testLabel(result.test) }) : total)
+                        : format(result ? "Rolled" : "Waiting");
+                row.textContent = (outcome === null) ? format("Row", { name: entry.name, value })
+                    : format(outcome ? "RowSuccess" : "RowFailure", { name: entry.name, value });
+            }
+            list.append(row);
+            // One roll is asked for at a time.
+            if (!result)
+                break;
         }
-        else {
-            const value = result?.succeeded ? format("Succeeded") : (result?.total != null) ? String(result.total)
-                : format(result ? "Rolled" : "Waiting");
-            row.textContent = (outcome === null) ? format("Row", { name: entry.name, value })
-                : format(outcome ? "RowSuccess" : "RowFailure", { name: entry.name, value });
-        }
-        list.append(row);
     }
     box.append(list);
-    if (card.dc) {
-        const tally = document.createElement("p");
-        tally.textContent = format("Tally", { count: succeeded, total: card.entries.length });
-        box.append(tally);
+    if (!card.dc)
+        return;
+    const judged = judgeRequest(card);
+    const tally = document.createElement("p");
+    const so = card.group ? format(`Result.${((card.group.mode === "average") && (rounds > 1)) ? "majority" : card.group.mode}`, { value: judged.value, rounds, successes: judged.successes, failures: judged.failures }) : "";
+    tally.textContent = !card.group ? format("Tally", { count: judged.creatures.filter(each => each.success).length, total: card.entries.length })
+        : judged.complete ? format(judged.success ? "GroupSuccess" : "GroupFailure", { result: so }) : so;
+    box.append(tally);
+    if (game.users?.activeGM?.id !== game.user.id)
+        return;
+    for (const { index, outcome, ids } of outcomesDue(card)) {
+        const names = card.entries.filter(entry => ids.includes(entry.id)).map(entry => entry.name).join(", ");
+        box.append(chatButton(format("Apply", { name: outcome.name ?? "", names }), () => applyOutcome(message, index, game), Boolean(card.applied?.[`o${index}`])));
     }
+}
+const wholeNumber = (value, least, most) => Math.min(Math.max(Math.floor(Number(value) || 0), least), most);
+const testFrom = (value) => { const [kind, key] = String(value).split(":"); return { [kind]: key }; };
+/**
+ * What the dialog's `answer` asks for, or `{problem}`: the key of what is wrong with it. Only a DC judges rolls, so a group,
+ * a helper's bonus and an outcome need one. `resolve` finds an outcome's Item, which must hold an Action.
+ */
+export async function requestFromAnswer(answer, resolve) {
+    const dc = Math.floor(Number(answer.dc)) || null;
+    const mode = GROUP_MODES.find(each => each === answer.group) ?? "each";
+    const help = wholeNumber(answer.help, 0, MOST_ROUNDS);
+    const count = (key) => wholeNumber(answer[key], 1, MOST_ROUNDS);
+    const outcomes = [];
+    for (let row = 0; row < OUTCOME_ROWS; row++) {
+        const uuid = answer[`action${row}`] || null;
+        const min = answer[`min${row}`];
+        if (!uuid && ((min === "") || (min == null)))
+            continue;
+        const item = uuid ? await resolve(String(uuid)) : null;
+        if (uuid && !item?.system?.getActionDefinition?.()?.ok)
+            return { problem: "NotAnAction" };
+        const to = ["failed", "succeeded"].find(each => each === answer[`to${row}`]) ?? "all";
+        outcomes.push({ min: Math.floor(Number(min) || 0), to, ...(uuid ? { uuid: String(uuid), name: String(item?.name ?? "") } : {}) });
+    }
+    if (!dc && ((mode !== "each") || help || outcomes.length))
+        return { problem: "NeedsDC" };
+    return { test: testFrom(answer.test), tests: [answer.tests ?? []].flat().filter(Boolean).map(testFrom), dc, rounds: count("rounds"), help,
+        group: (mode === "each") ? null : { mode, ...((mode === "running") ? { successes: count("successes"), failures: count("failures") } : {}) }, outcomes };
 }
 /** Ask the GM what to roll and against which DC: the targeted or selected Tokens' creatures, else the party. */
 async function askForRolls() {
-    const { game, canvas, ui, CONFIG, foundry: { applications: { api: { DialogV2 } }, utils: { escapeHTML } } } = globals();
+    const { game, canvas, ui, CONFIG, fromUuid, foundry: { applications: { api: { DialogV2 } }, utils: { escapeHTML } } } = globals();
     const targeted = [...(game.user.targets ?? [])];
     const tokens = (targeted.length ? targeted : canvas?.tokens?.controlled ?? []).map((token) => token.document).filter((token) => token?.actor);
     const creatures = tokens.length ? tokens.map((token) => ({ actor: token.actor, name: token.name }))
@@ -155,19 +357,40 @@ async function askForRolls() {
         return void ui.notifications.warn(game.i18n.localize("WILDPATH.ROLLREQUEST.NoOne"));
     const text = (key) => escapeHTML(game.i18n.localize(`WILDPATH.ROLLREQUEST.${key}`));
     const { SKILLS, ABILITIES } = CONFIG.WILDPATH;
-    const group = (label, kind, entries) => `<optgroup label="${text(label)}">${Object.entries(entries).map(([key, entry]) => `<option value="${kind}:${key}"${key === "perception" ? " selected" : ""}>${escapeHTML(game.i18n.localize(entry.label))}</option>`).join("")}</optgroup>`;
+    const group = (label, kind, entries, chosen) => `<optgroup label="${text(label)}">${Object.entries(entries).map(([key, entry]) => `<option value="${kind}:${key}"${chosen.includes(`${kind}:${key}`) ? " selected" : ""}>${escapeHTML(game.i18n.localize(entry.label))}</option>`).join("")}</optgroup>`;
+    const tests = (chosen) => `${group("Skills", "skill", SKILLS, chosen)}${group("Saves", "save", ABILITIES, chosen)}${group("Abilities", "ability", ABILITIES, chosen)}`;
     // What each notices without a roll: a vehicle notices nothing itself.
     const scores = creatures.filter((each) => each.actor.type !== "vehicle").map((each) => `${each.name} ${passivePerception(each.actor)}`).join(", ");
-    const answer = await DialogV2.input({ classes: ["wildpath", "themed", "theme-light"], window: { title: game.i18n.localize("WILDPATH.ROLLREQUEST.Title") },
-        content: `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.From", { names: creatures.map((each) => each.name).join(", ") }))}</p>${scores ? `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.Passive", { scores }))}</p>` : ""}
-      <div class="form-group"><label for="wildpath-roll-request-test">${text("Test")}</label><div class="form-fields"><select id="wildpath-roll-request-test" name="test">${group("Skills", "skill", SKILLS)}${group("Saves", "save", ABILITIES)}${group("Abilities", "ability", ABILITIES)}</select></div></div>
-      <div class="form-group"><label for="wildpath-roll-request-dc">${text("DC")}</label><div class="form-fields"><input id="wildpath-roll-request-dc" type="number" name="dc" min="1" step="1"></div>
-        <p class="hint">${text("DCHint")}</p></div>`,
-        ok: { label: game.i18n.localize("WILDPATH.ROLLREQUEST.Ask") }, rejectClose: false });
-    if (!answer?.test)
-        return;
-    const [kind, key] = String(answer.test).split(":");
-    await requestRolls({ test: { [kind]: key }, dc: Math.floor(Number(answer.dc)) || null, creatures });
+    const row = (label, name, field, hint = "") => `<div class="form-group"><label for="wildpath-roll-request-${name}">${text(label)}</label>
+    <div class="form-fields">${field(`id="wildpath-roll-request-${name}" name="${name}"`)}</div>${hint ? `<p class="hint">${text(hint)}</p>` : ""}</div>`;
+    const options = (prefix, values, chosen) => values.map(value => `<option value="${value}"${value === chosen ? " selected" : ""}>${text(`${prefix}.${value}`)}</option>`).join("");
+    const number = (last, name, first, min) => (attributes) => `<input type="number" ${attributes} value="${escapeHTML(String(last[name] ?? first))}" min="${min}" step="1">`;
+    const form = (last, open) => `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.From", { names: creatures.map((each) => each.name).join(", ") }))}</p>${scores ? `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.Passive", { scores }))}</p>` : ""}
+      ${row("Test", "test", at => `<select ${at}>${tests([last.test ?? "skill:perception"])}</select>`)}
+      ${row("DC", "dc", number(last, "dc", "", 1), "DCHint")}
+      <details${open ? " open" : ""}><summary>${text("More")}</summary>
+      ${row("Tests", "tests", at => `<multi-select ${at}>${tests([last.tests ?? []].flat())}</multi-select>`, "TestsHint")}
+      ${row("Rounds", "rounds", number(last, "rounds", 1, 1))}
+      ${row("HelpBonus", "help", number(last, "help", 0, 0), "HelpBonusHint")}
+      ${row("Group", "group", at => `<select ${at}>${options("Mode", GROUP_MODES, last.group ?? "each")}</select>`)}
+      ${row("Successes", "successes", number(last, "successes", 6, 1), "RunningHint")}
+      ${row("Failures", "failures", number(last, "failures", 3, 1))}
+      <fieldset><legend>${text("Outcomes")}</legend><p class="hint">${text("OutcomesHint")}</p>
+      ${Array.from({ length: OUTCOME_ROWS }, (_, index) => `${row("Min", `min${index}`, number(last, `min${index}`, "", 0))}
+        ${row("Action", `action${index}`, at => `<document-tags ${at} type="Item" single value="${escapeHTML(String(last[`action${index}`] ?? ""))}"></document-tags>`)}
+        ${row("To", `to${index}`, at => `<select ${at}>${options("Who", ["failed", "succeeded", "all"], last[`to${index}`] ?? "failed")}</select>`)}`).join("<hr>")}</fieldset></details>`;
+    let last = {};
+    for (let open = false;; open = true) {
+        const answer = await DialogV2.input({ classes: ["wildpath", "themed", "theme-light"], window: { title: game.i18n.localize("WILDPATH.ROLLREQUEST.Title") },
+            content: form(last, open), ok: { label: game.i18n.localize("WILDPATH.ROLLREQUEST.Ask") }, rejectClose: false });
+        if (!answer?.test)
+            return;
+        last = answer;
+        const { problem, ...request } = await requestFromAnswer(answer, fromUuid);
+        if (!problem)
+            return void await requestRolls({ ...request, creatures });
+        ui.notifications.warn(game.i18n.localize(`WILDPATH.ROLLREQUEST.${problem}`));
+    }
 }
 /** The tool among the Token controls (a GM's), the card's rows, and the active GM's record of each roll. Called at `init`. */
 export function registerRollRequests() {

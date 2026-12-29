@@ -74,6 +74,14 @@ Roll button per creature. Each press is a sheet roll with `request`, the card's 
 roll afterwards (a reroll, Portent, a test offer) posts a card with the new total, or `succeeded`, so it replaces the first.
 The DC and who succeeds are on a second card, whispered to the GMs.
 
+**Group checks (2026-12-29).** The request also takes `tests` (each creature picks one per roll), `rounds` (a creature's later
+rolls name the request `<id>:<round>` and are kept under `<entry>-<round>`), and `help` (a helper posts `flags.wildpath.rollHelp`
+in place of a roll and adds `help` to that round's others). How it is judged is on the GMs' card alone: `group`
+(`{mode: "majority"|"average"|"running", successes?, failures?}`; none: each creature alone) and `outcomes`
+(`[{min, uuid?, to: "failed"|"succeeded"|"all"}]`, the highest row reached). `judgeRequest` and `outcomesDue` are pure. With
+every roll in, the active GM's button runs the row's Action through `dealDamage({actionUuid, tokenUuids})`
+(`applications/gm-damage.mts`): an authority Action on each creature, without cost, area or source.
+
 **Rolls outside an Action (2026-11-07).** A sheet roll (`Actor#rollTest`), initiative, spent Hit Dice, level-up Hit
 Points, 4d6 ability scores, a rest's partial refill (a wand's charges), Recharge and Portent's foretelling rolls are each
 one RollRequest answered on the rolling client by the same policy (`game.wildpath.requestRoll`, through

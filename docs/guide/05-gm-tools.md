@@ -109,6 +109,14 @@ Asks for a skill check, an ability check or a saving throw.
 - Only GMs see the DC. You get a card of your own that says who succeeds, and how many.
 - Creatures no player owns are listed for GMs only.
 
+Open **Group check, rounds and outcomes** for more. All of it is optional, and all but the first two need a DC.
+
+- **Or one of these**: each creature picks which roll to make.
+- **Rolls for each creature**: several rolls, one after the other.
+- **Bonus from each helper**: a creature may press **Help** instead of rolling, which adds the bonus to every other roll of that round.
+- **Who succeeds**: each creature on its own, the group when at least half succeed, the group by its average, or the group by successes against failures. With several rolls, the group must succeed in at least half of the rounds.
+- **Outcomes**: drop an Action on a row and say from which result it counts and on whom it is used. Once every roll is in, your card has a button that uses it on those creatures. They need a Token on a Scene. The Action costs nothing and has no user, so give it a fixed DC and fixed damage.
+
 ## Companions
 
 Give a creature to a player with the **Companion** button on its sheet: a Beast Master's beast, a Shield Guardian, a hired sidekick. Tick
