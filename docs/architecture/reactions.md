@@ -881,6 +881,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       feet), and an unknown `from` is refused (`validateActionDefinition`). The pick replaces the child's targets, its
       footprint (each candidate now carries one, so the range stage can measure it) and the snapshot planning needs
       (`withCandidateDurability`, shared with `withRedirect`).
+    - **Several at once: `count` (2026-12-29).** With `"creatures"` or `"around"`, `count: 3` (2 or more) lets its controller
+      pick one to three of them, for its one cost: one roll of its damage or healing for all, a save each. Its `targeting` is
+      `{type: "multiple", required: true, count: 3}` beside it. A pick no longer a candidate fails the whole reaction.
     - **A reaction child's save (wave E B11, 2026-11-23).** A reaction to an Action with a `save` has it prepared as an
       Action's targets' are: its saver's own bonus (with its bonus dice and total floor), Advantage and Disadvantage with
       their sources, forced outcomes (automatic failure or success, Evasion), Legendary Resistance, its cover from the

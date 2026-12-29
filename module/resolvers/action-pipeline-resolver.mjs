@@ -6004,7 +6004,8 @@ function withComponents(result, components) {
  * Action's "pick", Q148 default); `eligible`, only those its predicate admits,
  * judged from its creature (ineligibleTarget's facts: the 2024 Goblin Boss's "a Small or Medium ally", Q47; a `retarget`'s
  * or `targetChoice`'s own `eligible` too). `prompt` names the request and its text.
- * `tokenIds` offers only those Tokens (the creatures an automatic Trigger prepared). `{candidate}`, `{wait}`, or null.
+ * `tokenIds` offers only those Tokens (the creatures an automatic Trigger prepared). `count` over 1 picks up to that many
+ * (`{candidates}`, a `targetChoice`'s). `{candidate}`, `{wait}`, or null.
  */
 function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS.PAYMENT, prompt=REDIRECT_PROMPT) {
   if ( !spec || (typeof services?.redirectCandidates !== "function") ) return null;
@@ -6018,14 +6019,17 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
     ...normalizeArray(services.redirectCandidates({...cover, around: spec.around ?? reactor, viewer: reactor, range: Number(spec.range) || 5,
       notHostile: spec.notHostile === true, ...(spec.notAllied ? {notAllied: true} : {}), ...(spec.eligible ? {eligible: spec.eligible} : {}), exclude: spec.exclude ?? [event.source?.tokenId, normalizeArray(event.targets)[0]?.tokenId, reactor].filter(Boolean)}))])
     .filter(candidate => !spec.only || spec.only.includes(candidate.target.tokenId));
-  if ( candidates.length < 2 ) return candidates.length ? {candidate: candidates[0]} : null;
+  if ( candidates.length < 2 ) return candidates.length ? {candidate: candidates[0], candidates} : null;
+  const several = Number(spec.count) > 1;
+  const first = candidates.slice(0, several ? spec.count : 1).map(candidate => candidate.target.tokenId);
   const requestId = requestIdFor(state, prompt.id);
   const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
   if ( !answer ) return {wait: waitResolutionStage({state, request: choiceRequest(state, {id: requestId, stageId,
     chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, title: prompt.title,
-    payload: {id: prompt.id, type: "select-one", required: true, label: prompt.label,
+    payload: {id: prompt.id, type: several ? "select-many" : "select-one", required: true, label: prompt.label, ...(several ? {min: 1, max: spec.count} : {}),
       options: candidates.map(candidate => ({value: candidate.target.tokenId, label: candidate.target.name ?? candidate.target.tokenId})),
-      defaultValue: candidates[0].target.tokenId}}), reason: prompt.reason})};
+      defaultValue: several ? first : first[0]}}), reason: prompt.reason})};
+  if ( several ) return {candidates: candidates.filter(candidate => pickedTokens(answer, prompt.id, spec.count).includes(candidate.target.tokenId))};
   const value = choiceAnswer(answer, prompt.id);
   return {candidate: candidates.find(candidate => candidate.target.tokenId === value) ?? candidates[0]};
 }
@@ -6033,6 +6037,12 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
 /** The Token id a `select-one` answer names. */
 function choiceAnswer(answer, id) {
   return String(answer.response?.value?.choices?.[id] ?? answer.response?.value ?? "");
+}
+
+/** The Token ids a `select-many` answer names, at most `count`, each once. */
+function pickedTokens(answer, id, count) {
+  const value = answer.response?.value?.choices?.[id] ?? answer.response?.value;
+  return uniqueStrings(normalizeArray(value).map(String)).slice(0, count);
 }
 
 const REDIRECT_PROMPT = Object.freeze({id: "redirect", label: "WILDPATH.REDIRECT.Choose", title: "WILDPATH.REDIRECT.Title",
@@ -6049,8 +6059,8 @@ const HEALING_CHOICE_PROMPT = Object.freeze({...TARGET_CHOICE_PROMPT, id: "heali
  * its allies with `notAllied` (a used Action's "pick"), its controller's pick when there are several (`redirectChoice`'s
  * prompt). The fixed ones ("self", "trigger-source", "trigger-target") are the runtime's, when it builds the reaction's child. `from: "around"`: one of the creatures its
  * automatic Trigger prepared as targets (those its `around` reaches: "one enemy within 5 feet of it"; an Action the
- * authority runs picks its "creatures" so too: runAuthorityAction). `{state}` with that
- * creature its one target, `{stop}` (a choice to wait for, or failing when nobody is in range), or null.
+ * authority runs picks its "creatures" so too: runAuthorityAction). With `count`, up to that many of them, for its one
+ * cost. `{state}` with those its targets, `{stop}` (a choice to wait for, or failing when nobody is in range), or null.
  */
 function chosenTarget(state, services) {
   const spec = state.actionDefinition?.targetChoice;
@@ -6062,25 +6072,33 @@ function chosenTarget(state, services) {
     ? {tokenIds: normalizeArray(state.input?.targets).map(target => target?.tokenId).filter(Boolean)}
     : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: pickEligible(state.actionDefinition),
       ownEligible: state.actionDefinition.targeting?.eligible ?? null, notAllied: spec.notAllied};
-  const choice = redirectChoice(state, services, {...where, ...(prepared ? {only: Object.keys(prepared)} : {})},
-    ACTION_PIPELINE_STAGE_IDS.TARGETING, TARGET_CHOICE_PROMPT);
+  const count = Number(spec.count) || 1;
+  const prompt = (count > 1) ? {...TARGET_CHOICE_PROMPT, label: "WILDPATH.TARGET_CHOICE.ChooseSeveral", title: "WILDPATH.TARGET_CHOICE.TitleSeveral"} : TARGET_CHOICE_PROMPT;
+  const choice = redirectChoice(state, services, {...where, count, ...(prepared ? {only: Object.keys(prepared)} : {})},
+    ACTION_PIPELINE_STAGE_IDS.TARGETING, prompt);
   if ( choice?.wait ) return {stop: choice.wait};
   const fail = reason => ({stop: failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING,
     code: ACTION_RESOLVER_CODES.TARGETING_FAILED, reason})});
-  if ( !choice?.candidate ) return fail("No creature within range.");
+  const chosen = choice?.candidates ?? [choice?.candidate].filter(Boolean);
+  if ( !choice ) return fail("No creature within range.");
   // The candidates are found again on the resume: a pick that has since left range, hidden or died isn't swapped for another.
   const answer = getResolutionResponse(state, {requestId: requestIdFor(state, TARGET_CHOICE_PROMPT.id), type: RESOLUTION_REQUEST_TYPES.CHOICE});
-  if ( answer && (choiceAnswer(answer, TARGET_CHOICE_PROMPT.id) !== choice.candidate.target.tokenId) ) {
+  const picks = !answer ? null : (count > 1) ? pickedTokens(answer, prompt.id, count) : [choiceAnswer(answer, prompt.id)];
+  if ( !chosen.length || (picks && (picks.length !== chosen.length || chosen.some(({target}) => !picks.includes(target.tokenId)))) ) {
     return fail("The chosen creature can no longer be targeted.");
   }
-  const {target, footprint} = choice.candidate;
   const context = state.input?.context ?? {};
+  const targets = () => chosen.map(({target}) => clonePlain(target));
   // In place of the creature its child was built on: its candidates, and its footprint for the range stage to measure.
-  return {state: updateResolutionState(state, {targets: [clonePlain(target)], input: {...state.input, targets: [clonePlain(target)],
-    targeting: {...(state.input?.targeting ?? {}), candidates: [], targets: [clonePlain(target)]},
+  const {actionDefinition} = state;
+  return {state: updateResolutionState(state, {targets: targets(),
+    // Fewer picked than it may pick are all its targets.
+    ...((count > 1) ? {actionDefinition: {...actionDefinition, targeting: {...actionDefinition.targeting, count: chosen.length}}} : {}),
+    input: {...state.input, targets: targets(),
+    targeting: {...(state.input?.targeting ?? {}), candidates: [], targets: targets()},
     ...(context.spatial ? {context: {...context, spatial: {...context.spatial,
-      targetFootprints: footprint ? [{...clonePlain(target), footprint: clonePlain(footprint)}] : []}}} : {}),
-    durability: withCandidateDurability(state.input?.durability ?? {}, choice.candidate)}})};
+      targetFootprints: chosen.filter(({footprint}) => footprint).map(({target, footprint}) => ({...clonePlain(target), footprint: clonePlain(footprint)}))}}} : {}),
+    durability: chosen.reduce(withCandidateDurability, state.input?.durability ?? {})}})};
 }
 
 /**

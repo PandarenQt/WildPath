@@ -425,7 +425,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     }
   });
   validateUses(definition, errors, options);
-  validateTargetChoice(definition.targetChoice, errors);
+  validateTargetChoice(definition.targetChoice, definition.targeting, errors);
   if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "swap", "A swap trades places with one target."));
   }
@@ -1995,7 +1995,9 @@ function validateUseAction(definition, errors) {
 /**
  * Other Actions it uses once it completes (`uses: [{action, target?, with?}]`, read through usedDefinition): `action` names
  * another Action of its creature, never this one, or `{{<choice id>}}`, a `weapons` choice of this Action listing each
- * attack (`each: "attack"`, so the bound value is an attack's own Action Item); `target` is "same" or "pick"; `when`, if
+ * attack (`each: "attack"`, so the bound value is an attack's own Action Item), or "answered", the Action a reaction to its
+ * own creature's Action answers (a missed attack made again); `target` is "same", "pick" or "other" (a pick leaving out the
+ * creatures this Action completed on, and those the answered one was made at); `when`, if
  * given, is "missed" (only once the attack a reaction answers missed: reportReactionCompleted); `with` holds
  * only `attack` ({ability}), `damage`, `effects` and `configuration`, the last three checked as an Action's own.
  */
@@ -2011,7 +2013,7 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
       && normalizeArray(choice.effects).some(effect => (effect?.type === "bindChoice") && ((effect.token ?? choice.id) === token))) ) {
       fail("action", `{{${token}}} names a weapons choice of this Action listing each attack (each: "attack") that binds it (bindChoice).`);
     }
-    if ( (use.target != null) && !["same", "pick"].includes(use.target) ) fail("target", "A use's target is \"same\" or \"pick\".");
+    if ( (use.target != null) && !["same", "pick", "other"].includes(use.target) ) fail("target", "A use's target is \"same\", \"pick\" or \"other\".");
     if ( (use.when != null) && (use.when !== "missed") ) fail("when", "A use's when is \"missed\" (a reaction's attack it answers missed).");
     if ( use.with == null ) return;
     if ( !isPlainObject(use.with) ) return fail("with", "A use's with is an object.");
@@ -2033,7 +2035,7 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
  * economy costs are dropped (a limited pool's charge stays), its controllerCosts dropped and each restore of a pool its
  * costs could pay from dropped (a free attack must not refill Extra Attack's pool; a Multiattack's own pool restore stays). `with` sets its attack's ability, appends damage (provenance
  * "additional", untyped parts taking its first part's type) and effects, and prepends choices its user answers as it runs.
- * "pick" aims it at one creature within its reach (5 ft unless it says more), else its long range, else its normal range,
+ * "pick" (and "other") aims it at one creature within its reach (5 ft unless it says more), else its long range, else its normal range,
  * not an ally (`targetChoice.notAllied`); one targeting only itself or none stays on its own creature.
  */
 export function usedDefinition(own, use={}) {
@@ -2055,7 +2057,7 @@ export function usedDefinition(own, use={}) {
     effects: [...normalizeArray(own.effects), ...normalizeArray(changes.effects).map(clonePlain)],
     configuration: [...normalizeArray(changes.configuration).map(clonePlain), ...normalizeArray(own.configuration)]};
   // One acting only on its own creature (a Dodge) has nobody to pick.
-  if ( (use.target === "pick") && !["self", "none"].includes(own.targeting?.type) ) {
+  if ( ["pick", "other"].includes(use.target) && !["self", "none"].includes(own.targeting?.type) ) {
     const range = own.range ?? {};
     const reach = (range.type === "reach") ? (range.distance ?? range.normal) : (range.long ?? range.normal ?? range.distance);
     definition.targetChoice = {from: "creatures", range: finiteNumber(reach?.value) ?? 5, notAllied: true};
@@ -2184,13 +2186,20 @@ function validatePushImpact({impact, toward, choose}, errors) {
   validateValueExpressionShape(dc?.valueExpression, "push.impact.struck.save.dc.valueExpression", errors);
 }
 
-function validateTargetChoice(choice, errors) {
+function validateTargetChoice(choice, targeting, errors) {
   if ( !choice ) return;
   if ( !["self", "trigger-source", "trigger-target", "creatures", "around"].includes(choice.from) ) errors.push(error(
     ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targetChoice.from", `Unknown reaction target: ${choice.from}`));
   // Its creatures are the ones within `range`: no default distance stands in for a missing one.
   if ( (choice.from === "creatures") && !(Number(choice.range) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "targetChoice.range", "A reaction picking its creature names a positive number of feet."));
+  // Up to that many creatures for its one cost, on an Action with several targets.
+  if ( choice.count != null ) {
+    if ( !["creatures", "around"].includes(choice.from) || !Number.isInteger(choice.count) || (choice.count < 2) ) errors.push(error(
+      ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targetChoice.count", "A pick of several creatures is a whole number from 2."));
+    else if ( targeting?.type !== ACTION_TARGETING_TYPES.MULTIPLE ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+      "targetChoice.count", "A pick of several creatures needs targeting of type multiple."));
+  }
   // Leaves out a creature on its creature's side (a used Action's "pick", usedDefinition).
   if ( (choice.notAllied != null) && (typeof choice.notAllied !== "boolean") ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "targetChoice.notAllied", "notAllied is true or false."));

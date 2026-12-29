@@ -193,7 +193,9 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     const written = (definition.targeting ?? {});
     const refining = written.refinementPolicy;
     const most = written.count || targetRefs.length;
-    const count = one ? 1 : !refining ? targetRefs.length : (typeof most === "number") ? Math.min(most, targetRefs.length) : most;
+    // Up to so many of the creatures it picks from (`targetChoice.count`).
+    const picks = one ? Math.max(1, Math.min(Number(definition.targetChoice?.count) || 1, targetRefs.length)) : 1;
+    const count = one ? picks : !refining ? targetRefs.length : (typeof most === "number") ? Math.min(most, targetRefs.length) : most;
     const cap = (typeof count === "number") ? count : targetRefs.length;
     const least = refining?.minSelections ?? count;
     const minimum = (typeof least === "number") ? Math.min(least, cap) : { type: "min", terms: [least, cap] };
@@ -214,7 +216,7 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
                 ...(parentArea ? { metadata: { ...definition.metadata, fromArea: true } } : {}),
                 ...((choice?.from === "creatures") ? { targetChoice: { ...choice, from: "around" } } : {}),
                 targeting: { ...(limits ? Object.fromEntries(TARGET_LIMITS.filter(key => key in written).map(key => [key, written[key]])) : {}),
-                    type: one ? "single" : "multiple", required: !(asks && (minimum === 0)), count,
+                    type: (one && (picks === 1)) ? "single" : "multiple", required: !(asks && (minimum === 0)), count,
                     ...(asks ? { refinementPolicy: { ...refining, minSelections: minimum } } : {}) } },
             ...(own ? { ruleElements: item?.system?.ruleElements ?? [] } : {}) },
         ...(Object.keys(marks).length ? { flags: { wildpath: marks } } : {}) };
@@ -866,7 +868,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * id, Item id or `common:<id>` (a common action: commonAction) and runs it as usedDefinition gives it (its economy free,
      * a limited pool's charge paid), keyed `<key>:use:<index>:<id>`, answering the completed Action's `event` (`sourceEvent`):
      * "same" at the creatures that Action completed on other than its own creature (never on it unless the used Action
-     * targets only itself or none); "pick" at one creature its user picks in range (creaturesInRange, chosenTarget), one its
+     * targets only itself or none); "pick" at one creature its user picks in range (creaturesInRange, chosenTarget; "other", none of `targets`), one its
      * limits bar left out of the pick (foundryActionIntentToStagedOptions). One with nobody to act on,
      * and one its own use refuses (Forbid, its gear, ammunition, Charmed), is told to the GM and, for its creature's own use,
      * to its user (`coordinator.tellUser`).
@@ -920,7 +922,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const placed = onSelf ? [] : measured?.ok
                 ? placedTargets(foundryAreaTargetTokens({ sourceToken: token, footprint: measured.footprint, definition: own })
                     .filter(actsOn(own ?? {}, token)), token?.parent?.id)
-                : (use?.target === "pick") ? placedTargets(creaturesInRange(token, own ?? {}), token?.parent?.id)
+                : ["pick", "other"].includes(String(use?.target)) ? placedTargets(creaturesInRange(token, own ?? {})
+                    .filter(other => (use?.target === "pick") || !ids.includes(other.id)), token?.parent?.id)
                     : placedTargets(sceneTokens.filter(other => ids.includes(other.id) && other.actor && !(use && (other.id === token?.id))), token?.parent?.id);
             // A measured Emanation with nobody in it does nothing, so there is nothing to tell.
             if (measured?.ok && !placed.length)

@@ -135,6 +135,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 
 **For GMs and module makers**
 
+- A homebrew reaction can act on several creatures of your choice for one payment, or make a missed attack again at another creature.
 - Homebrew reactions can answer a failed ability check, and ask whether it is the turn of the creature they answer. A "Change a roll after seeing it" rule can turn the d20 into a number worked out by a formula.
 - A "Change a roll after seeing it" rule can also be chosen before the roll, giving it Advantage or Disadvantage or taking them away, on its own rolls or those of others within range.
 - A "Change a roll after seeing it" rule can add dice and a number together (1d4 + 2), and a pool spent that way tells its Triggers which test it changed and what its die rolled, so something can follow it.

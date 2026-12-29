@@ -856,7 +856,9 @@
     },
     "TARGET_CHOICE": {
       "Title": "Choose a creature",
-      "Choose": "The creature it acts on"
+      "Choose": "The creature it acts on",
+      "TitleSeveral": "Choose creatures",
+      "ChooseSeveral": "The creatures it acts on"
     },
     "SEARCH": {
       "Against": "Search against {name}",

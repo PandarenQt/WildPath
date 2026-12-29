@@ -2255,13 +2255,19 @@ export function usedOptionActions(state) {
  * dispatcher builds the used Action from through usedDefinition), its place (`index`) and the creatures it completed on
  * (`targets`, for a "same" use). Read from the definition as configured, so a `{{weapon}}` is the attack picked (checked
  * against its options), and a declined one (its "Not now") uses nothing. A use with `when: "missed"` only for a reaction
- * whose answered Action missed (`answered.missed`, reportReactionCompleted), never for an Action that answers nothing.
+ * whose answered Action missed (`answered.missed`, reportReactionCompleted), never for an Action that answers nothing. One
+ * whose `action` is "answered" uses the very Action its creature had made, for a reaction to its own creature's alone; one
+ * at another creature (`target: "other"`) leaves out those that Action was made at too.
  */
 export function usedDefinitionActions(state, answered=null) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const targets = completedTargetRefs(state).map(idsOf);
-  return (definition?.uses ?? []).map((use, index) => ({actionId: String(use?.action ?? ""), use, index, targets}))
-    .filter(({use}) => (use?.when !== "missed") || (answered?.missed === true));
+  const event = state?.sourceEvent ?? null;
+  const own = event?.source?.tokenId && (event.source.tokenId === state.source?.tokenId);
+  return (definition?.uses ?? []).map((use, index) => ({use, index,
+    actionId: String(((use?.action === "answered") ? own && event.data?.action?.id : use?.action) || ""),
+    targets: (use?.target === "other") ? [...targets, ...normalizeArray(event?.targets).map(idsOf)] : targets}))
+    .filter(({use, actionId}) => actionId && ((use?.when !== "missed") || (answered?.missed === true)));
 }
 
 /** The steps after a completed Action or reaction that no adapter holds; a test gives recording ones in their place. */
