@@ -3929,7 +3929,11 @@ function landedEffects(effects, {save}, state) {
     const dc = finiteNumber(repeat?.dc) ?? saveDC;
     const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
     const escapeDC = ((metadata?.escapeDC === "save") ? saveDC ?? NaN : Number(metadata?.escapeDC ?? NaN)) + (Number(effects.escapeBonus) || 0);
+    // An affliction's own save (helpers/contagions.mjs) takes what it leaves out from the Action's, likewise.
+    const fight = metadata?.affliction?.fight;
     const landed = {
+      ...((fight && ((fight.ability == null) || (fight.dc == null))) ? {affliction: {...metadata.affliction,
+        fight: {...fight, ability: fight.ability ?? save?.ability ?? save?.saveKey, dc: fight.dc ?? saveDC}}} : {}),
       ...((repeat && ability && (dc != null)) ? {repeatSave: {...repeat, ability, dc, ...(tags.length ? {tags} : {})}} : {}),
       ...((Number.isFinite(escapeDC) && (escapeDC !== metadata.escapeDC)) ? {escapeDC} : {}),
       ...(((metadata?.foundDC === "check") && (checkTotal != null)) ? {foundDC: checkTotal} : {}),

@@ -107,6 +107,7 @@ const ALSO_TAGS = anyOf([
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
+  "affliction.buildUp",
   // Its creature, and what is around it.
   "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
   "actor(System|.system).details.(level|type|subtype|threat|alignment)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
@@ -210,6 +211,16 @@ export function wordsOf(items) {
       if ( (key === "capability") || ((key === "resourceId") && (path !== "targetPools")) ) say("spent", entry);
       if ( (key === "capability") && /(?:^|\.)costs?\.anyOf$/.test(path) ) say("either", entry);
       if ( (key === "status") && (path === "transform") ) say("status", entry);
+      // An affliction's rules, conditions and save, each stage's too (helpers/contagions.mjs).
+      if ( (key === "metadata") && isObject(entry.affliction) ) {
+        const {onset, fight, stages} = entry.affliction;
+        for ( const part of [onset, ...(Array.isArray(stages) ? stages : [])].filter(isObject) ) {
+          say("condition", part.condition);
+          (Array.isArray(part.ruleElements) ? part.ruleElements : []).forEach(rule);
+          say("ability", part.fight?.ability);
+        }
+        say("ability", fight?.ability);
+      }
       if ( OPEN.has(key) && (key !== "options") ) continue;
       const choice = /^configuration(?:\.options)?\.effects$/.test(path);
       if ( (key === "ruleElements") || (key === "sourceRules") || (key === "rollOutcomes") || ((key === "rules") && Array.isArray(entry)) ) (Array.isArray(entry) ? entry : []).forEach(rule);

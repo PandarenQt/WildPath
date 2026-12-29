@@ -443,10 +443,11 @@ export function registerFoundryV14MultiplayerResolution({
   const masteries = createFoundryWeaponMastery({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction});
   // 2024: a stable creature regains 1 health after 1d4 hours; world time moving on (or a rest, Actor#rest) counts.
   onTimePassed("StableRecovery", worldTime => dying.onWorldTime(worldTime));
-  // Contagions (helpers/contagions.mjs): an infection's incubation, its symptoms as time passes, its fight after a rest.
-  const contagions = createFoundryContagions({game, logger});
+  // Afflictions (helpers/contagions.mjs): an infection's incubation, its symptoms and stages as time passes, its fight after a rest.
+  const contagions = createFoundryContagions({game, logger, die: actor => dying.die(actor)});
   globalThis.Hooks?.on?.("createActiveEffect", effect => void contagions.onEffectCreated(effect).catch(stepFailed("Contagion")));
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void contagions.onEffectDeleted(effect, options).catch(stepFailed("Contagion")));
+  globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed) => void contagions.onEffectUpdated(effect, changed).catch(stepFailed("Contagion")));
   onTimePassed("Contagion", () => contagions.onWorldTime());
   // A condition's damage at turn start (Bleeding), resolved like any other damage (reactions, rescue, dying).
   const turnDamage = createFoundryTurnDamage({game, coordinator, logger, resolveAction});
@@ -1925,8 +1926,9 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     for ( const effect of effects ) {
       const metadata = effect.flags?.wildpath?.conditionEffect?.metadata ?? {};
       const level = Number(metadata.spellLevel);
-      // A magical contagion's effect names it (`metadata.contagion`, helpers/contagions.mjs).
-      if ( (metadata.tags ?? []).some(tag => tags.has(tag)) || (ends.contagions && metadata.contagion) ) ids.push(effect.id);
+      // A magical contagion's effect names it (`metadata.contagion`, helpers/contagions.mjs), or is an affliction tagged one.
+      if ( (metadata.tags ?? []).some(tag => tags.has(tag))
+        || (ends.contagions && (metadata.contagion || (metadata.affliction && metadata.tags?.includes("contagion")))) ) ids.push(effect.id);
       else if ( Number.isFinite(limit) && Number.isFinite(level) ) {
         if ( level <= limit ) ids.push(effect.id);
         // Its caster's check is to end a spell: `instead` picks only those within the level.

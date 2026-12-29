@@ -1906,7 +1906,7 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   so Remove Curse ends nothing new, and `{tags: ["magical"]}` ends magic items' effects. Gear its creature can't take off for an
   `Unremovable` rule with one of the tags is freed too (rule-elements.md; not with `fromSource` or `instead`).
 - `{contagions: true}` (2026-11-01): magical contagions, effects whose metadata names one (`metadata.contagion`,
-  helpers/contagions.mjs): an Elixir of Health.
+  helpers/contagions.mjs), and any other affliction (`metadata.affliction`) tagged `contagion`: an Elixir of Health.
 - `{spells: "slot"}` or a level: spells up to that level (Dispel Magic, the level it is cast at). A spell's effects carry
   `metadata.spellLevel`, the slot it was cast with (else the spell's own level, from the definition's
   `metadata.spellLevel`).

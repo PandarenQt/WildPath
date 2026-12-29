@@ -17,6 +17,7 @@ import {ATTACK_POOL} from "./click-attack.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
 import {combatTurnKey, movementTracked, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
+import {afflictionErrors} from "./contagions.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -2936,6 +2937,14 @@ function validateAttack(attack, errors) {
 }
 
 function validateSave(save, errors, effects=[]) {
+  // An affliction's save says what no save of the Action's own fills in (landedEffects).
+  effects.forEach((effect, index) => {
+    const fight = effect?.metadata?.affliction?.fight;
+    for ( const [key, own] of fight ? [["ability", save?.ability ?? save?.saveKey], ["dc", save?.dc]] : [] ) {
+      if ( (fight[key] == null) && !own ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, `effects.${index}.metadata.affliction.fight.${key}`,
+        `An affliction's fight names its ${key} when its Action has no save.`));
+    }
+  });
   if ( !save ) return;
   // Each target's ability or skill check in place of a save (`save.check`): the save's own parts have no place beside it.
   if ( save.check != null ) {
@@ -3286,6 +3295,7 @@ function validateItemRow(effect, path, errors) {
  *   movement (Slip; Wormlike Movement);
  * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
+ * - `affliction`, a disease, contagion or curse that runs for days (helpers/contagions.mjs);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
  */
@@ -3339,6 +3349,10 @@ function validateHoldMetadata(metadata, path, errors, options) {
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");
+  }
+  if ( metadata?.affliction != null ) {
+    const faults = afflictionErrors(metadata.affliction, (rules, at) => validateRuleElementList(rules, `${path}.affliction.${at}`, errors));
+    for ( const [at, message] of faults ) fail(`affliction${at ? `.${at}` : ""}`, message);
   }
   const holder = metadata?.holder;
   if ( holder == null ) return;

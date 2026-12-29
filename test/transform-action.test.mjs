@@ -309,6 +309,12 @@ test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its 
   await endEffectsOnTargets({state: state({contagions: true})}, {fromUuid, game: {}});
   assert.deepEqual(deleted, ["sight-rot"], "an Elixir of Health: only magical contagions");
   actor.effects.pop();
+  // An affliction of its own data is one when it is tagged so; a curse written the same way is not.
+  deleted.length = 0;
+  actor.effects.push(effect("scales", {affliction: {onset: {}}, tags: ["contagion"]}), effect("doom", {affliction: {onset: {}}, tags: ["curse"]}));
+  await endEffectsOnTargets({state: state({contagions: true})}, {fromUuid, game: {}});
+  assert.deepEqual(deleted, ["scales"]);
+  actor.effects.splice(-2);
   // `statuses` (Guarded Mind, Q68): each whole effect giving one, with what else the same use gave from the same source
   // (Hypnotic Pattern's Incapacitated and its marker); another source's effects and a status toggled by hand alone.
   const given = (id, status, actionDefinitionId, sourceRef) => ({id, name: id, statuses: new Set([status]),
