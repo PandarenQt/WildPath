@@ -1633,6 +1633,18 @@
         "Ability": "Ability",
         "Score": "At least"
       },
+      "AttuneGroup": {
+        "Name": "Group",
+        "NameHint": "The same word on every item of the group.",
+        "Mode": "Together",
+        "shares": "they fill one attunement slot",
+        "single": "only one can be attuned at a time",
+        "Always": "they count as usual",
+        "SlotsFor": "Only for the group",
+        "SlotsForHint": "The slots hold only items of this attunement group. Leave empty for any item."
+      },
+      "FreedBy": "Freed by ending",
+      "FreedByHint": "Comma-separated tags. An Action that ends effects with one of them, as Remove Curse ends a curse, also frees the item.",
       "ScoreMaximum": "To at most",
       "ScoreMode": {
         "upgrade": "is at least",
@@ -1714,7 +1726,9 @@
         "trigger": "Something happens when...",
         "testOffer": "Change a roll after seeing it",
         "attunement": "Who can attune to it",
-        "creatureType": "Its creature type becomes"
+        "creatureType": "Its creature type becomes",
+        "attunementGroup": "Its attunement group",
+        "unremovable": "It can't be taken off or given away"
       },
       "Trigger": {
         "WhenLabel": "When",
@@ -1880,6 +1894,7 @@
         "tool": "A tool",
         "weaponSimple": "Simple weapons",
         "weaponMartial": "Martial weapons",
+        "attunementSlots": "Attunement slots",
         "weaponThis": "This weapon",
         "armorLight": "Light armor",
         "armorMedium": "Medium armor",
@@ -2541,6 +2556,8 @@
       "ShieldAction": "{name} takes your Action to put on or take off, on your own turn.",
       "AttuneUnmet": "{name} can be attuned only by: {who}.",
       "AttuneAnyway": "Attune anyway?",
+      "AttuneSingle": "{name} can't be attuned while {other} is: only one of the two at a time.",
+      "Unremovable": "{name} can't be taken off, unattuned, given away or thrown away now. The GM can still do it.",
       "AttuneLimit": "You can be attuned to at most {max} magic items. End an attunement first.",
       "Quantity": "Quantity",
       "Weight": "{weight} lb. each",
@@ -3050,6 +3067,7 @@
         "WholeStack": "This stack can only be given whole.",
         "Waiting": "This is already offered. Wait for the answer.",
         "Declined": "It was not accepted.",
+        "Unremovable": "That can't be given away now. The GM can still hand it over.",
         "ArmorInCombat": "Armor you wear can't come off during a fight. The GM can still hand it over.",
         "ShieldAction": "Taking off your Shield takes your Action, on your own turn."
       }

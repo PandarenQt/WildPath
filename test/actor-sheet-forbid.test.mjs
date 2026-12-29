@@ -254,6 +254,25 @@ test("a creature with three attuned Items attunes no fourth, until it ends one o
   assert.equal(warned.length, 2);
 });
 
+test("a player can't take off or unattune what holds itself to its creature, nor drag it to another; the GM can", async () => {
+  const {sheet} = sheetOf(null);
+  const helm = {id: "helm", name: "helm", type: "gear", effects: [], created: {type: "gear", system: {}, effects: []}, delete: async () => void changed.push("deleted"),
+    system: {active: true, attunement: "attuned", ruleElements: [{schemaVersion: 1, id: "hold", type: "Unremovable", data: {}}]}, update: async changes => void changed.push(Object.keys(changes)[0])};
+  const changed = [];
+  sheet.actor.items = Object.assign([helm], {get: () => helm});
+  const target = {dataset: {}, closest: () => ({dataset: {itemId: "helm"}})};
+  const both = async () => { for ( const name of ["toggleEquipped", "toggleAttuned"] ) await actions[name].call(sheet, {}, target); };
+  warned.length = 0;
+  await both();
+  helm.parent = {documentName: "Actor", uuid: "Actor.other", isOwner: true, items: [helm], statuses: new Set(), system: {}};
+  const {receiveItem} = await import("../module/applications/hand-over.mjs");
+  assert.equal((await receiveItem(sheet.actor, helm, async () => assert.fail("no copy is made"))).created, null);
+  assert.deepEqual([changed, warned.map(text => text.split(":")[0])], [[], Array(3).fill("WILDPATH.SHEET.Unremovable")]);
+  game.user.isGM = true;
+  try { await both(); } finally { game.user.isGM = false; }
+  assert.deepEqual(changed, ["system.active", "system.attunement"]);
+});
+
 test("a subclass is refused without its class or a second time, and taken otherwise", async () => {
   const {sheet} = sheetOf(null);
   const champion = {name: "Champion", type: "subclass", parent: null, system: {identifier: "champion", classIdentifier: "fighter"}};

@@ -14,7 +14,7 @@ const DOMAIN_KEYS = {
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "dc.spell": "spellDc", "dc.feature": "featureDc", "dc.escape": "escapeDc", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
   "speed.dash.feet": "dashFeet", reach: "reach", "spells.prepared": "preparedSpells", breath: "breath", "reach.touch": "reachTouch",
-  range: "range", "range.normal": "rangeNormal", "range.long": "rangeLong", "range.multiplier": "rangeMultiplier", ammunition: "ammunition", "defense.damageThreshold": "damageThreshold", damage: "damage", "damage.melee": "damageMelee",
+  range: "range", "range.normal": "rangeNormal", "range.long": "rangeLong", "range.multiplier": "rangeMultiplier", ammunition: "ammunition", "defense.damageThreshold": "damageThreshold", "attunement.max": "attunementSlots", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", passive: "passive", "passive.perception": "passivePerception", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", healing: "healing", "healing.spell": "healingSpell", "healing.received": "healingReceived",
   "healing.hitDie": "healingHitDie", "damage.received": "damageReceived", tool: "tool", "weapon.simple": "weaponSimple", "weapon.martial": "weaponMartial", "weapon.{item}": "weaponThis",
@@ -137,9 +137,10 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         noAttack: row.offerChange === "succeed", after: !OFFERS_BEFORE.includes(row.offerChange), changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
-      isAttunement: row.kind === "attunement",
+      isAttunement: row.kind === "attunement", isAttunementGroup: row.kind === "attunementGroup", isUnremovable: row.kind === "unremovable",
+      takesGroup: (row.kind === "bonus") && (row.appliesTo === "attunement.max"),
       // A Trigger does not wait for attunement by itself, unlike every other rule.
-      attunements: ((attunes && (at.length === 1) && (row.kind !== "attunement")) || row.attunement)
+      attunements: ((attunes && (at.length === 1) && !["attunement", "attunementGroup"].includes(row.kind)) || row.attunement)
         ? keep({"": `WILDPATH.RULES.Attunement.${row.kind === "trigger" ? "any" : "attuned"}`,
           ...(((row.kind === "trigger") && (row.attunement !== "any")) ? {} : {any: "WILDPATH.RULES.Attunement.any"}), unattuned: "WILDPATH.RULES.Attunement.unattuned"}, row.attunement) : null,
       creatureTypes: (row.kind === "creatureType") ? keep(Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, creatureTypeKey(type)])), row.creatureType) : null,
@@ -177,6 +178,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       recovery: options(CONFIG.WILDPATH.RESOURCE_RECOVERY, "WILDPATH.RULES.Recovery."),
       affects: options(["allies", "enemies", "all"], "WILDPATH.RULES.Affects."),
       abilities: Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])),
+      groupModes: options(["shares", "single", ""], "WILDPATH.RULES.AttuneGroup."),
       attuneAbilities: {"": "", ...Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label]))},
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
       offerSides: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.Side.")},

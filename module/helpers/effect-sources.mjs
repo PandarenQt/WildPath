@@ -473,10 +473,68 @@ export function workingEnchantmentKeys(item) {
  */
 export const ATTUNEMENT_SLOTS = 3;
 
-/** How many magic items a creature is attuned to: its attuned Items and the attuned bindings on its Items. */
-export function attunedCount(items) {
-  return [...(items ?? [])].reduce((count, item) => count + ((item.system?.attunement === "attuned") ? 1 : 0)
-    + [...(item.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment?.attunement === "attuned").length, 0);
+/** What a creature is attuned to, its Items and the bindings on them, as `{item, groups}`: the data of each `AttunementGroup` it has. */
+const attunedThings = items => [...(items ?? [])].flatMap(item => [...((item.system?.attunement === "attuned") ? [attunable(item)] : []),
+  ...[...(item.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment?.attunement === "attuned").map(effect => attunable(item, effect))]);
+const attunable = (item, binding=null) => ({item, groups: rulesOfType(binding ?? item, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP)
+  .filter(rule => evaluateRuleElement(rule, {}).ok).map(rule => rule.data)});
+
+/**
+ * How many of a creature's attunement slots these fill: its attuned Items and the attuned bindings on its Items, those of a
+ * group that `shares` as one, less those in slots of their group alone (`slotsOf`: how many a group has).
+ * shortcut: a thing of several groups with slots takes the first free one; match them exactly if a table meets that.
+ */
+export function attunedCount(items, slotsOf=() => 0, more=[]) {
+  const units = new Map();
+  for ( const thing of [...attunedThings(items), ...more] ) {
+    const key = thing.groups.find(({shares}) => shares)?.group ?? thing;
+    units.set(key, new Set([...(units.get(key) ?? []), ...thing.groups.map(({group}) => group)]));
+  }
+  const free = {};
+  return [...units.values()].sort((a, b) => a.size - b.size).filter(groups => {
+    const own = [...groups].find(group => (free[group] ??= slotsOf(group)) > 0);
+    if ( own ) free[own]--;
+    return !own;
+  }).length;
+}
+
+/**
+ * Why `actor` can't attune to `item` (or to `binding` on it) beside what it is attuned to, as a WILDPATH.SHEET key and its
+ * data, or null: one of a `single` group with another of that group, or no slot left (three, and more with its rules'
+ * `attunement.max` Modifiers; those on `attunement.max.<group>` for that group alone).
+ */
+export function attunementRefusal(item, actor, binding=null) {
+  const slots = domain => Math.trunc(Number(actor.getStatistic?.(domain)?.totalModifier)) || 0;
+  const wanted = attunable(item, binding);
+  const rival = attunedThings(actor.items).find(({groups}) => groups.some(own => wanted.groups.some(({group, single}) => (group === own.group) && (single || own.single))));
+  if ( rival ) return {key: "AttuneSingle", data: {name: item.name, other: rival.item.name}};
+  const max = ATTUNEMENT_SLOTS + slots("attunement.max"), slotsOf = group => slots(`attunement.max.${group}`);
+  const filled = attunedCount(actor.items, slotsOf, [wanted]);
+  return ((filled > max) && (filled > attunedCount(actor.items, slotsOf))) ? {key: "AttuneLimit", data: {max}} : null;
+}
+
+/**
+ * The `Unremovable` rules that hold `item` to `actor` now, its own and those of its working bindings: worn, and attuned if it needs that
+ * (or as the rule's `attunement` says); attuned to, also when not worn.
+ */
+export function unremovable(item, actor=item?.actor ?? null) {
+  if ( !actor || ((item?.system?.active === false) && (item.system.attunement !== "attuned")) ) return [];
+  const context = {actor, actorSystem: actor.system, item, conditions: [...(actor.statuses ?? [])]};
+  return [item, ...[...(item?.effects ?? [])].filter(effect => !effect.disabled && !itemEffectSuppressed(effect))]
+    .flatMap(owner => rulesOfType(owner, RULE_ELEMENT_TYPES.UNREMOVABLE))
+    .filter(rule => attunementLets(item, attunementOf(rule)) && evaluateRuleElement(rule, context).active);
+}
+
+/** The Items of `actor` that ending effects tagged one of `tags` frees (`Unremovable`'s `tags`), each with the update that does. */
+export function freedItems(actor, tags) {
+  return [...(actor?.items ?? [])].flatMap(item => {
+    const rules = unremovable(item, actor);
+    if ( !rules.some(rule => rule.data?.tags?.some(tag => tags.has(tag))) ) return [];
+    // Without its attunement it can come off; what would hold it even then comes off now.
+    const attuned = item.system.attunement === "attuned";
+    return [{item, changes: {...(attuned ? {"system.attunement": "required"} : {}),
+      ...((!attuned || rules.some(rule => attunementOf(rule))) ? {"system.active": false} : {})}}];
+  });
 }
 
 /**
@@ -490,9 +548,12 @@ export function unmetAttunement(item, actor, binding=null) {
 
 /** The `AttunementRequirement` rules of an Item, or of a binding on it. */
 export function attunementRequirements(item, binding=null) {
-  return ((binding ?? item)?.system?.ruleElements ?? []).filter(rule => (rule?.enabled !== false)
-    && (normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT));
+  return rulesOfType(binding ?? item, RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT);
 }
+
+/** The enabled rules of `type` a document stores. */
+const rulesOfType = (document, type) => (document?.system?.ruleElements ?? []).filter(rule => (rule?.enabled !== false)
+  && (normalizeRuleElementType(rule?.type) === type));
 
 const speciesSlug = text => String(text ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
 

@@ -250,3 +250,13 @@ test("a double click searches a dead creature whose sheet its player may not ope
   token.document = {...token.document, hidden: false, actor: {...token.document.actor, statuses: new Set()}};
   assert.equal(token._canView({}, press), false, "nor a living one");
 });
+
+test("what holds itself to its giver is not given away by a player, whose receiver is not asked; the GM hands it over", async t => {
+  const {creature, asked, send} = table(t);
+  const helm = {id: "helm", name: "Helm", type: "gear", system: {quantity: 1, active: true, attunement: "attuned",
+    ruleElements: [{schemaVersion: 1, id: "hold", type: "Unremovable", data: {tags: ["curse"]}}]}};
+  const [ana, bo] = [creature("Ana", "ana", {items: [helm]}), creature("Bo", "bo")];
+  const data = {op: "give", from: ana.uuid, to: bo.uuid, itemId: "helm"};
+  assert.deepEqual([await send("ana", data), asked.length, names(ana)], [{ok: false, reason: "Unremovable"}, 0, ["Helm 1"]]);
+  assert.deepEqual([await send("gm", data), names(bo)], [{ok: true}, ["Helm 1"]]);
+});

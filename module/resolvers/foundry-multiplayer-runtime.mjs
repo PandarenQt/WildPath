@@ -120,7 +120,7 @@ import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {attunementLets, conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -1941,6 +1941,11 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       if ( updates.length ) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
       if ( ends.instead.repeatSave ) void repeatSaves?.(actor, token, ids);
       continue;
+    }
+    // Gear a curse holds to its creature lets go; what its own user gave another creature is no gear of it.
+    for ( const {item, changes} of ends.fromSource ? [] : freedItems(actor, tags) ) {
+      await item.update(changes);
+      endedNames.push(token?.hidden ? shownName(item) : `${shownName(item)} (${token?.name ?? actor.name})`);
     }
     for ( const effect of actor.effects ) if ( ids.includes(effect.id) ) endedNames.push(token?.hidden ? effect.name : `${effect.name} (${token?.name ?? actor.name})`);
     if ( ids.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);

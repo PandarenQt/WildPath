@@ -1870,7 +1870,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   `metadata.tags` also holds its Action's own tags (`landedEffects`, a union with the effect row's: a spell's `spell`
   and `school:`, a potion's `magical`; not on an entry lowering a condition's level), which a `Suppress` rule reads
   (rule-elements.md); no SRD Action is tagged `curse`,
-  so Remove Curse ends nothing new, and `{tags: ["magical"]}` ends magic items' effects.
+  so Remove Curse ends nothing new, and `{tags: ["magical"]}` ends magic items' effects. Gear its creature can't take off for an
+  `Unremovable` rule with one of the tags is freed too (rule-elements.md; not with `fromSource` or `instead`).
 - `{contagions: true}` (2026-11-01): magical contagions, effects whose metadata names one (`metadata.contagion`,
   helpers/contagions.mjs): an Elixir of Health.
 - `{spells: "slot"}` or a level: spells up to that level (Dispel Magic, the level it is cast at). A spell's effects carry
