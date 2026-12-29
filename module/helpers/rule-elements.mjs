@@ -1399,13 +1399,13 @@ function creatureTypeRuleElement(ruleElement) {
   return success({creatureTypes: [{creatureType, ...(subtype === undefined ? {} : {subtype}), source: ruleElementSource(ruleElement)}]});
 }
 
-const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"]);
+const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage", "roll-twice", "minimum-die"]);
 /** The domains each of these outcomes is read on: a RollOutcome on none of its own is refused, a new outcome's on any other. */
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
   "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
-  "ability-damage": /^damage(\.|$)/
+  "ability-damage": /^damage(\.|$)/, "roll-twice": /^healing\.hitDie$/, "minimum-die": /^healing\.hitDie$/
 });
 
 /**
@@ -1449,7 +1449,9 @@ function rollOutcomeRuleElement(ruleElement) {
   // too (Two-Weapon Fighting).
   // `automatic-failure` and `automatic-success` on `check` too: an Action's check then fails or succeeds unrolled.
   // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
-  // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `maximum` on `damage.*`:
+  // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `roll-twice`, there alone:
+  // each of those dice is rolled twice and the higher kept; `minimum-die`: one showing less than `threshold` counts as it.
+  // `maximum` on `damage.*`:
   // its attack's own damage dice (not extra damage) are at their highest, unrolled (Sword of Sharpness against an object,
   // `attack.targetType` "object"). `damage-types` on `damage.*`: its attack's own damage parts may each deal one of
   // `damageTypes` instead of their own, picked for each creature hit as an ExtraDamage's `damageTypes` are (Exceptional
@@ -1462,10 +1464,10 @@ function rollOutcomeRuleElement(ruleElement) {
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
-    "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"].includes(data.outcome) ) {
+    "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage", "roll-twice", "minimum-die"].includes(data.outcome) ) {
     return handlerFailure("RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
-      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled or ability-damage.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled, ability-damage, roll-twice or minimum-die.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
   const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
@@ -1496,6 +1498,9 @@ function rollOutcomeRuleElement(ruleElement) {
   if ( (data.outcome === "minimum-natural") && !(Number.isInteger(threshold) && (threshold >= 1) && (threshold <= 20)) ) {
     return handlerFailure("A minimum-natural RollOutcome needs a threshold from 1 to 20.");
   }
+  if ( (data.outcome === "minimum-die") && !(Number.isInteger(threshold) && (threshold >= 2) && (threshold <= 12)) ) {
+    return handlerFailure("A minimum-die RollOutcome needs a threshold from 2 to 12.");
+  }
   // A die is never rerolled on every face, so the reader keeps it below each die's faces.
   if ( (data.outcome === "reroll") && !(Number.isInteger(threshold) && (threshold >= 1) && (threshold <= 19)) ) {
     return handlerFailure("A reroll RollOutcome needs a threshold from 1 to 19.");
@@ -1504,7 +1509,7 @@ function rollOutcomeRuleElement(ruleElement) {
   if ( (data.outcome === "reroll") && domains.some(domain => !["healing", "healing.spell"].includes(domain)) ) {
     return handlerFailure("A reroll RollOutcome applies to healing or healing.spell only.");
   }
-  const thresholded = ["critical-range", "minimum-natural", "reroll"].includes(data.outcome) && !widens;
+  const thresholded = ["critical-range", "minimum-natural", "minimum-die", "reroll"].includes(data.outcome) && !widens;
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
       ...(["ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),

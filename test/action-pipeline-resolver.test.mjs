@@ -8,7 +8,7 @@ import {
   RESOLUTION_REQUEST_TYPES,
   RESOLUTION_STATE_STATUS
 } from "../module/helpers/resolution-state.mjs";
-import {ROLL_TYPES, rollFormulaForRequest} from "../module/helpers/rolls.mjs";
+import {ROLL_TYPES, rollBounds, rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {targetLookupRefs} from "../module/helpers/target-actor-refs.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../module/helpers/automation-events.mjs";
 import {
@@ -2252,6 +2252,15 @@ test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: u
   const done = answerRoll(waiting, {total: 3}).state;
   assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
   assert.deepEqual(done.input.healing.components.map(component => [component.id, component.amount]), [["dice", 10], ["boost", 3]]);
+
+  // Each die rolled twice, the higher kept, and none below a 3: a typed total is held to what those dice can come to.
+  const rolledAs = hitDie => vigor({context: {hitDie: {maximum: false, factor: 1, ...hitDie}}}).pendingRequests[0].validation.formula;
+  assert.equal(rolledAs({twice: true, minimumDie: 3}), "2d10min3kh + 2d8min3kh + 2d8min3kh + 3");
+  assert.equal(rolledAs({minimumDie: 9}), "1d10min9 + 2d8min8 + 3", "never above the die's own faces");
+  const kept = vigor({context: {hitDie: {maximum: false, factor: 1, twice: true, minimumDie: 3}}});
+  assert.deepEqual(healingPlansOn(answerRoll(kept, {total: 29}).state, "token-ally"), [[1, 30]], "10 + 8 + 8 and 3");
+  assert.deepEqual(rollBounds(kept.pendingRequests[0].payload.rollRequest), {formula: "2d10min3kh + 2d8min3kh + 2d8min3kh + 3", min: 12, max: 29});
+  assert.deepEqual(healingPlansOn(vigor({context: {hitDie: {maximum: true, factor: 1, twice: true}}}), "token-ally"), [[1, 30]], "at its highest, one die each");
 
   const own = vigor({appliesTo: "source", context: {hitDie: {maximum: true, factor: 2}}});
   assert.equal(own.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "its own healing is unrolled too");

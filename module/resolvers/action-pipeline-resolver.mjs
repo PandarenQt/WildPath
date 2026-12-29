@@ -6,7 +6,7 @@ import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../hel
 import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
-import {hitDiceSpend} from "../helpers/spellcasting.mjs";
+import {hitDiceSpend, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
 import {pushDistance, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
@@ -867,8 +867,8 @@ function damagedHealth(state, target) {
 /**
  * `damage.reduced`, once the Action's damage is planned: its targets are the creatures a reaction's reduction took damage
  * off (riderDurability's entries, which carry their reactor `by` and its Action `actionId`), its source the creature
- * dealing it. `data.reducers.<reactor Token id>` is `{target, to, actionId}`: whom it reduced and the damage that creature
- * still takes from it (planTaken: Temporary Hit Points it loses count, so they never make it 0), read by the reactor's own
+ * dealing it. `data.reducers.<reactor Token id>` is `{target, to, amount, actionId}`: whom it reduced, how much it took off
+ * (never more than there was to take: "dealing the damage reduced to the attacker") and the damage that creature still takes (planTaken: Temporary Hit Points it loses count, so they never make it 0), read by the reactor's own
  * Trigger as `reducers.{self}` (Deflect Attacks' Redirect when `to` is 0, a homebrew ward on any reduction). Tags as the
  * damage events' (attackEventTags) and the reduced damage's types (`damage:<type>`; `data.damageTypes` in component
  * order: what `damageTypeFrom: "event"` takes). A zeroed creature is not one of damage.applied's targets. Null when no
@@ -890,7 +890,9 @@ function damageReducedReactionEvent(state) {
     reduced.push(entry.target);
     for ( const application of applied ) {
       const {by, actionId} = byId.get(application.id);
-      reducers[by] = {target: entry.target?.tokenId ?? null, to: planTaken(entry.plan), actionId: actionId ?? null};
+      // What it took off in all: each of the Action's hits (`every`), or each creature it protected, counts.
+      const amount = (reducers[by]?.amount ?? 0) + Number(application.appliedAmount);
+      reducers[by] = {target: entry.target?.tokenId ?? null, to: planTaken(entry.plan), amount, actionId: actionId ?? null};
     }
     results.push(entry.plan.metadata.originalDamageResult);
   }
@@ -3167,7 +3169,8 @@ function unrolledDamage(state) {
  * Overchannel) is not rolled: each of its dice is at its highest. `{values, state}` once all have one, else `{stop}`.
  * `hit`: the hit it is the damage of (its critical, its target); `store(values)`: what to keep of it while it waits.
  * Healing paid with Hit Point Dice (`metadata.hitDie: {count, minimum?}`, spend-amount's stamp) reads its creature's Hit
- * Die outcomes (`context.hitDie: {maximum, factor}`): unrolled at its highest under `maximum`, and its amount floored at
+ * Die outcomes (`context.hitDie: {maximum, factor, twice?, minimumDie?}`): each of its dice rolled twice or at least a
+ * face (withHitDieOutcomes), unrolled at its highest under `maximum`, and its amount floored at
  * `minimum` per die, then multiplied by `factor`, as a rest's spend is (hitDiceSpend). Damage paid with them is not.
  */
 function rollEachComponent(state, input, {id, kind, rollType, request, values, hit=null, store=null}) {
@@ -3181,7 +3184,9 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
     if ( index < 0 ) return {values, state: current};
     const hitDie = ((kind === "healing") || (kind === "ownHealing")) ? components[index].metadata?.hitDie : null;
     const requestId = requestIdFor(current, index ? `${request}:${index}` : request);
-    const build = () => componentRollRequestForState(current, input, {kind, rollType, requestId, index, values, hit});
+    const asked = hitDie ? {...values, components: components.map((component, at) => ((at === index)
+      ? {...component, expression: withHitDieOutcomes(component.expression, outcomes)} : component))} : values;
+    const build = () => componentRollRequestForState(current, input, {kind, rollType, requestId, index, values: asked, hit});
     const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
     // One component its creature's rules maximize (`metadata.maximized`: a RollOutcome `maximum` on its damage or its healing).
     const highest = maximized || (["damage", "healing"].includes(kind) && (components[index].metadata?.maximized === true));
@@ -3234,7 +3239,7 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
 function highestRoll(rollRequest) {
   const bounds = isCompoundRoll(rollRequest.definition?.components?.[0]?.expression) ? rollBounds(rollRequest) : null;
   if ( bounds ) return bounds.max;
-  return (rollRequest.definition?.dice ?? []).reduce((total, die) => total + ((Number(die.number) || 0) * (Number(die.faces) || 0)),
+  return (rollRequest.definition?.dice ?? []).reduce((total, die) => total + ((die.modifiers?.includes("kh") ? 1 : Number(die.number) || 0) * (Number(die.faces) || 0)),
     Number(rollRequest.definition?.modifierTotal) || 0);
 }
 

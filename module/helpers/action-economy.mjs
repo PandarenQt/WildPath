@@ -28,6 +28,9 @@ export const ECONOMY_CAPABILITIES = Object.freeze({
   LAIR_ACTION: "lair-action"
 });
 
+/** Not one of the turn's own above, which an Action used by another one is free of and turning a toggle off still costs. */
+const TEMPORARY_HIT_POINTS = "temporary-hit-points";
+
 export const ECONOMY_REFRESH = Object.freeze({
   TURN_START: "turnStart",
   ROUND_START: "roundStart",
@@ -87,8 +90,20 @@ export const BUILTIN_ECONOMY_RESOURCE_DEFINITIONS = Object.freeze({
     refreshPolicies: [ECONOMY_REFRESH.TURN_START],
     priority: 10,
     source: {type: "base", slug: "movement"}
+  }),
+  "economy.temporary-hit-points": Object.freeze({
+    id: "economy.temporary-hit-points",
+    category: TEMPORARY_HIT_POINTS,
+    unit: ECONOMY_UNITS.POINTS,
+    paymentCapabilities: [TEMPORARY_HIT_POINTS],
+    refreshPolicies: [],
+    priority: 10,
+    source: {type: "actor", slug: "temporaryHealth"}
   })
 });
+
+/** The resource a creature's Temporary Hit Points pay a cost from; no counter of the turn, so no bar lists it. */
+export const TEMPORARY_HIT_POINTS_ID = "economy.temporary-hit-points";
 
 /** What counts as casting with the slot it spends: a spell, and the 2014 Divine Smite, which is none. */
 export const SLOT_CAST_TAGS = Object.freeze(["spell", "smite"]);
@@ -164,6 +179,12 @@ export function economyResourcesFromActorResources(actorSystem, slotTurn=actorSy
       maximum: pool.max,
       source: {type: "actor", slug: actorResourceId}
     }));
+  }
+
+  // Not in a 2014 form, whose own Hit Points they are.
+  const temporary = Number(actorSystem?.resources?.health?.temp) || 0;
+  if ( (temporary > 0) && !(Number(actorSystem?.formHealth) > 0) ) {
+    resources.push(createBuiltinEconomyResource(TEMPORARY_HIT_POINTS_ID, {current: temporary, maximum: temporary}));
   }
 
   // Pact Magic slots pay for a slot of any level up to theirs, and the spell is cast at their level.

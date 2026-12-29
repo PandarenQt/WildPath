@@ -23,30 +23,54 @@ export const hitDiePoolId = (faces) => `hit-die.d${faces}`;
  * 2014: 0). Each die counts as at least what reaches that minimum (its `min`, as Great Weapon Fighting's), so the dice's
  * total alone, typed physical dice too, gives the healing: the total plus the modifier per die.
  * A creature's Hit Die outcomes (`hitDieOutcomes`) change it: `maximum` gives `fixed`, the dice's total unrolled (each
- * die its largest face), and `factor` multiplies the healing once floored.
+ * die its largest face), `twice` rolls each die twice and keeps the higher, `minimumDie` is a face a lower one counts as,
+ * and `factor` multiplies the healing once floored.
  */
-export function hitDiceSpend(count, faces, modifier, { minimum = 1, maximum = false, factor = 1 } = {}) {
+export function hitDiceSpend(count, faces, modifier, { minimum = 1, maximum = false, factor = 1, twice = false, minimumDie = 0 } = {}) {
     // A floor above the die (a modifier of -faces or less) leaves every die at its minimum: the healing's own floor.
-    const floor = Math.min(minimum - modifier, faces);
-    return { formula: `${count}d${faces}${floor > 1 ? `min${floor}` : ""}`, fixed: maximum ? count * faces : null,
+    const floor = Math.min(Math.max(minimum - modifier, minimumDie), faces);
+    const least = floor > 1 ? `min${floor}` : "";
+    return { formula: twice ? Array(count).fill(`2d${faces}${least}kh`).join(" + ") : `${count}d${faces}${least}`, fixed: maximum ? count * faces : null,
         // shortcut: a doubled heal doubles the modifier part too (Q154 (b) default); split it if the owner rules otherwise.
         healing: (total) => factor * Math.max(count * minimum, total + (count * modifier)) };
 }
 /**
  * What a creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `maximum` (Potion of
  * Vitality: each die heals its largest face, unrolled) and `factor` (2 under any `double`, Periapt of Wound Closure;
- * two doubles still give 2).
+ * two doubles still give 2), and only where a rule gives them, `twice` (`roll-twice`: each die rolled twice, the higher
+ * kept) and `minimumDie` (the highest `minimum-die` threshold: a die that shows less counts as it).
  */
 export function hitDieOutcomes(outcomes = []) {
+    const minimumDie = Math.max(0, ...outcomes.filter(entry => entry?.outcome === "minimum-die").map(entry => Number(entry.threshold) || 0));
     return { maximum: outcomes.some(entry => entry?.outcome === "maximum"),
-        factor: outcomes.some(entry => entry?.outcome === "double") ? 2 : 1 };
+        factor: outcomes.some(entry => entry?.outcome === "double") ? 2 : 1,
+        ...(outcomes.some(entry => entry?.outcome === "roll-twice") ? { twice: true } : {}), ...(minimumDie > 1 ? { minimumDie } : {}) };
+}
+/**
+ * The healing expression an Action pays with Hit Point Dice, each of its dice as its creature's `twice` and `minimumDie`
+ * have it: a die of its own that keeps the higher of two (`keepHighest`), and a face none counts below (`faceMinimum`).
+ */
+export function withHitDieOutcomes(expression, { twice = false, minimumDie = 0 } = {}) {
+    if (!expression || (typeof expression !== "object") || (!twice && !minimumDie))
+        return expression;
+    if (Array.isArray(expression))
+        return expression.map(part => withHitDieOutcomes(part, { twice, minimumDie }));
+    if (expression.type !== "dice")
+        return Object.fromEntries(Object.entries(expression).map(([key, part]) => [key, withHitDieOutcomes(part, { twice, minimumDie })]));
+    const { bonus, ...dice } = expression;
+    const floored = minimumDie > 1 ? { ...dice, faceMinimum: Math.min(minimumDie, Number(dice.faces ?? dice.sides) || minimumDie) } : dice;
+    if (!twice)
+        return (bonus == null) ? floored : { ...floored, bonus };
+    const { count, ...one } = floored;
+    return { type: "add", terms: [...Array.from({ length: Number(one.number ?? count ?? 1) || 0 }, () => ({ ...one, number: 2, keepHighest: true })),
+            ...((bonus == null) ? [] : [bonus])] };
 }
 /**
  * An Action's `context.hitDie`, its creature's Hit Die outcomes (`hitDieOutcomes`), for the healing it pays with Hit
  * Point Dice (`metadata.hitDie`) to read; nothing when they change nothing, so an ordinary Action's context is unchanged.
  */
 export function hitDieContext(outcomes) {
-    return (outcomes && (outcomes.maximum || (outcomes.factor !== 1))) ? { hitDie: { ...outcomes } } : {};
+    return (outcomes && (outcomes.maximum || (outcomes.factor !== 1) || outcomes.twice || outcomes.minimumDie)) ? { hitDie: { ...outcomes } } : {};
 }
 /**
  * 2014: a Long Rest gives back spent Hit Dice up to half of all of them (at least one), the largest dice first (a

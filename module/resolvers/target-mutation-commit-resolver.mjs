@@ -3,6 +3,7 @@ import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {commitActorUpdateOperation, createActorUpdateTransactionOperation, rollbackActorUpdateOperation} from "./resolution-transaction-resolver.mjs";
 import {
   commitActorDurabilityMutationPlan,
+  landedHealingPlan,
   rebaseActorDurabilityMutationPlan,
   revertActorDurabilityMutationPlan
 } from "./durability-resolver.mjs";
@@ -91,9 +92,9 @@ export function prepareTargetMutationCommitOperations({
           const plan = rebaseActorDurabilityMutationPlan(snapshotActor(actor), innerPlan);
           if ( !await commitActorDurabilityMutationPlan(actor, plan, {persistencePort, deferEndings: true}) ) throw new Error("Target Actor commit adapter returned false.");
           operation.updates = clonePlain(plan.updates);
-          operation.metadata.mutationPlan = clonePlain({...mutationPlan, plan});
           // What landed, for a rollback: the document may have refused part of it (no healing under Chill Touch).
           commitResult = {ok: true, plan, landed: snapshotActor(actor)};
+          operation.metadata.mutationPlan = clonePlain({...mutationPlan, plan: landedHealingPlan(plan, commitResult.landed)});
           return true;
         }),
         // Its last Temporary Hit Points gone: what lasts while it has them ends once the whole transaction has committed,

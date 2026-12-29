@@ -899,6 +899,19 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   does). Not raised: for a roll from the sheet or tracker (its card has no DC and stays open to rerolls), a death save, an
   Action that was cancelled or refused, a save to stay above 0 Hit Points, or a test of the Action such a Trigger itself
   ran or of one that Action used (so two never answer each other for ever).
+- `healing.received` (2026-12-29) is raised on a creature that regained Hit Points, whoever healed it: once per Action, after
+  it completed (`reportHealed`), and once per write outside an Action (Hit Dice, a rest, an edit; `WildPathActor#_onUpdate`).
+  `event.data` is `{amount, overheal, self, healer}`: the Hit Points it got back, what its maximum left over, whether its own
+  Action or Hit Dice gave them, and the healer's `{actorId, tokenId}` (null for a write outside an Action), plus
+  `hitDice: true` for a rest's Hit Dice. Its tags are the Action's, any spell `magical` too, and its target is the healer
+  (`trigger-target`). Example, "healing beyond your maximum becomes Temporary Hit Points": `{event: "healing.received",
+  predicate: {atLeast: {path: "event.data.overheal", value: 1}}, action: {..., healing: [{id: "extra", healingType:
+  "temporary", expression: {type: "context", path: "event.data.overheal"}}]}}`. Not raised for a creature that got nothing
+  back (already at its maximum: its healer reads that on `action.completed`), for Temporary Hit Points, for Hit Points a
+  higher maximum or a transformation brings, for a rollback, nor for healing the Action of such a Trigger gives, so healing
+  that heals never loops. `overheal` counts what the healing was to give, not what the creature's own `healing.received`
+  Modifiers would add or scale it by (halved healing tells too much), and is 0 outside an Action. (`healing.applied` is another name: only a `kind: "healer"` or
+  `"shared-healing"` rule reads it.) The Trigger row offers it.
 - `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
   has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
   as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die
@@ -1063,6 +1076,13 @@ A die rolled again counts by its new face, a dropped one not at all, and a roll 
 the faces are not known (a typed total that several faces could make, fixed or maximized damage) `dice` is absent and every
 predicate on it is false. A typed total only one answer fits (one die and a number: "1d8 + 3" typed as 11; every die at its
 lowest or highest) tells its faces. An amount that reads absent dice cannot be worked out, so gate it with such a predicate.
+
+**The healing just given (2026-12-29).** `action.completed` also tells what the Action's own healing came to, as
+`event.data.healing` (`healingFacts`): `total` before any maximum, the `amount` regained and the `overheal`, over every
+creature and for each under `targets.<place>` (`{actorId, tokenId, amount, overheal}`), and its `dice` as above
+(`healing.dice.total`, `healing.dice.parts.<component id>`). It is absent when the Action healed nobody; Temporary Hit
+Points are no healing. "When your spell heals more than its target can take, you gain that many Temporary Hit Points": an
+`action.completed` Trigger with `{atLeast: {path: "event.data.healing.overheal", value: 1}}`.
 
 **Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
 only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,
@@ -1789,24 +1809,29 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   (extra damage, a rider's or a choice's with none of its own, `critical-dice`, Graze) reads the new one. A blade that burns for a minute is
   `{domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true}` on a timed effect.
 
-**Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
-fields, change the Hit Point Dice its creature spends:
+**Hit Point Dice outcomes (2026-11-28, wave E HDS).** `RollOutcome` outcomes on `healing.hitDie` change the Hit
+Point Dice its creature spends:
 - `maximum`: each die heals its largest face, unrolled (Potion of Vitality's Full of Vitality effect).
 - `double`: the dice's healing, after its floor, is doubled (Periapt of Wound Closure). Two `double`s still give 2.
+- `roll-twice` (2026-12-29): each die is rolled twice and the higher kept (`2d8kh` a die, not the better of two totals).
+- `minimum-die` (2026-12-29): a die that shows less than `threshold` (2 to 12) counts as it, never above its largest face;
+  the highest threshold counts. "Treat a 1 or 2 on a Hit Point Die as a 3": `{"domains": ["healing.hitDie"], "outcome":
+  "minimum-die", "threshold": 3}`. Both are read on `healing.hitDie` alone, and may apply together.
 
-`hitDieOutcomes(outcomes)` (spellcasting) reads them into `{maximum, factor}`; `WildPathActor#hitDieOutcomes()` asks its
+`hitDieOutcomes(outcomes)` (spellcasting) reads them into `{maximum, factor, twice?, minimumDie?}`; `WildPathActor#hitDieOutcomes()` asks its
 own rules. A Short Rest's spend (`spendHitDice`) passes them to `hitDiceSpend`, whose `fixed` is the unrolled total under
 `maximum`: no dice prompt, the healing posted as a plain chat line (`WILDPATH.REST.HitDice`), the ruleset minimum still
 applied. Example: `{"type": "RollOutcome", "data": {"domains": ["healing.hitDie"], "outcome": "maximum"}}` on an
 effect lasting an hour. Other uses: a shrine or tonic doubling rest healing. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
 (b) default).
 
-An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor}` from its creature's
+An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor, twice?, minimumDie?}` from its creature's
 `hitDieOutcomes()`, or from the reactor's for a reaction child, and only when they change something (`hitDieContext`,
 spellcasting). The pipeline's `rollEachComponent` reads it for a healing or own-healing component that spend-amount
 stamped `metadata.hitDie = {count, minimum?}` (action-configuration.md, Several pools):
 - Under `maximum` the component is not rolled: each die is at its largest face, plus its flat part. Other components
   still roll.
+- Under `twice` or `minimumDie` its dice are rolled so (`withHitDieOutcomes`), a typed total held to what they can come to.
 - Its amount is then `factor * max(count * minimum, amount)`, through `hitDiceSpend`'s own rule. It is set once with the
   amount, so a resumed state never floors or doubles it again.
 - There is no ruleset floor: an Action's floor is its own `minimum` (Lifedrinker's "minimum of 1").

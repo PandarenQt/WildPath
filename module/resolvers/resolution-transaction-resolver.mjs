@@ -131,8 +131,9 @@ function prepareResolutionTransactionOperations(operations, persistencePort) {
 
 /* -------------------------------------------- */
 
-export async function commitActorUpdateOperation(operation) {
-  return writeActorUpdates(operation, operation.updates, {metadata: operation.metadata ?? {}}, "Actor persistence update failed.");
+/** `updateOptions`: the document update's own options (`{wildpath: {...}}`), if it needs any. */
+export async function commitActorUpdateOperation(operation, updateOptions=null) {
+  return writeActorUpdates(operation, operation.updates, {metadata: operation.metadata ?? {}, ...(updateOptions ? {operation: updateOptions} : {})}, "Actor persistence update failed.");
 }
 
 export async function rollbackActorUpdateOperation(operation) {

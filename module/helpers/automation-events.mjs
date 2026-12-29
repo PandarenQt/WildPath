@@ -67,6 +67,10 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // Its creature's check, save or attack roll in a completed Action, rerolls and offers settled (`{test, ability, skill,
   // success, natural, total, margin}`): "when you roll a natural 1 on a save".
   TEST_RESOLVED: "test.resolved",
+  // Its creature regained Hit Points, from an Action, Hit Dice, a rest or an edit, whoever healed it (`{amount, overheal,
+  // self, healer}`, `hitDice` too for Hit Dice): never Temporary Hit Points, nor a write that is no healing (`notHealing`)
+  // or a rollback. Not `healing.applied`, which names a healer's own rewards.
+  HEALING_RECEIVED: "healing.received",
   // Its creature rolled its death save at its turn's start and the outcome counts (`{success, natural, total, margin,
   // successes, failures, stable, died}`): the dying adapter raises it, never as a `test.resolved`.
   DEATH_SAVE_RESOLVED: "deathSave.resolved",

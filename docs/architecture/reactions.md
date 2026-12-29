@@ -698,11 +698,13 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   (`action.reaction.after-damage-reduced`, timing `after-damage-reduced`): a `damage.reduced` event in its `interrupt`
   phase. Its targets are the creatures reduced, its source the creature dealing the damage, its tags the damage events'
   (`attackEventTags`: kind, `hit`, `critical`, `weapon:<id>`, ...) and the reduced damage's `damage:<type>`, those types
-  also as `data.damageTypes` in component order. `data.reducers` is keyed by each reducer's Token id: `{target, to, actionId}`, the creature it reduced, the
+  also as `data.damageTypes` in component order. `data.reducers` is keyed by each reducer's Token id: `{target, to, amount, actionId}`, the creature it reduced, the
   damage that creature still takes from it (Hit Points plus Temporary Hit Points lost, after any Resistance that
   follows: 2024 order, so Temporary Hit Points absorbing the rest never make it 0) and the reducing Action's id. A
   Trigger reads its own as `event.data.reducers.{self}`; `atMost` on a missing path fails, so a creature that reduced
-  nothing is never offered. The window does not open when no reaction reduced anything (an Immunity leaves a reduction
+  nothing is never offered. `amount` is what its reaction took off, over every hit, never more than there was to take: its
+  Action reads it as a value (`{type: "context", path: "event.data.reducers.{self}.amount"}`: "deal the damage reduced to
+  the attacker"). The window does not open when no reaction reduced anything (an Immunity leaves a reduction
   nothing to take), and a creature brought to 0 is still not one of `damage.applied`'s targets (Hellish Rebuke is not
   offered to it). The reduction entry carries `by` and `actionId` in memory only (`riderDurability`); planning ignores
   them.

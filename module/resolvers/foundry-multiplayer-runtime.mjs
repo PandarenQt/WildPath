@@ -113,7 +113,7 @@ import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
-import {damageFacts} from "../helpers/damage-facts.mjs";
+import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
@@ -2215,17 +2215,23 @@ const idsOf = target => ({actorId: target?.actorId ?? null, tokenId: target?.tok
  * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
  * `metamagic:<option>`; actionTags' `heals` when it restores Hit Points other than Temporary Hit Points: Starry Form's
  * Chalice); its targets; its definition id, cast level and resolution id; and what it dealt after defenses (damageFacts:
- * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it.
+ * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it, and what
+ * its own healing gave (`healing`, healingFacts; absent when it healed nobody), a reward or a shared healing with a plan of its own apart.
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const tags = actionTags(definition);
   const cast = tags.includes("spell") && !isFollowUp(definition);
+  // Its own healing alone carries what it comes from (healingMetadata).
+  const healing = healingFacts(healingPlansOf(state).filter(({plan}) => plan?.metadata?.healingTags));
   return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
   targets: (state?.targets ?? []).map(idsOf),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
-    resolutionId: state?.id ?? null, ...damageFacts(dealtDamageResults(state))}};
+    resolutionId: state?.id ?? null, ...damageFacts(dealtDamageResults(state)), ...(healing ? {healing} : {})}};
 }
+
+/** A resolution's healing plans, `{target, targetRef, plan}`, as they committed. */
+const healingPlansOf = state => (state?.mutationPlans ?? []).filter(entry => ["healing", "durabilityHealing"].includes(entry?.type));
 
 /**
  * The other Actions its drawn options use (`useAction`: a Beholder's Eye Rays' ray), each once, with the creatures that
@@ -2274,7 +2280,7 @@ export const COMPLETION_STEPS = Object.freeze({
   endEffectsWhenChecked, endEffectsWhenEscaped, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
   markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
-  reportTests, actionCompletedFollowUps, raiseActionPoolChanges
+  reportTests, reportHealed, actionCompletedFollowUps, raiseActionPoolChanges
 });
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
@@ -2317,6 +2323,9 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   // Nor the `test.resolved` Triggers of what it rolled or made roll.
   steps.reportTests({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A test trigger failed", error));
+  // Nor the `healing.received` Triggers of those it healed.
+  steps.reportHealed({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | A healing trigger failed", error));
   // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
   await steps.releaseHeldSpell({options: {actor}, state});
 }
@@ -2394,6 +2403,9 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Each creature's `test.resolved` Triggers, for its d20s here (its checks and attacks, its targets' saves).
   steps.reportTests(event, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A test trigger failed", error));
+  // Each creature's `healing.received` Triggers, for the Hit Points it regained here.
+  steps.reportHealed(event, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | A healing trigger failed", error));
   // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
   // those Actions have run (`holdUntil`).
   return steps.actionCompletedFollowUps(event, {automation, fromUuid,
@@ -2545,9 +2557,9 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
 /** What reportTests keys a test by, found in the id of every resolution that answers it, however far down. */
 const TEST_KEY = /:test:(check|save|attack):\d+(:|$)/;
 
-/** Whether a creature has a Trigger on `test.resolved`, so a creature without one costs no event. */
-const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? []), ...summonedOwners(actor)].some(owner => normalizeArray(owner.system?.ruleElements)
-  .some(rule => (rule?.type === "Trigger") && ((rule.data?.event ?? rule.data?.eventType ?? rule.data?.match?.type) === AUTOMATION_EVENT_TYPES.TEST_RESOLVED)));
+/** Whether a creature has a Trigger on `event`, so a creature without one costs no event. */
+const answersEvent = (actor, event) => [...(actor?.items ?? []), ...(actor?.effects ?? []), ...summonedOwners(actor)].some(owner => normalizeArray(owner.system?.ruleElements)
+  .some(rule => (rule?.type === "Trigger") && ((rule.data?.event ?? rule.data?.eventType ?? rule.data?.match?.type) === event)));
 
 /**
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
@@ -2610,9 +2622,45 @@ export async function reportTests({resolutionId, options, state, initiatorUserId
   const runs = await Promise.all(tests.map(async ({test, target, targets, data}, index) => {
     const placed = !target ? own : own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? "")) ?? null;
     const actor = target ? placed?.actor ?? placed : options?.actor ?? own?.actor ?? null;
-    if ( !answersTests(actor) ) return [];
+    if ( !answersEvent(actor, AUTOMATION_EVENT_TYPES.TEST_RESOLVED) ) return [];
     return automation.dispatch(AUTOMATION_EVENT_TYPES.TEST_RESOLVED, {actor, token: placed?.actor ? placed : creatureToken(actor), tags, targets, data,
       key: `${resolution}:test:${test}:${index}`, initiatorUserId: target ? null : initiatorUserId});
+  }));
+  return runs.flat();
+}
+
+/**
+ * `healing.received` on each creature a completed resolution gave Hit Points back, once for all it regained: `{amount,
+ * overheal, self, healer, actionDefinitionId, resolutionId}`, its healer as the target, tagged as the Action is, any spell
+ * `magical` too. Never for healing an Action such a Trigger ran gave, however far down (`:healed:` in its id), so healing
+ * that heals does not loop. A write outside an Action tells its own (WildPathActor#_onUpdate).
+ */
+export async function reportHealed({resolutionId, state, initiatorUserId=null}={}, {automation, fromUuid=globalThis.fromUuid}={}) {
+  const resolution = String(resolutionId ?? state?.id ?? "");
+  if ( !automation || resolution.includes(":healed:") ) return [];
+  const healed = new Map();
+  for ( const entry of healingPlansOf(state) ) {
+    const {amount, overheal} = regainedOf(entry.plan);
+    if ( !(amount > 0) ) continue;
+    const target = entry.target ?? {};
+    const key = String(target.tokenId ?? target.uuid ?? target.actorRef ?? entry.targetRef ?? "");
+    const before = healed.get(key);
+    healed.set(key, {target: {...target, uuid: target.uuid ?? target.actorRef ?? entry.targetRef},
+      amount: (before?.amount ?? 0) + amount, overheal: (before?.overheal ?? 0) + overheal});
+  }
+  if ( !healed.size ) return [];
+  const own = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
+  const {tags, data} = actionCompletedEvent({state});
+  const healer = state?.source ? idsOf(state.source) : null;
+  const runs = await Promise.all([...healed.values()].map(async ({target, amount, overheal}) => {
+    const placed = own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? "")) ?? null;
+    const actor = placed?.actor ?? placed;
+    if ( !answersEvent(actor, AUTOMATION_EVENT_TYPES.HEALING_RECEIVED) ) return [];
+    const self = (healer?.tokenId && target.tokenId) ? healer.tokenId === target.tokenId : Boolean(healer?.actorId) && (healer.actorId === target.actorId);
+    return automation.dispatch(AUTOMATION_EVENT_TYPES.HEALING_RECEIVED, {actor, token: placed?.actor ? placed : creatureToken(actor),
+      tags: [...tags, ...((tags.includes("spell") && !tags.includes("magical")) ? ["magical"] : [])], targets: healer ? [healer] : [],
+      data: {amount, overheal, self, healer, actionDefinitionId: data.actionDefinitionId, resolutionId: data.resolutionId},
+      key: `${resolution}:healed:${actor.uuid ?? actor.id}`, initiatorUserId: self ? initiatorUserId : null});
   }));
   return runs.flat();
 }

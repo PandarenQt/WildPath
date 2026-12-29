@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {casterLevel, deriveClassData, effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, pactMagic, preparedSpellLimit, spellSlots,
+import {casterLevel, deriveClassData, effectiveSpellcasting, hitDiceSpend, hitDieContext, hitDieOutcomes, pactMagic, preparedSpellLimit, spellSlots,
   isUnprepared, preparedSpellCount, preparesSpell, spellBaseLevel, spellChoiceProblem, spellChoices, spellChoiceToggle, longRestHitDice
 } from "../module/helpers/spellcasting.mjs";
 
@@ -21,6 +21,10 @@ test("spent Hit Dice heal each roll plus Fortitude, at least 1 a die (2024) or 0
 test("Hit Die outcomes: maximum gives the unrolled total, a factor doubles the floored healing, two doubles give 2", () => {
   assert.deepEqual(hitDieOutcomes([]), {maximum: false, factor: 1});
   assert.deepEqual(hitDieOutcomes([{outcome: "double"}, {outcome: "double"}]), {maximum: false, factor: 2});
+  assert.deepEqual(hitDieOutcomes([{outcome: "roll-twice"}, {outcome: "minimum-die", threshold: 3}, {outcome: "minimum-die", threshold: 2}]),
+    {maximum: false, factor: 1, twice: true, minimumDie: 3});
+  assert.equal(hitDiceSpend(1, 6, -2, {minimumDie: 2, twice: true}).formula, "2d6min3kh", "the higher of its floors");
+  assert.deepEqual(hitDieContext({maximum: false, factor: 1, minimumDie: 3}), {hitDie: {maximum: false, factor: 1, minimumDie: 3}});
   assert.deepEqual(hitDieOutcomes([{outcome: "maximum"}, {outcome: "evasion"}]), {maximum: true, factor: 1});
   assert.equal(hitDiceSpend(2, 8, 2).fixed, null, "rolled as before");
   const full = hitDiceSpend(2, 8, 2, {maximum: true});

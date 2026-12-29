@@ -1,4 +1,5 @@
 import {
+  TEMPORARY_HIT_POINTS_ID,
   economyResourcesFromActorResources,
   normalizeActivationCost,
   resolvePaymentOptions,
@@ -40,7 +41,8 @@ export function createActionBarViewModel({
     ?? normalizeEntityRef(actor, {kind: ENTITY_REF_KINDS.ACTOR});
   const system = actorSystem ?? actor?.system ?? {};
   const resources = economyResourcesFromActorResources(system, slotTurnOf(actor));
-  const resourceViews = resources.map(resource => createEconomyResourceView(resource,
+  // Its Temporary Hit Points show with its Hit Points.
+  const resourceViews = resources.filter(({id}) => id !== TEMPORARY_HIT_POINTS_ID).map(resource => createEconomyResourceView(resource,
     {cap: system.resourceCaps?.[resource.source?.slug]}));
   const selectedRef = selectedActionRef ? normalizeActionRef({ref: selectedActionRef}) : null;
   const actionInputs = (actions ?? collectionContents(actor?.items)).filter(isActionBarAction);

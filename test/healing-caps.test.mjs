@@ -243,3 +243,21 @@ test("a dice healing.received Modifier is rolled and added, at its highest under
     delete game.wildpath;
   }
 });
+
+test("Hit Points regained outside an Action raise healing.received once written; an Action's, a rollback's and no healing do not", async () => {
+  const raised = [];
+  game.wildpath = {automation: {dispatch: async (type, event) => { raised.push([type, event.key, event.data]); }}};
+  try {
+    const write = async (to, operation, more={}) => {
+      const actor = Object.assign(receiving([boon(3, null)]), {uuid: "Actor.a", ...more});
+      const options = {wildpath: {...operation}};
+      actor._onUpdate(await heal(actor, to, options), options, "me");
+      return raised.splice(0);
+    };
+    assert.deepEqual(await write(15, {hitDice: true}), [["healing.received", "write:healed:id", {amount: 5, overheal: 0, self: true, healer: null, hitDice: true}]]);
+    assert.deepEqual((await write(15, {})).map(([, , data]) => data), [{amount: 8, overheal: 0, self: false, healer: null}], "an edit or a rest, its bonus too");
+    // An Action's own is told once it has completed (reportHealed).
+    for ( const operation of [{endsAfterCommit: true}, {notHealing: true}, {rollback: true}] ) assert.deepEqual(await write(15, {...operation}), [], JSON.stringify(operation));
+    assert.deepEqual(await write(4, {}), [], "damage");
+  } finally { delete game.wildpath; }
+});
