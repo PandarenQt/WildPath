@@ -73,6 +73,8 @@ export interface PublicResolutionResult {
     readonly untargeted?: {readonly dc?: number | null} | null;
     /** Each target given more than one of the Action's instances, and how many (Magic Missile's darts). */
     readonly shares?: readonly {readonly target?: PublicRef | null; readonly count?: number}[];
+    /** What it gave to (above 0) or took from its targets' pools, by the pool's id. */
+    readonly pools?: readonly {readonly target?: PublicRef | null; readonly resourceId?: string | null; readonly change?: number}[];
     readonly effects?: readonly {readonly target?: PublicRef | null; readonly conditionId?: string | null; readonly name?: string | null;
       readonly removed?: boolean | null}[];
   };
@@ -102,7 +104,9 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
   checkSuccess: "WILDPATH.CHAT.Outcome.CheckSuccess",
   checkFailure: "WILDPATH.CHAT.Outcome.CheckFailure",
   untargeted: "WILDPATH.CHAT.Outcome.Untargeted",
-  untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave"
+  untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave",
+  poolGained: "WILDPATH.CHAT.Outcome.PoolGained",
+  poolLost: "WILDPATH.CHAT.Outcome.PoolLost"
 });
 
 /** A lang key plus a tone: whether the roll behind the outcome succeeded; `name` fills the key's {name}. */
@@ -131,6 +135,8 @@ export interface ResolutionCardTarget {
   readonly redirected?: {readonly label: string; readonly name: string} | null;
   /** How many of the Action's instances were sent at it, when more than one ("×3": three darts); `hint` names the count. */
   readonly share?: {readonly label: string; readonly hint: string; readonly count: number} | null;
+  /** What the Action gave to or took from its pools; `name`, the pool's, is the card adapter's to fill. */
+  readonly pools?: readonly {readonly label: string; readonly resourceId: string; readonly amount: number; readonly name?: string}[];
   /** The conditions and effects the Action gave it (or ended): a condition's lang key, an effect's own name. */
   readonly effects?: readonly {readonly label: string; readonly conditionId: string | null; readonly removed: boolean}[];
 }
@@ -176,6 +182,8 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
         const label = textOrNull(entry.name) ?? (entry.conditionId ? (conditionNames[entry.conditionId] ?? entry.conditionId) : null);
         return label ? [{label, conditionId: textOrNull(entry.conditionId), removed: entry.removed === true}] : [];
       });
+      const pools = (result.outcomes?.pools ?? []).filter(entry => sameTarget(entry.target, target)).flatMap(({resourceId, change = 0}) =>
+        ((resourceId && change) ? [{label: (change > 0) ? CHAT_OUTCOME_KEYS.poolGained : CHAT_OUTCOME_KEYS.poolLost, resourceId, amount: Math.abs(change)}] : []));
       const name = textOrNull(target.name);
       const redirectedTo = textOrNull((result.outcomes?.redirected ?? []).find(entry => sameTarget(entry.target, target))?.to?.name);
       const share = (result.outcomes?.shares ?? []).find(entry => sameTarget(entry.target, target))?.count ?? 0;
@@ -193,6 +201,7 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
         ...((result.outcomes?.stopped ?? []).some(spared => sameTarget(spared, target)) ? {stopped: {label: CHAT_OUTCOME_KEYS.noDamage}} : {}),
         ...(redirectedTo ? {redirected: {label: CHAT_OUTCOME_KEYS.redirected, name: redirectedTo}} : {}),
         ...((share > 1) ? {share: {label: CHAT_OUTCOME_KEYS.share, hint: CHAT_OUTCOME_KEYS.shareHint, count: share}} : {}),
+        ...(pools.length ? {pools} : {}),
         ...(effects.length ? {effects} : {})
       };
     }),

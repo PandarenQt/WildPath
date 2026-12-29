@@ -832,9 +832,12 @@ export default class WildPathActor extends Actor {
     return [...largest.values()];
   }
 
-  /** What players see the pools of its unidentified Items called, by pool id; none on a GM's client. */
-  hiddenPoolNames() {
-    if ( globalThis.game?.user?.isGM !== false ) return new Map();
+  /**
+   * What players see the pools of its unidentified Items called, by pool id; none on a GM's client, unless it writes what
+   * players read (`forPlayers`).
+   */
+  hiddenPoolNames(forPlayers=globalThis.game?.user?.isGM === false) {
+    if ( !forPlayers ) return new Map();
     return new Map([...(this.items ?? [])].flatMap(item => {
       const shown = unidentifiedName(item);
       return (shown === null) ? [] : (item.system?.ruleElements ?? []).filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource")

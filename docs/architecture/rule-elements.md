@@ -2291,6 +2291,7 @@ same shape as the three above, as `metadata.affliction`:
 - `endsWith`: a condition it gives; magic ending that condition ends it. `holdsExhaustion`, `noRestHealing`: as above.
 - Its rules read the build-up as `{type: "context", path: "affliction.buildUp"}`, written into the effect's rules at each change: "each
   failed save lowers Agility by 1d4" is `buildUp: {failure: {number: 1, faces: 4}}` and an `AbilityScore` rule of -1 times it.
+- Chat tells the GMs and the creature's owners when its symptoms start after an incubation, and when it kills (2026-12-30).
 - Cure: its tags (`ends: {tags: ["curse"]}`; `ends.contagions` ends those tagged `contagion`). The conditions it gave go with it.
 
 The active GM runs the clock, the rules and a death; a save after a Long Rest is rolled by whoever rests. A save repeated on a turn

@@ -85,13 +85,16 @@ export function createFoundryV14ChatCardAdapter({
     // acting creature, which gave it.
     const rows = (action as {system?: {definition?: {effects?: {name?: string}[]}}}).system?.definition?.effects ?? [];
     const view = {...shown, targets: shown.targets.map(target => {
-      if ( !target.uuid ) return target;
+      if ( !target.uuid ) return withoutPools(target);
       const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(target.uuid) as {actor?: ImmuneActor; hidden?: boolean; unseen?: boolean} | null;
       // An area's targets come from the Tokens in it, names and all: a hidden one is not named to the table.
-      const {name, uuid} = isUnnamed(document) ? {name: null, uuid: null} : target;
-      if ( !target.effects?.length ) return {...target, name, uuid};
-      const immune = ((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? [];
-      return {...target, name, uuid, effects: target.effects.filter(effect => effect.removed || (effect.conditionId ? !immune.includes(effect.conditionId)
+      const unnamed = isUnnamed(document);
+      const {name, uuid} = unnamed ? {name: null, uuid: null} : target;
+      const creature = (document?.actor ?? document) as (ImmuneActor & PooledActor) | null;
+      const read = unnamed ? withoutPools(target) : target.pools ? {...target, pools: namedPools(target.pools, creature)} : target;
+      if ( !target.effects?.length ) return {...read, name, uuid};
+      const immune = creature?.getConditionImmunities?.(actor, {giving: true}) ?? [];
+      return {...read, name, uuid, effects: target.effects.filter(effect => effect.removed || (effect.conditionId ? !immune.includes(effect.conditionId)
         : !rows.some(row => (row.name === effect.label) && needsImmuneStatus(row, immune))))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
@@ -130,6 +133,19 @@ export function createFoundryV14ChatCardAdapter({
     });
     return {ok: true, posted: true, message};
   };
+}
+
+interface PooledActor {system?: {pools?: Iterable<{id: string; label?: string | null}>}; hiddenPoolNames?(forPlayers?: boolean): ReadonlyMap<string, string>}
+type CardTarget = ReturnType<typeof createResolutionCardViewModel>["targets"][number];
+
+/** A creature the card does not name keeps its pools to itself: a pool's name can tell what it is. */
+const withoutPools = ({pools: _pools, ...target}: CardTarget): CardTarget => target;
+
+/** Each pool by the name its creature's players read, an unidentified Item's by what that Item is called to them. */
+function namedPools(pools: NonNullable<CardTarget["pools"]>, creature: PooledActor | null) {
+  const hidden = creature?.hiddenPoolNames?.(true);
+  const own = [...(creature?.system?.pools ?? [])];
+  return pools.map(pool => ({...pool, name: hidden?.get(pool.resourceId) ?? own.find(({id}) => id === pool.resourceId)?.label ?? pool.resourceId}));
 }
 
 const FLOATED = new Set<string>([CHAT_OUTCOME_KEYS.miss, CHAT_OUTCOME_KEYS.critical, CHAT_OUTCOME_KEYS.saveSuccess,

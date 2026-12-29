@@ -13,6 +13,7 @@ import { WILDPATH } from "../config.mjs";
 import { DEFAULT_RULE_ELEMENT_REGISTRY, LIMITED_SENSES, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, placeRuleProblem, standingAuraRule, validateRuleElementDefinition } from "./rule-elements.mjs";
 import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./trigger-builder.mjs";
 import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
+import { validateActionDefinition } from "./action-definitions.mjs";
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
@@ -1186,6 +1187,10 @@ export function ruleIssues(ruleElements) {
             const { action, event, eventType } = validation.ruleElement.data;
             if (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, { data: { damage: 0, damageByType: {} } }) !== action))
                 return [{ index, text: "\"damage\" is known only when damage is dealt or taken, an Action is completed, or a creature drops to 0 Hit Points." }];
+            // The Action it carries, as the authority reads it when it runs: it would refuse a broken one, and only then.
+            const [broken] = action ? (validateActionDefinition(action, { areaTrigger: true }).errors ?? []) : [];
+            if (broken)
+                return [{ index, text: `action.${broken.path}: ${broken.reason}` }];
         }
         if (!CONTEXT_FREE.has(type))
             return [];

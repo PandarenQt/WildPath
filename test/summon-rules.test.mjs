@@ -54,3 +54,23 @@ test("SummonRules: another Action's summons, or one summoned before its flag kep
   assert.deepEqual(furyDice(setup(t, {tags: ["id:action:summon-beast"]}).beast), [], "another Action's");
   assert.deepEqual(furyDice(setup(t, {tags: null}).beast), [], "a summon flag with no tags");
 });
+
+test("SummonRules: a Trigger an unidentified Item gives runs under the name players may read", async t => {
+  const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const {ranger, beast} = setup(t);
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  globalThis.game = {i18n: {localize: key => key}};
+  const pulse = {schemaVersion: 1, id: "pulse", type: "Trigger", data: {event: "turn.started", action: {schemaVersion: 1, id: "action:pulse", label: "Horn of Storms: Pulse",
+    costs: {allOf: []}, targeting: {type: "self"}}}};
+  const horn = system => ({id: "horn", uuid: "Actor.ranger.Item.horn", name: "Horn of Storms", type: "gear", documentName: "Item",
+    system: {active: true, ruleElements: [{...FURY, data: {rules: [pulse]}}]}, _source: {name: "Horn of Storms", system}});
+  const ran = system => {
+    ranger.items = [horn(system)];
+    invalidateRules();
+    const [{label, definition}] = automationTriggers(beast, {type: "turn.started"}, {});
+    return [label, definition.label];
+  };
+  assert.deepEqual(ran({identified: false, unidentified: {name: "Old horn"}}), ["Old horn", "Old horn"]);
+  assert.deepEqual(ran({identified: true}), ["Horn of Storms", "Horn of Storms: Pulse"]);
+});

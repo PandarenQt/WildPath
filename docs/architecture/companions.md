@@ -102,7 +102,7 @@ A `CompanionLimit` on a feature says what companions its creature may have. A cr
 ```
 
 - **One limit for all.** The Challenge Ratings of all its companions together stay at or below `challenge` (0 below the
-  table's first row). Several such rules do not add up: the highest counts, and each companion fits the types and size of one.
+  first row of a table, also one inside a longer formula). Several such rules do not add up: the highest counts, and each companion fits the types and size of one.
 - **Levels.** Each companion may have `free` levels in classes. They share one more for each `per` of Challenge Rating the
   limit has left. A rule without `levels` says nothing of them.
 - **What counts** (`countedCompanions`, `foundry-v14-companion-limits.mts`): what `companionsOf` finds, a dead one too, but no summon,

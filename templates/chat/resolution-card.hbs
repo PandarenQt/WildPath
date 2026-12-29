@@ -33,6 +33,7 @@
         {{#if cover}}<span class="outcome cover">{{localize cover.label}}</span>{{/if}}
         {{#if unaffected}}<span class="outcome unaffected">{{localize unaffected.label}}</span>{{/if}}
         {{#if stopped}}<span class="outcome unaffected">{{localize stopped.label}}</span>{{/if}}
+        {{#each pools}}<span class="outcome effect">{{localize label name=name amount=amount}}</span>{{/each}}
         {{#each effects}}<span class="outcome effect{{#if removed}} removed{{/if}}">{{#if removed}}−{{else}}+{{/if}} {{localize label}}</span>{{/each}}
       </span>
     </li>

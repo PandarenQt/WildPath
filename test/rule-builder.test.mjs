@@ -428,7 +428,7 @@ test("\"damage\" in what a Trigger does is an issue on an event that tells none,
   const heal = {healing: [{id: "h", expression: half}]};
   assert.deepEqual(["attack.hit", "turn.started", "damage.applied", "damage.taken", "creature.dropped"]
     .map(event => ruleIssues([trigger(event, heal)]).length), [1, 1, 0, 0, 0]);
-  assert.equal(ruleIssues([trigger("attack.hit", {effects: [{id: "e", type: "effect", ruleElements: [trigger("damage.taken", heal)]}]})]).length, 0);
+  assert.equal(ruleIssues([trigger("attack.hit", {effects: [{id: "e", type: "effect", name: "Echo", ruleElements: [trigger("damage.taken", heal)]}]})]).length, 0);
 });
 
 test("a sense added to, a light that is sunlight and a reach bonus are row fields", () => {
@@ -459,4 +459,14 @@ test("a flying Speed row holds its creature up and sets it down unhurt; another 
   assert.deepEqual(submit(rules, {0: {aloft: "40", safeDescent: false}}).ruleElements[0].data, {mode: "fly", distance: 0, aloft: 40});
   assert.deepEqual(submit(rules, {0: {mode: "climb"}}).ruleElements[0].data, {mode: "climb", distance: 0});
   assert.deepEqual(["fall.ignored", "fall.glide"].filter(domain => !ruleDomains("bonus", abilities).includes(domain)), []);
+});
+
+test("a Trigger whose own Action the authority would refuse is an issue; an amount worked out needs no fixed one", () => {
+  const issues = action => ruleIssues([{schemaVersion: 1, id: "t", type: "Trigger", data: {event: "turn.started", action: {schemaVersion: 1, id: "a", label: "A", targeting: {type: "self"}, ...action}}}]);
+  assert.match(issues({damage: [{damageType: "fire", expression: "1d6"}]})[0].text, /^action\.damage\.0\.expression: /);
+  assert.match(issues({healing: [null]})[0].text, /^action\.healing\.0/);
+  assert.deepEqual(issues({damage: [{damageType: "fire", expression: {type: "dice", number: 1, faces: 6}}]}), []);
+  const restore = {resourceId: "focus", amount: 0};
+  assert.equal(issues({restores: [restore]}).length, 1);
+  assert.deepEqual(issues({restores: [{...restore, amountExpression: {type: "constant", value: 4}}]}), []);
 });

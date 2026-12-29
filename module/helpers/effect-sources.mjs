@@ -439,7 +439,7 @@ export function itemEndings(item, gone=false) {
  */
 export function summonedOwners(actor) {
   return [...(actor?.summonOwners?.() ?? []).map(({ruleElements=[], source}, index) => ({id: `summon-${source?.id ?? "rules"}-${index}`, type: "summon-rules",
-    name: source?.name ?? "", system: {ruleElements}})),
+    name: source?.name ?? "", source, system: {ruleElements}})),
   ...(actor?.placeOwners?.() ?? []).map(({ruleElements, source}) => ({id: `place-${source.id}`, type: "place-rules", name: source.name, system: {ruleElements}})),
   ...(actor?.standingAuraOwners?.() ?? []).map(({ruleElements, source}) => ({id: `aura-${source.bearerTokenId ?? "own"}-${source.parent?.id ?? ""}-${source.aura}`,
     type: "aura-rules", name: source.parent?.name ?? "", source, system: {ruleElements}}))];
@@ -476,11 +476,12 @@ export function hiddenBy(item) {
 
 /**
  * What players see an unidentified magic item, or what it granted, called (as WildPathItem names it to them); null for any other.
- * An aura's rules (summonedOwners) are called as the Item giving the aura is.
+ * An aura's rules, and those a summoner gives (summonedOwners), are called as the Item giving them is.
  */
 export function unidentifiedName(item) {
   const hidden = hiddenBy(item);
-  if ( !hidden ) return ((item?.type === "aura-rules") && item.source?.parent?.shownName) || null;
+  if ( !hidden ) return ((item?.type === "aura-rules") && item.source?.parent?.shownName)
+    || ((item?.type === "summon-rules") && item.source?.shownName) || null;
   return (hidden._source.system.unidentified?.name || (globalThis.game?.i18n?.localize?.("WILDPATH.ITEM.Unidentified") ?? ""));
 }
 

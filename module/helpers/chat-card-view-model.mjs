@@ -26,7 +26,9 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
     checkSuccess: "WILDPATH.CHAT.Outcome.CheckSuccess",
     checkFailure: "WILDPATH.CHAT.Outcome.CheckFailure",
     untargeted: "WILDPATH.CHAT.Outcome.Untargeted",
-    untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave"
+    untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave",
+    poolGained: "WILDPATH.CHAT.Outcome.PoolGained",
+    poolLost: "WILDPATH.CHAT.Outcome.PoolLost"
 });
 export function createResolutionCardViewModel(result, { conditionNames = {} } = {}) {
     const attack = result.outcomes?.attack?.results ?? [];
@@ -53,6 +55,7 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
                 const label = textOrNull(entry.name) ?? (entry.conditionId ? (conditionNames[entry.conditionId] ?? entry.conditionId) : null);
                 return label ? [{ label, conditionId: textOrNull(entry.conditionId), removed: entry.removed === true }] : [];
             });
+            const pools = (result.outcomes?.pools ?? []).filter(entry => sameTarget(entry.target, target)).flatMap(({ resourceId, change = 0 }) => ((resourceId && change) ? [{ label: (change > 0) ? CHAT_OUTCOME_KEYS.poolGained : CHAT_OUTCOME_KEYS.poolLost, resourceId, amount: Math.abs(change) }] : []));
             const name = textOrNull(target.name);
             const redirectedTo = textOrNull((result.outcomes?.redirected ?? []).find(entry => sameTarget(entry.target, target))?.to?.name);
             const share = (result.outcomes?.shares ?? []).find(entry => sameTarget(entry.target, target))?.count ?? 0;
@@ -70,6 +73,7 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
                 ...((result.outcomes?.stopped ?? []).some(spared => sameTarget(spared, target)) ? { stopped: { label: CHAT_OUTCOME_KEYS.noDamage } } : {}),
                 ...(redirectedTo ? { redirected: { label: CHAT_OUTCOME_KEYS.redirected, name: redirectedTo } } : {}),
                 ...((share > 1) ? { share: { label: CHAT_OUTCOME_KEYS.share, hint: CHAT_OUTCOME_KEYS.shareHint, count: share } } : {}),
+                ...(pools.length ? { pools } : {}),
                 ...(effects.length ? { effects } : {})
             };
         }),

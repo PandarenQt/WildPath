@@ -1798,9 +1798,16 @@ function controlCreatureRuleElement({data}) {
   return success({controlLinks: [data.link]});
 }
 
+/** An expression whose tables, however deep, are 0 below their first row. */
+function zeroBelowTables(value) {
+  if ( Array.isArray(value) ) return value.map(zeroBelowTables);
+  if ( !isPlainObject(value) ) return value;
+  return {...((value.type === "table") ? {default: 0} : {}), ...Object.fromEntries(Object.entries(value).map(([key, part]) => [key, zeroBelowTables(part)]))};
+}
+
 /**
  * What companions its creature may have, all of them together: `{challenge, creatureTypes?, sizeAbove?, levels?}`. `challenge`:
- * the highest sum of their Challenge Ratings, a number or a ValueExpression (a table below its first row is 0). `creatureTypes`:
+ * the highest sum of their Challenge Ratings, a number or a ValueExpression (any table in it is 0 below its first row). `creatureTypes`:
  * the types they may be of; `sizeAbove`: how many sizes larger than their master at most. `levels` `{free, per}`: a companion
  * may have `free` levels in classes, and they share one more for each `per` of Challenge Rating the limit has left
  * (helpers/companion-limits.mts). A creature without one has any companions its GM gives it.
@@ -1819,7 +1826,7 @@ function companionLimitRuleElement({data}, context) {
     && Number.isInteger(levels.free) && (levels.free >= 0) && Number.isFinite(levels.per) && (levels.per > 0)) ) {
     return fail("levels is {free, per}: a whole number, and a Challenge Rating above 0.");
   }
-  const challenge = evaluateNumeric((data.challenge.type === "table") ? {default: 0, ...data.challenge} : data.challenge, context);
+  const challenge = evaluateNumeric(zeroBelowTables(data.challenge), context);
   if ( !challenge.ok ) return challenge;
   return success({companionLimits: [{challenge: Math.max(challenge.value, 0), ...(creatureTypes ? {creatureTypes: [...creatureTypes]} : {}),
     ...((sizeAbove === undefined) ? {} : {sizeAbove}), ...(levels ? {levels: {...levels}} : {})}]});

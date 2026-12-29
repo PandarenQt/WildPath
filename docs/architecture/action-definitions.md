@@ -277,6 +277,7 @@ debuff with its own rules.
   `flags.wildpath.owedLevels: [{to, levels}]` (`module/helpers/owed-levels.mjs`). A Long Rest does not lower the condition
   while every level left is owed to an effect still there, and when that effect ends the active GM takes its levels off.
   shortcut: a level something else cures counts as none of the owed ones.
+  The Builder's Slug field on a custom effect is the name "Held by the effect" asks for (2026-12-30).
 - **More statuses (2026-11-21).** A custom effect's `statuses: [<status id>...]` (not built-in conditions) are on it
   beside its own status while it lasts, so a predicate's `hasCondition` sees them. Applied again with other statuses,
   as with other rules, it replaces the old copy. A choice adds them with `add-to-effect` (action-configuration.md):
@@ -693,6 +694,9 @@ The payment stage plans it (`targetPoolPlans`, `targetPoolPlan`), one `resourceP
 or its maximum and never fails the Action. `pool.changed` tells the target of it, and its answer never holds the user's
 Action. shortcut: nobody picks which slot or pool is lost, and what is taken is not given to the user; upgrade with a
 choice on the target, and an amount read from what the plan took, when an Action needs either.
+
+The chat card says beside each target what it really gained or lost (`outcomes.pools`, 2026-12-30). An unseen creature's
+are left out, and a pool of an unidentified Item goes by the name players know the Item by.
 
 ## Costs worked out from the event (2026-11-16)
 

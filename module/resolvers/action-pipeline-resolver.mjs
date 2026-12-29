@@ -125,6 +125,7 @@ import {
   planReactionWindow,
   createReactionWindowStage
 } from "./reaction-resolver.mjs";
+import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {clonePlain, finiteNumber} from "../helpers/values.mjs";
 
 export const ACTION_PIPELINE_STAGE_IDS = Object.freeze({
@@ -5749,7 +5750,7 @@ function slotRecallRoll(state, input, paymentPlan) {
 
 /**
  * What an Action's `targetPools` do: `{plans, rolls}`, a plan for each creature one of them reaches (rolledTargets: its failed
- * saves or its successes, its hits, else its targets), marked `ofTarget` and committed on it (`payerRef`), or `{stop}`
+ * saves or its successes, its hits, else its targets), with that target as its `ofTarget` and committed on it (`payerRef`), or `{stop}`
  * while an amount's dice are rolled, once for every target. Nothing is rolled when nobody is reached.
  */
 function targetPoolPlans(state, input, services) {
@@ -5759,17 +5760,19 @@ function targetPoolPlans(state, input, services) {
   entries.forEach((entry, index) => {
     for ( const target of rolledTargets(state, definition, entry.on) ) {
       const actor = targetActorOf(services, target);
-      if ( actor ) reached.set(actor, new Set([...(reached.get(actor) ?? []), index]));
+      if ( !actor ) continue;
+      if ( !reached.has(actor) ) reached.set(actor, {target: mutationTargetIdentity(target), indices: new Set()});
+      reached.get(actor).indices.add(index);
     }
   });
   if ( !reached.size ) return {plans: [], rolls: []};
-  const landing = entries.map((entry, index) => ([...reached.values()].some(set => set.has(index)) ? entry : {...entry, amountExpression: null}));
+  const landing = entries.map((entry, index) => ([...reached.values()].some(({indices}) => indices.has(index)) ? entry : {...entry, amountExpression: null}));
   const rolled = rolledRestores(state, input, landing, {ok: true, restores: landing}, "target-pool");
   if ( rolled.stop ) return rolled;
   const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null, castLevel: castLevelOf(state)};
-  const plans = [...reached].flatMap(([actor, indices]) => {
+  const plans = [...reached].flatMap(([actor, {target, indices}]) => {
     const plan = targetPoolPlan(services.snapshotActor?.(actor) ?? actor.system, rolled.restores.filter((entry, index) => indices.has(index)), context);
-    return plan ? [{type: "resourcePayment", resolver: "ResourceResolver", plan, payerRef: actor.uuid, ofTarget: true}] : [];
+    return plan ? [{type: "resourcePayment", resolver: "ResourceResolver", plan, payerRef: actor.uuid, ofTarget: target}] : [];
   });
   return {plans, rolls: rolled.rolls};
 }

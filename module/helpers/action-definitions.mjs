@@ -338,7 +338,8 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateCosts(definition.costs, errors);
   validateCosts(definition.controllerCosts, errors, "controllerCosts");
   (definition.restores ?? []).forEach((entry, index) => {
-    if ( !entry.resourceId || !Number.isInteger(entry.amount) || (entry.amount < 1) ) {
+    // An amount worked out (`amountExpression`) counts instead of the fixed one, which may then be 0.
+    if ( !entry.resourceId || !Number.isInteger(entry.amount) || (entry.amount < (entry.amountExpression ? 0 : 1)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, `restores.${index}`, "A restore names a pool and a whole amount of at least 1."));
     }
   });
@@ -3928,7 +3929,9 @@ export function damageExpressionOf(component={}) {
     ?? (component.dice ? {type: "dice", ...clonePlain(component.dice)} : null);
 }
 
-function normalizeDamageDefinition(component={}, index=0) {
+function normalizeDamageDefinition(written, index=0) {
+  // An empty entry of the list (null) is a part with nothing in it, which the validator names.
+  const component = written ?? {};
   const expression = damageExpressionOf(component);
   return {
     id: stringOrDefault(component.id ?? component.slug, `damage:${index}`),
@@ -3960,7 +3963,8 @@ function normalizeDamageDefinition(component={}, index=0) {
   };
 }
 
-function normalizeHealingDefinition(component={}, index=0) {
+function normalizeHealingDefinition(written, index=0) {
+  const component = written ?? {};
   // Healing by the damage its Action dealt (`amount: {damage}`) is that amount unless its expression works it out.
   const share = (component.amount && (typeof component.amount === "object")) ? clonePlain(component.amount) : null;
   const expression = component.expression

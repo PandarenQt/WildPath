@@ -7,7 +7,7 @@ import {runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 const {default: WildPathActor, invalidateRules} = await import("../module/documents/actor.mjs");
 const {placeRuleProblem} = await import("../module/helpers/rule-elements.mjs");
 const {automationTriggers, answersEvent} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-const {readPlaceRules, registerPlaceRules} = await import("../module/applications/place-rules.mjs");
+const {addDropped, readPlaceRules, registerPlaceRules} = await import("../module/applications/place-rules.mjs");
 
 const modifier = (domain, value, more={}) => ({schemaVersion: 1, id: `m-${domain}`, type: "Modifier", data: {domains: [domain], value}, ...more});
 const rules = (name, ruleElements, more={}) => ({wildpath: {rules: {name, ruleElements, ...more}}});
@@ -133,7 +133,9 @@ test("what the GM writes is refused with a reason when it can't be read or would
   for ( const [written, except, reason] of [["[", "", /BadJson/], [{}, "", /list/], [[{type: "Nonsense"}], "", /./], [[modifier("save", 1)], "{}", /BadExcept/],
     [[modifier("save", 1)], '{"moon": 1}', /BadExcept/], [[{schemaVersion: 1, id: "s", type: "Suppress", data: {}}], "", /OwnOnly/],
     [[{schemaVersion: 1, id: "p", type: "GrantResource", data: {resourceId: "font", maximum: 3, recovery: "longRest"}}], "", /OwnOnly/],
-    [[{...pulse, data: {...pulse.data, event: "time.elapsed", every: {value: 1, units: "hours"}}}], "", /OwnTrigger/]] ) {
+    [[{...pulse, data: {...pulse.data, event: "time.elapsed", every: {value: 1, units: "hours"}}}], "", /OwnTrigger/],
+    ...[[{damageType: "fire", formula: "1d6"}], [{damageType: "fire", expression: "1d6"}], [null]].map(damage =>
+      [[{...pulse, data: {...pulse.data, action: {...pulse.data.action, damage}}}], "", /action\.damage\.0\.expression/])] ) {
     const {value, errors} = read(written, except);
     assert.equal(value, null);
     assert.match(errors.join(" "), reason);
@@ -156,4 +158,24 @@ test("the combat tracker's menu offers a fight's rules to the GM only", t => {
   assert.equal(options[0].visible(), false);
   globalThis.game = {user: {isGM: true}};
   assert.equal(options[0].visible(), true);
+});
+
+test("an Item dropped on a box that can't be read says why and changes nothing; on a readable one its rules are added", async t => {
+  const kept = {foundry: globalThis.foundry, Item: globalThis.Item, ui: globalThis.ui};
+  t.after(() => Object.assign(globalThis, kept));
+  const told = [];
+  globalThis.ui = {notifications: {warn: text => told.push(text)}};
+  globalThis.game = {...globalThis.game, i18n: {localize: key => key, format: key => key}};
+  globalThis.foundry = {...kept.foundry, applications: {ux: {TextEditor: {implementation: {getDragEventData: () => ({type: "Item"})}}}}};
+  globalThis.Item = {implementation: {fromDropData: async () => ({name: "Font", toObject: () => ({system: {ruleElements: [modifier("save", 1)]}})})}};
+  const drop = async rules => {
+    const fields = {rules: {value: rules}, name: {value: ""}};
+    await addDropped({preventDefault() {}}, {elements: {namedItem: name => fields[name]}});
+    return [fields.rules.value, fields.name.value];
+  };
+  assert.deepEqual([await drop("[{"), told], [["[{", ""], ["WILDPATH.PLACE.BadJson"]]);
+  assert.deepEqual(await drop("{}"), ["{}", ""]);
+  assert.match(told[1], /list/);
+  const [added, name] = await drop("");
+  assert.deepEqual([JSON.parse(added), name, told.length], [[modifier("save", 1)], "Font", 2]);
 });

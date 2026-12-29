@@ -37,6 +37,8 @@ function world(t, ...actors) {
 
 test("a companion limit is data by level: 0 before its table begins, and wrong shapes are refused", () => {
   assert.deepEqual([1, 3, 4, 5, 9, 13, 17, 20].map(level => at(level).contributions.companionLimits[0].challenge), [0, 1, 1, 2, 3, 4, 5, 5]);
+  const wrapped = {...LIMIT, challenge: {type: "add", terms: [{type: "max", terms: [byLevel, {type: "constant", value: 0}]}, {type: "constant", value: 1}]}};
+  assert.deepEqual([1, 3, 5].map(level => at(level, wrapped).contributions?.companionLimits[0].challenge), [1, 2, 3], "a formula around the table too");
   for ( const data of [{}, {...LIMIT, creatureTypes: []}, {...LIMIT, creatureTypes: "beast"}, {...LIMIT, sizeAbove: 0.5}, {...LIMIT, levels: {free: 1}},
     {...LIMIT, levels: {free: 1, per: 0}}, {...LIMIT, levels: {free: 1, per: 1, most: 3}}, {...LIMIT, cap: 1}] ) assert.equal(at(5, data).ok, false, JSON.stringify(data));
   for ( const data of [{}, {link: "Iron Guardian"}, {link: "a", uuid: "Actor.a"}] ) assert.equal(evaluateRuleElement(rule("ControlCreature", data), {}).ok, false, JSON.stringify(data));

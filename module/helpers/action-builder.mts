@@ -9,7 +9,7 @@
  */
 import {formatFormula, parseFormula} from "./formula.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition} from "./action-definitions.mjs";
-import {ruleGaps, rowsToRules, rulesToRows} from "./rule-builder.mjs";
+import {groupSlug, ruleGaps, rowsToRules, rulesToRows} from "./rule-builder.mjs";
 import {clone, loose, nextRowId, number, rowsOf} from "./builder-rows.mjs";
 
 type Data = Record<string, any>;
@@ -566,6 +566,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       // What it is known by ("curse"), for an Action that ends such effects.
       tags: textOf(effect.metadata?.tags),
       name: effect.name ?? "",
+      // What a rule or another effect's `owedTo` names it by.
+      slug: effect.slug ?? "",
       // A ValueExpression (Quivering Palm's days by Monk level, a rolled 1d4 hours) has no number to show; it stays (below).
       durationValue: (typeof effect.duration?.value === "number") ? effect.duration.value : null,
       durationUnits: effect.duration?.units ?? "",
@@ -1300,6 +1302,11 @@ const WRITERS = {
         setMetadata("escapeDC", (dc != null) && (dc > 0) && Math.trunc(dc));
       }
       if ( changed("owedTo") || (removesNow && effect.metadata?.owedTo) ) setMetadata("owedTo", !removesNow && String(row.owedTo ?? "").trim());
+      if ( changed("slug") && (effect.type === "effect") ) {
+        const slug = groupSlug(row.slug);
+        if ( slug ) effect.slug = slug;
+        else delete effect.slug;
+      }
       if ( changed("tags") ) setMetadata("tags", listOf(row.tags).length && listOf(row.tags));
       for ( const [field, outcome] of [["onFailedSave", "failure"], ["onSuccessfulSave", "success"]] as const ) if ( changed(field) ) {
         if ( row[field] ) effect.saveOutcomePolicy = outcome;

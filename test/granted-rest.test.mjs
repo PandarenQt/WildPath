@@ -131,3 +131,16 @@ test("the parts are refused when wrong, kept when right, and shown in the Builde
   assert.equal(save({basics: {...view.basics, rest: ""}}).rest, undefined);
   assert.equal(save({effects: {0: {...view.effects[0], owedTo: "ash"}}}).effects[0].metadata.owedTo, "ash");
 });
+
+test("the Builder names a custom effect by its slug, for a row it holds; a condition has none", () => {
+  const curse = {id: "c", type: "effect", name: "Dust Curse", ruleElements: [], duration: {value: 1, units: "days"}};
+  const stored = {schemaVersion: 1, id: "a", label: "Curse", targeting: {type: "self"}, effects: [curse]};
+  const [shown] = definitionToBuilder(stored).effects;
+  const save = (changes, definition=stored) => builderToDefinition({effects: {0: {...definitionToBuilder(definition).effects[0], ...changes}}}, definition).definition;
+  assert.equal(shown.slug, "");
+  const named = save({slug: " Dust Curse "});
+  assert.equal(named.effects[0].slug, "dust-curse");
+  assert.equal(builderToDefinition(definitionToBuilder(named), named).changed, false);
+  assert.equal("slug" in save({slug: ""}, named).effects[0], false);
+  assert.equal("slug" in save({kind: "condition", conditionId: "prone"}, named).effects[0], false);
+});

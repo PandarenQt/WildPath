@@ -314,6 +314,7 @@ Then (the second round):
 - **What it gives back to or takes from its targets** (`targetPools`, 2026-12-29): a pool of theirs or a family
   (`spell-slot`), an amount, a formula or "all", "Takes them", "Up to level", and on a save Action whether on a failed
   or a successful save.
+- **A custom effect's slug** (2026-12-30, under More): the name another row's "Held by the effect" gives.
 - **A check in place of a save** (2026-12-29): the Save list of an Action, a lasting area and a rule's own Action also
   offers each skill's and ability's check ("Athletics check").
 - **Push or pull:**

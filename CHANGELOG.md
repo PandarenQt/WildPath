@@ -47,9 +47,17 @@
 - The Companion window shows how much of that limit each character has used. A player can't go over it; the GM is told and may.
 - A Bastion that crafts an item with a recipe takes its components, and waits while they are missing.
 - Gear on a stat block can be harvested: players find it with Search once the creature is dead and take it with a check, and a failed check ruins it.
+- The chat card says what an Action gave to or took from each target's pools, such as Hit Dice or spell slots.
+- The GM and a creature's owners are told in chat when a disease or curse starts to show, and when it kills.
+- Perfect Focus and Superior Inspiration give their uses back. Before, they were refused as a broken Action.
+- A Trigger that an unidentified item gives to a summoned creature goes by the name players know the item by.
 
 **For homebrew**
 
+- Custom effects have a Slug field in the Builder, under More: the name that Held by the effect asks for.
+- Rule rows and the window for a place's rules refuse a Trigger whose Action is broken, such as damage without a type, and say what is wrong.
+- Dropping an item on the window for a place's rules says so when the text in the box can't be read. Before, nothing happened.
+- A limit on companions that builds on a table by level is 0 below the table's first level, also inside a longer formula. Before, it failed.
 - Actions, traps and lasting areas can teleport their user or their targets to a place the GM named, in this Scene or another one, chosen or at random.
 - The Action Builder can set a teleport to a named place, and who goes.
 - Homebrew effects can silence a lock's magical seal for as long as they last.

@@ -1903,7 +1903,9 @@ A Scene, a Region or a combat may carry rule elements and Triggers of its own, w
 
 `except` is a Predicate over the creature; one it holds for is left out. Only the GM edits the flag, from the Region or Scene
 configuration ("Edit Rules") or the combat tracker's menu ("Rules of This Fight"); `readPlaceRules` checks what is typed and
-`placeRuleProblem` (rule-elements.mjs) refuses parts that need an owning Item, effect or creature (a pool too: it is stored as one comes). `placeRules(actor)` finds the
+`placeRuleProblem` (rule-elements.mjs) refuses parts that need an owning Item, effect or creature (a pool too: it is stored as one comes).
+A Trigger's own Action is checked like any Action (2026-12-30), and an Item dropped while the box holds broken JSON is refused with a notice.
+`placeRules(actor)` finds the
 places a creature is in: its Token's Scene, the Regions its center and elevation are in, and its combat (also with no map).
 Each is one more owner in `grantOwners`, `getStatistic` and the automation dispatcher, never stored on the creature.
 The runtime prepares a creature again on every client when it enters or leaves, or when the rules or their place change.

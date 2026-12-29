@@ -447,3 +447,21 @@ test("the card names the conditions and effects an Action gave or ended, by targ
     {label: "charmed", conditionId: "charmed", removed: true},
     {label: "Blessed", conditionId: null, removed: false}]);
 });
+
+test("a target's pool is named on its card as players may read it; a hidden creature's is left out", async t => {
+  const previous = globalThis.fromUuidSync;
+  t.after(() => { globalThis.fromUuidSync = previous; });
+  const actor = {system: {pools: [{id: "focus", label: "Focus Points"}, {id: "wand", label: "Wand of Storms"}]}, hiddenPoolNames: forPlayers => new Map(forPlayers ? [["wand", "Old stick"]] : [])};
+  globalThis.fromUuidSync = uuid => ({"Actor.goblin": {hidden: false, actor}, "Actor.orc": {hidden: true, actor}})[uuid] ?? null;
+  const foundry = fakeFoundry();
+  let shown;
+  const change = (creature, resourceId, amount) => ({target: {actorRef: `Actor.${creature}`}, resourceId, change: amount, left: SECRET});
+  const result = projectResolutionResultForDisclosure({resolutionId: "resolution:pools", status: "completed",
+    targets: [{id: "goblin", actorRef: "Actor.goblin", name: "Goblin"}, {id: "orc", actorRef: "Actor.orc", name: "Orc"}],
+    outcomes: {pools: [change("goblin", "focus", 2), change("goblin", "wand", -1), change("orc", "focus", -1)]}}, DISCLOSURE_CLASSIFICATIONS.BROADCAST_SAFE);
+  assert.equal(JSON.stringify(result).includes(SECRET), false);
+  await createFoundryV14ChatCardAdapter({...foundry, renderTemplate: async (_path, view) => { shown = view.targets; return ""; }})({resolutionId: "resolution:pools",
+    initiatorUserId: "player-a", messageMode: "public", actor: {id: "hero"}, action: {id: "drain"}, result});
+  assert.deepEqual(shown.map(target => target.pools?.map(({label, name, amount}) => [label, name, amount]) ?? null), [[[CHAT_OUTCOME_KEYS.poolGained, "Focus Points", 2],
+    [CHAT_OUTCOME_KEYS.poolLost, "Old stick", 1]], null]);
+});

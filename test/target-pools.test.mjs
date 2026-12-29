@@ -7,6 +7,9 @@ import {resolveActionConfiguration} from "../module/helpers/action-configuration
 import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {poolChanges, rebaseActorResourceMutationPlan, revertActorResourceMutationPlan, targetPoolPlan} from "../module/resolvers/resource-resolver.mjs";
 import {raiseActionPoolChanges} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {projectResolutionResultForDisclosure, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
+import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
+import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {actorSystem, fortitudeBlast, plannedWithConditions} from "./fixtures/action-runtime.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
 
@@ -143,4 +146,15 @@ test("the Builder adds, writes and removes a target's pool", () => {
     [{resourceId: "spell-slot", amount: 1, amountExpression: {type: "dice", number: 1, faces: 4}}]);
   const free = builderToDefinition({roll: {...definitionToBuilder(slots).roll, kind: "none"}}, slots).definition;
   assert.deepEqual([free.targetPools[0].on, validateActionDefinition(free).ok], [undefined, true], "no save, no outcome to wait for");
+});
+
+test("the card says what each target's pool was given or lost, as committed", async () => {
+  const card = async (entry, pools) => {
+    const {state} = await used(touching([entry]), pools);
+    const result = projectResolutionResultForDisclosure(sanitizeResolutionResultForTransport({state}), DISCLOSURE_CLASSIFICATIONS.BROADCAST_SAFE);
+    return createResolutionCardViewModel(result).targets.map(target => target.pools ?? null);
+  };
+  assert.deepEqual(await card({resourceId: "focus", amount: 2}, [pool("focus", 3, 4)]), [[{label: "WILDPATH.CHAT.Outcome.PoolGained", resourceId: "focus", amount: 1}]]);
+  assert.deepEqual(await card({resourceId: "focus", amount: 2, takes: true}, [pool("focus", 3, 4)]), [[{label: "WILDPATH.CHAT.Outcome.PoolLost", resourceId: "focus", amount: 2}]]);
+  assert.deepEqual(await card({resourceId: "focus", amount: 2}, [pool("focus", 4, 4)]), [null], "full: nothing given");
 });

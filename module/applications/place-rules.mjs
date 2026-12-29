@@ -7,8 +7,10 @@ import { askForm } from "./ability-scores.mjs";
 import { PREDICATE_CODES, evaluatePredicate } from "../helpers/predicates.mjs";
 import { ruleProblems } from "../helpers/rule-guard.mjs";
 import { placeRuleProblem } from "../helpers/rule-elements.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
+const badJson = (label, error) => globals().game.i18n.format("WILDPATH.PLACE.BadJson", { field: localize(label), reason: error.message });
 /** What the window's fields say: the rules to store (null for none), or what is wrong with them, in words. */
 export function readPlaceRules({ name = "", rules = "", except = "" }) {
     const errors = [];
@@ -19,7 +21,7 @@ export function readPlaceRules({ name = "", rules = "", except = "" }) {
             return JSON.parse(text);
         }
         catch (error) {
-            errors.push(globals().game.i18n.format("WILDPATH.PLACE.BadJson", { field: localize(label), reason: error.message }));
+            errors.push(badJson(label, error));
             return null;
         }
     };
@@ -43,7 +45,7 @@ export function readPlaceRules({ name = "", rules = "", except = "" }) {
             ...(exempt ? { except: exempt } : {}) } };
 }
 /** An Item dropped on the window adds its rules to those there, and gives its name where none is written. */
-async function addDropped(event, form) {
+export async function addDropped(event, form) {
     event.preventDefault();
     const data = globals().foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
     const item = (data.type === "Item") ? await globals().Item.implementation.fromDropData(data) : null;
@@ -51,15 +53,18 @@ async function addDropped(event, form) {
         return;
     const field = (name) => form.elements.namedItem(name);
     const box = field("rules");
-    let before = [];
+    let before = null, problem = "";
     try {
         before = JSON.parse(box.value.trim() || "[]");
     }
-    catch {
+    catch (error) {
+        problem = badJson("WILDPATH.PLACE.Rules", error);
+    }
+    // Nothing is added to a box that can't be read: what is typed there would be lost.
+    if (!Array.isArray(before)) {
+        globals().ui.notifications.warn(noticeText(problem || ruleProblems(before).join(" ")));
         return;
     }
-    if (!Array.isArray(before))
-        return;
     box.value = JSON.stringify([...before, ...(item.toObject().system?.ruleElements ?? [])], null, 2);
     if (!field("name").value.trim())
         field("name").value = item.name ?? "";

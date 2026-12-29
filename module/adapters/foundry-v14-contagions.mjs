@@ -11,6 +11,8 @@ import {countedRollTotal} from "../helpers/rolls.mjs";
  */
 
 const stateOf = effect => effect.flags?.wildpath?.contagion ?? null;
+/** The Exhaustion level that kills. */
+const DEADLY_EXHAUSTION = 6;
 const exhaustionOf = actor => [...(actor?.effects ?? [])].filter(effect => effect.system?.type === "exhaustion")
   .reduce((level, effect) => Math.max(level, Number(effect.system?.level) || 0), 0);
 
@@ -26,6 +28,22 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
   /** Effects whose due times are being worked through: a clock moved on meanwhile is read as that goes on. */
   const working = new Set();
 
+  /** `key` in chat, for the GMs and its creature's owners alone. */
+  async function tell(effect, key) {
+    const actor = effect.parent;
+    const text = game.i18n?.format?.(`WILDPATH.AFFLICTION.${key}`, {name: actor?.name ?? "", affliction: effect.name ?? ""});
+    if ( !text ) return;
+    await globalThis.ChatMessage?.create?.({speaker: {alias: actor?.name ?? ""}, content: `<p>${globalThis.foundry?.utils?.escapeHTML?.(text) ?? text}</p>`,
+      whisper: [...(game.users ?? [])].filter(user => user.isGM || actor?.testUserPermission?.(user, "OWNER")).map(user => user.id)});
+  }
+
+  /** It changes its creature's Exhaustion, which may kill it. */
+  async function exhaust(effect, levels) {
+    const actor = effect.parent, before = exhaustionOf(actor);
+    await actor.toggleCondition("exhaustion", {levels});
+    if ( (before < DEADLY_EXHAUSTION) && (exhaustionOf(actor) >= DEADLY_EXHAUSTION) ) await tell(effect, "Kills");
+  }
+
   /** Its state is kept; what follows from it is the active GM's (onEffectUpdated). */
   async function keep(effect, state) {
     const id = effect.flags?.wildpath?.conditionEffect?.metadata?.contagion;
@@ -36,7 +54,7 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
   /** What its onset or a stage does; the conditions it gave are kept, to go when it does. */
   async function suffer(effect, state, onset) {
     const actor = effect.parent;
-    if ( onset.exhaustion ) await actor.toggleCondition("exhaustion", {levels: onset.exhaustion});
+    if ( onset.exhaustion ) await exhaust(effect, onset.exhaustion);
     const given = (onset.condition && !actor.statuses?.has?.(onset.condition)) ? await actor.toggleCondition(onset.condition) : null;
     return {...state, exhaustionGiven: (Number(state.exhaustionGiven) || 0) + (onset.exhaustion ?? 0),
       ...(given?.id ? {given: [...(state.given ?? []), given.id]} : {}), ...(onset.dies ? {dies: true} : {})};
@@ -45,6 +63,8 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
   /** Its symptoms start, at world time `at`. */
   async function start(effect, at=now()) {
     const affliction = afflictionOf(effect), onset = affliction.onset ?? {};
+    // One that does nothing yet, from the moment it is caught, starts no symptoms.
+    if ( affliction.incubation || Object.keys(onset).length ) await tell(effect, "Starts");
     const state = await suffer(effect, {...(stateOf(effect) ?? {}), started: true, stageAt: at, foughtAt: at}, onset);
     const buildUp = await rolled(onset.buildUp);
     return advance(effect, buildUp ? {...state, buildUp} : state, at, {reachedOnly: true});
@@ -78,7 +98,7 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
     const success = total >= dc;
     const result = fightContagion(affliction, state, success, {exhaustionLevel: exhaustionOf(actor), margin: total - dc,
       adds: await rolled(fight.buildUp?.[success ? "success" : "failure"])});
-    if ( result.exhaustion ) await actor.toggleCondition("exhaustion", {levels: result.exhaustion});
+    if ( result.exhaustion ) await exhaust(effect, result.exhaustion);
     if ( result.ended ) return void await end(effect);
     const next = {...result.state, foughtAt: at};
     return result.advances ? advance(effect, next, at) : keep(effect, next);
@@ -143,7 +163,10 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
     if ( !affliction ) return;
     const rules = afflictionRules(affliction, stateOf(effect) ?? {}, effect.flags?.wildpath?.conditionEffect?.definition?.ruleElements ?? []);
     if ( rules && (JSON.stringify(rules) !== JSON.stringify(effect.system?.ruleElements ?? [])) ) await effect.update({"system.ruleElements": rules});
-    if ( (told.dies === true) && !deadCreature(effect.parent) ) await die(effect.parent);
+    if ( (told.dies === true) && !deadCreature(effect.parent) ) {
+      await die(effect.parent);
+      await tell(effect, "Kills");
+    }
   }
 
   /**

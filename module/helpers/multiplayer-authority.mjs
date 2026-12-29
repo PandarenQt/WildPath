@@ -12,6 +12,7 @@ import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
+import {poolChanges} from "../resolvers/resource-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
 export const MULTIPLAYER_PROTOCOL_VERSION = 1;
@@ -516,7 +517,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       ...(current.input?.context?.untargeted ? {untargeted: current.input.context.untargeted} : {}),
       // Each target given more than one of the Action's instances (Magic Missile's darts at one creature): its share.
       ...(instanceShares(current).length ? {shares: instanceShares(current)} : {}),
-      ...(stoppedDamage(current).length ? {stopped: stoppedDamage(current)} : {})
+      ...(stoppedDamage(current).length ? {stopped: stoppedDamage(current)} : {}),
+      ...(targetPoolChanges(current).length ? {pools: targetPoolChanges(current)} : {})
     },
     committedMutations: sanitizeCommittedMutations(transaction),
     trace: (current.trace ?? []).map(entry => ({
@@ -700,6 +702,10 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // Whose damage a reaction took off whole (Shield against Magic Missile), as its Hit Points staying as they are shows.
       ...(normalizeArray(data.outcomes?.stopped).length ? {stopped: normalizeArray(data.outcomes.stopped)
         .map(projectEntityRefForDisclosure)} : {}),
+      // What it gave to or took from a target's pools (`targetPools`): the pool's id and how much, never what is left. The card
+      // names the pool, as players may read it.
+      ...(normalizeArray(data.outcomes?.pools).length ? {pools: normalizeArray(data.outcomes.pools).filter(entry => entry?.target)
+        .map(entry => ({target: projectEntityRefForDisclosure(entry.target), resourceId: stringOrNull(entry.resourceId), change: Number(entry.change) || 0}))} : {}),
       // The conditions and effects it gave or ended, by target, as their icons on its Tokens show anyway: a condition by
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
@@ -718,6 +724,12 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
         foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null
       }))
   }, "resolutionResult.broadcast");
+}
+
+/** What a committed Action did to its targets' own pools (`targetPools`). */
+function targetPoolChanges(state) {
+  return normalizeArray(state.mutationPlans).filter(plan => plan?.ofTarget).flatMap(plan => poolChanges(plan.plan)
+    .filter(({change}) => change).map(({resourceId, change}) => ({target: plan.ofTarget, resourceId, change})));
 }
 
 function instanceShares(state) {

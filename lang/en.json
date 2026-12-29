@@ -212,7 +212,9 @@
         "CheckSuccess": "Check succeeded",
         "CheckFailure": "Check failed",
         "Untargeted": "No confirmed target: nothing applied",
-        "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}"
+        "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}",
+        "PoolGained": "+{amount} {name}",
+        "PoolLost": "−{amount} {name}"
       }
     },
     "LANGUAGES": {
@@ -851,6 +853,10 @@
       "OwnOnly": "This kind of rule works only on an item or effect of the creature's own.",
       "OwnTrigger": "This Trigger works only on an item or effect of the creature's own.",
       "NoAction": "This Trigger needs an Action written in it (action)."
+    },
+    "AFFLICTION": {
+      "Starts": "{name}: the symptoms of {affliction} start.",
+      "Kills": "{name} dies of {affliction}."
     },
     "WILLING": {
       "Title": "Willing target",
@@ -2635,6 +2641,8 @@
         "Levels": "Levels",
         "OwedTo": "Held by the effect",
         "OwedToHint": "The slug of an effect on the same creature. A rest does not remove these levels while that effect lasts, and they go when it ends.",
+        "Slug": "Slug",
+        "SlugHint": "The name other rules know this effect by, in lower case with hyphens. Write the same one under Held by the effect.",
         "Name": "Effect name",
         "Duration": "Lasts",
         "Units": "Units",

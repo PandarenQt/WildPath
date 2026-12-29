@@ -85,7 +85,7 @@ const scales = {onset: {buildUp: {number: 1, faces: 4}, ruleElements: [drain]},
 function afflicted(affliction, {totals=[], own=[], isGM=true}={}) {
   const game = {user: {id: isGM ? "gm" : "player"}, users: {activeGM: {id: "gm"}}, time: {worldTime: 0}, actors: [], scenes: []};
   const deaths = [], effects = new Map();
-  const wired = ["gm", ...(isGM ? [] : ["player"])].map(id => createFoundryContagions({game: {...game, user: {id}}, roll: async () => 3, die: async who => deaths.push(who)}));
+  const wired = ["gm", ...(isGM ? [] : ["player"])].map(id => createFoundryContagions({game: Object.assign(Object.create(game), {user: {id}}), roll: async () => 3, die: async who => deaths.push(who)}));
   const [gm] = wired, mine = wired.at(-1);
   const actor = {id: "a", name: "A", statuses: new Set(), rolls: [],
     effects: {get: id => effects.get(id), [Symbol.iterator]: () => effects.values()},
@@ -106,7 +106,7 @@ function afflicted(affliction, {totals=[], own=[], isGM=true}={}) {
     async delete(options) { effects.delete("ill"); await gm.onEffectDeleted(this, options); }};
   effects.set("ill", effect);
   game.actors.push(actor);
-  return {actor, effect, deaths, gm, mine, effects, state: () => effect.flags.wildpath.contagion, async pass(days) { game.time.worldTime += days * DAY; await gm.onWorldTime(); }};
+  return {game, actor, effect, deaths, gm, mine, effects, state: () => effect.flags.wildpath.contagion, async pass(days) { game.time.worldTime += days * DAY; await gm.onWorldTime(); }};
 }
 
 test("an affliction that builds up: each failed daily save adds to it, its rules read it, two successes end it", async () => {
@@ -188,4 +188,29 @@ test("the validator refuses a wrong affliction, and one whose save nothing fills
   const bare = {fight: {successes: 3}};
   assert.deepEqual(issues(bare), [`${at}.fight.ability`, `${at}.fight.dc`]);
   assert.deepEqual(issues(bare, {save: {ability: "fortitude", dc: {value: 12}}}), []);
+});
+
+test("chat tells the GMs and its creature's owners as symptoms start and when it kills, and nobody else", async t => {
+  const previous = globalThis.ChatMessage;
+  t.after(() => { globalThis.ChatMessage = previous; });
+  const said = [];
+  globalThis.ChatMessage = {create: async ({content, whisper}) => said.push([content, whisper])};
+  const run = async (affliction, {level=0}={}) => {
+    said.length = 0;
+    const {effect, actor, gm, pass, game} = afflicted(affliction);
+    effect.name = "Stone Lung";
+    game.users = Object.assign([{id: "gm", isGM: true}, {id: "ana"}, {id: "ben"}], {activeGM: {id: "gm"}});
+    game.i18n = {format: (key, {name, affliction: of}) => `${key.split(".").at(-1)} ${name} ${of}`};
+    actor.testUserPermission = ({id}) => id === "ana";
+    if ( level ) await actor.toggleCondition("exhaustion", {levels: level});
+    await gm.onEffectCreated(effect);
+    const early = said.length;
+    await pass(3);
+    return [early, ...said];
+  };
+  const whispered = text => [`<p>${text} A Stone Lung</p>`, ["gm", "ana"]];
+  assert.deepEqual(await run({incubation: {value: 1, units: "days"}, onset: {condition: "poisoned"}, stages: [{after: {value: 1, units: "days"}, dies: true}]}),
+    [0, whispered("Starts"), whispered("Kills")], "nothing while it incubates");
+  assert.deepEqual(await run({onset: {exhaustion: 1}}, {level: 5}), [2, whispered("Starts"), whispered("Kills")], "the Exhaustion it gives kills");
+  assert.deepEqual(await run({onset: {}, stages: [{after: {value: 9, units: "days"}, dies: true}]}), [0], "no symptoms yet");
 });
