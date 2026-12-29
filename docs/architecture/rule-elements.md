@@ -1467,6 +1467,9 @@ Modifiers").
 - `{resources: ["attacks"], maximum: 1}` (2026-12-28) is Slow's "can't make more than one attack": its Extra Attack gives
   nothing, no attack opens another, and once it has attacked this turn what its Multiattack's pools have left pays for no
   more (`withAttackLimit`). shortcut: only a maximum of 1 does anything.
+- `{resources: ["standing"], maximum: 5}` and `["mounting"]` (2026-12-29): standing up, or mounting and dismounting, costs at
+  most that many feet instead of half its Speed (0: nothing); a Speed of 0 still allows neither. `["crawling"], maximum: 0`:
+  a crawled foot costs no extra foot. A cap only makes these cheaper. A cheaper climb or swim is a `GrantMovement`.
 
 **Forced outcomes.** A `RollOutcome` RuleElement forces a roll's outcome:
 - `automatic-failure` on the creature's saves in its domains (`save.might`). No roll is requested, and the

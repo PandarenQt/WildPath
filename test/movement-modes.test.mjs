@@ -13,6 +13,8 @@ test("2024 modes: own Speed, double cost without a swim or climb Speed, crawling
   assert.deepEqual(movementAllowance("swim", speeds), {ok: true, speed: 40, costMultiplier: 1});
   assert.deepEqual(movementAllowance("climb", speeds), {ok: true, speed: 30, costMultiplier: 2});
   assert.deepEqual(movementAllowance("crawl", speeds), {ok: true, speed: 30, costMultiplier: 2});
+  assert.equal(movementAllowance("crawl", speeds, {crawling: 0}).costMultiplier, 1, "a rule spares the extra foot");
+  assert.equal(movementAllowance("crawl", speeds, {crawling: 3}).costMultiplier, 2, "a cap never raises it");
   assert.deepEqual(movementAllowance("jump", speeds), {ok: true, speed: 30, costMultiplier: 1});
   assert.equal(movementAllowance("fly", speeds).code, "MOVEMENT_MODE_NOT_SUPPORTED");
   assert.equal(movementAllowance("burrow", speeds).ok, false);

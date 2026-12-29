@@ -312,7 +312,7 @@ export function checkEntry(document, source, entry, known, others={}) {
   for ( const word of fresh("named") ) if ( !identifiers.has(word) && !word.includes("{{") ) checks.push(`no item of this items file or the SRD has the source identifier "${word}": right only if another module's has`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
-  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves"]);
+  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves", "attacks", "standing", "mounting", "crawling"]);
   for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);

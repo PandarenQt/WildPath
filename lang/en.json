@@ -1545,7 +1545,10 @@
         "healing": "Regaining Hit Points (0 only)",
         "temporaryHealth": "Temporary Hit Points (0 only)",
         "deathSaves": "Death saves (0: it makes none)",
-        "attacks": "Attacks per Attack action (1 only)"
+        "attacks": "Attacks per Attack action (1 only)",
+        "standing": "Feet standing up costs",
+        "mounting": "Feet mounting or dismounting costs",
+        "crawling": "Extra feet each crawled foot costs"
       },
       "ArmorKindLabel": "What it is",
       "ArmorKind": {

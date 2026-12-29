@@ -34,7 +34,8 @@ export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.r
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
 
 /** What a ceiling row (`ResourceCap`) can hold down, one checkbox each; another pool is typed by its id. */
-export const CAP_RESOURCES = Object.freeze(["movement", "action", "bonus", "reaction", "healing", "temporaryHealth", "deathSaves", "attacks"]);
+export const CAP_RESOURCES = Object.freeze(["movement", "action", "bonus", "reaction", "healing", "temporaryHealth", "deathSaves", "attacks",
+  "standing", "mounting", "crawling"]);
 /** What an `ArmorClass` value is: a way to work the AC out, armor worn, or the lowest it can be. */
 export const ARMOR_CLASS_KINDS = Object.freeze(["unarmored", "armor", "minimum"]);
 

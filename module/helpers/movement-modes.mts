@@ -8,18 +8,19 @@
 
 export const MOVEMENT_MODE_CODES = Object.freeze({NOT_SUPPORTED: "MOVEMENT_MODE_NOT_SUPPORTED", PRONE: "MOVEMENT_PRONE"});
 
-interface ModeRule {readonly speed: string; readonly fallback?: string; readonly costMultiplier?: number}
+interface ModeRule {readonly speed: string; readonly fallback?: string}
 const MODE_RULES: Readonly<Record<string, ModeRule>> = Object.freeze({
   walk: {speed: "walk"},
   jump: {speed: "walk"},
-  crawl: {speed: "walk", costMultiplier: 2},
+  crawl: {speed: "walk"},
   swim: {speed: "swim", fallback: "walk"},
   climb: {speed: "climb", fallback: "walk"},
   fly: {speed: "fly"},
   burrow: {speed: "burrow"}
 });
 
-interface Mover {statuses?: {has(status: string): boolean}; system?: {speeds?: Readonly<Record<string, number>>}}
+interface Mover {statuses?: {has(status: string): boolean}; system?: {speeds?: Readonly<Record<string, number>>;
+  resourceCaps?: Readonly<Record<string, number>>}}
 
 /**
  * The mode a willing move is made in: a Prone creature can only crawl (2024), so it crawls where it would walk, jump, swim or
@@ -31,7 +32,7 @@ export function willingMode(mode: string, actor: Mover | null | undefined) {
 
 /** What each foot of `actor`'s willing move in `mode` costs, before terrain, which adds to it (2024: 1 extra foot each). */
 export function willingCostMultiplier(mode: string, actor: Mover | null | undefined) {
-  const allowance = movementAllowance(willingMode(mode, actor), actor?.system?.speeds ?? {});
+  const allowance = movementAllowance(willingMode(mode, actor), actor?.system?.speeds ?? {}, actor?.system?.resourceCaps);
   return allowance.ok ? allowance.costMultiplier : 1;
 }
 
@@ -58,15 +59,17 @@ export function flooredSpeed(speed: number, own: number, floors: readonly number
 
 /**
  * What moving in `mode` allows: the Speed that applies and what each foot costs. A mode WildPath does not know
- * (a teleport, a custom action) moves at walking Speed.
+ * (a teleport, a custom action) moves at walking Speed. `caps` (`ResourceCap`): each crawled foot costs at most
+ * `crawling` feet extra.
  */
-export function movementAllowance(mode: string, speeds: Readonly<Record<string, number>>):
+export function movementAllowance(mode: string, speeds: Readonly<Record<string, number>>, caps: Readonly<Record<string, number>> = {}):
   {ok: true; speed: number; costMultiplier: number} | {ok: false; code: string; reason: string} {
   const rule = MODE_RULES[mode] ?? MODE_RULES.walk!;
   const own = speeds[rule.speed] ?? 0;
-  if ( own > 0 ) return {ok: true, speed: own, costMultiplier: rule.costMultiplier ?? 1};
+  const costMultiplier = (mode === "crawl") ? 1 + Math.min(1, caps.crawling ?? 1) : 1;
+  if ( own > 0 ) return {ok: true, speed: own, costMultiplier};
   if ( rule.fallback ) return {ok: true, speed: speeds[rule.fallback] ?? 0, costMultiplier: 2};
-  if ( rule.speed === "walk" ) return {ok: true, speed: 0, costMultiplier: rule.costMultiplier ?? 1};
+  if ( rule.speed === "walk" ) return {ok: true, speed: 0, costMultiplier};
   return {ok: false, code: MOVEMENT_MODE_CODES.NOT_SUPPORTED, reason: `This creature has no ${rule.speed} Speed.`};
 }
 

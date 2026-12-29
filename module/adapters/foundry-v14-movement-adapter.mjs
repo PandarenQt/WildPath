@@ -1317,7 +1317,7 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
   if ( voluntary && !free && actor.statuses?.has("prone") && (mode !== "crawl") ) {
     return failure(MOVEMENT_MODE_CODES.PRONE, "A Prone creature can only crawl or stand up.");
   }
-  const allowance = movementAllowance(mode, actor.system.speeds ?? {walk});
+  const allowance = movementAllowance(mode, actor.system.speeds ?? {walk}, actor.system.resourceCaps);
   if ( !allowance.ok ) return failure(allowance.code, allowance.reason);
   const spent = Number.isFinite(resource.spent) ? resource.spent : Math.max(walk - (Number(resource.value) || 0), 0);
   // None for a creature that can't move.
