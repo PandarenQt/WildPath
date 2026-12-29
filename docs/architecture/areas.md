@@ -1634,6 +1634,24 @@ Live (two browsers, 14.369): Player1's QA Caster, beside the Bandit Captain with
 Step. A click 35 feet away was refused ("That space is too far"); one 25 feet away moved the Token there. The Bonus
 Action and a 2nd-level slot were spent, movement was untouched, and the Captain was offered no Opportunity Attack.
 
+## Locks (2026-12-29)
+
+A placed object (a door, a chest) can carry a lock, `flags.wildpath.lock` on its Actor, set in the GM's Place an Object
+tool (`applications/place-object.mjs`); the rules are `adapters/foundry-v14-locks.mts`:
+
+`{pickDC: 15, forceDC: 20, key: "Rusty Key", seal: {bonus: 10}}`, every part optional.
+
+- **Ways in.** A creature within 5 feet has the common Actions whose way is open now (`lockBeside`: the nearest lock, no
+  hidden, dead or open object): `picklock` against `pickDC`, `forcelock` against `forceDC`, and `openlock`, free, while it
+  carries an item named `key`. The authority builds the Action again from the lock, so a client can't name a DC.
+- **The seal.** While it holds, both DCs are `bonus` higher, or without a bonus nothing opens the lock, and the key never
+  does. An effect on the object with `metadata.silencesSeal: true` silences it for as long as the effect lasts; the Action
+  that gives it needs the tag `affects:objects`. A lock with only a seal then opens freely.
+- **Opened.** After the Action completes, the active GM (`openLock`) judges the lock again, writes `open: true`, opens
+  each drawn door (a Wall with a door) whose middle lies in the object's space, and posts who opened what.
+- **Not built.** A lock on a drawn door without an object, and locking again: the GM sets `open` or the door by hand.
+  Breaking the object is its AC and Hit Points and leaves the drawn door as it is.
+
 ## Forced Movement (2026-10-15)
 
 An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, random?, impact?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes

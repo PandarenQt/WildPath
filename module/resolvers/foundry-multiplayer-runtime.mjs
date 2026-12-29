@@ -29,6 +29,7 @@ import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
+import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
 import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
@@ -2343,7 +2344,7 @@ export function usedDefinitionActions(state, answered=null) {
 export const COMPLETION_STEPS = Object.freeze({
   endEarlierConcentration, endReplacedEffects, applyActionTransformation, grantChosenItems, spendAmmunition,
   afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
-  endEffectsWhenChecked, endEffectsWhenEscaped, recordSlotSpell, recordCastLevel, recordAttackTurn,
+  endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
   markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
   reportTests, reportHealed, actionCompletedFollowUps, raiseActionPoolChanges
@@ -2441,6 +2442,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   const opponent = event.state?.input?.check?.opponent;
   if ( opponent?.roll ) await steps.endEffectsWhenChecked(event.options?.targetActors?.[opponent.roller?.actorRef], opponent);
   await steps.endEffectsWhenEscaped(event, {fromUuid, game});
+  // A lock picked, forced or opened with its key.
+  await steps.openLock(event, {game});
   await steps.recordSlotSpell(event, {game});
   await steps.recordCastLevel(event);
   await steps.recordAttackTurn(event, {game});
@@ -5432,7 +5435,7 @@ function needsActiveGM(action, actor, choices) {
   const used = configured ?? definition;
   // shortcut: a contest named against another creature (`check.contest.by`: an Escape) always waits for a GM, though one user
   // may own both; upgrade by checking that creature's owner when a table without a GM needs it.
-  return Boolean(used?.area?.persistence || used?.check?.contest?.by) || ACTIVE_GM_PARTS.some(part => used?.[part]);
+  return Boolean(used?.area?.persistence || used?.check?.contest?.by || isLockAction(action.uuid)) || ACTIVE_GM_PARTS.some(part => used?.[part]);
 }
 
 /**
@@ -5471,6 +5474,7 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
     return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
+      lock: isLockAction(ref) ? lockBeside(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : null,
       mountable: true, ownsTarget: documentOwnedByUser(target, user), riding: mountOf(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) !== null,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});
   }

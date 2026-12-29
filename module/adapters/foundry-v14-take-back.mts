@@ -12,6 +12,7 @@
 import {collectionContents} from "../helpers/collections.mjs";
 import {CONCENTRATION_MARKERS} from "../helpers/effect-sources.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {isLockAction} from "./foundry-v14-locks.mjs";
 import {rollbackOperations} from "../resolvers/resolution-transaction-resolver.mjs";
 
 type Data = Record<string, unknown>;
@@ -36,7 +37,7 @@ interface Pending {record: ResolutionRecord; root: string; operations: readonly 
 /** `records`: each resolution that is part of it, with the creatures it wrote to. */
 interface Group {root: string; name: string; records: Map<ResolutionRecord, Set<string>>; operations: Operation[]; before: Map<string, Before>;
   after: Map<string, string>; given: Set<string>; removed: Set<string>; ends: Set<string>; hostility: Map<FlagDocument, unknown>; left: Set<LeftPart>}
-type LeftPart = "area" | "summon" | "concentration" | "moved" | "form" | "items" | "effects";
+type LeftPart = "area" | "summon" | "concentration" | "moved" | "form" | "items" | "lock" | "effects";
 interface Card {id: string; flags?: {wildpath?: {resolutionId?: string; takenBack?: LeftPart[]}}; update(data: Data): Promise<unknown>}
 
 const HEALTH = "system.resources.health.value";
@@ -83,7 +84,8 @@ export function leftInPlace(state: Data, options: Data = {}): LeftPart[] {
     form: definition.transform,
     items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
       || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))
-      || (definition.ammunition && (at(options, "actor.type") === "character"))
+      || (definition.ammunition && (at(options, "actor.type") === "character")),
+    lock: isLockAction(at(options, "action.uuid"))
   };
   return (Object.keys(parts) as Array<keyof typeof parts>).filter(part => parts[part]);
 }

@@ -3248,6 +3248,7 @@ function validateItemRow(effect, path, errors) {
  *   once its giver is dead (a swallower's corpse);
  * - `slipHolds: {feet, conditions}`, the bearer's own power to leave a hold of those conditions by spending that much
  *   movement (Slip; Wormlike Movement);
+ * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
@@ -3296,6 +3297,9 @@ function validateHoldMetadata(metadata, path, errors, options) {
     || !Array.isArray(slip.conditions) || !slip.conditions.length || slip.conditions.some(id => (typeof id !== "string") || !id)
     || Object.keys(slip).some(key => !["feet", "conditions"].includes(key))) ) {
     fail("slipHolds", "A power to slip a hold by moving is {feet: a positive number, conditions: [condition ids]}.");
+  }
+  if ( (metadata?.silencesSeal != null) && (typeof metadata.silencesSeal !== "boolean") ) {
+    fail("silencesSeal", "silencesSeal is true or false: whether a lock's magical seal is silent while the effect lasts.");
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");

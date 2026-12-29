@@ -592,6 +592,7 @@
         "moved": "creatures it moved",
         "form": "a changed form",
         "items": "items, spells and enchantments on them, and ammunition",
+        "lock": "an opened lock and its door",
         "effects": "effects that ended"
       }
     },
@@ -731,6 +732,9 @@
       "TooSmall": "Only a creature at least one size larger than you.",
       "Extinguish": "Extinguish",
       "Disarm": "Disarm Trap",
+      "PickLock": "Pick the Lock",
+      "ForceLock": "Force the Lock",
+      "OpenLock": "Open the Lock",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
@@ -3100,6 +3104,16 @@
       "ac": "Your own AC (optional)",
       "hp": "Your own Hit Points (optional)",
       "Place": "Place"
+    },
+    "LOCK": {
+      "Legend": "Lock (optional)",
+      "Hint": "Creatures beside it can pick, force or unlock it. Place it on a drawn door to open that door too, and lock the drawn door.",
+      "pickDC": "DC to pick (thieves' tools)",
+      "forceDC": "DC to force (Athletics)",
+      "key": "Name of the item that opens it",
+      "sealed": "Sealed by magic",
+      "sealBonus": "The seal raises both DCs by (empty: nothing opens it)",
+      "Opened": "{name} opens {lock}."
     },
     "CRAFT": {
       "Button": "Craft for a character",

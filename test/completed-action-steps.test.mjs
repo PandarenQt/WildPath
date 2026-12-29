@@ -41,7 +41,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "areas.carry", "areas.create", "areas.move", "areas.reach", "consumeScrollOf", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
   "enchantments.afterResolution", "endBrokenConcentration", "endEarlierConcentration", "endEffectsAfterAction", "endEffectsOnTargets",
   "endEffectsWhenChecked", "endEffectsWhenEscaped", "endFailedConcentration", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
-  "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "pushes.afterResolution",
+  "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportHealed", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
   "summons.onDamaged", "teleports.afterResolution", "teleports.toMarks"];

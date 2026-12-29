@@ -11,6 +11,7 @@
 import { collectionContents } from "../helpers/collections.mjs";
 import { CONCENTRATION_MARKERS } from "../helpers/effect-sources.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
+import { isLockAction } from "./foundry-v14-locks.mjs";
 import { rollbackOperations } from "../resolvers/resolution-transaction-resolver.mjs";
 const HEALTH = "system.resources.health.value";
 const DEATH_SAVES = "system.deathSaves";
@@ -56,7 +57,8 @@ export function leftInPlace(state, options = {}) {
         form: definition.transform,
         items: definition.scroll || definition.grantItems || definition.enchant || definition.storeSpell || definition.held
             || ends.enchantments || options.dispelObject || some(at(state, "results.itemOutcomes"))
-            || (definition.ammunition && (at(options, "actor.type") === "character"))
+            || (definition.ammunition && (at(options, "actor.type") === "character")),
+        lock: isLockAction(at(options, "action.uuid"))
     };
     return Object.keys(parts).filter(part => parts[part]);
 }

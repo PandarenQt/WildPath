@@ -13,13 +13,23 @@ export const OBJECT_AC = Object.freeze({cloth: 11, crystal: 13, wood: 15, stone:
 export const OBJECT_SIZES = Object.freeze({tiny: {hp: [2, 5], width: 0.5}, small: {hp: [3, 10], width: 1},
   medium: {hp: [4, 18], width: 1}, large: {hp: [5, 27], width: 2}});
 
+/** Its lock (`flags.wildpath.lock`: foundry-v14-locks.mts), or null when the GM gives it none: a DC, a key's name or a seal. */
+function lockData({pickDC, forceDC, key, sealed, sealBonus}) {
+  const typed = value => (Number(value) >= 1) ? Math.floor(Number(value)) : null;
+  const [pick, force, bonus, named] = [typed(pickDC), typed(forceDC), typed(sealBonus), String(key ?? "").trim()];
+  if ( !pick && !force && !named && !sealed ) return null;
+  return {...(pick ? {pickDC: pick} : {}), ...(force ? {forceDC: force} : {}), ...(named ? {key: named} : {}),
+    ...(sealed ? {seal: bonus ? {bonus} : {}} : {})};
+}
+
 /** The Actor of the object the GM's `answer` describes. Its Token leaves the Scene when it breaks, unless it holds gear. */
-export function placedObjectData({name, material="wood", size="medium", resilient=true, ac, hp}={}) {
+export function placedObjectData({name, material="wood", size="medium", resilient=true, ac, hp, ...answer}={}) {
   const typed = value => (Number(value) >= 1) ? Math.floor(Number(value)) : null;
   const {hp: points, width} = OBJECT_SIZES[size];
   const data = objectActorData({ac: typed(ac) ?? OBJECT_AC[material], hp: typed(hp) ?? points[resilient ? 1 : 0],
     ruleElements: [{schemaVersion: 1, id: "object-immunity", type: "GrantImmunity", data: {damageTypes: ["poison", "psychic"]}}]}, name);
-  return {...data, prototypeToken: {...data.prototypeToken, name, appendNumber: false, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
+  const lock = lockData(answer);
+  return {...data, ...(lock ? {flags: {wildpath: {lock}}} : {}), prototypeToken: {...data.prototypeToken, name, appendNumber: false, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
 }
 
 /**
@@ -43,17 +53,20 @@ export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, g
   Actor=globalThis.CONFIG?.Actor?.documentClass, Folder=globalThis.CONFIG?.Folder?.documentClass}={}) {
   const {DialogV2} = globalThis.foundry.applications.api;
   if ( !canvas?.scene ) return void ui.notifications.warn(localize("WILDPATH.OBJECT.NoScene"));
-  const group = (key, field) => `<div class="form-group"><label for="wildpath-object-${key}">${localize(`WILDPATH.OBJECT.${key}`)}</label>
+  const group = (key, field, text="OBJECT") => `<div class="form-group"><label for="wildpath-object-${key}">${localize(`WILDPATH.${text}.${key}`)}</label>
     <div class="form-fields">${field(`id="wildpath-object-${key}"`)}</div></div>`;
   const select = (key, entries, chosen, text) => group(key, id => `<select ${id} name="${key}">${entries.map(([value, entry]) =>
     `<option value="${value}"${value === chosen ? " selected" : ""}>${format(`WILDPATH.OBJECT.${text}`, {name: localize(`WILDPATH.OBJECT.${value}`), ...entry})}</option>`).join("")}</select>`);
-  const number = key => group(key, id => `<input ${id} type="number" name="${key}" min="1" step="1">`);
+  const number = (key, text) => group(key, id => `<input ${id} type="number" name="${key}" min="1" step="1">`, text);
   const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], position: {width: 500}, window: {title: localize("WILDPATH.OBJECT.Title")},
     content: `<p>${localize("WILDPATH.OBJECT.Hint")}</p>`
       + group("name", id => `<input ${id} type="text" name="name" value="${localize("WILDPATH.OBJECT.Door")}" required autofocus>`)
       + select("material", Object.entries(OBJECT_AC).map(([key, ac]) => [key, {ac}]), "wood", "MaterialRow")
       + select("size", Object.entries(OBJECT_SIZES).map(([key, {hp}]) => [key, {fragile: hp[0], resilient: hp[1]}]), "medium", "SizeRow")
-      + group("resilient", id => `<input ${id} type="checkbox" name="resilient" checked>`) + number("ac") + number("hp"),
+      + group("resilient", id => `<input ${id} type="checkbox" name="resilient" checked>`) + number("ac") + number("hp")
+      + `<fieldset><legend>${localize("WILDPATH.LOCK.Legend")}</legend><p class="hint">${localize("WILDPATH.LOCK.Hint")}</p>`
+      + number("pickDC", "LOCK") + number("forceDC", "LOCK") + group("key", id => `<input ${id} type="text" name="key">`, "LOCK")
+      + group("sealed", id => `<input ${id} type="checkbox" name="sealed">`, "LOCK") + number("sealBonus", "LOCK") + "</fieldset>",
     ok: {label: localize("WILDPATH.OBJECT.Place")}, rejectClose: false});
   if ( !answer ) return;
   const folder = await objectsFolder(game, Folder);
