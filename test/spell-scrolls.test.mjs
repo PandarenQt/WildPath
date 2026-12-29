@@ -141,7 +141,7 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
     return {cast: declared.length, gone: gone.length, asked, said: [...said]};
   };
   const passed = await read({roll: 13});
-  assert.deepEqual([passed.cast, passed.gone, passed.asked], [1, 0, [{ability: "reason", judged: true}]], "DC 10 + the spell's level");
+  assert.deepEqual([passed.cast, passed.gone, passed.asked], [1, 0, [{skill: "arcana", judged: true}]], "Arcana, DC 10 + the spell's level");
   const failed = await read({roll: 12});
   assert.deepEqual([failed.cast, failed.gone, failed.said], [0, 1, ["WILDPATH.SCROLL.Lost"]]);
   const closed = await read();
@@ -150,14 +150,14 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
   assert.deepEqual([able.cast, able.gone, able.asked], [1, 0, []], "a spell of its own level needs no check");
   const unable = await read({ability: ""});
   assert.deepEqual([unable.cast, unable.gone, unable.said], [0, 0, ["WILDPATH.SCROLL.CannotRead"]]);
-  // The GM's setting: the class's list (the default), any spellcaster, or anyone (with Intellect, without a spellcasting ability).
-  const outcome = async options => { const {cast, asked, said} = await read({roll: 13, lists: ["wizard"], ...options}); return [cast, asked[0]?.ability ?? null, said]; };
+  // The GM's setting: the class's list (the default), any spellcaster, or anyone (also without a spellcasting ability).
+  const outcome = async options => { const {cast, asked, said} = await read({roll: 13, lists: ["wizard"], ...options}); return [cast, asked[0]?.skill ?? null, said]; };
   assert.deepEqual(await outcome({}), [0, null, ["WILDPATH.SCROLL.NotOnList"]]);
   assert.deepEqual(await outcome({readers: "classList"}), [0, null, ["WILDPATH.SCROLL.NotOnList"]]);
-  assert.deepEqual(await outcome({readers: "caster"}), [1, "reason", []]);
+  assert.deepEqual(await outcome({readers: "caster"}), [1, "arcana", []]);
   assert.deepEqual(await outcome({readers: "caster", ability: ""}), [0, null, ["WILDPATH.SCROLL.CannotRead"]]);
-  assert.deepEqual(await outcome({readers: "anyone"}), [1, "reason", []]);
-  assert.deepEqual(await outcome({readers: "anyone", ability: "", slots: []}), [1, "intellect", []], "its check stays");
+  assert.deepEqual(await outcome({readers: "anyone"}), [1, "arcana", []]);
+  assert.deepEqual(await outcome({readers: "anyone", ability: "", slots: []}), [1, "arcana", []], "its check stays");
   // Create Undead's level 6 scroll brings Ghouls but no Mummy, which is refused before the check that could lose it.
   const spell = scrollDefinition(srdItem("create-undead-animate-corpses").system.definition);
   const raise = creature => read({roll: 1, spell, configuration: {choices: {

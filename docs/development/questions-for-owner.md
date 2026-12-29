@@ -2054,6 +2054,8 @@ Already answered (2026-12-29): companions share one Challenge Rating limit, and 
 A: (2026-12-29) All as recommended: (a) 1, (b) no, (c) 2, (d) 3, (e) yes, (f) no, (g) no, (h) no, (i) yes, (j) yes, (k) yes, (l) no,
 (m) 1, 2 and 3.
 
+A: (2026-12-29, later) The check for reading a Spell Scroll is Arcana, whoever reads it. The other choices made in building these stand.
+
 ### Q173. Four more rules (2026-12-29, asked again in plainer words)
 - (a) **Ethereal creatures.** A ghost steps into the Ethereal Plane. Do others stop seeing it by itself (yes), or does the GM hide it
   (no)? Rec. yes.

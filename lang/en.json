@@ -58,7 +58,7 @@
       },
       "ScrollReaders": {
         "Name": "Reading Spell Scrolls",
-        "Hint": "Who can read a Spell Scroll: a character with the spell on one of their class's spell lists (the 2024 rules), any spellcaster, or anyone. A spell above the reader's own spells still takes a check. Someone who casts no spells makes it with Intellect.",
+        "Hint": "Who can read a Spell Scroll: a character with the spell on one of their class's spell lists (the 2024 rules), any spellcaster, or anyone. A spell above the reader's own spells takes an Arcana check. Someone who casts no spells casts it with Intellect.",
         "ClassList": "Characters with the spell on their class's list",
         "Caster": "Any spellcaster",
         "Anyone": "Anyone"
@@ -3144,7 +3144,7 @@
     },
     "SCROLL": {
       "CannotRead": "{name} casts no spells and can't read the scroll.",
-      "Lost": "{name}: the check (DC {dc}) failed, and the spell fades from the scroll.",
+      "Lost": "{name}: the Arcana check (DC {dc}) failed, and the spell fades from the scroll.",
       "Make": "Make Spell Scroll",
       "Made": "{name} is in the Items directory.",
       "NotOnList": "{name} can't read this scroll: its spell is not on any of their classes' spell lists."

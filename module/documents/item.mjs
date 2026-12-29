@@ -256,7 +256,7 @@ export default class WildPathItem extends Item {
 
   /** Whether its creature reads a Spell Scroll's spell: false when it can't, or its check fails (the scroll then crumbles). */
   async #readScroll(definition) {
-    // Who may read one is the GM's setting; without a spellcasting ability, one anybody may read is read with Intellect.
+    // Who may read one is the GM's setting; without a spellcasting ability, one anybody may read is cast with Intellect.
     const readers = globalThis.game?.settings?.get?.("wildpath", "scrollReaders") ?? "classList";
     const ability = spellcastingAbilityOf(this.actor) || ((readers === "anyone") ? SCROLL_ABILITY : null);
     const level = spellLevelOf(definition);
@@ -270,7 +270,7 @@ export default class WildPathItem extends Item {
       return false;
     }
     if ( (level <= 0) || (level <= highestSpellLevel(this.actor)) ) return true;
-    const total = countedRollTotal(await this.actor.rollTest?.({ability, judged: true}));
+    const total = countedRollTotal(await this.actor.rollTest?.({skill: "arcana", judged: true}));
     // A check closed unrolled (physical dice) is no failure: the scroll is kept, unread.
     if ( total == null ) return false;
     if ( total >= (10 + level) ) return true;
@@ -395,7 +395,7 @@ export default class WildPathItem extends Item {
       return false;
     }
     // A Spell Scroll (helpers/spell-scrolls.mjs): a creature that casts no spells can't read it; above its highest level
-    // it rolls its spellcasting ability, DC 10 + the spell's level, and a failure loses the spell (the scroll crumbles).
+    // it rolls Arcana (the owner's rule), DC 10 + the spell's level, and a failure loses the spell (the scroll crumbles).
     if ( definition.ok && definition.definition?.scroll && !(await this.#readScroll(definition.definition)) ) return false;
     // Moving its lasting area (Moonbeam's Magic action): the new spot is placed with the area's own shape and size.
     const moving = definition.ok ? definition.definition?.moveArea : null;

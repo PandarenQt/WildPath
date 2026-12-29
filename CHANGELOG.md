@@ -18,7 +18,8 @@
 - A Journey can include a foraging check for each character, and encounter rolls every so many hours with a table to draw from. Only GMs see the encounters.
 - A creature next to the one you attack no longer gives it Half Cover when you stand diagonally beside your target.
 - A creature taken to another Scene during a fight keeps its place in the turn order.
-- New world setting, Reading Spell Scrolls: a character with the spell on their class's list (as before), any spellcaster, or anyone. Someone who casts no spells reads with Intellect.
+- New world setting, Reading Spell Scrolls: a character with the spell on their class's list (as before), any spellcaster, or anyone. Someone who casts no spells casts it with Intellect.
+- Reading a Spell Scroll above your own spells now takes an Arcana check, not a check with your spellcasting ability.
 - New world setting, off by default: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion.
 - New world setting: the DC of death saves, 10 by default.
 - New world setting: how many Short Rests a creature can benefit from between two Long Rests, with no limit by default.
