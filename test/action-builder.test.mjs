@@ -901,6 +901,11 @@ test("a contest's skills are a field: they stand in for the DC, keep what else t
   assert.deepEqual(submit(shove, {roll: {contest: "Sleight of Hand"}}).definition.check.contest.skills, ["sleight-of-hand"]);
   const more = {...contest, check: {...contest.check, contest: {...contest.check.contest, incapacitatedFails: true}}};
   assert.deepEqual(submit(more, {roll: {contest: "acrobatics"}}).definition.check.contest, {skills: ["acrobatics"], incapacitatedFails: true});
+  const tied = built(contest, {roll: {contestTie: "nobody"}});
+  assert.deepEqual([tied.check.contest.tie, definitionToBuilder(tied).roll.contestTie, "tie" in built(tied, {roll: {contestTie: "opponent"}}).check.contest], ["nobody", "nobody", false]);
+  const against = built(shove, {roll: {dc: "target passive perception"}});
+  assert.deepEqual([against.check.dc.against, against.check.dc.value, definitionToBuilder(against).roll.dc ?? definitionToBuilder(against).dc], ["passive.perception", undefined, "target passive perception"]);
+  assert.equal("against" in built(against, {roll: {dc: "12"}}).check.dc, false);
   const back = built(contest, {roll: {contest: ""}}).check;
   assert.deepEqual([back.contest, back.dc], [undefined, {value: 13}], "a DC again");
   const warned = definition => builderIssues(definition).some(issue => issue.key === "ContestNeedsTarget");

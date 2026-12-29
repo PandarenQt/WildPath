@@ -964,7 +964,8 @@
     },
     "CONTEST": {
       "Title": "Choose a skill",
-      "Ask": "{name}: which skill?"
+      "Ask": "{name}: which skill?",
+      "Plain": "A d20 alone"
     },
     "SITUATION": {
       "Title": "Before the roll",
@@ -1892,6 +1893,8 @@
         "Against": "{type}, against {defense}",
         "Proficient": "proficient",
         "Contest": "against the target's check",
+        "TargetAc": "the target's Armor Class",
+        "TargetPassive": "the target's passive score",
         "Item": "the item itself",
         "HeldItem": "what the target holds",
         "Revert": "back to its own form",
@@ -2173,7 +2176,13 @@
         "SkillOwn": "The skill's own",
         "Skill": "Skill",
         "Tool": "Tool",
-        "Contest": "Against the target's (skills)",
+        "Contest": "Against the target's (skills, abilities, or d20)",
+        "ContestTie": "On a tie",
+        "ContestTies": {
+          "opponent": "The target wins",
+          "user": "The user wins",
+          "nobody": "Nobody wins"
+        },
         "DC": "DC",
         "OnSuccess": "On a successful save, damage is",
         "Success": {

@@ -2771,7 +2771,7 @@ function validateSave(save, errors) {
 /** The acting creature's own ability check against a DC (2024: stabilizing, hiding, escaping a grapple), with a `tool` or not. */
 function validateCheck(check, errors) {
   if ( !check ) return;
-  if ( !check.ability && !check.skill ) {
+  if ( !check.ability && !check.skill && !check.skills ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.ability", "CheckDefinition requires an ability or skill."));
   }
   // A contest's DC is its opponent's own roll.
@@ -2779,7 +2779,11 @@ function validateCheck(check, errors) {
   if ( check.contest ? !skillList(check.contest.skills) : !check.dc ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
     check.contest ? "check.contest" : "check.dc", "CheckDefinition requires a DC source, or a contest with its opponent's skills."));
   if ( (check.skills != null) && !skillList(check.skills) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.skills",
-    "check.skills lists the skills its roller chooses among."));
+    "check.skills lists what its roller chooses among: skills, abilities, or \"d20\" for a d20 alone."));
+  if ( check.contest && ![undefined, null, "opponent", "user", "nobody"].includes(check.contest.tie) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
+    "check.contest.tie", "check.contest.tie is \"opponent\" (the default), \"user\" or \"nobody\"."));
+  if ( (check.dc?.against != null) && !/^(?:ac|passive\.[\w-]+)$/u.test(check.dc.against) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
+    "check.dc.against", "check.dc.against is \"ac\" or a passive score: \"passive.perception\"."));
   if ( (check.against != null) && !skillList(check.against) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.against",
     "check.against lists the conditions the check ends or avoids."));
   validateValueExpressionShape(check.dc?.valueExpression ?? check.dc?.expression, "check.dc.valueExpression", errors);

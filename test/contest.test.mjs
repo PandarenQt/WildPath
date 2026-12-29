@@ -291,3 +291,45 @@ test("a creature's Armor Class counts the rules that ask where it stands, as its
   };
   assert.deepEqual([await swing({}), await swing({water: true})], ["hit", "miss"]);
 });
+
+test("a contest's side may roll an ability or a d20 alone, and a tie may be the user's or nobody's", async t => {
+  const tug = (contest, check={ability: "might"}) => ({...definition, check: {...check, contest},
+    effects: ["success", "failure", "any"].map(policy => ({id: policy, type: "condition", conditionId: "prone", checkOutcomePolicy: policy}))});
+  const both = tug({skills: ["agility", "d20"]}, {skills: ["d20"]});
+  assert.equal(validateActionDefinition(both).ok, true);
+  const values = ({holder}) => { holder.system.abilities = {agility: {value: 16}}; };
+  const {state, play} = await contest(t, {action: both, prepare: values});
+  const [own, pick] = state.pendingRequests;
+  assert.deepEqual([own.payload.rollRequest.modifiers[0]?.value ?? 0, pick.payload.options.map(option => option.value), pick.payload.defaultValue], [0, ["agility", "d20"], "agility"]);
+  const ended = (answers, from=play) => {
+    const {success, contest: other} = from(...answers).results.checkResolution;
+    return [success, other.success, other.total, other.ability, other.skill];
+  };
+  assert.deepEqual(ended([["contest-skill", "agility"], ["check-roll", 14], ["contest-roll", 10]]), [true, false, 13, "agility", null]);
+  assert.deepEqual(ended([["contest-skill", "d20"], ["check-roll", 14], ["contest-roll", 14]]), [false, true, 14, null, null], "a tie changes nothing");
+  const tie = async (rule, natural=14) => {
+    const {play: go} = await contest(t, {action: tug({skills: ["d20"], ...(rule ? {tie: rule} : {})}, {skills: ["d20"]})});
+    const done = go(["check-roll", 14], ["contest-roll", natural]);
+    return [done.results.checkResolution.success, done.results.checkResolution.contest.success, done.results.effectResolution.conditionPlans.length];
+  };
+  assert.deepEqual([await tie(null), await tie("user"), await tie("nobody"), await tie("nobody", 15)], [[false, true, 2], [true, false, 2], [false, false, 1], [false, true, 2]]);
+  const refused = check => validateActionDefinition(tug({skills: ["d20"], ...check.contest}, check)).ok;
+  assert.deepEqual([{ability: "might", contest: {tie: "both"}}, {contest: {}}].map(refused), [false, false]);
+});
+
+test("a check may have to meet a number of its target's: its Armor Class, a passive score, or a value about it", async t => {
+  const meets = async (dc, natural) => {
+    const action = {...definition, check: {skill: "athletics", dc}};
+    assert.equal(validateActionDefinition(action).ok, true);
+    const {play} = await contest(t, {action, prepare: ({holder}) => {
+      Object.assign(holder.system, {defenses: {ac: {value: 17}}, abilities: {might: {value: 18}, wits: {value: 14}}});
+    }});
+    return play(["check-roll", natural]).results.checkResolution.success;
+  };
+  // Athletics +5.
+  const about = {type: "add", terms: [{type: "constant", value: 8}, {type: "related", creature: "target", value: {type: "ability-modifier", ability: "might"}}]};
+  for ( const [dc, least] of [[{against: "ac"}, 12], [{against: "passive.perception"}, 7], [{valueExpression: about}, 7]] ) {
+    assert.deepEqual([await meets(dc, least), await meets(dc, least - 1)], [true, false], JSON.stringify(dc));
+  }
+  assert.equal(validateActionDefinition({...definition, check: {skill: "athletics", dc: {against: "shoes"}}}).ok, false);
+});

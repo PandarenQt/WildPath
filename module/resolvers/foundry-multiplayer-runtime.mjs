@@ -105,7 +105,7 @@ import {
 import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {signed} from "../helpers/breakdowns.mjs";
+import {passiveScore, signed} from "../helpers/breakdowns.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
@@ -137,7 +137,9 @@ import {
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
+  checkPick,
   checkProficiency,
+  PLAIN_D20,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
 import {createFoundryMounts} from "../adapters/foundry-v14-mounts.mjs";
@@ -950,7 +952,8 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * The acting creature's own check: its bonus, and its advantage or disadvantage on the same domains. `situations`: those
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
-function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null, against=null}={}, sourceToken=null, situations=null, actionTags=[]) {
+function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null, against=null, pick=null}={}, sourceToken=null, situations=null, actionTags=[]) {
+  if ( pick === PLAIN_D20 ) return {modifier: 0, ...checkRollModes([])};
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
   const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
@@ -1560,6 +1563,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     register, targetToken: (test === "attack") ? onlyTarget : null});
   const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
   const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
+  // The number of its one target the check must meet (`dc.against`, an expression about its `target`).
+  const targetDC = targetEntries[0] ? checkDCOf(ownCheck?.dc, {actor, actorSystem, target: targetEntries[0].actor, token: tokenOf(targetEntries[0]),
+    tags: definition?.tags ?? []}) : null;
   // A contest's other side: the creature it names (`by`: a hold's grappler), else the Action's one target.
   const contestBy = ownCheck?.contest?.by ? await resolveFoundryDocumentRef(ownCheck.contest.by, {game, kind: "actor"}) : null;
   const contestToken = contestBy ? (contestBy.token ?? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.actor === contestBy) ?? null) : onlyTarget;
@@ -1673,12 +1679,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(spellDcBonus ? {dcBonus: spellDcBonus} : {})}} : {}),
       // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
       ...((spellDcBonus && definition?.effects?.length) ? {effects: {dcBonus: spellDcBonus}} : {}),
-      ...(definition?.check ? {check: {...((ownCheck.skills?.length > 1) ? skillChecks(ownCheck.skills, skill => {
-        const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, {...ownCheck, skill})});
-        return {...actionCheckInput(actor, {...ownCheck, skill}, sourceToken, null, tags), ...(inspiration ? {inspiration} : {})};
+      ...(definition?.check ? {check: {...(((ownCheck.skills?.length > 1) || !(ownCheck.ability || ownCheck.skill)) ? skillChecks(ownCheck.skills, skill => {
+        const picked = {...ownCheck, ...checkPick(skill)};
+        const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, picked)});
+        return {...actionCheckInput(actor, picked, sourceToken, null, tags), ...(inspiration ? {inspiration} : {})};
       }) : {...actionCheckInput(actor, ownCheck, sourceToken, null, tags), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
         ...(ownPortent ? {portent: ownPortent} : {}), ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {}),
-        ...(opponent ? {opponent} : {})}} : {}),
+        ...(targetDC ? {dc: {value: targetDC}} : {}), ...(opponent ? {opponent} : {})}} : {}),
       ...(definition?.summon && Array.isArray(intent.summon?.points) ? {summonPoints: intent.summon.points.slice(0, 20)
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
@@ -1746,8 +1753,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       },
       redirectCandidates: options => redirectCandidates(scene, game, targetActors, {...options, turns}),
       situationChange: (key, situations, {skill=null}={}) => situationChange((key === "check")
-        ? held => actionCheckInput(actor, {...ownCheck, ...(skill ? {skill} : {})}, sourceToken, held, tags)
-        : (key === "contest") ? held => actionCheckInput(contestActor, {skill}, contestToken, held) : situational[key], situations),
+        ? held => actionCheckInput(actor, {...ownCheck, ...(skill ? checkPick(skill) : {})}, sourceToken, held, tags)
+        : (key === "contest") ? held => actionCheckInput(contestActor, checkPick(skill), contestToken, held) : situational[key], situations),
       // Read as the draw rolls, after this Action passed the one-Action guard, which waits for an earlier Action's
       // follow-ups (afterCompleted), so its draw's record is written.
       drawnThisTurn: id => drawnThisTurn(actor, id, game)}
@@ -2572,7 +2579,7 @@ export function resolvedTests(state) {
   // A contest is its opponent's test too.
   const other = check?.ok ? check.contest : null;
   if ( other?.target ) tests.push({test: "check", target: other.target, targets: [source], data: facts("check", {
-    ability: WILDPATH.SKILLS[other.skill]?.ability, skill: other.skill, success: other.success, natural: other.natural, total: other.total,
+    ability: other.ability ?? WILDPATH.SKILLS[other.skill]?.ability, skill: other.skill, success: other.success, natural: other.natural, total: other.total,
     margin: (other.total == null) ? null : other.total - check.total})});
   const attacks = new Map();
   for ( const result of normalizeArray(attackResolution?.results) ) {
@@ -4914,17 +4921,32 @@ function addSaveOffers(save, key, {saver, system, token, target, context, defini
   for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }
 
-/** A check its roller makes with one of several skills: what each gives (`numbersOf`) with its label, the largest bonus preselected. */
+/** A check its roller makes with one of several skills, abilities or a d20 alone (checkPick): what each gives (`numbersOf`) with its label, the largest bonus preselected. */
 function skillChecks(skills, numbersOf) {
   const bySkill = Object.fromEntries(skills.map(skill => {
     const numbers = numbersOf(skill);
-    const name = globalThis.game?.i18n?.localize?.(WILDPATH.SKILLS[skill]?.label) ?? skill;
-    return [skill, {...numbers, label: `${name} (${signed(numbers.modifier ?? 0)})`}];
+    const {pick=null, ...rolled} = checkPick(skill);
+    const name = globalThis.game?.i18n?.localize?.((pick === PLAIN_D20) ? "WILDPATH.CONTEST.Plain" : (WILDPATH.SKILLS[skill] ?? WILDPATH.ABILITIES[skill])?.label) ?? skill;
+    return [skill, {...numbers, ...(pick ? {...rolled, pick} : {}), label: `${name} (${signed(numbers.modifier ?? 0)})`}];
   }));
   const worth = skill => ((bySkill[skill].outcome === "automatic-failure") ? -Infinity : (bySkill[skill].modifier ?? 0));
   // What every one of them is forced to (a grappler's only skill) settles it whichever is picked, unless a situation may change it.
   const [forced, ...others] = new Set(skills.map(skill => (bySkill[skill].situations ? null : bySkill[skill].outcome ?? null)));
   return {skills, bySkill, ...((forced && !others.length) ? {outcome: forced} : {}), skill: skills.reduce((best, skill) => ((worth(skill) > worth(best)) ? skill : best))};
+}
+
+/**
+ * A check's DC worked out from its target, on the authority: its Armor Class (`against: "ac"`), a passive score
+ * (`against: "passive.perception"`), or a ValueExpression about it (`{type: "related", creature: "target"}`). Null for any other DC.
+ * shortcut: one roll has one DC, its first target's; upgrade when a check is judged against several targets.
+ */
+function checkDCOf(dc, {actor, actorSystem, target, token, tags}) {
+  if ( dc?.against === "ac" ) return resolveActorDefense(target, "ac", {tags, context: {...sunlightContext(token), ...environmentContext(token)}})?.value ?? null;
+  if ( dc?.against ) return passiveScore(target, dc.against.slice("passive.".length));
+  const expression = dc?.valueExpression ?? dc?.expression;
+  if ( !JSON.stringify(expression ?? null).includes('"related"') ) return null;
+  const result = evaluateValueExpression(expression, {actor, actorSystem, related: {target}});
+  return result.ok ? result.value : null;
 }
 
 /**
@@ -4946,9 +4968,9 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
   return {roller, chooser: authority.kind, authority, labelKey: "WILDPATH.CHAT.Roll.Opposed",
     ...(portent ? {portent} : {}), ...(modeOffer ? {rollModeOffer: {...modeOffer, authority}} : {}),
     ...skillChecks(contest.skills, skill => {
-      const offer = saveOffers(actor, system, token, game, {payers, target: roller, context: {check: checkContext(actor, {skill}), tags: []}, register, test: "check"});
+      const offer = saveOffers(actor, system, token, game, {payers, target: roller, context: {check: checkContext(actor, checkPick(skill)), tags: []}, register, test: "check"});
       // The players' offer on a GM creature's roll stays the GM's to answer.
-      return {...actionCheckInput(actor, {skill}, token), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
+      return {...actionCheckInput(actor, checkPick(skill), token), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
     }), ...(lost ? {outcome: "automatic-failure"} : {})};
 }
 

@@ -144,6 +144,9 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Bonuses to checks, Initiative and Armor Class can ask where the creature stands (in sunlight, in Bright Light, in water), as Advantage already could.
 - Rules on a check can ask for its Action's tags, the tool used (`tool:<tool>`) and the condition it ends or avoids (`against:<condition>`, from `check.against` or an escape).
 - New places for a bonus: "Checks to perceive you" (a search for the creature), "Passive scores" and "Passive Perception".
+- A contest can be rolled with an ability or a d20 alone (`agility`, `d20`) on either side, and a tie can go to the user or to nobody.
+- A check's DC can be a number of its target: `target ac` or `target passive perception` in the Builder's DC field, or a formula about the target.
+- Fixed: an Action with one effect for a successful check and another for a failed one gave both.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

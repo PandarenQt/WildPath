@@ -337,7 +337,10 @@
       <label>{{localize "WILDPATH.BUILDER.Roll.Tool"}}
         <input type="text" name="wildpath.builder.roll.checkTool" value="{{b.values.roll.checkTool}}"></label>
       <label>{{localize "WILDPATH.BUILDER.Roll.Contest"}}
-        <input type="text" name="wildpath.builder.roll.contest" value="{{b.values.roll.contest}}" placeholder="athletics, acrobatics"></label>
+        <input type="text" name="wildpath.builder.roll.contest" value="{{b.values.roll.contest}}" placeholder="athletics, agility, d20"></label>
+      {{#if b.values.roll.contest}}
+        {{> choice name="wildpath.builder.roll.contestTie" from=b.choices.contestTies selected=b.values.roll.contestTie label="WILDPATH.BUILDER.Roll.ContestTie"}}
+      {{/if}}
     {{/if}}
     {{#if b.rollHasDC}}
       {{#if b.values.dcReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}

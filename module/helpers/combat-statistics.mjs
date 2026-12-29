@@ -688,6 +688,15 @@ export function checkRollModeDomains(actor, {ability=null, skill=null, tool=null
   return ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null, proficient ? "check.proficient" : null].filter(Boolean);
 }
 
+/** The pick of a check's or a contest's `skills` that is a d20 alone. */
+export const PLAIN_D20 = "d20";
+
+/** What a check rolls for one of its `skills`: a skill's check, an ability's own (`agility`), or a d20 with nothing added. */
+export function checkPick(pick) {
+  if ( pick === PLAIN_D20 ) return {ability: null, skill: null, pick};
+  return WILDPATH.ABILITIES[pick] ? {ability: pick, skill: null, pick} : {skill: pick};
+}
+
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
  * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or tool or

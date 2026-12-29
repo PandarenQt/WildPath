@@ -129,7 +129,7 @@ export function summarizeActionDefinition(definition, localize = key => key, { p
         ["WILDPATH.BUILDER.Summary.Check", check ? [check.ability && ability(check.ability),
                 ...[check.skill && named("SKILLS", check.skill), check.tool && (TOOLS[toolKey(check.tool)]?.name ?? check.tool)]
                     .map(text => (text && check.ability ? `(${text})` : text)),
-                check.contest ? say("Contest") : `${localize("WILDPATH.BUILDER.Roll.DC")} ${dc(check.dc)}`].filter(Boolean).join(" ") : null],
+                check.contest ? say("Contest") : check.dc?.against ? say(check.dc.against === "ac" ? "TargetAc" : "TargetPassive") : `${localize("WILDPATH.BUILDER.Roll.DC")} ${dc(check.dc)}`].filter(Boolean).join(" ") : null],
         ["WILDPATH.BUILDER.Section.damage", d.damage?.length ? d.damage.map(entry => `${amountText(entry.expression, localize, pools)} ${entry.damageType
                 ? damageTypeLabel(entry.damageType, { has: key => localize(key) !== key, localize }) : ""}`.trim()).join(", ") : null],
         ["WILDPATH.BUILDER.Section.healing", d.healing?.length ? d.healing.map(entry => amountText(entry.expression, localize, pools)).join(", ") : null],
