@@ -64,6 +64,7 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
     or below its first part, `else` below them all or when that part can't be read.
   - (2026-12-29) `party`, the number of characters in the party, and `enemies(10)`, `allies(10)`, `creatures(10)`, how many others stand within
     so many feet (rule-elements.md, "Counting creatures"); a count by type, by status or around the target is Advanced's.
+    `size` is its creature's size as a step, Tiny 1 to Gargantuan 6.
   - A DC refuses dice.
   - An expression outside the grammar, such as a context path, shows "edit on the Advanced tab" and is kept.
 - **Overlay writing** (`module/helpers/action-builder.mts`):

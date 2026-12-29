@@ -89,6 +89,22 @@ test("an Action's numbers and extra damage have the count written in, a wrong sh
   assert.deepEqual([{within: 5}, {atMost: 0}, {side: "foes"}, {atLeast: 3, atMost: 1}, "many"].map(rule), [0, 0, 1, 1, 1]);
 });
 
+test("a creature's size is a step its values read, its Token's now", () => {
+  const {hero, ogre} = crowd();
+  const size = {type: "creature-size"};
+  assert.equal(evaluateValueExpression(size, {actor: hero}).value, 3);
+  hero.items.push({id: "folk", type: "species", system: {size: "small"}});
+  assert.equal(evaluateValueExpression(size, {actor: hero}).value, 2, "one square, Small by its species");
+  Object.assign(ogre.token, {width: 2, height: 2});
+  const attacked = {type: "related", creature: "target", value: size};
+  assert.equal(evaluateValueExpression(attacked, {actor: hero, related: {target: ogre}}).value, 4);
+  assert.deepEqual(withCounts([size, attacked], {actor: hero, related: {target: ogre}}), [{type: "constant", value: 2}, {type: "constant", value: 4}]);
+  assert.deepEqual(withCounts(attacked, {actor: hero}), attacked, "no target known yet");
+  assert.equal(validateActionDefinition({id: "howl", damage: [{expression: size, damageType: "cold"}]}).ok, true);
+  assert.equal(formatFormula(parseFormula("max(size - 3, 0)").expression), "max(size - 3, 0)");
+  assert.equal(evaluateValueExpression(size, {actor: {}}).ok, false);
+});
+
 test("the party's size counts the characters players own", () => {
   const was = globalThis.game;
   const character = more => ({type: "character", hasPlayerOwner: true, system: {}, ...more});

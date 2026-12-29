@@ -89,6 +89,7 @@ import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {handItem} from "../applications/hand-over.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {GLIDE_QUERY, GLIDE_WAIT, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
 import {TIME_WORK_QUERY, grantRests, partyMembers} from "../applications/party-rest.mjs";
@@ -2413,7 +2414,7 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   await dying.settleDeaths(killed, state.sourceEvent ?? {});
   // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
   const recharged = [];
-  await steps.applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid, game, recharged});
+  await steps.applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid, game, recharged, handItem});
   await steps.grantRests({options: {actor}, state}, {game, fromUuid});
   // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
   // goes on meanwhile.
@@ -2504,7 +2505,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
   // Triggers below start.
   event.recharged = [];
-  await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged});
+  await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged, handItem});
   // Whom it gives a rest's benefits.
   await steps.grantRests(event, {game, fromUuid});
   // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.

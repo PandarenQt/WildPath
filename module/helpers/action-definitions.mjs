@@ -69,12 +69,13 @@ export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
 /**
  * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
  * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none), `drop` (unequipped)
- * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit);
+ * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit)
+ * or `take` (a held row's: its Action's user has it now); `give` (a granting row's: the creature reached has it now);
  * a granting row's `recharge` (its pools regain `amount: {formula}`, rolled by the effects stage) or `nonmagical` (its
  * other Actions and rules gone, the Item kept; `keepAttack: true` keeps its attack and damage bonuses).
  */
 export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
-export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical", "take", "give"]);
 
 /** The units an Action's own using time (`longUse`) is in. */
 export const LONG_USE_UNITS = Object.freeze(["minutes", "hours", "days"]);
@@ -3293,7 +3294,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
 }
 
 /**
- * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
+ * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`) but for `give`, which hands
+ * it to the creature reached, and only `granting` is
  * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
  * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
  * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at; `struck: true` beside
@@ -3304,7 +3306,10 @@ function validateItemRow(effect, path, errors) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
   if ( !ITEM_ROW_ITEMS.includes(effect.item) ) fail("item", `An item row's item is one of: ${ITEM_ROW_ITEMS.join(", ")}.`);
   if ( !ITEM_ROW_OUTCOMES.includes(effect.outcome) ) fail("outcome", `An item row's outcome is one of: ${ITEM_ROW_OUTCOMES.join(", ")}.`);
-  if ( (effect.item === "granting") && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
+  const handed = ["take", "give"].includes(effect.outcome);
+  if ( (effect.item === "granting") && !handed && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
+  if ( handed && (effect.appliesTo === "source") ) fail("appliesTo", "An item is taken from or given to a creature the Action reaches, not its source.");
+  if ( handed && (effect.item !== ((effect.outcome === "take") ? "held" : "granting")) ) fail("item", "What a creature holds (held) is taken, the granting Item is given.");
   if ( ["destroy", "recharge", "nonmagical"].includes(effect.outcome) && (effect.item === "held") ) {
     fail("item", "Only the granting Item is destroyed, recharged or made nonmagical.");
   }
@@ -3626,6 +3631,7 @@ function validateExpressionShape(expression) {
     case "proficiencyBonus":
     case "controller-proficiency-bonus":
     case "party-size":
+    case "creature-size":
     case "character-level":
     case "characterLevel":
     case "spellcasting-modifier":

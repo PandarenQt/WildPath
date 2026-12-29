@@ -132,6 +132,7 @@ export function parseFormula(text, { dice = true, abilities = null, variables = 
                     return { type: token.text === "mod" ? "ability-modifier" : "ability-score", ability };
                 }
                 case "party": return { type: "party-size" };
+                case "size": return { type: "creature-size" };
                 // How many others stand within so many feet of it: "enemies(10)", "min(allies(5), 3)".
                 case "enemies":
                 case "allies":
@@ -294,6 +295,7 @@ function format(expression, parent) {
         case "ability-score": return `score(${e.ability})`;
         case "resource-current": return `resource(${resourceId(e)})`;
         case "party-size": return "party";
+        case "creature-size": return "size";
         case "creature-count":
             if (!e.within || e.creatureType || e.status || e.around)
                 throw new Error("not a formula");

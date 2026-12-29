@@ -7,13 +7,14 @@
  * - `outcome: "destroy"`: one fewer, deleted at none (destroyOne, which a read Spell Scroll uses too); `"drop"`:
  *   unequipped and kept in the inventory (Q151 (a) default: not placed on the ground); `"wear"` (a held row's
  *   `wear: {armor?, weapon?}`): one more -1 on the nonmagical armor it wears or weapon it holds, gone at its limit (wearDown);
- *   a granting row's `"recharge"`: its pools regain the row's rolled `amount` (rechargeOwn); `"nonmagical"`: its other
+ *   a held row's `"take"`: the Action's user has it now, `"give"`: the creature reached has the granting Item now, one of a
+ *   stack (`handItem`, the runtime's); a granting row's `"recharge"`: its pools regain the row's rolled `amount` (rechargeOwn); `"nonmagical"`: its other
  *   Actions and its rules are gone, the Item kept (makeNonmagical).
  * Each Item destroyed, dropped, worn down, recharged or made nonmagical is one line in chat, seen as the Action's card is.
  */
 import { chatVisibilityForMode } from "../helpers/chat-card-view-model.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { shownName } from "../helpers/effect-sources.mjs";
+import { shownName, unremovable } from "../helpers/effect-sources.mjs";
 import { normalizeRuleElementType } from "../helpers/rule-elements.mjs";
 import { magicalItem } from "../helpers/action-definitions.mjs";
 import { weaponForms } from "../helpers/combat-statistics.mjs";
@@ -252,6 +253,27 @@ export async function wearDown(holder, wear, format, eventTags = []) {
                 system: { ruleElements: wearRules(kind, penalty, kin) }, flags: { wildpath: { wear: { penalty } } } }]);
     return format("WILDPATH.ITEM.WornDown", { name: holder.name ?? "", item: shownName(item), penalty });
 }
+/**
+ * What `holder` holds goes to `taker`, each Item with its other forms: those taken, and those let go instead, as a stat
+ * block's own weapons fit nobody else (objectsOf). What holds itself to its bearer (`Unremovable`) stays.
+ */
+async function takeHeld(holder, taker, handItem) {
+    const taken = [], dropped = [];
+    const held = (holder.heldItems?.() ?? []).filter(item => !unremovable(item, holder).length);
+    for (const item of held.filter((entry, index, all) => !weaponForms(entry, all).slice(1).some(form => all.indexOf(form) < index))) {
+        // A form that went with one before it.
+        if (![...(holder.items ?? [])].some(({ id }) => id === item.id))
+            continue;
+        const own = (holder.type === "npc") && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price ?? NaN));
+        if (!own && await handItem(item, taker))
+            taken.push(item);
+        else {
+            await item.update({ "system.active": false });
+            dropped.push(item);
+        }
+    }
+    return { taken, dropped };
+}
 /** `creature`'s name in these lines: "A creature" where everyone reads them and its Token is hidden. */
 function nameIn(options, creature, game) {
     const { whisper } = chatVisibilityForMode(options?.context?.messageMode ?? null, { gmUserIds: ["gm"] });
@@ -262,9 +284,9 @@ function nameIn(options, creature, game) {
  * Applies a completed Action's item outcomes (`results.itemOutcomes`). A held drop resolves its creature through its
  * target's uuid (an unlinked Token's own Actor drops its own copy); one on its user is the Action's own creature. An Item
  * or creature this client cannot update (no GM connected) is told to the GM, never skipped silently. Returns the chat lines.
- * `recharged` is given what each recharge row did to its creature's pools (rechargeOwn's plan), for its `pool.changed`.
+ * `handItem` moves an Item to another creature (applications/hand-over.mjs), null when it can't. `recharged` is given what each recharge row did to its creature's pools (rechargeOwn's plan), for its `pool.changed`.
  */
-export async function applyItemOutcomes({ options, state, initiatorUserId = null }, { fromUuid, game, recharged = [] }) {
+export async function applyItemOutcomes({ options, state, initiatorUserId = null }, { fromUuid, game, recharged = [], handItem = async () => null }) {
     const outcomes = state?.results?.itemOutcomes ?? [];
     if (!outcomes.length)
         return [];
@@ -273,6 +295,14 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
     const format = (key, data) => game.i18n?.format?.(key, data) ?? key;
     const lines = [];
     const done = new Set();
+    // The creature a row reached.
+    const reached = async ({ target: ref, source }) => {
+        const target = (typeof ref === "object") ? ref : null;
+        // An Action with no attack or save lists its target as the candidate wrapping it (Corrosive Form).
+        const uuid = target && (normalizeTargetRef(target).uuid ?? target.actorRef);
+        const document = source ? actor : await fromUuid(String(uuid ?? ""));
+        return (document?.actor ?? document);
+    };
     for (const entry of outcomes) {
         if (entry.item === "granting") {
             const item = await grantingItem(actor, useCarrier(actor, options, state), fromUuid);
@@ -284,6 +314,18 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
             if (done.has(`${entry.outcome}:${item.id}`))
                 continue;
             done.add(`${entry.outcome}:${item.id}`);
+            if (entry.outcome === "give") {
+                const receiver = await reached(entry);
+                if (receiver && (receiver.uuid === actor?.uuid))
+                    continue;
+                const name = shownName(item);
+                if (receiver && (receiver.isOwner !== false) && await handItem(item, receiver, { one: true })) {
+                    lines.push(format("WILDPATH.ITEM.Given", { name: nameIn(options, receiver, game), item: name }));
+                }
+                else
+                    gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", { action, item: name });
+                continue;
+            }
             if (entry.outcome === "destroy")
                 await destroyOne(item, { withPool: entry.withPool === true });
             else if (entry.outcome === "recharge") {
@@ -301,11 +343,7 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
             lines.push(format(`WILDPATH.ITEM.${key}`, { name: nameIn(options, actor, game), item: shownName(item), amount: Number(entry.amount) || 0 }));
             continue;
         }
-        const target = (typeof entry.target === "object") ? entry.target : null;
-        // An Action with no attack or save lists its target as the candidate wrapping it (Corrosive Form).
-        const uuid = target && (normalizeTargetRef(target).uuid ?? target.actorRef);
-        const document = entry.source ? actor : await fromUuid(String(uuid ?? ""));
-        const holder = (document?.actor ?? document);
+        const holder = await reached(entry);
         if (!holder || !(entry.wear ? holder.items : holder.dropHeld) || (holder.isOwner === false)) {
             gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", { action, item: action });
             continue;
@@ -314,6 +352,22 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
             const line = await wearDown(holder, entry.wear, (key, data) => format(key, ("name" in data) ? { ...data, name: nameIn(options, holder, game) } : data), state?.sourceEvent?.tags ?? []);
             if (line)
                 lines.push(line);
+            continue;
+        }
+        if (entry.outcome === "take") {
+            if (holder.uuid === actor?.uuid)
+                continue;
+            if (!actor || (actor.isOwner === false)) {
+                gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", { action, item: action });
+                continue;
+            }
+            const { taken, dropped } = await takeHeld(holder, actor, handItem);
+            const name = nameIn(options, holder, game);
+            const names = (items) => items.map(shownName).join(", ");
+            if (taken.length)
+                lines.push(format("WILDPATH.ITEM.Taken", { taker: nameIn(options, actor, game), name, item: names(taken) }));
+            if (dropped.length)
+                lines.push(format("WILDPATH.ITEM.Dropped", { name, item: names(dropped) }));
             continue;
         }
         if (!holder.dropHeld || done.has(`drop:${holder.uuid}`))

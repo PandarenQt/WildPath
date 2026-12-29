@@ -1589,6 +1589,13 @@ An effect row may act on an Item instead of a creature:
   (`system.active: false`) and kept in the inventory (Q151 (a) default), or `"wear"` (below). Only `granting` is
   destroyed, so no Action deletes a target's equipment outright (wear only at its stated limit). Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
   "source"`, `held` with `destroy`, and a `duration` or `concentration`.
+- **Take and give** (2026-12-29): `{id: "disarm", type: "item", item: "held", outcome: "take", saveOutcomePolicy: "failure"}` moves what
+  the creature holds to the Action's user, each Item with its other forms, pools and effects (`receiveItem`), and
+  `{id: "hand", type: "item", item: "granting", outcome: "give"}` moves the Item this use belongs to (one of a stack of gear) to the first creature
+  the row reaches. Both only on a creature reached, never `appliesTo: "source"`. What a stat block's own weapon Actions stand
+  for has no price and fits nobody else, so it is let go instead of taken; what holds itself to its bearer (`Unremovable`) is neither. It is attuned to
+  nobody on arrival, and nothing brings it back by itself. To let go of it all is `drop`. shortcut: `take` takes all it holds, with no choice of one
+  Item; upgrade with a choice prompt when an Action needs one.
 - **Recharge and nonmagical** (2026-12-06, a last charge's 1 and 20), granting rows only:
   `{id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source", amount: {formula: "1d8+2"}}`
   gives the Item's pools (those its own GrantResource rules grant, and those of the Actions it brought) back the

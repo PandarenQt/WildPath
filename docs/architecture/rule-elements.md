@@ -326,6 +326,10 @@ the creature itself, a dead or GM-hidden one, one on another plane, a vehicle or
   creature is prepared (Speed, maximums, pools, senses) counts nobody: a predicate fails and a value is 0, as no move prepares it again.
 - `{type: "party-size"}` is the number of characters the players own (`partyMembers`; never a summon). It works in prepared numbers too: a
   Modifier on `resources.health.max`. shortcut: such a maximum follows a change of the party at its creature's next preparation.
+- `{type: "creature-size"}` is its creature's size as a step: Tiny 1, Small 2, Medium 3, Large 4, Huge 5, Gargantuan 6, as its Token stands
+  now (`WildPathActor#sizeStep`), enlarged or in a form too. The creature attacked is `{type: "related", creature: "target", value: {type:
+  "creature-size"}}`; "1d6 for each size above Medium" is a `table` by it or `max(size - 3, 0)`. Like a count, it is not known where a creature is
+  prepared (Speed, maximums, pools, senses). A Builder formula writes it `size`.
 
 **Wearing (2026-10-31).** `{wearing: {armor?, shield?, light?, medium?, heavy?}}`, each true or false, reads its creature's equipped
 gear (`actor.items`): `armor` is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` (2026-12-06) that category only; `metal` (2026-12-25) armor or a Shield of metal: as its sheet

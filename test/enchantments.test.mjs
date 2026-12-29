@@ -226,6 +226,7 @@ test("dropHeld lets go of a weapon, not armor whose binding gives its holder an 
   const updates = [];
   const actor = {items: Object.assign(list, {get: id => list.find(item => item.id === id)}),
     updateEmbeddedDocuments: async (type, data) => updates.push(...data.map(entry => entry._id))};
+  actor.heldItems = WildPathActor.prototype.heldItems;
   await WildPathActor.prototype.dropHeld.call(actor);
   assert.deepEqual(updates, ["sword"]);
 });

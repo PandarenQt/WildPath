@@ -2924,6 +2924,8 @@
       "Unidentified": "Unidentified item",
       "Destroyed": "{item} is destroyed.",
       "Dropped": "{name} drops {item}.",
+      "Taken": "{taker} takes from {name}: {item}.",
+      "Given": "{name} gets {item}.",
       "Recharged": "{item} regains charges: {amount}.",
       "Nonmagical": "{item} becomes nonmagical.",
       "WornDown": "{name}'s {item} is worn down (-{penalty}).",
@@ -3042,7 +3044,7 @@
       "DismountNoRoom": "Wild Path: no free space beside the mount for {name}. Move its Token by hand.",
       "StepFailed": "Wild Path: {step} failed. The console has the details.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
-      "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop or wear down {item} (no Item to act on, or no GM connected). Do it by hand.",
+      "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over or wear down {item} (no Item to act on, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",
       "GrantedActionNoGiver": "the creature that gave it is gone",
       "Step": {

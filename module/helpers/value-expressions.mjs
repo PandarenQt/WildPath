@@ -68,6 +68,11 @@ export function evaluateValueExpression(expression, context={}) {
       const size = context.partySize ?? (globalThis.game?.actors ? partyMembers(globalThis.game.actors).length : null);
       return Number.isFinite(size) ? ok(size) : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, "No party to count.");
     }
+    // Its creature's size as a step, Tiny 1 to Gargantuan 6 (WildPathActor#sizeStep), as its Token stands now.
+    case "creature-size": {
+      const size = context.actor?.sizeStep?.();
+      return Number.isFinite(size) ? ok(size) : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, "No creature's size to read.");
+    }
     case "spellcasting-modifier":
     case "spellcastingModifier":
       return evaluateSpellcastingModifier(expression, context);
@@ -512,10 +517,10 @@ export function readsUnknownPath(expression, context) {
   return Object.values(expression).some(entry => readsUnknownPath(entry, context));
 }
 
-const COUNTS = /"(?:item-count|creature-count|party-size)"/;
+const COUNTS = /"(?:item-count|creature-count|party-size|creature-size)"/;
 
 /**
- * `data` (an Action, a damage expression) with each count in it (`item-count`, `creature-count`, `party-size`) written in as its
+ * `data` (an Action, a damage expression) with each count in it (`item-count`, `creature-count`, `party-size`, and `creature-size`) written in as its
  * number now: what resolves it later reads a snapshot of its creature's data, which has no Items and no Scene. Rules it gives
  * (`ruleElements`) keep theirs, counted on the creature that has them, and so does a related creature's value, but for one
  * that counts creatures and can be read here. A count around a target waits where no attack names one (`related.target`).
@@ -525,8 +530,8 @@ export function withCounts(data, context) {
   const counted = value => {
     if ( Array.isArray(value) ) return value.map(counted);
     if ( !value || (typeof value !== "object") ) return value;
-    if ( ["item-count", "creature-count", "party-size"].includes(value.type)
-      || ((value.type === "related") && /"(?:creature-count|party-size)"/.test(JSON.stringify(value))) ) {
+    if ( ["item-count", "creature-count", "party-size", "creature-size"].includes(value.type)
+      || ((value.type === "related") && /"(?:creature-count|party-size|creature-size)"/.test(JSON.stringify(value))) ) {
       const count = evaluateValueExpression(value, context);
       if ( count.ok ) return {type: "constant", value: count.value};
     }
