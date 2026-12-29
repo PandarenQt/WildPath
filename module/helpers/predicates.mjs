@@ -7,7 +7,7 @@
  */
 import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
 import {activeIdentifiers, evaluateValueExpression} from "./value-expressions.mjs";
-import {toolKey} from "./level-up.mjs";
+import {WEAPONS, toolKey} from "./level-up.mjs";
 import {resolvePath} from "./values.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
@@ -37,6 +37,8 @@ const PREDICATE_KEYS = new Set([
   "hasFeature",
   "classLevel",
   "proficientTool",
+  "proficientWeapon",
+  "proficientArmor",
   "itemCount",
   "timeOfDay",
   "related"
@@ -86,6 +88,8 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateHasFeature(predicate, context),
     evaluateClassLevel(predicate, context),
     evaluateProficientTool(predicate, context),
+    evaluateProficientGear("weapon", predicate, context),
+    evaluateProficientGear("armor", predicate, context),
     evaluateItemCount(predicate, context),
     evaluateTimeOfDay(predicate, context)
   ];
@@ -143,7 +147,8 @@ export function bindRelated(predicate, context={}) {
 }
 
 /** What only the rule's own creature can answer: its conditions, pools, Hit Points, gear and features. */
-const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "itemCount"]);
+const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon",
+  "proficientArmor", "itemCount"]);
 
 /** `predicate` with each part only the rule's creature can answer judged now against `context`, as bindRelated does its `related` parts. */
 export function bindOwn(predicate, context={}) {
@@ -283,8 +288,8 @@ function evaluateClassLevel(predicate, context) {
   return (level.ok && (level.value >= atLeast) && (level.value <= atMost)) ? pass() : fail(`${name} level is not ${atLeast} or more, within its limit`);
 }
 
-/** The tools being asked about, by creature: a proficiency that depends on a tool never answers for that same tool. */
-const ASKING_TOOLS = new WeakMap();
+/** The proficiencies being asked about, by creature: one that depends on a tool, weapon or armor never answers for that same one. */
+const ASKING = new WeakMap();
 
 /**
  * How proficient a creature is with a tool, by its key or its name: a level for its own training (`training.tools`, always
@@ -298,14 +303,18 @@ export function toolProficiencyLevels(actor, tool, system=actor?.system) {
   const wanted = toolKey(tool);
   if ( !wanted ) return [];
   const levels = (system?.training?.tools ?? []).some(entry => toolKey(entry) === wanted) ? ["proficient"] : [];
-  const asking = ASKING_TOOLS.get(actor) ?? new Set();
-  if ( (typeof actor?.getProficiencies !== "function") || asking.has(wanted) ) return levels;
-  ASKING_TOOLS.set(actor, asking.add(wanted));
+  return [...levels, ...ruleProficiencyLevels(actor, `tool.${wanted}`, domain => domain.startsWith("tool.") && (toolKey(domain.slice("tool.".length)) === wanted))];
+}
+
+/** The levels of a creature's `Proficiency` rules on a domain that `matches`, none while `asked` is already being worked out. */
+function ruleProficiencyLevels(actor, asked, matches) {
+  const asking = ASKING.get(actor) ?? new Set();
+  if ( (typeof actor?.getProficiencies !== "function") || asking.has(asked) ) return [];
+  ASKING.set(actor, asking.add(asked));
   try {
-    return [...levels, ...actor.getProficiencies().filter(entry => entry.domains.some(domain => domain.startsWith("tool.")
-      && (toolKey(domain.slice("tool.".length)) === wanted))).map(entry => entry.level)];
+    return actor.getProficiencies().filter(entry => entry.domains.some(matches)).map(entry => entry.level);
   } finally {
-    asking.delete(wanted);
+    asking.delete(asked);
   }
 }
 
@@ -319,6 +328,28 @@ function evaluateProficientTool(predicate, context) {
   if ( (typeof wanted !== "string") || !wanted.trim() ) return invalid("Predicate 'proficientTool' must be a tool's name.");
   return toolProficiencyLevels(context.actor, wanted, context.actorSystem ?? context.actor?.system).some(level => level !== "half")
     ? pass() : fail(`not proficient with ${wanted.trim()}`);
+}
+
+const ARMOR_KINDS = Object.freeze(["light", "medium", "heavy", "shield"]);
+
+/**
+ * Whether its creature has weapon training (`proficientWeapon: "martial"`, a category, or `"longsword"`, a weapon, which its
+ * category covers) or armor training (`proficientArmor`: light, medium, heavy or shield): by its own training or a rule's
+ * `Proficiency`. A creature with no training listed (a stat block) has none, and neither has no creature.
+ */
+function evaluateProficientGear(kind, predicate, context) {
+  const key = (kind === "weapon") ? "proficientWeapon" : "proficientArmor";
+  if ( !(key in predicate) ) return pass();
+  const wanted = predicate[key];
+  if ( (typeof wanted !== "string") || !wanted.trim() || ((kind === "armor") && !ARMOR_KINDS.includes(wanted)) ) {
+    return invalid(`Predicate '${key}' must be ${(kind === "armor") ? ARMOR_KINDS.join(", ") : "simple, martial or a weapon's id"}.`);
+  }
+  const category = (kind === "weapon") ? Object.keys(WEAPONS).find(each => WEAPONS[each].includes(wanted)) : null;
+  const names = [wanted, ...(category ? [category] : [])];
+  const own = (context.actorSystem ?? context.actor?.system)?.training?.[(kind === "weapon") ? "weapons" : "armor"] ?? [];
+  const has = names.some(name => own.includes(name))
+    || ruleProficiencyLevels(context.actor, `${kind}.${wanted}`, domain => names.some(name => domain === `${kind}.${name}`)).some(level => level !== "half");
+  return has ? pass() : fail(`not proficient with ${(kind === "weapon") ? "the weapon" : "the armor"} ${wanted}`);
 }
 
 /**

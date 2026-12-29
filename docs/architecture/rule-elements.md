@@ -2255,7 +2255,9 @@ own creature stored Ki 3/3 from their own client.
 Speed keeps the creature up when it is knocked Prone, and `safeDescent: true` lands it unhurt when the effect giving that
 Speed ends (Wind Walk, Winged Boots) (areas.md, "Falling"). A walking grant faster than the creature's
 walking Speed (Boots of Striding and Springing: `{mode: "walk", distance: 30}`) becomes `resources.movement.max`, so the
-movement left, the sheet and the token ruler read it too.
+movement left, the sheet and the token ruler read it too. `extend: true` (2026-12-29; not for walking) gives the Speed where
+its creature has none in that mode, and otherwise adds its feet to it, before Modifiers and factors. To only raise a Speed
+the creature has, use a Modifier on `speed.<mode>`: it gives nothing to a creature without that Speed.
 
 **Custom resources and Legendary Actions (2024).** Both are `GrantResource` pools:
 - Spirit Points, maximum 2 × proficiency bonus, recovered on a long rest:
@@ -2885,7 +2887,11 @@ It is a level, not a bonus: the highest of the creature's own training and its r
 `saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
 `prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
 Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, and since 2026-12-28 `weapon.<Item id>` for one
-weapon of the creature's own (Pact of the Blade: `weapon.{{weapon}}`), which attacks count (`attackProficient`). The predicate
+weapon of the creature's own (Pact of the Blade: `weapon.{{weapon}}`), which attacks count (`attackProficient`). On gear,
+`weapon.{item}` is that very weapon (2026-12-29). `armor.<light|medium|heavy|shield>` is armor training (2026-12-29): armor worn
+with it is not untrained (`untrainedArmor`). The predicates `{proficientWeapon: "<simple, martial or a weapon's id>"}` and
+`{proficientArmor: "<light, medium, heavy or shield>"}` ask for either, by the creature's own training or a rule's; a creature
+with none listed has none. An `AttunementRequirement` asks through `requires`, with `any` or `all` for several. The predicate
 `{proficientTool: "<key or name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
 or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
 A `tool.<key or name>` counts in an Action's check that names that tool (`check.tool`, classes-and-spellcasting.md "Tools";

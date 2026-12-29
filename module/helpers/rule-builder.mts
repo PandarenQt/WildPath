@@ -87,7 +87,8 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   }
   // `tool`: a tool typed by name beside it (`tool.<name>`).
   if ( kind === "proficiency" ) return [...Object.keys((WILDPATH as {SKILLS?: Record<string, unknown>}).SKILLS ?? {}).map(skill => `check.${skill}`),
-    "save", ...abilities.map(ability => `save.${ability}`), "tool"];
+    "save", ...abilities.map(ability => `save.${ability}`), "tool", "weapon.simple", "weapon.martial", "weapon.{item}", "armor.light", "armor.medium",
+    "armor.heavy", "armor.shield"];
   // Skills are CONFIG.WILDPATH's (the same object), so a skill a world adds is offered too.
   const skills = Object.keys((WILDPATH as {SKILLS?: Record<string, unknown>}).SKILLS ?? {});
   const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
@@ -260,7 +261,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     level: data.level ?? "proficient", tool: tool ?? "",
     conditions: listText(data.conditions),
     distance: number(data.distance ?? data.value),
-    hover: data.hover === true,
+    hover: data.hover === true, speedExtend: data.extend === true,
     sense: typeof data.sense === "string" ? data.sense : "darkvision",
     language: typeof data.language === "string" ? data.language : "common",
     range: number(data.range ?? data.value),
@@ -337,7 +338,7 @@ const ROW_DATA: Record<string, readonly string[]> = {
   proficiency: ["domains", "domain", "level"],
   conditionImmunity: ["conditions"],
   reveal: ["details"],
-  speed: ["mode", "movementMode", "distance", "value", "hover"],
+  speed: ["mode", "movementMode", "distance", "value", "hover", "extend"],
   sense: ["sense", "range", "value", "add", "extend"],
   language: ["language", "range"],
   resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
@@ -535,6 +536,8 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       if ( changed("mode") ) { set("movementMode", undefined); set("mode", row.mode || "walk"); }
       if ( changed("distance") ) { set("value", undefined); set("distance", Math.max(0, number(row.distance) ?? 0)); }
       if ( changed("hover") ) set("hover", row.hover ? true : undefined);
+      // Every creature walks: a longer walking Speed is a bonus.
+      if ( changed("speedExtend") || changed("mode") ) set("extend", ((row.speedExtend ?? model.speedExtend) && ((rule.data.mode ?? "walk") !== "walk")) ? true : undefined);
       break;
     case "resource":
       if ( changed("resourceId") ) { set("resource", undefined); set("resourceId", String(row.resourceId ?? "").trim() || "points"); }

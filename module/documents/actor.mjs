@@ -1756,9 +1756,8 @@ function actingOwners(item, actor) {
  * its training adds Disadvantage on Might and Agility attack rolls, saves and checks (2024). Every creature has the
  * unseen rules (UNSEEN).
  */
-function grantOwners(actor) {
+function grantOwners(actor, untrained=untrainedArmor(actor)) {
   const transformation = actor.transformation;
-  const untrained = untrainedArmor(actor);
   const items = [...(actor.items ?? [])].filter(item => contributes(item, untrained, actor) && (item.type !== "action")
     && (!transformation || contributesWhileTransformed(item, transformation)))
     // Its recorded training's damage and condition traits too (a Dwarf's Resistance to Poison, from its species).
@@ -1895,14 +1894,19 @@ const MYTHIC = Object.freeze({schemaVersion: 1, id: "mythic", type: "Forbid",
 /**
  * The armor and Shields a creature wears without the training for them (G8). A creature with no armor training at
  * all (a stat block) wears what it wears. Armor that trains its wearer (Elven Chain: `flags.wildpath.trained`, or a working
- * binding's `enchantment.trained`) is none of them.
+ * binding's `enchantment.trained`) is none of them, nor what a rule trains it with (`Proficiency` on `armor.<kind>`).
  */
 export function untrainedArmor(actor) {
   const trained = actor?.system?.training?.armor ?? [];
   if ( !trained.length ) return [];
-  return [...(actor.items ?? [])].filter(item => (item.type === "gear") && (item.system?.active === true) && item.system?.armor
+  const worn = [...(actor.items ?? [])].filter(item => (item.type === "gear") && (item.system?.active === true) && item.system?.armor
     && !trained.includes(item.system.armor) && !item.flags?.wildpath?.trained
     && ![...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment?.trained && !effect.disabled && !itemEffectSuppressed(effect)));
+  if ( !worn.length ) return worn;
+  // Its rules are read as if all it wears were trained: what is untrained follows from them.
+  const lent = new Set(proficienciesFromRuleElements(grantOwners(actor, []), {domains: worn.map(item => `armor.${item.system.armor}`),
+    context: ruleContext(actor)}).filter(entry => entry.level !== "half").flatMap(entry => entry.domains));
+  return worn.filter(item => !lent.has(`armor.${item.system.armor}`));
 }
 
 /**

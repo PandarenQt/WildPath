@@ -109,7 +109,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - a bonus or penalty (`Modifier`), whose amount is a formula without dice;
 - advantage or disadvantage (`RollMode`);
 - resistance and immunity (`GrantResistance`, `GrantImmunity`), listing damage types;
-- a Speed (`GrantMovement`);
+- a Speed (`GrantMovement`), or one added to a Speed the creature already has (`extend`);
 - a resource pool (`GrantResource`), with a name, an id, a maximum formula and when it recovers;
 - extra damage on a hit (`ExtraDamage`), optionally once per turn or only on a d20 of N or higher, or less damage (a
   penalty in dice, as Reduce's);
@@ -125,7 +125,8 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - Actions that do nothing to it (`Unaffected`) and an exception to a "Can't use" rule (`Allow`), by tags: any of, all of,
   not. `reflect` and other predicates stay Advanced.
 
-- a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise.
+- a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise. Also
+  Simple or Martial weapons, this weapon (`weapon.{item}`) and each kind of armor (2026-12-29).
 
 None of these can be an aura's rule: each is read only from its creature's own Items and effects. One
 an aura already holds keeps its kind. A row's "while" also

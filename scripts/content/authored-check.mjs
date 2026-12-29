@@ -49,6 +49,7 @@ const ALSO_READ_AT = {
   GrantImmunity: "from notFrom heals",
   GrantVulnerability: "from notFrom",
   GrantSense: "add extend",
+  GrantMovement: "extend",
   GrantLight: "sunlight",
   GrantLanguage: "writtenOnly spokenOnly understood",
   Proficiency: "domains level",
@@ -87,7 +88,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 const ALSO_DOMAINS = {
   Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)"]),
-  Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*"]),
+  Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
@@ -162,7 +163,7 @@ export function wordsOf(items) {
   };
   // A rider's `{all: true}` is all of the damage.
   const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
-    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "itemCount", "timeOfDay", "related"].some(key => key in value);
+    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon", "proficientArmor", "itemCount", "timeOfDay", "related"].some(key => key in value);
   const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {

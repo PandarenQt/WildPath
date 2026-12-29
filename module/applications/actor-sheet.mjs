@@ -297,8 +297,12 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const tools = () => (this.actor.getProficiencies?.() ?? []).flatMap(({domains, level}) => domains.filter(domain => domain.startsWith("tool."))
       .map(domain => toolLabel(domain.slice("tool.".length)) + ((level === "proficient") ? ""
         : ` (${game.i18n.localize(`WILDPATH.SHEET.SkillProficiency.${level.capitalize()}`)})`)));
+    // Its rules' armor and weapon training, one weapon of its own (`weapon.<Item id>`) by its name.
+    const gearTraining = prefix => (this.actor.getProficiencies?.() ?? []).filter(({level}) => level !== "half")
+      .flatMap(({domains}) => domains.filter(domain => prefix && domain.startsWith(prefix)).map(domain => domain.slice(prefix.length)))
+      .map(name => this.actor.items.get(name)?.name ?? name);
     const grants = (key) => ((key === "languages") ? (this.actor.getGrantedLanguages?.() ?? []).map(grantedLanguageLabel)
-      : (key === "tools") ? tools() : []);
+      : (key === "tools") ? tools() : gearTraining({armor: "armor.", weapons: "weapon."}[key]));
     context.training = TRAINING.map(key => ({key, label: `WILDPATH.SHEET.Training.${key}`, hint: `WILDPATH.SHEET.Training.Hint.${key}`,
       value: named(key, own.training?.[key] ?? []).join(", "),
       granted: [...named(key, (this.actor.system.training?.[key] ?? []).filter(name => !(own.training?.[key] ?? []).includes(name))),

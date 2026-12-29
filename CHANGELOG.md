@@ -139,6 +139,8 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Older worlds are cleaned once of an ownership setting that shut players out of creatures they had controlled. Nobody gets more access by it.
 - Passing time and resting no longer load every unlinked creature on every map.
 - The guide has a page for macros and modules, and lists every setting.
+- Homebrew rules can train a creature with one weapon, a category of weapons or a kind of armor, and ask for that training.
+- A homebrew Speed can add to the Speed a creature already has, or give it if it has none.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

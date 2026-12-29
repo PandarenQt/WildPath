@@ -1586,6 +1586,7 @@
       "ForbidTags": "Actions tagged",
       "ForbidTagsHint": "Comma-separated tags: spell, spell:leveled, attack, component:verbal, component:somatic, cost:action, cost:bonus-action, cost:reaction",
       "Hover": "Can hover",
+      "SpeedExtend": "Give the Speed, or add to it if it already has it",
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",
       "Score": "Score",
@@ -1814,7 +1815,14 @@
         "healingSpell": "Healing from its spells",
         "healingReceived": "Healing it receives",
         "healingHitDie": "Hit Point Dice it spends",
-        "tool": "A tool"
+        "tool": "A tool",
+        "weaponSimple": "Simple weapons",
+        "weaponMartial": "Martial weapons",
+        "weaponThis": "This weapon",
+        "armorLight": "Light armor",
+        "armorMedium": "Medium armor",
+        "armorHeavy": "Heavy armor",
+        "armorShield": "Shields"
       },
       "OnlyWhen": "Only when",
       "OnlyWhenHint": "A short text the roller is shown before the roll, to tick when it holds. Unticked, the rule does not count. Empty: always.",

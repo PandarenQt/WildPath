@@ -620,10 +620,20 @@ export function abilityScoreAfter(base, changes=[]) {
   return Math.max(score, 0);
 }
 
-/** The Speeds a creature's grants give (`GrantMovement`): `{mode, distance}`, one per grant. */
+/**
+ * The Speeds a creature's grants give (`GrantMovement`): `{mode, distance}`, one per grant. The feet of those that `extend` are on
+ * each other grant of their mode, or one grant of their own where there is none; `hover` of either counts.
+ */
 export function grantedMovementFromRuleElements(owners=[], context={}) {
-  return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_MOVEMENT], "movement", context)
-    .map(entry => (entry.hover ? {...entry.capability, hover: true} : entry.capability));
+  const entries = contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_MOVEMENT], "movement", context);
+  const grants = entries.filter(entry => !entry.extend).map(entry => (entry.hover ? {...entry.capability, hover: true} : entry.capability));
+  for ( const {capability, hover} of entries.filter(entry => entry.extend) ) {
+    // A Speed of 0 is none to add to.
+    const own = grants.flatMap((grant, index) => (((grant.mode === capability.mode) && (grant.distance > 0)) ? [index] : []));
+    if ( !own.length ) grants.push({...capability, ...(hover ? {hover: true} : {})});
+    for ( const index of own ) grants[index] = {...grants[index], distance: grants[index].distance + capability.distance, ...(hover ? {hover: true} : {})};
+  }
+  return grants;
 }
 
 /* -------------------------------------------- */
@@ -1021,8 +1031,16 @@ function grantLightRuleElement(ruleElement, context) {
     ...(((angle > 0) && (angle < 360)) ? {angle} : {}), ...(data.sunlight ? {sunlight: true} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
+/**
+ * A Speed for a mode (`{mode, distance, hover?}`). With `extend` its feet are added to that Speed where its creature has it
+ * from elsewhere, and give it where it has not (grantedMovementFromRuleElements). To only raise one, a Modifier on `speed.<mode>`.
+ */
 function grantMovementRuleElement(ruleElement, context) {
   const data = ruleElement.data;
+  if ( (data.extend !== undefined) && (typeof data.extend !== "boolean") ) return handlerFailure("GrantMovement extend must be a boolean.");
+  if ( data.extend && ((data.mode ?? data.movementMode ?? "walk") === "walk") ) {
+    return handlerFailure("GrantMovement extend is for another Speed than walking, which every creature has: use a Modifier on resources.movement.max.");
+  }
   const distance = evaluateNumeric(data.distance ?? data.value ?? 0, context);
   if ( !distance.ok ) return distance;
   return success({
@@ -1035,6 +1053,7 @@ function grantMovementRuleElement(ruleElement, context) {
       }),
       // A flying creature that can hover does not fall when it is knocked Prone (2024).
       ...(data.hover === true ? {hover: true} : {}),
+      ...(data.extend ? {extend: true} : {}),
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)
     }]
@@ -1089,15 +1108,16 @@ export const PROFICIENCY_LEVELS = Object.freeze({half: 0.5, proficient: 1, exper
 
 /**
  * Its creature is proficient in what its `domains` name: a skill (`check.stealth`), a save (`save.agility`, `save` for
- * every one), a tool (`tool.<name>`) or a weapon (`weapon.<simple|martial or a weapon>`, whole or none), at `level` `proficient` (the default), `half` or `expertise`. It is a level, not a
+ * every one), a tool (`tool.<name>`), a weapon (`weapon.<simple|martial or a weapon>`, whole or none; `weapon.{item}` is the
+ * very Item the rule is on) or a kind of armor (`armor.<light|medium|heavy|shield>`, whole or none: untrainedArmor), at `level` `proficient` (the default), `half` or `expertise`. It is a level, not a
  * bonus: the highest of its creature's own and its rules' counts, once (proficiencyLevel in combat-statistics).
  */
 function proficiencyRuleElement(ruleElement) {
   const data = ruleElement.data;
-  const domains = normalizeStrings(data.domains ?? data.domain);
+  const domains = normalizeStrings(data.domains ?? data.domain).map(domain => domain.replaceAll("{item}", String(ruleElement.source?.id ?? "")));
   const level = data.level ?? "proficient";
-  if ( !domains.length || domains.some(domain => (domain !== "save") && !/^(check|save|tool|weapon)\../.test(domain)) ) {
-    return handlerFailure("Proficiency RuleElement requires domains: check.<skill>, save, save.<ability>, tool.<name> or weapon.<category or weapon>.");
+  if ( !domains.length || domains.some(domain => (domain !== "save") && !/^((check|save|tool|weapon)\..|armor\.(light|medium|heavy|shield)$)/.test(domain)) ) {
+    return handlerFailure("Proficiency RuleElement requires domains: check.<skill>, save, save.<ability>, tool.<name>, weapon.<category or weapon> or armor.<light, medium, heavy or shield>.");
   }
   if ( !Object.hasOwn(PROFICIENCY_LEVELS, level) ) {
     return handlerFailure("Proficiency RuleElement level must be half, proficient or expertise.");

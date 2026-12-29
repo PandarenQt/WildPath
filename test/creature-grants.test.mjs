@@ -1,0 +1,83 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import "./fixtures/restore-globals.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
+
+const {default: WildPathActor, invalidateRules, untrainedArmor} = await import("../module/documents/actor.mjs");
+const {attackProficient, attackTags} = await import("../module/helpers/combat-statistics.mjs");
+const {unmetAttunement} = await import("../module/helpers/effect-sources.mjs");
+const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+const {defaultRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows} = await import("../module/helpers/rule-builder.mjs");
+
+const rule = (type, data, more={}) => ({schemaVersion: 1, id: "r", type, data, ...more});
+const gear = (id, system={}) => ({id, uuid: `Actor.bearer.Item.${id}`, name: id, type: "gear", system: {active: true, modifiers: [], ruleElements: [], ...system}});
+const creature = ({items=[], effects=[], system={}, ...more}={}) => {
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "bearer", uuid: "Actor.bearer", name: "Bearer", effects, items,
+    statuses: new Set(), flags: {}, system, allApplicableEffects: () => effects, ...more});
+  invalidateRules();
+  return actor;
+};
+const abilities = ["might", "agility"];
+const edit = (rules, rows) => rowsToRules(rows, rules, {abilities}).ruleElements;
+
+test("weapon.{item} makes its bearer proficient with that very weapon, not another of its kind, on an unlinked Token's creature too", () => {
+  const own = gear("glass-axe", {ruleElements: [rule("Proficiency", {domains: ["weapon.{item}"]})]});
+  const swing = weapon => ({id: `swing-${weapon}`, type: "action", flags: {wildpath: {grantedBy: weapon}},
+    system: {active: true, definition: {id: "swing", attack: {type: "melee", proficient: true, weapon: {category: "martial", base: "battleaxe"}}}}});
+  const items = [own, gear("other-axe"), swing("glass-axe"), swing("other-axe")];
+  for ( const more of [{}, {isToken: true, uuid: "Scene.s.Token.t.Actor.bearer"}] ) {
+    const actor = creature({items, system: {training: {weapons: ["simple"]}}, ...more});
+    const proficient = item => attackProficient(actor, item.system.definition.attack, attackTags(actor, item.system.definition, {item}).tags);
+    assert.deepEqual([proficient(items[2]), proficient(items[3])], [true, false]);
+  }
+});
+
+test("a Proficiency on armor is its training: worn armor is no longer untrained; half is none", () => {
+  const plate = gear("plate", {armor: "heavy"}), shield = gear("shield", {armor: "shield"});
+  const untrained = (domains, level) => untrainedArmor(creature({system: {training: {armor: ["light"]}},
+    items: [plate, shield, {...gear("drill", {ruleElements: [rule("Proficiency", {domains, ...(level ? {level} : {})})]}), type: "feature"}]})).map(item => item.id);
+  assert.deepEqual([untrained(["armor.heavy"]), untrained(["armor.heavy", "armor.shield"]), untrained(["armor.heavy"], "half"), untrained(["check.stealth"])],
+    [["shield"], [], ["plate", "shield"], ["plate", "shield"]]);
+  assert.equal(evaluateRuleElement(rule("Proficiency", {domains: ["armor.cloth"]})).ok, false);
+  // A Shield that trains its own wearer counts, though untrained armor's rules would not.
+  assert.deepEqual(untrainedArmor(creature({system: {training: {armor: ["light"]}},
+    items: [{...shield, system: {...shield.system, ruleElements: [rule("Proficiency", {domains: ["armor.shield"]})]}}]})), []);
+});
+
+test("proficientWeapon and proficientArmor ask for training, the creature's own or a rule's, a weapon by its category too", () => {
+  const holds = (predicate, training, ...rules) => {
+    const actor = creature({system: {training}, items: [{...gear("drill", {ruleElements: rules}), type: "feature"}]});
+    return evaluatePredicate(predicate, {actor, actorSystem: actor.system}).ok;
+  };
+  assert.deepEqual([holds({proficientWeapon: "longsword"}, {weapons: ["martial"]}), holds({proficientWeapon: "martial"}, {weapons: ["longsword"]}),
+    holds({proficientWeapon: "longsword"}, {weapons: ["simple"]}), holds({proficientWeapon: "longsword"}, {}, rule("Proficiency", {domains: ["weapon.martial"]})),
+    holds({proficientArmor: "medium"}, {armor: ["medium"]}), holds({proficientArmor: "medium"}, {}),
+    holds({proficientArmor: "medium"}, {}, rule("Proficiency", {domains: ["armor.medium"]}))], [true, false, false, true, true, false, true]);
+  // One that asks for itself is not proficient by that alone, and does not loop.
+  assert.equal(holds({proficientArmor: "heavy"}, {}, rule("Proficiency", {domains: ["armor.heavy"]}, {predicate: {proficientArmor: "heavy"}})), false);
+  for ( const wrong of [{proficientWeapon: ""}, {proficientArmor: "cloth"}, {proficientArmor: true}] ) assert.equal(evaluatePredicate(wrong, {}).code, "INVALID_PREDICATE");
+  const item = gear("banner", {ruleElements: [rule("AttunementRequirement", {label: "trained with heavy armor or a martial weapon",
+    requires: {any: [{proficientArmor: "heavy"}, {proficientWeapon: "martial"}]}})]});
+  assert.equal(unmetAttunement(item, creature({system: {training: {weapons: ["martial"], armor: []}}})).length, 0);
+  assert.equal(unmetAttunement(item, creature({system: {training: {weapons: ["simple"], armor: ["light"]}}})).length, 1);
+});
+
+test("GrantMovement extend gives a Speed or lengthens the one its creature has; walking is refused", () => {
+  const speeds = (...grants) => creature({items: grants.map((data, index) => ({...gear(`g${index}`, {ruleElements: [rule("GrantMovement", data)]}), type: "feature"}))})
+    .getGrantedMovement().map(({mode, distance, hover}) => [mode, distance, ...(hover ? ["hover"] : [])]);
+  assert.deepEqual(speeds({mode: "swim", distance: 20, extend: true}), [["swim", 20]]);
+  assert.deepEqual(speeds({mode: "swim", distance: 20, extend: true}, {mode: "swim", distance: 30}, {mode: "fly", distance: 30}), [["swim", 50], ["fly", 30]]);
+  assert.deepEqual(speeds({mode: "fly", distance: 10, extend: true, hover: true}, {mode: "fly", distance: 10, extend: true}), [["fly", 20, "hover"]]);
+  assert.deepEqual([{mode: "walk", distance: 5, extend: true}, {mode: "fly", distance: 5, extend: 1}, {mode: "fly", distance: 5, extend: true}]
+    .map(data => evaluateRuleElement(rule("GrantMovement", data)).ok), [false, false, true]);
+});
+
+test("the rule rows offer this weapon, armor training and a lengthened Speed", () => {
+  assert.deepEqual(edit([defaultRule("proficiency", "p")], {0: {appliesTo: "weapon.{item}"}})[0].data.domains, ["weapon.{item}"]);
+  assert.deepEqual(ruleGaps([rule("Proficiency", {domains: ["armor.heavy"]})], {abilities}), []);
+  const fly = edit([defaultRule("speed", "s")], {0: {speedExtend: true}});
+  assert.equal(fly[0].data.extend, true);
+  assert.deepEqual([rulesToRows(fly, {abilities})[0].speedExtend, ruleGaps(fly, {abilities}), ruleIssues(fly)], [true, [], []]);
+  assert.equal("extend" in edit(fly, {0: {mode: "walk"}})[0].data, false, "every creature walks");
+});

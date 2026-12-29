@@ -77,7 +77,8 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `tool`: a tool typed by name beside it (`tool.<name>`).
     if (kind === "proficiency")
         return [...Object.keys(WILDPATH.SKILLS ?? {}).map(skill => `check.${skill}`),
-            "save", ...abilities.map(ability => `save.${ability}`), "tool"];
+            "save", ...abilities.map(ability => `save.${ability}`), "tool", "weapon.simple", "weapon.martial", "weapon.{item}", "armor.light", "armor.medium",
+            "armor.heavy", "armor.shield"];
     // Skills are CONFIG.WILDPATH's (the same object), so a skill a world adds is offered too.
     const skills = Object.keys(WILDPATH.SKILLS ?? {});
     const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
@@ -252,7 +253,7 @@ function ruleToRow(rule, abilities) {
         level: data.level ?? "proficient", tool: tool ?? "",
         conditions: listText(data.conditions),
         distance: number(data.distance ?? data.value),
-        hover: data.hover === true,
+        hover: data.hover === true, speedExtend: data.extend === true,
         sense: typeof data.sense === "string" ? data.sense : "darkvision",
         language: typeof data.language === "string" ? data.language : "common",
         range: number(data.range ?? data.value),
@@ -327,7 +328,7 @@ const ROW_DATA = {
     proficiency: ["domains", "domain", "level"],
     conditionImmunity: ["conditions"],
     reveal: ["details"],
-    speed: ["mode", "movementMode", "distance", "value", "hover"],
+    speed: ["mode", "movementMode", "distance", "value", "hover", "extend"],
     sense: ["sense", "range", "value", "add", "extend"],
     language: ["language", "range"],
     resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
@@ -573,6 +574,9 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             }
             if (changed("hover"))
                 set("hover", row.hover ? true : undefined);
+            // Every creature walks: a longer walking Speed is a bonus.
+            if (changed("speedExtend") || changed("mode"))
+                set("extend", ((row.speedExtend ?? model.speedExtend) && ((rule.data.mode ?? "walk") !== "walk")) ? true : undefined);
             break;
         case "resource":
             if (changed("resourceId")) {

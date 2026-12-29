@@ -53,6 +53,7 @@
         <label>{{localize "WILDPATH.RULES.Distance"}}
           <input type="number" name="{{row.name}}.distance" value="{{row.distance}}" min="0" step="5"></label>
         {{> checkbox name=(concat row.name ".hover") on=row.hover label="WILDPATH.RULES.Hover"}}
+        {{> checkbox name=(concat row.name ".speedExtend") on=row.speedExtend label="WILDPATH.RULES.SpeedExtend"}}
       {{/if}}
       {{#if row.isSense}}
         <select name="{{row.name}}.sense" aria-label="{{localize "WILDPATH.RULES.SenseLabel"}}">
