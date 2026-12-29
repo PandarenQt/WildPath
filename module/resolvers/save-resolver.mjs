@@ -65,7 +65,8 @@ export function resolveSaveAgainstDC({
   const counted = (normalizedRoll.die == null) ? null : Math.max(normalizedRoll.die, normalizedRoll.naturalMinimum ?? 0);
   const criticalSuccess = isNaturalCriticalSuccess(counted, activePolicy);
   const criticalFailure = isNaturalCriticalFailure(counted, activePolicy);
-  const outcome = saveOutcome({criticalSuccess, criticalFailure, margin, policy: activePolicy});
+  // A roll a foe's feature made fail (`forcedFail`) fails, whatever it shows.
+  const outcome = normalizedRoll.metadata?.forcedFail ? SAVE_OUTCOMES.FAILURE : saveOutcome({criticalSuccess, criticalFailure, margin, policy: activePolicy});
 
   return {
     ok: true,

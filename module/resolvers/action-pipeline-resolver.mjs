@@ -1808,6 +1808,8 @@ function createCheckOutcomeStage() {
       const judge = () => {
         const {roll, dc, policy} = checked();
         const judged = resolveSaveAgainstDC({roll, dc, policy: policy ?? {}});
+        // The other side of a contest whose roll was made to fail.
+        if ( judged.ok && !instead && rolls.contest?.metadata?.forcedFail ) return succeedInstead(judged, null);
         if ( !judged.ok || !instead ) return judged;
         return (instead.key === "check") ? succeedInstead(judged, instead.name) : {...judged, success: false, outcome: SAVE_OUTCOMES.FAILURE};
       };
@@ -2632,9 +2634,11 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
   // Guardian Emblem: a critical hit is a normal hit instead (`uncritical`), its d20 kept.
-  if ( option.forceHit || option.uncritical ) {
-    const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...(option.forceHit ? {forcedHit: true} : {notCritical: true})}};
-    return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : "uncritical"}`, roll, reroll: true, targetKey: key},
+  // A foe's success fails instead (`fail`), whatever its d20 shows.
+  if ( option.forceHit || option.uncritical || option.fail ) {
+    const mark = option.forceHit ? {forcedHit: true} : option.fail ? {forcedFail: true} : {notCritical: true};
+    const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...mark}};
+    return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : option.fail ? "forced-fail" : "uncritical"}`, roll, reroll: true, targetKey: key},
       payment: optionPayment(option, test)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.

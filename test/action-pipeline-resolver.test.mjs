@@ -1028,6 +1028,13 @@ test("a foe's offer on a hit: its dice taken off (named on the card), its critic
   answer("foe-offer:emblem");
   assert.equal(state.results.attackResolution.hits[0].outcome, "hit");
   assert.equal(rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula, "1d8");
+  // Its roll decided: a natural 20 made to fail misses; its d20 made a 1 misses too.
+  for ( const change of [{fail: true}, {setNatural: 1}] ) {
+    state = strike(`resolution:foe-${Object.keys(change)[0]}`, [foe("foe-offer:decided", change)]);
+    answer(roll(25, 20));
+    answer("foe-offer:decided");
+    assert.deepEqual([state.results.attackResolution.hits.length, state.results.attackResolution.misses.length], [0, 1], JSON.stringify(change));
+  }
   // A plain hit is no critical: nothing to make normal.
   state = strike("resolution:foe-plain", [uncritical]);
   answer(roll(15));

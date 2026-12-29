@@ -796,6 +796,17 @@ test("a test offer's foe side (`side`): Boon of Fate's 2d4 off a hostile roller'
   bearerAt("friend", 6, {...fate, side: "foes"}, targetToken.disposition);
   assert.equal(offered(), null);
 
+  // A foe's roll decided, by a rule for foes alone; nothing for an ally's.
+  clear();
+  bearerAt("hexer", 6, {tests: ["attack", "save"], pool: "boon-of-fate", side: "foes", fail: true});
+  bearerAt("fated", 6, {tests: ["attack"], pool: "boon-of-fate", side: "foes", setNatural: 1});
+  assert.deepEqual(offered().options.map(option => [option.fail, option.setNatural, option.succeededOnly, option.label]),
+    [[true, undefined, true, "WILDPATH.INSPIRATION.FoeFail:hexer"], [undefined, 1, true, "WILDPATH.INSPIRATION.FoeNatural:fated"]]);
+  assert.equal(offered("save").options.length, 1);
+  clear();
+  bearerAt("hexer", 6, {tests: ["attack"], pool: "boon-of-fate", side: "foes", fail: true}, targetToken.disposition);
+  assert.equal(offered(), null);
+
   // Bend Luck's shape: no range, any distance; `others` keeps it off its bearer's own roll.
   clear();
   const bend = {tests: ["check", "save", "attack"], pool: "boon-of-fate", faces: {type: "constant", value: 4}, reaction: true, others: true,

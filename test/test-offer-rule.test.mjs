@@ -85,10 +85,12 @@ test("a TestOffer that could not work is refused", () => {
     {tests: ["save"], before: "later"}, {tests: ["save"], before: []}, {tests: ["save"], before: "advantage", add: 1}, {tests: ["save"], before: ["normal", "advantage"]},
     {tests: ["save"], before: "disadvantage", targeted: true}, {tests: ["attack"], reroll: true, targeted: true},
     {tests: ["save"], before: "advantage", against: ["frightened"]}, {tests: ["attack"], before: "advantage", tagsAll: ["spell"]},
-    {tests: ["save"], add: 1, side: "friends"}, {tests: ["save"], succeed: true, side: "foes"}, {tests: ["save"], add: 1, amount: 0}] ) {
+    {tests: ["save"], add: 1, side: "friends"}, {tests: ["save"], succeed: true, side: "foes"}, {tests: ["save"], fail: true}, {tests: ["save"], fail: true, side: "both"},
+    {tests: ["attack"], setNatural: 1, side: "both"}, {tests: ["save"], add: 1, amount: 0}] ) {
     assert.ok(refused(data), JSON.stringify(data));
   }
   assert.equal(refused({tests: ["save"], pool: "embers", spend: {max: 3}}), false);
+  for ( const change of [{fail: true}, {setNatural: 1}] ) assert.equal(refused({tests: ["attack", "save", "check"], side: "foes", ...change}), false, "a rule that names foes");
   assert.equal(refused({tests: ["attack"], before: ["advantage", "disadvantage"], targeted: true, side: "foes"}), false);
   // Amounts nobody could work out, or that add nothing.
   const die = {type: "dice", number: 1, faces: 6};

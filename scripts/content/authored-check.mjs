@@ -38,7 +38,7 @@ const CHOICE_EFFECT_KEYS = "effect effects damage healing check range duration c
   + "componentIds collection dice dice.number dice.faces bonus actsFrom";
 /** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use, by rule type, or by where in an Action. */
 const ALSO_READ_AT = {
-  TestOffer: "tests pool amount faces number bonus add addAbility reroll rollMode setNatural succeed forceHit uncritical before targeted spend spend.max spend.per side range rangeTo reaction anyResult seen unseen others nonhostile against "
+  TestOffer: "tests pool amount faces number bonus add addAbility reroll rollMode setNatural succeed fail forceHit uncritical before targeted spend spend.max spend.per side range rangeTo reaction anyResult seen unseen others nonhostile against "
     + "tagsAll whileStatus whileStatus.allies whileStatus.foes unlessStatus givenStatus heldUntilGiven natural requires",
   Modifier: "onlyWhen",
   RollMode: "onlyWhen",

@@ -121,14 +121,15 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
         "healing.received.ceiling", "temporaryHealth.received", "fall.ignored", "fall.glide", "attunement.max", "castingLevel", "castingLevel.slot", "castingLevel.ceiling", "concentration.max", "pushed", "pushed.away", "pushed.toward", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
-export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
+export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "fail", "advantage", "disadvantage", "normal"]);
 /** Those made before the roll (`before`). */
 export const OFFERS_BEFORE = Object.freeze(["advantage", "disadvantage", "normal"]);
-export const OFFER_SIDES = Object.freeze(["both", "foes"]);
+/** The sides a change may be offered on beside its own: only a rule for foes alone decides their roll. */
+export const offerSides = (change) => ((change === "succeed") ? [] : (change === "fail") ? ["foes"] : (change === "setNatural") ? ["", "foes"] : ["", "both", "foes"]);
 const OFFER_TESTS = Object.freeze([["attack", "offerAttack"], ["check", "offerCheck"], ["save", "offerSave"]]);
 /** A `TestOffer`'s data as its row's fields. What it adds is one text: a number, a formula, or dice. */
 function offerFields(data) {
-    const change = data.before ? String(data.before) : ["reroll", "setNatural", "succeed", "forceHit", "uncritical"].find(key => data[key]) ?? "add";
+    const change = data.before ? String(data.before) : ["reroll", "setNatural", "succeed", "fail", "forceHit", "uncritical"].find(key => data[key]) ?? "add";
     const flat = data.addAbility ? { type: "ability-modifier", ability: data.addAbility } : (data.add ?? ((data.spend && !data.faces) ? 1 : ""));
     const dice = (typeof data.faces === "number") ? { type: "dice", number: number(data.number) ?? 1, faces: data.faces } : null;
     const added = !data.faces ? flat : (!dice || (flat === "")) ? dice
@@ -900,7 +901,7 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             const change = String(row.offerChange ?? model.offerChange);
             const adds = change === "add";
             if (changed("offerChange") && OFFER_CHANGES.includes(change)) {
-                for (const key of ["faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical", "before"])
+                for (const key of ["faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "fail", "forceHit", "uncritical", "before"])
                     set(key, undefined);
                 if (OFFERS_BEFORE.includes(change))
                     set("before", change);
@@ -909,8 +910,9 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 // Only what adds something counts uses, and an attack never succeeds instead.
                 if (!adds)
                     set("spend", undefined);
-                if (["setNatural", "succeed"].includes(change))
-                    set("side", undefined);
+                const sides = offerSides(change);
+                if (!sides.includes(rule.data.side ?? ""))
+                    set("side", sides[0] || undefined);
             }
             else if (adds && changed("offerAmount") && !model.offerAmountReadOnly) {
                 const expression = formula("offerAmount", true);
@@ -955,8 +957,8 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("reaction", row.offerReaction ? true : undefined);
             if (changed("offerRange"))
                 set("range", (number(row.offerRange) ?? 0) > 0 ? number(row.offerRange) : undefined);
-            if (changed("offerSide") && !["setNatural", "succeed"].includes(change))
-                set("side", OFFER_SIDES.includes(row.offerSide) ? row.offerSide : undefined);
+            if (changed("offerSide") && offerSides(change).includes(row.offerSide))
+                set("side", row.offerSide || undefined);
             if (changed("offerAnyResult"))
                 set("anyResult", row.offerAnyResult ? true : undefined);
             if (adds && (changed("offerSpendMax") || changed("offerSpendPer"))) {

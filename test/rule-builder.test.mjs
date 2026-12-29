@@ -343,6 +343,8 @@ test("a test offer row: what it adds or does, its pool, a chosen number of uses,
   assert.deepEqual(data({offerAmount: "2d4"}), {tests: ["save"], pool: "points", faces: 4, number: 2});
   assert.deepEqual(data({offerChange: "succeed"}, many), {tests: ["check", "save"], pool: "embers", range: 30, succeed: true}, "never an attack, one use");
   assert.deepEqual(data({offerChange: "disadvantage"}, many), {tests: ["check", "save"], pool: "embers", range: 30, side: "both", before: "disadvantage"});
+  // A foe's roll decided: only a rule for foes may, so choosing it turns the rule to foes.
+  assert.deepEqual(data({offerChange: "fail"}, many), {tests: ["check", "save"], pool: "embers", range: 30, side: "foes", fail: true});
   assert.deepEqual(data({offerChange: "reroll"}, write({offerChange: "normal"})), {tests: ["save"], pool: "points", reroll: true});
   assert.deepEqual(ruleGaps([{...start[0], data: {tests: ["attack"], before: ["advantage", "disadvantage"]}}]), ["TestOffer.before"], "a choice of both is Advanced's");
   const natural = write({offerChange: "setNatural"});

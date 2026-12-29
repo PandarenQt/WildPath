@@ -3260,7 +3260,7 @@ A change to an attack roll, check or save its creature may pay for once it sees 
 
 - `tests`: one or more of `attack`, `check`, `save`.
 - One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
-  `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only), or `before` (below). `add` is above 0 and has no
+  `bonus`), `setNatural`, `succeed` (saves and checks), `fail` (a foe's), `forceHit` or `uncritical` (attacks only), or `before` (below). `add` is above 0 and has no
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
   comes to less than 1 for its creature, or can't be worked out, is not offered. Dice and a number may go together
   (`faces: 6, add: 2`, or `addAbility`): one offer, one roll of 1d6 + 2; a number that comes to nothing leaves the dice.
@@ -3272,6 +3272,11 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   can pay. Each use gives `add` (1 when nothing says how much) or its dice, `per` times. It needs a `pool`.
 - `range` offers it to allies within that many feet too; `side: "both"` or `"foes"` offers it against a hostile
   creature's success, where a number or dice are subtracted. `anyResult` offers it on a success as well.
+- **A foe's roll decided** (2026-12-30, the owner): only by a rule that says `side: "foes"`. `fail: true` makes a foe's success
+  a failure whatever its d20 shows, a natural 20 too (`metadata.forcedFail` on the roll, read by the attack and save
+  resolvers), and `setNatural` turns its d20 into that number, judged again with its own modifiers. Its bearer is asked
+  after a success, by the same prompt and at the same price as any other offer, and must see the foe. Legendary Resistance
+  may still answer a save made to fail. An automatic success rolled no d20 and is not changed.
 - What follows it is a Trigger on `pool.changed` beside it: spent by an offer, its event also tells `test` (the test it
   changed) and `rolled` (what the offer's own dice came to, null without any), so `{equals: {path: "event.data.test", value:
   "save"}}` answers only the offer, and an amount `{type: "context", path: "event.data.rolled"}` is its die. It runs once,

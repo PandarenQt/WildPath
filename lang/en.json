@@ -695,6 +695,7 @@
         "AddedDie": "Added die",
         "Added": "Number added",
         "ForcedHit": "Miss made a hit",
+        "ForcedFail": "Success made a failure",
         "SetNatural": "d20 replaced",
         "Empowered": "Empowered Spell reroll",
         "Uncritical": "Critical hit made normal"
@@ -1045,6 +1046,8 @@
       "FoeFlat": "Subtract {value} with {name}'s {feature}",
       "FoeReroll": "{name}'s {feature}: make it reroll",
       "FoeUncritical": "{name}'s {feature}: a normal hit instead",
+      "FoeFail": "{name}'s {feature}: it fails instead",
+      "FoeNatural": "{name}'s {feature}: turn its d20 into a {natural}",
       "RerollWith": "Reroll with {name}",
       "RerollWithBonus": "Reroll with {name}, +{bonus}",
       "Monster": "Reroll {name}'s roll with a player character's Heroic Inspiration?",
@@ -1869,6 +1872,7 @@
           "reroll": "rolls the d20 again",
           "setNatural": "turns the d20 into",
           "succeed": "succeeds instead",
+          "fail": "makes an enemy's success fail",
           "advantage": "gives it Advantage, chosen before the roll",
           "disadvantage": "gives it Disadvantage, chosen before the roll",
           "normal": "takes away its Advantage or Disadvantage, chosen before the roll"
