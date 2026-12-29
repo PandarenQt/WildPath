@@ -1051,9 +1051,11 @@ function createConfigurationStage() {
         data: {resolved}
       });
 
-      // Its creatures' saves were prepared from the Action as written: again, when its options changed the save.
+      // Its creatures' saves were prepared from the Action as written: again, when its options changed the save, or the damage
+      // types it is known by (a breath's chosen type).
       const effective = resolved.configuration.effectiveDefinition;
-      const save = (input.save && effective.save && (JSON.stringify(effective.save) !== JSON.stringify(discovery.actionDefinition?.save)))
+      const known = definition => JSON.stringify([definition?.save, [...new Set((definition?.damage ?? []).map(part => part?.damageType))]]);
+      const save = (input.save && effective.save && (known(effective) !== known(discovery.actionDefinition)))
         ? services.configuredSave?.({state, definition: effective}) ?? null : null;
       return continueResolutionStage({
         state: updateResolutionState(state, {

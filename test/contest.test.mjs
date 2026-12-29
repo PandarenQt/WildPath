@@ -332,4 +332,5 @@ test("a check may have to meet a number of its target's: its Armor Class, a pass
     assert.deepEqual([await meets(dc, least), await meets(dc, least - 1)], [true, false], JSON.stringify(dc));
   }
   assert.equal(validateActionDefinition({...definition, check: {skill: "athletics", dc: {against: "shoes"}}}).ok, false);
+  assert.equal(validateActionDefinition({...definition, check: {skill: "athletics", dc: {against: "passive.percepton"}}}).ok, false, "no such skill");
 });

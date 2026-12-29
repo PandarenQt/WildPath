@@ -2789,7 +2789,7 @@ function validateCheck(check, errors) {
     "check.skills lists what its roller chooses among: skills, abilities, or \"d20\" for a d20 alone."));
   if ( check.contest && ![undefined, null, "opponent", "user", "nobody"].includes(check.contest.tie) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
     "check.contest.tie", "check.contest.tie is \"opponent\" (the default), \"user\" or \"nobody\"."));
-  if ( (check.dc?.against != null) && !/^(?:ac|passive\.[\w-]+)$/u.test(check.dc.against) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
+  if ( (check.dc?.against != null) && !["ac", ...Object.keys(WILDPATH.SKILLS).map(skill => `passive.${skill}`)].includes(check.dc.against) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK,
     "check.dc.against", "check.dc.against is \"ac\" or a passive score: \"passive.perception\"."));
   if ( (check.against != null) && !skillList(check.against) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_CHECK, "check.against",
     "check.against lists the conditions the check ends or avoids."));

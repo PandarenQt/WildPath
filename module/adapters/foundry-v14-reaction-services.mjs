@@ -2,12 +2,10 @@ import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { createActionResolutionState, createActionReactionChildState, usedUp } from "../resolvers/action-pipeline-resolver.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
-import { actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
+import { actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { feetApart } from "../helpers/grid-footprints.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
-import { environmentContext } from "./foundry-v14-environment.mjs";
-import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { closeCombatContext, longRangeContext, underwaterContext } from "./foundry-v14-senses.mjs";
 import { economyResourcesFromActorResources } from "../helpers/action-economy.mjs";
 import { createAutomationEvent } from "../helpers/automation-events.mjs";
@@ -15,7 +13,7 @@ import { publicName, tokenRef } from "../helpers/entity-refs.mjs";
 import { movementTransitionRelations } from "../helpers/movement-transition.mjs";
 import { zeroHpAgainst } from "./foundry-v14-zero-hp.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
-import { addConcentrationHolders, attackFacts, foundryConcentrationContext, reducedToZeroFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { addConcentrationHolders, attackFacts, effectDcBonuses, foundryConcentrationContext, reducedToZeroFor, withActorDefense } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
 const DISPOSITIONS = { "-1": "hostile", "0": "neutral", "1": "friendly", "-2": "secret" };
 /**
@@ -82,10 +80,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const ability = definition.attack ? attackAbility(reactor.actor, definition.attack, { tags: attackDefinitionTags }) : null;
     // Its tags, as an Action's own attacks see them (its weapon, the weapon's kind, melee or ranged).
     const { tags } = attackTags(reactor.actor, definition, { item: reactionItem, ability });
-    const standing = { ...sunlightContext(target), ...environmentContext(target) };
-    const known = resolveActorDefense(actor, defenseKey, { tags, context: standing });
-    const defense = known && { ...known, standing };
-    const targetEntry = { ...targetFootprint, defense, defenses: { [defenseKey]: defense } };
+    const targetEntry = withActorDefense(targetFootprint, actor, defenseKey, target, tags);
     // shortcut: a reaction's healing bonus by cast level reads the spell's own level; upgrade when its slot is known here.
     const spellLevel = definition.metadata?.spellLevel;
     // What its attack's rules see, as a declared attack's do, its target where it stands (a mover at its step), and its own:
@@ -124,7 +119,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const once = args.candidate.payload?.once;
     // What the Action it answers used up already is offered to nobody here.
     const spent = usedUp(args.parentState);
-    const targetRef = { id: actor.id, actorId: actor.id, actorRef: actor.uuid, tokenId: target.id, defense, ...publicName(target) };
+    const targetRef = { id: actor.id, actorId: actor.id, actorRef: actor.uuid, tokenId: target.id, defense: targetEntry.defense, ...publicName(target) };
     // A creature its rules leave untouched by this reaction (`Unaffected`; its own on itself excepted) stays targeted, so
     // the reaction is spent, and the pipeline leaves it out of what it does, as for a declared Action.
     const unaffected = (actor !== reactor.actor)
@@ -173,6 +168,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
         damage: ((definition.damage?.length ?? 0) && ownCriticalHit(base.sourceEvent, reactor, target))
             ? { ...(statistics.damage ?? {}), critical: true } : statistics.damage,
         ...(statistics.healing ? { healing: statistics.healing } : {}),
+        ...effectDcBonuses(reactor.actor, definition, reactionItem),
         selectedPaymentOptionId: args.candidate.selectedPaymentOption?.id ?? null,
         // A spell cast as a Reaction rolls Boon of Spell Recall's d4 like any other (Shield, Divine Smite).
         slotRecall: slotRecallFor(reactor.actor),

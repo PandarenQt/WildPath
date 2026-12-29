@@ -936,7 +936,8 @@ const WRITERS = {
       }
       if ( changed("ammunition") ) next.ammunition = String(value("ammunition") ?? "").trim() || null;
       if ( changed("ability") || changed("abilityOr") ) {
-        const abilities = [...new Set([value("ability"), value("abilityOr")].filter(Boolean))];
+        // Automatic is no ability to be better than, so it stands alone.
+        const abilities = value("ability") ? [...new Set([value("ability"), value("abilityOr")].filter(Boolean))] : [];
         if ( abilities.length ) attack.ability = (abilities.length > 1) ? abilities : abilities[0];
         else delete attack.ability;
       }

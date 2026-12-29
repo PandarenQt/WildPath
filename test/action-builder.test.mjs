@@ -88,6 +88,7 @@ test("a changed field is written over its stored object; what the builder does n
   assert.deepEqual(either.attack.ability, ["might", "presence"], "the better of two abilities");
   assert.deepEqual(submit(either, {roll: {ability: "wits"}}).definition.attack.ability, ["wits", "presence"]);
   assert.equal(submit(either, {roll: {abilityOr: ""}}).definition.attack.ability, "might");
+  assert.equal("ability" in submit(either, {roll: {ability: ""}}).definition.attack, false, "Automatic stands alone");
   assert.deepEqual(["might", ["might", "wits"], ["might", "wits", "agility"]].map(ability =>
     builderGaps({...stored, attack: {...stored.attack, ability}}).includes("attack.ability")), [false, false, true]);
 });

@@ -112,6 +112,45 @@ test("a reaction's save is prepared for its target (Hellish Rebuke): the attacke
   assert.equal(sourceActor.system.resources.health.value, 10, "14 fails against 13 + 2: the full 10");
 });
 
+test("a reaction's attack meets the Armor Class its target has where it stands", async t => {
+  const strike = async environment => {
+    const {scene, sourceActor, gm, player, intent} = counterattackFixture(t);
+    scene.flags = {wildpath: {environment}};
+    const own = sourceActor.getStatistic;
+    sourceActor.getStatistic = function(domains, options) {
+      return ([domains].flat().includes("defense.ac") && options?.context?.environment?.water) ? runtimeStatistic("defense.ac", 8) : own?.call(this, domains, options);
+    };
+    const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+    return sourceActor.system.resources.health.value;
+  };
+  assert.deepEqual([await strike({}), await strike({water: true})], [17, 20], "15 hits 10, not 18 in the water");
+});
+
+test("a reaction's holds get its creature's `dc.escape` too", async t => {
+  let child = null;
+  const spell = reactionSaveSpell("agility", {effects: [{id: "held", type: "condition", conditionId: "restrained", metadata: {escapeDC: 12}}]});
+  const {targetActor, player, intent} = counterattackFixture(t, {holderItems: [spell], queue: [{natural: 18, total: 22}, {natural: 1, total: 1}],
+    afterChild: ({state}) => { child = state; }});
+  withSaveBonus(targetActor, "dc.escape", 2);
+  await player.declareActionIntent(intent);
+  assert.equal(child?.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata.escapeDC, 14);
+});
+
+test("a save is known by the damage type its user chose, not the one its Action was written with", async () => {
+  const definition = {...fortitudeBlast("agility"), id: "action:motley-breath", damage: [{id: "burst", expression: {type: "constant", value: 10},
+    damageType: "acid", provenance: "additional", saveOutcomePolicy: {success: "half", failure: "full"}}],
+  configuration: [{id: "kind", type: "damage-type", label: "Kind", required: true, allowedDamageTypes: ["acid", "fire"],
+    effects: [{type: "replaceDamageType", componentIds: ["burst"], damageTypeChoiceId: "kind"}]}]};
+  const modes = async (against, choices) => {
+    const planned = await plannedWithConditions(definition, {...(choices ? {configuration: {choices}} : {}), services: true, prepareTarget: actor => {
+      actor.getRollModes = (domains, {context}={}) => ((domains.includes("save") && context.tags.includes(`damage:${against}`)) ? [{mode: "advantage"}] : []);
+    }});
+    return planned.state.pendingRequests[0]?.payload?.rollRequest?.rollMode;
+  };
+  assert.deepEqual([await modes("fire", {kind: "fire"}), await modes("acid", {kind: "fire"}), await modes("acid", {kind: "acid"})], ["advantage", "normal", "advantage"]);
+});
+
 test("a reaction spell is offered once for each slot it can use, and the slot picked with it is not asked for again", async t => {
   const slot = {configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
     cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "spell-slot.2", amount: 1}], [{capability: "spell-slot.3", amount: 1}]]},

@@ -1205,9 +1205,6 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const allyPayers = [];
   const register = payer => { allyPayers.push(payer); };
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
-  // Its bonus to the escape DCs of the holds its Action gives (`dc.escape`: landedEffects).
-  const escapeBonus = definition?.effects?.some(effect => effect?.metadata?.escapeDC != null)
-    ? Number(actor.getStatistic?.("dc.escape", {item: action, tags: definition.tags ?? []})?.totalModifier) || 0 : 0;
   // The level it is cast at (its slot's, or its charges'): an Unaffected rule or an area's bars test it (actionFacts, a spell's only).
   const castLevel = configured?.castingLevel ?? null;
   // Healing bonuses read the slot's alone (Disciple of Life: 2 + that level), none on a staff's charges.
@@ -1294,12 +1291,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     const key = target.tokenId ?? target.id;
     let coverCounted = Boolean(definition?.attack);
     if ( definition?.save ) {
-      const saver = {definition, targetActor, targetSystem: systemSnapshots.get(targetActor), saverToken: targetToken, cover, actor, actorSystem, sourceToken, game};
+      // Its damage as configured, whose types its save is known by (a breath's chosen type).
+      const saver = {definition: {...definition, damage: configured?.effectiveDefinition?.damage ?? definition.damage}, targetActor, targetSystem: systemSnapshots.get(targetActor), saverToken: targetToken, cover, actor, actorSystem, sourceToken, game};
       savers.set(key, saver);
       const {covered, saving} = prepareSaver(saveInput, key, saver);
       if ( covered ) coverCounted = true;
       addSaveOffers(saveInput, key, {saver: targetActor, system: systemSnapshots.get(targetActor), token: targetToken, target,
-        context: saving.context, definition, spentTags: chosenTags ?? [], payers, register, game});
+        context: saving.context, definition: saver.definition, spentTags: chosenTags ?? [], payers, register, game});
     }
     // What keeps it from an effect that kills with no damage and from massive damage (Death Ward), and up at 0 Hit
     // Points. A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
@@ -1685,14 +1683,14 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         // Its creature's bonus to its spells' save DC (Innate Sorcery's +1, a Robe of the Archmagi's +2: `dc.spell`).
         ...(spellDcBonus ? {dcBonus: spellDcBonus} : {})}} : {}),
       // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
-      ...(((spellDcBonus || escapeBonus) && definition?.effects?.length) ? {effects: {...(spellDcBonus ? {dcBonus: spellDcBonus} : {}), ...(escapeBonus ? {escapeBonus} : {})}} : {}),
+      ...effectDcBonuses(actor, definition, action),
       ...(definition?.check ? {check: {...(((ownCheck.skills?.length > 1) || !(ownCheck.ability || ownCheck.skill)) ? skillChecks(ownCheck.skills, skill => {
         const picked = {...ownCheck, ...checkPick(skill)};
         const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, picked)});
         return {...actionCheckInput(actor, picked, sourceToken, null, tags), ...(inspiration ? {inspiration} : {})};
       }) : {...actionCheckInput(actor, ownCheck, sourceToken, null, tags), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
         ...(ownPortent ? {portent: ownPortent} : {}), ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {}),
-        ...(targetDC ? {dc: {value: targetDC}} : {}), ...(opponent ? {opponent} : {})}} : {}),
+        ...((targetDC != null) ? {dc: {value: targetDC}} : {}), ...(opponent ? {opponent} : {})}} : {}),
       ...(definition?.summon && Array.isArray(intent.summon?.points) ? {summonPoints: intent.summon.points.slice(0, 20)
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
@@ -3945,6 +3943,18 @@ export function spellSaveDcBonus(actor, definition, item) {
 }
 
 /**
+ * `{effects}`: `actor`'s bonuses to the DCs `definition`'s effect rows carry, a declared Action's or a reaction's: their saves'
+ * (`dcBonus`: spellSaveDcBonus) and their holds' escapes (`escapeBonus`, `dc.escape`: landedEffects). Nothing without one.
+ */
+export function effectDcBonuses(actor, definition, item) {
+  if ( !definition?.effects?.length ) return {};
+  const dcBonus = spellSaveDcBonus(actor, definition, item);
+  const escapeBonus = definition.effects.some(effect => effect?.metadata?.escapeDC != null)
+    ? Number(actor.getStatistic?.("dc.escape", {item, tags: definition.tags ?? []})?.totalModifier) || 0 : 0;
+  return (dcBonus || escapeBonus) ? {effects: {...(dcBonus ? {dcBonus} : {}), ...(escapeBonus ? {escapeBonus} : {})}} : {};
+}
+
+/**
  * What `actor`'s own numbers make of its Action, for a tooltip: its attack bonus, the modifier its damage and its healing
  * add, a larger die in place of its weapon's, the dice its rules add to every hit (`extra`), and its save DC. What only
  * some targets or rolls add, or only once a turn, is not told. `castLevel`: the level of the slot its spell spends (Disciple of Life).
@@ -5155,11 +5165,11 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
   };
 }
 
-function withActorDefense(value, actor, defenseKey, token) {
+export function withActorDefense(value, actor, defenseKey, token, tags=[]) {
   if ( !value || !defenseKey ) return value;
   // Where it stands goes along (`standing`), for the pipeline to read its defense again there (attackInputWithCurrentDefenses).
   const standing = {...sunlightContext(token), ...environmentContext(token)};
-  const defense = resolveActorDefense(actor, defenseKey, {context: standing});
+  const defense = resolveActorDefense(actor, defenseKey, {tags, context: standing});
   if ( !defense ) return value;
   if ( Object.keys(standing).length ) defense.standing = standing;
   const add = part => (part ? {...part, defense, defenses: {...(part.defenses ?? {}), [defenseKey]: defense}} : part);

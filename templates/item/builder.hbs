@@ -319,7 +319,9 @@
       {{> checkbox name="wildpath.builder.roll.heavy" on=b.values.roll.heavy label="WILDPATH.BUILDER.Roll.Heavy"}}
       {{> checkbox name="wildpath.builder.roll.loading" on=b.values.roll.loading label="WILDPATH.BUILDER.Roll.Loading"}}
       {{> choice name="wildpath.builder.roll.ability" from=b.choices.attackAbilities selected=b.values.roll.ability label="WILDPATH.BUILDER.Roll.Ability"}}
-      {{> choice name="wildpath.builder.roll.abilityOr" from=b.choices.otherAttackAbilities selected=b.values.roll.abilityOr label="WILDPATH.BUILDER.Roll.AbilityOr"}}
+      {{#if b.values.roll.ability}}
+        {{> choice name="wildpath.builder.roll.abilityOr" from=b.choices.otherAttackAbilities selected=b.values.roll.abilityOr label="WILDPATH.BUILDER.Roll.AbilityOr"}}
+      {{/if}}
       {{> choice name="wildpath.builder.roll.weaponCategory" from=b.choices.weaponCategories selected=b.values.roll.weaponCategory label="WILDPATH.BUILDER.Roll.WeaponCategory"}}
       <label>{{localize "WILDPATH.BUILDER.Roll.WeaponBase"}}
         <input type="text" name="wildpath.builder.roll.weaponBase" value="{{b.values.roll.weaponBase}}" list="{{b.listId}}-weapons"></label>
