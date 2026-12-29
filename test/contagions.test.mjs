@@ -183,7 +183,8 @@ test("the validator refuses a wrong affliction, and one whose save nothing fills
     [{endsWith: "blinded"}, ".endsWith"], [{fight: {ability: "luck", dc: 10}}, ".fight.ability"], [{fight: {ability: "wits", dc: 10, every: {value: 1}}}, ".fight.every"],
     [{fight: {ability: "wits", dc: 10, buildUp: 2}}, ".fight.buildUp"], [{fight: {ability: "wits", dc: 10, rises: {failure: 1.5}}}, ".fight.rises"],
     [{stages: []}, ".stages"], [{stages: [{condition: "prone"}]}, ".stages.0"], [{stages: [{failures: 2}]}, ".stages.0.failures"],
-    [{stages: [{buildUp: 2, failBy: 5}]}, ".stages.0.failBy"]] ) assert.ok(issues(wrong).includes(`${at}${path}`), `${JSON.stringify(wrong)}: ${issues(wrong)}`);
+    [{stages: [{buildUp: 2, failBy: 5}]}, ".stages.0.failBy"], [{stages: [{after: {value: 1, units: "days"}, fight: {dc: 10, successes: 1}}]}, ".stages.0.fight.ability"]] ) assert.ok(issues(wrong).includes(`${at}${path}`), `${JSON.stringify(wrong)}: ${issues(wrong)}`);
+  assert.deepEqual(issues({}, {effects: [{type: "condition", conditionId: "poisoned", metadata: {affliction: scales}}]}), [at], "a condition's own rules would be written over");
   const bare = {fight: {successes: 3}};
   assert.deepEqual(issues(bare), [`${at}.fight.ability`, `${at}.fight.dc`]);
   assert.deepEqual(issues(bare, {save: {ability: "fortitude", dc: {value: 12}}}), []);

@@ -3169,6 +3169,10 @@ function validateHealing(components, errors, prefix="healing") {
 function validateEffects(effects, errors, {conditionDefinitions=null, effectDefinitions=null, prefix="effects"}={}) {
   effects.forEach((effect, index) => {
     const path = `${prefix}.${index}`;
+    // Its rules are written over as it runs (onEffectUpdated): a condition's own would be lost.
+    if ( (effect.metadata?.affliction != null) && (effect.type !== "effect") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.affliction`, "An affliction is written on a custom effect; a condition it gives is its onset's or a stage's."));
+    }
     validateHoldMetadata(effect.metadata, `${path}.metadata`, errors, {conditionDefinitions, effectDefinitions});
     if ( (effect.maxSize != null) && !CREATURE_SIZE_ORDER.includes(effect.maxSize) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.maxSize`, `Unknown creature size: ${effect.maxSize}`));

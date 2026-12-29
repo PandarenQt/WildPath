@@ -175,6 +175,10 @@ export function afflictionErrors(affliction, rulesAt=() => {}) {
       for ( const key of ["failures", "buildUp", "failBy"] ) if ( (stage[key] != null) && !whole(stage[key]) ) fail(`${path}.${key}`, `${key} is a whole number of at least 1.`);
       if ( (stage.failBy != null) && (stage.failures == null) ) fail(`${path}.failBy`, "failBy is beside failures: a save failed by that much counts as all of them.");
       fight(stage.fight, `${path}.fight`);
+      // What it leaves out is the affliction's own fight's (fightOf), which its Action's save fills in.
+      if ( isObject(stage.fight) && !affliction.fight ) for ( const key of ["ability", "dc"] ) {
+        if ( stage.fight[key] == null ) fail(`${path}.fight.${key}`, `A stage's fight names its ${key} when the affliction has no fight of its own.`);
+      }
       if ( stage.failures && !fightOf(affliction, {stage: index}) ) fail(`${path}.failures`, "Nothing is saved against before this stage.");
     });
   }

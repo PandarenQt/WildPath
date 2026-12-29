@@ -89,7 +89,7 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
     };
 }
 const FLOATED = new Set([CHAT_OUTCOME_KEYS.miss, CHAT_OUTCOME_KEYS.critical, CHAT_OUTCOME_KEYS.saveSuccess,
-    CHAT_OUTCOME_KEYS.legendaryResistance]);
+    CHAT_OUTCOME_KEYS.checkSuccess, CHAT_OUTCOME_KEYS.legendaryResistance]);
 /**
  * The outcomes that float over targets: a named target's Miss, Critical hit or Saved (hidden targets have no uuid). A save
  * an item turned (Ring of Evasion) floats as Saved: a floating label has no name to fill.
@@ -111,7 +111,8 @@ export function immuneOutcomes(view, action, resolve, giver = null) {
     return view.targets.flatMap(target => {
         if (!target.uuid || (target.attack?.label === CHAT_OUTCOME_KEYS.miss))
             return [];
-        const saved = target.save?.label === CHAT_OUTCOME_KEYS.saveSuccess;
+        // A check in the save's place (`save.check`) that succeeded too.
+        const saved = [CHAT_OUTCOME_KEYS.saveSuccess, CHAT_OUTCOME_KEYS.checkSuccess].includes(target.save?.label);
         const reaching = effects.filter(effect => !(saved && ((effect.saveOutcomePolicy ?? effect.application?.saveOutcomePolicy) === "failure")));
         const immunities = resolve(target.uuid)?.getConditionImmunities?.(giver, { giving: true }) ?? [];
         return reaching.some(effect => immunities.includes(effect.conditionId)) ? [{ uuid: target.uuid, label: CHAT_OUTCOME_KEYS.immune }] : [];

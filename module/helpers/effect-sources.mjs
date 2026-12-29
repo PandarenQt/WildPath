@@ -567,7 +567,8 @@ const speciesKinds = actor => [actor?.system?.details?.ancestry, ...[...(actor?.
  * digit names none.
  */
 export function speciesFacts(actor) {
-  const kinds = [...speciesKinds(actor), speciesSlug(actor?.system?.details?.subtype)].filter(Boolean);
+  const {subtype, subtypes=[]} = actor?.system?.details ?? {};
+  const kinds = [...speciesKinds(actor), ...[subtype, ...subtypes].map(speciesSlug)].filter(Boolean);
   return Object.fromEntries(kinds.flatMap(kind => [kind, ...(kind.match(/half-[a-z0-9]+|[a-z0-9]+/g) ?? [])]).map(word => [word, true]));
 }
 

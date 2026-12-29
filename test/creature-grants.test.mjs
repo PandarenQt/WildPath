@@ -5,7 +5,7 @@ import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor, invalidateRules, untrainedArmor} = await import("../module/documents/actor.mjs");
 const {attackProficient, attackTags} = await import("../module/helpers/combat-statistics.mjs");
-const {unmetAttunement} = await import("../module/helpers/effect-sources.mjs");
+const {speciesFacts, unmetAttunement} = await import("../module/helpers/effect-sources.mjs");
 const {creatureFacts, isCreatureType} = await import("../module/helpers/creature-facts.mjs");
 const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
 const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
@@ -148,6 +148,7 @@ test("a creature that counts as two types is met by either, in its own data and 
   assert.deepEqual([asks("attack.targetType", "undead", {attack}), asks("attack.targetSubtype", "elf", {attack}), asks("attack.targetType", "elf", {attack})], [true, true, false]);
   assert.deepEqual(creatureFacts({system: {details: {type: "ooze"}}}, "saver"), {saverType: "ooze", saverSubtype: null}, "one type: the facts as before");
   assert.deepEqual(["humanoid", "undead", "ooze", ""].map(type => isCreatureType(actor, type)), [true, true, false, false]);
+  assert.deepEqual(speciesFacts(actor), {elf: true}, "a subtype it also has names its species as its own does");
   // Another list of the same name beside a value is no such pair.
   assert.equal(asks("event.data.damageType", "cold", {event: {data: {damageType: "fire", damageTypes: ["cold"]}}}), false);
 });
