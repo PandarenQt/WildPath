@@ -117,7 +117,7 @@ A mount that a character controls gets its rider the same way, for as long as it
 
 ## Party Rest
 
-Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a rest at 0 Hit Points gives no benefit (under the 2014 rules, only a Long Rest), and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. After a Short Rest, players press **Spend Hit Dice** on their own sheets; it doesn't rest them a second time, as the sheet's Short Rest button would. If a rest is interrupted, decide whether to rest again.
+Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a rest at 0 Hit Points gives no benefit (under the 2014 rules, only a Long Rest), and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches, lasting areas such as a Wall of Fire, and other timed effects run out. After a Short Rest, players press **Spend Hit Dice** on their own sheets; it doesn't rest them a second time, as the sheet's Short Rest button would. If a rest is interrupted, decide whether to rest again.
 
 A character needs 16 hours between Long Rests. The rest window names anyone who had one less than 16 hours ago by the world's clock; you can still rest.
 

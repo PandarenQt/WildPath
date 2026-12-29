@@ -135,9 +135,13 @@ export function combatTurnContext(attackerToken, targetToken, game = globalThis.
  * it (a summon rolling its own Initiative, Q32); else the place recorded. In another combat, or outside one, none pass.
  */
 export function roundsPassed(start, rounds, combat) {
-    if (!combat || !start || (start.combatId !== combat.id) || !(rounds > 0))
-        return false;
-    const end = start.round + rounds;
+    return (rounds > 0) && (roundsSince(start, combat) >= rounds);
+}
+/** The whole rounds passed since `start` at this turn of `combat`, as roundsPassed counts them; 0 in another combat or none. */
+export function roundsSince(start, combat) {
+    if (!combat || !start || (start.combatId !== combat.id))
+        return 0;
     const placed = start.combatantId ? (combat.turns ?? []).findIndex(entry => entry.id === start.combatantId) : -1;
-    return (combat.round > end) || ((combat.round === end) && ((combat.turn ?? 0) >= ((placed >= 0) ? placed : (start.turn ?? 0))));
+    const turned = (combat.turn ?? 0) >= ((placed >= 0) ? placed : (start.turn ?? 0));
+    return Math.max(combat.round - start.round - (turned ? 0 : 1), 0);
 }

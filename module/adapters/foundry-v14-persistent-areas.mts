@@ -8,7 +8,7 @@ import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {AREA_ENDS_WHEN, AREA_TURN_UNITS, customEffectId, damageExpressionOf, validateCarriedArea} from "../helpers/action-definitions.mjs";
 import {MAX_INTERVAL_RUNS, playerOf, runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {difficultTerrainBehavior} from "./foundry-v14-terrain.mjs";
-import {combatOf, combatStart, deadCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
+import {combatOf, combatStart, deadCreature, planeOf, roundsPassed, roundsSince} from "./foundry-v14-creature-tokens.mjs";
 import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
 import {damageTaken} from "../resolvers/action-pipeline-resolver.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
@@ -161,7 +161,10 @@ export interface AreaFlag {
   sprung?: number;
   /** Its space is Difficult Terrain (Web, Spike Growth), of these kinds (`web`, `ice`): its Region's movement cost. */
   difficultTerrain?: {types: string[]} | null;
+  /** Where the fight that counts its rounds began to: as it was made, or as that fight reached it (joinFight); null outside one. */
   createdAt: CombatStart | null;
+  /** With a duration: the `seconds` it had lasted at world time `at` (secondsLasted). None on one made before 2026-12-29. */
+  lasted?: {at: number; seconds: number} | null;
   applied: Record<string, string>;
   /** The caster's marker, for a concentration area or one with `sourceRules` (its uuid; markSource). */
   concentrationEffect?: string | null;
@@ -420,7 +423,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     ?? ((!attached && Number.isFinite(height)) ? {bottom: Math.min(0, height), top: Math.max(0, height)} : undefined);
   const band = {bottom: bound(elevation?.bottom), top: bound(elevation?.top)};
   // To its caster's next turn (`turnStart`, `turnEnd`): a clock of that many ticks, which counts its caster's turns alone.
-  // One made on its caster's turn sees that turn's end first. shortcut: outside combat it stays until ended by hand, as rounds do.
+  // One made on its caster's turn sees that turn's end first. Outside combat world time counts it (onWorldTime).
   const lasting = persistence.duration;
   const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
   const clock: AreaClock | undefined = !turnBound ? persistence.clock : {at: (lasting!.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
@@ -460,7 +463,8 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
       ...(persistence.endsWhenReached?.length ? {endsWhenReached: structuredClone(persistence.endsWhenReached)} : {})},
     ...(persistence.bars ? {tags: actionTags(definition)} : {}),
     ...((definition as {tags?: string[]}).tags?.length ? {actionTags: actionTags(definition)} : {}),
-    createdAt: combatStart(combat),
+    // A fight not begun yet counts nothing: it takes the area up at its first turn (joinFight).
+    createdAt: combat?.round ? combatStart(combat) : null,
     applied: {},
     // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
     ...((Number(persistence.depth) > 0) ? {depth: Number(persistence.depth)} : {}),
@@ -847,12 +851,32 @@ export function areaFieldsCenter(fields: Field[], scene: AreaScene) {
   return {x: points.reduce((sum, point) => sum + point.x, 0) / points.length, y: points.reduce((sum, point) => sum + point.y, 0) / points.length};
 }
 
+const ROUND_SECONDS = tickSeconds({});
+const worldTimeOf = (game: {time?: {worldTime?: number}} | null | undefined) => Number(game?.time?.worldTime) || 0;
+/** Whether an area runs out by itself: it has a duration, and is not one that lasts as its parent does (deriveArea). */
+const runsOut = (flag: AreaFlag) => (Number(flag.persistence.duration?.value) > 0) && !flag.parentRegionId;
+
 /**
- * Whether an area's duration has run out at the start of this combat turn: N rounds after the turn it was
- * created on. Outside combat, or in another combat, rounds do not pass.
+ * The seconds an area had lasted at world time `now`, less the rounds of `combat`, the fight counting it, if any (areaExpired
+ * adds them). Its turns move no world time, so what the GM moves on during a fight counts too.
+ * shortcut: where turns do move it (CONFIG.time's roundTime or turnTime, 0 by default), none counts during the fight, as the
+ * two can't be told apart; upgrade by marking a turn's own `worldTime` options.
  */
-export function areaExpired(flag: AreaFlag, combat: Combat | null | undefined) {
-  return roundsPassed(flag.createdAt, Number(flag.persistence.duration?.value), combat);
+function secondsLasted(flag: AreaFlag, combat: Combat | null | undefined, now: number) {
+  const {at, seconds} = flag.lasted ?? {at: now, seconds: 0};
+  const {roundTime, turnTime} = (globalThis as {CONFIG?: {time?: {roundTime?: number; turnTime?: number}}}).CONFIG?.time ?? {};
+  const counted = Boolean(combat && (flag.createdAt?.combatId === combat.id) && (roundTime || turnTime));
+  return seconds + (counted ? 0 : Math.max(now - at, 0));
+}
+
+/**
+ * Whether an area's duration has run out at this turn of `combat` and world time `now`: N rounds after the turn it was
+ * created on, a round being 6 seconds of world time. In another combat than the one counting it, rounds do not pass.
+ */
+export function areaExpired(flag: AreaFlag, combat: Combat | null | undefined, now=worldTimeOf((globalThis as {game?: object}).game)) {
+  if ( !runsOut(flag) ) return false;
+  const left = Math.ceil(Number(flag.persistence.duration!.value) - (secondsLasted(flag, combat, now) / ROUND_SECONDS));
+  return (left <= 0) || roundsPassed(flag.createdAt, left, combat);
 }
 
 /**
@@ -879,7 +903,7 @@ export function turnKey(combat: Combat | null | undefined) {
  */
 export function createFoundryPersistentAreas({game, coordinator, resolveAction, logger=globalThis.console, fromUuid=null,
   dismissSummon=null}: {
-  game: {user: {id: string; color?: unknown}; combat?: Combat | null; combats?: Iterable<Combat>;
+  game: {user: {id: string; color?: unknown}; combat?: Combat | null; combats?: Iterable<Combat>; time?: {worldTime?: number};
     scenes?: {get(id: string): AreaScene | undefined} & Iterable<AreaScene>;
     i18n?: {format(key: string, data: Data): string};
     users?: {activeGM?: {id: string} | null; values?(): Iterable<{id: string; active?: boolean; isGM?: boolean}>};
@@ -991,6 +1015,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   async function createRegion(token: AreaToken, data: ReturnType<typeof persistentAreaRegionData>, definition: Placement["definition"],
     created: unknown[]=[]) {
     const flag = data.flags.wildpath.area;
+    if ( runsOut(flag) ) flag.lasted = {at: worldTimeOf(game), seconds: 0};
     if ( !flag.pending ) await dispelOpposed(token.parent, flag);
     const [region] = await token.parent.createEmbeddedDocuments("Region", [data]) as AreaRegion[];
     if ( !region ) return null;
@@ -2220,28 +2245,98 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return region.flags?.wildpath?.area ?? {...flag, fields};
   }
 
+  /** The fight that counts `flag`'s rounds, while it still runs; else null. */
+  const fightOf = (flag: AreaFlag) => [...(game.combats ?? [])].find(combat => (combat.id === flag.createdAt?.combatId) && combat.round) ?? null;
+
+  /** An area's count carried on from here (`createdAt`, `lasted`), in an update no GM drag is read from (onRegionUpdated). */
+  const recount = (region: AreaRegion, createdAt: CombatStart | null, lasted: {at: number; seconds: number}) =>
+    region.update({"flags.wildpath.area.createdAt": createdAt, "flags.wildpath.area.lasted": lasted}, {wildpath: {areaMove: true}});
+
   /**
-   * World time moved on by `seconds` (the updateWorldTime hook's dt), on the active GM, one change after another: each
-   * lasting area whose clock ticks every minute or longer (`every`) and whose caster is in no started combat counts it,
-   * at most MAX_INTERVAL_RUNS ticks a change (the rest is dropped, as for a `time.elapsed` Trigger). A round clock never
-   * ticks on world time, as no duration runs out there (areaExpired); in combat a minute clock counts its caster's turns
-   * (tickClock).
+   * At a turn of `combat` on its Scene, an area no running fight counts (cast before this one, or in one that has ended) is
+   * counted by it from here on, what it lasted by world time kept; not one whose caster fights in another. Its flag as it stands.
    */
+  async function joinFight(region: AreaRegion, flag: AreaFlag, combat: Combat | null | undefined) {
+    if ( !combat?.round || !runsOut(flag) || (flag.createdAt?.combatId === combat.id) || fightOf(flag) ) return flag;
+    const own = combatOf(region.parent?.tokens.get(flag.sourceTokenId ?? ""), game);
+    if ( own?.started && (own.id !== combat.id) ) return flag;
+    const now = worldTimeOf(game);
+    await recount(region, combatStart(combat), {at: now, seconds: secondsLasted(flag, null, now)});
+    return region.flags?.wildpath?.area ?? flag;
+  }
+
+  /**
+   * World time moved on by `seconds` to `now` (the updateWorldTime hook's), on the active GM, one change after another, on
+   * every Scene. An area whose duration is up ends as at a turn's start (onTurn). Of the others, each whose clock ticks every
+   * minute or longer (`every`), or ends it (`ends`: a fuse, "until the end of your next turn"), and whose caster is in no
+   * started combat counts it, at most MAX_INTERVAL_RUNS ticks a change or as many as end it (the rest is dropped, as for a
+   * `time.elapsed` Trigger). Any other round clock never ticks on world time; in combat a clock counts its caster's turns
+   * (tickClock).
+   * An area with a duration and no `lasted` (made before 2026-12-29) stood through this change at least, so it is counted from
+   * the start of it: it may last longer than it should, never shorter. Time set back to before an area was cast starts its
+   * count there; set back less, that time counts again only once it has passed again.
+   */
+  function onWorldTime(seconds: number, now=worldTimeOf(game)) {
+    if ( !isActiveGM() || !seconds ) return Promise.resolve();
+    return eachArea(async (region, read) => {
+      if ( runsOut(read) && (!read.lasted || (read.lasted.at > now)) ) {
+        await recount(region, read.createdAt, {at: read.lasted ? now : Math.min(now - seconds, now), seconds: read.lasted?.seconds ?? 0});
+      }
+      const flag = region.flags?.wildpath?.area ?? read;
+      if ( areaExpired(flag, fightOf(flag), now) ) await region.delete();
+      else if ( seconds > 0 ) await passClock(region, flag, seconds);
+    });
+  }
+
   let worldTimeQueue: Promise<unknown> = Promise.resolve();
-  function onWorldTime(seconds: number) {
-    if ( !isActiveGM() || !(seconds > 0) ) return Promise.resolve();
-    worldTimeQueue = worldTimeQueue.catch(() => {}).then(async () => {
+  /** `run` on every Scene's lasting areas, one after another, after what world time still has to do (worldTimeSettled). */
+  function eachArea(run: (region: AreaRegion, flag: AreaFlag) => Promise<unknown>) {
+    worldTimeQueue = worldTimeQueue.then(async () => {
       for ( const scene of game.scenes ?? [] ) {
         for ( const {region, flag} of sceneAreas(scene) ) {
-          const clock = flag.persistence.clock;
-          // Gone meanwhile: another area's end took it along (a parent's child).
-          if ( !clock || flag.pending || (tickSeconds(clock) < 60) || ![...(scene.regions ?? [])].includes(region) ) continue;
-          if ( combatOf(scene.tokens.get(flag.sourceTokenId ?? ""), game)?.started ) continue;
-          await advanceClock(region, flag, Math.min(seconds, MAX_INTERVAL_RUNS * tickSeconds(clock)), flag.clock?.last ?? null);
+          // Gone meanwhile: another area's end took it along (a parent's child). One deleted while it is counted (its deletion
+          // was still on its way) takes no other area with it.
+          if ( ![...(scene.regions ?? [])].includes(region) ) continue;
+          try {
+            await run(region, flag);
+          } catch (error) {
+            logger.warn("Wild Path | A lasting area failed as world time moved on", error);
+          }
         }
       }
     });
     return worldTimeQueue;
+  }
+
+  /** World time an area's clock counts (onWorldTime). */
+  async function passClock(region: AreaRegion, flag: AreaFlag, seconds: number) {
+    const clock = flag.persistence.clock;
+    if ( !clock || flag.pending || ((tickSeconds(clock) < 60) && !clock.ends) ) return;
+    if ( combatOf(region.parent?.tokens.get(flag.sourceTokenId ?? ""), game)?.started ) return;
+    await advanceClock(region, flag, Math.min(seconds, Math.max(MAX_INTERVAL_RUNS, clock.ends ?? 0) * tickSeconds(clock)), flag.clock?.last ?? null);
+  }
+
+  /**
+   * Resolves once every area due by the world time moved on so far has ended, on the active GM's client; at once elsewhere.
+   * V14 calls the updateWorldTime hook just after `game.time.advance` resolves, hence the wait for the next task.
+   */
+  async function worldTimeSettled() {
+    await new Promise(resolve => setTimeout(resolve));
+    await worldTimeQueue;
+  }
+
+  /**
+   * A combat ended (the deleteCombat hook), on the active GM: each area whose rounds it counted keeps the time it has lasted
+   * and goes on by world time, or in the next fight that reaches it (joinFight).
+   * shortcut: V14 clears an ended combat's turn, so a round not full by the first turn is dropped; upgrade by reading it before.
+   */
+  function onCombatEnded(combat: Combat) {
+    if ( !isActiveGM() ) return Promise.resolve();
+    const now = worldTimeOf(game);
+    return eachArea(async (region, flag) => {
+      if ( !runsOut(flag) || (flag.createdAt?.combatId !== combat.id) ) return;
+      await recount(region, null, {at: now, seconds: secondsLasted(flag, combat, now) + (roundsSince(flag.createdAt, combat) * ROUND_SECONDS)});
+    });
   }
 
   /**
@@ -2258,18 +2353,19 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       : turnKey(combat ?? game.combat);
     const applied = [];
     const closing: AreaRegion[] = [];
-    for ( const {region, flag: read} of sceneAreas(token.parent) ) {
+    for ( const {region, flag: stored} of sceneAreas(token.parent) ) {
       // Gone meanwhile: an earlier area here broke the concentration that held it.
       if ( ![...(token.parent.regions ?? [])].includes(region) ) continue;
-      // An area whose rounds have run out is gone before anyone starts a turn in it.
-      // The turn's own combat, not the one the GM's tracker shows.
-      if ( (event === AREA_EVENTS.TURN_STARTED) && areaExpired(read, combatant?.combat) ) {
-        await region.delete();
-        continue;
-      }
-      // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.
       // One deleted while it answers (its deletion was still on its way) takes no other area with it.
       try {
+        const read = (event === AREA_EVENTS.TURN_STARTED) ? await joinFight(region, stored, combat) : stored;
+        // An area whose rounds have run out is gone before anyone starts a turn in it.
+        // The turn's own combat, not the one the GM's tracker shows.
+        if ( (event === AREA_EVENTS.TURN_STARTED) && areaExpired(read, combat, worldTimeOf(game)) ) {
+          await region.delete();
+          continue;
+        }
+        // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.
         const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key, closing) : read;
         if ( flag && areaCovers(flag, token) ) applied.push(...await apply(region, flag, token, event, {key}));
       } catch (error) {
@@ -2493,5 +2589,5 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
 
   return {create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, onEffectDeleted,
-    onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas, endBeyond};
+    onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, worldTimeSettled, onCombatEnded, ownAreas, endBeyond};
 }
