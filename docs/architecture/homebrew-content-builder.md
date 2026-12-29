@@ -65,6 +65,8 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
   - (2026-12-29) `party`, the number of characters in the party, and `enemies(10)`, `allies(10)`, `creatures(10)`, how many others stand within
     so many feet (rule-elements.md, "Counting creatures"); a count by type, by status or around the target is Advanced's.
     `size` is its creature's size as a step, Tiny 1 to Gargantuan 6.
+  - (2026-12-29) `stage`, the stage its Item has grown to (rule-elements.md, "Stage of an Item"). "When can it be used?" and a rule's
+    "while" offer a stage too, on an Item that has them.
   - A DC refuses dice.
   - An expression outside the grammar, such as a context path, shows "edit on the Advanced tab" and is kept.
 - **Overlay writing** (`module/helpers/action-builder.mts`):
@@ -116,7 +118,8 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - a resource pool (`GrantResource`), with a name, an id, a maximum formula and when it recovers;
 - extra damage on a hit (`ExtraDamage`), optionally once per turn or only on a d20 of N or higher, or less damage (a
   penalty in dice, as Reduce's);
-- an aura (`Aura`), with a radius, who it affects, and its own rows. An aura's rows can't be another aura.
+- an aura (`Aura`), with a radius, who it affects, whom of them alone (`eligible`: your companions and summons, those bonded
+  to you, others but you, or one condition), and its own rows. An aura's rows can't be another aura.
 
 **More kinds (2026-12-24):**
 - light (`GrantLight`): Bright and Dim Light in feet, and a cone's angle;
@@ -131,7 +134,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise. Also
   Simple or Martial weapons, on gear this weapon (`weapon.{item}`), and each kind of armor (2026-12-29).
 
-None of these can be an aura's rule: each is read only from its creature's own Items and effects. One
+Of these only a limit can be an aura's rule (as a Speed and a Trigger can): each other is read only from its creature's own Items and effects. One
 an aura already holds keeps its kind. A row's "while" also
 offers "wearing no armor".
 
@@ -703,6 +706,8 @@ changing none of them. Not yet seen in a running Foundry.
 - Trigger moments "this item is equipped" and "this item's bearer attunes to it", on gear (2026-12-29).
 - Rule rows "Its attunement group" (an `AttunementGroup`) and "It can't be taken off or given away" (an `Unremovable`), and the bonus
   "Attunement slots", for one group alone when it is named (2026-12-29).
+- Rule rows "Its bearer controls a creature" (a `ControlCreature`; the creature's own "Gear link" is in its Companion window)
+  and "A limit on companions" (a `CompanionLimit`) (2026-12-29).
 - Rule row "Its creature type becomes" (2026-12-29): a `CreatureType`, a type and a subtype.
 - Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
   attunement it needs, and armor whether it is metal (GM only).

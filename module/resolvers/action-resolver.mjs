@@ -647,7 +647,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
       itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
         ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {}),
         ...(request.wear ? {wear: request.wear} : {}), ...((amount !== undefined) ? {amount} : {}),
-        ...(request.keepAttack ? {keepAttack: true} : {})});
+        ...(request.keepAttack ? {keepAttack: true} : {}), ...(request.stage ? {stage: request.stage} : {})});
     }
   }
 

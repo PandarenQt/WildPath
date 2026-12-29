@@ -1590,6 +1590,9 @@
         "advanced": "Advanced",
         "description": "Description"
       },
+      "Stages": "Stages",
+      "StagesHint": "The stages this item grows through, in order, with commas between. Its rules and Actions can ask which one it is in.",
+      "Stage": "Stage",
       "Identified": "Identified",
       "UnidentifiedName": "Unidentified name",
       "UnidentifiedDescription": "Unidentified description",
@@ -1822,6 +1825,18 @@
         "SlotsFor": "Only for the group",
         "SlotsForHint": "The slots hold only items of this attunement group. Leave empty for any item."
       },
+      "ControlLinkHint": "A name you choose. Write the same one on the creature: its sheet, Companion, Gear link.",
+      "CompanionLimit": {
+        "Challenge": "Challenge Ratings together",
+        "ChallengeHint": "A number or a formula: table(level, 3: 1, 5: 2) is 1 from level 3 and 2 from level 5.",
+        "Types": "Creature types",
+        "TypesHint": "Comma-separated. Leave empty for any type.",
+        "Size": "Sizes larger, at most",
+        "SizeHint": "How many sizes larger than its master a companion may be. Leave empty for any size.",
+        "Free": "Class levels each",
+        "Per": "One more for each CR left",
+        "LevelsHint": "Levels in classes a companion may have, and how much of the unused Challenge Rating buys one more (0.25: a quarter). Leave both empty to set no limit on levels."
+      },
       "FreedBy": "Freed by ending",
       "FreedByHint": "Comma-separated tags. An Action that ends effects with one of them, as Remove Curse ends a curse, also frees the item.",
       "ScoreMaximum": "To at most",
@@ -1879,6 +1894,13 @@
       },
       "Radius": "Radius (ft)",
       "AffectsLabel": "Affects",
+      "Only": {
+        "Label": "Only",
+        "Anyone": "anyone of them",
+        "controlled": "your companions and summons",
+        "bonded": "creatures bonded to you",
+        "others": "others, not you"
+      },
       "Kind": {
         "bonus": "A bonus or penalty",
         "rollMode": "Advantage or disadvantage",
@@ -1942,7 +1964,9 @@
         "any": "Every creature",
         "damaged": "Creatures missing Hit Points",
         "bloodied": "Bloodied creatures",
-        "from": "Creatures it gave {condition}"
+        "from": "Creatures it gave {condition}",
+        "controlCreature": "Its bearer controls a creature",
+        "companionLimit": "A limit on companions"
       },
       "Trigger": {
         "WhenLabel": "When",
@@ -2059,6 +2083,7 @@
         "bloodied": "Bloodied (half its Hit Points or fewer)",
         "day": "it is day (6:00 to 18:00)",
         "night": "it is night (18:00 to 6:00)",
+        "stage": "the item is at stage {stage} or later",
         "targetMetal": "the target wears metal armor",
         "targetFlying": "the target is in the air",
         "targetConcentrating": "the target is concentrating",
@@ -2149,7 +2174,7 @@
         "DamageDice": "A bonus to damage is a number. For dice, use Extra damage.",
         "MixedDice": "A bonus is dice alone or a number alone. Write \"1d4 + 2\" as two bonuses.",
         "TriggerPredicate": "A Trigger's condition goes in its data (data.predicate), not beside it.",
-        "Aura": "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage.",
+        "Aura": "An aura does not pass this rule on. It gives bonuses to rolls, Armor Class and Speed, Advantage or Disadvantage, resistances, immunities, vulnerabilities, extra damage, Speeds, limits, and Triggers with an Action of their own.",
         "Regain": "The pool already refills on that rest, so the amount it regains is never used. Set \"Recovers\" to never, or clear the amount."
       },
       "Refused": "{name} was not changed. {problems}",
@@ -2270,7 +2295,7 @@
         "Unexpected": "Unexpected \"{token}\".",
         "Unbalanced": "Unbalanced parentheses.",
         "DiceNotAllowed": "No dice here ({token}).",
-        "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), score(ability), spellmod, resource(id), party, enemies(feet), allies(feet), creatures(feet), floor(), ceil() or table(level, 1: 1, 5: 2). In what a \"when\" rule does, damage is the damage just dealt.",
+        "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), score(ability), spellmod, resource(id), stage, party, enemies(feet), allies(feet), creatures(feet), floor(), ceil() or table(level, 1: 1, 5: 2). In what a \"when\" rule does, damage is the damage just dealt.",
         "UnknownAbility": "Unknown ability \"{ability}\". Use one of: {abilities}.",
         "DiceOnly": "Only dice here, such as 1d6.",
         "D20Range": "Enter a whole number from 1 to 20, or leave it blank.",
@@ -2696,6 +2721,7 @@
         "LaterTurn": "Not on the turn it got that",
         "OwnTurn": "Only on the user's turn",
         "Hidden": "Only where the user can hide",
+        "Stage": "From the item's stage",
         "Health": "Hit Points",
         "HealthStates": {
           "NotSet": "Any",
@@ -2775,6 +2801,16 @@
       "ControlledBy": "Controlled by {names}",
       "NoCharacters": "No player owns a character yet.",
       "As": "As a",
+      "Link": "Gear link",
+      "LinkHint": "Whoever wears gear with the same link controls this creature. Leave empty for none.",
+      "Limit": {
+        "Now": "{name}: Challenge Rating {used} of {limit}",
+        "Over": "Over the limit. {problems}",
+        "Challenge": "{name}'s companions add up to Challenge Rating {used}; the limit is {limit}.",
+        "Type": "{creature} is not a type of creature {name} may have as a companion.",
+        "Size": "{creature} is too large to be {name}'s companion.",
+        "Levels": "{name}'s companions have {spent} class levels beyond {free} each; the limit leaves room for {more}."
+      },
       "Kind": {
         "companion": "Companion",
         "summon": "Summon",
@@ -3014,6 +3050,7 @@
       "Given": "{name} gets {item}.",
       "Recharged": "{item} regains charges: {amount}.",
       "Nonmagical": "{item} becomes nonmagical.",
+      "Stage": "{item} is now: {stage}.",
       "WornDown": "{name}'s {item} is worn down (-{penalty}).",
       "WornEffect": "Worn down (-{penalty})"
     },
@@ -3132,7 +3169,7 @@
       "DismountNoRoom": "Wild Path: no free space beside the mount for {name}. Move its Token by hand.",
       "StepFailed": "Wild Path: {step} failed. The console has the details.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
-      "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over or wear down {item} (no Item to act on, or no GM connected). Do it by hand.",
+      "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over, wear down or change the stage of {item} (no Item to act on, an Item without stages, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",
       "GrantedActionNoGiver": "the creature that gave it is gone",
       "Step": {
@@ -3380,6 +3417,8 @@
       "Ask": "{giver} offers {receiver}: {goods}. Take it?",
       "Gave": "{giver} gives {receiver}: {goods}.",
       "Took": "{receiver} takes from {giver}: {goods}.",
+      "Check": "{check} check",
+      "Spoiled": "{receiver} ruins what {giver} had: {goods}.",
       "Refused": {
         "NoGM": "This needs a GM who is connected.",
         "Failed": "It couldn't be handed over. Ask the GM to look in the console.",
@@ -3393,6 +3432,8 @@
         "TooFewCoins": "You don't have that many coins.",
         "TooFew": "You don't have that many.",
         "WholeStack": "This stack can only be given whole.",
+        "Harvesting": "Something is being harvested from it. Wait for the check.",
+        "NotRolled": "The check wasn't rolled, so nothing is taken.",
         "Waiting": "This is already offered. Wait for the answer.",
         "Declined": "It was not accepted.",
         "Unremovable": "That can't be given away now. The GM can still hand it over.",
@@ -3449,11 +3490,31 @@
       "sealBonus": "The seal raises both DCs by (empty: nothing opens it)",
       "Opened": "{name} opens {lock}."
     },
+    "RECIPE": {
+      "Label": "Recipe",
+      "Hint": "What crafting this takes. Days and cost left empty come from its price or rarity.",
+      "None": "None",
+      "ComponentsField": "Components, one a line: 2 Iron Bar",
+      "Components": "Components: {components}",
+      "Check": "Check: {check}, DC {dc}",
+      "Skill": "Skill",
+      "Ability": "Ability",
+      "Tool": "Tool",
+      "DC": "DC",
+      "Days": "Days",
+      "Cost": "Cost (GP)",
+      "Spoils": "A failed check uses up the materials",
+      "Harvest": "Harvest",
+      "HarvestHint": "On a stat block: the check to take this from the dead creature. It can't be taken before, and a failed check ruins it. Without a skill or ability no check is made."
+    },
     "CRAFT": {
       "Button": "Craft for a character",
       "Title": "Craft {name}",
       "Plan": "It takes {days} of work and {cost} GP of materials.",
       "TooPoor": "{name} can't pay the {cost} GP it takes.",
+      "Lacks": "{name} still needs {components}.",
+      "CheckFailed": "{name} fails to craft {item}. Nothing is used up.",
+      "Spoiled": "{name} fails to craft {item}. The materials are lost.",
       "Done": "{name} crafts {item}: {days} of work and {cost} GP of materials.",
       "Failed": "{item} couldn't be crafted for {name} (see the console). Its coins were given back.",
       "FailedUndo": "{item} couldn't be crafted for {name}, and its coins couldn't be given back (see the console). The GM must check them."
@@ -3550,6 +3611,7 @@
       "CraftLost": "{name}'s {facility} can't find what it was crafting.",
       "Crafting": "{name}'s {facility} works on {item}: {progress} of {days} days.",
       "CraftPoor": "{name} can't pay the {cost} gp of materials for {item}; the work waits.",
+      "CraftLacks": "{name} still needs {components} for {item}; the work waits.",
       "Crafted": "{name}'s {facility} finishes {item} ({cost} gp of materials).",
       "Sold": "{name}'s {facility} sells its stock for {gold} gp.",
       "NoStock": "{name} has no gold for {facility}'s stock.",

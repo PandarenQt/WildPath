@@ -73,6 +73,46 @@ the control: its duration, concentration, a Trigger's `ends`, or the GM deleting
   - "Called swarms move toward the music" is the GM's.
   - The swarm is matched by its stat block's name, so a renamed Actor no longer matches.
 
+## Control by worn gear (2026-12-29)
+
+`{type: "ControlCreature", data: {link: "iron-guardian"}}` on gear (or a feature or effect) makes its bearer a controller of
+every creature with the same link while the rule applies: worn, attuned when the gear needs it, its `predicate` met. The GM
+writes the creature's link in its Companion window ("Gear link", `flags.wildpath.controlLink`), so an Item names no creature by
+its uuid and works from a compendium and for unlinked Tokens.
+
+- The active GM follows the bearer's Items and effects, and a creature given another link (`onGearChanged`, `onLinkChanged` in
+  `foundry-v14-companions.mts`). The creatures the gear gave are noted on its bearer (`flags.wildpath.gearControls`), so putting
+  it away takes only that control: never one the bearer had before, nor one an effect of its own holds (`metadata.control`).
+- Gear put on or taken off while no GM was connected is followed as the active GM's client starts. A stat block in a compendium takes no control.
+- One the GM frees while the gear is worn stays free until it is put on again.
+- Death saves are any Player companion's (dying-and-death.md; the owner, 2026-12-06).
+- shortcut: a bearer that is an unlinked Token follows a changed link only with its next change of gear or effects. A
+  `predicate` on something else (its Hit Points) is looked at on those changes too, not by itself.
+
+## A limit on companions (2026-12-29)
+
+A `CompanionLimit` on a feature says what companions its creature may have. A creature without one has any its GM gives it.
+
+```js
+{type: "CompanionLimit", data: {
+  challenge: {type: "table", key: {type: "character-level"}, rows: {3: 1, 5: 2, 9: 3, 13: 4, 17: 5}},   // or a number
+  creatureTypes: ["beast"],         // optional: any of these types
+  sizeAbove: 1,                     // optional: at most this many sizes larger than its master
+  levels: {free: 1, per: 0.25}}}    // optional: levels in classes
+```
+
+- **One limit for all.** The Challenge Ratings of all its companions together stay at or below `challenge` (0 below the
+  table's first row). Several such rules do not add up: the highest counts, and each companion fits the types and size of one.
+- **Levels.** Each companion may have `free` levels in classes. They share one more for each `per` of Challenge Rating the
+  limit has left. A rule without `levels` says nothing of them.
+- **What counts** (`countedCompanions`, `foundry-v14-companion-limits.mts`): what `companionsOf` finds, a dead one too, but no summon,
+  and none held only by an effect or worn gear. The unlinked Tokens of one creature on several Scenes are one companion.
+- **Who is held to it.** A player's change of control is refused by the GM's client when it newly gives a companion that goes
+  over (`handleQuery`), and so is a class level a player takes for a companion (`levelUp`). The GM is told and may go on, both
+  there and in the Companion window, which shows each limited character's use.
+- A later change (a companion's stat block edited, a rule lost) takes nothing away.
+- The arithmetic is `helpers/companion-limits.mts`, with no Foundry in it.
+
 ## Controller costs
 
 An ActionDefinition may carry `controllerCosts`, in the same shape as `costs`:
@@ -288,9 +328,7 @@ by Player1.
 
 - No prompt asks which controller pays when a Player owns several. The first is used, and `controllerRef`
   chooses one through the API.
-- Sheet controls for controller costs. An amulet that sets its wearer as controller (a Shield Guardian's): nothing links
-  worn gear to another creature, and the SRD has no such Item, so the GM ticks the wearer in the Companion window. Its
-  death saves then are any Player companion's (dying-and-death.md; the owner, 2026-12-06).
+- Sheet controls for controller costs.
 - A companion's movement paid from its controller's.
 
 ## Carried areas and matched saves (2026-11-14)

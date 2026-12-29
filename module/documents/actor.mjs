@@ -21,14 +21,15 @@ import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
+import {checkText} from "../helpers/recipes.mjs";
 import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, unseenByFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, controlLinksFromRuleElements, companionLimitsFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
-  situationsFromRuleElements
+  situationsFromRuleElements, standingAuraRule
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, formOverrides,
   itemContributesWhileTransformed} from "../helpers/transformations.mjs";
@@ -99,6 +100,13 @@ const READING_IMMUNITIES = new WeakSet();
 const READING_PLACE = new WeakSet();
 /** The place rules each creature was last prepared with, as text (`placeChanged`). */
 const PREPARED_PLACE = new WeakMap();
+/** The rules of auras each creature stands under as last looked (placeChanged), which its next preparation takes, and those its last one took, as text. */
+const STANDING_AURAS = new WeakMap();
+const PREPARED_AURAS = new WeakMap();
+/** Whether those are being worked out: no aura gives one, so none is asked for meanwhile. */
+let readingStanding = false;
+/** How many creatures are being prepared, one within another: V14 builds a Token's as it is asked for. */
+let preparing = 0;
 /** Creatures being prepared: the auras around them are left out (a Token being made would build its Actor again). */
 const PREPARING = new WeakSet();
 export {invalidateRules};
@@ -121,7 +129,9 @@ export default class WildPathActor extends Actor {
   prepareData() {
     invalidateRules();
     PREPARING.add(this);
-    try { super.prepareData(); } finally { PREPARING.delete(this); invalidateRules(); }
+    preparing++;
+    try { super.prepareData(); } finally { preparing--; PREPARING.delete(this); invalidateRules(); }
+    PREPARED_AURAS.set(this, JSON.stringify(STANDING_AURAS.get(this) ?? []));
   }
 
   /**
@@ -387,9 +397,10 @@ export default class WildPathActor extends Actor {
     modifiers.push(...collectRuleElementModifiers(carryingRules(this.system?.carrying), {actor: this, domains, source: null, context: seen}));
     // What its own data gives it (a vehicle's deck: `occupancy.share`).
     modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this, domains, source: null, context: seen}));
-    // What its summoner's features give it (summonOwners), what the place it stands in does (placeOwners), and the auras
-    // around it (game.wildpath.auras) when a roll or defense is read; data preparation leaves those out.
-    for ( const {ruleElements, source} of [...this.summonOwners(), ...this.placeOwners(), ...(auras ? this.auraOwners() : [])] ) {
+    // What its summoner's features give it (summonOwners), what the place it stands in does (placeOwners), the Speeds of the
+    // auras around it (standingAuraOwners), and the rest of those auras (game.wildpath.auras) when a roll or defense is read;
+    // data preparation leaves the last out.
+    for ( const {ruleElements, source} of [...this.summonOwners(), ...this.placeOwners(), ...this.standingAuraOwners(), ...(auras ? this.auraOwners() : [])] ) {
       modifiers.push(...collectRuleElementModifiers(ruleElements, {actor: this, domains, source, context: seen}));
     }
 
@@ -587,8 +598,31 @@ export default class WildPathActor extends Actor {
     return owners;
   }
 
-  /** Whether it was last prepared under other place rules than it stands under now (refreshPlaceRules prepares it again). */
+  /**
+   * The rule owners the auras around it give it to stand with (standingAuraRule: a Speed, a limit, a Trigger), beside its
+   * place's. Every rule read includes them (grantOwners). While a creature is prepared, as last looked (placeChanged): no
+   * Token is asked for another's creature then.
+   */
+  standingAuraOwners() {
+    if ( readingStanding ) return [];
+    if ( preparing ) return STANDING_AURAS.get(this) ?? [];
+    const compute = () => {
+      readingStanding = true;
+      try { return globalThis.game?.wildpath?.auras?.ownersFor?.(this, {standing: true}) ?? []; } finally { readingStanding = false; }
+    };
+    return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "standingAuras", compute);
+  }
+
+  /** Whether an aura of its own gives such rules, or it was last prepared under one: a move near it may change who has them. */
+  hasStandingAura() {
+    return ((PREPARED_AURAS.get(this) ?? "[]") !== "[]") || this.getAuras().some(aura => aura.ruleElements.some(standingAuraRule));
+  }
+
+  /** Whether it was last prepared under other rules of its place or of auras than it stands under now (refreshPlaceRules prepares it again). */
   placeChanged() {
+    const auras = this.standingAuraOwners();
+    STANDING_AURAS.set(this, auras);
+    if ( JSON.stringify(auras) !== (PREPARED_AURAS.get(this) ?? "[]") ) return true;
     return JSON.stringify(this.placeOwners()) !== (PREPARED_PLACE.get(this) ?? "[]");
   }
 
@@ -735,6 +769,16 @@ export default class WildPathActor extends Actor {
   /** The creature types its features, gear and effects make it (`CreatureType`); the last counts, beside those that add one. */
   getCreatureTypes() {
     return creatureTypesFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** The links of the creatures its gear and features let it control (`ControlCreature`). */
+  controlLinks() {
+    return controlLinksFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** What companions it may have (`CompanionLimit`); none is any its GM gives it. */
+  companionLimits() {
+    return companionLimitsFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The Speeds this creature's grants give (`GrantMovement`), as `{mode, distance}`. */
@@ -1455,7 +1499,8 @@ export default class WildPathActor extends Actor {
    */
   /**
    * A d20 test outside an Action, from the sheet (G8): a saving throw (`save`), a skill check (`skill`, with its
-   * ability unless `ability` names another) or an ability check (`ability`). Its bonus, bonus dice (Guidance) and
+   * ability unless `ability` names another) or an ability check (`ability`), either with a `tool` whose proficiency counts
+   * (only for a `judged` roll: its card, which a reroll reads, does not say it). Its bonus, bonus dice (Guidance) and
    * Advantage or Disadvantage are the creature's own; the roll goes to chat. It is one RollRequest answered as an
    * Action's rolls are (`game.wildpath.requestRoll`): digital or physical dice by the `dicePolicy` setting, each giving
    * the same RollResult with its natural d20. Its card may be rerolled with Heroic Inspiration (`rerolled`: this is that
@@ -1475,23 +1520,24 @@ export default class WildPathActor extends Actor {
    * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
    * `judged` roll or one rolled to search (`perceived` is that one's).
    */
-  async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
+  async rollTest({ability=null, skill=null, tool=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
     token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
     const stands = token ?? this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
     const place = stands ? {...sunlightContext(stands), ...environmentContext(stands)} : {};
-    const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill});
+    const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill, tool});
     const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
     const label = save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
       : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
+      : tool ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: checkText({tool}), ability: abilityLabel})
       : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
     const seen = {...place, ...(save ? {} : {check: {ability: used, skill}})};
     const said = situations ?? (!asks ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
     const statistic = save ? resolveActorSaveStatistic(this, save, [], {...place, situations: said})
-      : resolveActorCheckStatistic(this, {ability: used, skill}, {...seen, situations: said});
+      : resolveActorCheckStatistic(this, {ability: used, skill, tool}, {...seen, situations: said});
     const studied = (save || judged || search) ? [] : (about ?? [...(game.user?.targets ?? [])].map(target => target.actor?.uuid))
       .filter(uuid => uuid && (uuid !== this.uuid));
     const modes = [...keptRollModes([...this.getRollModes(domains, {context: {...seen, situations: said}}),
@@ -1958,6 +2004,7 @@ function grantOwners(actor, untrained=untrainedArmor(actor)) {
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
     ...(actor.summonOwners?.() ?? []),
     ...(actor.placeOwners?.() ?? []),
+    ...(actor.standingAuraOwners?.() ?? []),
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
     {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}},
     {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}},

@@ -46,6 +46,8 @@ The default registry currently supports these contribution types:
 - `AttunementRequirement` (who may attune to its Item; contributes nothing; attuning reads it: the
   `AttunementRequirement` section)
 - `CreatureType` (its creature's type while it applies: the `CreatureType` section)
+- `ControlCreature` and `CompanionLimit` (gear that controls a creature, and what companions its creature may have:
+  [companions.md](companions.md), "Control by worn gear" and "A limit on companions"; read only from its creature's own)
 - `AttunementGroup` and `Unremovable` (a family of magic items; gear that will not come off; both contribute nothing: their section)
 
 Handlers return contribution bundles only:
@@ -290,6 +292,12 @@ none, where `{not: {poolEmpty}}` would pass: a Helm of Brilliance's powers that 
 atLeast?, atMost?}}` (2026-12-25) is an amount left, at least 1 when unsaid. A cost paid by one pool or another needs no
 predicate: `costs.anyOf` lists the ways, each a list of `{capability, amount}` (action-definitions.md).
 
+**Stage of an Item (2026-12-29).** An object grows through `system.stages` (names in order) and is in `system.stage` (from 1),
+which its sheet or an Action's stage row changes (action-definitions.md). Its rules and Actions, and the Actions it brought,
+read it as the predicate `{itemStage: {atLeast?, atMost?}}` and the value `{type: "item-stage"}` ("stage" in a formula). Both are
+written in as the Item is prepared (`WildPathItem#prepareBaseData`, helpers/item-stages.mjs), so every reader sees plain
+numbers. An Item without stages is at 0. shortcut: a rule on an ActiveEffect the Item carries reads 0; put it on the Item.
+
 **Time of day (2026-12-25).** `{timeOfDay: "day" | "night" | "dawn" | "dusk" | {from, to}}` reads the hour of Foundry's
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time
@@ -352,6 +360,13 @@ through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) ins
 - `attacker` (2026-12-29): the creature making that attack, so a rule on attacks against its bearer (`attacked`) reads it;
 - `mount` (2026-12-29): the creature the rule's own creature rides (its Token's `flags.wildpath.mount`). `{related: {creature:
   "mount", predicate: {}}}` is "while mounted", also inside another `related`. Read as a roll is made; mounting prepares nothing again.
+- 2026-12-29, the other way round and beside it: `rider` (those riding it), `summon` (those it summoned, by their Tokens'
+  summon links), `companion` (those it controls that are no summons: `system.companion`), `controller` (those that control
+  it), and `bonded` (the other creature of an effect with `metadata.bond: true`, for its giver and its bearer alike). There
+  can be several: a predicate asks for any one of them (`not` around it: none), a value reads the first. A dead creature still
+  counts; ask for `missingCondition: "dead"`. Read as a roll is made, too. shortcut: each read looks through the world's
+  creatures; keep them by `rulesVersion` if a world with many such rules shows it.
+- `bearer` (2026-12-29): the creature whose aura gives the rule ("Aura" below); none outside an aura.
 
 Two parts read them, in every rule whose context names its creature (`actor`) and its carrier (a Trigger's `owner`, or
 the rule's `source`, the uuid of its Item or effect, as an Actor's rules and Modifiers carry it, or a rule element's
@@ -359,7 +374,7 @@ emitted Modifier through its source's `parent`): Modifiers, roll modes, extra da
 values (an ArmorClass value, a GrantResource maximum: `evaluateRuleElement` gives its handler the rule's `source` as it
 gives its predicate) and the rest. A caller that knows them better passes `related: {giver?, summoner?}` (an Actor,
 null, or a function giving one when first read).
-- The predicate `{related: {creature: "giver" | "summoner" | "mount" | "target" | "attacker", predicate}}` holds when `predicate` holds for that creature,
+- The predicate `{related: {creature: "giver" | "summoner" | "mount" | "rider" | ..., predicate}}` (one of `RELATED_CREATURES`) holds when `predicate` holds for that creature,
   judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
   `actor.system.*`; its statuses as `hasCondition`; `distance`, below). It fails with no such creature; an unknown
   creature or a malformed inner predicate is invalid. Like `all`, it stands alone in its object.
@@ -1103,7 +1118,7 @@ An Item's Trigger, or an effect with no giver, has no `giver`. Pipes of the Sewe
 reads it (companions.md, "Control by an effect").
 
 **Acting for a related creature (2026-12-05, gap framework 6, `p-death-for-giver`).** An automatic Trigger's
-`data.actsFor: "giver" | "summoner"` (one of `ACTING_CREATURES`; validation refuses another, `target` included) runs its Action as that
+`data.actsFor: "giver" | "summoner" | "bearer"` (one of `ACTING_CREATURES`; validation refuses another, `target` included) runs its Action as that
 related creature instead of its own: the dispatcher resolves it (`relatedCreature`, with the Trigger's `owner` and
 creature), and its cost, range, `around` Emanation, `targetChoice` and `self` are that creature's, from its Token
 (`creatureToken`), its choices going to that creature's player. Its event and predicate stay its own creature's. With
@@ -2669,13 +2684,13 @@ status is its `slug`, so an effect can name itself. Two forms, as data a homebre
 - shortcut: a custom effect stays one effect (Q93 (d)), so two copies from different sources (two clerics' Compelled
   Duels) share it, and attacking either source lifts both; a condition is one instance per source (Q19), so Grappled
   by two creatures spares attacks on either grappler.
-- An aura's granted rules cannot name their bearer this way (Power of the Wilds' Lion); that needs a bearer fact. The
+- An aura's granted rules cannot name their bearer this way (Power of the Wilds' Lion); they read it as `related` creature `bearer`. The
   converter also leaves "other than you or another ..." (Lion's) unread, since one slug cannot spare the others, and
   drops the sentence from an item's by-hand text notes only when one of its effects takes the rule.
 
 ## Aura (2026-10-14)
 
-`{type: "Aura", data: {radius, affects: "allies" | "enemies" | "all", bearerOnly?, ruleElements: [...]}}` grants its nested
+`{type: "Aura", data: {radius, affects: "allies" | "enemies" | "all", eligible?, bearerOnly?, ruleElements: [...]}}` grants its nested
 rules to the creatures within `radius` feet of its bearer.
 - **Who it covers.** Allies are the same Token disposition and enemies the opposite. `allies` and `all` include
   the bearer (2024 "you and friendly creatures"); `enemies` does not.
@@ -2685,6 +2700,23 @@ rules to the creatures within `radius` feet of its bearer.
   creature it `affects` stands within `radius` (Steadfast: `{radius: 30, affects: "allies", bearerOnly: true}` with a
   `ConditionImmunity` to Frightened). With `affects: "enemies"` it reads "while an enemy is near". shortcut: sight is
   not checked.
+- **Only some of them (2026-12-29).** `eligible` is a predicate judged on each creature in it, its bearer included, as an
+  Action's `targeting.eligible` is, with the bearer as its source (`ineligibleTarget`): `{hasCondition: "prone"}`, `{equals:
+  {path: "bondedToSource", value: true}}` (tied to the bearer by a bond, "Related creatures"), `controlledBySource`,
+  `summonedBySource`, `fromSource.<condition>` (one the bearer gave it), `isSource` (the bearer itself). With `bearerOnly` it
+  is judged on the other creature: "while your companion is within 30 feet" is `{radius: 30, bearerOnly: true, eligible:
+  {equals: {path: "controlledBySource", value: true}}}`. The aura row offers the usual ones as "Only".
+- **Speeds, limits and Triggers (2026-12-29).** A Modifier on a Speed (`speed*`, `resources.movement.max*`, `movement*`), a
+  GrantMovement, a ResourceCap and a Trigger with an Action of its own stand on the creatures in it, as a place's rules do
+  (areas.md, "Rules of a place"): `standingAuraRule` tells them, `Actor#standingAuraOwners` gives them to every rule reader and
+  the Trigger adapters (`summonedOwners`), and `refreshPlaceRules` prepares a creature again on each client as an aura comes to
+  it, leaves it or changes. A creature being prepared takes them as last looked, since no Token may be asked for its creature
+  then; where each stands is where it was moved to, not what its animation shows. A Trigger that ends an effect or counts an
+  interval has nothing of the creature's own to do it on and is a rule issue, as is `aloft`. shortcut: an `eligible` that
+  asks for light or terrain is looked at again on the next move or change nearby, not as the light changes.
+- **Its bearer to read (2026-12-29).** A granted rule reads the aura's bearer as `related` creature `bearer`. A number of the
+  bearer's (`{type: "related", creature: "bearer", value}`) is written in as the aura is read, so a Trigger's Action has it
+  too, and `actsFor: "bearer"` runs a Trigger's Action as the bearer. Each bearer's copy of such an aura counts.
 - **One copy of the same aura (2026-10-31).** A creature benefits from only one copy of the same aura at a time
   (2024 Aura of Protection; generally, the same feature's effects don't combine); different auras still stack.
   Copies share their aura id and the name of the feature giving it (rule ids alone repeat across homebrew features),
@@ -2722,12 +2754,12 @@ rules to the creatures within `radius` feet of its bearer.
   - Live (14.369): a Frightened QA Ally beside QA Fighter's Courage aura had no Disadvantage; with QA Fighter 30 ft away,
     it had Disadvantage again.
 - **Limits.**
-  - Data preparation leaves auras out, so an aura does not change Speed or health maxima.
+  - Data preparation leaves auras out but for the Speeds and limits above, so an aura does not change health maxima or pools.
   - Modifiers and (2026-10-22) RollModes reach those inside: `getRollModes` reads the auras around its creature (2024
     Aura of Authority: "the warlord and its allies have Advantage on attack rolls and saving throws"; the converter's
     `rollModeAura` reads that text, and `alliesWithin` a Weapon of Warning's "you and allies within 30 feet of you"). Since 2026-12-25 `getDamageProfile` and `getExtraDamage` read them too: an aura
-    passes on Modifier (not on `resources.*` or `speed*`), RollMode, ConditionImmunity, GrantResistance, GrantImmunity,
-    GrantVulnerability and ExtraDamage (`AURA_KINDS`; all but an ExtraDamage's dice is worked out for its bearer). Any other nested type is a
+    passes on Modifier (of `resources.*` only Speed), RollMode, ConditionImmunity, GrantResistance, GrantImmunity,
+    GrantVulnerability, ExtraDamage, GrantMovement, ResourceCap and Trigger (`AURA_KINDS`; all but an ExtraDamage's dice is worked out for its bearer). Any other nested type is a
     rule issue ("An aura does not pass this rule on"), and the aura row offers only these.
   - Of two copies of one aura the larger is kept, an ExtraDamage counted by its average.
   - Validation requires a radius, a known `affects`, and nested rules the engine knows.

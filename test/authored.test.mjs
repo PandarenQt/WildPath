@@ -171,6 +171,14 @@ test("a weapon gets a gear for its rules, its hits a tag, and its Triggers wait 
   assert.deepEqual(problemsOf(made.items), []);
 });
 
+test("an entry gives its gear stages, a recipe and a harvest", () => {
+  const gear = {stages: ["Dormant", "Awake"], recipe: {components: [{item: "Glow Dust", quantity: 2}]}, harvest: {skill: "nature", dc: 12}};
+  const {ok, problems, result: made} = applyEntry(...blade(), {gear, ruleElements: [{type: "Modifier", data: {domains: ["save"], valueExpression: {type: "item-stage"}}, predicate: {itemStage: {atLeast: 2}}}]});
+  assert.deepEqual([ok, problems], [true, []]);
+  const {system} = made.items.find(item => item.type === "gear");
+  assert.deepEqual([system.stages, system.recipe, system.harvest], [gear.stages, gear.recipe, gear.harvest]);
+});
+
 test("an entry with anything wrong is refused whole", () => {
   const refused = (entry, pattern, [document, result]=lamp()) => {
     const applied = applyEntry(document, result, entry);
@@ -179,6 +187,10 @@ test("an entry with anything wrong is refused whole", () => {
     assert.equal(applied.result, undefined);
   };
   const good = {type: "GrantSense", data: {sense: "darkvision", range: 60}};
+  refused({gear: {stages: [""]}}, /gear\.stages/);
+  refused({gear: {recipe: {components: []}}}, /gear\.recipe/);
+  refused({gear: {harvest: {skill: "nature"}}}, /gear\.harvest: a check's dc/);
+  refused({gear: {weight: 2}}, /gear\.weight: unknown key/);
   refused({ruleElements: [good], rules: []}, /unknown entry key "rules"/);
   refused({ruleElements: [good], actions: {"@{name} (Shake)": {defintion: {}}}}, /unknown key "defintion"/);
   refused({ruleElements: [good], actions: {"No Such": {narrative: true}}}, /no Action "No Such"/);
@@ -477,6 +489,8 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [rule("AttunementRequirement", {label: "a bard", alignment: "good"}), /alignment/, rule("AttunementRequirement", {label: "a bard", classes: ["bard"]})],
     [rule("AttunementGroup", {group: "Lamp Set"}), /group/, rule("AttunementGroup", {group: "lamp-set", shares: true})],
     [rule("Unremovable", {tags: []}), /tags/, rule("Unremovable", {tags: ["curse"]})],
+    [rule("ControlCreature", {link: "Humming Lamp"}), /link/, rule("ControlCreature", {link: "humming-lamp"})],
+    [rule("CompanionLimit", {challenge: 1, levels: {free: 1}}), /levels/, rule("CompanionLimit", {challenge: 1, creatureTypes: ["beast"], sizeAbove: 1, levels: {free: 1, per: 0.25}})],
     [rule("Modifier", {domains: ["attunement.slots"], value: 1}), /attunement\.slots/, rule("Modifier", {domains: ["attunement.max.lamp-set"], value: 1})],
     [rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "noon"}), /timeOfDay/, rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "night"})],
     [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["humming-lamp", "longsword"], atLeast: 2}})],
@@ -585,6 +599,9 @@ test("the check names the traps that do nothing, and is silent on what the engin
     [saves({hasCondition: "@{item}"}), /status "humming-lamp"/, saves({hasCondition: "brass-body"})],
     [rule("modifier", {domains: ["speed"], value: 10}), /walking Speed/, rule("modifier", {domains: ["speed.fly"], value: 10})],
     [saves({hasFeature: "wizzard"}), /"wizzard"/, saves({hasFeature: "{{class}}"})],
+    [saves({related: {creature: "bearer", predicate: {bloodied: true}}}), /has a bearer/, rule("Aura", {radius: 10, affects: "allies", eligible: is("bondedToSource", true),
+      ruleElements: saves({related: {creature: "bearer", predicate: {bloodied: true}}}).ruleElements})],
+    [rule("Aura", {radius: 10, eligible: is("bondedToBearer", true), ruleElements: saves().ruleElements}), /reads the fact "bondedToBearer"/, rule("Aura", {radius: 10, eligible: is("isSource", false), ruleElements: saves().ruleElements})],
     [slam({abilitys: ["agility"]}), /struck\.save\.abilitys/, slam({abilities: ["agility", "might"]})],
     [most("maxValues"), /configuration\.maxValues/, most("maxValue")]
   ] ) {

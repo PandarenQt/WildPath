@@ -115,6 +115,38 @@
   <label>{{localize "WILDPATH.ITEMSHEET.UnidentifiedName"}} <input type="text" name="system.unidentified.name" value="{{system.unidentified.name}}"></label>
 </div>
 {{/if}}
+{{#if made}}
+<div class="gear-fields">
+  <label data-tooltip="WILDPATH.ITEMSHEET.StagesHint">{{localize "WILDPATH.ITEMSHEET.Stages"}} <input type="text" name="wildpath.stages" value="{{made.stages}}"></label>
+  {{#if made.stage}}<label>{{localize "WILDPATH.ITEMSHEET.Stage"}} <select name="system.stage">{{selectOptions made.choices selected=made.stage}}</select></label>{{/if}}
+</div>
+<details data-sync="recipe"{{#if made.hasRecipe}} open{{/if}}>
+  <summary>{{localize "WILDPATH.RECIPE.Label"}}</summary>
+  <p class="hint">{{localize "WILDPATH.RECIPE.Hint"}}</p>
+  <div class="gear-fields">
+    <label>{{localize "WILDPATH.RECIPE.ComponentsField"}} <textarea name="wildpath.recipe.components" rows="3">{{made.recipe.components}}</textarea></label>
+    <label>{{localize "WILDPATH.RECIPE.Skill"}} <select name="wildpath.recipe.check.skill">{{selectOptions made.skills selected=made.recipe.check.skill localize=true}}</select></label>
+    <label>{{localize "WILDPATH.RECIPE.Ability"}} <select name="wildpath.recipe.check.ability">{{selectOptions made.abilities selected=made.recipe.check.ability localize=true}}</select></label>
+    <label>{{localize "WILDPATH.RECIPE.Tool"}} <input type="text" name="wildpath.recipe.check.tool" value="{{made.recipe.check.tool}}"></label>
+    <label>{{localize "WILDPATH.RECIPE.DC"}} <input type="number" name="wildpath.recipe.check.dc" value="{{made.recipe.check.dc}}" min="1" step="1" placeholder="10"></label>
+    <label>{{localize "WILDPATH.RECIPE.Days"}} <input type="number" name="wildpath.recipe.days" value="{{made.recipe.days}}" min="1" step="1"></label>
+    <label>{{localize "WILDPATH.RECIPE.Cost"}} <input type="number" name="wildpath.recipe.cost" value="{{made.recipe.cost}}" min="0" step="0.01"></label>
+    <label><input type="checkbox" name="wildpath.recipe.spoils" {{checked made.recipe.spoils}}> {{localize "WILDPATH.RECIPE.Spoils"}}</label>
+  </div>
+</details>
+{{#if isGear}}
+<details data-sync="harvest"{{#if made.harvest}} open{{/if}}>
+  <summary>{{localize "WILDPATH.RECIPE.Harvest"}}</summary>
+  <p class="hint">{{localize "WILDPATH.RECIPE.HarvestHint"}}</p>
+  <div class="gear-fields">
+    <label>{{localize "WILDPATH.RECIPE.Skill"}} <select name="wildpath.harvest.skill">{{selectOptions made.skills selected=made.harvest.skill localize=true}}</select></label>
+    <label>{{localize "WILDPATH.RECIPE.Ability"}} <select name="wildpath.harvest.ability">{{selectOptions made.abilities selected=made.harvest.ability localize=true}}</select></label>
+    <label>{{localize "WILDPATH.RECIPE.Tool"}} <input type="text" name="wildpath.harvest.tool" value="{{made.harvest.tool}}"></label>
+    <label>{{localize "WILDPATH.RECIPE.DC"}} <input type="number" name="wildpath.harvest.dc" value="{{made.harvest.dc}}" min="1" step="1" placeholder="10"></label>
+  </div>
+</details>
+{{/if}}
+{{/if}}
 {{#if isGear}}
 {{#if canDisguise}}
 <div class="granted-actions">

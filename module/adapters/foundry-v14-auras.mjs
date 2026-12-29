@@ -4,7 +4,7 @@ import { isCreatureType } from "../helpers/creature-facts.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { fieldDistance, feetApart, feetToFields } from "../helpers/grid-footprints.mjs";
 import { WILDPATH } from "../config.mjs";
-import { bestAuraCopies } from "../helpers/rule-elements.mjs";
+import { bestAuraCopies, placeRuleProblem, standingAuraRule } from "../helpers/rule-elements.mjs";
 import { creatureTokens, deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { floorBetween } from "./foundry-v14-cover.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
@@ -23,6 +23,11 @@ function keptFootprint(adapter, token) {
         FOOTPRINTS.set(token, kept = { version: rulesVersion(), footprint: footprintOf(adapter, token) });
     return kept.footprint;
 }
+/** Where a Token was moved to (its document's `_source`), whatever its movement animation shows. */
+const movedTo = (adapter, token) => {
+    const at = token._source;
+    return adapter.tokenToSpace(token, at ? { position: { x: at.x, y: at.y, elevation: at.elevation } } : {}).footprint ?? null;
+};
 /** Whether two creatures are on one plane (planeOf): an aura or an ally on another (an Ethereal one) does not reach. */
 const samePlane = (a, b) => planeOf(a.actor) === planeOf(b.actor);
 /** Whether an aura of `affects` from `bearer` reaches the creature standing at `token`, by their dispositions. */
@@ -205,32 +210,48 @@ export function countCreatures(token, { within: feet, side, creatureType, status
 export function inTheAir(token) {
     return !!token && !onGround(token);
 }
+/** Whether a creature fails an aura's `eligible` (ineligibleTarget, `source` its bearer); one with no Token is judged as its own bearer. */
+const leftOut = (aura, creature, bearer) => Boolean(aura.eligible)
+    && ineligibleTarget(aura.eligible, creature, bearer);
 export function createFoundryAuras() {
-    /** Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it; without a Token, its own that reach it. */
-    function ownersFor(actor) {
+    /**
+     * Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it; without a Token, its own that reach it.
+     * With `standing` only the rules it is prepared with (standingAuraRule), judged where each Token was moved to, not where its
+     * animation has it, and never asking a Token V14 has not built yet for its creature; else only the others.
+     */
+    function ownersFor(actor, { standing = false } = {}) {
         const tokens = creatureTokens(actor);
         const owners = [];
+        const given = (aura) => aura.ruleElements.filter(rule => standing ? (standingAuraRule(rule) && !placeRuleProblem(rule)) : !standingAuraRule(rule));
         // Played without a map (its sheet alone), it still has its own aura; `bearerOnly` needs another creature near.
-        if (!tokens.length)
-            return bestAuraCopies((actor.getAuras?.() ?? []).filter(aura => !aura.bearerOnly && (aura.affects !== "enemies"))
-                .map(aura => ({ ruleElements: aura.ruleElements, source: { ...(aura.source ?? {}), aura: aura.id, bearerTokenId: null } })));
+        if (!tokens.length) {
+            const self = { id: "", actor };
+            return bestAuraCopies((actor.getAuras?.() ?? []).filter(aura => !aura.bearerOnly && (aura.affects !== "enemies") && given(aura).length && !leftOut(aura, self, self))
+                .map(aura => ({ ruleElements: given(aura), source: { ...(aura.source ?? {}), aura: aura.id, bearerTokenId: null } })));
+        }
         for (const token of tokens) {
             const scene = token.parent;
             if (!scene)
                 continue;
             const adapter = createFoundryV14TacticalGridAdapter({ scene });
-            const near = (bearer, other, radius) => within(scene, keptFootprint(adapter, bearer), keptFootprint(adapter, other), radius) && !floorBetween(bearer, other);
+            const at = (each) => standing ? movedTo(adapter, each) : keptFootprint(adapter, each);
+            const near = (bearer, other, radius) => within(scene, at(bearer), at(other), radius) && !floorBetween(bearer, other);
             for (const bearer of scene.tokens) {
+                if (standing && bearer.isLazyDelta)
+                    continue;
                 for (const aura of bearer.actor?.getAuras?.() ?? []) {
+                    const ruleElements = given(aura);
+                    if (!ruleElements.length)
+                        continue;
                     const reaches = aura.bearerOnly
-                        ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !!other.actor && samePlane(bearer, other)
-                            && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius))
+                        ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !(standing && other.isLazyDelta) && !!other.actor && samePlane(bearer, other)
+                            && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius) && !leftOut(aura, other, bearer))
                         // Its bearer whatever its disposition: a neutral creature has no allies, but keeps its own aura.
                         : (bearer.id === token.id) ? (aura.affects !== "enemies")
                             : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token) && near(bearer, token, aura.radius);
-                    if (!reaches)
+                    if (!reaches || (!aura.bearerOnly && leftOut(aura, token, bearer)))
                         continue;
-                    owners.push({ ruleElements: aura.ruleElements, source: { ...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id } });
+                    owners.push({ ruleElements, source: { ...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id, ...(bearer.uuid ? { bearer: bearer.uuid } : {}) } });
                 }
             }
         }

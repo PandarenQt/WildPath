@@ -114,6 +114,8 @@ export const LINTS = [
     countsCreatures([predicate, withoutRules({...data, action: null})], ({around}) => around === "target") && !(["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
       ? domainsOf(data).every(domain => /^(?:attack|attacked|damage)(?:\.|$)/.test(domain) && (domain !== "damage.received")) : (type === "Aura")),
   definition: definition => countsCreatures(withoutRules(definition), ({around}) => around === "target")},
+  {says: "only a rule an Aura gives has a bearer (related or actsFor \"bearer\"): put it among the Aura's ruleElements", rule: ({data, predicate, ofAura}) => !ofAura
+    && (some([predicate, withoutRules(data)], entry => entry.creature === "bearer") || (data.actsFor === "bearer"))},
   {says: "creatures around it are not counted for what is worked out before a roll (Speed, maximums, pools, senses, armor), as no move works it out again: count them in a rule on a roll, in requires or in a Trigger", rule: ({type, data, predicate}) =>
     (["GrantResource", "GrantMovement", "GrantSense", "ArmorClass", "AbilityScore"].includes(type) || ((type === "Modifier") && domainsOf(data).some(domain => /^(?:resources|movement|speed)(?:\.|$)/.test(domain))))
       && countsCreatures([predicate, data], () => true)},
@@ -194,15 +196,17 @@ function droppedKeys(definition) {
 /** Every shape in converted Items that does nothing, `<Item>: <where>: <what is wrong>`. */
 export function lintsOf(items) {
   const found = new Set();
-  let at = "";
+  let at = "", ofAura = false;
   const visitRule = (value, owner) => {
-    const rule = {type: normalizeRuleElementType(value.type), data: value.data ?? {}, predicate: value.predicate}, was = at;
+    const rule = {type: normalizeRuleElementType(value.type), data: value.data ?? {}, predicate: value.predicate, ofAura}, was = at;
     at = `${owner}: ${value.type}${rule.data.event ? ` on ${rule.data.event}` : ""}`;
     for ( const lint of LINTS ) if ( lint.rule?.(rule) ) found.add(`${at}: ${lint.says}`);
     const {action, ...data} = rule.data;
+    ofAura = false;
     if ( isObject(action) ) visitDefinition(action, (rule.type === "Trigger") ? rule.data : null);
+    ofAura = rule.type === "Aura";
     visit(data);
-    at = was;
+    [at, ofAura] = [was, rule.ofAura];
   };
   const visitDefinition = (definition, by, answers=by ? [by] : []) => {
     for ( const lint of LINTS ) if ( lint.definition?.(definition, by, answers) ) found.add(`${at}: ${lint.says}`);

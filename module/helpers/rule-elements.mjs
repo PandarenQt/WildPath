@@ -48,7 +48,9 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   ATTUNEMENT_REQUIREMENT: "AttunementRequirement",
   CREATURE_TYPE: "CreatureType",
   ATTUNEMENT_GROUP: "AttunementGroup",
-  UNREMOVABLE: "Unremovable"
+  UNREMOVABLE: "Unremovable",
+  CONTROL_CREATURE: "ControlCreature",
+  COMPANION_LIMIT: "CompanionLimit"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -160,7 +162,9 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, attunementRequirementRuleElement],
     [RULE_ELEMENT_TYPES.CREATURE_TYPE, creatureTypeRuleElement],
     [RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, attunementGroupRuleElement],
-    [RULE_ELEMENT_TYPES.UNREMOVABLE, unremovableRuleElement]
+    [RULE_ELEMENT_TYPES.UNREMOVABLE, unremovableRuleElement],
+    [RULE_ELEMENT_TYPES.CONTROL_CREATURE, controlCreatureRuleElement],
+    [RULE_ELEMENT_TYPES.COMPANION_LIMIT, companionLimitRuleElement]
   ]);
 }
 
@@ -543,7 +547,7 @@ export function bestAuraCopies(owners=[]) {
   for ( const owner of owners ) {
     // Copies whose rules read their bearer (Rage of the Wilds' Wolf: its bearer's allies) grant different attackers, so
     // each bearer's is kept. shortcut: such copies' Modifiers add up where several hold; upgrade by choosing after predicates.
-    const ownBearer = JSON.stringify(owner.ruleElements ?? []).includes("source.bearerTokenId");
+    const ownBearer = /source\.bearerTokenId|"(?:creature|actsFor)":"bearer"/.test(JSON.stringify(owner.ruleElements ?? []));
     const key = JSON.stringify([owner.source?.aura ?? null, owner.source?.parent?.name ?? null,
       ownBearer ? (owner.source?.bearerTokenId ?? null) : null]);
     const kept = best.get(key);
@@ -992,6 +996,16 @@ export function knownDetailsFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.REVEAL], "knows", context);
 }
 
+/** The links of the creatures a creature's gear and features let it control (`ControlCreature`). */
+export function controlLinksFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.CONTROL_CREATURE], "controlLinks", context);
+}
+
+/** What companions a creature may have (`CompanionLimit`; helpers/companion-limits.mts). */
+export function companionLimitsFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.COMPANION_LIMIT], "companionLimits", context);
+}
+
 /** The senses a creature's grants give (`GrantSense`): `{sense, range}`, one per grant. */
 export function grantedSensesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_SENSE], "senses", context);
@@ -1374,10 +1388,33 @@ export const OBJECT_RULE = Object.freeze({schemaVersion: 1, id: "object", type: 
 
 const AURA_AFFECTS = Object.freeze(["allies", "enemies", "all"]);
 
+const SPEED_DOMAINS = /^(?:speed|movement|resources\.movement\.max)(?:\.|$)/;
+/**
+ * Whether a rule an aura gives stands on the creatures in it (Actor#standingAuraOwners) as a place's rules do, worked into
+ * what they are prepared with, instead of being read around them as a statistic is rolled: a Speed, a limit, a Trigger.
+ */
+export function standingAuraRule(rule) {
+  const type = normalizeRuleElementType(rule?.type);
+  return [RULE_ELEMENT_TYPES.GRANT_MOVEMENT, RULE_ELEMENT_TYPES.RESOURCE_CAP, RULE_ELEMENT_TYPES.TRIGGER].includes(type)
+    || ((type === RULE_ELEMENT_TYPES.MODIFIER) && normalizeStrings(rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector).some(domain => SPEED_DOMAINS.test(domain)));
+}
+
+/** `value` with each number it reads of an aura's `bearer` written in, worked out now with `context`'s creature, which is that bearer. */
+function bearersNumbers(value, context) {
+  if ( Array.isArray(value) ) return value.map(entry => bearersNumbers(entry, context));
+  if ( !isPlainObject(value) ) return value;
+  if ( (value.type === "related") && (value.creature === "bearer") ) {
+    const worked = evaluateNumeric(value.value, context);
+    if ( worked.ok ) return {type: "constant", value: worked.value};
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, bearersNumbers(entry, context)]));
+}
+
 /**
  * An aura: `{radius, affects: "allies" | "enemies" | "all", ruleElements: [...]}` grants its nested rules to the
- * creatures within `radius` feet of its bearer (allies and all include the bearer). The Foundry adapter works out
- * who is inside when a statistic is read.
+ * creatures within `radius` feet of its bearer (allies and all include the bearer). `eligible` narrows them further: a
+ * predicate judged on each, its bearer too, as an Action's `targeting.eligible` is with the bearer as its source. The Foundry
+ * adapter works out who is inside when a statistic is read.
  */
 function auraRuleElement(ruleElement, context={}) {
   const data = ruleElement.data;
@@ -1390,13 +1427,16 @@ function auraRuleElement(ruleElement, context={}) {
   if ( !AURA_AFFECTS.includes(affects) ) return handlerFailure("Aura RuleElement affects allies, enemies or all.");
   const invalid = nestedRulesInvalid(ruleElements, "Aura");
   if ( invalid ) return invalid;
+  if ( (data.eligible != null) && (!isPlainObject(data.eligible) || (evaluatePredicate(data.eligible, {}).code === PREDICATE_CODES.INVALID)) ) {
+    return handlerFailure("Aura RuleElement eligible is a predicate on each creature it reaches.");
+  }
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
   // stands in it.
-  const granted = ruleElements.map(nested => nestedWorkedOut(nested, context));
+  const granted = ruleElements.map(nested => nestedWorkedOut(bearersNumbers(nested, context), context));
   return success({
     // `bearerOnly`: its rules are its bearer's alone, while another creature it `affects` stands within its radius (Steadfast).
     auras: [{id: data.id ?? ruleElement.id, radius, affects, ruleElements: granted, ...(data.bearerOnly === true ? {bearerOnly: true} : {}),
-      source: ruleElementSource(ruleElement),
+      ...(data.eligible ? {eligible: clonePlain(data.eligible)} : {}), source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]
   });
 }
@@ -1744,6 +1784,47 @@ function unremovableRuleElement({data}) {
   return success(emptyContributions());
 }
 
+/** What a `ControlCreature` and the creature it controls are both named by: lower case, digits and hyphens. */
+export const CONTROL_LINK = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * While it applies (its gear worn, and attuned when it needs it), its creature controls the creatures the GM gave the same
+ * `link` (`flags.wildpath.controlLink`), as their companion's master: `{link: "iron-guardian"}` (foundry-v14-companions.mts).
+ */
+function controlCreatureRuleElement({data}) {
+  const unknown = Object.keys(data).filter(key => !["label", "link", "attunement"].includes(key));
+  if ( unknown.length ) return handlerFailure(`ControlCreature RuleElement has no ${unknown.join(", ")}.`);
+  if ( (typeof data.link !== "string") || !CONTROL_LINK.test(data.link) ) return handlerFailure("ControlCreature RuleElement requires a link: lower case letters, digits and hyphens.");
+  return success({controlLinks: [data.link]});
+}
+
+/**
+ * What companions its creature may have, all of them together: `{challenge, creatureTypes?, sizeAbove?, levels?}`. `challenge`:
+ * the highest sum of their Challenge Ratings, a number or a ValueExpression (a table below its first row is 0). `creatureTypes`:
+ * the types they may be of; `sizeAbove`: how many sizes larger than their master at most. `levels` `{free, per}`: a companion
+ * may have `free` levels in classes, and they share one more for each `per` of Challenge Rating the limit has left
+ * (helpers/companion-limits.mts). A creature without one has any companions its GM gives it.
+ */
+function companionLimitRuleElement({data}, context) {
+  const fail = reason => handlerFailure(`CompanionLimit RuleElement ${reason}`);
+  const unknown = Object.keys(data).filter(key => !["label", "challenge", "creatureTypes", "sizeAbove", "levels", "attunement"].includes(key));
+  if ( unknown.length ) return fail(`has no ${unknown.join(", ")}.`);
+  const {creatureTypes, sizeAbove, levels} = data;
+  if ( data.challenge == null ) return fail("requires a challenge.");
+  if ( (creatureTypes !== undefined) && !(Array.isArray(creatureTypes) && creatureTypes.length && creatureTypes.every(type => (typeof type === "string") && type.trim())) ) {
+    return fail("creatureTypes is a list of creature types.");
+  }
+  if ( (sizeAbove !== undefined) && !Number.isInteger(sizeAbove) ) return fail("sizeAbove is a whole number of sizes.");
+  if ( (levels !== undefined) && !(isPlainObject(levels) && !Object.keys(levels).some(key => !["free", "per"].includes(key))
+    && Number.isInteger(levels.free) && (levels.free >= 0) && Number.isFinite(levels.per) && (levels.per > 0)) ) {
+    return fail("levels is {free, per}: a whole number, and a Challenge Rating above 0.");
+  }
+  const challenge = evaluateNumeric((data.challenge.type === "table") ? {default: 0, ...data.challenge} : data.challenge, context);
+  if ( !challenge.ok ) return challenge;
+  return success({companionLimits: [{challenge: Math.max(challenge.value, 0), ...(creatureTypes ? {creatureTypes: [...creatureTypes]} : {}),
+    ...((sizeAbove === undefined) ? {} : {sizeAbove}), ...(levels ? {levels: {...levels}} : {})}]});
+}
+
 /** The ways a `Compel` directs its creature's own movement, measured from its anchor (foundry-v14-fear.mts), or a rolled way. */
 export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside", "random"]);
 /** The creatures a `Compel` lets its creature attack: only the nearest it can see, its anchor, or one at random. */
@@ -1831,7 +1912,8 @@ const needsDocument = ({type, data={}}) => (normalizeRuleElementType(type) === R
 
 /** The rules read only from an Item or effect of the creature's own (a pool is stored as one comes), never from the place it stands in. */
 const OWN_ONLY = new Set([RULE_ELEMENT_TYPES.GRANT_RESOURCE, RULE_ELEMENT_TYPES.SUPPRESS, RULE_ELEMENT_TYPES.PHASE, RULE_ELEMENT_TYPES.CARRIED_AREA, RULE_ELEMENT_TYPES.COMPEL,
-  RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, RULE_ELEMENT_TYPES.UNREMOVABLE]);
+  RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, RULE_ELEMENT_TYPES.UNREMOVABLE,
+  RULE_ELEMENT_TYPES.CONTROL_CREATURE, RULE_ELEMENT_TYPES.COMPANION_LIMIT]);
 
 /** The lang key of why a well-formed rule does nothing as a place's or a fight's (foundry-v14-place-rules.mts), or null. */
 export function placeRuleProblem(rule) {
@@ -2075,6 +2157,8 @@ function emptyContributions() {
     compulsions: [],
     summonRules: [],
     testOffers: [],
+    controlLinks: [],
+    companionLimits: [],
     triggers: []
   };
 }

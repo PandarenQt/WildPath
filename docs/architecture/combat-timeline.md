@@ -202,7 +202,7 @@ order back to Maintain, each one as soon as it is carried out; a second click wh
   another. A facility made with no space is Cramped. A basic facility
   is enlarged from the sheet (500 gp to Roomy, 2,000 gp to Vast). Build days are stated, not tracked.
 - **Orders.** Craft works on the Item dropped on the facility in the sheet, 7 days a turn against its crafting time
-  (`helpers/crafting.mjs`), and pays its materials when done; an Item that is no object with a price (`canCraft`: an artifact, a
+  (`helpers/crafting.mjs`), and pays its materials, and a recipe's components (inventory.md), when done; an Item that is no object with a price (`canCraft`: an artifact, a
   spell) is refused at the drop and again in the turn; Trade buys stock up to the facility's limit (a Storehouse's
   500 gp) or sells it at its profit; Recruit adds up to 4 Bastion Defenders, no more than the facilities house (a
   Barrack's 12). The facility's craft, trade and defender data come from dnd5e's (`convertFacility`). Empower, Harvest

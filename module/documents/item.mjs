@@ -28,6 +28,7 @@ import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {loadSpellCatalog, wantsSpellCatalog} from "../helpers/spell-catalog.mjs";
 import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {otherForms} from "../helpers/crafting.mjs";
+import {itemStage, withItemStage} from "../helpers/item-stages.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {usingAction} from "../helpers/actions-in-use.mjs";
@@ -145,6 +146,21 @@ async function aimTargets({definition, choices, actor, sourceToken}) {
 export default class WildPathItem extends Item {
 
   /**
+   * What its rules and its Action read of its stage (or of the gear's that brought it) is written in here, from the stored
+   * data: preparing it again after that gear changed gives the new stage's.
+   */
+  prepareBaseData() {
+    super.prepareBaseData();
+    const stage = itemStage(this);
+    if ( !stage ) return;
+    for ( const key of ["definition", "ruleElements"] ) {
+      const stored = this._source.system[key];
+      const read = withItemStage(stored, stage);
+      if ( read !== stored ) this.system[key] = read;
+    }
+  }
+
+  /**
    * A spell cast from a scroll, held by gear or given by an Item's binding (a Luck Blade's Wish) needs no components
    * (`castFromItem`), one made before that rule too: Refresh items reaches none of them.
    * An unidentified magic item (`system.identified: false`) shows players only what it looks like: its unidentified
@@ -241,15 +257,14 @@ export default class WildPathItem extends Item {
 
   /**
    * What hides an object from players hides its other Items too (a Dagger of Venom's thrown attack, a staff's spells):
-   * their rows would name it.
+   * their rows would name it. They grow through its stages with it.
    */
   _onUpdate(changed, options, userId) {
     super._onUpdate(changed, options, userId);
-    const {identified, unidentified} = changed.system ?? {};
-    if ( (userId !== game.user.id) || (this.type !== "action") || !this.actor || options?.wildpath?.form
-      || ((identified === undefined) && !unidentified) ) return;
-    const {identified: shown, unidentified: looks} = this.toObject().system;
-    const updates = otherForms(this).map(({id}) => ({_id: id, system: {identified: shown, unidentified: looks}}));
+    const shared = [["identified", "unidentified"], ["stages", "stage"]].filter(keys => keys.some(key => changed.system?.[key] !== undefined)).flat();
+    if ( (userId !== game.user.id) || (this.type !== "action") || !this.actor || options?.wildpath?.form || !shared.length ) return;
+    const {system} = this.toObject();
+    const updates = otherForms(this).map(({id}) => ({_id: id, system: Object.fromEntries(shared.map(key => [key, system[key]]))}));
     if ( updates.length ) void this.actor.updateEmbeddedDocuments("Item", updates, {wildpath: {form: true}});
   }
 

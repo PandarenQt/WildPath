@@ -1,6 +1,8 @@
 import {scrollItemData} from "../helpers/spell-scrolls.mjs";
 import {realGapNotes} from "../helpers/conversion-notes.mjs";
 import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {itemStage, stageNames, withItemStage} from "../helpers/item-stages.mjs";
+import {checkFromFields, checkText, clearUsedUp, componentsFrom, componentsText, recipeFromFields, rollCheck} from "../helpers/recipes.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {AREA_ENDS_WHEN, AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
@@ -32,6 +34,12 @@ const AMMUNITION_KINDS = ["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle
 
 /** A casting class's tables by level (`system.spellcasting`). A subclass's cantrips and spells come from its advancement. */
 const SPELL_TABLES = Object.freeze({class: ["prepared", "cantrips", "spellbook"], subclass: ["prepared"]});
+
+/** "2 Frost Gland, 1 Ember". */
+const listed = components => componentsText(components).replaceAll("\n", ", ");
+/** What a recipe asks besides days and gold, a line each. */
+const recipeLines = recipe => [recipe?.components && game.i18n.format("WILDPATH.RECIPE.Components", {components: listed(recipe.components)}),
+  recipe?.check && game.i18n.format("WILDPATH.RECIPE.Check", {check: checkText(recipe.check), dc: recipe.check.dc})].filter(Boolean);
 
 const choices = (values, prefix) => Object.fromEntries(values.map(value => [value, `${prefix}${value || "NotSet"}`]));
 
@@ -232,6 +240,13 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     if ( advancement ) foundry.utils.setProperty(submitData, "system.advancement", advancement);
     if ( typeof drafts.classIdentifiers === "string" ) foundry.utils.setProperty(submitData, "system.classIdentifiers",
       drafts.classIdentifiers.split(",").map(entry => entry.trim()).filter(Boolean));
+    if ( typeof drafts.stages === "string" ) foundry.utils.setProperty(submitData, "system.stages", drafts.stages.split(",").map(entry => entry.trim()).filter(Boolean));
+    for ( const [key, read] of [["recipe", recipeFromFields], ["harvest", checkFromFields]] ) {
+      if ( !drafts[key] ) continue;
+      const next = read(drafts[key]);
+      if ( foundry.utils.equals(next, this.item.toObject(true).system[key] ?? null) ) continue;
+      foundry.utils.setProperty(submitData, `system.${key}`, next && foundry.data.operators.ForcedReplacement.create(next));
+    }
     for ( const key of SPELL_TABLES[this.item.type] ?? [] ) {
       const table = this.#tableFromText(key, drafts.tables?.[key]);
       if ( table ) foundry.utils.setProperty(submitData, `system.spellcasting.${key}`, table);
@@ -394,7 +409,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     for ( const key of ["ac", "health", "saveBonus", "d20"] ) {
       if ( Number.isFinite(Number(values[key])) && (values[key] !== null) ) this.#test[key] = Number(values[key]);
     }
-    const {definition, ruleElements} = this.item.toObject(true).system;
+    const stored = this.item.toObject(true).system;
+    const {definition, ruleElements} = withItemStage({definition: stored.definition, ruleElements: stored.ruleElements}, itemStage(this.item));
     const actor = this.item.actor;
     let actorSystem = null;
     const statistics = {};
@@ -419,12 +435,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
 
   /**
    * Craft this gear for a player's character (helpers/crafting.mjs): its coins pay for the materials, and it gains the
-   * item; the chat says how many days of work it took.
+   * item; the chat says how many days of work it took. Its recipe (helpers/recipes.mjs) takes components and a check too.
    */
   static async #onCraft() {
     const {days, cost} = craftingPlanOf(this.item);
     await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data),
-      {days: longUseText({value: days, units: "days"}), cost});
+      {days: longUseText({value: days, units: "days"}), cost}, this.item.system.recipe ?? null);
   }
 
   /** Foundry disables every control of a sheet it can't edit; these change a character, not the compendium's item. */
@@ -443,24 +459,47 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       {cost, quantity: stack ? (Number(this.item.system.quantity) || 1) : 1});
   }
 
-  /** Ask which player's character pays `plan.cost` GP for a new `item`, and give it; `text(key, data)` words it. */
-  static async #payFor(item, text, plan) {
+  /**
+   * Ask which player's character pays `plan.cost` GP for a new `item`, and give it; `text(key, data)` words it. A `recipe` takes
+   * its components as well, and its check first: a failed one makes nothing, and uses them and the gold up only when it `spoils`.
+   */
+  static async #payFor(item, text, plan, recipe=null) {
     const characters = partyMembers(game.actors);
     if ( !characters.length ) return;
     const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: text("Title", {name: item.name})},
-      content: `<p>${text("Plan", plan)}</p><div class="form-group"><label for="wildpath-payer">${game.i18n.localize("WILDPATH.COMMON.Payer")}</label><select id="wildpath-payer" name="actor">${characters.map(actor =>
+      content: `<p>${text("Plan", plan)}</p>${recipeLines(recipe).map(line => `<p>${foundry.utils.escapeHTML(line)}</p>`).join("")}<div class="form-group"><label for="wildpath-payer">${game.i18n.localize("WILDPATH.COMMON.Payer")}</label><select id="wildpath-payer" name="actor">${characters.map(actor =>
         `<option value="${actor.id}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}</select></div>`, rejectClose: false});
     const actor = game.actors.get(answer?.actor ?? "");
     if ( !actor ) return;
-    const coins = spendGold(actor.system.currency ?? {}, plan.cost);
-    if ( !coins ) return ui.notifications.warn(noticeText(text("TooPoor", {name: actor.name, cost: plan.cost})));
+    /** What it gives up, or null with the reason told. */
+    const owed = () => {
+      const {lacking, spent} = componentsFrom(actor, recipe);
+      const coins = spendGold(actor.system.currency ?? {}, plan.cost);
+      if ( !lacking.length && coins ) return {spent, coins};
+      ui.notifications.warn(noticeText(lacking.length ? text("Lacks", {name: actor.name, components: listed(lacking)}) : text("TooPoor", {name: actor.name, cost: plan.cost})));
+      return null;
+    };
+    let owes = owed();
+    if ( !owes ) return;
+    let failed = false;
+    if ( recipe?.check ) {
+      const total = await rollCheck(actor, recipe.check);
+      if ( total === null ) return;
+      failed = total < recipe.check.dc;
+      // Its roll took a while: what it has is read again.
+      owes = owed();
+      if ( !owes ) return;
+    }
+    const say = key => ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: foundry.utils.escapeHTML(text(key, {name: actor.name, item: item.name, ...plan}))});
+    if ( failed && !recipe.spoils ) return say("CheckFailed");
     try {
-      await writeInOrder([[actor, {"system.currency": coins}], () => giveItem(actor, item, plan.quantity)]);
+      await writeInOrder([...owes.spent, [actor, {"system.currency": owes.coins}], ...(failed ? [] : [() => giveItem(actor, item, plan.quantity)])]);
     } catch (error) {
       console.error(`Wild Path | paying for ${item.name} for ${actor.name} failed`, error);
       return ui.notifications.error(noticeText(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name})));
     }
-    await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor}), content: foundry.utils.escapeHTML(text("Done", {name: actor.name, item: item.name, ...plan}))});
+    await clearUsedUp(actor, owes.spent);
+    await say(failed ? "Spoiled" : "Done");
   }
 
   /** Take back this class's last level (applications/level-up.mts). */
@@ -570,12 +609,18 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.facilityOrders = Object.fromEntries(["", "craft", "empower", "harvest", "recruit", "research", "trade"]
       .map(order => [order, order ? `WILDPATH.BASTION.Orders.${order}` : "WILDPATH.BASTION.Orders.none"]));
     // A weapon Action made by hand has no price to craft or buy it at.
-    context.canCraft = game.user.isGM && isObject(this.item) && (context.isGear || (this.item.flags?.wildpath?.price !== undefined));
+    context.canCraft = game.user.isGM && isObject(this.item) && (context.isGear || (this.item.flags?.wildpath?.price !== undefined) || Boolean(source.recipe));
     // A spell's Action can be written on a Spell Scroll (GM).
     context.canMakeScroll = game.user.isGM && (this.item.type === "action") && (this.item.system.definition?.tags ?? []).includes("spell")
       && !this.item.system.definition?.scroll;
     context.armorKinds = {"": "WILDPATH.ITEMSHEET.ArmorKind.none", light: "WILDPATH.ITEMSHEET.ArmorKind.light",
       medium: "WILDPATH.ITEMSHEET.ArmorKind.medium", heavy: "WILDPATH.ITEMSHEET.ArmorKind.heavy", shield: "WILDPATH.ITEMSHEET.ArmorKind.shield"};
+    // An object the GM makes grow in stages, says what it is made of, or, on a stat block, how it is taken from the dead creature.
+    context.made = context.canDisguise ? {stages: (source.stages ?? []).join(", "), stage: itemStage(this.item), choices: Object.fromEntries((source.stages ?? []).map((name, index) => [index + 1, name])),
+      recipe: {...source.recipe, components: componentsText(source.recipe?.components)}, hasRecipe: Boolean(source.recipe),
+      harvest: source.harvest,
+      ...Object.fromEntries([["skills", CONFIG.WILDPATH.SKILLS], ["abilities", CONFIG.WILDPATH.ABILITIES]]
+        .map(([key, all]) => [key, {"": "WILDPATH.RECIPE.None", ...Object.fromEntries(Object.entries(all).map(([id, {label}]) => [id, label]))}]))} : null;
     context.supplyKinds = Object.fromEntries(["", "food", "water"].map(kind => [kind, `WILDPATH.ITEMSHEET.SupplyKind.${kind || "none"}`]));
     context.metalKinds = {"": "WILDPATH.ITEMSHEET.MetalKind.byKind", yes: "WILDPATH.ITEMSHEET.MetalKind.yes", no: "WILDPATH.ITEMSHEET.MetalKind.no"};
     // A weapon says itself whether it is metal: its attack, or the gear that grants it.
@@ -619,7 +664,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       ...modifier, index, domainsText: Array.from(modifier.domains).join(", ")
     }));
     // What it does, above a player's text (the GM's is on the Builder).
-    context.facts = (context.isAction && !context.isGM) ? itemActionLines(this.item).map(([label, text]) => ({label, text})) : [];
+    context.facts = (context.isAction && !context.isGM) ? [...this.#stageFact(), ...itemActionLines(this.item).map(([label, text]) => ({label, text}))] : [];
     if ( context.isAction ) {
       const definition = source.definition ?? {};
       context.definitionJson = this.#drafts.definition?.text ?? JSON.stringify(definition, null, 2);
@@ -639,13 +684,19 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     }
     const rules = this.#drafts.rules;
     context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action",
-      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), gear: context.isGear, attunes: Boolean(source.attunement), errors: rules?.errors ?? [],
+      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), gear: context.isGear, attunes: Boolean(source.attunement), stages: stageNames(this.item), errors: rules?.errors ?? [],
       draft: rules?.values, editable: this.#mechanicsEditable});
     context.rulesIssues = rules ? [game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved"), ...(rules.issues ?? [])]
       : ruleProblems(source.ruleElements);
     context.rulesWarnings = context.isAction ? standingRules(source.ruleElements).map(index => game.i18n.format("WILDPATH.RULES.Issue",
       {n: index + 1, text: game.i18n.localize("WILDPATH.RULES.NotOnAction")})) : [];
     return context;
+  }
+
+  /** The stage it has grown to, as a line of a player's sheet; none for what does not grow or is not identified. */
+  #stageFact() {
+    const name = this.#lookOnly ? null : stageNames(this.item)[itemStage(this.item) - 1];
+    return name ? [{label: game.i18n.localize("WILDPATH.ITEMSHEET.Stage"), text: name}] : [];
   }
 
   /** What only the GM sets (a class, a species, gear, a Bastion facility), as a player's sheet says it: `{label, text}` lines. */
@@ -657,7 +708,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     // An unidentified object's price would say that it is more than it looks.
     if ( isGear ) return said([["ITEMSHEET.WeightLabel", weight], ...(this.#lookOnly ? [] : [["ITEMSHEET.Price", price]]),
       ...(slot ? [["ITEMSHEET.Slot", slot]] : []), ...(armor ? [["ITEMSHEET.Armor", localize(armorKinds[armor])]] : []),
-      ...((armor && metal) ? [["ITEMSHEET.Metal", localize(metalKinds[metal])]] : [])]);
+      ...((armor && metal) ? [["ITEMSHEET.Metal", localize(metalKinds[metal])]] : [])]).concat(this.#stageFact());
     if ( isFacility ) return said([["BASTION.Kind", localize(facilityKinds[kind])], ["BASTION.Level", level],
       ["BASTION.Hirelings", hirelings], ["BASTION.TakesOrder", localize(facilityOrders[order])]]);
     if ( !progression ) return [];
@@ -751,7 +802,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         more: row.onUser || row.endsWhen.length || row.endsWhenReadOnly || row.repeatOnDamage || row.maxSize || row.separate || row.toggle || row.tags,
         r: row.kind === "effect" ? ruleRowsContext(definition.effects[index]?.ruleElements, {prefix: `wildpath.builder.effects.${index}.rules`,
           field: `effects.${index}.rules`, list: `effect:${index}`, errors: draft?.errors ?? [], draft: draft?.values?.effects?.[index]?.rules,
-          editable: this.#mechanicsEditable}) : null})),
+          stages: stageNames(this.item), editable: this.#mechanicsEditable}) : null})),
+      stages: stageNames(this.item),
       advancedOnly: advancedOnly.join(", "),
       choices: {
         schools: keep(choices(["", ...SPELL_SCHOOLS], "WILDPATH.BUILDER.School."), basics.school),

@@ -4,7 +4,8 @@ import {PREDICATE_CODES, bindRelated, evaluatePredicate} from "../module/helpers
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 import {WildPathModifier, WildPathStatistic} from "../module/helpers/modifiers.mjs";
 import {collectRuleElementContributions, modifiersFromRuleElements} from "../module/helpers/rule-elements.mjs";
-import {relatedCreature, summonerOf, summonerUuid} from "../module/helpers/related-creatures.mjs";
+import {relatedCreature, relatedCreatures, summonerOf, summonerUuid} from "../module/helpers/related-creatures.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {effectReactionItems} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 
@@ -55,6 +56,47 @@ test("related summoner: the creature its Token's summon link names; none placed 
   const linked = {id: "steed", token: null};
   const game = {scenes: [{tokens: [{actorLink: true, actorId: "steed", flags: {wildpath: {summon: {casterUuid: "Actor.cleric"}}}}]}]};
   assert.equal(summonerOf(linked, {game, fromUuidSync: uuid => lookup[uuid]}), cleric);
+});
+
+test("related the other way round: riders, summons, companions, controllers and bonded creatures; any one of several is enough", t => {
+  const bond = (sourceRef, metadata={bond: true}) => ({flags: {wildpath: {conditionEffect: {sourceRef, metadata}}}});
+  const hero = {id: "hero", uuid: "Actor.hero", documentName: "Actor", name: "hero", statuses: new Set(), effects: [], system: {companion: {controllers: []}}};
+  const scene = {id: "s", tokens: []};
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+  const place = (id, {flags={}, statuses=[], companion={kind: "companion", controllers: []}, effects=[], ...more}={}) => {
+    const token = {id, uuid: `Scene.s.Token.${id}`, parent: scene, actorId: `base-${id}`, flags: {wildpath: flags}, ...more};
+    token.actor = {id, uuid: `${token.uuid}.Actor.${id}`, documentName: "Actor", name: id, token, statuses: new Set(statuses), effects, system: {companion}};
+    scene.tokens.push(token);
+    return token.actor;
+  };
+  scene.tokens.push({id: "heroToken", uuid: "Scene.s.Token.heroToken", parent: scene, actorLink: true, actorId: "hero", actor: hero, flags: {}});
+  const rider = place("rider", {flags: {mount: "heroToken"}});
+  place("imp", {flags: {summon: {casterUuid: "Actor.hero"}}});
+  const owl = place("owl", {flags: {summon: {casterUuid: "Actor.hero"}}, statuses: ["prone"], companion: {kind: "summon", controllers: ["Actor.hero"]}});
+  const wolf = place("wolf", {companion: {kind: "companion", controllers: ["Actor.hero"]}});
+  const ward = place("ward", {effects: [bond("Actor.hero")]});
+  place("marked", {effects: [bond("Actor.hero", {})]});
+  // The world's Actor its Token was made from is the same creature; another with no Token is one of its own.
+  const base = {id: "base-wolf", uuid: "Actor.base-wolf", name: "base", effects: [], system: {companion: {kind: "companion", controllers: ["Actor.hero"]}}};
+  const squire = {id: "squire", uuid: "Actor.squire", name: "squire", effects: [], system: {companion: {kind: "sidekick", controllers: ["Actor.hero"]}}};
+  const game = {scenes: [scene], actors: [hero, base, squire]};
+  const fromUuidSync = uuid => ({"Actor.hero": hero}[uuid] ?? null);
+  const names = (creature, actor) => relatedCreatures(creature, {actor}, {game, fromUuidSync}).map(entry => entry.name);
+  assert.deepEqual([names("rider", hero), names("summon", hero), names("companion", hero), names("bonded", hero)],
+    [["rider"], ["imp", "owl"], ["wolf", "squire"], ["ward"]]);
+  assert.deepEqual([names("controller", wolf), names("bonded", ward), names("bonded", rider), names("rider", wolf)], [["hero"], ["hero"], [], []]);
+  const previous = globalThis.game;
+  globalThis.game = game;
+  t.after(() => { globalThis.game = previous; });
+  const summon = predicate => evaluatePredicate({related: {creature: "summon", predicate}}, {actor: hero}).ok;
+  assert.deepEqual([summon({hasCondition: "prone"}), summon({hasCondition: "stunned"}), summon({})], [true, false, true], "the second of two is prone");
+  assert.equal(evaluatePredicate({not: {related: {creature: "summon", predicate: {}}}}, {actor: owl}).ok, true, "it summoned nobody");
+});
+
+test("a bond is true or false on an effect row", () => {
+  const errors = bond => validateActionDefinition({schemaVersion: 1, id: "action:tie", label: "Tie", costs: {allOf: []},
+    effects: [{type: "effect", id: "tie", name: "Tied", slug: "tied", ruleElements: [], metadata: {bond}}]}).errors.map(error => error.path);
+  assert.deepEqual([errors(true), errors("yes")], [[], ["effects.0.metadata.bond"]]);
 });
 
 test("related: a caller's own related creature wins, read only when needed; malformed parts are invalid", () => {

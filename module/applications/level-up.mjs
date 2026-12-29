@@ -16,6 +16,7 @@ import { offeredEntries } from "../helpers/spell-catalog.mjs";
 import { askForm } from "./ability-scores.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
+import { levellingProblems } from "../adapters/foundry-v14-companion-limits.mjs";
 const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
 const format = (key, data) => globals().game.i18n.format(key, data);
@@ -527,6 +528,12 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
     const subclasses = isClass ? actor.items.filter(entry => (entry.type === "subclass")
         && (entry.system.classIdentifier === item.system.identifier)) : [];
     const otherLevels = classes.filter(entry => entry !== item).reduce((sum, entry) => sum + (Number(entry.system.levels) || 0), 0);
+    // A companion's levels come out of its master's limit (CompanionLimit): a player is stopped, the GM told.
+    const over = isClass ? levellingProblems(actor, item, level) : [];
+    if (over.length)
+        globals().ui.notifications.warn(noticeText(format("WILDPATH.COMPANION.Limit.Over", { problems: over.join(" ") })));
+    if (over.length && !game.user?.isGM)
+        return false;
     const steps = stepsForLevel(item, level, { original, otherLevels, subclasses,
         origins: isClass ? actor.items.filter(entry => ORIGIN_TYPES.has(entry.type)) : [] });
     const first = isClass && !otherLevels && (level === 1);

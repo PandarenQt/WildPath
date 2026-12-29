@@ -130,7 +130,7 @@ import {contributionName, contributionSource} from "../helpers/contribution-name
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {attunementLets, castFor, concentrationCast, concentrationGroups, concentrationLimit, conditionsFrom, creatureRefs, endedByNew, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
-import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
+import {controllersOfToken, summonerFromToken, summonerUuid, tokensOf} from "../helpers/related-creatures.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
@@ -501,6 +501,13 @@ export function registerFoundryV14MultiplayerResolution({
   // An effect giving control (`metadata.control`: Sway Rats' Swayed) makes its creature its giver's companion while it lasts.
   globalThis.Hooks?.on?.("createActiveEffect", effect => void companions.onEffectCreated(effect).catch(stepFailed("Control")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void companions.onEffectDeleted(effect).catch(stepFailed("Control")));
+  // Gear that controls a creature (`ControlCreature`), as its wearer's gear or effects change or a creature is given another link.
+  for ( const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
+    globalThis.Hooks?.on?.(hook, ({parent}) => void companions.onGearChanged(parent?.controlLinks ? parent : parent?.parent).catch(stepFailed("Control")));
+  }
+  globalThis.Hooks?.on?.("updateActor", (_actor, changed) => void companions.onLinkChanged(changed).catch(stepFailed("Control")));
+  // Gear put on or taken off while no GM was there.
+  for ( const actor of collectionContents(game?.actors) ) void companions.onGearChanged(actor).catch(stepFailed("Control"));
   // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or their time.
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
   let dismissed;
@@ -4982,7 +4989,7 @@ export function refreshSummonsOf(document, {game=globalThis.game}={}) {
 }
 
 /**
- * Of `actors`, those now under other rules of a place or a fight than they were prepared with (Actor#placeChanged) are
+ * Of `actors`, those now under other rules of a place, a fight or an aura than they were prepared with (Actor#placeChanged) are
  * prepared again on this client: one came into a ruled Region or left it, or the GM changed its rules. Nothing is written.
  */
 export function refreshPlaceRules(actors, {game=globalThis.game}={}) {
@@ -4997,9 +5004,22 @@ function followPlaceRules(game) {
   const follow = (hooks, actorsOf) => {
     for ( const hook of hooks ) globalThis.Hooks?.on?.(hook, (...args) => refreshPlaceRules(actorsOf(...args), {game}));
   };
-  follow(["createToken", "updateToken"], token => creaturesOf([token]));
+  // Near an aura whose rules stand on those in it (standingAuraOwners), another creature's move or change is theirs too.
+  // shortcut: an aura whose `eligible` asks for light or terrain waits for the next move; hook their changes if one shows it.
+  const besideAuras = (scenes, own) => [...own, ...[...new Set(scenes)].flatMap(scene => {
+    const creatures = creaturesOf(scene?.tokens).filter(Boolean);
+    return creatures.some(actor => actor.hasStandingAura?.()) ? creatures : [];
+  })];
+  follow(["createToken", "updateToken"], token => besideAuras([token.parent], creaturesOf([token])));
   // An unlinked one's creature goes with it.
-  follow(["deleteToken"], token => (token.actorLink ? creaturesOf([token]) : []));
+  follow(["deleteToken"], token => besideAuras([token.parent], token.actorLink ? creaturesOf([token]) : []));
+  follow(["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createItem", "updateItem", "deleteItem", "updateActor"], document => {
+    let actor = document;
+    while ( actor && (actor.documentName !== "Actor") ) actor = actor.parent;
+    return actor ? besideAuras(tokensOf(actor, game).map(token => token.parent), []) : [];
+  });
+  // Its Tokens' creatures are built as a Scene is drawn.
+  follow(["canvasReady"], canvas => besideAuras([canvas?.scene], []));
   // Lasting areas come and move all the time: only a Region with rules, or whose flags changed, is looked at.
   follow(["createRegion", "updateRegion", "deleteRegion"], (region, changed) => ((carriesRules(region) || changed?.flags?.wildpath)
     ? creaturesOf(region.parent?.tokens) : []));

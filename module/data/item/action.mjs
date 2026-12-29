@@ -1,6 +1,6 @@
 import WildPathBaseItem from "./base.mjs";
 import {WILDPATH} from "../../config.mjs";
-import {actionDefinitionField, identificationFields} from "../fields.mjs";
+import {actionDefinitionField, identificationFields, recipeField, stageFields} from "../fields.mjs";
 import {
   actionDefinitionActivationCost,
   actionDefinitionFromItem
@@ -29,6 +29,9 @@ export default class WildPathAction extends WildPathBaseItem {
       prepared: new BooleanField({required: true, initial: true}),
       // An object that is an Action (a potion, a magic weapon) can be unidentified, as gear can.
       ...identificationFields(),
+      // So can it grow in stages, and be made of components.
+      ...stageFields(),
+      recipe: recipeField(),
       cost: new SchemaField({
         ...costs,
         /** Additional, freeform resource costs (e.g. a custom "ki" pool). */

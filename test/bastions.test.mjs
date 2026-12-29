@@ -421,6 +421,33 @@ test("a Bastion turn lists a shared Bastion's lines under its members, and a cov
   assert.match(content, /WILDPATH\.BASTION\.EventDrawn/, "Bob draws his own event");
 });
 
+test("a craft with a recipe takes its components when done, and waits while they are missing", async t => {
+  const {runBastionTurn, canCraft} = await import("../module/applications/bastions.mjs");
+  const previous = globalThis.fromUuid;
+  t.after(() => { globalThis.fromUuid = previous; });
+  const system = {price: 0, recipe: {components: [{item: "Ore", quantity: 2}], days: 1, cost: 0}};
+  const ring = {name: "Ring", type: "gear", system, flags: {}, toObject: () => ({name: "Ring", system: {...system, quantity: 1}})};
+  assert.equal(canCraft(ring), true, "its recipe is enough without a price");
+  globalThis.fromUuid = async () => ring;
+  const facility = {type: "facility", name: "Forge", system: {kind: "special", current: {order: "craft", craft: "Item.ring", progress: 0}}};
+  facility.update = writer(facility);
+  const ore = {id: "ore", type: "gear", name: "Ore", system: {quantity: 1}};
+  ore.update = writer(ore);
+  const actor = {type: "character", hasPlayerOwner: true, name: "Hero", items: [facility, ore], system: {currency: {}, bastion: {defenders: 0}},
+    createEmbeddedDocuments: async (type, data) => { actor.items.push(...data); return data; },
+    deleteEmbeddedDocuments: async (type, ids) => { actor.items = actor.items.filter(item => !ids.includes(item.id)); }};
+  actor.update = writer(actor);
+  const cards = [];
+  const turn = () => runBastionTurn({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [actor], time: {advance: async () => {}}}, ChatMessage: {create: async ({content}) => void cards.push(content)}});
+  await turn();
+  assert.match(cards[0], /BASTION\.CraftLacks/);
+  assert.deepEqual([ore.system.quantity, facility.system.current.craft], [1, "Item.ring"]);
+  ore.system.quantity = 2;
+  facility.system.current.order = "craft";
+  await turn();
+  assert.deepEqual(actor.items.map(item => item.name), ["Forge", "Ring"]);
+});
+
 test("an order that fails at any write is put back and said in chat, and the next turn sells, buys, crafts, stocks and recruits once", async () => {
   const {runBastionTurn} = await import("../module/applications/bastions.mjs");
   const orders = {

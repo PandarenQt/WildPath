@@ -155,6 +155,10 @@
     {{> checkbox name="wildpath.builder.requires.ownTurn" on=b.values.requires.ownTurn label="WILDPATH.BUILDER.Requires.OwnTurn"}}
     {{> checkbox name="wildpath.builder.requires.hidden" on=b.values.requires.hidden label="WILDPATH.BUILDER.Requires.Hidden"}}
     {{> choice name="wildpath.builder.requires.health" from=b.choices.healthStates selected=b.values.requires.health label="WILDPATH.BUILDER.Requires.Health"}}
+    {{#if (or b.stages.length b.values.requires.stage)}}
+    <label>{{localize "WILDPATH.BUILDER.Requires.Stage"}}
+      <input type="number" name="wildpath.builder.requires.stage" value="{{b.values.requires.stage}}" min="1" step="1"></label>
+    {{/if}}
     {{/if}}
   </fieldset>
 

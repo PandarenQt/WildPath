@@ -1,3 +1,5 @@
+import {recipeProblem} from "../helpers/recipes.mjs";
+
 const {SchemaField, NumberField, StringField, ArrayField, SetField, BooleanField, HTMLField, ObjectField, AnyField} = foundry.data.fields;
 
 /**
@@ -298,6 +300,33 @@ export function identificationFields() {
       name: new StringField({required: false, blank: true, initial: ""}),
       description: new HTMLField({required: false, blank: true, initial: ""})
     })
+  };
+}
+
+/**
+ * What an object is made of (helpers/recipes.mjs); null for the usual days and gold of its price or rarity.
+ * @returns {ObjectField}
+ */
+export function recipeField() {
+  return checkedObjectField(recipeProblem);
+}
+
+/** An optional object `problem` finds nothing wrong with, else its words. */
+export function checkedObjectField(problem) {
+  return new ObjectField({required: false, nullable: true, initial: null, validate: value => {
+    const wrong = value ? problem(value) : null;
+    if ( wrong ) throw new Error(wrong);
+  }});
+}
+
+/**
+ * An object that grows in stages (helpers/item-stages.mjs): their names in order, none for one that does not, and the one it is in, from 1.
+ * @returns {{stages: ArrayField, stage: NumberField}}
+ */
+export function stageFields() {
+  return {
+    stages: new ArrayField(new StringField({required: true, blank: false}), {required: false}),
+    stage: new NumberField({required: false, integer: true, initial: 1, min: 1})
   };
 }
 

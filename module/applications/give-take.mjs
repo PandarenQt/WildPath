@@ -12,6 +12,7 @@ import { ownPools } from "../adapters/foundry-v14-item-outcomes.mjs";
 import { INCAPACITATING } from "../adapters/foundry-v14-occupancy.mjs";
 import { donningOf, payDonning } from "../helpers/combat.mjs";
 import { COINS, giveItem, isObject, otherForms, writeInOrder } from "../helpers/crafting.mjs";
+import { checkText, rollCheck } from "../helpers/recipes.mjs";
 import { shownName, unremovable } from "../helpers/effect-sources.mjs";
 import { askForm } from "./ability-scores.mjs";
 import { format, localize } from "./gm-tool.mjs";
@@ -40,11 +41,15 @@ export const canBeSearched = (actor) => !!actor && !actor.hasPlayerOwner
  * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
  * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless
  * the GM opened it, so a weapon made by hand can still be handed out. A broken object (a chest) has no such weapons: all it holds is listed.
+ * What is harvested from a creature (gear with `system.harvest`) is part of it while it lives.
  */
 export function objectsOf(actor) {
     const pricedOnly = (actor.type === "npc") && (actor.system.details?.type !== "object") && deadCreature(actor) && (actor.flags?.wildpath?.openToTake !== true);
+    const living = (actor.type === "npc") && !actor.hasPlayerOwner && !deadCreature(actor);
     const forms = new Set();
     return [...actor.items].filter(item => {
+        if (living && item.system.harvest)
+            return false;
         if (pricedOnly && (item.type === "action") && !Number.isFinite(Number(item.flags?.wildpath?.price)))
             return false;
         if (forms.has(item) || !isObject(item))
@@ -130,6 +135,9 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
         const { created } = await receiveItem(to, item, each => createItem(each, to));
         if (!created)
             throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
+        // Out of its creature it is an object like any other: in a chest it is listed, and taken without a check.
+        if (created.system.harvest)
+            await created.update({ "system.harvest": null });
     };
     const formsOf = otherForms;
     const enchanted = (each) => [...(each.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment);
@@ -218,34 +226,80 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
             waiting.delete(key);
         }
     }
-    async function take(data, user) {
+    /** What of `pieces` `to` fails to harvest, by Item id: each check is rolled once, for all it takes. Null when one isn't rolled. */
+    async function ruinedBy(pieces, to) {
+        const totals = new Map(), ruined = new Set();
+        for (const { id, system: { harvest } } of pieces) {
+            const { dc, ...check } = harvest, key = JSON.stringify([check.ability, check.skill, check.tool]);
+            if (!totals.has(key)) {
+                const total = await rollCheck(to, check);
+                if (total === null)
+                    return null;
+                totals.set(key, total);
+            }
+            if (totals.get(key) < dc)
+                ruined.add(id);
+        }
+        return ruined;
+    }
+    /** Roll what is harvested, then take: a check takes a while, so others are not held up by it. */
+    async function harvest(data, user) {
+        const found = await parties(data, user);
+        if (found.reason !== undefined)
+            return refused(found.reason);
+        const wanted = new Set((Array.isArray(data.itemIds) ? data.itemIds : []).map(String));
+        const pieces = objectsOf(found.from).filter(item => item.system.harvest && wanted.has(item.id));
+        if (!pieces.length)
+            return inTurn(() => take(data, user, new Set()));
+        const key = `${found.from.uuid}:harvest`;
+        if (waiting.has(key))
+            return refused("Harvesting");
+        waiting.add(key);
+        try {
+            const ruined = await ruinedBy(pieces, found.to);
+            return ruined ? await inTurn(() => take(data, user, ruined)) : refused("NotRolled");
+        }
+        finally {
+            waiting.delete(key);
+        }
+    }
+    async function take(data, user, ruined) {
         const { from, to, reason } = { from: null, to: null, reason: undefined, ...await parties(data, user) };
         if (!from || !to)
             return refused(String(reason));
         const wanted = new Set((Array.isArray(data.itemIds) ? data.itemIds : []).map(String));
-        const taken = objectsOf(from).filter(item => wanted.has(item.id));
-        if (!taken.length)
+        const found = objectsOf(from).filter(item => wanted.has(item.id));
+        if (!found.length)
             return refused("Gone");
+        const [taken, lost] = [found.filter(item => !ruined.has(item.id)), found.filter(item => ruined.has(item.id))];
         // As its Token is called: a creature in disguise stays so.
         const name = tokensOf(from, game.scenes.get(String(user.viewedScene))).find(token => !token.hidden)?.name ?? from.name;
-        const goods = taken.map(item => goodsText(item, Number(item.system.quantity) || 1, {})).join(", ");
+        const [goods, spoiled] = [taken, lost].map(items => items.map(item => goodsText(item, Number(item.system.quantity) || 1, {})).join(", "));
         for (const item of taken)
             await move(item, from, to);
-        await post(format("WILDPATH.HANDOVER.Took", { receiver: to.name, giver: name, goods }));
+        if (lost.length)
+            await from.deleteEmbeddedDocuments("Item", lost.map(({ id }) => id));
+        if (goods)
+            await post(format("WILDPATH.HANDOVER.Took", { receiver: to.name, giver: name, goods }));
+        if (spoiled)
+            await post(format("WILDPATH.HANDOVER.Spoiled", { receiver: to.name, giver: name, goods: spoiled }));
         return { ok: true };
     }
     async function run(data, user) {
         if (data.op === "give")
             return give(data, user);
         if (data.op === "take")
-            return inTurn(() => take(data, user));
+            return harvest(data, user);
         if (data.op !== "search")
             return refused("Gone");
         const found = await parties(data, user);
         if (found.reason !== undefined)
             return refused(found.reason);
-        return { ok: true, items: objectsOf(found.from).map(item => ({ id: item.id, name: shownName(item),
-                ...(item.img ? { img: item.img } : {}), quantity: Number(item.system.quantity) || 1 })) };
+        return { ok: true, items: objectsOf(found.from).map(item => {
+                const { dc: _dc, ...check } = item.system.harvest ?? { dc: 0 };
+                return { id: item.id, name: shownName(item), ...(item.img ? { img: item.img } : {}), quantity: Number(item.system.quantity) || 1,
+                    ...(item.system.harvest ? { check } : {}) };
+            }) };
     }
     return {
         /** Hand over as `data` says, on the active GM's client. */
@@ -361,7 +415,7 @@ export async function searchCreature(target, to = searcher(target), name = targe
     if (!items.length)
         return void ui.notifications?.info(noticeText(format("WILDPATH.HANDOVER.Empty", { name })));
     const form = await askForm({ title: format("WILDPATH.HANDOVER.SearchTitle", { name }), ok: localize("WILDPATH.HANDOVER.Take"),
-        content: `<fieldset><legend>${escape(format("WILDPATH.HANDOVER.TakeFor", { name: to.name }))}</legend>${items.map(item => `<label class="checkbox"><input type="checkbox" name="item" value="${escape(item.id)}"> ${escape(item.name)}${item.quantity > 1 ? ` (${item.quantity})` : ""}</label>`).join("")}</fieldset>` });
+        content: `<fieldset><legend>${escape(format("WILDPATH.HANDOVER.TakeFor", { name: to.name }))}</legend>${items.map(item => `<label class="checkbox"><input type="checkbox" name="item" value="${escape(item.id)}"> ${escape(item.name)}${item.quantity > 1 ? ` (${item.quantity})` : ""}${item.check ? ` (${escape(format("WILDPATH.HANDOVER.Check", { check: checkText(item.check) }))})` : ""}</label>`).join("")}</fieldset>` });
     const itemIds = form?.getAll("item").map(String) ?? [];
     if (itemIds.length)
         await ask({ op: "take", from: target.uuid, to: to.uuid, itemIds });

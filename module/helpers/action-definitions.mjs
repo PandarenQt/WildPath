@@ -12,6 +12,7 @@ import {
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
+import {isStageChange} from "./item-stages.mjs";
 import {attackProficient, attackTags, weaponForms, withForcedDamageType, withTypeChanges} from "./combat-statistics.mjs";
 import {ATTACK_POOL} from "./click-attack.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
@@ -73,10 +74,11 @@ export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
  * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit)
  * or `take` (a held row's: its Action's user has it now); `give` (a granting row's: the creature reached has it now);
  * a granting row's `recharge` (its pools regain `amount: {formula}`, rolled by the effects stage) or `nonmagical` (its
- * other Actions and rules gone, the Item kept; `keepAttack: true` keeps its attack and damage bonuses).
+ * other Actions and rules gone, the Item kept; `keepAttack: true` keeps its attack and damage bonuses) or `stage` (it moves
+ * to another of its stages: `stage: {change}` or `{set}`, item-stages.mjs).
  */
 export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
-export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical", "take", "give"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical", "take", "give", "stage"]);
 
 /** The units an Action's own using time (`longUse`) is in. */
 export const LONG_USE_UNITS = Object.freeze(["minutes", "hours", "days"]);
@@ -1709,7 +1711,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
     ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
     ...(effect.wear ? {wear: effect.wear} : {}), ...(effect.amount ? {amount: effect.amount} : {}),
-    ...(effect.keepAttack === true ? {keepAttack: true} : {}),
+    ...(effect.keepAttack === true ? {keepAttack: true} : {}), ...(effect.stage ? {stage: effect.stage} : {}),
     metadata: {...(effect.metadata ?? {}), actionDefinitionId: definition.id, effectDefinitionId: effect.id}}));
   return mergeResolverRequest({
     conditions,
@@ -3353,7 +3355,7 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
  * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
  * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at; `struck: true` beside
  * `weapon` alone wears the weapon its Trigger's attack was made with. A `recharge` row (granting
- * only) has `amount: {formula}` and only it does; `keepAttack: true` is on a `nonmagical` row only.
+ * only) has `amount: {formula}` and only it does; `keepAttack: true` is on a `nonmagical` row only, `stage` on a `stage` row.
  */
 function validateItemRow(effect, path, errors) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
@@ -3363,14 +3365,17 @@ function validateItemRow(effect, path, errors) {
   if ( (effect.item === "granting") && !handed && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
   if ( handed && (effect.appliesTo === "source") ) fail("appliesTo", "An item is taken from or given to a creature the Action reaches, not its source.");
   if ( handed && (effect.item !== ((effect.outcome === "take") ? "held" : "granting")) ) fail("item", "What a creature holds (held) is taken, the granting Item is given.");
-  if ( ["destroy", "recharge", "nonmagical"].includes(effect.outcome) && (effect.item === "held") ) {
-    fail("item", "Only the granting Item is destroyed, recharged or made nonmagical.");
+  if ( ["destroy", "recharge", "nonmagical", "stage"].includes(effect.outcome) && (effect.item === "held") ) {
+    fail("item", "Only the granting Item is destroyed, recharged, made nonmagical or moved to another stage.");
   }
   if ( (effect.outcome === "recharge") !== (effect.amount !== undefined) ) fail("amount", "amount is on an item row whose outcome is recharge, and only there.");
   else if ( (effect.amount !== undefined) && (!isPlainObject(effect.amount) || !simpleFormulaBounds(effect.amount.formula)
     || (Object.keys(effect.amount).length !== 1)) ) fail("amount", "A recharge's amount is {formula}: dice and whole numbers (1d8 + 2).");
   if ( (effect.keepAttack !== undefined) && ((effect.keepAttack !== true) || (effect.outcome !== "nonmagical")) ) {
     fail("keepAttack", "keepAttack is true, on an item row whose outcome is nonmagical.");
+  }
+  if ( (effect.outcome === "stage") ? !isStageChange(effect.stage) : (effect.stage !== undefined) ) {
+    fail("stage", "stage is {change: a whole number, not 0} or {set: a stage from 1}, on an item row whose outcome is stage, and only there.");
   }
   if ( effect.duration || effect.concentration ) fail("duration", "An item row has no duration or concentration.");
   if ( (effect.withPool !== undefined) && ((effect.withPool !== true) || (effect.item !== "granting") || (effect.outcome !== "destroy")) ) {
@@ -3400,6 +3405,7 @@ function validateItemRow(effect, path, errors) {
  *   movement (Slip; Wormlike Movement);
  * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
  * - `carriesGiver: true`, the creature that gave it is attached to the bearer and moves with it (foundry-v14-carry);
+ * - `bond: true`, the effect ties its creature and the one that gave it together while it lasts (related-creatures `bonded`);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `affliction`, a disease, contagion or curse that runs for days (helpers/contagions.mjs);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
@@ -3455,6 +3461,9 @@ function validateHoldMetadata(metadata, path, errors, options) {
   }
   if ( (metadata?.carriesGiver != null) && (typeof metadata.carriesGiver !== "boolean") ) {
     fail("carriesGiver", "carriesGiver is true or false: whether the creature that gave the hold moves with its bearer.");
+  }
+  if ( (metadata?.bond != null) && (typeof metadata.bond !== "boolean") ) {
+    fail("bond", "bond is true or false: whether the effect ties its creature and the one that gave it together.");
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");
@@ -3685,6 +3694,7 @@ function validateExpressionShape(expression) {
     case "controller-proficiency-bonus":
     case "party-size":
     case "creature-size":
+    case "item-stage":
     case "character-level":
     case "characterLevel":
     case "spellcasting-modifier":
@@ -4023,7 +4033,7 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
     ...(type === "item" ? {item: stringOrNull(effect.item), outcome: stringOrNull(effect.outcome),
       ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {}), ...(effect.wear !== undefined ? {wear: clonePlain(effect.wear)} : {}),
       ...(effect.amount !== undefined ? {amount: clonePlain(effect.amount)} : {}),
-      ...(effect.keepAttack !== undefined ? {keepAttack: effect.keepAttack} : {})} : {}),
+      ...(effect.keepAttack !== undefined ? {keepAttack: effect.keepAttack} : {}), ...(effect.stage !== undefined ? {stage: clonePlain(effect.stage)} : {})} : {}),
     ...(effect.repeatSave ? {repeatSave: String(effect.repeatSave)} : {}),
     ...(effect.repeatOnDamage === true ? {repeatOnDamage: true} : {}),
     ...(normalizeArray(effect.repeatDamage).length ? {repeatDamage: normalizeArray(effect.repeatDamage).map(normalizeDamageDefinition)} : {}),

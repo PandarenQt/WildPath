@@ -555,7 +555,8 @@ export function automationTriggers(actor: AutomationActor, event: Data, context:
     const policy = (reactionPolicyOf as (item: unknown) => string)(owner);
     // Checked once it answers, so a copy whose own owner fails its predicate (unattuned) leaves the next copy to answer.
     // A copy runs the same Action: the Action Item it runs (its own, or `actionId`'s) is part of it unless that is inline.
-    const copy = (element.id && (items.includes(owner) || summoned.includes(owner)))
+    // Copies of one aura are told apart already (bestAuraCopies).
+    const copy = (element.id && (items.includes(owner) || (summoned.includes(owner) && (owner.type !== "aura-rules"))))
       ? `${element.id}:${data.action ? "" : actionItem?.id ?? ""}:${JSON.stringify(data)}` : null;
     // One its Item's Never skips (a "you can" its callers leave out) claims nothing, so the next copy answers.
     const never = (policy === "never") && ((definition?.configuration ?? []) as Data[]).some(choice => choice.id === "use");
