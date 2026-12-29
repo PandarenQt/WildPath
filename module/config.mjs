@@ -485,7 +485,8 @@ WILDPATH.ECONOMY_CAPABILITIES = {
   reaction: "reaction",
   movement: "movement",
   legendaryAction: "legendary-action",
-  lairAction: "lair-action"
+  lairAction: "lair-action",
+  temporaryHitPoints: "temporary-hit-points"
 };
 
 /**
@@ -535,6 +536,13 @@ WILDPATH.ECONOMY_RESOURCES = {
     unit: "uses",
     paymentCapabilities: ["lair-action"],
     refreshPolicies: ["roundStart"]
+  },
+  "economy.temporary-hit-points": {
+    label: "WILDPATH.RESOURCES.TemporaryHitPoints",
+    category: "temporary-hit-points",
+    unit: "points",
+    paymentCapabilities: ["temporary-hit-points"],
+    refreshPolicies: []
   }
 };
 

@@ -20,6 +20,15 @@ An economy resource has:
 The built-in definitions cover Action, Bonus Action, Reaction, Movement, Legendary Action points,
 and Lair Action use. Custom resources can use the same shape without changing the resolver.
 
+**Temporary Hit Points as a cost (2026-12-29).** `{capability: "temporary-hit-points", amount: 5}` in an Action's `costs`
+(or `amountExpression`, as any cost) is paid from `system.resources.health.temp`. `economyResourcesFromActorResources` gives
+a creature that has any the resource `economy.temporary-hit-points`, so discovery, the check before anything rolls, the
+Builder's cost list and a rollback are those of every cost; the action bar shows it with the Hit Points, not as a counter. A
+creature in a 2014 form cannot pay so: those are the form's own Hit Points. The payment commits before the Action's damage
+and healing, and its last point spent ends what lasts while it has them (`temporaryHealthGone`) once the whole
+transaction has committed. Limit: Temporary Hit Points the same Action gives its user are planned on those it had before
+paying, so an amount no higher than that is not given.
+
 ## Payment Flow
 
 Actions declare what they require as activation costs:

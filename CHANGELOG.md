@@ -143,6 +143,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Homebrew rules can answer "when you regain Hit Points", with the amount, what was over the maximum and the healer, and a rule after an Action can read what it healed.
 - A rule that answers a reaction's damage reduction can read how much it took off, to deal it back or heal it.
 - Homebrew rules can have each Hit Point Die rolled twice for the higher, or count a low one as a higher number, on a rest and when an Action spends them.
+- A homebrew Action can cost Temporary Hit Points (`temporary-hit-points` in its costs).
 
 ## 0.11.1 (2026-12-28)
 

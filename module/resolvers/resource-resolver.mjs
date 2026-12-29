@@ -1,5 +1,6 @@
 import {
   ACTOR_RESOURCE_TO_ECONOMY_ID,
+  TEMPORARY_HIT_POINTS_ID,
   commitPaymentPlan,
   economyResourcesFromActorResources,
   resolvePaymentOptions,
@@ -20,6 +21,8 @@ export const RESOURCE_RESOLUTION_CODES = Object.freeze({
   RESOURCE_NOT_FOUND: "RESOURCE_NOT_FOUND",
   INSUFFICIENT_RESOURCE: "INSUFFICIENT_RESOURCE"
 });
+
+const TEMPORARY_HIT_POINTS_PATH = "system.resources.health.temp";
 
 const ECONOMY_ID_TO_ACTOR_RESOURCE = Object.freeze(Object.fromEntries(
   Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID).map(([actorResourceId, economyId]) => [economyId, actorResourceId])
@@ -130,7 +133,9 @@ export function actorSystemAfterPayments(actorSystem, payments=[]) {
     ...(Number.isFinite(resource.spent) ? {spent: resource.spent + amount} : {})} : resource);
   return {...actorSystem,
     resources: Object.fromEntries(Object.entries(actorSystem?.resources ?? {})
-      .map(([key, resource]) => [key, paid(resource, owed(ACTOR_RESOURCE_TO_ECONOMY_ID[key]))])),
+      .map(([key, resource]) => [key, ((key === "health") && owed(TEMPORARY_HIT_POINTS_ID))
+        ? {...resource, temp: Math.max((Number(resource.temp) || 0) - owed(TEMPORARY_HIT_POINTS_ID), 0)}
+        : paid(resource, owed(ACTOR_RESOURCE_TO_ECONOMY_ID[key]))])),
     pools: (actorSystem?.pools ?? []).map(pool => paid(pool, owed(pool.id)))};
 }
 
@@ -282,6 +287,10 @@ export function revertActorResourceMutationPlan(liveSystem, committed) {
   return updates;
 }
 
+/** Whether a payment's plan spends Temporary Hit Points, and whether it leaves none. */
+export const spendsTemporaryHitPoints = plan => Object.hasOwn(plan?.updates ?? {}, TEMPORARY_HIT_POINTS_PATH);
+export const spendsLastTemporaryHitPoints = plan => plan?.updates?.[TEMPORARY_HIT_POINTS_PATH] === 0;
+
 /** What `system.<path>` holds in an Actor system snapshot. */
 function valueAtPath(system, path) {
   return String(path).replace(/^system\./u, "").split(".").reduce((node, key) => node?.[key], system);
@@ -321,6 +330,8 @@ function paymentPlansMatch(left, right) {
 }
 
 function resolveActorResourceRef(actorSystem, economyResourceId) {
+  if ( economyResourceId === TEMPORARY_HIT_POINTS_ID ) return {resourceId: economyResourceId, actorResourceId: "health",
+    path: TEMPORARY_HIT_POINTS_PATH, current: Number(actorSystem?.resources?.health?.temp) || 0};
   const actorResourceId = ECONOMY_ID_TO_ACTOR_RESOURCE[economyResourceId] ?? null;
   if ( actorResourceId ) {
     const resource = actorSystem?.resources?.[actorResourceId];

@@ -36,7 +36,7 @@ export function averageOfFormula(formula: unknown) {
 export function sampleActorSystem(): Data {
   const full = (max: number) => ({value: max, max});
   return {
-    resources: {health: full(20), action: full(1), bonus: full(1), reaction: full(1), movement: full(30)},
+    resources: {health: {...full(20), temp: 20}, action: full(1), bonus: full(1), reaction: full(1), movement: full(30)},
     pools: [...Array.from({length: 9}, (_, index) => ({id: `spell-slot.${index + 1}`, label: `Spell slot ${index + 1}`, ...full(1)})),
       {id: "legendary-action", label: "Legendary Actions", ...full(3)}],
     // Plain numbers a reader can check: proficiency +2, spellcasting +3, every ability score 10, level 1.

@@ -12,7 +12,9 @@ import {
 } from "../helpers/automation-events.mjs";
 import {
   rebaseActorResourceMutationPlan,
-  revertActorResourceMutationPlan
+  revertActorResourceMutationPlan,
+  spendsLastTemporaryHitPoints,
+  spendsTemporaryHitPoints
 } from "./resource-resolver.mjs";
 import {prepareTargetMutationCommitOperations, serializeActorWrite} from "./target-mutation-commit-resolver.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
@@ -169,6 +171,7 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     },
     ...((typeof snapshotActor === "function") ? livePaymentCommit(payers[index], snapshotActor) : {})
   }));
+  const paysHealth = operation => spendsTemporaryHitPoints(operation.mutationPlan);
   const updateOperations = sourceUpdatePlans.map((mutationPlan, index) => createActorUpdateTransactionOperation({
     id: `source:${index}:sourceUpdate`,
     type: "sourceUpdate",
@@ -181,7 +184,10 @@ export async function executeActionMutationTransaction({result, actor, targetAct
   }));
   const drops = [];
   const transaction = await executeResolutionTransaction({
-    operations: [...targetOperations.operations, ...updateOperations, ...sourceOperations].map(operation => onDrop(operation, drops)),
+    // Temporary Hit Points are paid before the Action gives or takes any, as they do not add up with what it gives.
+    // shortcut: what it gives is planned on those it had before paying, so an amount no higher than those is not given.
+    operations: [...sourceOperations.filter(paysHealth), ...targetOperations.operations, ...updateOperations,
+      ...sourceOperations.filter(operation => !paysHealth(operation))].map(operation => onDrop(operation, drops)),
     persistencePort,
     onOperations,
     metadata: {action: result.context?.action ?? null}
@@ -275,10 +281,15 @@ function livePaymentCommit(payer, snapshotActor) {
       if ( !plan?.ok ) throw new Error(plan?.reason ?? plan?.code ?? "Payment no longer available.");
       operation.updates = {...plan.updates};
       operation.metadata.mutationPlan = {...operation.metadata.mutationPlan, plan};
-      const ok = await commitActorUpdateOperation(operation);
+      const ok = await commitActorUpdateOperation(operation, spendsTemporaryHitPoints(plan) ? {wildpath: {endsAfterCommit: true}} : null);
       committed = plan;
       return ok;
     }),
+    // What lasts while it has Temporary Hit Points ends once the whole transaction has committed, as for its last ones lost to damage.
+    afterCommit: () => {
+      if ( spendsLastTemporaryHitPoints(committed) ) payer.endTemporaryHealthEffects?.()
+        ?.catch?.(error => console.warn("Wild Path | Ending effects on lost Temporary Hit Points failed", error));
+    },
     rollback: operation => serializeActorWrite(payer, async () => {
       await payer?.recordsSettled?.();
       return rollbackActorUpdateOperation({...operation,

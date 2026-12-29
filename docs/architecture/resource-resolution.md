@@ -37,6 +37,7 @@ The resolver maps selected economy resource ids back to the current Actor data s
 - `economy.bonus-action` -> `system.resources.bonus.value`
 - `economy.reaction` -> `system.resources.reaction.value`
 - `economy.movement` -> `system.resources.movement.value`
+- `economy.temporary-hit-points` -> `system.resources.health.temp`
 - custom pool ids -> `system.pools.{index}.value`
 
 Planning does not mutate the Actor system object. It returns update paths plus before/after payment

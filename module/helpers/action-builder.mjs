@@ -1500,7 +1500,7 @@ export function removeBuilderRow(definition, section, index) {
 const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
     save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll" };
 /** What every creature can pay with; anything else is a pool it must have. */
-const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement"];
+const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "temporary-hit-points"];
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
  * are valid but probably not meant (it deals damage but has no targets). `pools`: the ids of the pools the creature that

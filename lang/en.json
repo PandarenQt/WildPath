@@ -134,6 +134,7 @@
       "LegendaryAction": "Legendary Action",
       "LairAction": "Lair Action",
       "ExtraAction": "Extra Action",
+      "TemporaryHitPoints": "Temporary Hit Points",
       "Rolled": "{name} starts with {amount}"
     },
     "MODIFIERS": {
