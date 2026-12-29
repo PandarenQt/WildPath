@@ -1295,3 +1295,33 @@ test("a Dragonborn's Breath Weapon deals the damage its recorded ancestry names,
     }
   }
 });
+
+test("a slot too low to summon anything is not offered, and a creature its slot is too low for is refused before anything is spent", () => {
+  const slots = (...levels) => actorSystem({pools: levels.map(level => ({id: `spell-slot.${level}`, label: `Level ${level}`, value: 1, max: 1}))});
+  const levels = ({definition}, system) => discoverActionConfigurationChoices({definition, actorSystem: system}).requests
+    .find(request => request.id === "spell-slot").options.map(option => option.metadata.castingLevel);
+  const {system: flying} = srdItem("find-steed-summon-flying-steed");
+  assert.deepEqual(levels(flying, slots(2, 3, 4, 5)), [4, 5]);
+  const {system: steed} = srdItem("find-steed-summon-steed");
+  assert.deepEqual(levels(steed, slots(2, 3)), [2, 3], "a summon that always comes keeps every slot");
+  // Only low slots left: the choice can't be paid, which its button and the authority both read.
+  const none = discoverActionConfigurationChoices({definition: flying.definition, actorSystem: slots(2, 3)}).requests[0].payment;
+  assert.deepEqual([none.status, none.code, none.defaultOptionId], ["unavailable", ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING, null]);
+  const cast = (item, system, level, creature) => {
+    const {requests} = discoverActionConfigurationChoices({definition: item.definition, actorSystem: system});
+    const [slot, pick] = requests;
+    const result = resolveActionConfiguration({definition: item.definition, actorSystem: system, choices: {
+      [slot.id]: {paymentOptionId: slot.options.find(option => option.metadata.castingLevel === level)?.id ?? `spell-slot.${level}`},
+      [pick.id]: {optionId: pick.options.find(option => option.label.includes(creature)).id}}});
+    return result.ok ? result.configuration.castingLevel : result.code;
+  };
+  assert.deepEqual([cast(flying, slots(2, 4), 4, "Fey"), cast(flying, slots(2, 4), 2, "Fey")], [4, ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE],
+    "a sender who names the low slot anyway is refused");
+  // Create Undead: Ghouls at any level, so level 6 is offered, but no Mummy below level 9.
+  const {system: undead} = srdItem("create-undead-animate-corpses");
+  assert.deepEqual(levels(undead, slots(6, 8, 9)), [6, 8, 9]);
+  assert.deepEqual([cast(undead, slots(6, 9), 6, "Ghoul"), cast(undead, slots(6, 9), 6, "Mummy"), cast(undead, slots(6, 9), 9, "Mummy")],
+    [6, ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING, 9]);
+  // A count that reads its caster (Animate Objects) is worked out when it is summoned, with its prepared numbers.
+  assert.deepEqual(levels(srdItem("animate-objects").system, slots(5)), [5]);
+});

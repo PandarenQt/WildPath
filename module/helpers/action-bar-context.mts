@@ -259,6 +259,8 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
       key: String((rawDefinition(action)?.metadata as Data | undefined)?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""};
     if ( action.payment?.unpaidReason && action.payment.failures?.length ) return {key: action.payment.unpaidReason, name: ""};
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];
+    // It has slots, all too low to summon anything.
+    if ( failures.some(({code}) => code === "SUMMONS_NOTHING") ) return {key: "WILDPATH.REFUSAL.SummonsNothing", name: ""};
     // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
     if ( failures.some(({code, resourceId}) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot.")) ) {
       return {key: "WILDPATH.ACTIONBAR.Reason.SlotThisTurn", name: ""};

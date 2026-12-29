@@ -352,6 +352,11 @@ by Player1.
     at the cast level and with its caster's statistics. Animate Dead: 1 + 2 per slot level above 3rd. Animate Objects:
     its spellcasting modifier, divided for the larger objects.
   - A count below 1 summons nothing and warns the GM. Without `counts`, `count` is used.
+  - A count the cast level alone makes 0 is refused before anything is paid (`summonsNothing` in action-configuration.mjs;
+    Q171 (b)): a slot at which no creature of the Action comes is not among the slot options (Summon Flying Steed below
+    level 4; its button is greyed out while only such slots are left), and a creature the chosen slot is too low for
+    (Create Undead's Mummy below level 9) is refused as `SUMMONS_NOTHING`. A count that reads its caster (Animate Objects)
+    is only known as it is summoned: the configuration has source ability scores, not prepared ones.
 - **Live (two browsers, 14.369):** Player1's QA Caster cast Find Familiar, chose an Owl from 26 CR 0 Beasts and
   clicked where it appeared. Dancing Lights with the small lights gave four.
 

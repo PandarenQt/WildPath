@@ -628,16 +628,19 @@ test("founding, joining and leaving a shared Bastion writes only the character's
   assert.deepEqual(messages, ["WILDPATH.BASTION.Founded", "WILDPATH.BASTION.Joined", "WILDPATH.BASTION.Left"], "joining twice says nothing");
 });
 
-test("enlarging a basic facility takes its gold, once, and what can't be paid or enlarged changes nothing", async t => {
+test("enlarging a basic facility asks, then takes its gold, once, and what can't be paid or enlarged changes nothing", async t => {
   const {enlargeFacility} = await import("../module/applications/bastions.mjs");
-  const saved = globalThis.ChatMessage;
-  t.after(() => { globalThis.ChatMessage = saved; });
   const said = [];
+  const asked = [];
+  let answer = () => true;
+  setGlobals(t, {foundry: {applications: {api: {DialogV2: {confirm: async config => { asked.push(config.content); return answer(); }}}},
+    utils: {escapeHTML: text => text.replaceAll("<", "&lt;")}},
+    game: {i18n: {localize: key => key, format: (key, data) => `${key} ${Object.values(data).join("|")}`}}, ChatMessage: globalThis.ChatMessage});
   globalThis.ChatMessage = {getSpeaker: ({actor}) => actor.name, create: async data => { said.push(data.speaker); }};
   const enlarge = async (gp, size, kind="basic") => {
     const actor = {name: "Ana", system: {currency: {gp}}};
     actor.update = writer(actor);
-    const facility = {name: "Bedroom", actor, system: {kind, size}};
+    const facility = {name: "<Bedroom>", actor, system: {kind, size}};
     facility.update = writer(facility);
     const done = await enlargeFacility(facility);
     const {pp=0, gp: gold=0} = actor.system.currency;
@@ -646,8 +649,24 @@ test("enlarging a basic facility takes its gold, once, and what can't be paid or
   assert.deepEqual(await enlarge(600, "cramped"), [true, 100, "roomy"]);
   assert.deepEqual(await enlarge(2000, "roomy"), [true, 0, "vast"]);
   assert.deepEqual(said, ["Ana", "Ana"], "said by the character whose Bastion it is");
+  assert.deepEqual(asked, ["<p>WILDPATH.BASTION.EnlargeAsk &lt;Bedroom>|WILDPATH.BASTION.Sizes.roomy|500|25</p>",
+    "<p>WILDPATH.BASTION.EnlargeAsk &lt;Bedroom>|WILDPATH.BASTION.Sizes.vast|2000|80</p>"], "its name, new size, price and days");
+  answer = () => false;
+  assert.deepEqual(await enlarge(600, "cramped"), [false, 600, "cramped"], "not agreed: nothing is spent");
+  answer = () => null;
+  assert.deepEqual(await enlarge(600, "cramped"), [false, 600, "cramped"], "closed: nothing is spent");
+  answer = () => true;
+  asked.length = 0;
   assert.deepEqual(await enlarge(499, "cramped"), [false, 499, "cramped"]);
   assert.deepEqual(await enlarge(9000, "vast"), [false, 9000, "vast"]);
   assert.deepEqual(await enlarge(9000, "cramped", "special"), [false, 9000, "cramped"]);
-  assert.equal(said.length, 2);
+  assert.deepEqual([said.length, asked.length], [2, 0], "what can't be done is not asked");
+  // Two windows open for one facility: the first agreed enlarges it, the second does nothing.
+  const actor = {name: "Ana", system: {currency: {gp: 5000}}};
+  actor.update = writer(actor);
+  const facility = {name: "Bedroom", actor, system: {kind: "basic", size: "cramped"}};
+  facility.update = writer(facility);
+  answer = async () => { answer = () => true; await enlargeFacility(facility); return true; };
+  assert.equal(await enlargeFacility(facility), false);
+  assert.deepEqual([facility.system.size, asked.length, said.length], ["roomy", 2, 3]);
 });
