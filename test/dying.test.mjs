@@ -863,6 +863,16 @@ test("a possessed NPC body dropped to 0 dies, its creature gets its own Hit Poin
     ["form.dropped", "Actor.hero", {formRef: "Actor.body", died: true}, 12]], "once, after the creature is restored");
 });
 
+test("a form with a pool of its own (hitPoints fresh) dropped to 0 ends, and its stat block takes nothing", async t => {
+  const {self, host, dying, dispatched, game} = possessing({hitPoints: {fresh: true, own: {value: 12, temp: 0}, max: 20}, gone: false});
+  setGlobals(t, {game});
+  host.update = async () => assert.fail("the stat block is not written to");
+  self.revertTransformation = async function () { this.transformation = null; await this.update({"system.resources.health.value": 12}); };
+  await dying.afterPlans(self, [damage(3, 10)], {rescue: true});
+  assert.deepEqual([self.system.resources.health.value, types(self), types(host)], [12, [], []]);
+  assert.deepEqual(dispatched, [["form.dropped", "Actor.hero", {formRef: "Actor.body", died: false}, 12]]);
+});
+
 test("a possessed body that makes death saves falls Unconscious (died: false); massive damage against the max it lent kills it", async t => {
   restoreGlobals(t, "game");
   const pc = possessing({body: "character"});

@@ -921,11 +921,13 @@ export default class WildPathActor extends Actor {
    * `hitPoints: "form"` (a possession) makes the form's Hit Points its creature's: its own are kept on the
    * transformation (`hitPoints.own`) with the form's maximum (`hitPoints.max`, which preparation reads), and the form's
    * current ones are written onto it. Ending it gives the form back what is left (`releaseForm`).
+   * `hitPoints: "fresh"` gives it as many Hit Points as the form's maximum, a pool of its own that no other creature shares:
+   * ending it (or losing them all) gives its own back, and the form, a stat block, is never written to.
    * `inPlace` (a possession whose creature stands in its body's place: `{tokenUuid, formTokenUuid, formEffectGroup,
    * from}`) is stored as it is, for the ending to trade the two Tokens back and end that group (`releasePlace`).
    * @param {{takes?: string[], keepItemTypes?: string[], temporaryHealth?: number, untilTemporaryHealthLost?: boolean,
    *   concentrationRef?: string, concentrationOrigin?: string|null, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
-   *   status?: string|null, copies?: string[], hitPoints?: "form"|null,
+   *   status?: string|null, copies?: string[], hitPoints?: "form"|"fresh"|null,
    *   inPlace?: {tokenUuid: string|null, formTokenUuid: string|null, formEffectGroup: string|null,
    *     from: {x: number, y: number}|null}|null}} [policy]
    * @returns {Promise<ActiveEffect>}
@@ -940,6 +942,7 @@ export default class WildPathActor extends Actor {
     const existingTemporaryHealth = Number(this.system.resources?.health?.temp) || 0;
     const own = this.system.resources?.health;
     const body = form.system?.resources?.health;
+    const fresh = hitPoints === "fresh";
     const [effect] = await this.createEmbeddedDocuments("ActiveEffect", [{
       name: game.i18n.format("WILDPATH.TRANSFORMATION.Effect", {form: form.name}), type: "effect", system: {}, img: form.img,
       ...(status ? {statuses: [status]} : {}),
@@ -952,7 +955,7 @@ export default class WildPathActor extends Actor {
         ...((temporaryHealth > existingTemporaryHealth) ? {temporaryHealthVanishes: temporaryHealth} : {}),
         ...(keepsSpellcasting ? {keepsSpellcasting: true} : {}),
         // The form's maximum is stored, not read: a Token's Actor can't be read while the world loads.
-        ...((hitPoints === "form") ? {hitPoints: {own: {value: Number(own?.value) || 0, temp: Number(own?.temp) || 0},
+        ...(((hitPoints === "form") || fresh) ? {hitPoints: {...(fresh ? {fresh: true} : {}), own: {value: Number(own?.value) || 0, temp: Number(own?.temp) || 0},
           max: Number(body?.max) || 0}} : {}),
         ...(inPlace ? {inPlace: {...inPlace}} : {})},
       // It ends with its caster's concentration (sustainedEffects), as a lasting area's marker does.
@@ -965,8 +968,8 @@ export default class WildPathActor extends Actor {
     // an effect a player writes on its own creature cannot point the GM's hand-back at another (giveFormBack, releasePlace).
     if ( (hitPoints === "form") || inPlace ) await form.update({"flags.wildpath.possessedBy": possessionMark(this, effect)});
     // Taking the body's Hit Points is no healing (Chill Touch on the creature does not stop it).
-    if ( hitPoints === "form" ) await this.update({"system.resources.health.value": Number(body?.value) || 0,
-      "system.resources.health.temp": Number(body?.temp) || 0}, {wildpath: {notHealing: true}});
+    if ( (hitPoints === "form") || fresh ) await this.update({"system.resources.health.value": Number(fresh ? body?.max : body?.value) || 0,
+      "system.resources.health.temp": fresh ? 0 : Number(body?.temp) || 0}, {wildpath: {notHealing: true}});
     // A pure resize is a "displace" movement in V14; the movement authority approves it without cost.
     for ( const token of tokens ) {
       if ( (token.width !== size.width) || (token.height !== size.height) ) await token.move([{...size, action: "displace"}]);
@@ -1008,6 +1011,7 @@ export default class WildPathActor extends Actor {
     const left = {value: Number(health?.value) || 0, temp: Number(health?.temp) || 0};
     await this.update({"system.resources.health.value": own.value, "system.resources.health.temp": own.temp},
       {wildpath: {notHealing: true}});
+    if ( effect.flags.wildpath.transformation.hitPoints.fresh ) return null;
     const form = await globalThis.fromUuid?.(effect.flags.wildpath.transformation.formRef);
     if ( !form?.isOwner ) return left;
     await this.giveFormBack(effect, left, form);

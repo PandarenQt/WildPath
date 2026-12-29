@@ -1762,13 +1762,12 @@ function validateTransform(definition, errors) {
   if ( (transform.status !== undefined) && ((typeof transform.status !== "string") || !transform.status) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.status", "A transform's status is a status id."));
   }
-  // The body's own Hit Points are given back when it ends, so it is a target's body, never a stat block many share.
-  // shortcut: a fixed or chosen form (a Wild Shape that uses the beast's own Hit Points) is refused; give it a fresh
-  // pool each time, and no write back, when one needs it.
-  if ( (transform.hitPoints !== undefined) && ((transform.hitPoints !== "form") || (transform.formFrom !== "target")
-    || (transform.temporaryHealth != null)) ) {
+  // "form": the body's own Hit Points, given back when it ends, so it is a target's body. "fresh": a stat block many share
+  // gives its maximum as a pool of its own each time, never written back.
+  if ( (transform.hitPoints !== undefined) && (!["form", "fresh"].includes(transform.hitPoints) || transform.revert
+    || ((transform.hitPoints === "form") !== (transform.formFrom === "target")) || (transform.temporaryHealth != null)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.hitPoints",
-      "A transform's hitPoints is \"form\", with formFrom \"target\" and no temporaryHealth."));
+      "A transform's hitPoints is \"form\" (with formFrom \"target\") or \"fresh\" (with a fixed or chosen form), without temporaryHealth."));
   }
   // Its ending trades the body's Token and its user's back, so the Action's own swap must have traded them.
   if ( (transform.inPlace !== undefined) && ((transform.inPlace !== true) || (transform.formFrom !== "target") || (definition.swap !== true)) ) {
@@ -1813,8 +1812,11 @@ function validateDeathSaves({deathSaves, save}, errors) {
   }
 }
 
-/** The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, its summoner too far, or damage it takes. */
-const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar", "damaged"]);
+/**
+ * The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, its summoner too far, or damage it
+ * takes; and one of its own, more than `feet` from where it appeared (`placeFar`).
+ */
+const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar", "damaged", "placeFar"]);
 
 function validateSummon(summon, errors) {
   if ( !summon ) return;
@@ -1864,7 +1866,9 @@ function validateSummon(summon, errors) {
   if ( summon.endsWhen != null ) {
     const endings = [summon.endsWhen].flat();
     if ( endings.length && endings.every(ending => SUMMON_ENDS_WHEN.includes(isPlainObject(ending) ? ending.when : ending)) ) {
-      validateEndsWhen(summon.endsWhen, "summon.endsWhen", errors);
+      // Measured as sourceFar is, so shaped as it is.
+      const shaped = endings.map(ending => ((ending?.when === "placeFar") ? {...ending, when: "sourceFar"} : (ending === "placeFar") ? "sourceFar" : ending));
+      validateEndsWhen(Array.isArray(summon.endsWhen) ? shaped : shaped[0], "summon.endsWhen", errors);
     } else errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.endsWhen", `A summon ends when: ${SUMMON_ENDS_WHEN.join(", ")}.`));
   }
   // The rounds its creatures stay once its spell has ended (a Phantom Steed fades for a minute).
@@ -1916,8 +1920,8 @@ export function validateCarriedArea(rule) {
 }
 
 /**
- * A summon that copies its target (`copyTarget`: true or {pools: {<pool family>: "full" | "empty"}}) is one creature, and
- * what it becomes (`system`, system data merged into it) is read for a copy only; `rules`, rule elements on each creature,
+ * A summon that copies its target (`copyTarget`: true or {pools?: {<pool family>: "full" | "empty"}, hitPoints?,
+ * temporaryHitPoints?}, the last two value expressions of its summoner's numbers) is `count` copies of one creature, and what it becomes (`system`, system data merged into it) is read for a copy only; `rules`, rule elements on each creature,
  * are any summon's. `system` never sets `companion`: who controls it is set as it is placed, as for every summon.
  */
 function validateSummonCopy(summon, errors) {
@@ -1927,9 +1931,12 @@ function validateSummonCopy(summon, errors) {
     || Object.values(copy.pools).some(fill => !["full", "empty"].includes(fill))))) ) {
     fail("summon.copyTarget", "A summon's copyTarget is true or {pools: {<pool family>: \"full\" or \"empty\"}}.");
   }
+  if ( isPlainObject(copy) ) for ( const key of ["hitPoints", "temporaryHitPoints"] ) {
+    if ( copy[key] != null ) validateValueExpressionShape(copy[key], `summon.copyTarget.${key}`, errors);
+  }
   // A copy changes only by its rules and system (it keeps its own summonLevel), so the level-scaled parts are refused, not ignored.
-  if ( (copy != null) && (((summon.count ?? 1) !== 1) || ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null)) ) {
-    fail("summon.copyTarget", "A summon copying its target is one creature changed by its rules and system: no count, counts, fromKilled, bonuses or match.");
+  if ( (copy != null) && ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null) ) {
+    fail("summon.copyTarget", "A summon copying its target is changed by its rules and system: no counts, fromKilled, bonuses or match.");
   }
   if ( (copy == null) && (summon.system != null) ) {
     fail("summon", "A summon's system applies to a copy (copyTarget) only.");

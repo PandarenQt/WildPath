@@ -2924,7 +2924,7 @@ async function inPlaceRecord(state, token, actor, fromUuid) {
 /** What a transform's creature keeps and takes of its form, as `WildPathActor#transform` reads it. */
 const transformationPolicy = spec => ({...(spec.takes ? {takes: spec.takes} : {}), ...(spec.keepItemTypes ? {keepItemTypes: spec.keepItemTypes} : {}),
   ...(spec.keepsSpellcasting ? {keepsSpellcasting: true} : {}), ...(spec.status ? {status: spec.status} : {}),
-  ...(Array.isArray(spec.copies) ? {copies: spec.copies} : {}), ...((spec.hitPoints === "form") ? {hitPoints: "form"} : {})});
+  ...(Array.isArray(spec.copies) ? {copies: spec.copies} : {}), ...(["form", "fresh"].includes(spec.hitPoints) ? {hitPoints: spec.hitPoints} : {})});
 
 /** A creature's level, else its Challenge Rating: what a form's Challenge Rating may not exceed (Polymorph, Shapechange). */
 const creatureRank = creature => Number(creature?.system?.details?.level ?? creature?.system?.details?.threat) || 0;

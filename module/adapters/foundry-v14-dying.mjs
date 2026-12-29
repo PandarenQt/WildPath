@@ -478,10 +478,12 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * it settles at once, as it is not the creature whose turn it is.
      */
     async function dropForm(actor, entry, change, critical, killed) {
-        const formRef = String(actor.transformation?.policy?.formRef ?? "");
+        const { formRef: ref, hitPoints } = actor.transformation?.policy ?? {};
+        const formRef = String(ref ?? "");
         const distance = actor.formDistance ?? null;
         await actor.revertTransformation?.();
-        const form = (formRef ? await fromUuid(formRef) : null);
+        // `fresh`: the form is a stat block, which takes nothing. shortcut: damage past 0 is lost; carry it over when a form needs it.
+        const form = ((formRef && !hitPoints?.fresh) ? await fromUuid(formRef) : null);
         // shortcut: only the dropping hit is recorded on the form, not stopping damage the creature took earlier that turn
         // while in it; record each hit on the form if a regenerating host turns up.
         if (form)
