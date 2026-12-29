@@ -98,7 +98,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Creatures under Pipes of Haunting repeat their save.
 - About 40 more SRD items say on their sheet what is still by hand.
 - A summoning spell no longer offers spell slots too low to summon anything, such as level 2 for Summon Flying Steed, and refuses a creature that needs a higher slot before the slot is spent or a scroll is read. No refresh needed.
-- Paladin's Smite offers its extra damage against Undead and Fiends only when the target is one, as Divine Smite does.
+- Paladin's Smite offers its extra damage against Undead and Fiends only when the target is one, as Divine Smite does. Refresh.
 
 **Exploring, gear and Bastions**
 

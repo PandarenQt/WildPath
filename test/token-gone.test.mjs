@@ -392,3 +392,16 @@ test("a Party Rest's question is answered once what the hours started has run on
   await settled();
   assert.equal(camp.regions.length, 0, "its area with it");
 });
+
+test("a summon still fading as its fight ends leaves once its creature got its Actions back", async t => {
+  const {scene, token, fire, failures} = world(t);
+  const camp = scene("camp");
+  const steed = token(camp, "steed", {flags: {wildpath: {summon: {casterUuid: "Actor.wizard", kind: "summon", rounds: 10, fades: null,
+    createdAt: {combatId: "fight", round: 1, turn: 0}, lasted: {at: 0, seconds: 0}}}}});
+  const log = [];
+  steed.actor.refillTurn = async () => { await settled(); log.push(camp.tokens.includes(steed) ? "refilled" : "refilled when gone"); };
+  fire("deleteCombat", {id: "fight", started: true, round: 2, turn: 0, turns: [], combatants: [{id: "c", actor: steed.actor, token: steed}]});
+  for ( let i = 0; i < 4; i++ ) await settled();
+  assert.deepEqual([log, camp.tokens.length], [["refilled"], 0]);
+  assert.deepEqual(failures, []);
+});

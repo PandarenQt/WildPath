@@ -555,18 +555,17 @@ export function registerFoundryV14MultiplayerResolution({
     void automation.dispatch("initiative.rolled", {actor: combatant.actor, token: combatant.token,
       data: {initiative: changed.initiative}}).catch(stepFailed("Initiative"));
   });
-  const refill = combatants => void refillAfterEncounter(combatants, {game}).catch(stepFailed("RefillTurn"));
-  const settle = (combat, removed=null) => void settleRoundEffects(combat, {removed, game}).catch(stepFailed("EffectEnded"));
+  const refill = combatants => refillAfterEncounter(combatants, {game}).catch(stepFailed("RefillTurn"));
+  const settle = (combat, removed=null) => settleRoundEffects(combat, {removed, game}).catch(stepFailed("EffectEnded"));
   globalThis.Hooks?.on?.("deleteCombat", combat => {
-    refill([...(combat.combatants ?? [])]);
-    settle(combat);
-    void summons.onCombatEnded(combat).catch(stepFailed("DismissSummons"));
+    // What still fades leaves once its creature is written: the server refuses to write one deleted meanwhile.
+    void Promise.all([refill([...(combat.combatants ?? [])]), settle(combat)]).then(() => summons.onCombatEnded(combat)).catch(stepFailed("DismissSummons"));
     void areas.onCombatEnded(combat).catch(stepFailed("AreaClock"));
     void offerAmmunitionRecovery(combat, {game}).catch(stepFailed("Ammunition"));
   });
   globalThis.Hooks?.on?.("deleteCombatant", combatant => {
-    refill([combatant]);
-    settle(combatant.parent, combatant);
+    void refill([combatant]);
+    void settle(combatant.parent, combatant);
   });
   const movement = createMultiplayerMovementAuthority({
     userId: game.user?.id ?? game.userId ?? null,
