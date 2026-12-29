@@ -23,6 +23,10 @@ export function foundryActorSystemSnapshot(actor: ActorSourceDocument): Record<s
     // The effective proficiency bonus (its Modifiers included), which `prof` in an Action's formulas reads.
     if ( typeof (actor as {getStatistic?: unknown}).getStatistic === "function" ) {
       (snapshot as Record<string, unknown>).proficiencyBonus = actorProficiencyBonus(actor);
+      // What it gains beside any Temporary Hit Points it is given (`temporaryHealth.received`), for its healing plans.
+      const more = Number((actor as unknown as {getStatistic(domain: string, options: object): {totalModifier?: number}})
+        .getStatistic("temporaryHealth.received", {auras: true})?.totalModifier) || 0;
+      if ( more ) (snapshot as Record<string, unknown>).temporaryHealthReceived = more;
     }
     // In a form whose Hit Points are Temporary Hit Points (2014 Wild Shape): those Hit Points, which healing restores.
     const formHealth = Number((actor as {transformation?: {policy?: {formHealth?: number}} | null}).transformation?.policy?.formHealth);

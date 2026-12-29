@@ -3,8 +3,8 @@ import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
-import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
-import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
@@ -28,7 +28,7 @@ import {
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, formOverrides,
   itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {increasesOf, trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
-import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows, withCounts} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
 import {askSituations} from "../applications/situations.mjs";
@@ -201,6 +201,7 @@ export default class WildPathActor extends Actor {
    * twice). Both see `tags`, what the healing comes from when an Action gives it (its tags, and `magical` for any spell), and
    * `amount` is what it was before its maximum held it, so half of a large healing is not half of the little it lacked.
    * shortcut: healing no Action gives (a rest, a death save, an edit on the sheet) has no tags and only the amount written; name them when a rule needs it.
+   * It never goes above healingCeiling, and a notice says when that held it.
    * Returns what the write spends as a resource mutation plan, for `pool.changed` once it has landed (_onUpdate).
    */
   async receiveHealing(changes, {hitDice=false, tags=[], amount=null}={}) {
@@ -210,17 +211,30 @@ export default class WildPathActor extends Actor {
     const factor = (this.getStatistic("healing.received.multiplier", {tags}).applied ?? [])
       .filter(modifier => [...(modifier.domains ?? [])].includes("healing.received.multiplier") && Number.isFinite(modifier.value))
       .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
-    if ( (raised >= health.max) && (factor >= 1) ) return;
+    const ceiling = this.healingCeiling(tags);
+    const limit = (ceiling < health.max) ? Math.max(ceiling, health.value) : health.max;
+    const heldAtCeiling = () => ui.notifications?.info(noticeText(game.i18n.format("WILDPATH.NOTIFY.HealingCeiling", {name: this.name})));
+    if ( (raised >= health.max) && (limit === health.max) && (factor >= 1) ) return;
     const pools = foundry.utils.getProperty(changes, "system.pools") ?? this.toObject(true).system?.pools ?? [];
     const token = creatureToken(this);
     const combat = combatTurnContext(token, token).targetActed === true;
     const left = id => Number(pools.find(pool => pool?.id === id)?.value) > 0;
     const counted = (this.getStatistic(hitDice ? ["healing.received", "healing.received.hitDie"] : "healing.received", {tags}).applied ?? [])
       .filter(modifier => Number.isFinite(modifier.value) && !(combat && modifier.metadata?.fromPool && !left(modifier.metadata.fromPool)));
+    // Healed to its ceiling already: only what takes some of it off can matter, so no die is rolled and no pool spent for more.
+    if ( (raised >= limit) && (factor >= 1) && counted.every(modifier => (modifier.dice ? modifier.dice.sign : modifier.value) >= 0) ) {
+      if ( raised > limit ) {
+        foundry.utils.setProperty(changes, "system.resources.health.value", limit);
+        heldAtCeiling();
+      }
+      return;
+    }
     let added = 0;
     for ( const modifier of counted ) added += modifier.dice ? await this.receivedDice(modifier) : modifier.value;
     const given = (factor === 1) ? raised - health.value : Math.max(raised - health.value, Number(amount) || 0);
-    const healed = Math.clamp(health.value + Math.floor((given + added) * factor), health.value, health.max);
+    const whole = health.value + Math.floor((given + added) * factor);
+    const healed = Math.clamp(whole, health.value, limit);
+    if ( (whole > limit) && (limit < health.max) ) heldAtCeiling();
     if ( healed === raised ) return;
     foundry.utils.setProperty(changes, "system.resources.health.value", healed);
     const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
@@ -229,6 +243,19 @@ export default class WildPathActor extends Actor {
       ? {...pool, value: Number(pool.value) - 1} : pool)));
     return {ok: true, payments: pools.flatMap((pool, index) => (spent.has(pool.id) ? [{resourceId: pool.id,
       path: `system.pools.${index}.value`, from: Number(pool.value), to: Number(pool.value) - 1, amount: 1}] : []))};
+  }
+
+  /**
+   * The Hit Points no healing takes it above: the lowest of its `healing.received.ceiling` Modifiers, each a share of its
+   * maximum (0.5: half), rounded down; Infinity without any. It is read as the healing lands, so a predicate sees its Hit
+   * Points then and `tags`, what the healing comes from.
+   * shortcut: healing a 2014 form (its Temporary Hit Points) is not held; upgrade when a rule needs it.
+   */
+  healingCeiling(tags=[]) {
+    const shares = (this.getStatistic("healing.received.ceiling", {tags, auras: true}).applied ?? [])
+      .filter(modifier => [...(modifier.domains ?? [])].includes("healing.received.ceiling") && Number.isFinite(modifier.value))
+      .map(modifier => Math.max(modifier.value, 0));
+    return shares.length ? Math.floor((Number(this.system?.resources?.health?.max) || 0) * Math.min(...shares)) : Infinity;
   }
 
   /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */
@@ -424,7 +451,9 @@ export default class WildPathActor extends Actor {
     return owners.flatMap(owner => extraDamageFromRuleElements([owner], {domains, context: ruleContext(this, {item, tags, ...contextFor(owner)})})).map(entry => {
       const effectId = (entry.metadata?.fromSource && (entry.source?.parent?.type === "effect")) ? entry.source.parent.id : null;
       const giver = effectId ? effectGiverActor([...(this.effects ?? [])].find(effect => effect.id === effectId)) : null;
-      return giver ? {...entry, expression: selectTableRows(entry.expression, {actor: giver, actorSystem: giver.system})} : entry;
+      if ( !entry.metadata?.fromSource ) return entry;
+      const expression = withCounts(entry.expression, {actor: giver ?? this, related: {target: null, ...context.related}});
+      return {...entry, expression: giver ? selectTableRows(expression, {actor: giver, actorSystem: giver.system}) : expression};
     });
   }
 
@@ -515,6 +544,19 @@ export default class WildPathActor extends Actor {
       return (summoner.getSummonRules?.(token.flags.wildpath.summon.tags ?? []) ?? [])
         .map(entry => ({ruleElements: entry.rules, source: entry.source?.parent ?? entry.source}));
     });
+  }
+
+  /**
+   * How many other creatures fit `filter` around it, or around `around` on its Scene, sides as it sees them (the `creature-count`
+   * value and the `creatureCount` predicate: auras' countCreatures); 0 with no Token of its own. Null when that other one has none
+   * there, and while its data is prepared: a Token's move prepares nothing again, so nothing prepared may keep the number.
+   */
+  countCreatures(filter={}, around=this) {
+    if ( PREPARING.has(this) ) return null;
+    const token = creatureToken(this);
+    if ( (around === this) || !token ) return token ? countCreatures(token, filter) : (around === this) ? 0 : null;
+    const other = creatureTokens(around).find(entry => entry.parent?.id === token.parent?.id);
+    return other ? countCreatures(token, filter, other) : null;
   }
 
   /** The rule owners (`{ruleElements, source}`) the auras around its Tokens grant it (game.wildpath.auras). */

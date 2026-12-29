@@ -735,8 +735,11 @@ export function ignoredDefenses(actor, options={}) {
   const ignoresImmunity = [...new Set(ignoredTypes(actor, "ignore-immunity", options))];
   // Its targets' own damage reductions (`ignore-reduction`), of any type (`*`) when it names none.
   const ignoresReduction = [...new Set(ignoredTypes(actor, "ignore-reduction", options, ["*"]))];
-  return (ignoresResistance.length || ignoresImmunity.length || ignoresReduction.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
-    ...(ignoresImmunity.length ? {ignoresImmunity} : {}), ...(ignoresReduction.length ? {ignoresReduction} : {})} : null;
+  // Immunity it treats as Resistance (`lower-immunity`).
+  const lowersImmunity = [...new Set(ignoredTypes(actor, "lower-immunity", options))];
+  return (ignoresResistance.length || ignoresImmunity.length || ignoresReduction.length || lowersImmunity.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
+    ...(ignoresImmunity.length ? {ignoresImmunity} : {}), ...(ignoresReduction.length ? {ignoresReduction} : {}),
+    ...(lowersImmunity.length ? {lowersImmunity} : {})} : null;
 }
 
 function ignoredTypes(actor, wanted, {tags=[], attack=null, context={}, item=null}, unnamed=[]) {

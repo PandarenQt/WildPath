@@ -2,7 +2,7 @@ import {AUTOMATION_EVENT_TYPES, createTriggerDefinition} from "./automation-even
 import {durationSeconds} from "./combat-timeline.mjs";
 import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
-import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows, withCounts} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
 import {ACTING_CREATURES} from "./related-creatures.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -418,8 +418,8 @@ function contributionsOf(owners, types, key, context) {
 
 const DAMAGE_PROFILE_TYPES = [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, RULE_ELEMENT_TYPES.GRANT_IMMUNITY, RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
   RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION, RULE_ELEMENT_TYPES.ROLL_OUTCOME];
-/** The profile fields its own `ignore-resistance` and `ignore-immunity` on `damage.received` fill: defenses it has lost. */
-const LOST_DEFENSES = {"ignore-resistance": "ignoresResistance", "ignore-immunity": "ignoresImmunity"};
+/** The profile fields its own `ignore-resistance`, `ignore-immunity` and `lower-immunity` on `damage.received` fill: defenses it has lost. */
+const LOST_DEFENSES = {"ignore-resistance": "ignoresResistance", "ignore-immunity": "ignoresImmunity", "lower-immunity": "lowersImmunity"};
 
 /**
  * A creature's damage profile from its own grants: every damage adjustment (`GrantResistance`,
@@ -698,6 +698,11 @@ function modifierRuleElement(ruleElement) {
   if ( (data.pool != null) && ((typeof data.pool !== "string") || !data.pool || domains.some(domain => domain !== "healing.received")) ) {
     return handlerFailure("Modifier RuleElement pool must be a pool id, on healing.received only.");
   }
+  // A share of its Hit Point maximum (WildPathActor#healingCeiling): 0.5, not 50.
+  const share = data.value ?? ((data.valueExpression?.type === "constant") ? data.valueExpression.value : null);
+  if ( domains.includes("healing.received.ceiling") && (share != null) && !((Number(share) > 0) && (Number(share) <= 1)) ) {
+    return handlerFailure("A Modifier on healing.received.ceiling is a share of the Hit Point maximum: above 0, at most 1.");
+  }
   const selector = data.selector ?? domains[0] ?? null;
   return success({
     modifiers: [{
@@ -827,17 +832,24 @@ function damageGrantRuleElement(kind, extras=() => ({})) {
  * Resistance and Vulnerability: Heavy Armor Master's Proficiency Bonus off Bludgeoning, Piercing and Slashing damage
  * while wearing Heavy armor (its predicate). `damageTypes` or `tags` limit it; with neither it reduces any damage.
  * `attackOnly: true` limits it to damage an attack's hit deals (Heavy Armor Master's "hit by an attack").
+ * `limit` makes `amount` a bound on one hit's damage instead: "ceiling", the most of it that is dealt, or "threshold",
+ * less than which deals none. `damageTypes`, `from` and the rest limit what it bounds as they limit a reduction.
  */
 function damageReductionRuleElement(ruleElement, context) {
   const data = ruleElement.data;
+  if ( (data.limit != null) && !["ceiling", "threshold"].includes(data.limit) ) {
+    return handlerFailure("A DamageReduction's limit is ceiling or threshold.");
+  }
   const amount = evaluateNumeric(data.amount ?? 0, context);
   if ( !amount.ok ) return amount;
+  if ( data.limit && !(amount.value >= 1) ) return handlerFailure(`A DamageReduction's ${data.limit} needs an amount of at least 1.`);
   return success({
     damageAdjustments: {
       reductions: [{
         id: data.adjustmentId ?? ruleElement.id,
         type: "flat",
-        amount: Math.max(amount.value, 0),
+        amount: data.limit ? Math.floor(amount.value) : Math.max(amount.value, 0),
+        ...(data.limit ? {limit: data.limit} : {}),
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
         ...causesOf(data),
@@ -1103,7 +1115,7 @@ function grantMovementRuleElement(ruleElement, context) {
  * With `subtract` it is a penalty (Ray of Enfeeblement's 1d8 less damage): rolled with the rest, then taken off it, down to
  * `minimum` (Reduce's 1; 0 when unset).
  */
-function extraDamageRuleElement(ruleElement) {
+function extraDamageRuleElement(ruleElement, context={}) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain);
   const expression = data.expression ?? data.valueExpression ?? null;
@@ -1124,8 +1136,11 @@ function extraDamageRuleElement(ruleElement) {
   if ( (data.damageTypes != null) && !damageTypes.length ) {
     return handlerFailure("ExtraDamage RuleElement damageTypes must list damage types.");
   }
+  // Damage that is no attack's names no target to count around: none. One worked out by its effect's giver counts as that
+  // creature does (WildPathActor#getExtraDamage).
+  const counted = (data.metadata?.fromSource) ? clonePlain(expression) : withCounts(clonePlain(expression), {...context, related: {target: null, ...context.related}});
   return success({
-    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? damageTypes[0] ?? null,
+    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: counted, damageType: data.damageType ?? damageTypes[0] ?? null,
       ...(damageTypes.length > 1 ? {damageTypes} : {}),
       once: data.once ?? null, ...(data.replacesBase === true ? {replacesBase: true} : {}), ...(data.natural ? {natural: data.natural} : {}),
       ...(data.subtract === true ? {subtract: true, ...(Number(data.minimum) > 0 ? {minimum: Math.trunc(data.minimum)} : {})} : {}),
@@ -1416,7 +1431,7 @@ function creatureTypeRuleElement(ruleElement) {
 }
 
 const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage", "roll-twice", "minimum-die",
-  "half", "leaves-one", "no-last-stand", "ignore-reduction", "critical-on-margin"]);
+  "half", "leaves-one", "no-last-stand", "ignore-reduction", "critical-on-margin", "lower-immunity"]);
 /** The damage a creature's own Actions deal, not the damage it takes (`damage.received`). */
 const DEALT_DAMAGE = /^damage(?!\.received)(\.|$)/;
 /** A `count` that takes every die: more than any damage roll has, and a number a stored state keeps. */
@@ -1426,7 +1441,7 @@ const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
   "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
-  "ability-damage": /^damage(\.|$)/, "roll-twice": /^healing\.hitDie$/, "minimum-die": /^healing\.hitDie$/, half: DEALT_DAMAGE, "leaves-one": DEALT_DAMAGE, "no-last-stand": DEALT_DAMAGE, "ignore-reduction": DEALT_DAMAGE,
+  "ability-damage": /^damage(\.|$)/, "roll-twice": /^healing\.hitDie$/, "minimum-die": /^healing\.hitDie$/, half: DEALT_DAMAGE, "leaves-one": DEALT_DAMAGE, "no-last-stand": DEALT_DAMAGE, "ignore-reduction": DEALT_DAMAGE, "lower-immunity": /^damage(\.|$)/,
   "critical-on-margin": /^attack(\.|$)/
 });
 
@@ -1453,7 +1468,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // halved instead (Potent Cantrip): `evasion`'s caster-side mirror. On `attack` (`attack.<statistic>`), its attack that
   // misses deals half its damage instead of none (each damage part's `missOutcomePolicy: "half"`, withHalfOnSuccess).
   // `ignore-resistance`: on `damage.*`, its creature's damage of `damageTypes` ignores Resistance; Immunity still holds
-  // (Elemental Adept). `ignore-immunity`: the same for Immunity, Resistance still holding.
+  // (Elemental Adept). `ignore-immunity`: the same for Immunity, Resistance still holding. `lower-immunity`: an Immunity
+  // naming one of them halves that damage, as Resistance, instead of stopping it.
   // `reroll-damage-die`: on `damage.*`, `count` of its damage dice (default 1) below their average are rolled again, the
   // lowest first, `once` a turn if set (Piercer's Puncture). `critical-dice`: on `damage.*`, a Critical Hit rolls `dice`
   // more of its first component's die (Piercer). Both only when the damage has one of `damageTypes`, if any are named.
@@ -1495,7 +1511,7 @@ function rollOutcomeRuleElement(ruleElement) {
   // Point. `no-last-stand`: what would keep a creature it drops up (a `health.zero` Trigger) does not, with `damageTypes` or
   // `critical` only for damage of one of those types, on a Critical Hit, or both. All three are judged for each target, as `double`.
   // `ignore-reduction`: it ignores its target's own damage reductions (of `damageTypes`, if any are named), not a reaction's.
-  // `ignore-resistance` and `ignore-immunity` on `damage.received`: its own Resistance or Immunity naming one of
+  // `ignore-resistance`, `ignore-immunity` and `lower-immunity` on `damage.received`: its own Resistance or Immunity naming one of
   // `damageTypes` does not count, whoever damages it (a curse on it); a halving of every type stays.
   // `critical-on-margin` on `attack`: its hit whose total is at least `margin` above the target's defense is a Critical Hit.
   // `no-advantage` and `no-disadvantage` are read on `attack` and `attacked` (on either side of the attack), `check` and
@@ -1504,10 +1520,10 @@ function rollOutcomeRuleElement(ruleElement) {
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
     "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage", "roll-twice", "minimum-die",
-    "half", "leaves-one", "no-last-stand", "ignore-reduction", "critical-on-margin"].includes(data.outcome) ) {
+    "half", "leaves-one", "no-last-stand", "ignore-reduction", "critical-on-margin", "lower-immunity"].includes(data.outcome) ) {
     return handlerFailure("RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
-      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled, ability-damage, roll-twice, minimum-die, half, leaves-one, no-last-stand, ignore-reduction or critical-on-margin.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled, ability-damage, roll-twice, minimum-die, half, leaves-one, no-last-stand, ignore-reduction, critical-on-margin or lower-immunity.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
   const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
@@ -1557,7 +1573,7 @@ function rollOutcomeRuleElement(ruleElement) {
       return handlerFailure("A reroll-damage-die RollOutcome's threshold must be from 1 to 20.");
     }
   }
-  if ( ["ignore-resistance", "ignore-immunity", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
+  if ( ["ignore-resistance", "ignore-immunity", "lower-immunity", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
     return handlerFailure(`A${data.outcome.startsWith("ignore") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
   }
   const threshold = Number(data.threshold);
@@ -1584,7 +1600,7 @@ function rollOutcomeRuleElement(ruleElement) {
   const thresholded = rerollsAll || (["critical-range", "minimum-natural", "minimum-die", "reroll"].includes(data.outcome) && !widens);
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
-      ...(["ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome)
+      ...(["ignore-resistance", "ignore-immunity", "lower-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome)
         || ((picksDice || ["no-last-stand", "ignore-reduction"].includes(data.outcome)) && damageTypes.length) ? {damageTypes} : {}),
       ...((data.outcome === "reroll-damage-die") ? {count: (rerollsAll && (data.count == null)) ? EVERY_DIE : count, once: data.once ?? null} : {}),
       ...((picksDice && (data.count != null)) ? {count} : {}), ...((data.outcome === "critical-on-margin") ? {margin} : {}), ...(fromTypes.length ? {fromTypes} : {}), ...(critical ? {critical} : {}),

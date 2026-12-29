@@ -62,6 +62,8 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
     `ceil()`;
   - (2026-12-24) `score(ability)`, and `table(level(monk), 1: 1d6, 5: 1d8, else: 1)`: the row with the highest number at
     or below its first part, `else` below them all or when that part can't be read.
+  - (2026-12-29) `party`, the number of characters in the party, and `enemies(10)`, `allies(10)`, `creatures(10)`, how many others stand within
+    so many feet (rule-elements.md, "Counting creatures"); a count by type, by status or around the target is Advanced's.
   - A DC refuses dice.
   - An expression outside the grammar, such as a context path, shows "edit on the Advanced tab" and is kept.
 - **Overlay writing** (`module/helpers/action-builder.mts`):
@@ -693,7 +695,7 @@ changing none of them. Not yet seen in a running Foundry.
 - Rule row "Its creature type becomes" (2026-12-29): a `CreatureType`, a type and a subtype.
 - Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
   attunement it needs, and armor whether it is metal (GM only).
-- "Only while": by day, by night, the target wearing metal armor. `itemCount`, `poolLeft` with an amount and `{from, to}`
+- "Only while": by day, by night, the target wearing metal armor, nobody but the attacker near the target (2026-12-29). `itemCount`, `poolLeft` with an amount and `{from, to}`
   hours are Advanced's.
 - Action Builder, a lasting area: "Placed again, ends the earlier one" (`replacesEarlier`) and "Ends when farther from its user than" (`endsBeyond`).
 

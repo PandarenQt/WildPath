@@ -10,6 +10,7 @@ import {actionBarContext} from "../helpers/action-bar-context.mjs";
 import {isUsingAction} from "../helpers/actions-in-use.mjs";
 import {restTags} from "../helpers/combat.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {partyMembers} from "../helpers/related-creatures.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
 
 export const REST_CASTING_QUERY = "wildpath.restCasting";
@@ -17,13 +18,7 @@ export const REST_CASTING_QUERY = "wildpath.restCasting";
 export const TIME_WORK_QUERY = "wildpath.timeWork";
 const HOURS = Object.freeze({shortRest: 1, longRest: 8});
 
-/**
- * The characters a player owns: the party (resting, encounter budgets and XP, Bastion turns, crafting, Heroic Inspiration
- * payers). A summoned creature is never one, a copy of a character included (Q137 (f)).
- */
-export function partyMembers(actors=[]) {
-  return [...actors].filter(actor => (actor?.type === "character") && actor.hasPlayerOwner && (actor.system?.companion?.kind !== "summon"));
-}
+export {partyMembers};
 
 const LONG = "longRest";
 const usersOf = () => [...(globalThis.game?.users?.values?.() ?? [])];

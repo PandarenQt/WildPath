@@ -52,6 +52,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "reroll-damage-die": { on: [...DAMAGE_DOMAINS, "attacked"], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional" },
     "ignore-resistance": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
     "ignore-immunity": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
+    "lower-immunity": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
     "ignore-reduction": { on: DAMAGE_DOMAINS, types: "optional" },
     half: { on: DAMAGE_DOMAINS },
     "leaves-one": { on: DAMAGE_DOMAINS },
@@ -102,7 +103,8 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
     return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
-        "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold", ...DAMAGE_DOMAINS];
+        "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold",
+        "healing.received.ceiling", "temporaryHealth.received", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
@@ -141,6 +143,7 @@ export const TARGET_PREDICATES = Object.freeze({
     "@targetLarger": { atLeast: { path: "attack.targetLargerBy", value: 1 } },
     "@firstAttack": { equals: { path: "attack.attackedThisTurn", value: false } },
     "@targetMetal": { related: { creature: "target", predicate: { wearing: { metal: true } } } },
+    "@targetAlone": { creatureCount: { within: 5, around: "target", atMost: 0 } },
     "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
     ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))
 });
@@ -176,8 +179,9 @@ export function readableWhiles(kind, domain = "") {
         return own;
     // A melee attack is never a ranged one.
     const never = domain.endsWith(".melee") ? "@ranged" : (domain.endsWith(".ranged") ? "@melee" : "");
-    // The enemies counted are the attacker's, so a rule on attacks against its creature is not offered them.
-    const targets = TARGET_KINDS.includes(kind) ? Object.keys(TARGET_PREDICATES).filter(key => (family !== "attacked") || (key !== "@enemiesNear")) : [];
+    // The enemies counted are the attacker's, and a target alone stands apart from its attacker's other foes and friends, so a
+    // rule on attacks against its creature is not offered them.
+    const targets = TARGET_KINDS.includes(kind) ? Object.keys(TARGET_PREDICATES).filter(key => (family !== "attacked") || !["@enemiesNear", "@targetAlone"].includes(key)) : [];
     if (["attack", "attacked", "damage"].includes(family))
         return [...ATTACK_WHILES.filter(key => key !== never), ...targets, ...own];
     if (family === "save")
@@ -196,9 +200,9 @@ export function readableWhiles(kind, domain = "") {
     if (["reach", "range"].includes(family))
         return ["@magical", ...own];
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
-    if ((kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain))
+    if ((kind === "bonus") && ["healing.received", "healing.received.multiplier", "healing.received.ceiling"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -1010,7 +1014,7 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType"]);
+    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
 /**
@@ -1056,7 +1060,9 @@ export function ruleIssues(ruleElements) {
         const aura = (type === "Aura")
             && (evaluateValueExpression(validation.ruleElement.data.radius, {}).code === VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH);
         const result = evaluateRuleElement({ ...unconditional, type: normalizeRuleElementType(rule.type),
-            ...(aura ? { data: { ...validation.ruleElement.data, radius: 5 } } : {}) }, {}, { index });
+            ...(aura ? { data: { ...validation.ruleElement.data, radius: 5 } } : {}),
+            // An amount its creature works out is known only with one, too.
+            ...(((type === "DamageReduction") && (typeof validation.ruleElement.data.amount === "object")) ? { data: { ...validation.ruleElement.data, amount: 1 } } : {}) }, {}, { index });
         if (!result.ok)
             return [{ index, text: result.reason ?? result.failure?.reason ?? "Invalid" }];
         // An aura's own rules, told of on the aura.
@@ -1078,7 +1084,7 @@ export function standingRules(ruleElements) {
     });
 }
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive)(\.|$)/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node) => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */

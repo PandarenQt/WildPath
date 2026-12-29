@@ -19,6 +19,7 @@ const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
 const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, dropVerdict, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
+const {foundryActorSystemSnapshot} = await import("../module/adapters/foundry-v14-actor-system-adapter.mjs");
 const {spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 const {AURA_KINDS, ROLL_OUTCOMES, WHILE_PREDICATES, defaultRule, readableWhiles, ruleDomains, ruleIssues, rulesToRows} =
@@ -69,7 +70,8 @@ function everyRoll(actor, {context={attack: {}}}={}) {
   const combatant = Object.assign(Object.create(WildPathCombatant.prototype), {actor, token: null});
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
     resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes(),
-    spellDcBreakdowns(actor), actor.getDamageProfile()]);
+    spellDcBreakdowns(actor), actor.getDamageProfile(), actor.healingCeiling(),
+    foundryActorSystemSnapshot(Object.assign(Object.create(actor), {toObject: () => ({system: {}})})).temporaryHealthReceived]);
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space and damage-attack-rules tests), or as a shot is paid for (ammunition); prepared spells and breath (creature-grants test). */
@@ -118,6 +120,7 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
   const facts = {"@magical": {tags: ["magical"]}, "@allyNearTarget": {attack: {allyNearTarget: true}}, "@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true},
     "@targetFlying": {attack: {targetFlying: true}}, "@targetConcentrating": {attack: {targetConcentrating: true}}, "@targetLarger": {attack: {targetLargerBy: 1}},
     "@firstAttack": {attack: {attackedThisTurn: false}}, "@enemiesNear": {enemiesWithin: {5: 2}},
+    "@targetAlone": {alone: true, related: {target: {}}},
     "@day": {worldHour: 12}, "@night": {worldHour: 23},
     "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
   // What a creature without the rule rolls while each holds, worked out once.
@@ -129,6 +132,7 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
       const {tags=[], ...seen} = facts[key] ?? (key.startsWith("@target:") ? {attack: {targetType: key.slice("@target:".length)}} : {});
       const held = {attack: {}, ...seen};
       const roll = actor => {
+        if ( held.alone ) actor.countCreatures = () => 0;
         if ( key === "@bloodied" ) actor.system.resources.health = {value: 5, max: 10};
         for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
         return everyRoll(actor, {context: held});

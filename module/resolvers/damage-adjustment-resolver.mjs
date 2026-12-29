@@ -13,7 +13,8 @@ export const DAMAGE_ADJUSTMENT_KINDS = Object.freeze({
   VULNERABILITY: "vulnerability",
   ABSORPTION: "absorption",
   REDUCTION: "reduction",
-  THRESHOLD: "threshold"
+  THRESHOLD: "threshold",
+  CEILING: "ceiling"
 });
 
 /** How a reduction or an absorption gets its amount. */
@@ -80,17 +81,25 @@ export function adjustDamageResult(damageResult, profile={}) {
   const immune = applyImmunities(dealt, normalizedProfile);
   // An `attackOnly` reduction (Heavy Armor Master's "hit by an attack") only on damage an attack's hit dealt.
   const counted = normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true));
-  const reduced = applyReductions(immune.components, {...normalizedProfile, reductions: counted.filter(reduction => !reduction.afterResistance)});
+  const reduced = applyReductions(immune.components, {...normalizedProfile,
+    reductions: counted.filter(reduction => !reduction.afterResistance && !reduction.limit)});
   // A `wholeHit` halving (Uncanny Dodge) is no Resistance, so it comes first and a Resistance halves what it leaves.
   const {resistances} = normalizedProfile;
   const halved = applyMultipliers(reduced.components, {...normalizedProfile, vulnerabilities: [],
     resistances: resistances.filter(adjustment => adjustment.wholeHit)});
-  const typed = applyMultipliers(halved.components, {...normalizedProfile, resistances: resistances.filter(adjustment => !adjustment.wholeHit)});
+  // An Immunity its attacker lowers (`lower-immunity`) let the damage through above, and halves it here.
+  const lowered = normalizedProfile.lowersImmunity
+    ? normalizedProfile.immunities.map(adjustment => ({...adjustment, multiplier: 0.5, lowered: true})) : [];
+  const typed = applyMultipliers(halved.components, {...normalizedProfile,
+    resistances: [...resistances.filter(adjustment => !adjustment.wholeHit), ...lowered]});
   // One that says it comes off what is left after Resistance and Vulnerability (a rider's `reduceDamage.afterResistance`).
-  const lessened = applyReductions(typed.components, {...normalizedProfile, reductions: counted.filter(reduction => reduction.afterResistance)});
-  const absorbed = applyAbsorptions(lessened.components, normalizedProfile);
+  const lessened = applyReductions(typed.components, {...normalizedProfile, reductions: counted.filter(reduction => reduction.afterResistance && !reduction.limit)});
+  // The most one hit deals it, before a ward or Temporary Hit Points take what is left.
+  const capped = applyDamageCeilings(lessened.components, counted.filter(reduction => reduction.limit === "ceiling"));
+  const absorbed = applyAbsorptions(capped.components, normalizedProfile);
   absorbed.absorptionResults.push(...immune.absorptionResults);
-  const held = applyDamageThreshold(absorbed.components, normalizedProfile);
+  const held = applyDamageThresholds(absorbed.components, [...counted.filter(reduction => reduction.limit === "threshold"),
+    {amount: normalizedProfile.damageThreshold}]);
   const adjustedComponents = held.components.map(component => ({
     ...component,
     metadata: {
@@ -100,7 +109,7 @@ export function adjustDamageResult(damageResult, profile={}) {
   })).map(({adjustments, ...component}) => component);
   const originalTotal = originalComponents.reduce((sum, component) => sum + component.amount, 0);
   const adjustedTotal = adjustedComponents.reduce((sum, component) => sum + component.amount, 0);
-  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...halved.applications, ...typed.applications, ...lessened.applications, ...absorbed.applications,
+  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...halved.applications, ...typed.applications, ...lessened.applications, ...capped.applications, ...absorbed.applications,
     ...held.applications];
 
   return {
@@ -187,7 +196,8 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
     absorptions: normalizeAmountAdjustments(profile.absorptions ?? profile.damageAbsorptions ?? profile.absorption, "absorption",
       entry => ({resourceId: String(entry.resourceId ?? entry.resource ?? entry.targetResourceId ?? "health")})),
     reductions: normalizeAmountAdjustments(profile.reductions ?? profile.damageReductions ?? profile.reduction, "reduction",
-      entry => ({...(entry.attackOnly === true ? {attackOnly: true} : {}),
+      // `limit`: not taken off, but the most one hit deals ("ceiling") or the least that harms ("threshold").
+      entry => ({...(entry.attackOnly === true ? {attackOnly: true} : {}), ...(["ceiling", "threshold"].includes(entry.limit) ? {limit: entry.limit} : {}),
         ...(entry.afterResistance === true ? {afterResistance: true} : {}), ...(entry.reaction === true ? {reaction: true} : {}), ...causesOf(entry)})),
     // Damage types its creature's own reductions leave alone (its attacker's `ignore-reduction`; `*`: every type), absent for almost all.
     ...(profile.ignoresReduction?.length ? {ignoresReduction: [...new Set(profile.ignoresReduction.map(String))]} : {}),
@@ -195,6 +205,8 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
     ignoresResistance: [...new Set((profile.ignoresResistance ?? []).map(String))],
     // ... and whose Immunity it ignores (`ignore-immunity`); absent for almost all damage.
     ...(profile.ignoresImmunity?.length ? {ignoresImmunity: [...new Set(profile.ignoresImmunity.map(String))]} : {}),
+    // ... and whose Immunity counts as Resistance (`lower-immunity`).
+    ...(profile.lowersImmunity?.length ? {lowersImmunity: [...new Set(profile.lowersImmunity.map(String))]} : {}),
     // A vehicle's or object's Damage Threshold (DMG 2024): less damage than this from one source is superficial.
     damageThreshold: Math.max(0, finiteNumber(profile.damageThreshold) ?? 0),
     // Its dealer's damage counts this many times over, before its creature's own adjustments (`double`, `half`: damageMultiplier).
@@ -217,6 +229,8 @@ export function mergeDamageAdjustmentProfiles(...profiles) {
     ignoresResistance: [...new Set(normalized.flatMap(profile => profile.ignoresResistance))],
     ...(normalized.some(profile => profile.ignoresImmunity)
       ? {ignoresImmunity: [...new Set(normalized.flatMap(profile => profile.ignoresImmunity ?? []))]} : {}),
+    ...(normalized.some(profile => profile.lowersImmunity)
+      ? {lowersImmunity: [...new Set(normalized.flatMap(profile => profile.lowersImmunity ?? []))]} : {}),
     ...(normalized.some(profile => profile.ignoresReduction)
       ? {ignoresReduction: [...new Set(normalized.flatMap(profile => profile.ignoresReduction ?? []))]} : {}),
     damageThreshold: Math.max(...normalized.map(profile => profile.damageThreshold)),
@@ -233,11 +247,10 @@ function applyImmunities(components, profile) {
   // What an Immunity that `heals` gives back: an absorption of its whole damage with no pool, so it heals (damage-durability).
   const absorptionResults = [];
   const adjustedComponents = components.map(component => {
-    // Damage that ignores Immunity to its type (Overchannel's backlash: `ignoreImmunity`).
-    // Its attacker's damage of a type it ignores Immunity to skips only an Immunity naming that type, as for Resistance below.
-    const ignored = adjustment => component.ignoreImmunity || (profile.ignoresImmunity?.includes(component.damageType)
-      && (adjustment.damageTypes ?? []).includes(component.damageType));
-    const immunities = profile.immunities.filter(adjustment => matchesComponent(component, adjustment) && !ignored(adjustment));
+    // One lowered to Resistance (`lower-immunity`) halves the damage later instead, as it too names the type.
+    const immunities = profile.immunities.filter(adjustment => matchesComponent(component, adjustment)
+      && !immunityIgnored(component, adjustment, profile) && !(profile.lowersImmunity?.includes(component.damageType)
+        && (adjustment.damageTypes ?? []).includes(component.damageType)));
     if ( !immunities.length ) return component;
     const adjusted = adjustedComponent(component, 0, [{
       kind: DAMAGE_ADJUSTMENT_KINDS.IMMUNITY,
@@ -257,6 +270,15 @@ function applyImmunities(components, profile) {
 }
 
 /**
+ * Damage that ignores Immunity to its type (Overchannel's backlash: `ignoreImmunity`). Its attacker's damage of a type it
+ * ignores Immunity to skips only an Immunity naming that type, as for Resistance.
+ */
+function immunityIgnored(component, adjustment, profile) {
+  return component.ignoreImmunity || (profile.ignoresImmunity?.includes(component.damageType)
+    && (adjustment.damageTypes ?? []).includes(component.damageType));
+}
+
+/**
  * Resistance, then Vulnerability, over the total of each damage type within this hit (Q20): two 3-Fire parts with
  * Resistance deal 3, not 1 + 1, and 5 Fire with both deals 4 (halved and rounded down, then doubled). Parts of one type
  * that get the same Resistance and Vulnerability multipliers are totalled; one that gets others (an `ignoreResistance`
@@ -272,8 +294,10 @@ function applyMultipliers(components, profile) {
     // Damage that ignores Resistance outright (`ignoreResistance`: Overchannel's backlash) skips every Resistance to it.
     // Its attacker's damage of a type it ignores Resistance to (Boon of Irresistible Offense) skips only the Resistance
     // that names that type; a halving of every type (Uncanny Dodge's) is not that Resistance and still applies.
-    const ignored = adjustment => component.ignoreResistance || (profile.ignoresResistance.includes(component.damageType)
-      && (adjustment.damageTypes ?? []).includes(component.damageType));
+    // A lowered Immunity is no Resistance to ignore: it halves unless Immunity itself is ignored.
+    const ignored = adjustment => adjustment.lowered ? immunityIgnored(component, adjustment, profile)
+      : component.ignoreResistance || (profile.ignoresResistance.includes(component.damageType)
+        && (adjustment.damageTypes ?? []).includes(component.damageType));
     const resistances = profile.resistances.filter(adjustment => matchesComponent(component, adjustment) && !ignored(adjustment));
     const vulnerabilities = profile.vulnerabilities.filter(adjustment => matchesComponent(component, adjustment));
     if ( !resistances.length && !vulnerabilities.length ) return;
@@ -450,18 +474,42 @@ function applyReductions(components, profile) {
   return {components: adjustedComponents, applications};
 }
 
+/** Each `limit: "ceiling"`: the damage of its types this hit deals, held to its amount and split back over their parts. */
+function applyDamageCeilings(components, ceilings) {
+  const applications = [];
+  for ( const {id, amount, ...ceiling} of ceilings ) {
+    const amounts = components.map(component => (matchesComponent(component, ceiling) ? component.amount : 0));
+    const total = amounts.reduce((sum, each) => sum + each, 0);
+    if ( total <= amount ) continue;
+    const shares = splitTotal(amount, amounts);
+    components = components.map((component, index) => (amounts[index] ? adjustedComponent(component, shares[index],
+      [{kind: DAMAGE_ADJUSTMENT_KINDS.CEILING, id, ceiling: amount, prevented: amounts[index] - shares[index]}]) : component));
+    applications.push({kind: DAMAGE_ADJUSTMENT_KINDS.CEILING, id, ceiling: amount, prevented: total - amount});
+  }
+  return {components, applications};
+}
+
 /**
  * DMG 2024 Damage Threshold: "immunity to all damage unless it takes an amount of damage from a single attack or effect
  * equal to or greater than its damage threshold, in which case it takes damage as normal". The single source is this
- * damage result, after its other adjustments.
+ * damage result, after its other adjustments; what a ceiling held back still counts toward it. A rule's own
+ * (`limit: "threshold"`) judges and stops the damage of its types alone; the creature's is judged last, on what is left.
  */
-function applyDamageThreshold(components, profile) {
-  const threshold = profile.damageThreshold;
-  const total = components.reduce((sum, component) => sum + component.amount, 0);
-  if ( !(threshold > 0) || !(total > 0) || (total >= threshold) ) return {components, applications: []};
-  return {components: components.map(component => adjustedComponent(component, 0, [{kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD,
-    threshold, before: component.amount}])),
-    applications: [{kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD, threshold, prevented: total}]};
+function applyDamageThresholds(components, thresholds) {
+  const applications = [];
+  for ( const {id, amount: threshold, ...limit} of thresholds ) {
+    const counts = component => matchesComponent(component, limit);
+    const counted = components.filter(counts);
+    const total = counted.reduce((sum, component) => sum + component.amount, 0);
+    const heldBack = counted.flatMap(component => component.adjustments).filter(entry => entry.kind === DAMAGE_ADJUSTMENT_KINDS.CEILING)
+      .reduce((sum, entry) => sum + entry.prevented, 0);
+    if ( !(threshold > 0) || !(total > 0) || ((total + heldBack) >= threshold) ) continue;
+    const named = id ? {id} : {};
+    components = components.map(component => (counts(component) ? adjustedComponent(component, 0,
+      [{kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD, ...named, threshold, before: component.amount}]) : component));
+    applications.push({kind: DAMAGE_ADJUSTMENT_KINDS.THRESHOLD, ...named, threshold, prevented: total});
+  }
+  return {components, applications};
 }
 
 function adjustedComponent(component, amount, adjustments) {

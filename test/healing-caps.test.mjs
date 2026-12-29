@@ -261,3 +261,54 @@ test("Hit Points regained outside an Action raise healing.received once written;
     assert.deepEqual(await write(4, {}), [], "damage");
   } finally { delete game.wildpath; }
 });
+
+test("healing.received.ceiling keeps healing from passing a share of the maximum, by its Hit Points and the healing's tags then", async () => {
+  const {ruleIssues} = await import("../module/helpers/rule-builder.mjs");
+  const rule = (value, more={}) => ({schemaVersion: 1, id: "blight", type: "Modifier", data: {domains: ["healing.received.ceiling"], value}, ...more});
+  const blighted = (value, rules, factor=1) => {
+    const actor = receiving([], {value});
+    actor.system.resources.health.max = 25;
+    const read = actor.getStatistic;
+    actor.getStatistic = (domain, {tags=[]}={}) => ((domain === "healing.received.ceiling")
+      ? new WildPathStatistic(domain, modifiersFromRuleElements({ruleElements: rules, domain, context: {tags, actorSystem: actor.system}}).modifiers
+        .map(modifier => new WildPathModifier(modifier)), {context: {tags, actorSystem: actor.system}})
+      : (domain === "healing.received.multiplier") ? {applied: [{domains: [domain], value: factor}]} : read(domain));
+    return actor;
+  };
+  const {modifiersFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {WildPathStatistic, WildPathModifier} = await import("../module/helpers/modifiers.mjs");
+  const after = async (actor, to, options) => (await heal(actor, to, options)).system.resources.health.value;
+  told.splice(0);
+  assert.equal(await after(blighted(4, [rule(0.5)]), 20), 12, "half of 25, rounded down");
+  assert.deepEqual(told.splice(0), ["WILDPATH.NOTIFY.HealingCeiling"]);
+  assert.equal(await after(blighted(4, [rule(0.5)]), 11), 11);
+  const less = blighted(4, [rule(0.5)]), read = less.getStatistic;
+  less.getStatistic = (domain, options) => ((domain === "healing.received") ? {applied: [boon(-5, null)]} : read(domain, options));
+  assert.equal(await after(less, 14), 9, "10 healed less 5, not the ceiling");
+  assert.deepEqual(told.splice(0), []);
+  assert.equal(await after(blighted(18, [rule(0.5)]), 22), 18, "what it already has stays");
+  assert.equal(await after(blighted(4, [rule(0.5), rule(0.2, {id: "rot"})]), 20), 5, "the lowest");
+  assert.equal(await after(blighted(4, [rule(0.5)], 0.5), 25, {wildpath: {healing: {tags: [], amount: 40}}}), 12, "half of the 40, then held");
+  assert.equal(await after(blighted(18, [rule(0.5, {predicate: {bloodied: true}})]), 22), 22, "not Bloodied");
+  assert.equal(await after(blighted(4, [rule(0.5, {predicate: {tagsAny: ["magical"]}})]), 20, {wildpath: {healing: {tags: ["medicine"], amount: 16}}}), 20);
+  assert.equal(await after(blighted(4, [rule(0.5)]), 20, {wildpath: {notHealing: true}}), 20, "gained with its maximum");
+  assert.equal(await after(blighted(4, [rule(0.5)]), 2), 2, "damage");
+  told.splice(0);
+  assert.deepEqual([rule(0.5), rule(1), rule(0), rule(50)].map(each => ruleIssues([each]).length), [0, 0, 1, 1]);
+});
+
+test("temporaryHealth.received adds to any Temporary Hit Points a creature is given, before they are compared with its own", async () => {
+  const {createActorHealingMutationPlan, rebaseActorDurabilityMutationPlan} = await import("../module/resolvers/durability-resolver.mjs");
+  const {foundryActorSystemSnapshot} = await import("../module/adapters/foundry-v14-actor-system-adapter.mjs");
+  const system = temp => ({resources: {health: {value: 10, max: 24, temp}}});
+  const snapshot = (temp, more) => foundryActorSystemSnapshot({system: system(temp), toObject: () => ({system: system(temp)}),
+    getStatistic: domain => ({totalModifier: (domain === "temporaryHealth.received") ? more : 0, applied: []})});
+  const give = (amount, type="temporary") => ({healingResult: {total: amount, byHealingType: {[type]: amount}}});
+  const to = (temp, more, amount, type) => createActorHealingMutationPlan(snapshot(temp, more), give(amount, type)).temporary?.to ?? null;
+  assert.deepEqual([to(0, 3, 5), to(0, 0, 5), to(6, 3, 5), to(6, 0, 5), to(0, -9, 5), to(0, 3, 5, "healing")], [8, 5, 8, null, null, null]);
+  assert.equal(Object.hasOwn(snapshot(0, 0), "temporaryHealthReceived"), false);
+  const plan = createActorHealingMutationPlan(snapshot(9, 3), give(5));
+  assert.equal(plan.temporary, undefined, "it has more");
+  assert.equal(rebaseActorDurabilityMutationPlan(snapshot(2, 3), plan).temporary.to, 8, "lost since: the whole 8 is given");
+  assert.equal(plan.to, 10, "no Hit Points");
+});

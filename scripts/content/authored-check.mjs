@@ -10,6 +10,7 @@ import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 import {flagsOf} from "./authored-flags.mjs";
 import {applyEntry, entriesOf, unnamed} from "./authored.mjs";
 import {lintsOf, some} from "./authored-lints.mjs";
+import {LANGUAGES} from "../../module/helpers/level-up.mjs";
 import {DAMAGE_TYPES, slugify} from "./dnd5e-to-wildpath.mjs";
 import {readPack} from "./packs.mjs";
 
@@ -44,7 +45,7 @@ const ALSO_READ_AT = {
   RollOutcome: "force damageTypes fromTypes critical margin threshold widen count dice once onlyWhen",
   ExtraDamage: "id natural minimum subtract damageTypes metadata",
   DamageDieMinimum: "minimum damageTypes",
-  DamageReduction: "amount damageTypes tags attackOnly from notFrom",
+  DamageReduction: "amount damageTypes tags attackOnly from notFrom limit",
   DamageAbsorption: "amount damageTypes tags attackOnly pool",
   GrantResistance: "from notFrom tags",
   GrantImmunity: "from notFrom heals",
@@ -89,7 +90,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
+  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "perceived", "passive(|.<id>)", "dc.(feature|escape)", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier|.received.ceiling)", "temporaryHealth.received", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "terrain.cost(|.<id>)", "grapple.drag(|.smaller)", "spells.prepared", "breath(|.multiplier|.minimum)", "carrying.(size|unburdened|capacity.multiplier)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*", "armor.(light|medium|heavy|shield)"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
@@ -164,14 +165,19 @@ export function wordsOf(items) {
     say("asked", value.hasCondition ?? [], value.missingCondition ?? []);
     say("spent", value.poolEmpty ?? [], value.poolLeft?.pool ?? value.poolLeft ?? [], value.poolBelowMax ?? []);
     say("named", value.hasFeature, value.itemCount?.items ?? []);
-    for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) fact(value[key].path, value[key].valuesPath);
+    for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) { fact(value[key].path, value[key].valuesPath); expression(value[key].value); }
+    say("skill", value.proficientSkill);
+    say("language", value.knowsLanguage);
+    counted(value.creatureCount);
     for ( const key of ["all", "any", "not"] ) predicate(value[key]);
     predicate(value.related?.predicate);
   };
+  // What a count of creatures asks of each.
+  const counted = filter => { say("asked", filter?.status); say("creature", filter?.creatureType); };
   // A rider's `{all: true}` is all of the damage.
   const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
-    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon", "proficientArmor", "itemCount", "timeOfDay", "related"].some(key => key in value);
-  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "spellcasting-modifier",
+    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon", "proficientArmor", "proficientSkill", "knowsLanguage", "itemCount", "creatureCount", "timeOfDay", "related"].some(key => key in value);
+  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "creature-count", "party-size", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {
     if ( Array.isArray(value) ) return value.forEach(expression);
@@ -180,6 +186,7 @@ export function wordsOf(items) {
     if ( /^ability-/.test(value.type) ) say("ability", value.ability);
     if ( /^resource-/.test(value.type) ) say("spent", value.resource);
     if ( value.type === "item-count" ) say("named", value.items ?? []);
+    if ( value.type === "creature-count" ) counted(value);
     Object.values(value).forEach(expression);
   };
   function walk(value, root, path = "") {
@@ -340,6 +347,9 @@ export function checkEntry(document, source, entry, known, others={}) {
   for ( const {data} of items.flatMap(item => item.system?.ruleElements ?? []).filter(rule => rule.type === "CreatureType") ) {
     if ( ![...CREATURE_TYPE_IDS, "object"].includes(data?.creatureType) ) checks.push(`"${data?.creatureType}" is no creature type (${CREATURE_TYPE_IDS.join(", ")})`);
   }
+  for ( const word of fresh("creature") ) if ( ![...CREATURE_TYPE_IDS, "object"].includes(word) ) checks.push(`"${word}" is no creature type (${CREATURE_TYPE_IDS.join(", ")})`);
+  for ( const word of fresh("skill") ) if ( !Object.hasOwn(WILDPATH.SKILLS, word) ) checks.push(`"${word}" is no skill (${Object.keys(WILDPATH.SKILLS).join(", ")})`);
+  for ( const word of fresh("language") ) if ( ![...LANGUAGES.standard, ...LANGUAGES.rare].includes(word) ) checks.push(`"${word}" is no language (${[...LANGUAGES.standard, ...LANGUAGES.rare].join(", ")})`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
   const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves", "attacks", "standing", "mounting", "crawling"]);
   for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|temporary-hit-points|hit-die(?:\.d\d+)?)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
