@@ -74,3 +74,10 @@ test("the d20 of an Initiative is a fact of initiative.rolled alone among the tu
   const trigger = event => told.rule({type: "Trigger", data: {event, predicate: is("event.data.natural", 20)}});
   assert.deepEqual(["initiative.rolled", "test.resolved", "turn.started"].map(trigger), [false, false, true]);
 });
+
+test("a save is tagged with each damage type its Action deals, spell or not, one still to be chosen aside", () => {
+  const tags = definition => saveContext(definition, "agility").context.tags;
+  const deals = (...types) => types.map(damageType => ({expression: 1, damageType}));
+  assert.deepEqual([tags({tags: ["breath"], damage: deals("fire", "cold", "fire")}), tags({tags: ["damage:fire"], damage: deals("fire")}), tags({damage: deals("{{type}}")}), tags(null)],
+    [["breath", "damage:fire", "damage:cold"], ["damage:fire"], [], []]);
+});

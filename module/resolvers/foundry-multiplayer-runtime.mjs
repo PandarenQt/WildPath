@@ -6,7 +6,7 @@ import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
-import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
+import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {closeFoundryPrompt, createFoundryV14PromptAdapter, setPassBackAvailable} from "../adapters/foundry-v14-prompt-adapter.mjs";
@@ -1170,7 +1170,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const prepareSaver = (prepared, key, saver) => {
     const {ability, covered} = prepareTargetSave(prepared, key, saver);
     const saving = saveContext(saver.definition, ability, saver.saverToken, {saver: saver.targetActor, source: actor, sourceToken, game});
-    const asked = saver.targetActor.getSituations?.((ability === "death") ? ["save.death"] : ["save", `save.${ability}`], saving) ?? [];
+    const domains = (ability === "death") ? ["save.death"] : ["save", `save.${ability}`];
+    // Its own rules' situations, and those of the Action's own rules for its saver.
+    const asked = uniqueStrings([...(saver.targetActor.getSituations?.(domains, saving) ?? []), ...situationsFromRuleElements(
+      [{ruleElements: [...(saver.definition.save.rollModes ?? []), ...(saver.definition.save.rollOutcomes ?? [])]}],
+      {domains, context: saverContext(saver.targetActor, saving.context)})]);
     if ( asked.length ) {
       (prepared.situationsByTarget ??= {})[key] = asked;
       situational[key] = situations => {
@@ -4036,8 +4040,12 @@ export function checkContext(actor, {ability=null, skill=null, tool=null}={}) {
     ...(tool ? {tool} : {}), proficient: checkProficiency(actor, {skill, tool}) >= 1};
 }
 
+/** The damage types an Action deals, as tags (`damage:fire`) its save is known by; one still to be chosen is none. */
+const damageTags = definition => uniqueStrings(normalizeArray(definition?.damage).map(entry => entry?.damageType).filter(type => type && !String(type).includes("{{")))
+  .map(type => `damage:${type}`).filter(tag => !definition.tags?.includes(tag));
+
 /**
- * What a save's RuleElement predicates see: its ability, and the Action's tags. Every spell is `magical` too, so
+ * What a save's RuleElement predicates see: its ability, and the Action's tags and damage types (`damage:fire`). Every spell is `magical` too, so
  * Magic Resistance (`{tagsAny: ["magical"]}`) covers spells and Actions tagged `magical` (a magic item's).
  * `save.fromSource`: the conditions the saver bears from the Action's user (`{eldritch-struck: true}`: Eldritch Strike).
  * `save.fighting`: the saver's Token is a Combatant of a started combat, hostile to the user's Token ("Advantage if
@@ -4067,7 +4075,7 @@ export function saveContext(definition, ability, token=null, {saver=null, source
     get resists() { return damageTypeFacts(saver, "resistances", token?.document ?? token); }, get immuneTo() { return damageTypeFacts(saver, "immunities", token?.document ?? token); },
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
-    tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
+    tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...damageTags(definition), ...against],
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }
 
@@ -4910,7 +4918,7 @@ function saveOffers(saver, system, saverToken, game, {payers, target, context, d
   const chooser = ROLL_AUTHORITY.TARGET_CONTROLLER;
   // `spentTags`: the Action's chosen tags, so a held die its caster added to the spell is not offered again on its own save.
   const own = withTestOffers(withAddedDice(inspirationOffer(saver, system, game, {chooser, payers}), saver, game,
-    {chooser, target, test, context, tags: spentTags}), saver, system, game, test, {chooser, tags: definition.tags ?? [], context, register});
+    {chooser, target, test, context, tags: spentTags}), saver, system, game, test, {chooser, tags: [...(definition.tags ?? []), ...damageTags(definition)], context, register});
   return withAllyTestOffers(own, saverToken, definition, game, test, {chooser, register, context});
 }
 

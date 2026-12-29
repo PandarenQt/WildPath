@@ -1363,7 +1363,7 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   a save failed by N or more. An attack's margin is `event.data.attackResults.0.margin` on `attack.hit` and `attack.miss`.
 - on a save, the Action's `tags`, where every spell is also `magical`. Magic Resistance is `{tagsAny: ["magical"]}` on
   `save`: it covers spells and any Action tagged `magical` (the converter tags a magic item's Actions).
-- on a save, `against:<condition>` (2026-10-31): each condition a failure gives, and each one a repeated save ends
+- on a save, `damage:<type>` for each damage type its Action deals (a spell, a breath, a trap), and `against:<condition>` (2026-10-31): each condition a failure gives, and each one a repeated save ends
   (`save.against`, from its effects' statuses). "Advantage on saving throws to avoid or end the Poisoned condition"
   (Dwarven Resilience, Brave, Fey Ancestry, Antitoxin) is `{tagsAny: ["against:poisoned"]}` on `save`; the converter
   reads that 2024 wording (`savesAgainstRules`), unless it says "not".
@@ -1835,7 +1835,8 @@ its saver, read by `saveRollModesFor` with the rest (optional, absent on most Ac
 `save.fighting`: the saver's Token is a Combatant of any started combat (not only the one the authority views), hostile to
 the user's Token. The converter writes Charm Person's and the Dominate spells' "Advantage if you or your allies (2014: your
 companions) are fighting it" as `{equals: {path:
-"save.fighting", value: true}}`. Only the first save reads it: a repeated save keeps its ability, DC and tags, not its
+"save.fighting", value: true}}`. One with `onlyWhen` ("you are standing on ice"), here or in `save.rollOutcomes`, is asked of the saver's
+roller with the saver's own. Only the first save reads it: a repeated save keeps its ability, DC and tags, not its
 Action's roll modes. Allies fighting it while the caster is out of the combat, or before initiative, are the GM's call.
 
 **An Action's own save outcomes (2026-11-22, Q126 (b)).** `save.rollOutcomes` beside it holds ordinary `RollOutcome`

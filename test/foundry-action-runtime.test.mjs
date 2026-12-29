@@ -5143,6 +5143,17 @@ test("situational rules: a check's and each saver's are listed for its roller, a
   const {rollMode, expected} = state.pendingRequests[0].payload.rollRequest;
   assert.deepEqual([rollMode, expected.modifierTotal], ["advantage", 4]);
 
+  // The Action's own rule for its saver is asked with it, and counts once said to hold.
+  const icy = syntheticRuntimeFixture(t, {...save, save: {...save.save, rollModes: [{schemaVersion: 1, id: "ice", type: "RollMode", data: {domains: ["save"], mode: "disadvantage", onlyWhen: "on ice"}}],
+    rollOutcomes: [{schemaVersion: 1, id: "seen", type: "RollOutcome", data: {domains: ["save.wits"], outcome: "automatic-failure", onlyWhen: "it never saw this coming"}}]}});
+  situational(icy.targetActor, "against cold", "advantage");
+  const iced = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: icy.game, intent: icy.intent});
+  assert.equal(iced.ok, true, iced.reason);
+  assert.deepEqual([iced.options.save.situationsByTarget["target-token"], iced.options.save.rollModesByTarget["target-token"], iced.options.save.outcomesByTarget],
+    [["against cold", "on ice", "it never saw this coming"], "normal", {}]);
+  assert.deepEqual(iced.services.situationChange("target-token", ["on ice"]).rollModeSources, ["disadvantage"]);
+  assert.equal(iced.services.situationChange("target-token", ["it never saw this coming"]).outcome, "automatic-failure");
+
   const check = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-pick", label: "Pick", costs: {allOf: []}, targeting: {type: "self"},
     check: {ability: "agility", dc: {value: 15}}});
   situational(check.sourceActor, "opening a lock", "disadvantage");
