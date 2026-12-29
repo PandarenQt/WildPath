@@ -54,6 +54,14 @@ export function summonerOf(actor, {fromUuidSync=globalThis.fromUuidSync, game=gl
   return summonerFromToken(summonTokenOf(actor, game), fromUuidSync);
 }
 
+/**
+ * The characters a player owns: the party (resting, encounter budgets and XP, Bastion turns, crafting, Heroic Inspiration
+ * payers, the `party-size` value). A summoned creature is never one, a copy of a character included (Q137 (f)).
+ */
+export function partyMembers(actors=[]) {
+  return [...actors].filter(actor => (actor?.type === "character") && actor.hasPlayerOwner && (actor.system?.companion?.kind !== "summon"));
+}
+
 /** The Tokens of `actor`: an unlinked Token's Actor's own, else every Token linked to it on any Scene. None is asked for its Actor. */
 export function tokensOf(actor, game=globalThis.game) {
   if ( actor.token ) return [actor.token];

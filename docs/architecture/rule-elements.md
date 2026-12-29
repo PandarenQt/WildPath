@@ -302,6 +302,29 @@ attuned to, equipped or not; at least 1 when unsaid. The value `{type: "item-cou
 gives it counts their bearer's. Pieces share one pool when each carries the same `GrantResource`, with the same rule `id` and
 `resourceId`: it is granted once while any of them counts. Another rule id on the same pool adds to its maximum.
 
+**Skills and languages (2026-12-29).** `{proficientSkill: "<skill>"}` holds when its creature is proficient in the skill, by its own
+training or a `Proficiency` on `check.<skill>` (half is none), as `proficientTool` does for a tool. `{knowsLanguage: "<language>"}` holds
+when it knows the language, by its training ("standard" and "rare" are all of them) or a `GrantLanguage` of that language; understanding
+every language, or Telepathy, is not knowing one. Both read on a target too (`targeting.eligible`) and inside `related`.
+
+**A limit worked out (2026-12-29).** The `value` of `atMost` and `atLeast` may be a ValueExpression, worked out in the predicate's own
+context: `{atMost: {path: "actor.system.resources.health.value", value: {type: "class-level", class: "monk"}}}`, a pool
+(`resource-current`), an ability score, a sum. One that can't be read fails; a malformed one is invalid. A reaction's is worked out on its creature as it is offered
+(`bindOwn`, `bindRelated`), but for the parts that read the event.
+
+**Counting creatures (2026-12-29).** The value `{type: "creature-count", within?, side?, creatureType?, status?, around?}` is how many other
+creatures on the Scene fit: `within` feet, `side` "enemies" or "allies" by disposition (any when unsaid), a creature type, a status. Never
+the creature itself, a dead or GM-hidden one, one on another plane, a vehicle or an object (but `creatureType: "object"`). The predicate
+`{creatureCount: {<the same>, atLeast?, atMost?}}` is at least 1 when neither limit is said.
+- `around: "target"`, in an attack's rules, counts around the creature attacked and leaves it out beside the attacker, sides still the
+  attacker's: a target standing alone is `{creatureCount: {within: 5, around: "target", atMost: 0}}` (the row's "nobody but the attacker is
+  within 5 feet of the target"). As the target sees sides, it is `{type: "related", creature: "target", value: {type: "creature-count", ...}}`.
+- A cap is a `min`: `{type: "min", terms: [{type: "creature-count", side: "enemies", within: 10}, 5]}`.
+- It is counted as a roll is made, as an Action is read (`withCounts`) and as `requires` or a Trigger is judged. What is worked out as a
+  creature is prepared (Speed, maximums, pools, senses) counts nobody: a predicate fails and a value is 0, as no move prepares it again.
+- `{type: "party-size"}` is the number of characters the players own (`partyMembers`; never a summon). It works in prepared numbers too: a
+  Modifier on `resources.health.max`. shortcut: such a maximum follows a change of the party at its creature's next preparation.
+
 **Wearing (2026-10-31).** `{wearing: {armor?, shield?, light?, medium?, heavy?}}`, each true or false, reads its creature's equipped
 gear (`actor.items`): `armor` is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` (2026-12-06) that category only; `metal` (2026-12-25) armor or a Shield of metal: as its sheet
 says (`flags.wildpath.metal`, "yes" or "no"), else Heavy armor, and Medium armor whose source identifier has no "hide".

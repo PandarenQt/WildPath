@@ -63,9 +63,10 @@ const oneOf = (ways: string[]) => new Intl.ListFormat(gameLanguage(), {type: "di
 /** A formula's terms as a reader says them: "2d8 + spellcasting modifier". `pools` names a creature's pools by id. */
 export function wordedFormula(formula: string, localize: Localize, pools: ReadonlyMap<string, string> = new Map()): string {
   const term = (key: string, data: Record<string, unknown> = {}) => fill(localize, `WILDPATH.PROMPT.Configure.Term.${key}`, data);
-  return formula.replace(/\b(mod|score|level|resource|resourcemax)\(([^()]+)\)|\b(spellmod|prof|level)\b/gu, (_, call: string | undefined, id: string, word: string) => {
-    if ( !call ) return term({spellmod: "Spellcasting", prof: "Proficiency"}[word] ?? "Level");
+  return formula.replace(/\b(mod|score|level|resource|resourcemax|enemies|allies|creatures)\(([^()]+)\)|\b(spellmod|prof|level|party)\b/gu, (_, call: string | undefined, id: string, word: string) => {
+    if ( !call ) return term({spellmod: "Spellcasting", prof: "Proficiency", party: "Party"}[word] ?? "Level");
     if ( call === "level" ) return term("ClassLevel", {class: capitalized(id)});
+    if ( ["enemies", "allies", "creatures"].includes(call) ) return term(`Near.${call}`, {feet: id});
     if ( call.startsWith("resource") ) return term((call === "resource") ? "PoolLeft" : "PoolMaximum", {pool: pools.get(id) || id});
     return term((call === "mod") ? "Ability" : "Score", {ability: wordFor(localize, "ABILITIES", capitalized(id), id)});
   });

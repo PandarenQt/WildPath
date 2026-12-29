@@ -3,8 +3,8 @@ import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
-import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
-import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
@@ -540,6 +540,19 @@ export default class WildPathActor extends Actor {
       return (summoner.getSummonRules?.(token.flags.wildpath.summon.tags ?? []) ?? [])
         .map(entry => ({ruleElements: entry.rules, source: entry.source?.parent ?? entry.source}));
     });
+  }
+
+  /**
+   * How many other creatures fit `filter` around it, or around `around` on its Scene, sides as it sees them (the `creature-count`
+   * value and the `creatureCount` predicate: auras' countCreatures); 0 with no Token of its own. Null when that other one has none
+   * there, and while its data is prepared: a Token's move prepares nothing again, so nothing prepared may keep the number.
+   */
+  countCreatures(filter={}, around=this) {
+    if ( PREPARING.has(this) ) return null;
+    const token = creatureToken(this);
+    if ( (around === this) || !token ) return token ? countCreatures(token, filter) : (around === this) ? 0 : null;
+    const other = creatureTokens(around).find(entry => entry.parent?.id === token.parent?.id);
+    return other ? countCreatures(token, filter, other) : null;
   }
 
   /** The rule owners (`{ruleElements, source}`) the auras around its Tokens grant it (game.wildpath.auras). */

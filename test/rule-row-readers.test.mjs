@@ -120,6 +120,7 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
   const facts = {"@magical": {tags: ["magical"]}, "@allyNearTarget": {attack: {allyNearTarget: true}}, "@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true},
     "@targetFlying": {attack: {targetFlying: true}}, "@targetConcentrating": {attack: {targetConcentrating: true}}, "@targetLarger": {attack: {targetLargerBy: 1}},
     "@firstAttack": {attack: {attackedThisTurn: false}}, "@enemiesNear": {enemiesWithin: {5: 2}},
+    "@targetAlone": {alone: true, related: {target: {}}},
     "@day": {worldHour: 12}, "@night": {worldHour: 23},
     "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
   // What a creature without the rule rolls while each holds, worked out once.
@@ -131,6 +132,7 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
       const {tags=[], ...seen} = facts[key] ?? (key.startsWith("@target:") ? {attack: {targetType: key.slice("@target:".length)}} : {});
       const held = {attack: {}, ...seen};
       const roll = actor => {
+        if ( held.alone ) actor.countCreatures = () => 0;
         if ( key === "@bloodied" ) actor.system.resources.health = {value: 5, max: 10};
         for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
         return everyRoll(actor, {context: held});

@@ -83,6 +83,9 @@ function known(creature: Speaker | null | undefined, spoken = true): Set<string>
   return keys;
 }
 
+/** Whether `creature` (an Actor, or its data) knows `language` (`draconic`) itself: understanding every one (Tongues, Comprehend Languages) or Telepathy is not knowing it. */
+export const knowsLanguage = (creature: Data | null | undefined, language: string) => known(speakerOf(creature)).has(language.trim().toLowerCase());
+
 /** Whether it knows at least one language (Telepathy and Tongues reach only such a creature). */
 function speaksAny(creature: Speaker | null | undefined) {
   return [...known(creature)].some(language => (language !== "telepathy") && (language !== "beasts"));

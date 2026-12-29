@@ -23,7 +23,7 @@ import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {alliedTokens, enemiesWithin, tokenDistance} from "./foundry-v14-auras.mjs";
+import {alliedTokens, countCreatures, enemiesWithin, tokenDistance} from "./foundry-v14-auras.mjs";
 import {deadCreature, mountOf, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../config.mjs";
 
@@ -347,7 +347,10 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
     items: token?.actor?.items ?? [],
     // Its tools, so `{proficientTool: ...}` reads.
     getProficiencies: (domains: string[]) => (token?.actor as {getProficiencies?(domains: string[]): unknown[]} | null | undefined)?.getProficiencies?.(domains) ?? [],
-    system: {details: token?.actor?.system?.details ?? {}, abilities: (token?.actor?.system as {abilities?: unknown} | undefined)?.abilities ?? {}, training: (token?.actor?.system as {training?: unknown} | undefined)?.training ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
+    // Its languages and the creatures around it, for `knowsLanguage` and `creatureCount`.
+    getGrantedLanguages: () => (token?.actor as {getGrantedLanguages?(): unknown[]} | null | undefined)?.getGrantedLanguages?.() ?? [],
+    countCreatures: (filter: Data) => countCreatures(token as never, filter),
+    system: {skills: (token?.actor?.system as {skills?: unknown} | undefined)?.skills ?? {}, details: token?.actor?.system?.details ?? {}, abilities: (token?.actor?.system as {abilities?: unknown} | undefined)?.abilities ?? {}, training: (token?.actor?.system as {training?: unknown} | undefined)?.training ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
       // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
       resources: {health: token?.actor?.system?.resources?.health ?? {}}}},
     // Missing any Hit Points ("a creature that is hurt").

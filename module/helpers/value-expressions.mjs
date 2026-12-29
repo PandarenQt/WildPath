@@ -6,7 +6,7 @@
  * serialize, validate, and migrate.
  */
 import {deriveClassData} from "./spellcasting.mjs";
-import {relatedContext, relatedCreature} from "./related-creatures.mjs";
+import {partyMembers, relatedContext, relatedCreature} from "./related-creatures.mjs";
 import {resolvePath} from "./values.mjs";
 
 export const VALUE_EXPRESSION_CODES = Object.freeze({
@@ -53,6 +53,21 @@ export function evaluateValueExpression(expression, context={}) {
       return evaluateClassLevel(expression, context);
     case "item-count":
       return evaluateItemCount(expression, context);
+    case "creature-count": {
+      const {type: _type, ...filter} = expression;
+      const {reason, count} = creaturesCounted(filter, context);
+      if ( reason ) return fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, `A creature-count ${reason}`);
+      // Around a target where no attack names one yet (an aura's bearer working its numbers out), it waits.
+      const known = !filter.around || (context.related?.[filter.around] !== undefined);
+      return (known && (typeof context.actor?.countCreatures === "function")) ? ok(count ?? 0)
+        : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, "No creature to count around.");
+    }
+    // How many characters the players own (partyMembers): a monster's Hit Points or a hazard's dice by the party's size.
+    // shortcut: a maximum worked out as a creature is prepared follows the party at its next preparation; prepare them on createActor when a table needs it.
+    case "party-size": {
+      const size = context.partySize ?? (globalThis.game?.actors ? partyMembers(globalThis.game.actors).length : null);
+      return Number.isFinite(size) ? ok(size) : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, "No party to count.");
+    }
     case "spellcasting-modifier":
     case "spellcastingModifier":
       return evaluateSpellcastingModifier(expression, context);
@@ -464,6 +479,61 @@ function evaluateItemCount({type: _type, items, attuned, ...other}, context) {
   }
   const held = activeIdentifiers(context, {attuned: attuned === true});
   return ok([...new Set(items)].filter(item => held.has(item)).length);
+}
+
+/** Whose side a counted creature is on, as its counter sees it; unsaid is any. */
+export const COUNTED_SIDES = Object.freeze(["enemies", "allies"]);
+
+/**
+ * How many other creatures fit `filter` (the `creature-count` value and the `creatureCount` predicate): `{within?: feet, side?,
+ * creatureType?, status?, around?: "target"}`, counted on the Scene (WildPathActor#countCreatures) around its creature or, in an
+ * attack's rules, around the creature attacked, which then doesn't count either. `reason`: why the filter is none; `count`:
+ * null where nothing can be counted (no creature, no target, data being prepared).
+ * @returns {{reason?: string, count?: number|null}}
+ */
+export function creaturesCounted(filter, context={}) {
+  const {within, side, creatureType, status, around, ...other} = filter;
+  const text = value => (value === undefined) || ((typeof value === "string") && Boolean(value.trim()));
+  if ( Object.keys(other).length || !((within === undefined) || ((typeof within === "number") && (within > 0) && Number.isFinite(within)))
+    || !((side === undefined) || COUNTED_SIDES.includes(side)) || !text(creatureType) || !text(status) || !((around === undefined) || (around === "target")) ) {
+    return {reason: `takes within (feet), side (${COUNTED_SIDES.join(" or ")}), creatureType, status and around ("target").`};
+  }
+  const centre = around ? relatedCreature(around, context) : context.actor;
+  return {count: (centre && context.actor?.countCreatures?.({within, side, creatureType, status}, centre)) ?? null};
+}
+
+/** Whether a value in `expression` is a path, or a creature of an attack, that `context` does not know. */
+export function readsUnknownPath(expression, context) {
+  if ( Array.isArray(expression) ) return expression.some(entry => readsUnknownPath(entry, context));
+  if ( !expression || (typeof expression !== "object") ) return false;
+  if ( expression.type === "context" ) return !Number.isFinite(resolvePath(context, expression.path));
+  if ( expression.type === "related" ) return !relatedCreature(expression.creature, context);
+  if ( expression.around ) return !relatedCreature(expression.around, context);
+  return Object.values(expression).some(entry => readsUnknownPath(entry, context));
+}
+
+const COUNTS = /"(?:item-count|creature-count|party-size)"/;
+
+/**
+ * `data` (an Action, a damage expression) with each count in it (`item-count`, `creature-count`, `party-size`) written in as its
+ * number now: what resolves it later reads a snapshot of its creature's data, which has no Items and no Scene. Rules it gives
+ * (`ruleElements`) keep theirs, counted on the creature that has them, and so does a related creature's value, but for one
+ * that counts creatures and can be read here. A count around a target waits where no attack names one (`related.target`).
+ */
+export function withCounts(data, context) {
+  if ( !data || !COUNTS.test(JSON.stringify(data)) ) return data;
+  const counted = value => {
+    if ( Array.isArray(value) ) return value.map(counted);
+    if ( !value || (typeof value !== "object") ) return value;
+    if ( ["item-count", "creature-count", "party-size"].includes(value.type)
+      || ((value.type === "related") && /"(?:creature-count|party-size)"/.test(JSON.stringify(value))) ) {
+      const count = evaluateValueExpression(value, context);
+      if ( count.ok ) return {type: "constant", value: count.value};
+    }
+    if ( value.type === "related" ) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, (key === "ruleElements") ? entry : counted(entry)]));
+  };
+  return counted(data);
 }
 
 function resolveClassLevel(classKey, context) {

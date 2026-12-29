@@ -471,7 +471,12 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [marked({statuses: ["sparked"]}), /ends "humming-lamp-spent" too/, marked({tags: ["spark"]})],
     [rule("AttunementRequirement", {label: "a bard", alignment: "good"}), /alignment/, rule("AttunementRequirement", {label: "a bard", classes: ["bard"]})],
     [rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "noon"}), /timeOfDay/, rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "night"})],
-    [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["humming-lamp", "longsword"], atLeast: 2}})]
+    [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["humming-lamp", "longsword"], atLeast: 2}})],
+    [rule("RollMode", {domains: ["save"], mode: "advantage"}, {creatureCount: {around: "target"}}), /target to count creatures around/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, {creatureCount: {around: "target"}})],
+    [rule("Modifier", {domains: ["resources.movement.max"], value: 5}, {creatureCount: {within: 5}}), /before a roll/, rule("Modifier", {domains: ["check"], value: 5}, {creatureCount: {within: 5}})],
+    [rule("Modifier", {domains: ["check"], valueExpression: {type: "creature-count", creatureType: "wolf"}}), /"wolf" is no creature type/, rule("Modifier", {domains: ["check"], valueExpression: {type: "creature-count", creatureType: "beast"}})],
+    [rule("Modifier", {domains: ["check"], value: 1}, {proficientSkill: "sneaking"}), /is no skill/, rule("Modifier", {domains: ["check"], value: 1}, {proficientSkill: "stealth"})],
+    [rule("Modifier", {domains: ["check"], value: 1}, {knowsLanguage: "dragonish"}), /is no language/, rule("Modifier", {domains: ["check"], value: 1}, {knowsLanguage: "draconic"})]
   ] ) {
     assert.match(told(wrong), pattern);
     assert.equal(told(right), "", String(pattern));

@@ -50,11 +50,13 @@ const oneOf = (ways) => new Intl.ListFormat(gameLanguage(), { type: "disjunction
 /** A formula's terms as a reader says them: "2d8 + spellcasting modifier". `pools` names a creature's pools by id. */
 export function wordedFormula(formula, localize, pools = new Map()) {
     const term = (key, data = {}) => fill(localize, `WILDPATH.PROMPT.Configure.Term.${key}`, data);
-    return formula.replace(/\b(mod|score|level|resource|resourcemax)\(([^()]+)\)|\b(spellmod|prof|level)\b/gu, (_, call, id, word) => {
+    return formula.replace(/\b(mod|score|level|resource|resourcemax|enemies|allies|creatures)\(([^()]+)\)|\b(spellmod|prof|level|party)\b/gu, (_, call, id, word) => {
         if (!call)
-            return term({ spellmod: "Spellcasting", prof: "Proficiency" }[word] ?? "Level");
+            return term({ spellmod: "Spellcasting", prof: "Proficiency", party: "Party" }[word] ?? "Level");
         if (call === "level")
             return term("ClassLevel", { class: capitalized(id) });
+        if (["enemies", "allies", "creatures"].includes(call))
+            return term(`Near.${call}`, { feet: id });
         if (call.startsWith("resource"))
             return term((call === "resource") ? "PoolLeft" : "PoolMaximum", { pool: pools.get(id) || id });
         return term((call === "mod") ? "Ability" : "Score", { ability: wordFor(localize, "ABILITIES", capitalized(id), id) });

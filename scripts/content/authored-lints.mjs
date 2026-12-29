@@ -59,6 +59,8 @@ const neverSaid = value => some(value, ({equals, oneOf}) => [equals && [equals.p
   return words && asks[1].some(word => (typeof word === "string") && !word.includes("{{") && !words.includes(word)); }));
 /** `value` without the rules it gives: those answer events of their own. */
 const withoutRules = value => (Array.isArray(value) ? value.map(withoutRules) : isObject(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "ruleElements").map(([key, entry]) => [key, withoutRules(entry)])) : value);
+/** Whether a count of creatures in `value` (a `creature-count` value or a `creatureCount` predicate) passes `test`. */
+const countsCreatures = (value, test) => some(value, entry => ((entry.type === "creature-count") && test(entry)) || (isObject(entry.creatureCount) && test(entry.creatureCount)));
 const readsDice = value => readsPath(value, path => eventFact(path) === "dice");
 /** The components a choice's or an option's effects name (action-configuration.mjs, matchingDamageComponents). One that spends an amount may name none on purpose: it only spends. */
 const namedComponents = ({configuration}) => listed(configuration).flatMap(choice => [choice, ...listed(choice?.options)]).flatMap(own => listed(own?.effects))
@@ -103,6 +105,13 @@ export const LINTS = [
     && domainsOf(data).some(domain => /^(?:attack|damage|defense)/.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => NOT_ATTACK_TAGS.test(tag))},
   {says: "it is read without this fact of the roll: on attack and damage a bonus sees attack.*, on a save save.*, on a check check.*, on these, Initiative and Armor Class where it stands, and elsewhere none; a RollMode sees them all", rule: ({type, data, predicate}) => ["Modifier", "ExtraDamage"].includes(type)
     && domainsOf(data).some(domain => asksUnread(domain, [predicate, data.predicate, data.value, data.valueExpression, data.expression]))},
+  {says: "only an attack's rules know a target to count creatures around (around: \"target\"): a Modifier, RollMode, RollOutcome or ExtraDamage on attack, attacked or damage; an Action's own numbers count around its user", rule: ({type, data, predicate}) =>
+    countsCreatures([predicate, withoutRules({...data, action: null})], ({around}) => around === "target") && !(["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
+      ? domainsOf(data).every(domain => /^(?:attack|attacked|damage)(?:\.|$)/.test(domain) && (domain !== "damage.received")) : (type === "Aura")),
+  definition: definition => countsCreatures(withoutRules(definition), ({around}) => around === "target")},
+  {says: "creatures around it are not counted for what is worked out before a roll (Speed, maximums, pools, senses, armor), as no move works it out again: count them in a rule on a roll, in requires or in a Trigger", rule: ({type, data, predicate}) =>
+    (["GrantResource", "GrantMovement", "GrantSense", "ArmorClass", "AbilityScore"].includes(type) || ((type === "Modifier") && domainsOf(data).some(domain => /^(?:resources|movement|speed)(?:\.|$)/.test(domain))))
+      && countsCreatures([predicate, data], () => true)},
   {says: "a Modifier on Initiative, Concentration, Speed, resources, `perceived`, passive scores and `temporaryHealth.received` sees no tags: say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
     && domainsOf(data).some(domain => UNTAGGED.test(domain)) && tagsOf([predicate, data.predicate]).length},
   {says: "an automatic Trigger does not know {self}: it is always its own creature's event", rule: value => automation(value) && JSON.stringify(asked(value.data)).includes("{self}")},

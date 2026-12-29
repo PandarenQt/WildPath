@@ -6,7 +6,8 @@
  * around one representation.
  */
 import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
-import {activeIdentifiers, evaluateValueExpression} from "./value-expressions.mjs";
+import {VALUE_EXPRESSION_CODES, activeIdentifiers, creaturesCounted, evaluateValueExpression, readsUnknownPath} from "./value-expressions.mjs";
+import {knowsLanguage} from "./languages.mjs";
 import {WEAPONS, toolKey} from "./level-up.mjs";
 import {resolvePath} from "./values.mjs";
 
@@ -39,7 +40,10 @@ const PREDICATE_KEYS = new Set([
   "proficientTool",
   "proficientWeapon",
   "proficientArmor",
+  "proficientSkill",
+  "knowsLanguage",
   "itemCount",
+  "creatureCount",
   "timeOfDay",
   "related"
 ]);
@@ -90,7 +94,10 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateProficientTool(predicate, context),
     evaluateProficientGear("weapon", predicate, context),
     evaluateProficientGear("armor", predicate, context),
+    evaluateProficientSkill(predicate, context),
+    evaluateKnowsLanguage(predicate, context),
     evaluateItemCount(predicate, context),
+    evaluateCreatureCount(predicate, context),
     evaluateTimeOfDay(predicate, context)
   ];
   return tests.find(result => !result.ok) ?? pass();
@@ -143,12 +150,26 @@ export function bindRelated(predicate, context={}) {
     const result = evaluateRelated(predicate.related, context);
     return (result.code === PREDICATE_CODES.INVALID) ? predicate : (result.ok ? {all: []} : {any: []});
   }
-  return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindRelated(value, context) : value]));
+  return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindRelated(value, context) : boundLimit(key, value, context)]));
+}
+
+/** A limit (`atMost`, `atLeast`) whose `value` is an expression, with what `context` can work out of it now written in; any other part as it is. */
+function boundLimit(key, limit, context) {
+  if ( !["atMost", "atLeast"].includes(key) || !isPlainObject(limit?.value) ) return limit;
+  const bound = value => {
+    if ( Array.isArray(value) ) return value.map(bound);
+    if ( !isPlainObject(value) ) return value;
+    // One that also reads the event, or an attack's creatures, waits for them, its other parts worked out.
+    const worked = readsUnknownPath(value, context) ? null : evaluateValueExpression(value, context);
+    if ( worked?.ok ) return {type: "constant", value: worked.value};
+    return (value.type === "related") ? value : Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, bound(entry)]));
+  };
+  return {...limit, value: bound(limit.value)};
 }
 
 /** What only the rule's own creature can answer: its conditions, pools, Hit Points, gear and features. */
 const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "proficientWeapon",
-  "proficientArmor", "itemCount"]);
+  "proficientArmor", "proficientSkill", "knowsLanguage", "itemCount", "creatureCount"]);
 
 /** `predicate` with each part only the rule's creature can answer judged now against `context`, as bindRelated does its `related` parts. */
 export function bindOwn(predicate, context={}) {
@@ -157,7 +178,7 @@ export function bindOwn(predicate, context={}) {
   const entries = Object.entries(predicate);
   const own = entries.filter(([key]) => OWN_KEYS.includes(key));
   const rest = Object.fromEntries(entries.filter(([key]) => !OWN_KEYS.includes(key))
-    .map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindOwn(value, context) : value]));
+    .map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindOwn(value, context) : boundLimit(key, value, context)]));
   if ( !own.length ) return rest;
   const result = evaluatePredicate(Object.fromEntries(own), context);
   if ( result.code === PREDICATE_CODES.INVALID ) return predicate;
@@ -203,16 +224,19 @@ function evaluateEquals(predicate, context) {
 
 /**
  * `atMost: {path, value}`: the number at `path` is at most `value` (Retaliation: the damager within 5 ft); `atLeast`: at
- * least (Daze: once it has moved, `movement.spent` >= 1).
+ * least (Daze: once it has moved, `movement.spent` >= 1). `value` may be a ValueExpression, worked out in the same context
+ * (its creature's level, an ability score, what is left of a pool); one that can't be read there fails.
  */
 function evaluateLimit(key, words, holds, predicate, context) {
   if ( !(key in predicate) ) return pass();
   const limit = predicate[key];
-  if ( !isPlainObject(limit) || !("path" in limit) || !Number.isFinite(Number(limit.value)) ) {
-    return invalid(`Predicate '${key}' must include a path and a numeric value.`);
+  if ( !isPlainObject(limit) || !("path" in limit) || !(isPlainObject(limit.value) || Number.isFinite(Number(limit.value))) ) {
+    return invalid(`Predicate '${key}' must include a path and a value: a number or a ValueExpression.`);
   }
+  const worked = isPlainObject(limit.value) ? evaluateValueExpression(limit.value, context) : {ok: true, value: Number(limit.value)};
+  if ( worked.code === VALUE_EXPRESSION_CODES.INVALID_EXPRESSION ) return invalid(`Predicate '${key}': ${worked.reason}`);
   const value = resolvePath(context, limit.path);
-  return (Number.isFinite(value) && holds(value, Number(limit.value))) ? pass() : fail(`${limit.path} was not ${words} ${limit.value}`);
+  return (worked.ok && Number.isFinite(value) && holds(value, worked.value)) ? pass() : fail(`${limit.path} was not ${words} ${worked.ok ? worked.value : "a number known here"}`);
 }
 
 /**
@@ -308,11 +332,17 @@ export function toolProficiencyLevels(actor, tool, system=actor?.system) {
 
 /** The levels of a creature's `Proficiency` rules on a domain that `matches`, none while `asked` is already being worked out. */
 function ruleProficiencyLevels(actor, asked, matches) {
+  if ( typeof actor?.getProficiencies !== "function" ) return [];
+  return whileAsking(actor, asked, () => actor.getProficiencies().filter(entry => entry.domains.some(matches)).map(entry => entry.level), []);
+}
+
+/** What `answer` gives, or `otherwise` while `asked` is already being worked out for `actor`. */
+function whileAsking(actor, asked, answer, otherwise) {
   const asking = ASKING.get(actor) ?? new Set();
-  if ( (typeof actor?.getProficiencies !== "function") || asking.has(asked) ) return [];
+  if ( asking.has(asked) ) return otherwise;
   ASKING.set(actor, asking.add(asked));
   try {
-    return actor.getProficiencies().filter(entry => entry.domains.some(matches)).map(entry => entry.level);
+    return answer();
   } finally {
     asking.delete(asked);
   }
@@ -351,6 +381,43 @@ function evaluateProficientGear(kind, predicate, context) {
   const has = names.some(name => own.includes(name))
     || ruleProficiencyLevels(context.actor, `${kind}.${wanted}`, domain => names.some(name => domain === `${kind}.${name}`)).some(level => level !== "half");
   return has ? pass() : fail(`not proficient with ${(kind === "weapon") ? "the weapon" : "the armor"} ${wanted}`);
+}
+
+/**
+ * Whether its creature is proficient in a skill, by its key (`proficientSkill: "stealth"`): by its own training or a rule's
+ * `Proficiency` on `check.<skill>`. Half proficiency is none; no creature to read fails.
+ */
+function evaluateProficientSkill(predicate, context) {
+  if ( !("proficientSkill" in predicate) ) return pass();
+  const wanted = predicate.proficientSkill;
+  if ( (typeof wanted !== "string") || !wanted.trim() ) return invalid("Predicate 'proficientSkill' must be a skill's key.");
+  const own = Number((context.actorSystem ?? context.actor?.system)?.skills?.[wanted]?.proficiency) || 0;
+  return ((own >= 1) || ruleProficiencyLevels(context.actor, `check.${wanted}`, domain => domain === `check.${wanted}`).some(level => level !== "half"))
+    ? pass() : fail(`not proficient in ${wanted}`);
+}
+
+/** Whether its creature knows a language, by its key (`knowsLanguage: "draconic"`; helpers/languages.mts); no creature to read fails. */
+function evaluateKnowsLanguage(predicate, context) {
+  if ( !("knowsLanguage" in predicate) ) return pass();
+  const wanted = predicate.knowsLanguage;
+  if ( (typeof wanted !== "string") || !wanted.trim() ) return invalid("Predicate 'knowsLanguage' must be a language's key.");
+  const reader = context.actor ?? (context.actorSystem ? {system: context.actorSystem} : null);
+  return (reader && whileAsking(reader, "languages", () => knowsLanguage(reader, wanted), false)) ? pass() : fail(`does not know ${wanted}`);
+}
+
+/**
+ * How many other creatures fit (`creatureCount: {within?, side?, creatureType?, status?, around?: "target", atLeast?, atMost?}`),
+ * as the `creature-count` value counts them: at least 1 when neither limit is said, so `{within: 5, around: "target",
+ * atMost: 0}` is a target standing alone. It fails where nothing can be counted: no creature, or no target.
+ */
+function evaluateCreatureCount(predicate, context) {
+  if ( !("creatureCount" in predicate) ) return pass();
+  const {atMost=Infinity, atLeast=(atMost === Infinity) ? 1 : 0, ...filter} = isPlainObject(predicate.creatureCount) ? predicate.creatureCount : {type: null};
+  const {reason, count} = creaturesCounted(filter, context);
+  if ( reason || (typeof atLeast !== "number") || (typeof atMost !== "number") || !(atLeast <= atMost) ) {
+    return invalid(`Predicate 'creatureCount': ${reason ?? "atLeast and atMost are numbers, the first no higher."}`);
+  }
+  return ((count !== null) && (count >= atLeast) && (count <= atMost)) ? pass() : fail(`${count ?? "no"} creatures counted`);
 }
 
 /**

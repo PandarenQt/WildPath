@@ -2,7 +2,7 @@ import {AUTOMATION_EVENT_TYPES, createTriggerDefinition} from "./automation-even
 import {durationSeconds} from "./combat-timeline.mjs";
 import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
-import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows, withCounts} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
 import {ACTING_CREATURES} from "./related-creatures.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -1115,7 +1115,7 @@ function grantMovementRuleElement(ruleElement, context) {
  * With `subtract` it is a penalty (Ray of Enfeeblement's 1d8 less damage): rolled with the rest, then taken off it, down to
  * `minimum` (Reduce's 1; 0 when unset).
  */
-function extraDamageRuleElement(ruleElement) {
+function extraDamageRuleElement(ruleElement, context={}) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain);
   const expression = data.expression ?? data.valueExpression ?? null;
@@ -1136,8 +1136,10 @@ function extraDamageRuleElement(ruleElement) {
   if ( (data.damageTypes != null) && !damageTypes.length ) {
     return handlerFailure("ExtraDamage RuleElement damageTypes must list damage types.");
   }
+  // Damage that is no attack's names no target to count around: none.
+  const counted = withCounts(clonePlain(expression), {...context, related: {target: null, ...context.related}});
   return success({
-    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? damageTypes[0] ?? null,
+    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: counted, damageType: data.damageType ?? damageTypes[0] ?? null,
       ...(damageTypes.length > 1 ? {damageTypes} : {}),
       once: data.once ?? null, ...(data.replacesBase === true ? {replacesBase: true} : {}), ...(data.natural ? {natural: data.natural} : {}),
       ...(data.subtract === true ? {subtract: true, ...(Number(data.minimum) > 0 ? {minimum: Math.trunc(data.minimum)} : {})} : {}),

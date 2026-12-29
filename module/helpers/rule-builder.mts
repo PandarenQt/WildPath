@@ -154,6 +154,7 @@ export const TARGET_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   "@targetLarger": {atLeast: {path: "attack.targetLargerBy", value: 1}},
   "@firstAttack": {equals: {path: "attack.attackedThisTurn", value: false}},
   "@targetMetal": {related: {creature: "target", predicate: {wearing: {metal: true}}}},
+  "@targetAlone": {creatureCount: {within: 5, around: "target", atMost: 0}},
   "@enemiesNear": {atLeast: {path: "enemiesWithin.5", value: 2}},
   ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, {equals: {path: "attack.targetType", value: type}}]))
 });
@@ -189,8 +190,9 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   if ( !["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind) ) return own;
   // A melee attack is never a ranged one.
   const never = domain.endsWith(".melee") ? "@ranged" : (domain.endsWith(".ranged") ? "@melee" : "");
-  // The enemies counted are the attacker's, so a rule on attacks against its creature is not offered them.
-  const targets = TARGET_KINDS.includes(kind) ? Object.keys(TARGET_PREDICATES).filter(key => (family !== "attacked") || (key !== "@enemiesNear")) : [];
+  // The enemies counted are the attacker's, and a target alone stands apart from its attacker's other foes and friends, so a
+  // rule on attacks against its creature is not offered them.
+  const targets = TARGET_KINDS.includes(kind) ? Object.keys(TARGET_PREDICATES).filter(key => (family !== "attacked") || !["@enemiesNear", "@targetAlone"].includes(key)) : [];
   if ( ["attack", "attacked", "damage"].includes(family) ) return [...ATTACK_WHILES.filter(key => key !== never), ...targets, ...own];
   if ( family === "save" ) return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
   if ( ["check", "initiative"].includes(family) ) return ["rollMode", "bonus"].includes(kind) ? [...LIGHT_WHILES, ...own] : own;

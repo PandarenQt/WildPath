@@ -20,7 +20,7 @@ import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { movementSpeeds } from "../helpers/movement-modes.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
-import { alliedTokens, enemiesWithin, tokenDistance } from "./foundry-v14-auras.mjs";
+import { alliedTokens, countCreatures, enemiesWithin, tokenDistance } from "./foundry-v14-auras.mjs";
 import { deadCreature, mountOf, ownTurnCombat, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { WILDPATH } from "../config.mjs";
 /** Its creature's senses applied to a Token's prepared sight and detection modes (before Foundry fills the rest). */
@@ -323,7 +323,10 @@ export function ineligibleTarget(predicate, token, sourceToken) {
             items: token?.actor?.items ?? [],
             // Its tools, so `{proficientTool: ...}` reads.
             getProficiencies: (domains) => token?.actor?.getProficiencies?.(domains) ?? [],
-            system: { details: token?.actor?.system?.details ?? {}, abilities: token?.actor?.system?.abilities ?? {}, training: token?.actor?.system?.training ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] },
+            // Its languages and the creatures around it, for `knowsLanguage` and `creatureCount`.
+            getGrantedLanguages: () => token?.actor?.getGrantedLanguages?.() ?? [],
+            countCreatures: (filter) => countCreatures(token, filter),
+            system: { skills: token?.actor?.system?.skills ?? {}, details: token?.actor?.system?.details ?? {}, abilities: token?.actor?.system?.abilities ?? {}, training: token?.actor?.system?.training ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] },
                 // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
                 resources: { health: token?.actor?.system?.resources?.health ?? {} } } },
         // Missing any Hit Points ("a creature that is hurt").

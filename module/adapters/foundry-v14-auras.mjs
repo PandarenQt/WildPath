@@ -175,6 +175,30 @@ export function enemiesWithin(token) {
             get: () => (distances ??= measure()).filter(distance => distance <= feet).length }])));
 }
 /**
+ * How many creatures but `token`'s own (and `around`'s, when that is another) stand on its Scene and fit: `side` as `token`'s
+ * creature sees it, `creatureType`, a `status`, and `within` feet of `around`, on its plane, living and not GM-hidden. An object or a
+ * vehicle is no creature, unless "object" is the type asked for.
+ */
+export function countCreatures(token, { within: feet, side, creatureType, status } = {}, around = token) {
+    const scene = token?.parent;
+    if (!token || !scene || !around)
+        return 0;
+    const adapter = createFoundryV14TacticalGridAdapter({ scene });
+    const at = feet ? footprintOf(adapter, around) : null;
+    const near = (other) => {
+        const there = at && footprintOf(adapter, other);
+        return !!there && (apart(at, there, scene.grid.distance) <= feet);
+    };
+    return [...scene.tokens].filter(other => {
+        const actor = other.actor;
+        if (!actor || other.hidden || (other.id === token.id) || (other.id === around.id) || deadCreature(actor) || !samePlane(around, other))
+            return false;
+        const type = actor.system?.details?.type;
+        return (creatureType ? (type === creatureType) : ((type !== "object") && (actor.type !== "vehicle"))) && (!side || affectsToken(side, token, other))
+            && (!status || new Set(actor.statuses ?? []).has(status)) && (!feet || near(other));
+    }).length;
+}
+/**
  * Whether a creature is in the air (`attack.targetFlying`): above its Level's floor.
  * shortcut: one standing on something raised that is no Level counts too; upgrade with its movement action if a table needs it.
  */

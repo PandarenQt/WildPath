@@ -1,7 +1,7 @@
 import {ECONOMY_CAPABILITIES, economyResourcesFromActorResources, normalizeActivationCost, resolvePaymentOptions} from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
-import {evaluateValueExpression, fillContextPaths, selectTableRows} from "./value-expressions.mjs";
+import {VALUE_EXPRESSION_CODES, evaluateValueExpression, fillContextPaths, selectTableRows, withCounts} from "./value-expressions.mjs";
 import {RELATED_CREATURES} from "./related-creatures.mjs";
 import {
   ATTUNEMENT_STATES,
@@ -896,23 +896,12 @@ function withAreaSize(raw, actor) {
 }
 
 /**
- * Each `item-count` value of the Action as the number its creature has now, worked out whenever the Action is read: the
- * pipeline reads a snapshot of its creature's data, which holds no Items. Rules it gives (`ruleElements`) and a related
- * creature's values keep theirs, counted on the creature that has them. An Action that is no Item's (a Trigger's own) has
- * its caller's `options.actor`, the creature that runs it.
+ * Each count of the Action (`item-count`, `creature-count`, `party-size`) as the number its creature has now, worked out
+ * whenever the Action is read (withCounts). An Action that is no Item's (a Trigger's own) has its caller's `options.actor`,
+ * the creature that runs it.
  */
 export function withItemCounts(raw, actor) {
-  if ( !actor || !raw || !JSON.stringify(raw).includes('"item-count"') ) return raw;
-  const counted = value => {
-    if ( Array.isArray(value) ) return value.map(counted);
-    if ( !isPlainObject(value) || (value.type === "related") ) return value;
-    if ( value.type === "item-count" ) {
-      const count = evaluateValueExpression(value, {actor});
-      return count.ok ? {type: "constant", value: count.value} : value;
-    }
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, (key === "ruleElements") ? entry : counted(entry)]));
-  };
-  return counted(raw);
+  return actor ? withCounts(raw, {actor}) : raw;
 }
 
 function withSummonLevels(raw, actor) {
@@ -3501,6 +3490,7 @@ function validateExpressionShape(expression) {
     case "proficiency-bonus":
     case "proficiencyBonus":
     case "controller-proficiency-bonus":
+    case "party-size":
     case "character-level":
     case "characterLevel":
     case "spellcasting-modifier":
@@ -3512,6 +3502,10 @@ function validateExpressionShape(expression) {
     case "item-count": {
       const {ok, reason} = evaluateValueExpression(expression, {});
       return ok ? {ok} : {ok, reason};
+    }
+    case "creature-count": {
+      const {code, reason} = evaluateValueExpression(expression, {});
+      return (code === VALUE_EXPRESSION_CODES.INVALID_EXPRESSION) ? {ok: false, reason} : {ok: true};
     }
     case "resource-current":
     case "resourceCurrent":
