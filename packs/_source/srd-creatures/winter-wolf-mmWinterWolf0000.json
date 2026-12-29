@@ -260,7 +260,10 @@
               }
             }
           ],
-          "label": "Cold Breath"
+          "label": "Cold Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

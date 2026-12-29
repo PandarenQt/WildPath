@@ -319,7 +319,10 @@
               }
             }
           ],
-          "label": "Poison Breath"
+          "label": "Poison Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

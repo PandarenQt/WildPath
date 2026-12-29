@@ -292,7 +292,10 @@
               }
             }
           ],
-          "label": "Frost Breath"
+          "label": "Frost Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

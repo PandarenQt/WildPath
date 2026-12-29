@@ -609,7 +609,10 @@
               }
             }
           ],
-          "label": "Lightning Breath"
+          "label": "Lightning Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

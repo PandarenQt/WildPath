@@ -535,7 +535,10 @@
               }
             }
           ],
-          "label": "Fire Breath"
+          "label": "Fire Breath",
+          "tags": [
+            "breath-weapon"
+          ]
         },
         "ruleElements": [
           {

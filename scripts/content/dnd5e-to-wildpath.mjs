@@ -6548,6 +6548,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     rollModeOffer = rollModeAddOffer(gatedAdds, {whileStatus: marker.slug});
   }
+  // A weapon none of whose uses is its attack still has one (ownAttack). With nothing else to use, it keeps the uses its text spends.
+  const object = (document.type === "weapon") && !creature && (system.type?.value !== "natural");
+  const strikes = (object && !items.some(item => item.system?.definition?.attack || item.system?.definition?.enchant) && !activities.some(entry => entry.type === "enchant"))
+    ? ownAttack(document, {id: (idTaken || items.length) ? stableId(`${document._id}:attack`) : document._id, beside: items.length > 0,
+      img, description, source, options: {names, book, images, weapons}}) : [];
+  if ( strikes.length && !items.length ) {
+    if ( pool?.rule ) strikes[0].system.ruleElements.unshift(pool.rule);
+    strikes[0].flags.wildpath.conversion.notes.push(...allNotes);
+  }
+  items.push(...strikes);
   // A magic item's test offer (Ring of Evasion's) is a feature it brings with the charges the offer spends, as a wand brings
   // its Actions: a pool on the gear itself would empty while it is unequipped. withTestOffers offers it only while the gear
   // is equipped and attuned. It keeps the document's id unless an Action of the gear has it. A feature's offer beside its
@@ -6628,9 +6638,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   // So is a weapon that gives its holder something while held (a Staff of Fire's Resistance): its Actions alone would lose it.
   // One made from a base weapon gives it by its enchantment instead (Frost Brand).
-  const wielded = (document.type === "weapon") && !creature && passive.length && items.length
+  // One with nothing to hit with either (no damage in its data) is a thing its owner carries, as any other; of no kind of
+  // weapon, it is a feature's marker.
+  const wielded = (document.type === "weapon") && !creature && (passive.length || (strikes.length && trait?.rules?.length)) && items.length
     && !items.some(item => item.system?.definition?.enchant);
-  if ( wielded || (GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length)) ) {
+  const bare = object && document.system.type?.value && !items.length && !testOffer && !rollModeOffer && !castOption;
+  if ( wielded || bare || (GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length)) ) {
     // Not onto a left-out first activity's id (idTaken): a world copy's old grant of that Action would grant the gear again.
     const gearId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:gear`) : document._id;
     // Its training is its flag, no longer a note.
@@ -6873,6 +6886,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const slug = (item.system.definition.effects ?? []).map(effect => effect.slug).find(status => STATUS_OPTIONS[status]);
     if ( slug ) item.system.definition.configuration = [...(item.system.definition.configuration ?? []), statusOptionChoice(slug)];
   }
+  // A breath weapon, so a rule can answer what it asks (`tagsAny: ["breath-weapon"]`): a breath in an area with a save, no spell.
+  for ( const {name, system: {definition}} of items ) if ( definition?.save && definition.area && /\bbreath\b/iu.test(name) && !definition.tags?.includes("spell") ) {
+    definition.tags = [...new Set([...(definition.tags ?? []), "breath-weapon"])];
+  }
   withTextPools(document, items);
   withAimedPool(document, items, allNotes);
   // A creature's own waits for its text's outcomes and sizes (convertActor).
@@ -6882,6 +6899,27 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   if ( !creature ) moveThenAttack(items, allNotes, {self: [document.name, ...[...String(document.system?.description?.value ?? "")
     .matchAll(/\[\[lookup @name[^\]]*\]\]\{([^}]+)\}/giu)].map(match => match[1])]});
   return {ok: true, items, notes: [...new Set(allNotes)], castNotes: [...new Set(castNotes)]};
+}
+
+/** The note of an attack made by ownAttack: an authored entry that adds a weapon attack puts it in this one's place (authored.mjs). */
+export const OWN_ATTACK_NOTE = "attack: its weapon's own, which its source leaves out";
+
+/**
+ * The normal attack (each of its ways: thrown, two-handed) of a weapon whose data has no attack to use: none at all, or one
+ * dnd5e only makes with another use ("special"). It is what dnd5e's own default attack converts to, and costs no charge.
+ * `beside`: named "(Attack)", as it has other Actions. None for a weapon with no damage of its own.
+ */
+function ownAttack(document, {id, beside, img, description, source, options}) {
+  const {uses: _uses, ...system} = document.system;
+  if ( !number(system.damage?.base?.denomination) && !system.damage?.base?.custom?.enabled ) return [];
+  const plain = {...document, _id: id, effects: [], system: {...system, description: {value: ""}, activities: {attack: {_id: "attack", type: "attack", name: "",
+    activation: {type: "action", value: 1}, attack: {ability: "", bonus: "", type: {value: "", classification: ""}}, damage: {includeBase: true, parts: []}}}}};
+  return convertItem(plain, {...options, licensed: () => true}).items.filter(item => item.system.definition?.attack).map(item => {
+    const name = beside ? `${document.name} (Attack)${item.name.slice(document.name.length)}` : item.name;
+    const {definition} = item.system;
+    return {...item, name, system: {...item.system, description, definition: {...definition, label: name, ...(beside ? {id: `${definition.id}-attack`} : {})}},
+      flags: {wildpath: {...item.flags.wildpath, source, conversion: {notes: [...item.flags.wildpath.conversion.notes, OWN_ATTACK_NOTE]}}}};
+  });
 }
 
 /** The gear Item a dnd5e document becomes: what its owner equips, with its rules and the Actions (`grants`, ids) it brings. */
@@ -8690,7 +8728,7 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
 }
 
 /** dnd5e Item types that are things a creature carries: WildPath gear. */
-const GEAR_TYPES = new Set(["equipment", "consumable", "tool", "loot", "container"]);
+export const GEAR_TYPES = new Set(["equipment", "consumable", "tool", "loot", "container"]);
 
 /** An armor's kind (`light`, `medium`, `heavy`, `shield`), which armor training must name (G8); null for anything else. */
 export function armorKind(system) {
@@ -12048,6 +12086,19 @@ function chargeLevels(activity, id, uses, at) {
 }
 
 /**
+ * Whether an item's text lists `spell` with what it costs and names no level ("Shatter (2 charges)"): it is cast at its own
+ * level then, whatever its cast activity says (some data gives every spell of an item the level of its highest). One of
+ * several mentions that names a level ("command (1 charge, or 2 charges at 2nd level)") is no such listing, nor one whose
+ * sentence did before it ("these spells at 5th level: Shatter (2 charges)").
+ */
+export function listedAtOwnLevel(text, spell) {
+  const found = [...text.matchAll(new RegExp(`\\b${literal(spell)}\\}?\\s*\\(([^()]*)\\)`, "giu"))], listed = found.map(match => match[1]);
+  const before = found.map(({index}) => text.slice(0, index).split(".").at(-1).replace(/\([^()]*\)/gu, ""));
+  const other = /\blevel|\d(?:st|nd|rd|th)\b/iu;
+  return listed.some(words => /^\d+ \w+/u.test(words)) && ![...listed, ...before].some(words => other.test(words));
+}
+
+/**
  * `value` with every spell Action in it whose save, or whose effects' save, is at a DC its magic item states ("save DC
  * 15"): the item's, so its user's `dc.spell` bonus (a Robe of the Archmagi) adds nothing, as with a Spell Scroll.
  */
@@ -12164,7 +12215,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   // "targeting only yourself" (Ring of Water Walking, Boots of Levitation): a cast activity's own target of "self" is the
   // spell's, and a save its text gives only "an unwilling creature" (Levitate, Polymorph) is not its willing caster's.
   const selfOnly = activity.target?.override && (activity.target.affects?.type === "self");
-  const castLevel = Number(activity.spell?.level);
+  const castLevel = (fromItem && listedAtOwnLevel(plainText(document), spellDocument.name)) ? 0 : Number(activity.spell?.level);
   // A limit in parentheses, in an item's activity name or after the spell's link in a creature's text ("Shapechange (Beast or
   // Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration ...)"): a transform's is read.
   const limit = !options.creature ? /\((.+)\)/.exec(named)?.[1]

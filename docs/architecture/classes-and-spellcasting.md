@@ -1490,6 +1490,9 @@ option marked `anyAction: true` (2026-12-06). No engine code names an option or 
 do (`itemCounts`: active, gear equipped, not suppressed), and the gear that granted it (`grantedBy`) is equipped and
 attuned when it needs it.
 
+An authored entry (scripts/content/authored.mjs) sets a cast option, and the other rules read from an Item's flags alone (`rollModeOffer`,
+`freeCast`, `slotRecall`, `damageTwice`, `trained`), with `flags: {castOption: {...}}`: checked by its shape (authored-flags.mjs).
+
     {choice?: "<id>" | {id, label?, none?}, value?, order?, name?, label?, labelFrom?, anyAction?: true,
      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
 
