@@ -240,9 +240,12 @@ test("a Long Rest leaves alone what its creature cast at its end (`before`), and
   const run = async before => {
     const caster = fixture({recovery: "longRest"});
     const gone = [];
-    const lasting = (id, duration) => ({id, flags: {wildpath: {conditionEffect: {definition: {restsLeft: 1}, ...(duration ? {duration} : {})}}}, async delete() { gone.push(id); }});
-    caster.actor.effects = [lasting("old"), lasting("cast")];
-    caster.actor.system = {...caster.actor.system, resources: {...caster.actor.system.resources, health: {max: 20, value: 20, temp: 8}}};
+    const lasting = (id, modifiedTime) => ({id, _stats: {modifiedTime}, flags: {wildpath: {conditionEffect: {definition: {restsLeft: 1}}}}, async delete() { gone.push(id); }});
+    caster.actor.effects = [lasting("old", 1), lasting("again", 5), lasting("cast", 5)];
+    caster.actor.system = {...caster.actor.system, resources: {...caster.actor.system.resources, health: {max: 20, value: 0, temp: 8}}};
+    caster.actor.restBenefits = () => true;
+    caster.actor.statuses = new Set(["unconscious"]);
+    caster.actor.toggleCondition = async (id, {levels}) => { gone.push(`${id}${levels}`); };
     caster.actor.forbidsActivity = () => { throw new Error("judged again"); };
     if ( !before ) caster.actor.forbidsActivity = () => false;
     let updates = null;
@@ -250,9 +253,9 @@ test("a Long Rest leaves alone what its creature cast at its end (`before`), and
     await caster.actor.rest("longRest", {before});
     return [gone, updates["system.resources.health.temp"]];
   };
-  assert.deepEqual(await run(null), [["old", "cast"], 0]);
-  assert.deepEqual(await run({effects: new Set(["old"]), temp: 0}), [["old"], undefined], "Temporary Hit Points it just gave itself stay");
-  assert.deepEqual(await run({effects: new Set(["old"]), temp: 8}), [["old"], 0], "those it had before go");
+  assert.deepEqual(await run(null), [["old", "again", "cast"], 0]);
+  assert.deepEqual(await run({effects: new Map([["old", 1], ["again", 1]])}), [["old", "unconscious-1"], undefined],
+    "one cast again and the Temporary Hit Points it gave itself stay; dropped to 0 meanwhile, it wakes");
 });
 
 test("2024 long rest: all health back, but only for a creature with at least 1 health when it starts", async () => {

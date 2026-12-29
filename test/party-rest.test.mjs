@@ -89,11 +89,13 @@ test("a Party Long Rest: the hours pass, every player with slots is asked at onc
   time.moved = () => log.push("hours");
   const [first, second, fighter, away, down] = [caster("Ana", {log}), caster("Bo", {log}), caster("Cy", {log, slots: 0}), caster("Di", {log, owner: "nobody"}),
     caster("Ed", {log, health: 0})];
-  first.effects = [{id: "old"}];
+  first.effects = [{id: "old", _stats: {modifiedTime: 7}}];
+  first.system.resources.health.temp = 12;
+  first.update = async changes => { log.push(...Object.keys(changes)); first.system.resources.health.temp = 0; };
   const party = [first, second, fighter, away, down];
   const resting = restParty("longRest", {actors: party});
   await settle();
-  assert.deepEqual(log, ["Ed:longRest", "hours", "time work done"], "one at 0 Hit Points was judged first; no one else recovers yet");
+  assert.deepEqual(log, ["Ed:longRest", "hours", "time work done", "system.resources.health.temp"], "one at 0 Hit Points was judged first; no one else recovers yet");
   assert.deepEqual([ana.asked, bo.asked], [["Actor.Ana"], ["Actor.Bo"]]);
   assert.match(windows[0].list.innerHTML, /Ana:ana.*Bo:bo/u, "the GM sees who is waited for");
   assert.deepEqual(gm.flags.wildpath.resting, party.map(actor => actor.uuid));
@@ -109,8 +111,8 @@ test("a Party Long Rest: the hours pass, every player with slots is asked at onc
   assert.doesNotMatch(windows[0].list.innerHTML, /Ana/u);
   raise("userConnected", bo, false);
   assert.deepEqual((await resting).map(actor => actor.name), ["Ana", "Bo", "Cy", "Di", "Ed"], "one who leaves is not waited for");
-  assert.deepEqual(log.slice(3), ["Ana:longRest", "Bo:longRest", "Cy:longRest", "Di:longRest"]);
-  assert.deepEqual([[...first.restedWith.before.effects], first.restedWith.hours, first.flags.wildpath.longRestAt], [["old"], 0, 1000 + (8 * 3600)]);
+  assert.deepEqual(log.slice(4), ["Ana:longRest", "Bo:longRest", "Cy:longRest", "Di:longRest"]);
+  assert.deepEqual([[...first.restedWith.before.effects], first.restedWith.hours, first.flags.wildpath.longRestAt], [[["old", 7]], 0, 1000 + (8 * 3600)]);
   assert.deepEqual([down.restedWith, down.flags.wildpath.longRestAt, gm.flags.wildpath.resting], [{hours: 0}, undefined, []]);
 });
 
@@ -127,6 +129,13 @@ test("the GM finishes a Party Rest without a player, whose window closes; one wh
   // A creature that died in those hours does not recover.
   const dead = caster("Cy", {statuses: new Set(["dead"])});
   assert.deepEqual(await restParty("longRest", {actors: [dead]}), []);
+  // Nor one that died while the others cast.
+  const [caught, last] = [caster("Di", {owner: "nobody"}), caster("Ana")];
+  const again = restParty("longRest", {actors: [caught, last]});
+  await settle();
+  caught.statuses.add("dead");
+  windows.at(-1).press();
+  assert.deepEqual((await again).map(actor => actor.name), ["Ana"]);
 });
 
 test("a Party Rest waits for the effects whose time ran out to go before anyone recovers", async t => {
@@ -167,14 +176,22 @@ test("on a player's client: only a GM opens the window, it follows the slots lef
   windows[1].press();
   await settle();
   assert.deepEqual(told, [{actorUuid: "Actor.Ana", done: true}]);
+  // The GM who opened it left, and another waits for it: that one is told.
+  const other = master({id: "other", isSelf: false, query: async () => ({ok: true})});
+  globalThis.game.users.set("other", other);
   ask({});
   windows[2].press();
+  await settle();
+  assert.equal(warned.length, 1);
+  other.active = false;
+  ask({});
+  windows[3].press();
   await settle();
   assert.deepEqual(warned.slice(1), ["WILDPATH.REST.CastUntold:Ana"], "a GM who no longer waits");
   ask({});
   ask({done: true});
   await settle();
-  assert.equal(told.length, 2, "closed by the GM: nothing to tell");
+  assert.equal(told.length, 3, "closed by the GM: nothing to tell");
 });
 
 test("a Long Rest from the sheet asks its own user first, moves no clock, and is not taken twice", async t => {

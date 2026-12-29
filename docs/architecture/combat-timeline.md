@@ -266,10 +266,11 @@ a window lists the slots left, and the spell is cast from the sheet or bar throu
   effects whose time ran out. All players are asked at once (`wildpath.restCasting {actorUuid, done}`, answered at once; the
   player's client sends `done` back). One who disconnects or can't be asked is not waited for, and the GM's window finishes
   without the rest. Then each creature recovers. One without a connected player is not asked; one that died in those hours
-  does not recover.
+  does not recover, nor one that died during the casting.
 - **From the sheet** (`restActor`): the same window, on the client that takes the rest. No clock moves.
-- `Actor#rest({before})` gets the effect ids and Temporary Hit Points from just before the casting. What came since is not
-  counted down or ended by the rest (`restsLeft`, "until a Long Rest" durations), and its Temporary Hit Points stay.
+- `Actor#rest({before})` gets the effects from just before the casting (id, and when last written). What came or was
+  cast again since is not counted down or ended by the rest (`restsLeft`, "until a Long Rest" durations). Old Temporary Hit
+  Points end before the casting, so those a spell gives stay. One that dropped to 0 Hit Points meanwhile wakes.
 - While held open, the creatures are in the holding user's `flags.wildpath.resting` (additive, optional, a list of uuids), so
   no client starts another rest of theirs. A disconnected user holds no one. After a reload that user is told who may not
   have recovered, and the flag is emptied. shortcut: a hold lives in its client's memory and is not taken up again after a

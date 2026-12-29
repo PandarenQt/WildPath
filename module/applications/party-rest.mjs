@@ -34,6 +34,8 @@ const wait = config => globalThis.foundry.applications.api.DialogV2.wait({classe
 /*  A Long Rest held open                        */
 /* -------------------------------------------- */
 
+const isDead = actor => Boolean(actor.statuses?.has?.("dead"));
+
 /** The creatures whose Long Rest this client holds open; other clients read them from its user's `flags.wildpath.resting`. */
 const resting = new Set();
 
@@ -73,11 +75,13 @@ export function canCastBeforeRecovery(actor) {
 
 /**
  * A creature as its rest comes to its end, before it may cast with its old slots: what came to it after this is not the
- * rest's to end (Actor#rest `before`). One knocked out wakes first.
+ * rest's to end (Actor#rest `before`), so each effect is kept with when it was last written: cast again, it is the same one.
+ * One knocked out wakes first, and its old Temporary Hit Points go, or a spell giving fewer would give none.
  */
 async function beforeCasting(actor) {
   await globalThis.game?.wildpath?.dying?.restHours?.(actor, 0);
-  return {effects: new Set([...(actor.effects ?? [])].map(effect => effect.id)), temp: Number(actor.system?.resources?.health?.temp) || 0};
+  if ( actor.system?.resources?.health?.temp ) await actor.update({"system.resources.health.temp": 0});
+  return {effects: new Map([...(actor.effects ?? [])].map(effect => [effect.id, effect._stats?.modifiedTime]))};
 }
 
 /** The casting windows open on this client: what closes each, by its creature's uuid. */
@@ -153,11 +157,12 @@ async function castingWindows(actors) {
   for ( const [actorUuid, {user}] of waiting ) user.query(REST_CASTING_QUERY, {actorUuid, done: true}).catch(() => {});
 }
 
-/** On a player's client, for the GM who asked: the window, and word to that GM once it is finished. */
-async function castForParty(actor, gm) {
+/** On a player's client: the window, and word to the GMs once it is finished; the one who waits may not be the one who opened it. */
+async function castForParty(actor) {
   if ( !(await castingWindow(actor)) ) return;
-  const answer = await gm.query(REST_CASTING_QUERY, {actorUuid: actor.uuid, done: true}).catch(() => null);
-  if ( !answer?.ok ) globalThis.ui.notifications.warn(noticeText(format("WILDPATH.REST.CastUntold", {name: actor.name})));
+  const answers = await Promise.all(usersOf().filter(user => user.active && user.isGM)
+    .map(gm => gm.query(REST_CASTING_QUERY, {actorUuid: actor.uuid, done: true}).catch(() => null)));
+  if ( !answers.some(answer => answer?.ok) ) globalThis.ui.notifications.warn(noticeText(format("WILDPATH.REST.CastUntold", {name: actor.name})));
 }
 
 /** `wildpath.restCasting {actorUuid, done}`: a GM opens a player's window or closes it (`done`); a player tells that GM it is done. */
@@ -171,7 +176,7 @@ function onRestCasting({actorUuid, done=false}={}, {user}={}) {
   if ( !user?.isGM || !actor?.isOwner ) return {ok: false};
   if ( done ) casting.get(actorUuid)?.();
   // Answered at once: the player may take longer than a query lives. A window still open from a GM who reloaded serves.
-  else if ( !casting.has(actorUuid) ) void castForParty(actor, user);
+  else if ( !casting.has(actorUuid) ) void castForParty(actor);
   return {ok: true};
 }
 
@@ -232,7 +237,8 @@ async function recover(kind, actor, options) {
 
 /**
  * One creature's rest from its sheet, which moves no clock. Before a Long Rest gives its slots back, whoever takes it may
- * cast with those left. False when a Forbid barred it, or `refused` then answers that it may rest no more (a fight began).
+ * cast with those left. False when a Forbid barred it, it died meanwhile, or `refused` then answers that it may rest no more
+ * (a fight began).
  */
 export async function restActor(kind, actor, {refused=() => false}={}) {
   if ( (kind !== LONG) || (actor.restBenefits?.(kind) === false) || !canCastBeforeRecovery(actor) ) return recover(kind, actor);
@@ -240,7 +246,7 @@ export async function restActor(kind, actor, {refused=() => false}={}) {
   return holding([actor], async () => {
     const before = await beforeCasting(actor);
     await castingWindow(actor);
-    return refused() ? false : recover(kind, actor, {before});
+    return (isDead(actor) || refused()) ? false : recover(kind, actor, {before});
   });
 }
 
@@ -268,11 +274,11 @@ export async function restParty(kind, {actors: asked=partyMembers(globalThis.gam
     if ( sleeping.length ) {
       await timeSettled(sleeping);
       // The hours may have killed one (a contagion's Exhaustion).
-      const alive = sleeping.filter(actor => !actor.statuses?.has?.("dead"));
+      const alive = sleeping.filter(actor => !isDead(actor));
       const before = new Map();
       for ( const actor of alive ) before.set(actor, await beforeCasting(actor));
       await castingWindows(alive);
-      for ( const actor of alive ) if ( await recover(kind, actor, {hours: 0, before: before.get(actor)}) ) rested.add(actor);
+      for ( const actor of alive ) if ( !isDead(actor) && await recover(kind, actor, {hours: 0, before: before.get(actor)}) ) rested.add(actor);
     }
     return actors.filter(actor => rested.has(actor));
   });

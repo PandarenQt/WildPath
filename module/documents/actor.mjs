@@ -1481,12 +1481,14 @@ export default class WildPathActor extends Actor {
   /**
    * Rest (`shortRest` or `longRest`): false when a Forbid bars it (nothing happens, no hours pass), else true. `hours` count
    * toward a stable creature's wait: 0 when the caller moves the world's time on by them. `before`: a Long Rest whose
-   * creature could cast at its end (party-rest.mjs): the ids of its effects and its Temporary Hit Points before that. What
-   * came since is not this rest's to end, and that it may rest, with a benefit, was judged as the rest began.
+   * creature could cast at its end (party-rest.mjs): its effects before that, by id, with when each was last written; its
+   * Temporary Hit Points ended then. What came since is not this rest's to end, and that it may rest, with a benefit, was judged as the rest began.
    */
   async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null}={}) {
     if ( !before && this.forbidsActivity(restTags(recovery)) ) return false;
-    const justCast = effect => Boolean(before) && !before.effects.has(effect.id);
+    // Read first: the rest writes to effects itself.
+    const cast = new Set(before ? [...this.effects].filter(({id, _stats}) => !before.effects.has(id) || (before.effects.get(id) !== _stats?.modifiedTime)) : []);
+    const justCast = effect => cast.has(effect);
     const long = recovery === "longRest";
     // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
     const benefits = Boolean(before) || this.restBenefits(recovery);
@@ -1518,8 +1520,10 @@ export default class WildPathActor extends Actor {
     const exhausted = this.statuses?.has?.("exhaustion");
     const restless = contagions.some(contagion => contagion.noRestHealing) && exhausted;
     if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = health.max;
+    // One that dropped to 0 since its rest began (`before`) wakes.
+    const wakes = Boolean(before) && (health?.value === 0) && !restless && this.statuses?.has?.("unconscious");
     // 2024: Temporary Hit Points last until a Long Rest.
-    if ( long && health?.temp && !(before && (health.temp > before.temp)) ) updates["system.resources.health.temp"] = 0;
+    if ( long && health?.temp && !before ) updates["system.resources.health.temp"] = 0;
     for ( const [id, resource] of Object.entries(this.system.resources) ) {
       if ( recovers(resource.recovery) ) updates[`system.resources.${id}.value`] = resource.max;
     }
@@ -1556,6 +1560,7 @@ export default class WildPathActor extends Actor {
       {messageMode: "gm"});
     }
     await this.updatePools(values, updates);
+    if ( wakes ) await this.toggleCondition("unconscious", {levels: -1});
     // 2024 Portent: a Diviner rolls its foretelling dice anew (loaded here: the adapter reaches the Scene's senses).
     if ( long && this.items?.some?.(item => item.flags?.wildpath?.portentDice) ) {
       await (await import("../adapters/foundry-v14-portent.mjs")).rollPortentDice(this, globalThis.game);
@@ -1886,7 +1891,6 @@ const QUICKENED = Object.freeze({schemaVersion: 1, id: "quickened", type: "Forbi
 /** A mythic creature's mythic actions: only once its mythic phase began (`flags.wildpath.mythicPhase`, a `Phase` rule's). */
 const MYTHIC = Object.freeze({schemaVersion: 1, id: "mythic", type: "Forbid",
   data: {actions: {tagsAny: ["mythic"]}, reason: "WILDPATH.REFUSAL.Mythic"}});
-
 
 /**
  * The armor and Shields a creature wears without the training for them (G8). A creature with no armor training at
