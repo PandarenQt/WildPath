@@ -48,6 +48,14 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
     actor: {uuid: `Actor.${id}`, statuses: new Set(), effects: (id === "thug") ? [hold] : [], system: {speeds: {walk: 30}}}}));
   scene.tokens = [ogre, thug];
   assert.deepEqual([4, 2].map(j => actions.walk.getCostFunction(ogre)(5, {i: 0, j: 3}, {i: 0, j}, 5)), [5, 10]);
+  // Terrain costs what the authority's policy says of this creature, not what the core's Region does.
+  scene.tokens = [ogre];
+  scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 4}}}], testPoint: ({x}) => x < 300}];
+  ogre.actor.getStatistic = ([domain]) => ({totalModifier: (domain === "terrain.cost") ? -1 : 0});
+  assert.deepEqual([[20, 2], [5, 4]].map(([core, j]) => actions.walk.getCostFunction(ogre)(core, {i: 0, j: 3}, {i: 0, j}, 5)), [15, 5]);
+  delete scene.regions;
+  delete ogre.actor.getStatistic;
+  scene.tokens = [ogre, thug];
   // On hexes too: from beside the thug, a hex on its other side is still beside it; one the other way is not.
   scene.grid = v14HexGrid(FOUNDRY_GRID_TYPES.HEXODDQ);
   ogre.y = thug.y = 300;

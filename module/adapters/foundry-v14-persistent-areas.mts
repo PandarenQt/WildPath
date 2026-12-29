@@ -159,8 +159,8 @@ export interface AreaFlag extends LastingClock {
   dealt?: number;
   /** How many times its triggers have sprung so far, for a budget's `springs` (dueRuns). */
   sprung?: number;
-  /** Its space is Difficult Terrain (Web, Spike Growth), of these kinds (`web`, `ice`): its Region's movement cost. */
-  difficultTerrain?: {types: string[]} | null;
+  /** Its space is Difficult Terrain (Web, Spike Growth), of these kinds (`web`, `ice`): its Region's movement cost, `cost` times (2). */
+  difficultTerrain?: {types: string[]; cost?: number} | null;
   /** Its duration counts from here (LastingClock). */
   createdAt: CombatStart | null;
   applied: Record<string, string>;
@@ -405,7 +405,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
   const area = definition.area ?? {};
   const persistence = (area.persistence ?? {}) as {oncePerTurn?: boolean; concentration?: boolean;
     duration?: {unit: string; value?: number}; elevation?: {bottom?: number | null; top?: number | null}; triggers?: Trigger[];
-    light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]}; obscures?: string;
+    light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]; cost?: number}; obscures?: string;
     budget?: {damage?: number; springs?: number; leaves?: NonNullable<AreaFlag["persistence"]["budget"]>["leaves"]};
     endsWhen?: string; endsBeyond?: number; blocks?: string[]; sections?: Sections; walls?: string; includesAnchor?: boolean; includesSpace?: boolean; depth?: number; hidden?: boolean; foundDC?: number; foundBy?: string; disarmDC?: number;
     bars?: AreaBars; clock?: AreaClock; sourceRules?: Data[]; endsWhenReached?: AreaEnding[]};
@@ -466,14 +466,15 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     applied: {},
     // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
     ...((Number(persistence.depth) > 0) ? {depth: Number(persistence.depth)} : {}),
-    ...(persistence.difficultTerrain ? {difficultTerrain: {types: [...(persistence.difficultTerrain.types ?? [])]}} : {})
+    ...(persistence.difficultTerrain ? {difficultTerrain: {types: [...(persistence.difficultTerrain.types ?? [])],
+      ...(persistence.difficultTerrain.cost ? {cost: Number(persistence.difficultTerrain.cost)} : {})}} : {})
   };
   return {
     name: flag.label,
     ...(color === undefined ? {} : {color}),
     shapes: gridShapes(placement.footprint.fields, scene),
-    // Difficult Terrain costs its movement twice over (foundry-v14-terrain.mts); Foundry's ruler shows that too.
-    ...(flag.difficultTerrain ? {behaviors: [difficultTerrainBehavior()]} : {}),
+    // Difficult Terrain costs its movement twice over, or its `cost` times (foundry-v14-terrain.mts); Foundry's ruler shows that too.
+    ...(flag.difficultTerrain ? {behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost)]} : {}),
     elevation: {bottom: band.bottom, top: band.top},
     ...(sourceToken.level ? {levels: [sourceToken.level]} : {}),
     attachment: {token: attached ? sourceToken.id : null},

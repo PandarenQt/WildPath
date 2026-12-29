@@ -23,6 +23,7 @@ import { collectionContents } from "../helpers/collections.mjs";
 import { CREATURE_SIZE_ORDER, footprintLevels } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { deadCreature, liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { terrainCost } from "./foundry-v14-terrain.mjs";
 // The conditions that leave a creature Incapacitated (2024), so it can be moved through.
 export const INCAPACITATING = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"];
 /** The size of a creature so many squares wide. */
@@ -167,7 +168,9 @@ export function creatureSpaceTerrainPolicy(token, terrain, { always = false, ele
         const levels = levelsAt((step.transitionIndex ?? 0) + 1, (step.path?.anchors?.length ?? 0) - 1);
         if (((step.movementKind ?? "voluntary") !== "voluntary") || !inside(occupants, step.toFootprint, levels))
             return other;
-        const amount = (Number(step.defaultAmount) || 0) * 2;
+        const amount = (Number(step.defaultAmount) || 0) * terrainCost(token.actor, 2);
+        if (!(amount > (Number(step.defaultAmount) || 0)))
+            return other;
         return ((other?.amount ?? 0) >= amount) ? other : { amount, source: "creature-space" };
     });
 }

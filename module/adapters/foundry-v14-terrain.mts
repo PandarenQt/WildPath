@@ -4,7 +4,8 @@
  * Terrain); a lasting area that makes Difficult Terrain (Web, Spike Growth) carries that behavior too. A creature's
  * voluntary step into such a space costs the highest difficulty there, unless it ignores that terrain: a `terrain.ignore`
  * Modifier ignores all of it (Freedom of Movement), `terrain.ignore.<kind>` only a lasting area's terrain of that kind
- * (Boots of the Winterlands: ice and snow).
+ * (Boots of the Winterlands: ice and snow). A `terrain.cost` Modifier (`terrain.cost.<kind>`) changes how many times as much
+ * such a space costs its creature (-1: triple becomes double, double becomes normal), never below 1 (terrainCost).
  */
 
 import {gridFieldToFoundryCenterPoint} from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -14,7 +15,7 @@ import type {SidedToken} from "./foundry-v14-hostility.mjs";
 type Data = Record<string, unknown>;
 interface Behavior {type?: string; disabled?: boolean; system?: {difficulties?: Record<string, number | null>}}
 /** What a lasting area's Region flag says about its terrain and whom it slows. */
-interface AreaTerrain {difficultTerrain?: {types?: string[]} | null; sourceTokenId?: string | null; persistence?: {affects?: string | null;
+interface AreaTerrain {difficultTerrain?: {types?: string[]; cost?: number} | null; sourceTokenId?: string | null; persistence?: {affects?: string | null;
   includesAnchor?: boolean | null}; attached?: boolean; anchorTokenId?: string | null}
 interface TerrainRegion {
   behaviors?: Iterable<Behavior>; testPoint?(point: {x: number; y: number; elevation: number}): boolean;
@@ -37,6 +38,13 @@ export function regionDifficulty(region: TerrainRegion, action="walk") {
     .map(behavior => Number(behavior.system?.difficulties?.[action] ?? behavior.system?.difficulties?.walk) || 1));
 }
 
+/** How many times as much a space of `difficulty` (above 1) with terrain of `types` costs `actor`, by its `terrain.cost` Modifiers. */
+export function terrainCost(actor: TerrainToken["actor"], difficulty: number, types: readonly string[] = []) {
+  if ( !(difficulty > 1) ) return difficulty;
+  return Math.max(1, ["terrain.cost", ...types.map(type => `terrain.cost.${type}`)]
+    .reduce((sum, domain) => sum + (Number(actor?.getStatistic?.([domain])?.totalModifier) || 0), difficulty));
+}
+
 /**
  * The step cost policy (movement-paths.mjs) of `token`'s voluntary moves through Difficult Terrain; null when its Scene
  * has none. Forced movement and teleports cost no movement anyway.
@@ -51,9 +59,7 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
   const elevation = Number(token?.elevation) || 0;
   // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies), and never the creature
   // it is attached to, which is not inside its own area unless it `includesAnchor` (areaCovers: a gibbering mouther in its
-  // Aberrant Ground). shortcut: Foundry's core ruler still shows the doubled cost to a spared creature (the core behavior
-  // has no Token filter, unverified in V14); the authority charges it nothing. Upgrade if V14 can filter a Modify Movement
-  // Cost behavior by Token.
+  // Aberrant Ground). The core behavior knows no such creature; the Token ruler asks this policy instead (token-ruler.mts).
   const spared = (area: AreaTerrain) => (area.attached && (area.persistence?.includesAnchor !== true)
     && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
     || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token!);
@@ -65,18 +71,19 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
       const area = region.flags?.wildpath?.area;
       const types = area?.difficultTerrain?.types ?? [];
       if ( (types.length && types.every(type => ignores(`terrain.ignore.${type}`))) || (area && spared(area)) ) continue;
-      if ( points.some(point => region.testPoint!({...point, elevation})) ) worst = Math.max(worst, regionDifficulty(region, movementMode ?? "walk"));
+      if ( points.some(point => region.testPoint!({...point, elevation})) ) worst = Math.max(worst,
+        terrainCost(token?.actor, regionDifficulty(region, movementMode ?? "walk"), types));
     }
     return (worst > 1) ? {amount: (Number(defaultAmount) || 0) * worst, source: "difficult-terrain"} : null;
   };
 }
 
-/** The core behavior a lasting area's Region gets when it is Difficult Terrain: twice the cost for each movement action. */
-export function difficultTerrainBehavior() {
+/** The core behavior a lasting area's Region gets when it is Difficult Terrain: `cost` times the cost for each movement action. */
+export function difficultTerrainBehavior(cost=2) {
   const actions = (globalThis as {CONFIG?: {Token?: {movement?: {actions?: Record<string, {terrainAction?: unknown;
     deriveTerrainDifficulty?: unknown}>}}}}).CONFIG?.Token?.movement?.actions ?? {walk: {}};
   // The base actions (walk, fly, swim, burrow); the others (crawl, climb) derive theirs from them, as V14 does.
   const difficulties = Object.fromEntries(Object.entries(actions).filter(([, config]) => (config.terrainAction == null)
-    && (typeof config.deriveTerrainDifficulty !== "function")).map(([action]) => [action, 2]));
+    && (typeof config.deriveTerrainDifficulty !== "function")).map(([action]) => [action, cost]));
   return {type: "modifyMovementCost", name: "Difficult Terrain", system: {difficulties}};
 }

@@ -242,14 +242,15 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
         applied: {},
         // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
         ...((Number(persistence.depth) > 0) ? { depth: Number(persistence.depth) } : {}),
-        ...(persistence.difficultTerrain ? { difficultTerrain: { types: [...(persistence.difficultTerrain.types ?? [])] } } : {})
+        ...(persistence.difficultTerrain ? { difficultTerrain: { types: [...(persistence.difficultTerrain.types ?? [])],
+                ...(persistence.difficultTerrain.cost ? { cost: Number(persistence.difficultTerrain.cost) } : {}) } } : {})
     };
     return {
         name: flag.label,
         ...(color === undefined ? {} : { color }),
         shapes: gridShapes(placement.footprint.fields, scene),
-        // Difficult Terrain costs its movement twice over (foundry-v14-terrain.mts); Foundry's ruler shows that too.
-        ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior()] } : {}),
+        // Difficult Terrain costs its movement twice over, or its `cost` times (foundry-v14-terrain.mts); Foundry's ruler shows that too.
+        ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost)] } : {}),
         elevation: { bottom: band.bottom, top: band.top },
         ...(sourceToken.level ? { levels: [sourceToken.level] } : {}),
         attachment: { token: attached ? sourceToken.id : null },

@@ -2641,10 +2641,11 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   } else if ( (resize?.top != null) && (persistence.elevation?.top == null) ) {
     fail(".clock.resize.top", "Only an area whose band has a top (elevation.top) rises or sinks.");
   }
-  // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named.
+  // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named; `cost`: each foot costs that many (2 when absent).
   const terrain = persistence.difficultTerrain;
-  if ( (terrain != null) && (!isPlainObject(terrain) || ((terrain.types != null) && !Array.isArray(terrain.types))) ) {
-    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds]}.");
+  if ( (terrain != null) && (!isPlainObject(terrain) || ((terrain.types != null) && !Array.isArray(terrain.types))
+    || ((terrain.cost != null) && !(Number.isInteger(terrain.cost) && (terrain.cost > 1)))) ) {
+    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds], cost?: feet each foot costs, a whole number above 1}.");
   }
   const light = persistence.light;
   if ( (light != null) && (!isPlainObject(light) || ["bright", "dim"].some(key => (light[key] != null)

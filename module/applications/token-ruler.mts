@@ -7,6 +7,7 @@ import {economyResourcesFromActorResources, resolvePaymentOptions} from "../help
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
 import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {jumpCheck} from "../adapters/foundry-v14-jump.mjs";
+import {difficultTerrainPolicy} from "../adapters/foundry-v14-terrain.mjs";
 import {freeMovementFeet, willingCostMultiplier} from "../helpers/movement-modes.mjs";
 import {movementTracked, movementTurn} from "../helpers/combat.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
@@ -186,10 +187,20 @@ export function registerTokenRuler() {
         const {field} = foundryOffsetToGridField(to as never, {scene: token.parent} as never) as {field?: Data};
         return Boolean(field && drags?.([field]));
       };
-      return (cost, _from, to, distance) => {
+      const terrain = difficultTerrainPolicy(token as never);
+      // Where the core counts terrain (its cost is not the distance), what that space costs this creature instead.
+      const own = (cost: number, from: unknown, to: unknown, distance: number) => {
+        if ( !(token.parent as {regions?: unknown} | null)?.regions || !Number.isFinite(cost) || (cost === distance) ) return cost;
+        const {field} = foundryOffsetToGridField(to as never, {scene: token.parent} as never) as {field?: Data};
+        // Without fields an offset is a pixel: the middle of a step the core cuts at each terrain's edge.
+        const [a, b] = [from, to] as {i: number; j: number}[];
+        const place = field ? {toFootprint: {fields: [field]}} : {points: [{x: (a!.j + b!.j) / 2, y: (a!.i + b!.i) / 2}]};
+        return terrain?.({...place, defaultAmount: distance, movementMode: mode})?.amount ?? distance;
+      };
+      return (cost, from, to, distance) => {
         const pulled = (drags && dragged(to)) ? distance : 0;
         drag.set(to as object, pulled); // `to` is the aggregator's own entry
-        return cost + (distance * extra) + pulled;
+        return own(cost, from, to, distance) + (distance * extra) + pulled;
       };
     };
   }

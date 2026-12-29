@@ -244,6 +244,8 @@
     {{> choice name="wildpath.builder.area.affects" from=b.choices.areaAffects selected=b.values.area.affects label="WILDPATH.BUILDER.Area.Affects"}}
     {{> choice name="wildpath.builder.area.obscures" from=b.choices.obscures selected=b.values.area.obscures label="WILDPATH.BUILDER.Area.Obscures"}}
     {{> checkbox name="wildpath.builder.area.difficult" on=b.values.area.difficult label="WILDPATH.BUILDER.Area.Difficult"}}
+    {{#if b.values.area.difficult}}<label>{{localize "WILDPATH.BUILDER.Area.DifficultCost"}}
+      <input type="number" name="wildpath.builder.area.difficultCost" value="{{b.values.area.difficultCost}}" min="2" step="1"></label>{{/if}}
     {{> checkbox name="wildpath.builder.area.replaces" on=b.values.area.replaces label="WILDPATH.BUILDER.Area.Replaces"}}
     <label>{{localize "WILDPATH.BUILDER.Area.Beyond"}}
       <input type="number" name="wildpath.builder.area.beyond" value="{{b.values.area.beyond}}" min="5" step="5"></label>

@@ -2111,6 +2111,7 @@
           "heavily": "Heavily"
         },
         "Difficult": "Difficult Terrain",
+        "DifficultCost": "Each foot in it costs (ft)",
         "Replaces": "Placed again, ends the earlier one",
         "Beyond": "Ends when farther from its user than (ft)",
         "Blocks": "Its edge blocks",

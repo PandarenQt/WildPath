@@ -140,6 +140,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Passing time and resting no longer load every unlinked creature on every map.
 - The guide has a page for macros and modules, and lists every setting.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
+- Homebrew areas can make each foot cost more than 2 (Builder: Each foot in it costs), and a creature can have a rule that makes Difficult Terrain cheaper or dearer for it. The ruler shows what the creature really pays, also for one the area spares.
 
 ## 0.11.1 (2026-12-28)
 

@@ -693,9 +693,9 @@ test("a spell cast at a fixed level with no slot, and slots that add healing, ta
 test("a lasting area: what it does to creatures in it, hides, slows, blocks, and what ends it", () => {
   const cloud = invented({tags: ["spell", "school:conjuration"], targeting: {type: "area"}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
     area: {shape: "radial", size: {value: 20, unit: "ft"}, persistence: {duration: {unit: "round", value: 10}, triggers: []}}});
-  const thick = built(cloud, {area: {obscures: "heavily", affects: "enemies", difficult: true, blocks: ["sight", "move"], endedBy: "wind, tide"}});
+  const thick = built(cloud, {area: {obscures: "heavily", affects: "enemies", difficult: true, difficultCost: 3, blocks: ["sight", "move"], endedBy: "wind, tide"}});
   assert.deepEqual(thick.area.persistence, {oncePerTurn: true, duration: {unit: "round", value: 10}, triggers: [], concentration: false, obscures: "heavily",
-    affects: "enemies", difficultTerrain: {types: []}, blocks: ["sight", "move"], endsWhenReached: [{actions: {tagsAny: ["wind", "tide"]}}]});
+    affects: "enemies", difficultTerrain: {types: [], cost: 3}, blocks: ["sight", "move"], endsWhenReached: [{actions: {tagsAny: ["wind", "tide"]}}]});
   const added = addBuilderRow(cloud, "triggers");
   assert.equal(validateActionDefinition(added).ok, true);
   assert.deepEqual(builderGaps(added), []);
