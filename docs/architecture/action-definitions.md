@@ -365,6 +365,12 @@ debuff with its own rules.
   Point drain gated on Poisoned is "Subsequent Failures" (restSaveEffects in the converter, on any save its creature
   repeats every so often while it has the condition). shortcut: `hasCondition`
   reads any copy of a condition, so a creature Poisoned by something else is drained on its first failed Bite too.
+- **By how many attacks hit (2026-12-29).** A row's or a damage part's `predicate` also reads, of an Action with attacks
+  (`attackCounts`), `hitsOnTarget` and `missesOnTarget`: how many of them hit and missed that creature (a row on its user:
+  all of them). "If at least two hit the same creature" is `{atLeast: {path: "hitsOnTarget", value: 2}}`, "if all hit it" is
+  `{equals: {path: "missesOnTarget", value: 0}}`. An effect lands once; a damage part is dealt with every hit, so it adds
+  `{equals: {path: "hitNumber", value: 1}}` (which of the hits on that creature this one is) to be dealt once. The same two
+  counts for its first target are in `action.completed` (`event.data.hitsOnTarget`, `event.data.missesOnTarget`).
 - **On its user (2026-10-31).** `appliesTo: "source"` puts the effect on the creature using the Action, whatever it
   targets and whatever their rolls, unless the row has a `saveOutcomePolicy` (2026-12-25): then it lands once some
   creature's save matches it, and never without a save (`conditionEffectTargetsForRequest`). Resurrection's Taxing Cast gives its caster

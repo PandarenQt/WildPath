@@ -545,16 +545,30 @@ export function sameEffectTarget(left, right) {
 }
 
 /**
+ * What a predicate reads of the attacks an Action made at `target` (all of them without one: a row on its user):
+ * `hitsOnTarget`, `missesOnTarget` and `hitNumber`, which of its hits the one of `instance` is (1 its first, 0 a miss), so a
+ * damage part of every hit can be dealt with one. None without an attack.
+ */
+export function attackCounts(attackResolution, target=null, instance=null) {
+  if ( !attackResolution ) return {};
+  const at = list => (list ?? []).filter(result => !target || sameEffectTarget(result.target, target));
+  const hits = at(attackResolution.hits);
+  return {hitsOnTarget: hits.length, missesOnTarget: at(attackResolution.misses).length,
+    hitNumber: Number.isInteger(instance) ? hits.findIndex(hit => hit.targetContext?.instance === instance) + 1 : Math.min(hits.length, 1)};
+}
+
+/**
  * Why `entry` (a creature an effect row reached) is left out, else null: bigger than its `maxSize` (Prone on one Huge or
  * smaller; an unknown size is not), not damaged by its Action (`whenDamaged`), not healed by it (`whenHealed`, `healedTargets`:
  * a divided total's creature given no share), not one its part was drawn for
  * (`metadata.targetRefs`: the ray each creature drew, as damage reads it), or failing its `predicate`, judged on its target
  * context as targeting judged it (tags, disposition, size) with what `stateOf(target)` gives laid over (`{actor, actorSystem,
- * conditions}`: the creature before this Action commits, so a condition this very Action gives is not yet there). A
+ * conditions}`: the creature before this Action commits, so a condition this very Action gives is not yet there) and how
+ * many of the Action's attacks hit it (`attackResolution`, attackCounts). A
  * predicate it cannot judge (no `stateOf`, or no creature) is `{code}`: a failure, never a guess. One check for condition
  * and item rows alike.
  */
-export function effectEntrySkip(request, entry, damagedTargets=null, stateOf=null, healedTargets=null) {
+export function effectEntrySkip(request, entry, damagedTargets=null, stateOf=null, healedTargets=null, attackResolution=null) {
   const size = entry.targetContext?.size ?? entry.target?.size ?? null;
   if ( request.maxSize && size && (CREATURE_SIZE_ORDER.indexOf(size) > CREATURE_SIZE_ORDER.indexOf(request.maxSize)) ) {
     return {reason: `larger than ${request.maxSize}`, target: entry.target};
@@ -571,7 +585,7 @@ export function effectEntrySkip(request, entry, damagedTargets=null, stateOf=nul
     const seen = stateOf ? stateOf(entry.target) : null;
     if ( !seen ) return {code: "EFFECT_PREDICATE_UNREADABLE", reason: `No creature to judge ${request.id}'s predicate on.`, target: entry.target};
     const result = evaluatePredicate(request.predicate, {...(entry.targetContext ?? {}), tags: entry.targetContext?.tags ?? entry.target?.tags,
-      ...seen});
+      ...attackCounts(attackResolution, (request.appliesTo === "source") ? null : entry.target, entry.targetContext?.instance), ...seen});
     if ( !result.ok ) return {reason: result.reason ?? "predicate failed", target: entry.target};
   }
   return null;
@@ -598,7 +612,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     }
     skipped.push(...selection.skipped);
     for ( const entry of selection.entries ) {
-      const skip = effectEntrySkip(request, entry, damagedTargets, stateOf, healedTargets);
+      const skip = effectEntrySkip(request, entry, damagedTargets, stateOf, healedTargets, attackResolution);
       if ( skip?.code ) {
         failures.push({...skip, request});
         continue;
@@ -639,7 +653,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     skipped.push(...targetSelection.skipped);
 
     for ( const entry of targetSelection.entries ) {
-      const skip = effectEntrySkip(request, entry, damagedTargets, stateOf, healedTargets);
+      const skip = effectEntrySkip(request, entry, damagedTargets, stateOf, healedTargets, attackResolution);
       if ( skip?.code ) {
         failures.push({...skip, request});
         continue;
@@ -893,7 +907,7 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
     // A further hit of a repeatable attack deals its own roll (Scorching Ray's second ray: `damage.byInstance`).
     const own = (damage.byInstance?.[targetContext.instance]?.components ?? components).filter(component => (!Array.isArray(component.metadata?.targetRefs)
       || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits)).map(component => {
-      const skip = effectEntrySkip({id: component.id, predicate: component.predicate}, {target: targetContext.target ?? targetContext, targetContext}, null, stateOf);
+      const skip = effectEntrySkip({id: component.id, predicate: component.predicate}, {target: targetContext.target ?? targetContext, targetContext}, null, stateOf, null, attackResolution);
       // One it can't judge has no amount, which fails the damage (MISSING_AMOUNT) rather than guess.
       return skip ? {...component, amount: skip.code ? null : 0, rolled: null} : component;
     });

@@ -105,6 +105,7 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
+  "(hits|misses)OnTarget", "hitNumber", "event.data.(hits|misses)OnTarget",
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
   "attack.(firstTurn|longRange|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
   "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.fromSource.<id>",

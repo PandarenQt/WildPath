@@ -113,6 +113,7 @@ import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
+import {attackCounts} from "./action-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
@@ -2212,16 +2213,18 @@ const idsOf = target => ({actorId: target?.actorId ?? null, tokenId: target?.tok
  * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
  * `metamagic:<option>`; actionTags' `heals` when it restores Hit Points other than Temporary Hit Points: Starry Form's
  * Chalice); its targets; its definition id, cast level and resolution id; and what it dealt after defenses (damageFacts:
- * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it.
+ * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it; and of
+ * its attacks at its first target, the one a `trigger-target` acts on, how many hit and missed (`hitsOnTarget`, `missesOnTarget`).
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const tags = actionTags(definition);
   const cast = tags.includes("spell") && !isFollowUp(definition);
+  const {hitNumber: _number, ...counts} = attackCounts(state?.results?.attackResolution, state?.targets?.[0]);
   return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
   targets: (state?.targets ?? []).map(idsOf),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
-    resolutionId: state?.id ?? null, ...damageFacts(dealtDamageResults(state))}};
+    resolutionId: state?.id ?? null, ...counts, ...damageFacts(dealtDamageResults(state))}};
 }
 
 /**
