@@ -8917,6 +8917,11 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
     predicate: {tagsAll: ["ranged", "thrown"]}, data: {domains: ["damage.weapon"], modifierType: "untyped", value: 2}},
   // A creature's Fey Ancestry that says magic can't put it to sleep: Trance's rule (the saves part is SAVES_AGAINST's).
   "fey-ancestry": document => (/\bmagic can[’']t put (?:it|you) to sleep\b/u.test(plainText(document)) ? TRAITS.trance() : null),
+  // "can see 60 feet into the Ethereal Plane" (a ghost, a phase spider).
+  "ethereal-sight": document => {
+    const range = Number(/\bsee (\d+) feet into the Ethereal Plane\b/u.exec(plainText(document))?.[1]);
+    return range ? {rules: [{schemaVersion: 1, id: "ethereal-sight", type: "GrantSense", data: {sense: "etherealSight", range}}], notes: []} : null;
+  },
   // Sentinel (Guardian): an Opportunity Attack against a hostile creature within 5 feet that takes the Disengage action
   // (any that disengages: Cunning Action's too; as it declares it: shortcut, not after) or hits a creature other than it. Its Halt is its own Action (FEATURE_ACTIONS).
   sentinel: () => ({rules: [

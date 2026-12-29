@@ -7,7 +7,7 @@ Wild Path plays by the 2024 rules unless your GM sets **Rules** to 2014. Conditi
 - **Bleeding** and **Envenomed**: damage at the start of each of your turns. Envenomed stacks.
 - **Burning**: 1d4 Fire damage at the start of each of your turns, until the fire is put out. Use **Extinguish** in the Common group on the action bar: it takes your Action and leaves you Prone. Ending a move underwater puts it out too.
 - **Cursed**: a curse is on you; its effect or its text says what it does. Remove Curse ends it.
-- **Ethereal**: you are on the Ethereal Plane. You and creatures that are not can't target each other.
+- **Ethereal**: you are on the Ethereal Plane. You and creatures that are not can't target each other. They don't see you, unless they have Ethereal Sight, See Invisibility or Truesight.
 - **Half, Three-Quarters and Total Cover**: cover you have wherever you stand (inside a creature that swallowed you, for instance). Walls between you and an attacker may give more. A creature with Total Cover can't be targeted directly.
 - **Surprised**: your initiative roll has Disadvantage, and rolling it ends this. Under the 2014 rules you instead can't move or act on your first turn, nor take a Reaction until it ends.
 - **Gaseous** (Gaseous Form, Wind Walk): you are a cloud of mist and can't attack or cast spells.

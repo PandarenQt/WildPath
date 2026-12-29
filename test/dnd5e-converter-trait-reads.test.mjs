@@ -185,3 +185,9 @@ test("a 2014 weakness's written damage where it stands: its own Trigger, as an a
   assert.deepEqual(weakness("It takes 3d6 acid damage when it ends its turn in running water.").notes,
     ["Vampire Weaknesses: its damage where it stands (its text) is by hand"]);
 });
+
+test("Ethereal Sight reads as its sense, at its range", () => {
+  const sight = text => creature([trait("Ethereal Sight", text)]).actor.items.find(item => item.name === "Ethereal Sight").system.ruleElements.map(rule => rule.data);
+  assert.deepEqual(sight("The wisp can see 90 feet into the Ethereal Plane when it is on the Material Plane, and vice versa."), [{sense: "etherealSight", range: 90}]);
+  assert.deepEqual(sight("The wisp senses the Ethereal Plane."), []);
+});

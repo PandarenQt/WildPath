@@ -72,7 +72,17 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The phase spider can see 60 feet into the Ethereal Plane when it is on the Material Plane.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "ethereal-sight",
+            "type": "GrantSense",
+            "data": {
+              "sense": "etherealSight",
+              "range": 60
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

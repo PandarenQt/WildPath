@@ -1688,7 +1688,7 @@ language, Telepathy with its range, or an understanding of every language (`any`
 bonuses and factors and before Dashes (`flooredSpeed`). It never raises a Speed above the creature's own, and a movement
 cap (Speed 0: Grappled) still holds.
 **Senses (2026-10-20).** `GrantSense {sense, range}` gives a sense (`darkvision`, `blindsight`, `tremorsense`,
-`truesight`, `devilsSight`, `seeInvisibility`, `fogSight`, `ownAreaSight`) out to `range` feet; a creature keeps the best range of each
+`truesight`, `devilsSight`, `seeInvisibility`, `fogSight`, `ownAreaSight`, `etherealSight`) out to `range` feet; a creature keeps the best range of each
 (senses-and-cover.md). `blindBeyond` (2026-12-06) is a limit written the same way: the creature sees nothing beyond
 `range` feet in any light ("blind beyond this radius"), perceiving past it only by Blindsight or Tremorsense; of two
 limits the tighter applies. `add: true` (2026-12-25) adds its feet to a sense its creature has from another grant
@@ -2241,7 +2241,7 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   aura from a bearer on another plane (`ownersFor`) and is no ally by the target (`allyNearTarget`); it reacts to nothing
   a creature on another plane does (the reaction provider skips it), offers it no help with a roll (`withAllyTestOffers`)
   and reaches no object it holds (`enchantedObjectsWithin`, Dispel Magic). A homebrew status with `plane: "shadow"` separates the same way with
-  no code. Two creatures on different named planes (ethereal and shadow) are separated too, where the old
+  no code; `seenBy: [<sense>, ...]` beside it hides its creatures from those elsewhere (senses-and-cover.md, "Another plane"). Two creatures on different named planes (ethereal and shadow) are separated too, where the old
   ethereal-or-not check let a homebrew plane's creature reach a world one.
 - **Trapped** (2026-11-21, wave D, S1): held away from the scene (a Mirror of Life Trapping's cell; Banishment, an Iron
   Flask as data; Maze is Banished, below). Its config has `plane: "removed"` and `removes: true`, which puts each creature it holds on a

@@ -21,7 +21,7 @@ import { movementSpeeds } from "../helpers/movement-modes.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { alliedTokens, countCreatures, enemiesWithin, tokenDistance } from "./foundry-v14-auras.mjs";
-import { deadCreature, mountOf, ownTurnCombat, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { deadCreature, mountOf, ownTurnCombat, planeOf, planeSeenBy } from "./foundry-v14-creature-tokens.mjs";
 import { WILDPATH } from "../config.mjs";
 /** Its creature's senses applied to a Token's prepared sight and detection modes (before Foundry fills the rest). */
 export function applySensesToToken(token) {
@@ -68,6 +68,10 @@ export function registerDarknessSight(config) {
                 return;
             super._onApplyStatusEffect?.(statusId, active);
         }
+        /** @inheritDoc A creature on a plane its viewers can't see into is not drawn for them (planeHidesToken). */
+        get isVisible() {
+            return super.isVisible && !planeHidesToken(this);
+        }
         /** @inheritDoc */
         _getVisionSourceData() {
             const data = super._getVisionSourceData();
@@ -76,6 +80,33 @@ export function registerDarknessSight(config) {
         }
     }
     tokens.objectClass = WildPathToken;
+}
+/**
+ * Whether the plane `seen` is on hides it from `viewer` (an Ethereal creature from one that isn't): the two are on different
+ * planes and none of the senses that see into its plane (planeSeenBy) reaches it. `distance` in feet, unknown counts as within.
+ */
+export function hiddenByPlane(viewer, seen, distance = null) {
+    const seenBy = planeSeenBy(seen);
+    if (!seenBy || (planeOf(viewer) === planeOf(seen)))
+        return false;
+    const senses = (viewer?.system?.senses ?? {});
+    return !seenBy.some(sense => (Number(senses[sense]) > 0) && ((distance === null) || (distance <= Number(senses[sense]))));
+}
+/**
+ * Whether this user's creatures can't see a drawn Token for the plane it is on. The GM and its owners always see it. On a
+ * Scene with Token vision its viewers are the creatures now seeing for the user, those whose line of sight reaches it;
+ * without, every creature there the user owns.
+ */
+function planeHidesToken(token) {
+    const { game, canvas } = globalThis;
+    if (game?.user?.isGM || token.document?.isOwner || !planeSeenBy(token.document?.actor))
+        return false;
+    const { x, y } = token.center ?? { x: 0, y: 0 };
+    const viewers = canvas?.visibility?.tokenVision
+        ? (canvas.effects?.visionSources?.filter(source => Boolean(source.active) && (source.los?.contains?.(x, y) ?? true)) ?? []).map(source => source.object)
+        : (canvas?.tokens?.placeables ?? []).filter(other => other.document.isOwner);
+    return !viewers.some(viewer => viewer?.document
+        && !hiddenByPlane(viewer.document.actor, token.document.actor, tokenDistance(viewer.document, token.document)));
 }
 /**
  * Whether an attacker and its target see each other (2024): despite Blinded and Invisible (`perceives`), and in the
@@ -101,8 +132,8 @@ export function attackSight({ attacker, target, attackerToken = null, targetToke
     const toAttacker = lightsFor(attacker);
     const toTarget = [attacker, target].some(viewer => reaches(viewer, "fogSight") || reaches(viewer, "ownAreaSight")) ? lightsFor(target) : toAttacker;
     const curtain = curtainBetween(attackerToken, targetToken);
-    const perceivesTarget = perceives(attacker, target, { distance, grounded: onGround(targetToken) });
-    const perceivedByTarget = perceives(target, attacker, { distance, grounded: onGround(attackerToken) });
+    const perceivesTarget = perceives(attacker, target, { distance, grounded: onGround(targetToken) }) && !hiddenByPlane(attacker, target, distance);
+    const perceivedByTarget = perceives(target, attacker, { distance, grounded: onGround(attackerToken) }) && !hiddenByPlane(target, attacker, distance);
     const targetHidden = perceivesTarget && obscured(attacker, { distance, grounded: onGround(targetToken), observerLight: toAttacker.attacker,
         // A wall that only hides (Wall of Fire) hides as fog does: Blindsight reaching past it still perceives.
         observedLight: curtain ? "heavilyObscured" : toAttacker.target });
@@ -359,10 +390,10 @@ export function ineligibleTarget(predicate, token, sourceToken) {
         get ridesSource() { return Boolean(sourceToken) && (mountOf(token)?.id === sourceToken.id); } };
     return !evaluatePredicate(predicate, facts).ok;
 }
-/** A key that changes when its creature's senses do (its Token's vision is then prepared again). */
+/** A key that changes when its creature's senses or plane do (its Token's vision is then prepared again, and who sees it). */
 export function sensesKey(token) {
     const system = token.actor?.system;
-    return JSON.stringify([system?.senses ?? null, system?.light ?? null]);
+    return JSON.stringify([system?.senses ?? null, system?.light ?? null, planeOf(token.actor)]);
 }
 /**
  * Its creature's light on its Token (a lit Torch): the Token's own light, unless its creature's is brighter (by its dim

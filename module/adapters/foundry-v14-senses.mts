@@ -24,7 +24,7 @@ import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {alliedTokens, countCreatures, enemiesWithin, tokenDistance} from "./foundry-v14-auras.mjs";
-import {deadCreature, mountOf, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {deadCreature, mountOf, ownTurnCombat, planeOf, planeSeenBy} from "./foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -64,7 +64,7 @@ export function applySensesToToken(token: SensingToken) {
  */
 export function registerDarknessSight(config: Data) {
   const tokens = (config as {Token?: {objectClass?: new (...args: never[]) => object}}).Token;
-  const Base = tokens?.objectClass as unknown as (new (...args: never[]) => {_getVisionSourceData(): Data;
+  const Base = tokens?.objectClass as unknown as (new (...args: never[]) => {get isVisible(): boolean; _getVisionSourceData(): Data;
     _onApplyStatusEffect?(statusId: string, active: boolean): void}) | undefined;
   if ( !tokens || !Base ) return;
   class WildPathToken extends Base {
@@ -80,6 +80,10 @@ export function registerDarknessSight(config: Data) {
       if ( !this.mesh ) return;
       super._onApplyStatusEffect?.(statusId, active);
     }
+    /** @inheritDoc A creature on a plane its viewers can't see into is not drawn for them (planeHidesToken). */
+    override get isVisible() {
+      return super.isVisible && !planeHidesToken(this as never);
+    }
     /** @inheritDoc */
     override _getVisionSourceData() {
       const data = super._getVisionSourceData();
@@ -91,6 +95,39 @@ export function registerDarknessSight(config: Data) {
 }
 
 type Creature = Parameters<typeof perceives>[0];
+
+/**
+ * Whether the plane `seen` is on hides it from `viewer` (an Ethereal creature from one that isn't): the two are on different
+ * planes and none of the senses that see into its plane (planeSeenBy) reaches it. `distance` in feet, unknown counts as within.
+ */
+export function hiddenByPlane(viewer: Creature, seen: Creature, distance: number | null = null) {
+  const seenBy = planeSeenBy(seen as never);
+  if ( !seenBy || (planeOf(viewer as never) === planeOf(seen as never)) ) return false;
+  const senses = (viewer?.system?.senses ?? {}) as Record<string, unknown>;
+  return !seenBy.some(sense => (Number(senses[sense]) > 0) && ((distance === null) || (distance <= Number(senses[sense]))));
+}
+
+interface CanvasToken {document: {isOwner?: boolean; actor?: Creature}; center?: {x: number; y: number}}
+interface ViewedCanvas {visibility?: {tokenVision?: boolean}; tokens?: {placeables?: CanvasToken[]};
+  effects?: {visionSources?: {filter(test: (source: VisionSource) => boolean): VisionSource[]}}}
+interface VisionSource {active?: boolean; object?: CanvasToken | null; los?: {contains?(x: number, y: number): boolean} | null}
+
+/**
+ * Whether this user's creatures can't see a drawn Token for the plane it is on. The GM and its owners always see it. On a
+ * Scene with Token vision its viewers are the creatures now seeing for the user, those whose line of sight reaches it;
+ * without, every creature there the user owns.
+ */
+function planeHidesToken(token: CanvasToken) {
+  const {game, canvas} = globalThis as unknown as {game?: {user?: {isGM?: boolean}}; canvas?: ViewedCanvas};
+  if ( game?.user?.isGM || token.document?.isOwner || !planeSeenBy(token.document?.actor as never) ) return false;
+  const {x, y} = token.center ?? {x: 0, y: 0};
+  const viewers = canvas?.visibility?.tokenVision
+    ? (canvas.effects?.visionSources?.filter(source => Boolean(source.active) && (source.los?.contains?.(x, y) ?? true)) ?? []).map(source => source.object)
+    : (canvas?.tokens?.placeables ?? []).filter(other => other.document.isOwner);
+  return !viewers.some(viewer => viewer?.document
+    && !hiddenByPlane(viewer.document.actor, token.document.actor, tokenDistance(viewer.document as never, token.document as never)));
+}
+
 type Placed = Parameters<typeof lightAt>[0] & Parameters<typeof onGround>[0];
 
 /**
@@ -120,8 +157,8 @@ export function attackSight({attacker, target, attackerToken = null, targetToken
   const toAttacker = lightsFor(attacker);
   const toTarget = [attacker, target].some(viewer => reaches(viewer, "fogSight") || reaches(viewer, "ownAreaSight")) ? lightsFor(target) : toAttacker;
   const curtain = curtainBetween(attackerToken, targetToken);
-  const perceivesTarget = perceives(attacker, target, {distance, grounded: onGround(targetToken)});
-  const perceivedByTarget = perceives(target, attacker, {distance, grounded: onGround(attackerToken)});
+  const perceivesTarget = perceives(attacker, target, {distance, grounded: onGround(targetToken)}) && !hiddenByPlane(attacker, target, distance);
+  const perceivedByTarget = perceives(target, attacker, {distance, grounded: onGround(attackerToken)}) && !hiddenByPlane(target, attacker, distance);
   const targetHidden = perceivesTarget && obscured(attacker, {distance, grounded: onGround(targetToken), observerLight: toAttacker.attacker,
     // A wall that only hides (Wall of Fire) hides as fog does: Blindsight reaching past it still perceives.
     observedLight: curtain ? "heavilyObscured" : toAttacker.target});
@@ -386,10 +423,10 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
 interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; items?: Iterable<unknown>; statuses?: Iterable<string>; getGrantedMovement?(): {mode?: string; distance?: number}[]; system?: {details?: unknown;
   companion?: {controllers?: readonly string[]}; resources?: {health?: unknown; movement?: {max?: number}}}} | null}
 
-/** A key that changes when its creature's senses do (its Token's vision is then prepared again). */
+/** A key that changes when its creature's senses or plane do (its Token's vision is then prepared again, and who sees it). */
 export function sensesKey(token: SensingToken) {
   const system = token.actor?.system as {senses?: unknown; light?: unknown} | null | undefined;
-  return JSON.stringify([system?.senses ?? null, system?.light ?? null]);
+  return JSON.stringify([system?.senses ?? null, system?.light ?? null, planeOf(token.actor as never)]);
 }
 
 /**

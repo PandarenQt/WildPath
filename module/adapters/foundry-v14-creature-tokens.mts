@@ -110,6 +110,16 @@ export function planeOf(actor: {uuid?: string | null; statuses?: Iterable<string
   return null;
 }
 
+/**
+ * The senses by which a creature elsewhere sees into the plane `actor` is on (its status's `seenBy`), or null where anyone
+ * sees it: in the world, or on a plane whose status names none.
+ */
+export function planeSeenBy(actor: Parameters<typeof planeOf>[0]): readonly string[] | null {
+  const conditions = (WILDPATH as {CONDITIONS?: Record<string, {plane?: string; seenBy?: readonly string[]} | undefined>}).CONDITIONS ?? {};
+  const plane = planeOf(actor);
+  return [...(actor?.statuses ?? [])].map(status => conditions[status]).find(config => config?.plane && (config.plane === plane))?.seenBy ?? null;
+}
+
 /** One Token of `actor`: the one fighting in a started combat, else one on the active Scene, else its first; or null. */
 export function creatureToken<T extends PlacedToken>(actor: Creature<T> | null | undefined,
   game: CombatsGame<FightingCombat> | null | undefined = (globalThis as {game?: CombatsGame<FightingCombat>}).game): T | null {

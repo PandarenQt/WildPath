@@ -283,6 +283,7 @@
       "seeInvisibility": "See Invisibility",
       "fogSight": "Sight through fog",
       "ownAreaSight": "Sight through its own areas",
+      "etherealSight": "Ethereal Sight",
       "blindBeyond": "Blind beyond"
     },
     "CONDITIONS": {
@@ -334,7 +335,7 @@
         "Exhaustion2014": "Level 1: disadvantage on checks. 2: half Speed. 3: disadvantage on attacks and saves. 4: half Hit Point maximum. 5: Speed 0. 6: death.",
         "Burning": "1d4 Fire damage at the start of each of your turns, until the fire is put out.",
         "Cursed": "A curse is on you; its effect or text says what it does. Remove Curse ends it.",
-        "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover.",
+        "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover. They don't see you without Ethereal Sight, See Invisibility or Truesight.",
         "Trapped": "You are held away from the scene: you can't act, and only the one holding you can reach you.",
         "Banished": "You are sent away from the scene: you can still act, but only on yourself, and nobody else can reach you.",
         "CoverHalf": "+2 to your AC and Agility saves wherever you stand.",

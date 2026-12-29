@@ -31,11 +31,15 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
 
   /** @inheritDoc When its creature's senses or light change, its vision and light are prepared and drawn again. */
   _onRelatedUpdate(update={}, operation={}) {
+    // As it was before: Foundry's own refresh may prepare it again.
+    const before = PREPARED_SENSES.get(this);
     super._onRelatedUpdate(update, operation);
-    if ( sensesKey(this) === PREPARED_SENSES.get(this) ) return;
+    if ( sensesKey(this) === before ) return;
     this.reset();
     this.object?.initializeVisionSource?.();
     this.object?.initializeLightSource?.();
+    // Whom it sees, and who sees it, where neither has a source of its own to draw again (its plane: planeHidesToken).
+    if ( this.object ) globalThis.canvas?.perception?.update?.({refreshVision: true});
   }
 
   /**

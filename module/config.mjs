@@ -394,9 +394,10 @@ WILDPATH.CONDITIONS = {
   cursed: {id: "cursed", name: "WILDPATH.CONDITIONS.Cursed", summary: "WILDPATH.CONDITIONS.Summary.Cursed",
     img: "icons/magic/unholy/hand-claw-glow-orange.webp", ruleElements: []},
   // On the Ethereal Plane (Etherealness, Blink). `plane`: a creature with this status is on that plane, and it and one
-  // on another can't reach each other (planeOf, foundry-v14-creature-tokens).
+  // on another can't reach each other (planeOf, foundry-v14-creature-tokens). `seenBy`: creatures elsewhere don't see one on
+  // that plane, but by one of these senses within its range (hiddenByPlane, foundry-v14-senses); without it anyone does.
   ethereal: {id: "ethereal", name: "WILDPATH.CONDITIONS.Ethereal", summary: "WILDPATH.CONDITIONS.Summary.Ethereal",
-    img: "icons/magic/control/silhouette-hold-change-blue.webp", plane: "ethereal", ruleElements: []},
+    img: "icons/magic/control/silhouette-hold-change-blue.webp", plane: "ethereal", seenBy: ["etherealSight", "seeInvisibility", "truesight"], ruleElements: []},
   // Held away from the scene (a Mirror of Life Trapping's cell; Banishment, an Iron Flask, as data). `removes`: the active
   // GM hides its creature's Tokens and Combatants while it lasts (foundry-v14-removed); its plane keeps everyone else from
   // reaching it, and it takes no action, bonus action or reaction. Not Incapacitated, so its concentration goes on (Q134).
