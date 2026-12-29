@@ -7,6 +7,7 @@
  *   Speed is at most 5 feet too.
  * - `off`: weight is shown, nothing follows.
  * Only characters: a stat block's Speed is its own.
+ * A `carrying.capacity.multiplier` Modifier multiplies the capacity, and with it both steps of the variant.
  * An unburdened creature (a `carrying.unburdened` Modifier above 0: Boots of Striding and Springing) keeps its Speed: no
  * cap and no variant Speed penalty, though Heavily Encumbered's Disadvantage stays. Heavy Armor's Strength penalty is
  * a separate part (`armor.unhindered`, keptItemRules).

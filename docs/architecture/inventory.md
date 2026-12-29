@@ -135,6 +135,8 @@ two-handed attack); natural weapons and Actions that gear grants weigh nothing.
 - **Off:** the weight is shown, and nothing follows.
 - **Unburdened:** a character with a `carrying.unburdened` Modifier above 0 gets neither the 5-foot cap nor the
   variant's Speed penalty, though Heavily Encumbered's Disadvantage stays; its load records `unburdened: true`.
+- **More or less capacity (2026-12-29):** `carrying.capacity.multiplier` Modifiers multiply the capacity (and the variant's
+  steps), after its size; `carrying.size` still counts it as sizes larger.
 - **Unhindered by armor:** any creature with an `armor.unhindered` Modifier above 0 (`system.armorUnhindered`, load or
   none) has `keptItemRules` drop the `speed` Modifiers of the Heavy Armor it wears that are not a fixed bonus (the
   Strength penalty; a magic +10 stays). The converter reads "your Speed isn't reduced by ..." into one Modifier holding

@@ -44,6 +44,7 @@ The default registry currently supports these contribution types:
 - `TestOffer` (spending something to change a d20 test once it is seen; contributes `testOffers`: the `TestOffer` section)
 - `AttunementRequirement` (who may attune to its Item; contributes nothing; attuning reads it: the
   `AttunementRequirement` section)
+- `CreatureType` (its creature's type while it applies: the `CreatureType` section)
 
 Handlers return contribution bundles only:
 
@@ -97,6 +98,13 @@ future importers can adapt external data before persistence.
 `schemaVersion` is required in persisted data and currently defaults to `1`. Future migrations
 should use this field to upgrade RuleElement definitions deterministically instead of inferring
 version from an opaque payload.
+
+`data.attunement` (2026-12-29, optional, any type) says when a rule of gear that needs attunement counts: `"any"`, attuned
+or not, or `"unattuned"`, only before (a crown whose curse ends as its wearer attunes). Without it a rule counts once
+attuned, except a `Trigger`, which never waits (below) and so only uses `"unattuned"`. `attunementLets` in
+effect-sources.mjs decides, for every reader. An Action the gear brings has its own `attunement` (action-definitions.md).
+It does not reach effects on the Item (`itemEffectSuppressed`), cast options or an Item's plain `system.modifiers`: those
+still wait. The rule rows offer it on gear that needs attunement.
 
 ## Evaluation
 
@@ -899,6 +907,11 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   clear your failures": `{event: "deathSave.resolved", predicate: {equals: {path: "event.data.success", value: false}},
   action: {targeting: {type: "self"}, range: {type: "self"}, deathSaves: {failures: {set: 0}}}}`. Not raised for a failure
   that damage or an Action's `deathSaves` gives. Only the creature's own Triggers hear it (`around.on: "others"` reads turns only); such a Trigger may act on those `around` it.
+- `gear.equipped` and `gear.attuned` (2026-12-29) are raised as gear its creature carries goes on, and as the creature attunes
+  to it (`onGearChanged`, from `updateItem` on the active GM). Only that Item's own Triggers hear them, so "when you first
+  attune, ..." needs no match; `gear.attuned` also when it is not equipped. "Only the first time" is a counter that never
+  refills, spent by the Trigger's Action. Not raised for gear that arrives equipped (given, created, imported), for an import
+  over it, nor for the attunement of a binding on a base Item.
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
   `{killed, targetType, targetSubtype, hostile, size, challenge}`: whether it died rather than fell Unconscious, its
@@ -1543,7 +1556,7 @@ language, Telepathy with its range, or an understanding of every language (`any`
 bonuses and factors and before Dashes (`flooredSpeed`). It never raises a Speed above the creature's own, and a movement
 cap (Speed 0: Grappled) still holds.
 **Senses (2026-10-20).** `GrantSense {sense, range}` gives a sense (`darkvision`, `blindsight`, `tremorsense`,
-`truesight`, `devilsSight`, `seeInvisibility`) out to `range` feet; a creature keeps the best range of each
+`truesight`, `devilsSight`, `seeInvisibility`, `fogSight`, `ownAreaSight`) out to `range` feet; a creature keeps the best range of each
 (senses-and-cover.md). `blindBeyond` (2026-12-06) is a limit written the same way: the creature sees nothing beyond
 `range` feet in any light ("blind beyond this radius"), perceiving past it only by Blindsight or Tremorsense; of two
 limits the tighter applies. `add: true` (2026-12-25) adds its feet to a sense its creature has from another grant
@@ -2109,6 +2122,8 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   (`flags.wildpath.breathLeft`); then each turn's end gives it a level of Exhaustion, and when the effect ends those
   levels go (`suffocate`, `breatheAgain`). Live (14.369): QA Fighter held one turn, reached Exhaustion 2, and was back to
   0 once it could breathe. shortcut: its breath is counted in its turns, not in time out of combat.
+  Modifiers (2026-12-29): `breath` adds minutes, `breath.multiplier` multiplies them and `breath.minimum` sets the least
+  ("holds its breath for 15 minutes": 15), read as it starts to suffocate (`breathTurns`).
 
   **In a 2014 world (2026-12-27)** `breathLeft` counts on below 0 for max(1, Constitution modifier) turns; as the last of
   them ends the dying adapter's `dropToZero` takes the creature to 0 Hit Points, whatever its resistances and Temporary Hit
@@ -2257,7 +2272,9 @@ own creature stored Ki 3/3 from their own client.
 Speed keeps the creature up when it is knocked Prone, and `safeDescent: true` lands it unhurt when the effect giving that
 Speed ends (Wind Walk, Winged Boots) (areas.md, "Falling"). A walking grant faster than the creature's
 walking Speed (Boots of Striding and Springing: `{mode: "walk", distance: 30}`) becomes `resources.movement.max`, so the
-movement left, the sheet and the token ruler read it too.
+movement left, the sheet and the token ruler read it too. `extend: true` (2026-12-29; not for walking) gives the Speed where
+its creature has none in that mode, and otherwise adds its feet to it, before Modifiers and factors. To only raise a Speed
+the creature has, use a Modifier on `speed.<mode>`: it gives nothing to a creature without that Speed.
 
 **Custom resources and Legendary Actions (2024).** Both are `GrantResource` pools:
 - Spirit Points, maximum 2 × proficiency bonus, recovered on a long rest:
@@ -2887,7 +2904,11 @@ It is a level, not a bonus: the highest of the creature's own training and its r
 `saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
 `prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
 Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, and since 2026-12-28 `weapon.<Item id>` for one
-weapon of the creature's own (Pact of the Blade: `weapon.{{weapon}}`), which attacks count (`attackProficient`). The predicate
+weapon of the creature's own (Pact of the Blade: `weapon.{{weapon}}`), which attacks count (`attackProficient`). On gear,
+`weapon.{item}` is that very weapon (2026-12-29). `armor.<light|medium|heavy|shield>` is armor training (2026-12-29): armor worn
+with it is not untrained (`untrainedArmor`). The predicates `{proficientWeapon: "<simple, martial or a weapon's id>"}` and
+`{proficientArmor: "<light, medium, heavy or shield>"}` ask for either, by the creature's own training or a rule's; a creature
+with none listed has none. An `AttunementRequirement` asks through `requires`, with `any` or `all` for several. The predicate
 `{proficientTool: "<key or name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
 or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
 A `tool.<key or name>` counts in an Action's check that names that tool (`check.tool`, classes-and-spellcasting.md "Tools";
@@ -2903,6 +2924,14 @@ any predicate. A label alone (an alignment, which no sheet stores) is never met:
 all be met. `unmetAttunement` (effect-sources.mjs) lists what is lacking when the actor sheet's attune control is used: a
 player is refused by name, the GM is asked whether to attune anyway. Attunement already made is not looked at again. It has
 no `predicate` of its own; an unknown key is refused. The item sheet shows it, and its rule row edits all but `requires`.
+
+## CreatureType (2026-12-29)
+
+`{type: "CreatureType", data: {creatureType: "undead", subtype?: "..."}}` gives its creature that type instead of its own while
+the rule applies. The Actor model writes it into the prepared `system.details.type` (and `subtype`) before anything else is
+prepared, so targeting, `attack.targetType`, Slayer damage, immunities by type and every other reader see it with no change of
+their own; the stored type, which the sheet edits, stays. Without a `subtype` the creature keeps its own; `""` clears it. Of
+several the last counts, an effect's after an Item's, all of them after a form's. It replaces: no creature has two types.
 
 ## TestOffer (2026-12-24)
 

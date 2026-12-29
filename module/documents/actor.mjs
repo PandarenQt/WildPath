@@ -15,11 +15,11 @@ import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
   situationsFromRuleElements
@@ -310,7 +310,7 @@ export default class WildPathActor extends Actor {
       if ( !contributes(owner, untrained, this) ) continue;
       if ( (owner.type === "action") && (owner.id !== item?.id) ) continue;
       if ( transformation && !contributesWhileTransformed(owner, transformation) ) continue;
-      for ( const m of owner.system?.modifiers ?? [] ) {
+      for ( const m of (attunementLets(owner) ? owner.system?.modifiers : null) ?? [] ) {
         if ( !targetsAny(m, domains) ) continue;
         modifiers.push(new WildPathModifier({...m, source: owner.uuid}));
       }
@@ -467,7 +467,7 @@ export default class WildPathActor extends Actor {
   suppressingRules() {
     return cachedRules(this, "suppressors", () => {
       const items = [...(this.items ?? [])].filter(item => (item.type !== "action") && (item.system?.active !== false)
-        && (item.system?.attunement !== "required") && carriesSuppress(item))
+        && (attunementLets(item) || givesUnattuned(item)) && carriesSuppress(item))
         .map(item => ({ruleElements: itemRules(item), source: documentRuleElementSource(item, "item")}));
       const effects = [...(this.allApplicableEffects?.() ?? this.effects ?? [])].filter(effect => !effect.disabled
         && !((effect.parent?.documentName === "Item") && itemEffectSuppressed(effect)) && carriesSuppress(effect))
@@ -610,6 +610,11 @@ export default class WildPathActor extends Actor {
    */
   getAbilityScoreChanges() {
     return abilityScoreChangesFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** The creature types its features, gear and effects make it (`CreatureType`); the last counts. */
+  getCreatureTypes() {
+    return creatureTypesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The Speeds this creature's grants give (`GrantMovement`), as `{mode, distance}`. */
@@ -1756,13 +1761,12 @@ function actingOwners(item, actor) {
  * its training adds Disadvantage on Might and Agility attack rolls, saves and checks (2024). Every creature has the
  * unseen rules (UNSEEN).
  */
-function grantOwners(actor) {
+function grantOwners(actor, untrained=untrainedArmor(actor)) {
   const transformation = actor.transformation;
-  const untrained = untrainedArmor(actor);
   const items = [...(actor.items ?? [])].filter(item => contributes(item, untrained, actor) && (item.type !== "action")
     && (!transformation || contributesWhileTransformed(item, transformation)))
     // Its recorded training's damage and condition traits too (a Dwarf's Resistance to Poison, from its species).
-    .map(item => ({ruleElements: [...itemRules(item), ...trainingRuleElements(item.flags?.wildpath?.training ?? [])],
+    .map(item => ({ruleElements: [...itemRules(item), ...trainingRuleElements((attunementLets(item) && item.flags?.wildpath?.training) || [])],
       source: documentRuleElementSource(item, "item")}));
   const effects = [...(actor.allApplicableEffects?.() ?? actor.effects)].filter(effect => !effect.disabled && !effect.isSuppressed)
     .map(effect => ({ruleElements: hostedRules(effect), source: documentRuleElementSource(effect, "effect")}));
@@ -1895,23 +1899,28 @@ const MYTHIC = Object.freeze({schemaVersion: 1, id: "mythic", type: "Forbid",
 /**
  * The armor and Shields a creature wears without the training for them (G8). A creature with no armor training at
  * all (a stat block) wears what it wears. Armor that trains its wearer (Elven Chain: `flags.wildpath.trained`, or a working
- * binding's `enchantment.trained`) is none of them.
+ * binding's `enchantment.trained`) is none of them, nor what a rule trains it with (`Proficiency` on `armor.<kind>`).
  */
 export function untrainedArmor(actor) {
   const trained = actor?.system?.training?.armor ?? [];
   if ( !trained.length ) return [];
-  return [...(actor.items ?? [])].filter(item => (item.type === "gear") && (item.system?.active === true) && item.system?.armor
+  const worn = [...(actor.items ?? [])].filter(item => (item.type === "gear") && (item.system?.active === true) && item.system?.armor
     && !trained.includes(item.system.armor) && !item.flags?.wildpath?.trained
     && ![...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment?.trained && !effect.disabled && !itemEffectSuppressed(effect)));
+  if ( !worn.length ) return worn;
+  // Its rules are read as if all it wears were trained: what is untrained follows from them.
+  const lent = new Set(proficienciesFromRuleElements(grantOwners(actor, []), {domains: worn.map(item => `armor.${item.system.armor}`),
+    context: ruleContext(actor)}).filter(entry => entry.level !== "half").flatMap(entry => entry.domains));
+  return worn.filter(item => !lent.has(`armor.${item.system.armor}`));
 }
 
 /**
- * An Item's rules count while it is active (gear: equipped) and, when it needs attunement (2024), attuned, and not
- * suppressed by a `Suppress` rule of its creature (`actor`: sourceSuppressed). A Shield worn without training gives no AC
+ * An Item's rules count while it is active (gear: equipped) and, when it needs attunement (2024), attuned (or for those of
+ * its rules that say so, before: itemRules leaves the others out), and not suppressed by a `Suppress` rule of its creature (`actor`: sourceSuppressed). A Shield worn without training gives no AC
  * (`untrained`: the creature's untrained armor).
  */
 function contributes(item, untrained=[], actor=undefined) {
-  return (item.system?.active !== false) && (item.system?.attunement !== "required")
+  return (item.system?.active !== false) && (attunementLets(item) || givesUnattuned(item))
     && !((item.system?.armor === "shield") && untrained.includes(item)) && !sourceSuppressed(item, actor);
 }
 

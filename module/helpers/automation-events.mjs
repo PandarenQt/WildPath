@@ -72,6 +72,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   DEATH_SAVE_RESOLVED: "deathSave.resolved",
   // A creature its creature summoned dropped to 0 Hit Points or left (`{reason: "dropped" | "left", ...}`: summonEnded).
   SUMMON_ENDED: "summon.ended",
+  // Gear its creature carries was equipped, or attuned to: only that Item's own Triggers answer (onGearChanged).
+  GEAR_EQUIPPED: "gear.equipped",
+  GEAR_ATTUNED: "gear.attuned",
   // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration).
   TIME_ELAPSED: "time.elapsed"
 });

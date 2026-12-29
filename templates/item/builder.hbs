@@ -125,6 +125,8 @@
     <label class="checkbox" data-tooltip="{{localize "WILDPATH.BUILDER.ReplacesAttack.Hint"}}">
       <input type="checkbox" name="wildpath.builder.sequence.replacesAttack" {{checked b.values.sequence.replacesAttack}}>
       {{localize "WILDPATH.BUILDER.ReplacesAttack.Label"}}</label>
+    <label data-tooltip="{{localize "WILDPATH.BUILDER.AttunementHint"}}">{{localize "WILDPATH.RULES.Attunement.Label"}}
+      <select name="wildpath.builder.sequence.attunement">{{selectOptions b.choices.attunements selected=b.values.sequence.attunement localize=true}}</select></label>
     <datalist id="{{b.listId}}-capabilities">{{#each b.capabilities as |value|}}<option value="{{value}}"></option>{{/each}}</datalist>
   </fieldset>
 

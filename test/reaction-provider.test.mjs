@@ -275,6 +275,15 @@ test("whileFeature names one feature or a list of them (any one), and an Item ne
   // Its gear's Actions share its identifier, and stand in for it no more than the gear itself does.
   const brought = {...gear("belt-of-giant-strength"), id: "brought", flags: {wildpath: {grantedBy: "belt-of-giant-strength", source: {identifier: "belt-of-giant-strength"}}}};
   assert.equal(offered(either, gear("belt-of-giant-strength", {attunement: "required"}), brought), false, "an Action of an unattuned item");
+  // The gear's own Trigger does not wait, unless it says it counts only before attunement; its Action waits, unless it says otherwise.
+  const holds = (rule, action, attunement) => {
+    const own = {...strike(), id: "swing", flags: {wildpath: {grantedBy: "crown"}}, system: {...strike().system, definition: {...strike().system.definition, attunement: action},
+      ruleElements: [{...opportunityTrigger, data: {...opportunityTrigger.data, attunement: rule}}]}};
+    const scene = {grid: {distance: 5}, tokens: [token("mover", 1), token("guard", -1, [own, {...gear("crown", {attunement}), type: "gear"}])]};
+    return (createFoundryReactionProvider()({scene, token: scene.tokens[0]}).reactions?.triggers ?? []).some(trigger => trigger.owner.tokenId === "guard");
+  };
+  assert.deepEqual([holds(undefined, undefined, "required"), holds(undefined, "any", "required"), holds(undefined, "unattuned", "required"), holds(undefined, "unattuned", "attuned")],
+    [false, true, true, false]);
   // One identifier, as before; a feature with no attunement counts while active.
   assert.equal(offered("potent-spellcasting", gear("potent-spellcasting")), true);
   assert.equal(offered("potent-spellcasting", gear("other")), false);

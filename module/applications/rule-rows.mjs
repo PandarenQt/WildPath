@@ -1,4 +1,4 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
@@ -13,10 +13,11 @@ const DOMAIN_KEYS = {
   attack: "attack", "attack.melee": "attackMelee", "attack.ranged": "attackRanged", "attack.weapon": "attackWeapon",
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "dc.spell": "spellDc", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
-  "speed.dash.feet": "dashFeet", reach: "reach", damage: "damage", "damage.melee": "damageMelee",
+  "speed.dash.feet": "dashFeet", reach: "reach", "spells.prepared": "preparedSpells", breath: "breath", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", healing: "healing", "healing.spell": "healingSpell", "healing.received": "healingReceived",
-  "healing.hitDie": "healingHitDie", tool: "tool"
+  "healing.hitDie": "healingHitDie", tool: "tool", "weapon.simple": "weaponSimple", "weapon.martial": "weaponMartial", "weapon.{item}": "weaponThis",
+  "armor.light": "armorLight", "armor.medium": "armorMedium", "armor.heavy": "armorHeavy", "armor.shield": "armorShield"
 };
 
 /** A statistic domain in plain words: "Melee attack rolls", "Agility saves". */
@@ -30,10 +31,12 @@ function domainLabel(domain) {
   return game.i18n.format(kind === "save" ? "WILDPATH.RULES.Domain.saveOf" : "WILDPATH.RULES.Domain.checkOf", {ability: name});
 }
 
+const creatureTypeKey = type => `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`;
+
 /** "the target is an Undead", for a creature type or "object". */
 function targetLabel(type) {
   return game.i18n.format("WILDPATH.RULES.While.target", {type: game.i18n.localize((type === "object") ? "WILDPATH.RULES.While.object"
-    : `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`)});
+    : creatureTypeKey(type))});
 }
 
 /** Fold a draft's submitted rows (by index, nested under `rules`) over the rows shown. */
@@ -63,15 +66,16 @@ const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: val
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
  * found under `<field>.<index>.<field>`, and the shared choices. `list` tells the add and remove buttons which list
  * they edit; `draft` holds rows typed but not saved. `ownAction`: they are an Action Item's, which a reaction can use.
- * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with.
+ * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with. `gear`: gear's; `attunes`: gear's that needs attunement.
  */
-export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false}) {
+export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false, gear=false, attunes=false}) {
   const abilities = Object.keys(CONFIG.WILDPATH.ABILITIES);
   const rows = rulesToRows(ruleElements, {abilities});
   if ( draft ) overlay(rows, draft);
   const errorText = Object.fromEntries(errors.map(error => [error.field,
     game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data)]));
-  const domains = Object.fromEntries(RULE_KINDS.map(kind => [kind, Object.fromEntries(ruleDomains(kind, abilities)
+  // "This weapon" is the gear the rule is on: on anything else it names nothing, and only one already set shows it.
+  const domains = Object.fromEntries(RULE_KINDS.map(kind => [kind, Object.fromEntries(ruleDomains(kind, abilities).filter(domain => gear || (domain !== "weapon.{item}") || rows.some(row => row.appliesTo === domain))
     .map(domain => [domain, domainLabel(domain)]))]));
   const conditionNames = Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]));
   const conditions = {"": "WILDPATH.RULES.While.Always",
@@ -80,8 +84,10 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
   const triggerView = (row, name, key, at) => {
     const moment = TRIGGER_MOMENTS[row.when];
-    // An effect's own ending reaches only the effect's rules.
-    const moments = Object.keys(TRIGGER_MOMENTS).filter(when => (when !== "ended") || (list !== "item") || (at.length > 1) || (row.when === when));
+    // An effect's own ending reaches only the effect's rules, gear going on only the gear's.
+    const own = (list === "item") && (at.length === 1);
+    const only = {ended: !own, equipped: own && gear, attuned: own && attunes};
+    const moments = Object.keys(TRIGGER_MOMENTS).filter(when => (only[when] ?? true) || (row.when === when));
     const action = `${name}.action`;
     const field = `${key}.action`;
     const lines = section => (row.action?.[section] ?? []).map((line, index) => ({...line, field: `${action}.${section}.${index}`, isNew: !line.id,
@@ -131,6 +137,11 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         noAttack: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       isAttunement: row.kind === "attunement",
+      // A Trigger does not wait for attunement by itself, unlike every other rule.
+      attunements: ((attunes && (at.length === 1) && (row.kind !== "attunement")) || row.attunement)
+        ? keep({"": `WILDPATH.RULES.Attunement.${row.kind === "trigger" ? "any" : "attuned"}`,
+          ...(((row.kind === "trigger") && (row.attunement !== "any")) ? {} : {any: "WILDPATH.RULES.Attunement.any"}), unattuned: "WILDPATH.RULES.Attunement.unattuned"}, row.attunement) : null,
+      creatureTypes: (row.kind === "creatureType") ? keep(Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, creatureTypeKey(type)])), row.creatureType) : null,
       scoreAdds: row.scoreMode === "add",
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
       isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",

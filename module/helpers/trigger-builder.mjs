@@ -50,6 +50,9 @@ export const TRIGGER_MOMENTS = Object.freeze({
     natural20: { event: "test.resolved", kind: "automation", fixed: { natural: 20 }, who: AROUND },
     deathSaveFailed: { event: "deathSave.resolved", kind: "automation", fixed: { success: false }, who: AROUND },
     deathSaveMade: { event: "deathSave.resolved", kind: "automation", fixed: { success: true }, who: AROUND },
+    // Only the gear's own, offered on gear alone (`attuned` on gear that needs it).
+    equipped: { event: "gear.equipped", kind: "automation", who: AROUND },
+    attuned: { event: "gear.attuned", kind: "automation", who: AROUND },
     // Only an effect's own ending: offered on an effect's rules alone.
     ended: { event: "effect.ended", kind: "automation", who: AROUND },
     every: { event: "time.elapsed", kind: "automation", every: true, who: AROUND }
@@ -76,7 +79,7 @@ const isAsk = (choice) => (choice?.id === "use") && listOf(choice.effects).some(
 /** A Trigger's timing as row fields, with what of it the row cannot show (`gaps`, data keys); null when it is no moment it knows. */
 function readHead(rule) {
     const data = rule.data ?? {};
-    const { kind = data.triggerKind ?? "automation", event = data.eventType, match = {}, action = null, triggerKind: _kind, eventType: _type, ...rest } = data;
+    const { kind = data.triggerKind ?? "automation", event = data.eventType, match = {}, action = null, triggerKind: _kind, eventType: _type, attunement: _attunement, ...rest } = data;
     // A reaction without one is a use of its Action Item (the reaction provider); any other running its Item is Advanced's.
     const own = !action;
     if (own ? (kind !== "reaction") : (typeof action !== "object"))

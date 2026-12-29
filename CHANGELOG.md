@@ -141,6 +141,13 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The guide has a page for macros and modules, and lists every setting.
 - Converting your own books (convert them again to get these): a weapon whose data gives it no attack can now attack, and one with no damage in its data becomes gear instead of a feature. A spell an item lists with only its cost, such as "(2 charges)", is cast at its own level. Hand-written entries can set `flags` (cast options, free casts, roll-mode offers and more), can give rules to potions, wands and other things that had no gear, and are refused when a limit names something that can't be limited.
 - Breath weapons carry the tag `breath-weapon`, so a homebrew rule can be about them, such as Advantage on saves against them.
+- Homebrew rules can train a creature with one weapon, a category of weapons or a kind of armor, and ask for that training.
+- A homebrew Speed can add to the Speed a creature already has, or give it if it has none.
+- Homebrew bonuses can change how many spells a creature prepares, how much it carries and how long it holds its breath.
+- A homebrew magic item can do something when it is equipped or when its bearer attunes to it.
+- A homebrew sense can see through fog and other Heavily Obscured areas, or only through those its creature made.
+- Homebrew magic items can give a benefit or an Action before their wearer attunes, or only until then.
+- A homebrew rule can change a creature's type, such as to Undead, while it applies.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

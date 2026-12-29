@@ -166,13 +166,13 @@ test("a maximum's factor scales what its data and Items give it; its effects' Mo
 
 test("an `armor.unhindered` Modifier drops its Heavy Armor's speed penalty in preparation, with no load; a fixed bonus stays", () => {
   const SPEED = ["resources.movement.max", "speed"];
-  const movement = (unhindered, armor="heavy", {type="vehicle", domain="armor.unhindered", weight=0}={}) => {
+  const movement = (unhindered, armor="heavy", {type="vehicle", domain="armor.unhindered", weight=0, value=1}={}) => {
     const vehicle = ship();
     const items = [{id: "plate", uuid: "Actor.ship.Item.plate", type: "gear", actor: vehicle, effects: [], system: {active: true, armor,
       weight, modifiers: [], ruleElements: [{id: "strength", type: "Modifier", data: {domains: SPEED, modifierType: "untyped",
         valueExpression: {type: "constant", value: -10}}}, {id: "swift", type: "Modifier", data: {domains: SPEED, modifierType: "untyped", value: 5}}]}}];
     const effects = unhindered ? [{id: "e", uuid: "Actor.ship.ActiveEffect.e", disabled: false, system: {ruleElements: [{id: "free",
-      type: "Modifier", data: {domains: [domain], modifierType: "untyped", valueExpression: 1}}]}}] : [];
+      type: "Modifier", data: {domains: [domain], modifierType: "untyped", valueExpression: value}}]}}] : [];
     Object.assign(vehicle, {type, items, effects, allApplicableEffects: () => effects});
     const system = Object.assign(new WildPathVehicle(), {parent: vehicle, biography: "", defenses: {ac: {base: 15}}, pools: [],
       resources: {health: {base: 60, bonus: 0, max: 1, value: 60}, movement: {base: 30, bonus: 0, max: 0, value: 0, spent: 0}},
@@ -190,6 +190,7 @@ test("an `armor.unhindered` Modifier drops its Heavy Armor's speed penalty in pr
   assert.deepEqual(movement(false, "heavy", loaded), [null, false, 5], "over capacity: Speed 5");
   assert.deepEqual(movement(true, "heavy", {...loaded, domain: "carrying.unburdened"}), [true, false, 25],
     "unburdened: no cap, though the armor's penalty stays");
+  assert.deepEqual(movement(true, "heavy", {...loaded, domain: "carrying.capacity.multiplier", value: 1.5}), [null, false, 25], "225 lb of capacity: not over it");
 });
 
 test("a walking GrantMovement is walking Speed, so the movement maximum's factor reaches it", () => {
@@ -270,4 +271,28 @@ test("the converter makes a CC-BY-4.0 2024 dnd5e vehicle a vehicle Actor, its It
     "not SRD 5.2");
   const plain = convertActor(dnd5eVehicle({items: [], system: {...dnd5eVehicle().system, details: {}}})).actor.system.capacity;
   assert.deepEqual(plain, {crew: 6, passengers: 0, cargo: 2}, "without its text, everyone it holds is crew");
+});
+
+test("a CreatureType rule is its creature's type while it applies, on every read; its stored type stays and comes back", () => {
+  const actor = ship();
+  const stored = {type: "humanoid", subtype: "elf"};
+  const effects = [];
+  Object.assign(actor, {type: "npc", effects, allApplicableEffects: () => effects});
+  const system = Object.assign(new WildPathVehicle(), {parent: actor, _source: {details: stored}, details: {...stored}, biography: "", defenses: {ac: {base: 15}},
+    pools: [], resources: {health: {base: 60, bonus: 0, max: 1, value: 60}, movement: {base: 30, bonus: 0, max: 0, value: 0, spent: 0}},
+    immunities: {damage: [], conditions: []}, aboard: []});
+  actor.system = system;
+  const prepared = (...rules) => {
+    effects.splice(0, Infinity, ...rules.map((data, index) => ({id: `e${index}`, uuid: `Actor.ship.ActiveEffect.e${index}`, disabled: false,
+      system: {ruleElements: [{id: "t", type: "CreatureType", data}]}})));
+    system.prepareBaseData();
+    system.prepareDerivedData();
+    system.prepareDerivedData();
+    return [system.details.type, system.details.subtype];
+  };
+  assert.deepEqual(prepared({creatureType: "undead"}), ["undead", "elf"]);
+  assert.equal(evaluatePredicate({equals: {path: "actor.system.details.type", value: "undead"}}, {actor}).ok, true, "as targeting asks");
+  assert.deepEqual(prepared({creatureType: "undead"}, {creatureType: "fiend", subtype: "devil"}), ["fiend", "devil"], "the last counts");
+  assert.deepEqual(prepared(), ["humanoid", "elf"]);
+  assert.deepEqual(stored, {type: "humanoid", subtype: "elf"});
 });

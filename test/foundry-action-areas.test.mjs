@@ -1139,7 +1139,8 @@ test("once per turn keys a move on the creature's own combat, as its turn does, 
 });
 
 test("a Heavily Obscured lasting area (Fog Cloud) hides a creature in it from sight, but not from Blindsight", async t => {
-  const {heavilyObscuredAt} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
+  const {areaObscurityAt} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
+  const heavilyObscuredAt = token => areaObscurityAt(token) === "heavily";
   const {attackSight} = await import("../module/adapters/foundry-v14-senses.mjs");
   const {scene, targetToken, farToken, player, intent} = lastingAreaFixture(t);
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
@@ -1147,7 +1148,6 @@ test("a Heavily Obscured lasting area (Fog Cloud) hides a creature in it from si
   assert.equal(heavilyObscuredAt(targetToken), false, "an area that doesn't obscure hides nothing");
   region.flags.wildpath.area.persistence.obscures = "heavily";
   assert.deepEqual([heavilyObscuredAt(targetToken), heavilyObscuredAt(farToken)], [true, false]);
-  const {areaObscurityAt} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
   const {obscurityAt} = await import("../module/adapters/foundry-v14-senses.mjs");
   assert.deepEqual([areaObscurityAt(targetToken), obscurityAt(targetToken), obscurityAt(farToken)], ["heavily", "heavily", null]);
   // A Lightly Obscured area (Web) hides no one, but obscures a creature in it in Bright Light (Nature's Mantle).
@@ -1163,6 +1163,12 @@ test("a Heavily Obscured lasting area (Fog Cloud) hides a creature in it from si
   const sight = senses => attackSight({attacker: creature(senses), target: creature({}), attackerToken: farToken, targetToken, distance: 10});
   assert.deepEqual(sight({truesight: 120}), {seesTarget: false, seenByTarget: false, targetHidden: true, attackerHidden: true},
     "Truesight doesn't see through fog, and the one in it sees nothing out");
+  // Fog sight sees in and out within its range; one's own areas only for the creature that made them; the other still doesn't see.
+  assert.deepEqual([sight({fogSight: 60}), sight({fogSight: 5}).seesTarget, sight({fogSight: 60, blindBeyond: 5}).seesTarget],
+    [{seesTarget: true, seenByTarget: false, targetHidden: false, attackerHidden: true}, false, false]);
+  const maker = uuid => attackSight({attacker: creature({}), target: {...creature({ownAreaSight: 60}), uuid}, attackerToken: farToken, targetToken, distance: 10});
+  assert.deepEqual([maker(region.flags.wildpath.area.sourceActorRef).seenByTarget, maker("Actor.other").seenByTarget], [true, false]);
+  assert.equal(maker(region.flags.wildpath.area.sourceActorRef).seesTarget, false);
   assert.equal(sight({blindsight: 30}).seesTarget, true, "Blindsight within range ignores it");
 });
 

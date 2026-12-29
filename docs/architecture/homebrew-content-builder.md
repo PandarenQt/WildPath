@@ -109,7 +109,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - a bonus or penalty (`Modifier`), whose amount is a formula without dice;
 - advantage or disadvantage (`RollMode`);
 - resistance and immunity (`GrantResistance`, `GrantImmunity`), listing damage types;
-- a Speed (`GrantMovement`);
+- a Speed (`GrantMovement`), or one added to a Speed the creature already has (`extend`);
 - a resource pool (`GrantResource`), with a name, an id, a maximum formula and when it recovers;
 - extra damage on a hit (`ExtraDamage`), optionally once per turn or only on a d20 of N or higher, or less damage (a
   penalty in dice, as Reduce's);
@@ -125,7 +125,8 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - Actions that do nothing to it (`Unaffected`) and an exception to a "Can't use" rule (`Allow`), by tags: any of, all of,
   not. `reflect` and other predicates stay Advanced.
 
-- a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise.
+- a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise. Also
+  Simple or Martial weapons, on gear this weapon (`weapon.{item}`), and each kind of armor (2026-12-29).
 
 None of these can be an aura's rule: each is read only from its creature's own Items and effects. One
 an aura already holds keeps its kind. A row's "while" also
@@ -686,6 +687,10 @@ changing none of them. Not yet seen in a running Foundry.
 
 ### Items, areas and the world (2026-12-25)
 
+- On gear that needs attunement each rule row, and an Action's costs section, say whether it works only once attuned, either way
+  or only before (`attunement`, 2026-12-29).
+- Trigger moments "this item is equipped" and "this item's bearer attunes to it", on gear (2026-12-29).
+- Rule row "Its creature type becomes" (2026-12-29): a `CreatureType`, a type and a subtype.
 - Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
   attunement it needs, and armor whether it is metal (GM only).
 - "Only while": by day, by night, the target wearing metal armor. `itemCount`, `poolLeft` with an amount and `{from, to}`

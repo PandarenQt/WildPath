@@ -244,6 +244,22 @@ test("atMost: the number at a path is at most a value; missing is not", () => {
   assert.equal(evaluatePredicate({atMost: {path: "x"}}, {}).code, "INVALID_PREDICATE");
 });
 
+test("gear going on or attuned to runs only its own Triggers, on the active GM, and not an import written over it", async () => {
+  const gear = id => ({id, name: id, type: "gear", system: {active: true, ruleElements: ["gear.equipped", "gear.attuned"].map(event => ({schemaVersion: 1,
+    id: event, type: "Trigger", data: {event, action: {id: `action:${event}`, label: event, range: {type: "self"}, targeting: {type: "self"}, costs: {allOf: []}}}}))}});
+  const [crown, ring] = [gear("crown"), gear("ring")];
+  const actor = {id: "pc", uuid: "Actor.pc", documentName: "Actor", items: [crown, ring], effects: [], statuses: new Set(), getActiveTokens: () => [], getDependentTokens: () => []};
+  crown.parent = ring.parent = actor;
+  const ran = async (changed, options, user="gm") => {
+    const {intents, automation} = dispatcher(user);
+    await automation.onGearChanged(crown, changed, options);
+    return intents.map(({action}) => action.id);
+  };
+  assert.deepEqual([await ran({system: {active: true}}), await ran({system: {attunement: "attuned"}}, {}), await ran({system: {active: false}}), await ran({name: "x"}),
+    await ran({system: {attunement: "required"}}), await ran({system: {active: true}}, {}, "player"), await ran({system: {active: true, attunement: "attuned"}}, {diff: false, recursive: false})],
+    [["action:gear.equipped"], ["action:gear.attuned"], [], [], [], [], []]);
+});
+
 test("an effect that ends runs only its own effect.ended Triggers, on the active GM, but not when rolled back (Haste)", async () => {
   const haste = srdItem("haste-cast-phbsplHaste00000");
   const hasted = haste.system.definition.effects[0];

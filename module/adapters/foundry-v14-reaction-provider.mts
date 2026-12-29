@@ -14,7 +14,7 @@ import {movedToward} from "./foundry-v14-forced-movement.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
-import {carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, shownName, speciesFacts, summonedOwners} from "../helpers/effect-sources.mjs";
+import {attunementLets, carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, ruleAttuned, shownName, speciesFacts, summonedOwners} from "../helpers/effect-sources.mjs";
 import {bindOwn, bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {withReplacedCosts} from "../helpers/action-configuration.mjs";
@@ -25,7 +25,7 @@ type Data = Record<string, unknown>;
 interface ItemLike {
   readonly id: string;
   readonly type?: string;
-  readonly system?: {active?: boolean; attunement?: string; ruleElements?: readonly Data[]; definition?: {id?: string}};
+  readonly system?: {active?: boolean; attunement?: string; ruleElements?: readonly Data[]; definition?: {id?: string; attunement?: string}};
   readonly flags?: {wildpath?: {reactionPolicy?: string; grantedBy?: string | null; source?: {identifier?: string}}};
   readonly effects?: Iterable<EffectLike>;
 }
@@ -45,7 +45,7 @@ interface EffectLike {
  * `weapon:{{host}}`) is offered as the Item's own, never an Action to use by hand.
  */
 function itemRules(item: ItemLike): readonly Data[] {
-  return [...(item.system?.ruleElements ?? []), ...[...(item.effects ?? [])]
+  return [...(item.system?.ruleElements ?? []).filter(rule => ruleAttuned(rule, item)), ...[...(item.effects ?? [])]
     .filter(effect => effect.flags?.wildpath?.enchantment && !effect.disabled && !effect.isSuppressed)
     .flatMap(effect => (hostedRules as (effect: unknown) => Data[])(effect))];
 }
@@ -340,7 +340,7 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
   const usable = (item: ItemLike) => {
     if ( (item.system?.active === false) || (isUnprepared as (item: unknown) => boolean)(item) ) return false;
     const gear = item.flags?.wildpath?.grantedBy ? items.find(entry => entry.id === item.flags?.wildpath?.grantedBy) : null;
-    return !(gear && ((gear.system?.active === false) || (gear.system?.attunement === "required")));
+    return !(gear && ((gear.system?.active === false) || !attunementLets(gear, item.system?.definition?.attunement)));
   };
   const requiresMet = requiresChecker(token);
   return items.flatMap(item => {

@@ -22,7 +22,7 @@ import {forcedDestination, forcedStepBlocker, lineFields, stepOut, type PushToke
 import {areaSpares} from "./foundry-v14-hostility.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
-import {endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
+import {attunementLets, endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
@@ -732,17 +732,12 @@ function tokenAt(scene: AreaScene, point: {x: number; y: number} | null) {
 export type Obscurity = "heavily" | "lightly";
 export const OBSCURITIES: readonly Obscurity[] = Object.freeze(["heavily", "lightly"]);
 
-/** The most a lasting area a Token stands in obscures it (Fog Cloud "heavily", Web "lightly"), or null. */
-export function areaObscurityAt(token: AreaToken | null | undefined): Obscurity | null {
+/** The most a lasting area a Token stands in obscures it (Fog Cloud "heavily", Web "lightly"), or null; `exceptOf`: not one this creature made. */
+export function areaObscurityAt(token: AreaToken | null | undefined, {exceptOf=null}: {exceptOf?: string | null}={}): Obscurity | null {
   if ( !token?.parent ) return null;
-  const levels = new Set(sceneAreas(token.parent).filter(({flag}) => flag.persistence?.obscures && areaCovers(flag, token))
+  const levels = new Set(sceneAreas(token.parent).filter(({flag}) => flag.persistence?.obscures && !(exceptOf && (flag.sourceActorRef === exceptOf)) && areaCovers(flag, token))
     .map(({flag}) => flag.persistence.obscures));
   return OBSCURITIES.find(level => levels.has(level)) ?? null;
-}
-
-/** Whether a Token stands in a Heavily Obscured lasting area (Fog Cloud, Cloudkill): no sight sees it, or out. */
-export function heavilyObscuredAt(token: AreaToken | null | undefined) {
-  return areaObscurityAt(token) === "heavily";
 }
 
 /**
@@ -1214,12 +1209,11 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !scene?.tokens.get(token.id) ) return [];
     const wanted = new Map<string, {owner: OwnRuleOwner; id: string; label: string; area: Data; stamp: string}>();
     if ( actor && !deadCreature(actor) ) {
-      const items = [...(actor.items ?? [])].filter(item => (item.type !== "action") && itemCounts(item, actor)
-        && (item.system?.attunement !== "required"));
+      const items = [...(actor.items ?? [])].filter(item => (item.type !== "action") && itemCounts(item, actor));
       const effects = [...(actor.allApplicableEffects?.() ?? (actor.effects ?? []) as Iterable<OwnRuleOwner>)].filter(effect => !effect.disabled && !effect.isSuppressed);
       // Read as the creature reads them (actor.mjs): an Item's recorded choices filled in, `{{host}}` an effect's Item.
       const owners: Array<[OwnRuleOwner, OwnRule[]]> = [
-        ...items.map(item => [item, withRecordedChoices(item.system?.ruleElements ?? [], item.flags?.wildpath?.training ?? [])] as [OwnRuleOwner, OwnRule[]]),
+        ...items.map(item => [item, withRecordedChoices((item.system?.ruleElements ?? []).map(rule => (attunementLets(item, rule.data?.attunement as string) ? rule : {type: ""})), item.flags?.wildpath?.training ?? [])] as [OwnRuleOwner, OwnRule[]]),
         ...effects.map(effect => [effect, hostedRules(effect)] as [OwnRuleOwner, OwnRule[]])];
       for ( const [owner, rules] of owners ) {
         rules.forEach((rule, index) => {

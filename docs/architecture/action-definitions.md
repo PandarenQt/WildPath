@@ -478,6 +478,10 @@ prepared spell for one an Item holds; Contingency keeps its `storedCast` and the
 
 ## Long use (2026-12-24)
 
+`attunement: "any" | "unattuned"` (2026-12-29, optional) lets an Action that gear needing attunement brings be used attuned or
+not, or only before attunement; without it, only once attuned. The bar, the authority and the reaction provider read it
+(`attunementLets`). The gear must be equipped either way.
+
 `longUse: {value, units}` (`units`: `minutes`, `hours` or `days`; optional, none by default) is how long using the Action
 takes. In a started combat the authority refuses it and the action bar greys it (`tooLongForCombat`,
 `WILDPATH.REFUSAL.LongUse`), as a Ritual is not offered there. The sheet's row and the Builder's summary show the time.

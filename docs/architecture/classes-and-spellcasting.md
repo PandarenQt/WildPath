@@ -115,7 +115,8 @@ subclass; deleting the Fighter cleared the records.
 prepared (`system.prepared`, true by default; `preparesSpell`, `isUnprepared` in `helpers/spellcasting.mts`). A spell a
 feature or item gave (a subclass's, a wand's) is always prepared, and cantrips need none. The sheet has a Prepared
 toggle on each, and counts them against the classes' limit (each class's 2024 table at its level, from dnd5e's
-`max-prepared` scale, `spellcasting.prepared`); more than the limit warns, in red, and does not block. An unprepared
+`max-prepared` scale, `spellcasting.prepared`); more than the limit warns, in red, and does not block.
+A `spells.prepared` Modifier adds to that limit (2026-12-29). An unprepared
 spell is not on the action bar (Baldur's Gate 3), and is refused before its slot or area is asked, and by the
 authority, unless a cast option lets its creature cast it unprepared ("Cast options": Ritual Adept). Live (Player1's browser): a Wizard 1 with five 1st-level spells showed "Prepared 5 / 4" in red;
 unpreparing Sleep made it 4 / 4, took Sleep off the bar and disabled its Use; preparing it again warned. Unprepared,

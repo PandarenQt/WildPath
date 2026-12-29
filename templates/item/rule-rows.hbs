@@ -53,6 +53,7 @@
         <label>{{localize "WILDPATH.RULES.Distance"}}
           <input type="number" name="{{row.name}}.distance" value="{{row.distance}}" min="0" step="5"></label>
         {{> checkbox name=(concat row.name ".hover") on=row.hover label="WILDPATH.RULES.Hover"}}
+        {{> checkbox name=(concat row.name ".speedExtend") on=row.speedExtend label="WILDPATH.RULES.SpeedExtend"}}
       {{/if}}
       {{#if row.isSense}}
         <select name="{{row.name}}.sense" aria-label="{{localize "WILDPATH.RULES.SenseLabel"}}">
@@ -177,6 +178,12 @@
         <input type="number" name="{{row.name}}.scoreValue" value="{{row.scoreValue}}" step="1" aria-label="{{localize "WILDPATH.RULES.Score"}}">
         {{#if row.scoreAdds}}<label>{{localize "WILDPATH.RULES.ScoreMaximum"}}
           <input type="number" name="{{row.name}}.scoreMaximum" value="{{row.scoreMaximum}}" step="1" placeholder="20"></label>{{/if}}
+      {{/if}}
+      {{#if row.creatureTypes}}
+        <select name="{{row.name}}.creatureType" aria-label="{{localize "WILDPATH.SHEET.CreatureType"}}">
+          {{selectOptions row.creatureTypes selected=row.creatureType localize=true}}</select>
+        <label>{{localize "WILDPATH.SHEET.CreatureSubtype"}}
+          <input type="text" name="{{row.name}}.creatureSubtype" value="{{row.creatureSubtype}}" placeholder="{{localize "WILDPATH.RULES.SubtypeKept"}}"></label>
       {{/if}}
       {{#if row.isTestOffer}}
         <fieldset class="inline"><legend>{{localize "WILDPATH.RULES.Offer.Rolls"}}</legend>
@@ -339,6 +346,7 @@
         <input type="text" name="{{row.name}}.onlyWhen" value="{{row.onlyWhen}}" maxlength="80"
                data-tooltip="{{localize "WILDPATH.RULES.OnlyWhenHint"}}"></label>{{/if}}
       {{/if}}
+      {{#if row.attunements}}{{> choice name=(concat row.name ".attunement") from=row.attunements selected=row.attunement label="WILDPATH.RULES.Attunement.Label"}}{{/if}}
     {{/if}}
     {{#if ../ctx.editable}}<button type="button" class="icon" data-action="ruleRemove" data-list="{{../ctx.list}}" data-path="{{row.path}}"
       data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}

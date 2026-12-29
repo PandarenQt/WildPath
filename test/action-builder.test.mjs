@@ -45,6 +45,14 @@ test("an unchanged form gives back every pack definition exactly", () => {
   }
 });
 
+test("the costs section says when gear that needs attunement lets the Action be used", () => {
+  const base = {schemaVersion: 1, id: "action:flare", label: "Flare", costs: {allOf: [{capability: "action", amount: 1}]}};
+  const write = (definition, attunement) => builderToDefinition({...asForm(definitionToBuilder(definition)), sequence: {attunement}}, definition).definition;
+  const early = write(base, "unattuned");
+  assert.deepEqual([early.attunement, validateActionDefinition(early).ok, validateActionDefinition({...base, attunement: "attuned"}).ok, write(early, "attuned").attunement || ""],
+    ["unattuned", true, false, ""]);
+});
+
 test("Flame Burst can be built from a blank Action with the builder alone", () => {
   let definition = applyActionTemplate({id: "", label: ""}, "custom", {fallbackId: "action:flame-burst"});
   const step = changes => {

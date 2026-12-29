@@ -243,6 +243,10 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       ability.base = this._source?.abilities?.[key]?.value ?? ability.value;
       ability.value = ability.base;
     }
+    for ( const key of ["type", "subtype"] ) {
+      const own = this._source?.details?.[key];
+      if ( own !== undefined ) this.details[key] = own;
+    }
     // A transformation replaces the statistics it lists with its form's; everything else stays the creature's.
     const transformation = this.parent?.transformation;
     // Stored as the form was taken: fromUuidSync gives only the index entry of a compendium form that is not cached.
@@ -252,6 +256,8 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       statistics = form?.toObject ? formOverrides(form.toObject(true).system, transformation.policy.takes) : [];
     }
     for ( const [path, value] of statistics ?? [] ) foundry.utils.setProperty(this, path, structuredClone(value));
+    // The type it has before its rules (#applyCreatureType), its own or its form's.
+    this.formedType = this.details ? {type: this.details.type, subtype: this.details.subtype} : null;
     // Where rules start: the creature's own score, or its form's.
     for ( const ability of Object.values(this.abilities ?? {}) ) ability.formed = ability.value;
   }
@@ -270,6 +276,7 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
         mergeTraining(this, keys);
       }
     }
+    this.#applyCreatureType();
     // First: hit points, saves, AC and every modifier read the scores.
     this.#applyAbilityScores();
     // What it carries, against its Might (helpers/carrying.mjs): its load's rules join its own (actor.mjs grantOwners).
@@ -277,7 +284,9 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       weight: carriedWeight(this.parent?.items, this.currency),
       // Counting as larger (Powerful Build: `carrying.size` +1) doubles it per size.
       might: this.abilities?.might?.value, sizeFactor: carryingSizeFactor(this.parent?.prototypeToken?.width)
-        * (2 ** Math.max(Number(this.parent?.getStatistic?.(["carrying.size"])?.totalModifier) || 0, 0)),
+        * (2 ** Math.max(Number(this.parent?.getStatistic?.(["carrying.size"])?.totalModifier) || 0, 0))
+        // Then its capacity's own factors.
+        * this.#productOf(this.#namedModifiers(["carrying.capacity.multiplier"])),
       mode: carryingMode(), unburdened: (Number(this.parent?.getStatistic?.(["carrying.unburdened"])?.totalModifier) || 0) > 0}) : null;
     // Its Heavy Armor's Strength speed penalty is dropped while this is above 0 (keptItemRules); any creature, load or none.
     this.armorUnhindered = (Number(this.parent?.getStatistic?.(["armor.unhindered"])?.totalModifier) || 0) > 0;
@@ -312,6 +321,17 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
   }
 
   /* -------------------------------------------- */
+
+  /**
+   * The creature type its rules make it (`CreatureType`), over its own or its form's, in the prepared `details.type` alone, so
+   * whatever reads a type (targets, attacks, damage, immunities) reads this one; what is stored stays.
+   */
+  #applyCreatureType() {
+    const made = this.formedType ? (this.parent?.getCreatureTypes?.() ?? []).at(-1) : null;
+    if ( !this.formedType ) return;
+    this.details.type = made?.creatureType ?? this.formedType.type;
+    this.details.subtype = made?.subtype ?? this.formedType.subtype;
+  }
 
   /** Ability scores after the creature's `AbilityScore` rules (a Belt of Giant Strength), from its own or its form's. */
   #applyAbilityScores() {

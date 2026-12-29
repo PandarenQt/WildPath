@@ -13,7 +13,7 @@ import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from
 import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from "../helpers/trigger-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
-import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
+import {ATTUNEMENT_STATES, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {itemActionLines} from "./action-facts.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
@@ -630,7 +630,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     }
     const rules = this.#drafts.rules;
     context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action",
-      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), errors: rules?.errors ?? [],
+      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), gear: context.isGear, attunes: Boolean(source.attunement), errors: rules?.errors ?? [],
       draft: rules?.values, editable: this.#mechanicsEditable});
     context.rulesIssues = rules ? [game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved"), ...(rules.issues ?? [])]
       : ruleProblems(source.ruleElements);
@@ -744,6 +744,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         schools: keep(choices(["", ...SPELL_SCHOOLS], "WILDPATH.BUILDER.School."), basics.school),
         sustainUnits: choices(CUSTOM_EFFECT_DURATION_UNITS, "WILDPATH.BUILDER.Units."),
         longUseUnits: choices(LONG_USE_UNITS, "WILDPATH.BUILDER.Units."),
+        attunements: choices(["attuned", ...ATTUNEMENT_STATES], "WILDPATH.RULES.Attunement."),
         creatureTypes: targets.creatureTypes.reduce(keep, Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type,
           `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
         sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),

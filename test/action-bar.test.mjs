@@ -165,8 +165,12 @@ test("a magic item's Action is unavailable while its item is unequipped or not a
   assert.deepEqual(entry().reason, {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: "Wand"});
   wand.system.active = true;
   assert.equal(entry().enabled, false, "equipped but not attuned");
+  // One that says so works before attunement, or only then.
+  const asks = attunement => { fireball.system.definition.attunement = attunement; return [entry().enabled, entry().reason?.key]; };
+  assert.deepEqual([asks("any")[0], asks("unattuned")[0], asks("")[0]], [true, true, false]);
   wand.system.attunement = "attuned";
   assert.equal(entry().enabled, true);
+  assert.deepEqual([asks("any")[0], ...asks("unattuned")], [true, false, "WILDPATH.REFUSAL.EquipUnattuned"]);
 });
 
 test("what a magic item's binding carries is ready only while a binding of its key gives its benefits (an Oathbow's Swear Oath, Q43)", async () => {

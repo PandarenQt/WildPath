@@ -55,6 +55,14 @@ test("a statistic is named in words, and every choice a rule row offers has copy
   assert.deepEqual(ctx.recharge.map(entry => entry.value), ["", 6, 5, 4, 3, 2], "No recharge first, then 6 down to 2");
 });
 
+test("\"This weapon\" is offered on gear, elsewhere only where it is already set", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const offered = (gear, domain) => "weapon.{item}" in ruleRowsContext([{...defaultRule("proficiency", "p"), data: {domains: [domain]}}],
+    {prefix: "wildpath.rules", list: gear ? "item" : "effect", gear}).rows[0].appliesToChoices;
+  assert.deepEqual([offered(true, "save"), offered(false, "save"), offered(false, "weapon.{item}")], [true, false, true]);
+});
+
 test("a trigger row offers its moment's choices, a draft over them, and the ending moment only on an effect", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
@@ -75,7 +83,14 @@ test("a trigger row offers its moment's choices, a draft over them, and the endi
   assert.equal(typeof lookup("WILDPATH.RULES.Trigger.WithThis"), "string");
   assert.match(readFileSync(new URL("../templates/item/rule-rows.hbs", import.meta.url), "utf8"), /#if row\.t\.canNameThis[^\n]*name=\(concat row\.name "\.withThis"\)/u);
   const effect = shown("effect", trigger).rows[0].t;
-  assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS));
+  // Gear going on is offered on gear alone, attuning on gear that needs it, as is when a rule of it counts.
+  const gearOnly = ["equipped", "attuned"];
+  assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS).filter(when => !gearOnly.includes(when)));
+  const offered = more => { const {t, attunements} = shown("item", trigger, more).rows[0]; return [...gearOnly.filter(when => when in t.moments), ...Object.keys(attunements ?? {})]; };
+  assert.deepEqual([offered({}), offered({gear: true}), offered({gear: true, attunes: true})], [[], ["equipped"], ["equipped", "attuned", "", "unattuned"]]);
+  const plain = shown("item", bonus, {attunes: true}).rows[0].attunements;
+  assert.deepEqual([Object.keys(plain), shown("item", bonus).rows[0].attunements], [["", "any", "unattuned"], null]);
+  assert.deepEqual([...Object.values(plain), ...gearOnly.map(when => `WILDPATH.RULES.Trigger.When.${when}`)].filter(label => typeof lookup(label) !== "string"), []);
   assert.equal("trigger" in ctx.nestedKinds, false, "an aura grants none");
   const who = Object.values(TRIGGER_MOMENTS).flatMap(moment => moment.who).map(each => `WILDPATH.RULES.Trigger.Who.${each}`);
   assert.deepEqual([...Object.values(effect.moments), ...who].filter(label => typeof lookup(label) !== "string"), []);
@@ -91,7 +106,7 @@ test("a while on a status no condition lists stays chosen: an untouched form wou
 test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants none of them", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const kinds = ["light", "cap", "armorClass", "unaffected", "allow"];
+  const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType"];
   const rules = [...kinds.map(kind => defaultRule(kind, kind)), ...Object.keys(ROLL_OUTCOMES).map(outcome => ({id: outcome, type: "RollOutcome",
     data: {outcome: outcome === "critical-widen" ? "critical-range" : outcome, widen: 1}}))];
   const {rows, ctx} = ruleRowsContext(rules, {prefix: "wildpath.rules", list: "item"});

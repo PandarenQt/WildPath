@@ -8,10 +8,11 @@ import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
 import { effectSourceOutOfSight } from "./foundry-v14-fear.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
+import { namedValues } from "../helpers/modifiers.mjs";
 import { alliedTokens, enemiesWithin, tokenDistance, tokensAround } from "./foundry-v14-auras.mjs";
 import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-area-placement.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
-import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
+import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, ruleAttuned, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice, noticeText } from "../helpers/gm-notice.mjs";
@@ -129,7 +130,7 @@ function creaturesInRange(token, definition) {
         && !ineligibleTarget(definition.targeting?.eligible, other, token)
         && !(choice?.notAllied && alliedTokens(token, other)));
 }
-const { EFFECT_APPLIED, EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED } = AUTOMATION_EVENT_TYPES;
+const { EFFECT_APPLIED, EFFECT_ENDED, GEAR_EQUIPPED, GEAR_ATTUNED, TIME_ELAPSED, POOL_CHANGED } = AUTOMATION_EVENT_TYPES;
 // One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
 // areas adapter's world-time clock ticks under the same cap.
 export const MAX_INTERVAL_RUNS = 24;
@@ -434,7 +435,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
     const answered = new Set();
     return answering.flatMap(owner => (owner.system?.ruleElements ?? []).flatMap((element, index) => {
         const data = element.data ?? {};
-        if ((element.type !== "Trigger") || (element.enabled === false)
+        if ((element.type !== "Trigger") || (element.enabled === false) || !ruleAttuned(element, owner)
             || ((data.kind ?? data.triggerKind ?? "automation") !== "automation"))
             return [];
         const type = triggerEvent(data);
@@ -521,7 +522,17 @@ async function breatheFreely(actor, token) {
     return effect;
 }
 /**
- * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
+ * How many of its turns a creature holds its breath: 1 + its Constitution modifier minutes and those its rules add (`breath`
+ * Modifiers), 30 seconds at least, times their factors (`breath.multiplier`), and never under the minutes one sets (`breath.minimum`).
+ */
+function breathTurns(actor) {
+    const minutes = 1 + Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2)
+        + namedValues(actor, "breath").reduce((sum, value) => sum + value, 0);
+    const factor = namedValues(actor, "breath.multiplier").reduce((product, value) => product * value, 1);
+    return Math.max(Math.floor(Math.max(10 * minutes, 3) * factor), ...namedValues(actor, "breath.minimum").map(value => Math.floor(10 * value)), 0);
+}
+/**
+ * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least; breathTurns), counted
  * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
  * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
  * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
@@ -535,7 +546,7 @@ export async function suffocate(actor, token = null, dropToZero = null) {
     if (!effect?.setFlag)
         return false;
     const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
-    const breath = effect.flags?.wildpath?.breathLeft ?? Math.max(10 * (1 + fortitude), 3);
+    const breath = effect.flags?.wildpath?.breathLeft ?? breathTurns(actor);
     if (breath > 0) {
         await effect.setFlag("wildpath", "breathLeft", breath - 1);
         return false;
@@ -1142,6 +1153,22 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             owners: [effect] });
     }
     /**
+     * Gear its creature carries was equipped or attuned to (the updateItem hook): `gear.equipped`, then `gear.attuned`, which
+     * only that Item's own Triggers answer. Not gear that came so (created, given, imported) nor an import or refresh written
+     * over it, whose change names every field whether it changed or not. Only the active GM dispatches.
+     */
+    async function onGearChanged(item, changed, options = {}) {
+        const actor = item.parent;
+        if (!isActiveGM() || !actor || (item.type !== "gear") || (options.diff === false) || (options.recursive === false)
+            || sourceSuppressed(item, actor))
+            return [];
+        const events = [...(changed?.system?.active === true ? [GEAR_EQUIPPED] : []), ...(changed?.system?.attunement === "attuned" ? [GEAR_ATTUNED] : [])];
+        const states = [];
+        for (const type of events)
+            states.push(...await dispatch(type, { actor, token: creatureToken(actor), owners: [item] }));
+        return states;
+    }
+    /**
      * An effect created on a creature (the createActiveEffect hook) that gives it a status none of its other enabled effects
      * already gave: `effect.applied` on that creature, tagged `status:<id>` for each newly gained status, with
      * `event.data` `{effectId, statuses}`. Its own Items' and effects' Triggers answer it (a Flumph's Prone Deficiency,
@@ -1194,5 +1221,5 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             return;
         await breatheFreely(actor, creatureToken(actor));
     }
-    return { onBreathChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
+    return { onBreathChanged, onGearChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
 }

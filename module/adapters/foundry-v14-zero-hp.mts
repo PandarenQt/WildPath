@@ -2,7 +2,7 @@ import {resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {combineRollModes} from "../helpers/rolls.mjs";
 import {resolveActorSaveStatistic} from "../helpers/combat-statistics.mjs";
-import {effectGiverActor, itemCounts, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {effectGiverActor, itemCounts, ruleAttuned, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 
 type Data = Record<string, any>;
@@ -46,7 +46,7 @@ export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | nu
     for ( const rule of item?.system?.ruleElements ?? [] ) {
       const spec = ((rule?.type === "Trigger") && (rule.data?.event === "health.zero")) ? rule.data.zeroHp
         : ((rule?.type === "Phase") && (rule.data?.on === "zero-hp")) ? phaseSpec(actor, rule.data) : null;
-      if ( !spec || (spec.whileStatus && !actor.statuses?.has?.(spec.whileStatus)) ) continue;
+      if ( !spec || !ruleAttuned(rule, item) || (spec.whileStatus && !actor.statuses?.has?.(spec.whileStatus)) ) continue;
       if ( spec.notOn?.includes?.("killed") && killsAtZeroFor(definition, actor) ) continue;
       if ( instantDeath && ((spec.instantDeath !== true) || spec.pool || (spec.mode === "save")) ) continue;
       const paying = payerOf(spec, effect, actor, actorSystem);
