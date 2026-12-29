@@ -18,6 +18,21 @@
 - A Journey can include a foraging check for each character, and encounter rolls every so many hours with a table to draw from. Only GMs see the encounters.
 - A creature next to the one you attack no longer gives it Half Cover when you stand diagonally beside your target.
 - A creature taken to another Scene during a fight keeps its place in the turn order.
+- New world setting, Reading Spell Scrolls: a character with the spell on their class's list (as before), any spellcaster, or anyone. Someone who casts no spells reads with Intellect.
+- New world setting, off by default: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion.
+- New world setting: the DC of death saves, 10 by default.
+- New world setting: how many Short Rests a creature can benefit from between two Long Rests, with no limit by default.
+- New world setting, off by default: each traveler on a journey uses a day's food and water every 24 hours, or gains 1 level of Exhaustion.
+- Gear can be marked as food or water on its sheet, with how many of it a creature uses in a day. Rations and pints of fresh water from the compendium are marked already; Refresh items from compendiums marks the copies already in a world.
+- Rations from the compendium are now gear you carry and count, like the rations in a class's starting equipment, not an Action. Copies already in a world stay as they are until the GM refreshes them.
+- A creature attached to another (such as a Stirge) moves along when that creature walks or is pushed.
+- Levitate, Ascendant Step, Boots of Levitation and the Staff of Power's Levitate raise their target 20 feet, hold it there, and set it down unhurt when they end.
+- A creature on the Ethereal Plane is no longer seen by creatures outside it, unless they have Ethereal Sight, See Invisibility or Truesight. The GM and its owners still see it.
+- New sense: Ethereal Sight. Ghosts and phase spiders have it, and homebrew can grant it with a rule row.
+- The GM can give a Scene, a Region or a fight rules of its own, which count for every creature there: Edit Rules in the Scene and Region settings, Rules of This Fight in the combat tracker's menu.
+- The prompt, the chat card, the odds and the text over the Token call such a roll a check.
+- Creatures and characters have an Alignment field on their sheet. The SRD creatures come with theirs filled in.
+- The Blinded condition from Sight Rot now goes away when the contagion is cured in any way.
 
 **For homebrew**
 
@@ -44,6 +59,26 @@
 - Homebrew gear can be impossible for its player to take off, unattune, delete or give away, such as cursed gear. The GM can still do it.
 - The rule rows offer "Its attunement group", "It can't be taken off or given away" and a bonus to "Attunement slots".
 - A feat or class option can ask for something picked earlier, such as a chosen damage type, or for any one of several options.
+- A damage part can be marked as damage that can't be reduced. Resistance, Immunity, reductions, thresholds and ceilings leave it alone; Temporary Hit Points and wards still take it first.
+- A penalty to range now shortens an Action's range, never below 5 feet. Before, it did nothing.
+- A subclass can be open to several classes, with the new field Classes that may take it on its sheet. Each of them is offered it at level up, and it follows the class it was taken with.
+- An Action or Trigger can give the benefits of a Short or Long Rest at once. It takes no time, does not count as the day's Long Rest, and removes no Exhaustion unless the Action says so. In the Builder: Gives the benefits of.
+- Exhaustion can be tied to the effect that caused it: a Long Rest does not remove those levels while the effect lasts, and they go when it ends. In the Builder: Held by the effect.
+- Build a place's rules on an item and drop it on the window. A condition can leave some creatures out. The rules stop when a creature leaves.
+- Conditions that move a creature to another plane can say which senses see into it.
+- A bonus can make a creature ignore some feet of every fall.
+- A creature can glide as it falls; its player picks the landing space within a minute, else it falls straight down.
+- A Trigger can fire when its creature lands from a fall, knows how far it fell and how much damage it took, and can act on a creature it landed on.
+- An effect can hold its creature a number of feet in the air, and lower or drop it when it ends (two new fields on a Speed row).
+- A push can move its own user out of the space it shares with its targets.
+- A condition can keep the creature that gave it attached to its bearer (metadata carriesGiver).
+- An Action can ask each target for an ability or skill check in place of a saving throw ("Athletics check" in the Builder's Save list); what is meant for saves does not count for it.
+- An Action can give its targets uses, charges, Hit Dice or spell slots back, or take them away, also only on a failed or a successful save.
+- The Builder has a new section, "What does it give back to or take from its targets?".
+- Actions can target only creatures of chosen alignments, and attack and damage rules can apply only against a good, evil, lawful, chaotic, neutral or unaligned target.
+- A creature whose alignment is not filled in never counts for or against a rule about alignment.
+- A creature can count as two creature types at once, such as Humanoid and Undead. Whatever asks for either type finds it.
+- A disease, curse or parasite can be written on its effect, with an incubation time, symptoms, a save every so many minutes, hours or days or after each Long Rest, a rising DC, stages, build-up, a cure and death.
 
 ## 1.0.0 (2026-12-29)
 
