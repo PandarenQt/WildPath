@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {MIGRATIONS, actorCreateFix, creatureTypeFix, featureShapeFix, fillFeatureShapes, fortitudeFix, recordFormStatistics, runMigrations, stalePoolIds,
-  threatFix, worldPackDocuments}
+  ownershipFix, removeInheritedOwnership, threatFix, worldPackDocuments}
   from "../module/helpers/migrations.mjs";
 
 test("a pool is stale only when nothing names it and it has no base of its own", () => {
@@ -326,4 +326,26 @@ test("spellcasting abilities (migration 6) fill a creature's blank one from the 
   assert.deepEqual([own, shared, homebrew, character].map(actor => actor.updates), [[], [], [], []],
     "its own ability, a name two abilities share, no compendium creature, a character");
   assert.equal(stored.migrationVersion, 6);
+});
+
+test("a stored -1 ownership (migration 9) goes from world documents and unlinked Tokens' own creatures, never raising anyone's access", async () => {
+  assert.equal(ownershipFix({default: 0, ana: 3}), null);
+  assert.equal(ownershipFix(null), null);
+  assert.deepEqual(ownershipFix({default: 0, ana: -1, bob: 3}), {default: 0, bob: 3});
+  assert.deepEqual(ownershipFix({default: 2, ana: -1}), {default: 2, ana: 0}, "the default would let her in: she stays out");
+  assert.deepEqual(ownershipFix({default: -1, ana: -1, bob: 1}), {default: 0, bob: 1});
+  assert.deepEqual(ownershipFix({ana: -1, bob: -1}, {default: 0, ana: 3}), {ana: 0}, "her world Actor's 3 would show through");
+  const document = (ownership, more={}) => ({ownership, writes: 0, async update(data) { this.writes++; this.ownership = data.ownership; }, ...more});
+  const horse = document({default: 0, ana: -1});
+  const page = document({default: -1});
+  const journal = document({default: 0, bob: 2}, {pages: [page]});
+  const delta = {ownership: {default: 0, ana: -1}};
+  const synthetic = {writes: 0, async update(data) { this.writes++; delta.ownership = data.ownership; }};
+  const plain = document({default: 0, ana: -1});
+  const game = {collections: new Map([["Actor", [horse]], ["JournalEntry", [journal]], ["Setting", [{key: "x"}]]]),
+    scenes: [{tokens: [{actorLink: false, actor: synthetic, delta, baseActor: horse}, {actorLink: false, actor: plain, delta: {ownership: null}, baseActor: horse}, {actorLink: true, actor: horse}]}]};
+  await removeInheritedOwnership(game, value => value);
+  await removeInheritedOwnership(game, value => value);
+  assert.deepEqual([horse.ownership, delta.ownership, page.ownership, journal.ownership], [{default: 0}, {default: 0}, {default: -1}, {default: 0, bob: 2}]);
+  assert.deepEqual([horse, synthetic, plain, page, journal].map(({writes}) => writes), [1, 1, 0, 0, 0], "once each; a Token storing none of its own follows its world Actor");
 });

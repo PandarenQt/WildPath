@@ -313,6 +313,39 @@ async function packItemsBySourceId(game) {
   return found;
 }
 
+/**
+ * `ownership` without its stored -1 (INHERIT), which only an embedded document may have; null when it has none. On a
+ * world document -1 is no access, so an entry goes only where what stands in for it gives none either, and else becomes
+ * 0 (NONE): no one's access rises. `base`: the ownership an unlinked Token's own lies over.
+ * @param {Record<string, number>|null|undefined} ownership
+ * @param {Record<string, number>} [base]
+ * @returns {Record<string, number>|null}
+ */
+export function ownershipFix(ownership, base={}) {
+  const inherits = Object.keys(ownership ?? {}).filter(id => ownership[id] === -1);
+  if ( !inherits.length ) return null;
+  const kept = Object.fromEntries(Object.entries(ownership).filter(([id]) => !inherits.includes(id)));
+  if ( inherits.includes("default") ) kept.default = 0;
+  for ( const id of inherits ) if ( (base[id] ?? kept.default ?? base.default ?? 0) > 0 ) kept[id] = 0;
+  return kept;
+}
+
+/**
+ * Take the -1 an ended control stored until 2026-12-28 out of the world's documents and unlinked Tokens' own creatures. Not
+ * out of embedded documents (a journal's pages), where it is Foundry's own default.
+ */
+export async function removeInheritedOwnership(game, replace=value => globalThis.foundry.data.operators.ForcedReplacement.create(value)) {
+  // Whole: V14 deletes no single key of it.
+  const fix = async (document, stored, base) => {
+    const ownership = ownershipFix(stored, base);
+    if ( ownership ) await document.update({ownership: replace(ownership)});
+  };
+  for ( const collection of game.collections?.values() ?? [] ) for ( const document of collection ) await fix(document, document.ownership);
+  for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+    if ( !token.actorLink && token.actor ) await fix(token.actor, token.delta?.ownership, token.baseActor?.ownership);
+  }
+}
+
 /** The migrations, oldest first. A new one takes the next version. */
 export const MIGRATIONS = Object.freeze([
   {version: 1, name: "WILDPATH.MIGRATION.Threat", run: migrateThreat},
@@ -326,7 +359,8 @@ export const MIGRATIONS = Object.freeze([
   {version: 6, name: "WILDPATH.MIGRATION.SpellcastingAbilities", run: recordSpellcastingAbilities},
   {version: 7, name: "WILDPATH.MIGRATION.FormStatistics", run: game => recordFormStatistics(game)},
   // Again: a Refresh items before 0.11.1 left the pools its Items no longer granted.
-  {version: 8, name: "WILDPATH.MIGRATION.StalePools", run: pruneStalePools}
+  {version: 8, name: "WILDPATH.MIGRATION.StalePools", run: pruneStalePools},
+  {version: 9, name: "WILDPATH.MIGRATION.Ownership", run: game => removeInheritedOwnership(game)}
 ]);
 
 /** Whether nothing has been made or migrated in this world yet: its first start. True until `runMigrations` notes a version. */

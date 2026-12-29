@@ -39,6 +39,7 @@
 | 6 | An NPC with a blank spellcasting ability takes its compendium creature's, found as in 4 among the creatures that name one (Q164). It runs once: a field a GM blanks later stays blank, and a book reconverted later fills nothing. |
 | 7 | A creature transformed into a compendium creature before 0.11.0 gets what that form gives stored (`statistics` on the transformation), so it keeps the form's scores, Armor Class and speed after a reload. |
 | 8 | Migration 2 again: a Refresh items before 0.11.1 left the pools its Items no longer granted (a Lamp's 0/0). |
+| 9 | The ownership -1 (inherit) that the end of a creature's control once stored goes from world documents and unlinked Tokens' own creatures, where it means no access or, on such a Token, a check without end (`ownershipFix`). Where the default would then let the player in, it becomes 0 (none) instead, so nobody's access rises; the GM sets it to Default if they want that. Embedded documents (a journal's pages), where -1 is Foundry's own default, are left alone. |
 
 ## Feature shapes (migration 5)
 
