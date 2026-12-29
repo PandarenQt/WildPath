@@ -513,7 +513,7 @@ Recall Object, Control Weather's Change Conditions).
 `swapInitiative: true`, on an Action with one target, has its creature and the target it affected trade their Initiative
 (`initiativeSwap`, foundry-v14-creature-tokens). It takes a made check, a hit or a failed save where the Action has one.
 Refused before anything is spent unless both have Initiative in the same fight and, once it has begun, neither is on its
-turn and both turns this round are still to come or both over: V14 keeps the turn's place in the order, so any other
+turn and both turns this round are still to come or both over: V14 keeps the turn with the creature on it, so any other
 trade would give one of them two turns and the other none. The active GM judges it again and writes both in one update.
 It sets no new roll, so nothing that answers a rolled Initiative runs. Who may be picked is `targeting` (`notHostile`,
 `eligible`), and how often is a cost. Taking the Action back leaves the trade. JSON only, like `swap`.

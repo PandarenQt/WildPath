@@ -119,7 +119,8 @@ Live (two browsers, 14.369), Dagger from QA Caster in torchlight at the Bandit C
   `extend`. Kept apart in `system.limitedSenses`; `senses.mts` judges it on each creature (`senseRange`), for `perceives`,
   `obscured`, `piercesIllusion` and the planes. On the canvas each has a detection mode of its own
   (`registerLimitedSenses`: `blindsightOf`, `feelTremorOf`, `seeAllOf`, `seeInvisibilityOf`). shortcut: one that is sight stays blinded
-  inside magical Darkness on the canvas, though the rules let it see.
+  inside magical Darkness on the canvas, though the rules let it see. While such a creature, or an `Unseen` one, is on a
+  Scene, any creature's change there draws who sees whom again (`sightJudged`).
 - **Unseen by some creatures** (2026-12-29): `Unseen {by: <predicate>}` on a creature: whoever `by` holds for (the same
   facts, of the one that looks; `fromSource.<status>`: one it has from this creature) can't see it, as if it were Invisible
   toward them alone, in any light: attacks both ways, `tokenSees`, and its Token for a player whose every viewer is such a

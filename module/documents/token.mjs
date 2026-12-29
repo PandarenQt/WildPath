@@ -4,7 +4,7 @@ import {
 import {movementMessage} from "../helpers/refusal-messages.mjs";
 import {prepareFoundryReactionCheckpoints} from "../adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
 import {isStagedMovementWrite} from "../adapters/foundry-v14-staged-movement-commit.mjs";
-import {applyLightToToken, applySensesToToken, sensesKey} from "../adapters/foundry-v14-senses.mjs";
+import {applyLightToToken, applySensesToToken, sensesKey, sightJudged} from "../adapters/foundry-v14-senses.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 
 const BaseTokenDocument = globalThis.TokenDocument ?? class {};
@@ -34,7 +34,11 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     // As it was before: Foundry's own refresh may prepare it again.
     const before = PREPARED_SENSES.get(this);
     super._onRelatedUpdate(update, operation);
-    if ( sensesKey(this) === before ) return;
+    if ( sensesKey(this) === before ) {
+      // Its wounds or conditions may be what another's sense notices it by, or what hides another from it.
+      if ( this.object && sightJudged(this.parent) ) globalThis.canvas?.perception?.update?.({refreshVision: true});
+      return;
+    }
     this.reset();
     this.object?.initializeVisionSource?.();
     this.object?.initializeLightSource?.();

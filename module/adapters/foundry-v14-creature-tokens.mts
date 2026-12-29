@@ -56,7 +56,7 @@ interface InitiativeCombat extends FightingCombat<InitiativeCombatant> {turn?: n
 
 /**
  * The fight in which two Tokens may trade Initiative (an Action's `swapInitiative`) and the update that does it, or null:
- * both have rolled in it. V14 keeps the turn's place in the order, so once the fight has begun neither may be on its turn,
+ * both have rolled in it. V14 keeps the turn with the creature on it, so once the fight has begun neither may be on its turn,
  * and both turns of this round are still to come or both are over: else one would act twice and the other not at all.
  */
 export function initiativeSwap(token: PlacedToken | null | undefined, other: PlacedToken | null | undefined,

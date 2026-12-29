@@ -226,3 +226,34 @@ test("a creature unseen by one other alone is hidden from it as if Invisible, an
   assert.deepEqual(["truesight", "seeInvisibility", "blindsight", "darkvision"].map(sense => sight(guard({[sense]: 60}, "Actor.rogue"))[0]), [true, true, true, false]);
   assert.equal(attackSight({attacker: rogue, target: guard({}, "Actor.rogue"), distance: 30}).attackerHidden, true, "its attacks on it have Advantage");
 });
+
+test("a creature unseen by one other alone is not drawn for that one's player only, and any creature's change draws it again", async t => {
+  const {game, canvas, TokenDocument} = globalThis;
+  t.after(() => Object.assign(globalThis, {game, canvas, TokenDocument}));
+  const config = {Token: {objectClass: class { get isVisible() { return true; } _getVisionSourceData() { return {}; } }}};
+  registerDarknessSight(config);
+  const parent = {grid: {distance: 5, size: 100, type: 1}};
+  const token = (id, x, {unseenBy, marked=false, isOwner=false}={}) => Object.assign(new config.Token.objectClass(), {center: {x, y: 0},
+    document: {id, x, y: 0, width: 1, height: 1, elevation: 0, parent, isOwner, actor: {uuid: `Actor.${id}`, statuses: new Set(), items: [], system: {senses: {}, unseenBy},
+      effects: marked ? [{id: "e", statuses: new Set(["lost-track"]), flags: {wildpath: {conditionEffect: {sourceRef: "Actor.rogue"}}}}] : []}}});
+  const rogue = token("rogue", 200, {unseenBy: [{equals: {path: "fromSource.lost-track", value: true}}]});
+  const shown = viewers => {
+    globalThis.game = {user: {isGM: false}};
+    globalThis.canvas = {visibility: {tokenVision: false}, tokens: {placeables: [rogue, ...viewers]}};
+    return rogue.isVisible;
+  };
+  const marked = token("marked", 0, {isOwner: true, marked: true}), plain = token("plain", 0, {isOwner: true});
+  assert.deepEqual([shown([marked]), shown([plain]), shown([marked, plain]), shown([])], [false, true, true, true]);
+
+  globalThis.TokenDocument = class { _prepareDetectionModes() {} _onRelatedUpdate() {} };
+  const {default: WildPathTokenDocument} = await import("../module/documents/token.mjs");
+  const drawn = [];
+  globalThis.canvas = {perception: {update: flags => drawn.push(flags)}};
+  const changed = others => {
+    const document = Object.assign(new WildPathTokenDocument(), {actor: marked.document.actor, object: {}, sight: {}, detectionModes: {}, parent: {tokens: others}});
+    document._prepareDetectionModes();
+    document._onRelatedUpdate();
+    return drawn.splice(0);
+  };
+  assert.deepEqual([changed([plain.document]), changed([rogue.document])], [[], [{refreshVision: true}]]);
+});

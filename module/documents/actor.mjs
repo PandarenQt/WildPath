@@ -269,7 +269,7 @@ export default class WildPathActor extends Actor {
    * read for many levels or Actions at once asks this first.
    */
   hasModifiers(domains, item=null) {
-    const on = owner => (owner?.ruleElements ?? []).some(rule => (rule?.type === "Modifier") && [rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector].flat()
+    const on = owner => (owner?.ruleElements ?? []).some(rule => (normalizeRuleElementType(rule?.type) === "Modifier") && [rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector].flat()
       .some(domain => domains.includes(domain)));
     return on(item?.system) || cachedRules(this, `modifiers:${domains.join()}`, () => [...grantOwners(this), ...this.auraOwners()].some(on));
   }

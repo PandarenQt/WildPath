@@ -132,6 +132,8 @@ function planeHidesToken(token: CanvasToken) {
   const viewers = canvas?.visibility?.tokenVision
     ? (canvas.effects?.visionSources?.filter(source => Boolean(source.active) && (source.los?.contains?.(x, y) ?? true)) ?? []).map(source => source.object)
     : (canvas?.tokens?.placeables ?? []).filter(other => other.document.isOwner);
+  // One unseen by some alone is not hidden from a user with no creature here.
+  if ( !viewers.length && !planeSeenBy(token.document?.actor as never) ) return false;
   return !viewers.some(viewer => {
     const [from, seen] = [viewer?.document?.actor, token.document.actor];
     if ( !viewer?.document ) return false;
@@ -473,6 +475,10 @@ export function registerBlindsight(config: Data, foundryApi: Data) {
   canvas.detectionModes.blindsight = new DetectionModeBlindsight({id: "blindsight", label: "WILDPATH.SENSES.blindsight",
     type: other, walls: true, angle: false});
 }
+
+/** Whether a creature on `scene` is seen or not by what it or its viewer has now (its `limitedSenses`, `unseenBy`): any creature's change may show or hide a Token. */
+export const sightJudged = (scene: {tokens?: Iterable<SensingToken>} | null | undefined) => [...(scene?.tokens ?? [])].some(({actor}) =>
+  actor?.system?.limitedSenses?.length || (actor?.system as {unseenBy?: unknown[]} | null | undefined)?.unseenBy?.length);
 
 /**
  * The detection modes of senses that notice only some creatures (LIMITED_MODES), after Blindsight's: each its sense's own

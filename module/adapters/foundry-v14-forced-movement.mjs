@@ -416,8 +416,11 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             }
             const full = pushFeet(spec, feet, state, token.id);
             // What its own rules take off any push or pull (or add to it), when it moves at all; one it aimed at itself is its own.
-            const resisted = ((full > 0) && (token !== source)) ? Number(token.actor
-                ?.getStatistic?.(["pushed", spec.toward ? "pushed.toward" : "pushed.away"], { auras: true })?.totalModifier) || 0 : 0;
+            // Not a Modifier on `all`, which is for rolls.
+            const ways = ["pushed", spec.toward ? "pushed.toward" : "pushed.away"];
+            const resisted = ((full > 0) && (token !== source)) ? (token.actor
+                ?.getStatistic?.(ways, { auras: true })?.applied ?? []).filter(({ domains }) => [...(domains ?? [])].some(domain => ways.includes(domain)))
+                .reduce((total, { value }) => total + (Number(value) || 0), 0) : 0;
             const pushed = full + resisted - (Number(reduction[token.id]) || 0);
             const fields = (pushed > 0) ? pushFields(pushed, scene.grid) : 0;
             if (!fields)

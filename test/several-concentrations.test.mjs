@@ -132,3 +132,18 @@ test("the bar shows a chip for each, and its End ends that one", async () => {
   assert.deepEqual(await endConcentration(actor.uuid, {id: "sage"}, game), {ok: true});
   assert.deepEqual(actor.deleted, ["Bond", "Fog"], "without a cast, all of it");
 });
+
+test("a player ending the one kept from before the rule ends it alone, though it names no cast", async () => {
+  const actor = creature("sage", {rules: [{...MORE, type: "modifier"}], effects: [effect("Fog"), effect("Bond", "200:bond")]});
+  const game = world(actor);
+  assert.equal(concentrationLimit(actor), 2, "a rule's type is read as every reader reads it");
+  assert.deepEqual(concentrationViews(actor, sustainedEffects(actor, game), i18n).map(({name, cast}) => [name, cast]), [["Fog", ""], ["Bond", "200:bond"]]);
+  const asked = [];
+  const client = {...game, user: {id: "sage"}, users: {activeGM: {id: "gm", query: async (_name, data) => { asked.push(data); return {ok: true}; }}}};
+  await endConcentration(actor.uuid, client.user, client, "");
+  await endConcentration(actor.uuid, client.user, client);
+  assert.deepEqual(asked, [{actorUuid: "Actor.sage", cast: ""}, {actorUuid: "Actor.sage"}]);
+  globalThis.fromUuid = async () => actor;
+  await endConcentration(actor.uuid, {id: "sage"}, game, asked[0].cast);
+  assert.deepEqual(actor.deleted, ["Fog"]);
+});
