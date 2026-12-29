@@ -1,4 +1,4 @@
-{{!-- What can be refreshed, added or removed, each ticked or not, and the button that does it. --}}
+{{!-- What can be refreshed, added, renamed or removed, each ticked or not, and the button that does it. --}}
 {{#*inline "list"}}
   <p class="hint">{{localize hint}}</p>
   <ul class="refresh-items-list">
@@ -14,5 +14,6 @@
   {{/if}}
   {{#if entries.length}}{{> list box="refresh" entries=entries hint="WILDPATH.REFRESH.Hint" icon="fa-rotate" button="WILDPATH.REFRESH.Refresh"}}{{/if}}
   {{#if missing.length}}{{> list box="add" entries=missing hint="WILDPATH.REFRESH.MissingHint" icon="fa-plus" button="WILDPATH.REFRESH.Add"}}{{/if}}
+  {{#if renamed.length}}{{> list box="rename" entries=renamed hint="WILDPATH.REFRESH.RenameHint" icon="fa-pen" button="WILDPATH.REFRESH.Rename"}}{{/if}}
   {{#if removed.length}}{{> list box="remove" entries=removed hint="WILDPATH.REFRESH.RemovedHint" icon="fa-trash" button="WILDPATH.REFRESH.Remove"}}{{/if}}
 </section>

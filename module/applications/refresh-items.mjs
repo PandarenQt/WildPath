@@ -1,4 +1,4 @@
-import { addParts, refreshItems, removeItems, staleItems } from "../adapters/foundry-v14-pack-refresh.mjs";
+import { addParts, refreshItems, removeItems, renameItems, staleItems } from "../adapters/foundry-v14-pack-refresh.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
@@ -18,7 +18,8 @@ const counted = (key, count) => globals.game.i18n.format(`WILDPATH.REFRESH.${key
  * Plan 4.2: the GM's "Refresh items from compendiums" (a settings menu). It lists the world's Items whose compendium
  * copy changed (a converter fix) and what each would take, and refreshes the checked ones; and those whose
  * compendium copy a rebuild removed, of which it deletes the checked ones on the GM's confirmed word. New parts of a
- * creature's stat block, spells and items have a button of their own.
+ * creature's stat block, spells and items have a button of their own, and so have the Actions named otherwise in their
+ * compendium, listed with both names and ticked by the GM only.
  */
 export class WildPathRefreshItems extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
@@ -29,25 +30,29 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
         window: { title: "WILDPATH.REFRESH.Title", resizable: true },
         position: { width: 520, height: 480 },
         actions: { refresh: WildPathRefreshItems.#onRefresh, remove: WildPathRefreshItems.#onRemove,
-            add: WildPathRefreshItems.#onAdd }
+            add: WildPathRefreshItems.#onAdd, rename: WildPathRefreshItems.#onRename }
     };
     static PARTS = { body: { template: "systems/wildpath/templates/apps/refresh-items.hbs" } };
     #stale = [];
     #removed = [];
     #missing = [];
+    #renamed = [];
     async _prepareContext() {
         const found = await staleItems(globals.game, uuid => globals.fromUuid(uuid));
         // A redraw keeps the boxes the GM cleared, by document: the places in the list shift.
         const cleared = new Set([...this.#boxes("refresh", this.#stale, ":not(:checked)").map(({ item }) => item.uuid),
             ...this.#boxes("remove", this.#removed, ":not(:checked)").map(item => item.uuid),
             ...this.#boxes("add", this.#missing, ":not(:checked)").map(partKey)]);
-        ({ stale: this.#stale, removed: this.#removed, missing: this.#missing } = found);
+        const chosen = new Set(this.#boxes("rename", this.#renamed).map(({ item }) => item.uuid));
+        ({ stale: this.#stale, removed: this.#removed, missing: this.#missing, renamed: this.#renamed } = found);
         const { i18n } = globals.game;
         return { entries: this.#stale.map(({ item, changes }) => ({ name: item.name, checked: !cleared.has(item.uuid),
                 owner: item.parent?.name ?? null, parts: changes.type ? i18n.format("WILDPATH.REFRESH.Retyped", { type: i18n.localize(`TYPES.Item.${changes.type}`) }) : refreshParts(changes) })),
             removed: this.#removed.map(item => ({ name: item.name, checked: !cleared.has(item.uuid), owner: item.parent?.name ?? null })),
             missing: this.#missing.map(part => ({ name: part.source.name, checked: !cleared.has(partKey(part)), owner: part.actor.name })),
-            upToDate: !this.#stale.length && !this.#removed.length && !this.#missing.length };
+            renamed: this.#renamed.map(({ item, name }) => ({ name: item.name, checked: chosen.has(item.uuid), owner: item.parent?.name ?? null,
+                parts: i18n.format("WILDPATH.REFRESH.NameThere", { name }) })),
+            upToDate: !this.#stale.length && !this.#removed.length && !this.#missing.length && !this.#renamed.length };
     }
     /** Those of `entries` whose checkbox (`name`, its value the place in the list) is in `state`; none before the first draw. */
     #boxes(name, entries, state = ":checked") {
@@ -79,6 +84,15 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
         finally {
             await this.render();
         }
+    }
+    static async #onRename() {
+        const { game, ui } = globals;
+        const checked = this.#boxes("rename", this.#renamed);
+        if (!game.user?.isGM || !checked.length)
+            return;
+        const count = await renameItems(checked, { Item: globals.Item.implementation });
+        ui.notifications?.info(counted("RenameDone", count));
+        await this.render();
     }
     static async #onRemove() {
         const { game, ui } = globals;
