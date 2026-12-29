@@ -230,8 +230,8 @@ gear's `grants` are). That Action (`helpers/spell-scrolls.mjs`):
   reader's ability, proficiency and `attack.weapon` Modifiers. Those on `attack` and `attack.ranged` or `attack.melee` still
   count (Bless, Exhaustion), and on a spell attack those on `attack.spell` too: a Wand of the War Mage, 2026-12-28, Q167 (a)); its DC is also that of a save its effects give (Irresistible Dance's repeat, Dragon's Breath's Exhale),
   and its reader's `dc.spell` bonus never raises it (`spellDcBonus: 0`, 2026-12-27);
-- can't be read by a creature that casts no spells; one whose highest spell level is below the spell's first rolls its
-  spellcasting ability, DC 10 + the spell's level, and on a failure the spell fades (`Item#use`);
+- can't be read by a creature that casts no spells; one whose highest spell level is below the spell's first rolls
+  Arcana (the owner, 2026-12-29; the 2024 text has its spellcasting ability), DC 10 + the spell's level, and on a failure the spell fades (`Item#use`);
 - needs no components (the owner, 2026-12-06; the scroll's own text waives only the Material ones), so Silenced doesn't
   stop it and Counterspell doesn't answer it. A scroll made before that drops them as its Action is prepared;
 - once read, the scroll crumbles: one fewer, and gone with its Action at none.
@@ -246,7 +246,7 @@ scroll, unread (2026-10-23).
 **Who reads one (2026-12-29).** The `scrollReaders` world setting: `classList` (the default, the rule above), `caster` (any
 creature with a spellcasting ability, whatever its lists) or `anyone`. The check for a spell above its reader's own stays in
 all three. With `anyone`, a creature with no spellcasting ability has no spells of its own, so it checks for every scroll but
-a cantrip's, with Intellect (`SCROLL_ABILITY`), and casts with it too (`withGrantedCastingAbility`): a spellcasting modifier
+a cantrip's, and casts with Intellect (`SCROLL_ABILITY`, `withGrantedCastingAbility`): a spellcasting modifier
 in the spell reads it.
 
 Live (14.369): a non-caster couldn't read a Guiding Bolt scroll; a 1st-level Wizard read it (1d20 + 5) and it crumbled;

@@ -42,7 +42,7 @@ A weapon with the Ammunition property needs ammunition of its kind in your gear:
 
 ## Spell Scrolls
 
-A Spell Scroll in your gear gives you its spell's Action. If you can't cast spells, you can't read it. If the spell's level is above what you can cast, you first make a check with your spellcasting ability, DC 10 + its level, and lose the spell on a failure. Either way, the scroll crumbles once read.
+A Spell Scroll in your gear gives you its spell's Action. If you can't cast spells, you can't read it. If the spell's level is above what you can cast, you first make an Arcana check, DC 10 + its level, and lose the spell on a failure. Either way, the scroll crumbles once read.
 
 ## Unidentified items
 
