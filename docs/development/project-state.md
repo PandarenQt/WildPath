@@ -1,16 +1,18 @@
 # WildPath — Current Project State
 
-## Current state (verified 2026-12-28)
+## Current state (verified 2026-12-29)
 
 - **On the way to 1.0 (2026-12-28, after release 0.11.1).** The 62 findings of the release review, two audits and three
   playtests are closed in the code, and `CHANGELOG.md` has them under "Unreleased". 1.0 is published only when the owner says so.
-  - Tests: 4,858 passed, 0 failed; typecheck clean; the SRD conversion matches the committed packs.
+  - Tests: 4,898 passed, 0 failed; typecheck clean; the SRD conversion matches the committed packs.
   - Checked live (Foundry 14.369, a GM and two players): the interface, fights, mounts, areas on squares and hexes, characters,
     and worlds last run on 0.10.0 and 0.11.1.
+  - Owner's answers to Q170 and Q171 are built and checked live (2026-12-29): casting with old slots at the end of a Long Rest,
+    the swap window only from the sheet, areas and summons ending by world time, clearer prompts, and migration 9 (stored -1
+    ownership). Not checked live: 2014 rules, a second player in the same rest. Q171 (g) and (h) are unanswered.
   - Not checked: Quench on this build, Firefox, a real tablet, converted premium books.
-  - Known and left: a level cut off at one moment keeps its Hit Points and scores after Undo; the save against falling off comes
-    after the mount moved; Phantom Steed doesn't end on damage; a Find Steed steed leaves a body (Q137 d); a facility sheet has
-    no field for its space; paying gold turns the rest into the largest coins. Open questions: Q170 and Q171.
+  - Known and left: the save against falling off comes after the mount moved; a Find Steed steed leaves a body (Q137 d); a
+    facility sheet has no field for its space; finishing a rest while still aiming a spell pays it with a new slot.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
