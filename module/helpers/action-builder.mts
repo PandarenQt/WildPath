@@ -478,7 +478,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     effectChoiceReadOnly: effectChoice?.simple === false,
     effectModes: ["all", "user", ...((d.draw && (d.draw.choiceId !== effectChoice?.entry.id)) ? [] : ["dice"])],
     // Teleports its user up to this many feet (Misty Step).
-    teleport: {distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true},
+    teleport: {distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true,
+      marks: textOf(d.teleport?.to?.marks), random: d.teleport?.to?.random === true, targetsOnly: d.teleport?.who === "targets"},
     // What it ends on its targets, beside a condition an effect row ends.
     ends: {spells: d.ends?.spells ?? "", tags: textOf(d.ends?.tags), statuses: textOf(d.ends?.statuses), concentration: d.ends?.concentration === true,
       summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, summonedBy: textOf(d.ends?.summonedBy),
@@ -710,13 +711,16 @@ const WRITERS = {
   teleport({next, submitted, model}: WriteContext) {
     const {value} = fields(submitted, model);
     const distance = number(value("distance"));
-    if ( !distance || (distance <= 0) ) {
+    const marks = listOf(value("marks"));
+    if ( !marks.length && (!distance || (distance <= 0)) ) {
       next.teleport = null;
       return;
     }
-    next.teleport = {...(next.teleport ?? {}), distance};
-    if ( value("withTargets") ) next.teleport.withTargets = true;
-    else delete next.teleport.withTargets;
+    // A marked place wins over a distance: it is one or the other.
+    const {distance: _distance, to: _to, who: _who, withTargets: _withTargets, ...kept} = next.teleport ?? {};
+    const targetsOnly = Boolean(marks.length && value("targetsOnly"));
+    next.teleport = {...kept, ...(marks.length ? {to: {marks, ...(value("random") ? {random: true} : {})}} : {distance}),
+      ...(targetsOnly ? {who: "targets"} : {}), ...((value("withTargets") && !targetsOnly) ? {withTargets: true} : {})};
   },
 
   push({next, submitted, model}: WriteContext) {
@@ -1512,7 +1516,7 @@ const GAP_SPEC: GapSpec = {
     notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
     eligible: (predicate: Data) => gapIf(eligibility(predicate) === null)},
   push: {distance: true, toward: true, maxSize: true, from: (from: unknown) => gapIf(from !== "area"), half: true, success: true, failedBy: {by: true, distance: true}, up: true, self: true, on: (on: unknown) => gapIf(!["failure", "success"].includes(String(on)))},
-  teleport: {distance: true, withTargets: true},
+  teleport: {distance: true, withTargets: true, to: {marks: true, random: true}, who: true},
   rider: (rider: Data) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.
   summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true},

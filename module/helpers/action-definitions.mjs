@@ -473,9 +473,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   if ( definition.rider?.reduceDamage != null ) validateReduceDamage(definition.rider.reduceDamage, errors);
   if ( definition.rider != null ) validateRiderNumbers(definition, errors);
-  if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
-  }
+  if ( definition.teleport ) validateTeleport(definition.teleport, errors);
   // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
   if ( definition.moveArea && (!definition.moveArea.of || ((definition.moveArea.distance != null) && !(Number(definition.moveArea.distance) > 0))
     || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
@@ -2430,6 +2428,27 @@ function validateTargeting(definition, errors) {
   validateValueExpressionShape(targeting.refinementPolicy?.maxSelections, "targeting.refinementPolicy.maxSelections", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.minChoices, "targeting.refinementPolicy.minChoices", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.maxChoices, "targeting.refinementPolicy.maxChoices", errors);
+}
+
+/**
+ * `teleport`: its user goes up to `distance` feet to a space it clicks, or creatures go to a Region the GM marked:
+ * `{to: {marks: [names], random?}, who?: "self" | "targets", withTargets?}` (foundry-v14-teleport's toMarks).
+ */
+function validateTeleport(teleport, errors) {
+  const {distance, to, who, withTargets} = teleport;
+  const fail = (path, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `teleport.${path}`, reason));
+  if ( to == null ) {
+    if ( !(Number(distance) > 0) ) fail("distance", "A teleport goes a positive number of feet.");
+    if ( who != null ) fail("who", "Only a teleport to a marked place (to) says who goes.");
+    return;
+  }
+  if ( distance != null ) fail("distance", "A teleport goes a distance or to a marked place (to), not both.");
+  if ( !isPlainObject(to) || !Array.isArray(to.marks) || !to.marks.length || to.marks.some(mark => (typeof mark !== "string") || !mark.trim())
+    || ((to.random != null) && (typeof to.random !== "boolean")) || Object.keys(to).some(key => !["marks", "random"].includes(key)) ) {
+    fail("to", "A marked place is {marks: [the names of marked Regions], random?: true}.");
+  }
+  if ( (who != null) && !["self", "targets"].includes(who) ) fail("who", "A teleport to a marked place takes its user (\"self\") or its targets (\"targets\").");
+  if ( (who === "targets") && withTargets ) fail("withTargets", "withTargets takes the targets along with its user; who \"targets\" takes them alone.");
 }
 
 function validateArea(area, errors, bound=null) {

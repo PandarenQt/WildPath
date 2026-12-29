@@ -1581,6 +1581,22 @@ Dimension Door's 500).
   none chosen the creature goes alone. So does a stat block's teleport "along with one willing creature of its choice
   within 5 feet of it" (a Dire Worg's Warp Step); one taking more creatures, or from farther, stays by hand. Distant Spell is not offered on a teleport, since its 5-foot range is the reach
   to that creature.
+- **To a marked place (2026-12-29).** `teleport: {to: {marks: ["cell"], random?}, who?: "self" | "targets", withTargets?}` in
+  place of `distance`: nobody clicks, and the creatures land on a free place in a Region whose "Teleport Destination" (Region
+  settings, Appearance: `flags.wildpath.mark`) is one of `marks`, whatever its case. The marks are tried in order, `random`
+  in any order; a mark no Region of this Scene has is looked for in the others. `who: "targets"` sends those the Action acts
+  on (`rolledTargets`: failed saves, hits, no lost check), each to its own draw; otherwise its user goes, unless its check
+  failed, and with `withTargets` those it acts on go along, one draw for all. A marked place with no free space across no
+  teleport bar is passed by; with none left the creature stays and the GM is told. An Action whose marks no Region has is refused before it is
+  paid. It works in an Action, a trap's or any lasting area's trigger, and an automatic Trigger; a reaction moves nobody by it.
+  - Built from what exists: who may pass is the Action's `requires` or the trigger's `targeting.eligible` (or the area's
+    `affects`); a way open for a time is a lasting area with a `duration` whose `area.entered` trigger teleports; a place the
+    user picks is a `select-one` choice bound into `marks` (`["{{gate}}"]`, `bindChoice`).
+  - V14 places the Token (`Region#spawnTokens` with `create: false`, `Region#teleportToken` to another Scene, where it is a
+    new Token: combat, mounts and areas follow it by the delete's `replacements`), as the last thing the Action does
+    (`toMarks`). The move is a Displace, as V14's own Teleport Token behavior's, so no gate where it lands takes it on, nor
+    does a lasting area it arrived in until it has moved.
+  - A plain gate between two Regions stays V14's own Teleport Token behavior.
 - shortcut: a target with no free space beside the landing stays where it is; a steed's
   rider goes with it as with any move (companions.md, Mounts), targeted or not; Tree Stride's trees are not checked.
 - The Builder edits it ("Does it teleport its user?").

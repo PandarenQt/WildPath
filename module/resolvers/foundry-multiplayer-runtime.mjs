@@ -29,7 +29,7 @@ import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
-import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
+import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
@@ -214,7 +214,7 @@ export function registerFoundryV14MultiplayerResolution({
   // Read as an Action completes: the adapters below are built after the coordinator.
   const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
-    teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event))}});
+    teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event)), toMarks: event => (teleporting = teleports.toMarks(event))}});
   // The newest Action, kept on the active GM's client so it can be taken back from its card.
   const takeBack = createTakeBack({isActiveGM: () => Boolean(localUserId) && (game.users?.activeGM?.id === localUserId), records: () => coordinator.records.values(),
     combats: () => game.combats ?? []});
@@ -504,7 +504,7 @@ export function registerFoundryV14MultiplayerResolution({
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
-  const teleports = createFoundryTeleports({game});
+  const teleports = createFoundryTeleports({game, logger});
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
   const mounts = createFoundryMounts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, falling,
     settled: () => carry.settled(), onDismounted: endEffectsOffMount});
@@ -1137,12 +1137,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const areaMove = definition?.moveArea ? foundryAreaMove({definition, actor, intent, sourceToken}) : null;
   if ( areaMove && !areaMove.ok ) return refused(areaMove.key ?? "WILDPATH.REFUSAL.Generic", areaMove.data ?? {});
   // A teleport lands where its player clicked, checked again here: within its distance, on the Scene, on a free space.
-  const landing = definition?.teleport ? teleportDestination({token: sourceToken ?? null, point: intent.teleport?.point ?? {x: NaN, y: NaN},
+  const landing = (definition?.teleport && !definition.teleport.to) ? teleportDestination({token: sourceToken ?? null, point: intent.teleport?.point ?? {x: NaN, y: NaN},
     distance: Number(definition.teleport.distance) || 0}) : null;
   if ( landing && !landing.ok ) return refused(`WILDPATH.TELEPORT.${landing.code}`);
   // Nor across the edge of a lasting area barring teleports (`bars.moves: ["teleport"]`: Forbiddance), as the client's
   // placement checked it; the clicked point is never trusted. Unlike reach, an Action the authority runs is barred too.
   if ( landing?.ok && areaBarsLanding(sourceToken, landing.position, "teleport") ) return refused("WILDPATH.TELEPORT.Barred");
+  // One to a marked place (`teleport.to`) is refused before it is paid when no Region has the mark.
+  const sent = unchecked ? null : (configured?.effectiveDefinition ?? definition)?.teleport;
+  if ( sent?.to && (sent.who !== "targets") && !sourceToken ) return refused("WILDPATH.TELEPORT.NoToken");
+  if ( sent?.to && !markedRegions(sent.to.marks, sourceToken?.parent, collectionContents(game?.scenes)).length ) return refused("WILDPATH.TELEPORT.NoMark");
   // Dispel Magic's "magical effect": a lasting spell area chosen in place of a creature, checked to be within its range.
   // It takes one target, a creature or an area.
   const dispelling = definition?.ends?.areas === true;
@@ -2459,6 +2463,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // Triggers below start.
   event.recharged = [];
   await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged});
+  // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.
+  await teleports.toMarks(event);
   // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
   steps.reportDropped(event, dropped, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A drop trigger failed", error));

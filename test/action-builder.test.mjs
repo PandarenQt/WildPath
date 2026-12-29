@@ -798,6 +798,11 @@ test("what it ends on its targets, healing its user, and targets that teleport a
   const drain = invented({healing: [{id: "healing-1", expression: {type: "constant", value: 5}, healingType: "healing"}], teleport: {distance: 30}});
   const both = built(drain, {healing: {0: {onUser: true}}, teleport: {withTargets: true}});
   assert.deepEqual([both.healing[0].appliesTo, both.teleport], ["source", {distance: 30, withTargets: true}]);
+  // To marked Regions instead (`teleport.to`), which wins over the distance.
+  const marked = built(both, {teleport: {marks: "cell, vault", random: true, targetsOnly: true}});
+  assert.deepEqual([marked.teleport, builderGaps(marked)], [{to: {marks: ["cell", "vault"], random: true}, who: "targets"}, []]);
+  assert.deepEqual(built(marked, {teleport: {random: false, targetsOnly: false, withTargets: true}}).teleport, {to: {marks: ["cell", "vault"]}, withTargets: true});
+  assert.deepEqual(built(marked, {teleport: {marks: "", distance: "20", targetsOnly: false}}).teleport, {distance: 20});
   assert.equal("appliesTo" in built(both, {healing: {0: {onUser: false}}}).healing[0], false);
 });
 

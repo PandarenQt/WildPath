@@ -187,7 +187,8 @@ export function actionDefinitionField() {
     uses: objectArrayField(),
     // Moves its creature's lasting area made by another Action (Moonbeam's Magic action): {of, distance}.
     moveArea: new ObjectField({nullable: true, initial: null}),
-    // Teleports its own creature up to `distance` feet to a space it chooses (Misty Step): {distance}.
+    // Teleports its own creature up to `distance` feet to a space it chooses (Misty Step): {distance}; or creatures to a
+    // Region the GM marked: {to: {marks, random?}, who?}.
     teleport: new ObjectField({nullable: true, initial: null}),
     // The ammunition its weapon's attack spends ("arrow"; adapters/foundry-v14-ammunition.mjs).
     ammunition: new StringField({required: false, nullable: true, initial: null}),

@@ -5,10 +5,13 @@
  * Opportunity Attack and walks no path (`movementKind: "teleport"`).
  */
 import {boxesOverlap, centreOf, spacesOf, standingAt, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {collectionContents} from "../helpers/collections.mjs";
+import {gmNotice} from "../helpers/gm-notice.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
-import {pushedTargets} from "../helpers/forced-movement.mjs";
+import {pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {liesOnCreature, mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding} from "./foundry-v14-persistent-areas.mjs";
+import {sharingSpace} from "./foundry-v14-occupancy.mjs";
 
 interface Point {x: number; y: number}
 interface Offset {i: number; j: number}
@@ -28,6 +31,19 @@ export interface TeleportScene {
 
 /** Why a destination is refused: a lang key under WILDPATH.TELEPORT. */
 export type TeleportCode = "OutOfRange" | "Occupied" | "OffScene" | "NoToken";
+
+/** Where an Action sends its creatures without a click (`teleport.to`): Regions marked with one of `marks`, any of them with `random`. */
+interface MarkedPlace {marks: string[]; random?: boolean}
+type Landed = TeleportToken & {elevation?: number; level?: string | null};
+/** What this file uses of a V14 Region: its levels, and its own ways of placing a Token in it. */
+interface MarkedRegion {
+  parent: TeleportScene; levels?: Iterable<string>; flags?: {wildpath?: {mark?: string}};
+  includedInLevel(level: string): boolean;
+  spawnTokens(tokens: object[], options: {level?: string; create: false}): Promise<Landed[]>;
+  teleportToken(token: object, options: {level?: string}): Promise<TeleportToken>;
+}
+type MarkedScene = TeleportScene & {regions?: Iterable<MarkedRegion>; levels?: Iterable<{id: string}>;
+  pullUsers?(users: object[], view: object): void};
 
 const key = (offset: Offset) => `${offset.i},${offset.j}`;
 
@@ -115,7 +131,7 @@ function placesTouching(token: TeleportToken, nextTo: TeleportToken, at: Point):
  * "forced" for a creature thrown there (a push's `thrown`), which is moved, not teleported. `marks`: what else the
  * update's hooks are told (`options.wildpath`). `action` "displace" for one merely set there: no portal or stairs it lands on takes it.
  */
-export function blink(token: Pick<TeleportToken, "id" | "update">, point: Point & {elevation?: number}, movementKind = "teleport", marks: object = {},
+export function blink(token: Pick<TeleportToken, "id" | "update">, point: Point & {elevation?: number; level?: string}, movementKind = "teleport", marks: object = {},
   action: "blink" | "displace" = "blink") {
   return token.update(point, {movement: {[token.id]: blinkMovement(point, action)}, wildpath: {...marks, movementKind}});
 }
@@ -174,6 +190,57 @@ export async function swapTokens(a: TeleportToken | null | undefined, b: Telepor
 
 type TargetRef = {tokenId?: string | null} | null | undefined;
 
+const nameOf = (mark: unknown) => String(mark ?? "").trim().toLowerCase();
+
+/**
+ * The Regions a `teleport.to` names (`flags.wildpath.mark` on each), in the order of its `marks`: those of `scene`, and for
+ * a mark no Region there has, those of the other Scenes.
+ */
+export function markedRegions(marks: readonly string[], scene: TeleportScene | null | undefined, scenes: Iterable<TeleportScene> = []): MarkedRegion[] {
+  const named = (where: TeleportScene | null | undefined, mark: string) => [...((where as MarkedScene | null | undefined)?.regions ?? [])]
+    .filter(region => nameOf(region.flags?.wildpath?.mark) === mark);
+  return [...new Set(marks.map(nameOf).filter(Boolean).flatMap(mark => {
+    const here = named(scene, mark);
+    return here.length ? here : [...scenes].filter(other => other !== scene).flatMap(other => named(other, mark));
+  }))];
+}
+
+/** The Level of `region` a Token arrives on: its own when the Region is on it, else the Region's first. */
+function levelIn(region: MarkedRegion, token: Landed) {
+  if ( (token.parent === region.parent) && token.level && region.includedInLevel(token.level) ) return token.level;
+  return [...(region.levels ?? [])][0] ?? [...((region.parent as MarkedScene).levels ?? [])][0]?.id;
+}
+
+/** Far off any Scene, so across the edge of every area that `token` stands in. */
+const AWAY = {x: -1e6, y: -1e6};
+
+/**
+ * `token` as it would stand on a free place in `region` (V14 places it: Region#spawnTokens, writing nothing), across no
+ * lasting area's teleport bar; null when ten tries found none.
+ */
+async function placeIn(region: MarkedRegion, token: Landed, along: TeleportToken[]): Promise<Landed | null> {
+  const level = levelIn(region, token);
+  const here = token.parent === region.parent;
+  if ( !here && areaBarsLanding(token as never, AWAY, "teleport", {along}) ) return null;
+  for ( let tries = 0; tries < 10; tries++ ) {
+    const [placed] = await region.spawnTokens([token], {...(level ? {level} : {}), create: false});
+    if ( !placed ) return null;
+    const free = region.parent.grid.isGridless ? freeLanding(placed, placed, token).ok : !sharingSpace(placed as never).length;
+    const barred = here ? areaBarsLanding(token as never, placed as never, "teleport", {along})
+      : areaBarsLanding(placed as never, placed as never, "teleport", {from: AWAY});
+    if ( free && !barred ) return placed;
+  }
+  return null;
+}
+
+/** The players who view the Scene `token` leaves and own nothing else there, as V14's own Teleport Token behavior pulls them. */
+function followers(token: TeleportToken, users: Iterable<Data>) {
+  const owns = (each: TeleportToken, user: Data) => (each as unknown as {testUserPermission?(user: object, level: string): boolean}).testUserPermission?.(user, "OWNER");
+  return [...users].filter(user => user.active && !user.isGM && (user.viewedScene === token.parent?.id) && owns(token, user)
+    && ![...(token.parent?.tokens ?? [])].some(other => (other !== token) && !(other as {hidden?: boolean}).hidden && owns(other, user)));
+}
+type Data = Record<string, unknown>;
+
 /**
  * After an Action that teleports its creature (`options.teleport`: its Token and where it lands), or a reaction's rider
  * that moves its creature beside the one it protects (`state.input.riderTeleport`), on the active GM. With
@@ -185,8 +252,71 @@ type TargetRef = {tokenId?: string | null} | null | undefined;
  * shortcut: a target with no free space beside the landing (none outside a teleport bar) stays where it is (Dimension Door's 'teleportation fails, 4d6
  * Force' is the separate manual damage item); upgrade by refusing the cast up front.
  */
-export function createFoundryTeleports({game}: {game: {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};
-  scenes?: {get(id: string): TeleportScene | undefined}}}) {
+export function createFoundryTeleports({game, logger=globalThis.console, random=Math.random}: {game: {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};
+  scenes?: {get(id: string): TeleportScene | undefined}}; logger?: Pick<Console, "warn">; random?: () => number}) {
+  const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user!.id);
+  /** Where each Token a mark took in stands since: a lasting area it arrived in doesn't send it on until it has moved. */
+  const arrivals = new Map<string, Point>();
+  const arrivalKey = (token: TeleportToken) => `${token.parent?.id}.${token.id}`;
+
+  /** Takes `token` to the first of `regions` with a place for it, in the same Scene as a move, else to that Scene; where it stands now. */
+  async function send(token: Landed, regions: MarkedRegion[], along: TeleportToken[]) {
+    for ( const region of regions ) {
+      const placed = await placeIn(region, token, along).catch(error => void logger.warn("Wild Path | A marked place could not take a creature", error));
+      if ( !placed ) continue;
+      arrivals.set(`${region.parent.id}.${token.id}`, {x: placed.x, y: placed.y});
+      if ( token.parent === region.parent ) {
+        const {x, y, elevation, level} = placed;
+        // Displaced, as V14's own Teleport Token behavior does: no gate where it lands takes it on.
+        await blink(token, {x, y, ...(elevation == null ? {} : {elevation}), ...(level ? {level} : {})}, "teleport", {}, "displace");
+        return token;
+      }
+      // shortcut: V14 draws its place in another Scene again, judged only for creatures in it, not for a teleport bar over part
+      // of the Region; upgrade by creating the Token at `placed` when a bar inside a marked place matters.
+      const pulled = followers(token, (game.users ?? []) as Iterable<Data>);
+      const level = levelIn(region, token);
+      const arrived = await region.teleportToken(token, level ? {level} : {});
+      arrivals.set(arrivalKey(arrived), {x: arrived.x, y: arrived.y});
+      (region.parent as MarkedScene).pullUsers?.(pulled, {controlledTokens: [arrived.id], ...(level ? {level} : {})});
+      return arrived;
+    }
+    return null;
+  }
+
+  /**
+   * After an Action that sends creatures to a marked Region (`teleport.to`), on the active GM: its user, its user with those
+   * it acts on (`withTargets`: one place drawn for all), or only those (`who: "targets"`, each its own draw): whom a push would
+   * move, by save, attack or check (rolledTargets). One with no free place there stays, and the GM is told. A rider goes with
+   * its mount. Last of all an Action does, as a creature sent to another Scene is a new Token there.
+   */
+  async function toMarks({state, options}: {state?: Data | null; options?: {parentArea?: unknown} | null}) {
+    const definition = state?.actionDefinition as {teleport?: {to?: MarkedPlace; who?: string; withTargets?: boolean}; check?: unknown} | null | undefined;
+    const {to, who, withTargets} = definition?.teleport ?? {};
+    if ( !to || !isActiveGM() ) return [];
+    const source = state!.source as {tokenId?: string | null} | undefined;
+    const results = state!.results as {checkResolution?: {success?: boolean}} | undefined;
+    const goes = (who === "targets") || (results?.checkResolution?.success === false) ? [] : [source?.tokenId];
+    const taken = ((who === "targets") || withTargets) ? (rolledTargets(state!, definition as Data, undefined) as TargetRef[]).map(target => target?.tokenId) : [];
+    const everyone = [...new Set([...goes, ...taken])].flatMap(id => sceneOf(id)?.tokens.get?.(String(id)) ?? []);
+    const byArea = Boolean(options?.parentArea);
+    const movers = everyone.filter(token => {
+      const at = arrivals.get(arrivalKey(token));
+      return !everyone.includes(mountOf(token) as TeleportToken) && !(byArea && at && (at.x === token.x) && (at.y === token.y));
+    });
+    const drawn = (scene: TeleportScene | null) => {
+      const regions = markedRegions(to.marks, scene, collectionContents(game.scenes) as TeleportScene[]);
+      return to.random ? regions.map(region => ({region, at: random()})).sort((a, b) => a.at - b.at).map(({region}) => region) : regions;
+    };
+    const shared = (who === "targets") ? null : drawn(movers[0]?.parent ?? null);
+    const sent = [];
+    for ( const token of movers ) {
+      const landed = await send(token, shared ?? drawn(token.parent), movers);
+      if ( landed ) sent.push(landed);
+      else gmNotice("WILDPATH.TELEPORT.NoPlace", {name: String((token as {name?: string}).name ?? ""), marks: to.marks.join(", ")}, undefined, {logger});
+    }
+    return sent;
+  }
+
   // The Scene holding the Token `id` (a reaction's input names Tokens only).
   const sceneOf = (id: string | null | undefined) => (id
     ? [...((game.scenes as unknown as Iterable<TeleportScene> | undefined) ?? [])].find(each => each.tokens.get?.(id)) : undefined);
@@ -195,7 +325,7 @@ export function createFoundryTeleports({game}: {game: {user?: {id?: string}; use
       input?: {riderTeleport?: {tokenId: string; nextTo: string}; riderSwap?: Record<string, string>};
       actionDefinition?: {teleport?: {withTargets?: boolean}; swap?: boolean; save?: unknown; attack?: unknown} | null;
       targets?: TargetRef[]; results?: {checkResolution?: {success?: boolean}}}}) {
-    if ( !game.user?.id || (game.users?.activeGM?.id !== game.user.id) ) return null;
+    if ( !isActiveGM() ) return null;
     const beside = state?.input?.riderTeleport;
     if ( beside ) {
       const scene = sceneOf(beside.tokenId);
@@ -234,5 +364,5 @@ export function createFoundryTeleports({game}: {game: {user?: {id?: string}; use
     }
     return token;
   }
-  return {afterResolution};
+  return {afterResolution, toMarks};
 }

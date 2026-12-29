@@ -1234,7 +1234,7 @@ export function actionTags(definition, pools=[]) {
   // A reach range is 5 ft unless it says more, as the pipeline's range check reads it (a Grapple's, a Glaive's 10 ft).
   const range = definition?.range;
   const reach = (range?.type === "reach") ? (finiteNumber((range.distance ?? range.normal)?.value) ?? 5) : null;
-  return [...(definition?.tags ?? []), ...attack, ...(definition?.check ? ["check"] : []), ...(definition?.teleport ? ["teleport"] : []),
+  return [...(definition?.tags ?? []), ...attack, ...(definition?.check ? ["check"] : []), ...((definition?.teleport && (definition.teleport.who !== "targets")) ? ["teleport"] : []),
     ...((reach == null) ? [] : ["range:reach", ...((reach > 5) ? ["range:reach-long"] : [])]),
     ...(leveled ? ["spell:leveled"] : []),
     ...((definition?.healing ?? []).some(entry => entry?.healingType !== "temporary") ? ["heals"] : []),

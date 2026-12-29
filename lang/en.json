@@ -997,7 +997,11 @@
       "Occupied": "Another creature is in that space.",
       "OffScene": "That space is off the scene.",
       "NoToken": "Place your Token on this scene to teleport.",
-      "Barred": "An area keeps this creature from moving there."
+      "Barred": "An area keeps this creature from moving there.",
+      "NoMark": "There is no marked destination for this teleport. The GM names one on a Region.",
+      "NoPlace": "{name} stays: no free space at a destination named {marks}.",
+      "Mark": "Teleport Destination",
+      "MarkHint": "A name. Actions and traps that teleport to this name send creatures into this Region."
     },
     "STORED": {
       "Release": "Release {name}",
@@ -2082,7 +2086,11 @@
       "Teleport": {
         "Legend": "Does it teleport its user?",
         "Distance": "Up to (ft)",
-        "WithTargets": "Its targets go too"
+        "WithTargets": "Its targets go too",
+        "Marks": "Or to marked Regions (names, with commas)",
+        "Random": "A random one of them",
+        "TargetsOnly": "Only the targets go, not the user",
+        "Hint": "Mark a Region in its settings, under Appearance: Teleport Destination. With a save or an attack, only targets that fail or are hit go."
       },
       "Push": {
         "Legend": "Does it push or pull?",
