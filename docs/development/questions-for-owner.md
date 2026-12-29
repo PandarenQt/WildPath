@@ -1996,7 +1996,7 @@ Each is built as described, and easy to change.
 - (h) The GM is asked when a player mounts a creature that isn't theirs. (i) Heroic Inspiration may be offered after every
   monster d20, and an idle player can hold up play. (j) Horde Breaker's and Cleave's free attack comes after Extra Attack.
 - (k) Typing Hit Points only changes the number; the dying rules run from Deal Damage.
-A:
+A: (2026-12-29) (b) No: the window no longer opens by itself after a Long Rest; players change spells from the sheet. The rest stands.
 
 ### Q171. Open questions from the last playtests (2026-12-28)
 - (a) A lasting area cast outside a fight doesn't end as world time passes. Should it? (b) Should a summoning spell be refused
@@ -2006,4 +2006,6 @@ A:
   the sheet's tab bar mark the section in view? (h) Which macro calls are promised to stay the same?
 - Default until answered: nothing is built.
 - Recommendation: (a) yes; (b) yes; (c) yes; (d) yes; (e) yes, as a line to tick; (f) yes; (g) no; (h) those in the guide.
-A:
+A: (2026-12-29) (a) Yes, areas end when their time is up, also outside a fight. (b) to (f) yes, as recommended. (g) and (h) not answered.
+New: rest-casting. At the end of a Long Rest, before slots come back, ask whether to cast with the old slots; the spell starts with its
+full time left when the rest ends.
