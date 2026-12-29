@@ -66,9 +66,9 @@ const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: val
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
  * found under `<field>.<index>.<field>`, and the shared choices. `list` tells the add and remove buttons which list
  * they edit; `draft` holds rows typed but not saved. `ownAction`: they are an Action Item's, which a reaction can use.
- * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with. `attunes`: gear's that needs attunement.
+ * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with. `gear`: gear's; `attunes`: gear's that needs attunement.
  */
-export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false, attunes=false}) {
+export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false, gear=false, attunes=false}) {
   const abilities = Object.keys(CONFIG.WILDPATH.ABILITIES);
   const rows = rulesToRows(ruleElements, {abilities});
   if ( draft ) overlay(rows, draft);
@@ -83,8 +83,10 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
   const triggerView = (row, name, key, at) => {
     const moment = TRIGGER_MOMENTS[row.when];
-    // An effect's own ending reaches only the effect's rules.
-    const moments = Object.keys(TRIGGER_MOMENTS).filter(when => (when !== "ended") || (list !== "item") || (at.length > 1) || (row.when === when));
+    // An effect's own ending reaches only the effect's rules, gear going on only the gear's.
+    const own = (list === "item") && (at.length === 1);
+    const only = {ended: !own, equipped: own && gear, attuned: own && attunes};
+    const moments = Object.keys(TRIGGER_MOMENTS).filter(when => (only[when] ?? true) || (row.when === when));
     const action = `${name}.action`;
     const field = `${key}.action`;
     const lines = section => (row.action?.[section] ?? []).map((line, index) => ({...line, field: `${action}.${section}.${index}`, isNew: !line.id,
@@ -137,7 +139,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       // A Trigger does not wait for attunement by itself, unlike every other rule.
       attunements: ((attunes && (at.length === 1) && (row.kind !== "attunement")) || row.attunement)
         ? keep({"": `WILDPATH.RULES.Attunement.${row.kind === "trigger" ? "any" : "attuned"}`,
-          ...((row.kind === "trigger") ? {} : {any: "WILDPATH.RULES.Attunement.any"}), unattuned: "WILDPATH.RULES.Attunement.unattuned"}, row.attunement) : null,
+          ...(((row.kind === "trigger") && (row.attunement !== "any")) ? {} : {any: "WILDPATH.RULES.Attunement.any"}), unattuned: "WILDPATH.RULES.Attunement.unattuned"}, row.attunement) : null,
       creatureTypes: (row.kind === "creatureType") ? keep(Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, creatureTypeKey(type)])), row.creatureType) : null,
       scoreAdds: row.scoreMode === "add",
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",

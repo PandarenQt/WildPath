@@ -1713,6 +1713,8 @@
           "natural20": "you roll a 20 on the d20",
           "deathSaveFailed": "you fail a death save",
           "deathSaveMade": "you succeed on a death save",
+          "equipped": "this item is equipped",
+          "attuned": "this item's bearer attunes to it",
           "ended": "this effect ends",
           "every": "time passes: every"
         },
@@ -2748,6 +2750,7 @@
         "EffectEnded": "an effect ending",
         "Notice": "noticing a hidden trap",
         "EffectApplied": "a trigger as a condition begins",
+        "GearOn": "a trigger as gear is equipped or attuned to",
         "Interval": "a trigger as time passes",
         "ActionCompleted": "a trigger after an action",
         "Control": "giving or ending control of a creature",

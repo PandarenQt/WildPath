@@ -630,7 +630,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     }
     const rules = this.#drafts.rules;
     context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action",
-      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), attunes: Boolean(source.attunement), errors: rules?.errors ?? [],
+      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), gear: context.isGear, attunes: Boolean(source.attunement), errors: rules?.errors ?? [],
       draft: rules?.values, editable: this.#mechanicsEditable});
     context.rulesIssues = rules ? [game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved"), ...(rules.issues ?? [])]
       : ruleProblems(source.ruleElements);

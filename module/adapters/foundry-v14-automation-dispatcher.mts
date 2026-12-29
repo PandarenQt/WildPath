@@ -161,7 +161,7 @@ function creaturesInRange(token: Placed | null, definition: Data): Placed[] {
       && !ineligibleTarget((definition.targeting as Data | undefined)?.eligible, other as never, token as never)
       && !(choice?.notAllied && alliedTokens(token as never, other as never)));
 }
-const {EFFECT_APPLIED, EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED} = AUTOMATION_EVENT_TYPES as {EFFECT_APPLIED: string; EFFECT_ENDED: string;
+const {EFFECT_APPLIED, EFFECT_ENDED, GEAR_EQUIPPED, GEAR_ATTUNED, TIME_ELAPSED, POOL_CHANGED} = AUTOMATION_EVENT_TYPES as {GEAR_EQUIPPED: string; GEAR_ATTUNED: string; EFFECT_APPLIED: string; EFFECT_ENDED: string;
   TIME_ELAPSED: string; POOL_CHANGED: string};
 // One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
 // areas adapter's world-time clock ticks under the same cap.
@@ -1218,6 +1218,22 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
   }
 
   /**
+   * Gear its creature carries was equipped or attuned to (the updateItem hook): `gear.equipped`, then `gear.attuned`, which
+   * only that Item's own Triggers answer. Not gear that came so (created, given, imported) nor an import or refresh written
+   * over it, whose change names every field whether it changed or not. Only the active GM dispatches.
+   */
+  async function onGearChanged(item: Owner & {parent?: unknown}, changed: {system?: {active?: boolean; attunement?: string}} | null,
+    options: {diff?: boolean; recursive?: boolean} = {}) {
+    const actor = item.parent as PlacedActor | null;
+    if ( !isActiveGM() || !actor || (item.type !== "gear") || (options.diff === false) || (options.recursive === false)
+      || sourceSuppressed(item, actor) ) return [];
+    const events = [...(changed?.system?.active === true ? [GEAR_EQUIPPED] : []), ...(changed?.system?.attunement === "attuned" ? [GEAR_ATTUNED] : [])];
+    const states = [];
+    for ( const type of events ) states.push(...await dispatch(type, {actor, token: creatureToken(actor), owners: [item]}));
+    return states;
+  }
+
+  /**
    * An effect created on a creature (the createActiveEffect hook) that gives it a status none of its other enabled effects
    * already gave: `effect.applied` on that creature, tagged `status:<id>` for each newly gained status, with
    * `event.data` `{effectId, statuses}`. Its own Items' and effects' Triggers answer it (a Flumph's Prone Deficiency,
@@ -1270,5 +1286,5 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     await breatheFreely(actor!, creatureToken(actor as never) as AutomationToken | null);
   }
 
-  return {onBreathChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime};
+  return {onBreathChanged, onGearChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime};
 }

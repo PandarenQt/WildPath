@@ -450,7 +450,8 @@ export function registerFoundryV14MultiplayerResolution({
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game}).catch(stepFailed("EffectEnded")));
   }
   // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
-  globalThis.Hooks?.on?.("updateItem", (item, changed) => {
+  globalThis.Hooks?.on?.("updateItem", (item, changed, options) => {
+    void takeBack.follow(() => automation.onGearChanged(item, changed, options)).catch(stepFailed("GearOn"));
     if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void Promise.all([endEffectsWithItem(item, {game}), summons.onItemEnded(item)]).catch(stepFailed("EffectEnded"));
   });
   globalThis.Hooks?.on?.("deleteItem", item => void Promise.all([endEffectsWithItem(item, {gone: true, game}), summons.onItemEnded(item, {gone: true})])

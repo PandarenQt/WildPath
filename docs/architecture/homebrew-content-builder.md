@@ -689,6 +689,7 @@ changing none of them. Not yet seen in a running Foundry.
 
 - On gear that needs attunement each rule row, and an Action's costs section, say whether it works only once attuned, either way
   or only before (`attunement`, 2026-12-29).
+- Trigger moments "this item is equipped" and "this item's bearer attunes to it", on gear (2026-12-29).
 - Rule row "Its creature type becomes" (2026-12-29): a `CreatureType`, a type and a subtype.
 - Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
   attunement it needs, and armor whether it is metal (GM only).

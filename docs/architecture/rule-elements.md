@@ -907,6 +907,11 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   clear your failures": `{event: "deathSave.resolved", predicate: {equals: {path: "event.data.success", value: false}},
   action: {targeting: {type: "self"}, range: {type: "self"}, deathSaves: {failures: {set: 0}}}}`. Not raised for a failure
   that damage or an Action's `deathSaves` gives. Only the creature's own Triggers hear it (`around.on: "others"` reads turns only); such a Trigger may act on those `around` it.
+- `gear.equipped` and `gear.attuned` (2026-12-29) are raised as gear its creature carries goes on, and as the creature attunes
+  to it (`onGearChanged`, from `updateItem` on the active GM). Only that Item's own Triggers hear them, so "when you first
+  attune, ..." needs no match; `gear.attuned` also when it is not equipped. "Only the first time" is a counter that never
+  refills, spent by the Trigger's Action. Not raised for gear that arrives equipped (given, created, imported), for an import
+  over it, nor for the attunement of a binding on a base Item.
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
   `{killed, targetType, targetSubtype, hostile, size, challenge}`: whether it died rather than fell Unconscious, its

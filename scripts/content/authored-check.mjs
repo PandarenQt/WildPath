@@ -93,7 +93,7 @@ const ALSO_DOMAINS = {
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["gear.equipped", "gear.attuned", "creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.

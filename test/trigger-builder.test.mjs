@@ -161,7 +161,7 @@ test("the other moments run through the automation dispatcher, only on their own
     checkFailed: ["test.resolved", {test: "check", success: false}], checkMade: ["test.resolved", {test: "check", success: true}],
     natural1: ["test.resolved", {test: "attack", natural: 1}], natural20: ["test.resolved", {test: "save", natural: 20}],
     deathSaveFailed: ["deathSave.resolved", {success: false}], deathSaveMade: ["deathSave.resolved", {success: true}],
-    ended: ["effect.ended"], every: ["time.elapsed", {seconds: 1200}]};
+    equipped: ["gear.equipped"], attuned: ["gear.attuned"], ended: ["effect.ended"], every: ["time.elapsed", {seconds: 1200}]};
   for ( const [moment, [type, data]] of Object.entries(raised) ) {
     const runs = await dispatched(when(moment, {every: "10", pool: "embers"}), type, data);
     assert.equal(runs.length, moment === "every" ? 2 : 1, moment);

@@ -61,6 +61,9 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   natural20: {event: "test.resolved", kind: "automation", fixed: {natural: 20}, who: AROUND},
   deathSaveFailed: {event: "deathSave.resolved", kind: "automation", fixed: {success: false}, who: AROUND},
   deathSaveMade: {event: "deathSave.resolved", kind: "automation", fixed: {success: true}, who: AROUND},
+  // Only the gear's own, offered on gear alone (`attuned` on gear that needs it).
+  equipped: {event: "gear.equipped", kind: "automation", who: AROUND},
+  attuned: {event: "gear.attuned", kind: "automation", who: AROUND},
   // Only an effect's own ending: offered on an effect's rules alone.
   ended: {event: "effect.ended", kind: "automation", who: AROUND},
   every: {event: "time.elapsed", kind: "automation", every: true, who: AROUND}

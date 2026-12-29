@@ -41,7 +41,7 @@ const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportu
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
 const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
-const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "damage.subjected", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "damage.subjected", "creature.dropped", "summon.ended", "gear.equipped", "gear.attuned", "creature.died", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];

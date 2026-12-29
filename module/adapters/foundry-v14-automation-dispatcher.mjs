@@ -130,7 +130,7 @@ function creaturesInRange(token, definition) {
         && !ineligibleTarget(definition.targeting?.eligible, other, token)
         && !(choice?.notAllied && alliedTokens(token, other)));
 }
-const { EFFECT_APPLIED, EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED } = AUTOMATION_EVENT_TYPES;
+const { EFFECT_APPLIED, EFFECT_ENDED, GEAR_EQUIPPED, GEAR_ATTUNED, TIME_ELAPSED, POOL_CHANGED } = AUTOMATION_EVENT_TYPES;
 // One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
 // areas adapter's world-time clock ticks under the same cap.
 export const MAX_INTERVAL_RUNS = 24;
@@ -1153,6 +1153,22 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             owners: [effect] });
     }
     /**
+     * Gear its creature carries was equipped or attuned to (the updateItem hook): `gear.equipped`, then `gear.attuned`, which
+     * only that Item's own Triggers answer. Not gear that came so (created, given, imported) nor an import or refresh written
+     * over it, whose change names every field whether it changed or not. Only the active GM dispatches.
+     */
+    async function onGearChanged(item, changed, options = {}) {
+        const actor = item.parent;
+        if (!isActiveGM() || !actor || (item.type !== "gear") || (options.diff === false) || (options.recursive === false)
+            || sourceSuppressed(item, actor))
+            return [];
+        const events = [...(changed?.system?.active === true ? [GEAR_EQUIPPED] : []), ...(changed?.system?.attunement === "attuned" ? [GEAR_ATTUNED] : [])];
+        const states = [];
+        for (const type of events)
+            states.push(...await dispatch(type, { actor, token: creatureToken(actor), owners: [item] }));
+        return states;
+    }
+    /**
      * An effect created on a creature (the createActiveEffect hook) that gives it a status none of its other enabled effects
      * already gave: `effect.applied` on that creature, tagged `status:<id>` for each newly gained status, with
      * `event.data` `{effectId, statuses}`. Its own Items' and effects' Triggers answer it (a Flumph's Prone Deficiency,
@@ -1205,5 +1221,5 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             return;
         await breatheFreely(actor, creatureToken(actor));
     }
-    return { onBreathChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
+    return { onBreathChanged, onGearChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
 }

@@ -142,6 +142,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Homebrew rules can train a creature with one weapon, a category of weapons or a kind of armor, and ask for that training.
 - A homebrew Speed can add to the Speed a creature already has, or give it if it has none.
 - Homebrew bonuses can change how many spells a creature prepares, how much it carries and how long it holds its breath.
+- A homebrew magic item can do something when it is equipped or when its bearer attunes to it.
 - A homebrew sense can see through fog and other Heavily Obscured areas, or only through those its creature made.
 - Homebrew magic items can give a benefit or an Action before their wearer attunes, or only until then.
 - A homebrew rule can change a creature's type, such as to Undead, while it applies.

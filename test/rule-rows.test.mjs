@@ -75,7 +75,14 @@ test("a trigger row offers its moment's choices, a draft over them, and the endi
   assert.equal(typeof lookup("WILDPATH.RULES.Trigger.WithThis"), "string");
   assert.match(readFileSync(new URL("../templates/item/rule-rows.hbs", import.meta.url), "utf8"), /#if row\.t\.canNameThis[^\n]*name=\(concat row\.name "\.withThis"\)/u);
   const effect = shown("effect", trigger).rows[0].t;
-  assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS));
+  // Gear going on is offered on gear alone, attuning on gear that needs it, as is when a rule of it counts.
+  const gearOnly = ["equipped", "attuned"];
+  assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS).filter(when => !gearOnly.includes(when)));
+  const offered = more => { const {t, attunements} = shown("item", trigger, more).rows[0]; return [...gearOnly.filter(when => when in t.moments), ...Object.keys(attunements ?? {})]; };
+  assert.deepEqual([offered({}), offered({gear: true}), offered({gear: true, attunes: true})], [[], ["equipped"], ["equipped", "attuned", "", "unattuned"]]);
+  const plain = shown("item", bonus, {attunes: true}).rows[0].attunements;
+  assert.deepEqual([Object.keys(plain), shown("item", bonus).rows[0].attunements], [["", "any", "unattuned"], null]);
+  assert.deepEqual([...Object.values(plain), ...gearOnly.map(when => `WILDPATH.RULES.Trigger.When.${when}`)].filter(label => typeof lookup(label) !== "string"), []);
   assert.equal("trigger" in ctx.nestedKinds, false, "an aura grants none");
   const who = Object.values(TRIGGER_MOMENTS).flatMap(moment => moment.who).map(each => `WILDPATH.RULES.Trigger.Who.${each}`);
   assert.deepEqual([...Object.values(effect.moments), ...who].filter(label => typeof lookup(label) !== "string"), []);
