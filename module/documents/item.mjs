@@ -16,7 +16,7 @@ import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLeve
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {admitFacility, payFacility} from "../applications/bastions.mjs";
-import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
+import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
@@ -342,6 +342,15 @@ export default class WildPathItem extends Item {
         name: this.name, concentration: concentrationName(this.actor)});
       if ( choices === null ) return false;
       if ( choices ) built.intent.configuration = {choices};
+    }
+    // A creature its level is too low for is refused before a scroll is read (a failed check loses it) or a spot is clicked.
+    if ( definition.ok && definition.definition?.summon?.counts ) {
+      const {code} = resolveActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor),
+        choices: built.intent.configuration?.choices ?? {}});
+      if ( code === ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING ) {
+        globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage({code})));
+        return false;
+      }
     }
     // Aimed once its slot is chosen, as a higher one can reach more creatures.
     if ( aim && definition.ok ) {
