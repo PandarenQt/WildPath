@@ -22,7 +22,7 @@ import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration} from "../helpers
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
-import {actingOrigins, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
+import {actingOrigins, lookFrom, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {loadSpellCatalog, wantsSpellCatalog} from "../helpers/spell-catalog.mjs";
@@ -338,11 +338,14 @@ export default class WildPathItem extends Item {
    */
   async use(options={}) {
     // Also called on an Action that is no Item (the Unarmed Strike), so the method is read from the prototype.
-    return usingAction(this.actor, () => WildPathItem.prototype._use.call(this, options));
+    const view = {};
+    return usingAction(this.actor, async () => {
+      try { return await WildPathItem.prototype._use.call(this, options, view); } finally { view.end?.(); }
+    });
   }
 
-  /** What `use` does, counted as in use until it is declared or cancelled. */
-  async _use({configuration=null, controllerRef=null, aim=false, knockOut=false}={}) {
+  /** What `use` does, counted as in use until it is declared or cancelled. `view.end` then ends looking from another space. */
+  async _use({configuration=null, controllerRef=null, aim=false, knockOut=false}={}, view={}) {
     if ( (this.type !== "action") || !this.actor ) return false;
     const runtime = globalThis.game?.wildpath;
     if ( typeof runtime?.executeActionIntent !== "function" ) {
@@ -427,6 +430,7 @@ export default class WildPathItem extends Item {
     const origin = used?.actsFrom ? await chooseActingOrigin(used.actsFrom, sourceToken, this.name) : undefined;
     if ( origin === null ) return false;
     if ( origin ) {
+      if ( used.actsFrom.sight !== "own" ) view.end = lookFrom(origin, this.actor);
       built.intent.actFrom = {tokenId: origin.id};
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }

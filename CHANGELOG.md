@@ -39,6 +39,7 @@
 - A lasting area that pushes or teleports a creature entering it no longer tells the mover that the move can't be made.
 - The rule rows show long option names in full.
 - When there are several such creatures, or your own space is allowed too, you are asked whose space to use. If there is none, you are told and nothing is spent.
+- While you aim such an Action you also see what can be seen from that other space.
 - You never get Opportunity Attacks or reactions from that other space.
 - A creature keeping several spells makes one concentration save for each when hurt. The prompt and card name the spell, and only a failed one ends.
 - The action bar shows each kept concentration on its own, with its own End button.

@@ -543,7 +543,7 @@
       "Concentrating": "Concentrating: {area}",
       "Section": "{area}: section {number}",
       "PlaceRadial": "Click where the area is centered. Press Esc to cancel.",
-      "PlaceFromEdge": "Click a corner on your Token's edge, then click the direction. Press Esc to cancel.",
+      "PlaceFromEdge": "Click a corner on the edge of the Token it starts from, then click the direction. Press Esc to cancel.",
       "PlaceWall": "Click where the wall starts, then click the direction it runs. Press Esc to cancel.",
       "NoToken": "Place your Token on the scene to use this area.",
       "NothingToMove": "There is no area of yours on this scene to move.",
@@ -553,7 +553,7 @@
       "OffGrid": "That point is not on the grid.",
       "OutOfRange": "That point is out of range.",
       "UnsupportedShape": "This area shape is not supported yet.",
-      "NotOnEdge": "Start the area at a corner on your Token's edge.",
+      "NotOnEdge": "Start the area at a corner on the edge of the Token it starts from.",
       "NeedDirection": "Choose the area's direction.",
       "BadDirection": "That direction is not allowed."
     },

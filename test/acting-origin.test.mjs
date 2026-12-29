@@ -6,7 +6,7 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {withCastOptions} from "../module/helpers/cast-options.mjs";
 import {sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
 import {foundryActionIntentToStagedOptions, foundryActionOdds} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
-import {actingSight, standingFrom} from "../module/adapters/foundry-v14-acting-origin.mjs";
+import {actingSight, lookFrom, lookingFrom, standingFrom} from "../module/adapters/foundry-v14-acting-origin.mjs";
 import {persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {flagIssues} from "../scripts/content/authored-flags.mjs";
 import {actorSystem, areaFixture, fakeActor, fakeTokenDocument, meleeStrikeDefinition, syntheticRuntimeFixture, targetActorSystem, walled} from "./fixtures/action-runtime.mjs";
@@ -166,4 +166,19 @@ test("the intent names one creature and nothing else", () => {
   const projected = result => (result.intent ?? result.payload ?? result).actFrom;
   assert.deepEqual(projected(sent({tokenId: "helper", within: 500})), {tokenId: "helper"});
   assert.equal(projected(sent({tokenId: {id: "x"}})), undefined);
+});
+
+test("while an Action is aimed from another space the canvas shows what its user sees from there, until it is used or cancelled (live)", () => {
+  const [drawn, user] = [[], {uuid: "Actor.user"}];
+  const placed = id => { const token = {id}; token.object = {initializeVisionSource: () => drawn.push([id, lookingFrom(token)?.uuid ?? null])}; return token; };
+  const [first, second] = [placed("first"), placed("second")];
+  const endFirst = lookFrom(first, user);
+  assert.equal(lookingFrom(first), user);
+  assert.equal(lookingFrom(second), null);
+  const endSecond = lookFrom(second, user);
+  endFirst();
+  assert.equal(lookingFrom(second), user, "an earlier use that ends leaves the later one's view");
+  endSecond();
+  assert.deepEqual(drawn, [["first", "Actor.user"], ["first", null], ["second", "Actor.user"], ["second", null]]);
+  assert.equal(lookingFrom(undefined), null);
 });

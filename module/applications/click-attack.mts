@@ -5,6 +5,7 @@ import {commonAction} from "../helpers/common-actions.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {deadCreature, ownTurnCombat} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {canBeSearched, searchCreature} from "./give-take.mjs";
+import {lookingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {placeContext, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
 import {tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
@@ -46,9 +47,10 @@ interface TokenBase {
   _onClickLeft(event: PointerLike): unknown; _onUnclickLeft(event: PointerLike): unknown;
   _onLongPress(event: PointerLike, origin: unknown): unknown;
   _onHoverIn(event: PointerLike, options?: unknown): unknown; _onHoverOut(event: PointerLike, options?: unknown): unknown;
+  _isVisionSource(): boolean;
 }
 interface Globals {
-  canvas?: {ready?: boolean; grid: {units: string}; interface: {grid: HighlightGrid}; regions?: {_placementContext?: unknown};
+  canvas?: {ready?: boolean; level?: {id?: string}; visibility?: {tokenVision?: boolean}; grid: {units: string}; interface: {grid: HighlightGrid}; regions?: {_placementContext?: unknown};
     tokens?: {active?: boolean; controlled: ClickToken[]; hover?: ClickToken | null; _draggedToken?: unknown; _movementPlanningContext?: unknown};
     controls?: {ruler?: {active?: boolean}};
     clientCoordinatesFromCanvas(point: {x: number; y: number}): {x: number; y: number}};
@@ -296,6 +298,14 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   class WildPathClickToken extends Base {
     /** Where the press that may attack began. */
     #press: {x: number; y: number} | null = null;
+
+    /** @inheritDoc So is one an Action is being aimed from, sight of its own or not. */
+    override _isVisionSource() {
+      if ( super._isVisionSource() ) return true;
+      const {canvas} = globals;
+      const token = this as unknown as ClickToken & {document: {level?: string}};
+      return !!lookingFrom(token.document) && !!canvas?.visibility?.tokenVision && (token.document.level === canvas.level?.id);
+    }
 
     /** @inheritDoc A player may not control an enemy's Token, so Foundry would drop the press before `_onClickLeft`. */
     override _canControl(user: unknown, event?: PointerLike) {

@@ -5,6 +5,7 @@ import { commonAction } from "../helpers/common-actions.mjs";
 import { eligibleTargetInRange, tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 import { deadCreature, ownTurnCombat } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { canBeSearched, searchCreature } from "./give-take.mjs";
+import { lookingFrom } from "../adapters/foundry-v14-acting-origin.mjs";
 import { placeContext, underwaterContext } from "../adapters/foundry-v14-senses.mjs";
 import { tokensHostile } from "../adapters/foundry-v14-hostility.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
@@ -251,6 +252,14 @@ export function registerClickAttack(config) {
     class WildPathClickToken extends Base {
         /** Where the press that may attack began. */
         #press = null;
+        /** @inheritDoc So is one an Action is being aimed from, sight of its own or not. */
+        _isVisionSource() {
+            if (super._isVisionSource())
+                return true;
+            const { canvas } = globals;
+            const token = this;
+            return !!lookingFrom(token.document) && !!canvas?.visibility?.tokenVision && (token.document.level === canvas.level?.id);
+        }
         /** @inheritDoc A player may not control an enemy's Token, so Foundry would drop the press before `_onClickLeft`. */
         _canControl(user, event) {
             return super._canControl(user, event) || (plain(event) && !!clickAttackOn(this));

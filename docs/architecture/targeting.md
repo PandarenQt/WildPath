@@ -355,7 +355,8 @@ An Action with `actsFrom` (helpers/acting-origin.mjs) is used from the space of 
   in a cast option (`anyAction` for more than spells), which is offered while such a creature stands there.
 - **Measured from there**: range, reach and long range, cover, walls, where an area starts, which way a push goes, enemies
   beside a ranged attacker, high ground and water. Sight is the user's own senses from that space, or from its own space
-  with `sight: "own"`. An Emanation leaves out the creature it starts from, not the user.
+  with `sight: "own"`. While it is aimed the user's canvas also shows what is seen from there (`lookFrom`), whether that
+  Token has sight or not. An Emanation leaves out the creature it starts from, not the user.
 - **Still the user's**: every number, cost and once-a-turn limit, its Concentration, hostility, and "within 5 feet of you"
   for whoever reacts to it. Reactions and Opportunity Attacks are never measured from the other space, and the other
   creature pays nothing (owner, 2026-12-29).

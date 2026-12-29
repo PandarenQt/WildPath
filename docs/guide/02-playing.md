@@ -41,7 +41,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose **Ritual**. The 10 minutes it adds to the casting time are by hand.
 - **Areas.**
   - For a sphere or other centred area, click where it centres.
-  - For a cone or a line, click a corner on your Token's edge, then the direction.
+  - For a cone or a line, click a corner on the edge of the Token it starts from, then the direction.
   - Before you click, the creatures it would reach are outlined: allies in amber, others in red.
   - Escape or right-click cancels, and nothing is spent.
 - **On your turn.** In a started combat you use Actions and Bonus Actions, and move, only on your own turn. Reactions, Legendary Actions and a readied Action are for other creatures' turns, and so is a move someone gives you. A creature you control that has no place in the turn order acts on your turn. The GM can do any of this at any time.

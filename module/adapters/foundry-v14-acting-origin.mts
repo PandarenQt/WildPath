@@ -47,6 +47,32 @@ export function standingFrom<T extends OriginToken>(sourceToken: T, origin: T | 
   }});
 }
 
+let looking: {from: object; actor: OriginActor} | null = null;
+
+/** The creature aiming an Action from `token`'s (a TokenDocument) space, or null: its senses are that Token's meanwhile (documents/token.mjs). */
+export const lookingFrom = (token: unknown): OriginActor | null => ((looking && (looking.from === token)) ? looking.actor : null);
+
+/**
+ * Show this client's canvas as `actor` sees it from `origin` too, while it aims an Action from that space: the Token may
+ * have no sight of its own, and the user must see whom it can click round the corner. Returns what ends it.
+ */
+export function lookFrom(origin: OriginToken, actor: OriginActor): () => void {
+  const look = (from: OriginToken) => {
+    const token = from as {reset?(): void; object?: {initializeVisionSource?(): void} | null};
+    token.reset?.();
+    token.object?.initializeVisionSource?.();
+  };
+  const before = looking?.from as OriginToken | undefined;
+  const mine = looking = {from: origin, actor};
+  if ( before && (before !== origin) ) look(before);
+  look(origin);
+  return () => {
+    if ( looking !== mine ) return;
+    looking = null;
+    look(origin);
+  };
+}
+
 /**
  * What attackFacts says of sight for an attack made from `measured` (standingFrom), seen from `viewer`: that same place, or
  * its creature's own with `sight: "own"`, where a wall between it and the target hides the target.

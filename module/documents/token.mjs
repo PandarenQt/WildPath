@@ -3,6 +3,7 @@ import {
 } from "../adapters/foundry-v14-movement-adapter.mjs";
 import {movementMessage} from "../helpers/refusal-messages.mjs";
 import {prepareFoundryReactionCheckpoints} from "../adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
+import {lookingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {isStagedMovementWrite} from "../adapters/foundry-v14-staged-movement-commit.mjs";
 import {applyLightToToken, applySensesToToken, planeHidesFromPlayers, sensesKey, sightJudged} from "../adapters/foundry-v14-senses.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
@@ -18,7 +19,10 @@ const PREPARED_SENSES = new WeakMap();
 export default class WildPathTokenDocument extends BaseTokenDocument {
   /** @inheritDoc Its sight and detection modes follow its creature's senses (adapters/foundry-v14-senses.mts). */
   _prepareDetectionModes() {
-    applySensesToToken(this);
+    // An Action aimed from its space is aimed with its user's own senses.
+    const viewer = lookingFrom(this);
+    if ( viewer ) this.sight.enabled = true;
+    applySensesToToken(viewer ? {actor: viewer, sight: this.sight, detectionModes: this.detectionModes} : this);
     PREPARED_SENSES.set(this, sensesKey(this));
     super._prepareDetectionModes();
   }
