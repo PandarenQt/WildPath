@@ -59,6 +59,31 @@ test("a creature the exemption holds for is left out, even one that asks what th
   assert.equal(bonus(reader), 2);
 });
 
+test("an exemption is judged on what its creature has become, not on what stood as its preparation began", t => {
+  const base = Object.getPrototypeOf(WildPathActor.prototype);
+  // Foundry clears a creature's statuses, reads its effects (whose suppression reads its rules), then fills them in.
+  base.prepareData = function() {
+    const had = [...this.statuses];
+    this.statuses.clear();
+    this.getConditionImmunities();
+    for ( const status of had ) this.statuses.add(status);
+    this.prepared = this.getStatistic("speed").totalModifier;
+  };
+  t.after(() => { delete base.prepareData; });
+  const {actors: {ghost, hero}} = world({ghost: [0, {statuses: ["ethereal"]}], hero: [0]}, {flags: rules("Mire", [modifier("speed", -10)], {except: {hasCondition: "ethereal"}})});
+  for ( const actor of [ghost, hero] ) actor.prepareData();
+  assert.deepEqual([ghost.prepared, hero.prepared, ghost.placeChanged()], [0, -10, false]);
+});
+
+test("what an exemption reads of its creature is not kept: the place's own immunity still counts", () => {
+  const {actors: {hero}} = world({hero: [0]}, {flags: rules("Shrine", [{schemaVersion: 1, id: "calm", type: "ConditionImmunity", data: {conditions: ["frightened"]}}],
+    {except: {knowsLanguage: "elvish"}})});
+  // An effect it has asks for its immunities as its languages are read.
+  hero.allApplicableEffects = () => [{id: "fear", system: {ruleElements: []}, get isSuppressed() { return hero.getConditionImmunities().includes("frightened"); }}];
+  hero.placeOwners();
+  assert.deepEqual(hero.getConditionImmunities(), ["frightened"]);
+});
+
 test("a fight's rules count for its combatants alone, on a map or without one", () => {
   const combat = {id: "fight", started: true, flags: rules("Duel", [modifier("attack", 3)]), combatants: [{tokenId: "in", sceneId: "scene"}, {tokenId: null, actorId: "sheet"}]};
   const {actors: {in: inside, out}} = world({in: [0], out: [0]}, {combats: [combat]});
@@ -107,12 +132,15 @@ test("what the GM writes is refused with a reason when it can't be read or would
   assert.deepEqual([read(""), read([])], [{value: null, errors: []}, {value: null, errors: []}], "nothing written clears them");
   for ( const [written, except, reason] of [["[", "", /BadJson/], [{}, "", /list/], [[{type: "Nonsense"}], "", /./], [[modifier("save", 1)], "{}", /BadExcept/],
     [[modifier("save", 1)], '{"moon": 1}', /BadExcept/], [[{schemaVersion: 1, id: "s", type: "Suppress", data: {}}], "", /OwnOnly/],
+    [[{schemaVersion: 1, id: "p", type: "GrantResource", data: {resourceId: "font", maximum: 3, recovery: "longRest"}}], "", /OwnOnly/],
     [[{...pulse, data: {...pulse.data, event: "time.elapsed", every: {value: 1, units: "hours"}}}], "", /OwnTrigger/]] ) {
     const {value, errors} = read(written, except);
     assert.equal(value, null);
     assert.match(errors.join(" "), reason);
   }
   assert.equal(placeRuleProblem({...pulse, data: {event: "turn.started", actionId: "action:elsewhere"}}), "WILDPATH.PLACE.NoAction");
+  assert.deepEqual(["automation", "reaction"].map(kind => placeRuleProblem({...pulse, data: {event: "turn.started", kind, commonAction: "opportunity"}})),
+    ["WILDPATH.PLACE.NoAction", null], "only a reaction runs a common Action");
   assert.equal(placeRuleProblem(pulse), null);
 });
 

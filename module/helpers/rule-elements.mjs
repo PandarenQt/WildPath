@@ -1781,13 +1781,15 @@ function numbersWritten(expression, context) {
   return Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, numbersWritten(value, context)]));
 }
 
+const triggerKindOf = data => data?.kind ?? data?.triggerKind ?? "automation";
+
 /** Whether a Trigger needs an Item or effect of its creature to be on: to end, to count an interval on, or for the dying rules. */
 const needsDocument = ({type, data={}}) => (normalizeRuleElementType(type) === RULE_ELEMENT_TYPES.TRIGGER)
-  && (!["automation", "reaction"].includes(data.kind ?? data.triggerKind ?? "automation") || (data.endsEffect === true) || data.stoppedBy || data.deferDeath
+  && (!["automation", "reaction"].includes(triggerKindOf(data)) || (data.endsEffect === true) || data.stoppedBy || data.deferDeath
     || [AUTOMATION_EVENT_TYPES.EFFECT_ENDED, AUTOMATION_EVENT_TYPES.TIME_ELAPSED].includes(data.event ?? data.eventType ?? data.match?.type));
 
-/** The rules read only from an Item or effect of the creature's own, never from the place it stands in. */
-const OWN_ONLY = new Set([RULE_ELEMENT_TYPES.SUPPRESS, RULE_ELEMENT_TYPES.PHASE, RULE_ELEMENT_TYPES.CARRIED_AREA, RULE_ELEMENT_TYPES.COMPEL,
+/** The rules read only from an Item or effect of the creature's own (a pool is stored as one comes), never from the place it stands in. */
+const OWN_ONLY = new Set([RULE_ELEMENT_TYPES.GRANT_RESOURCE, RULE_ELEMENT_TYPES.SUPPRESS, RULE_ELEMENT_TYPES.PHASE, RULE_ELEMENT_TYPES.CARRIED_AREA, RULE_ELEMENT_TYPES.COMPEL,
   RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, RULE_ELEMENT_TYPES.UNREMOVABLE]);
 
 /** The lang key of why a well-formed rule does nothing as a place's or a fight's (foundry-v14-place-rules.mts), or null. */
@@ -1797,7 +1799,8 @@ export function placeRuleProblem(rule) {
   if ( type !== RULE_ELEMENT_TYPES.TRIGGER ) return null;
   const {action, commonAction, eachAction} = rule.data ?? {};
   if ( needsDocument(rule) ) return "WILDPATH.PLACE.OwnTrigger";
-  return (action || commonAction || eachAction) ? null : "WILDPATH.PLACE.NoAction";
+  // An automatic one runs only an Action of its own; a reaction may offer a common one or its creature's.
+  return (action || ((triggerKindOf(rule.data) === "reaction") && (commonAction || eachAction))) ? null : "WILDPATH.PLACE.NoAction";
 }
 
 /**

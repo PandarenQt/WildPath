@@ -89,7 +89,7 @@ import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adap
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
-import {GLIDE_QUERY, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
+import {GLIDE_QUERY, GLIDE_WAIT, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
 import {TIME_WORK_QUERY, partyMembers} from "../applications/party-rest.mjs";
 import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
@@ -395,7 +395,7 @@ export function registerFoundryV14MultiplayerResolution({
   // Where one glides to is asked of its player, else of this GM.
   const chooseGlide = async (token, feet) => {
     const [data, player] = [{sceneId: token.parent.id, tokenId: token.id, feet}, game.users?.get?.(playerOf(game, token.actor))];
-    return player ? (await player.query(GLIDE_QUERY, data, {timeout: 60_000}).catch(() => null)) : placeFoundryGlide(data);
+    return player ? (await player.query(GLIDE_QUERY, data, {timeout: GLIDE_WAIT}).catch(() => null)) : placeFoundryGlide(data);
   };
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GLIDE_QUERY] = (data, {user}={}) => (user?.isGM ? placeFoundryGlide(data) : null);
   const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, chooseGlide,

@@ -92,7 +92,7 @@ const CLEAVE_ATTACK = Object.freeze({schemaVersion: 1, id: "cleave", type: "Atta
 const RULES_CACHE = new WeakMap();
 /** Creatures whose condition immunities are being worked out: their own conditions are not suppressed meanwhile. */
 const READING_IMMUNITIES = new WeakSet();
-/** Creatures whose place's rules are being worked out: what an exemption asks of them is read without those. */
+/** Creatures whose place's rules are being worked out: what an exemption asks of them is read without those, and not kept. */
 const READING_PLACE = new WeakSet();
 /** The place rules each creature was last prepared with, as text (`placeChanged`). */
 const PREPARED_PLACE = new WeakMap();
@@ -100,6 +100,7 @@ const PREPARED_PLACE = new WeakMap();
 const PREPARING = new WeakSet();
 export {invalidateRules};
 function cachedRules(actor, key, compute) {
+  if ( READING_PLACE.has(actor) ) return compute();
   let entry = RULES_CACHE.get(actor);
   if ( entry?.tick !== rulesVersion() ) RULES_CACHE.set(actor, entry = {tick: rulesVersion()});
   if ( !(key in entry) ) entry[key] = compute();
@@ -557,11 +558,14 @@ export default class WildPathActor extends Actor {
    */
   placeOwners() {
     if ( READING_PLACE.has(this) ) return [];
-    const owners = cachedRules(this, "placeOwners", () => {
+    const compute = () => {
       READING_PLACE.add(this);
       try { return placeRules(this); } finally { READING_PLACE.delete(this); }
-    });
-    if ( PREPARING.has(this) ) PREPARED_PLACE.set(this, JSON.stringify(owners));
+    };
+    if ( !PREPARING.has(this) ) return cachedRules(this, "placeOwners", compute);
+    // Asked anew each time: an exemption may read what its preparation has not filled in yet (its conditions, its type).
+    const owners = compute();
+    PREPARED_PLACE.set(this, JSON.stringify(owners));
     return owners;
   }
 

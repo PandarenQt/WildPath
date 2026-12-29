@@ -178,6 +178,8 @@ export async function placeReactionAim(aim, reactor) {
 }
 /** Asks the player of a falling creature where it glides to (foundry-v14-falling, `fall.glide`). */
 export const GLIDE_QUERY = "wildpath.glide";
+/** How long it is asked for (ms), then the creature falls straight down. */
+export const GLIDE_WAIT = 60_000;
 // Several that fall at once are asked for one after another, as a new placement ends the one under way.
 let gliding = Promise.resolve();
 /**
@@ -189,9 +191,17 @@ export async function placeFoundryGlide({ sceneId, tokenId, feet }) {
     const token = (canvas.scene?.id === sceneId) ? canvas.scene.tokens.get(tokenId) : undefined;
     if (!token)
         return null;
-    const asked = gliding.then(() => {
+    const asked = gliding.then(async () => {
         ui.notifications.info(noticeText(game.i18n.format("WILDPATH.FALLING.Glide", { name: token.name ?? "", feet })));
-        return placeLanding({ token, hint: null, landingAt: point => glideLanding({ token, point, feet }) });
+        const landing = placeLanding({ token, hint: null, landingAt: point => glideLanding({ token, point, feet }) });
+        // The authority waits no longer; left open, it would hold up the next fall's.
+        const late = setTimeout(cancelPicking, GLIDE_WAIT);
+        try {
+            return await landing;
+        }
+        finally {
+            clearTimeout(late);
+        }
     });
     gliding = asked.catch(() => undefined);
     return (await asked)?.points[0] ?? null;
