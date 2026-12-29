@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile, readdir} from "node:fs/promises";
-import {evaluateRuleElement, bestAuraCopies} from "../module/helpers/rule-elements.mjs";
+import {standingAuraRule, evaluateRuleElement, bestAuraCopies} from "../module/helpers/rule-elements.mjs";
 import {actionDefinitionToResolverInput, normalizeActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 // Every domain and "while" a rule row offers must reach the engine: one it never reads is a rule that silently does nothing.
@@ -115,6 +115,8 @@ test("every domain an aura's row offers reaches the creature in the aura", () =>
   const bare = everyRoll(creature());
   for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {
     if ( ELSEWHERE[domain] ) { assert.match(domain, /^(perceived|passive|checked|ammunition|fall)/u); continue; }
+    // A Speed is worked into the creatures in it as they are prepared (standing-auras.test.mjs).
+    if ( standingAuraRule({type: "Modifier", data: {domains: [domain]}}) ) continue;
     const rule = defaultRule(kind, "r");
     assert.ok(everyRoll(creature([], {auras: [{...rule, data: {...rule.data, domains: [domain]}}]})) !== bare, `${kind}: ${domain}`);
   }
@@ -206,7 +208,10 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   assert.equal(issue({type: "Trigger", data: {event: "turn.started"}, predicate: {hasCondition: "prone"}}), "WILDPATH.RULES.Unread.TriggerPredicate");
   const aura = nested => issue({type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [{schemaVersion: 1, id: "n", ...nested}]}});
   assert.equal(aura({type: "GrantSense", data: {sense: "darkvision", range: 60}}), "WILDPATH.RULES.Unread.Aura");
-  assert.equal(aura({type: "Modifier", data: {domains: ["resources.movement.max"], value: 10}}), "WILDPATH.RULES.Unread.Aura");
+  assert.equal(aura({type: "Modifier", data: {domains: ["resources.movement.max"], value: 10}}), null, "a Speed");
+  assert.equal(aura({type: "Modifier", data: {domains: ["resources.health.max"], value: 10}}), "WILDPATH.RULES.Unread.Aura");
+  assert.equal(aura({type: "Trigger", data: {event: "time.elapsed", every: {value: 1, units: "hours"}, action: {}}}), "WILDPATH.RULES.Unread.Aura", "nothing of the creature's own counts its time");
+  assert.equal(aura({type: "GrantMovement", data: {mode: "fly", distance: 0, aloft: 10}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["dc.spell"], value: 1}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), null);
   for ( const kind of AURA_KINDS ) assert.equal(aura(defaultRule(kind, "n")), null, kind);

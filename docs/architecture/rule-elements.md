@@ -2656,13 +2656,13 @@ status is its `slug`, so an effect can name itself. Two forms, as data a homebre
 - shortcut: a custom effect stays one effect (Q93 (d)), so two copies from different sources (two clerics' Compelled
   Duels) share it, and attacking either source lifts both; a condition is one instance per source (Q19), so Grappled
   by two creatures spares attacks on either grappler.
-- An aura's granted rules cannot name their bearer this way (Power of the Wilds' Lion); that needs a bearer fact. The
+- An aura's granted rules cannot name their bearer this way (Power of the Wilds' Lion); they read it as `related` creature `bearer`. The
   converter also leaves "other than you or another ..." (Lion's) unread, since one slug cannot spare the others, and
   drops the sentence from an item's by-hand text notes only when one of its effects takes the rule.
 
 ## Aura (2026-10-14)
 
-`{type: "Aura", data: {radius, affects: "allies" | "enemies" | "all", bearerOnly?, ruleElements: [...]}}` grants its nested
+`{type: "Aura", data: {radius, affects: "allies" | "enemies" | "all", eligible?, bearerOnly?, ruleElements: [...]}}` grants its nested
 rules to the creatures within `radius` feet of its bearer.
 - **Who it covers.** Allies are the same Token disposition and enemies the opposite. `allies` and `all` include
   the bearer (2024 "you and friendly creatures"); `enemies` does not.
@@ -2672,6 +2672,23 @@ rules to the creatures within `radius` feet of its bearer.
   creature it `affects` stands within `radius` (Steadfast: `{radius: 30, affects: "allies", bearerOnly: true}` with a
   `ConditionImmunity` to Frightened). With `affects: "enemies"` it reads "while an enemy is near". shortcut: sight is
   not checked.
+- **Only some of them (2026-12-29).** `eligible` is a predicate judged on each creature in it, its bearer included, as an
+  Action's `targeting.eligible` is, with the bearer as its source (`ineligibleTarget`): `{hasCondition: "prone"}`, `{equals:
+  {path: "bondedToSource", value: true}}` (tied to the bearer by a bond, "Related creatures"), `controlledBySource`,
+  `summonedBySource`, `fromSource.<condition>` (one the bearer gave it), `isSource` (the bearer itself). With `bearerOnly` it
+  is judged on the other creature: "while your companion is within 30 feet" is `{radius: 30, bearerOnly: true, eligible:
+  {equals: {path: "controlledBySource", value: true}}}`. The aura row offers the usual ones as "Only".
+- **Speeds, limits and Triggers (2026-12-29).** A Modifier on a Speed (`speed*`, `resources.movement.max*`, `movement*`), a
+  GrantMovement, a ResourceCap and a Trigger with an Action of its own stand on the creatures in it, as a place's rules do
+  (areas.md, "Rules of a place"): `standingAuraRule` tells them, `Actor#standingAuraOwners` gives them to every rule reader and
+  the Trigger adapters (`summonedOwners`), and `refreshPlaceRules` prepares a creature again on each client as an aura comes to
+  it, leaves it or changes. A creature being prepared takes them as last looked, since no Token may be asked for its creature
+  then; where each stands is where it was moved to, not what its animation shows. A Trigger that ends an effect or counts an
+  interval has nothing of the creature's own to do it on and is a rule issue, as is `aloft`. shortcut: an `eligible` that
+  asks for light or terrain is looked at again on the next move or change nearby, not as the light changes.
+- **Its bearer to read (2026-12-29).** A granted rule reads the aura's bearer as `related` creature `bearer`. A number of the
+  bearer's (`{type: "related", creature: "bearer", value}`) is written in as the aura is read, so a Trigger's Action has it
+  too, and `actsFor: "bearer"` runs a Trigger's Action as the bearer. Each bearer's copy of such an aura counts.
 - **One copy of the same aura (2026-10-31).** A creature benefits from only one copy of the same aura at a time
   (2024 Aura of Protection; generally, the same feature's effects don't combine); different auras still stack.
   Copies share their aura id and the name of the feature giving it (rule ids alone repeat across homebrew features),
@@ -2709,12 +2726,12 @@ rules to the creatures within `radius` feet of its bearer.
   - Live (14.369): a Frightened QA Ally beside QA Fighter's Courage aura had no Disadvantage; with QA Fighter 30 ft away,
     it had Disadvantage again.
 - **Limits.**
-  - Data preparation leaves auras out, so an aura does not change Speed or health maxima.
+  - Data preparation leaves auras out but for the Speeds and limits above, so an aura does not change health maxima or pools.
   - Modifiers and (2026-10-22) RollModes reach those inside: `getRollModes` reads the auras around its creature (2024
     Aura of Authority: "the warlord and its allies have Advantage on attack rolls and saving throws"; the converter's
     `rollModeAura` reads that text, and `alliesWithin` a Weapon of Warning's "you and allies within 30 feet of you"). Since 2026-12-25 `getDamageProfile` and `getExtraDamage` read them too: an aura
-    passes on Modifier (not on `resources.*` or `speed*`), RollMode, ConditionImmunity, GrantResistance, GrantImmunity,
-    GrantVulnerability and ExtraDamage (`AURA_KINDS`; all but an ExtraDamage's dice is worked out for its bearer). Any other nested type is a
+    passes on Modifier (of `resources.*` only Speed), RollMode, ConditionImmunity, GrantResistance, GrantImmunity,
+    GrantVulnerability, ExtraDamage, GrantMovement, ResourceCap and Trigger (`AURA_KINDS`; all but an ExtraDamage's dice is worked out for its bearer). Any other nested type is a
     rule issue ("An aura does not pass this rule on"), and the aura row offers only these.
   - Of two copies of one aura the larger is kept, an ExtraDamage counted by its average.
   - Validation requires a radius, a known `affects`, and nested rules the engine knows.

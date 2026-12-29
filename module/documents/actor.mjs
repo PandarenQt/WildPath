@@ -24,7 +24,7 @@ import {
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
-  situationsFromRuleElements
+  situationsFromRuleElements, standingAuraRule
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, formOverrides,
   itemContributesWhileTransformed} from "../helpers/transformations.mjs";
@@ -95,6 +95,13 @@ const READING_IMMUNITIES = new WeakSet();
 const READING_PLACE = new WeakSet();
 /** The place rules each creature was last prepared with, as text (`placeChanged`). */
 const PREPARED_PLACE = new WeakMap();
+/** The rules of auras each creature stands under as last looked (placeChanged), which its next preparation takes, and those its last one took, as text. */
+const STANDING_AURAS = new WeakMap();
+const PREPARED_AURAS = new WeakMap();
+/** Whether those are being worked out: no aura gives one, so none is asked for meanwhile. */
+let readingStanding = false;
+/** How many creatures are being prepared, one within another: V14 builds a Token's as it is asked for. */
+let preparing = 0;
 /** Creatures being prepared: the auras around them are left out (a Token being made would build its Actor again). */
 const PREPARING = new WeakSet();
 export {invalidateRules};
@@ -117,7 +124,9 @@ export default class WildPathActor extends Actor {
   prepareData() {
     invalidateRules();
     PREPARING.add(this);
-    try { super.prepareData(); } finally { PREPARING.delete(this); invalidateRules(); }
+    preparing++;
+    try { super.prepareData(); } finally { preparing--; PREPARING.delete(this); invalidateRules(); }
+    PREPARED_AURAS.set(this, JSON.stringify(STANDING_AURAS.get(this) ?? []));
   }
 
   /**
@@ -368,9 +377,10 @@ export default class WildPathActor extends Actor {
     modifiers.push(...collectRuleElementModifiers(carryingRules(this.system?.carrying), {actor: this, domains, source: null, context: seen}));
     // What its own data gives it (a vehicle's deck: `occupancy.share`).
     modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this, domains, source: null, context: seen}));
-    // What its summoner's features give it (summonOwners), what the place it stands in does (placeOwners), and the auras
-    // around it (game.wildpath.auras) when a roll or defense is read; data preparation leaves those out.
-    for ( const {ruleElements, source} of [...this.summonOwners(), ...this.placeOwners(), ...(auras ? this.auraOwners() : [])] ) {
+    // What its summoner's features give it (summonOwners), what the place it stands in does (placeOwners), the Speeds of the
+    // auras around it (standingAuraOwners), and the rest of those auras (game.wildpath.auras) when a roll or defense is read;
+    // data preparation leaves the last out.
+    for ( const {ruleElements, source} of [...this.summonOwners(), ...this.placeOwners(), ...this.standingAuraOwners(), ...(auras ? this.auraOwners() : [])] ) {
       modifiers.push(...collectRuleElementModifiers(ruleElements, {actor: this, domains, source, context: seen}));
     }
 
@@ -568,8 +578,31 @@ export default class WildPathActor extends Actor {
     return owners;
   }
 
-  /** Whether it was last prepared under other place rules than it stands under now (refreshPlaceRules prepares it again). */
+  /**
+   * The rule owners the auras around it give it to stand with (standingAuraRule: a Speed, a limit, a Trigger), beside its
+   * place's. Every rule read includes them (grantOwners). While a creature is prepared, as last looked (placeChanged): no
+   * Token is asked for another's creature then.
+   */
+  standingAuraOwners() {
+    if ( readingStanding ) return [];
+    if ( preparing ) return STANDING_AURAS.get(this) ?? [];
+    const compute = () => {
+      readingStanding = true;
+      try { return globalThis.game?.wildpath?.auras?.ownersFor?.(this, {standing: true}) ?? []; } finally { readingStanding = false; }
+    };
+    return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "standingAuras", compute);
+  }
+
+  /** Whether an aura of its own gives such rules, or it was last prepared under one: a move near it may change who has them. */
+  hasStandingAura() {
+    return ((PREPARED_AURAS.get(this) ?? "[]") !== "[]") || this.getAuras().some(aura => aura.ruleElements.some(standingAuraRule));
+  }
+
+  /** Whether it was last prepared under other rules of its place or of auras than it stands under now (refreshPlaceRules prepares it again). */
   placeChanged() {
+    const auras = this.standingAuraOwners();
+    STANDING_AURAS.set(this, auras);
+    if ( JSON.stringify(auras) !== (PREPARED_AURAS.get(this) ?? "[]") ) return true;
     return JSON.stringify(this.placeOwners()) !== (PREPARED_PLACE.get(this) ?? "[]");
   }
 
@@ -1910,6 +1943,7 @@ function grantOwners(actor, untrained=untrainedArmor(actor)) {
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
     ...(actor.summonOwners?.() ?? []),
     ...(actor.placeOwners?.() ?? []),
+    ...(actor.standingAuraOwners?.() ?? []),
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
     {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}},
     {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}},

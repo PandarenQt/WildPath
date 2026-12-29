@@ -4,7 +4,7 @@ import {isCreatureType} from "../helpers/creature-facts.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {fieldDistance, feetApart, feetToFields} from "../helpers/grid-footprints.mjs";
 import {WILDPATH} from "../config.mjs";
-import {bestAuraCopies} from "../helpers/rule-elements.mjs";
+import {bestAuraCopies, placeRuleProblem, standingAuraRule} from "../helpers/rule-elements.mjs";
 import {creatureTokens, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {floorBetween} from "./foundry-v14-cover.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
@@ -16,17 +16,17 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
  * effects grants its nested rules to the creatures within its radius. Who is inside is worked out when a statistic
  * is read, from the Tokens on the Scene, so nothing is written to the affected creatures and it is never stale.
  * `allies` and `all` auras include their bearer; `enemies` auras do not. A `bearerOnly` aura grants its bearer alone,
- * while another creature it `affects` stands within its radius (Steadfast: no Frightened with an ally near). A floor
- * between them stops it (Q168; floorBetween), walls do not.
+ * while another creature it `affects` stands within its radius (Steadfast: no Frightened with an ally near). One with
+ * `eligible` leaves out who fails it (ineligibleTarget). A floor between them stops it (Q168; floorBetween), walls do not.
  */
 
 type Data = Record<string, unknown>;
 interface Footprint {topology: string; fields: Data[]; box?: number[][]}
-interface AuraEntry {id: string; radius: number; affects: "allies" | "enemies" | "all"; bearerOnly?: boolean; ruleElements: Data[];
+interface AuraEntry {id: string; radius: number; affects: "allies" | "enemies" | "all"; bearerOnly?: boolean; eligible?: Data; ruleElements: Data[];
   source?: Data | null}
 interface AuraActor {uuid?: string; isToken?: boolean; statuses?: Iterable<string>; token?: AuraToken | null; getDependentTokens?(options?: {linked?: boolean; concreteOnly?: boolean}): AuraToken[];
   getAuras?(): AuraEntry[]}
-interface AuraToken {id: string; parent?: AuraScene | null; actor?: AuraActor | null; disposition?: number; elevation?: number; hidden?: boolean;
+interface AuraToken {id: string; uuid?: string; isLazyDelta?: boolean; parent?: AuraScene | null; actor?: AuraActor | null; disposition?: number; elevation?: number; hidden?: boolean;
   flags?: {wildpath?: {summon?: {casterUuid?: string}}}}
 interface AuraScene {id: string; grid: {distance: number}; tokens: Iterable<AuraToken>}
 
@@ -44,6 +44,12 @@ function keptFootprint(adapter: GridAdapter, token: AuraToken) {
   if ( kept?.version !== rulesVersion() ) FOOTPRINTS.set(token, kept = {version: rulesVersion(), footprint: footprintOf(adapter, token)});
   return kept.footprint;
 }
+
+/** Where a Token was moved to (its document's `_source`), whatever its movement animation shows. */
+const movedTo = (adapter: GridAdapter, token: AuraToken) => {
+  const at = (token as {_source?: {x?: number; y?: number; elevation?: number}})._source;
+  return (adapter.tokenToSpace(token, at ? {position: {x: at.x, y: at.y, elevation: at.elevation}} : {}) as {footprint?: Footprint}).footprint ?? null;
+};
 
 /** Whether two creatures are on one plane (planeOf): an aura or an ally on another (an Ethereal one) does not reach. */
 const samePlane = (a: AuraToken, b: AuraToken) => planeOf(a.actor) === planeOf(b.actor);
@@ -232,30 +238,45 @@ export function inTheAir(token: Parameters<typeof onGround>[0] | null | undefine
   return !!token && !onGround(token);
 }
 
+/** Whether a creature fails an aura's `eligible` (ineligibleTarget, `source` its bearer); one with no Token is judged as its own bearer. */
+const leftOut = (aura: AuraEntry, creature: AuraToken, bearer: AuraToken) => Boolean(aura.eligible)
+  && (ineligibleTarget as (predicate: unknown, token: unknown, source: unknown) => boolean)(aura.eligible, creature, bearer);
+
 export function createFoundryAuras() {
-  /** Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it; without a Token, its own that reach it. */
-  function ownersFor(actor: AuraActor) {
+  /**
+   * Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it; without a Token, its own that reach it.
+   * With `standing` only the rules it is prepared with (standingAuraRule), judged where each Token was moved to, not where its
+   * animation has it, and never asking a Token V14 has not built yet for its creature; else only the others.
+   */
+  function ownersFor(actor: AuraActor, {standing=false}: {standing?: boolean} = {}) {
     const tokens = creatureTokens(actor);
     const owners: Array<{ruleElements: Data[]; source: Data}> = [];
+    const given = (aura: AuraEntry) => aura.ruleElements.filter(rule => standing ? (standingAuraRule(rule) && !placeRuleProblem(rule)) : !standingAuraRule(rule));
     // Played without a map (its sheet alone), it still has its own aura; `bearerOnly` needs another creature near.
-    if ( !tokens.length ) return bestAuraCopies((actor.getAuras?.() ?? []).filter(aura => !aura.bearerOnly && (aura.affects !== "enemies"))
-      .map(aura => ({ruleElements: aura.ruleElements, source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: null}})));
+    if ( !tokens.length ) {
+      const self = {id: "", actor};
+      return bestAuraCopies((actor.getAuras?.() ?? []).filter(aura => !aura.bearerOnly && (aura.affects !== "enemies") && given(aura).length && !leftOut(aura, self, self))
+        .map(aura => ({ruleElements: given(aura), source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: null}})));
+    }
     for ( const token of tokens ) {
       const scene = token.parent;
       if ( !scene ) continue;
       const adapter = createFoundryV14TacticalGridAdapter({scene});
-      const near = (bearer: AuraToken, other: AuraToken, radius: number) => within(scene, keptFootprint(adapter, bearer),
-        keptFootprint(adapter, other), radius) && !floorBetween(bearer, other);
+      const at = (each: AuraToken) => standing ? movedTo(adapter, each) : keptFootprint(adapter, each);
+      const near = (bearer: AuraToken, other: AuraToken, radius: number) => within(scene, at(bearer), at(other), radius) && !floorBetween(bearer, other);
       for ( const bearer of scene.tokens ) {
+        if ( standing && bearer.isLazyDelta ) continue;
         for ( const aura of bearer.actor?.getAuras?.() ?? [] ) {
+          const ruleElements = given(aura);
+          if ( !ruleElements.length ) continue;
           const reaches = aura.bearerOnly
-            ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !!other.actor && samePlane(bearer, other)
-              && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius))
+            ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !(standing && other.isLazyDelta) && !!other.actor && samePlane(bearer, other)
+              && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius) && !leftOut(aura, other, bearer))
             // Its bearer whatever its disposition: a neutral creature has no allies, but keeps its own aura.
             : (bearer.id === token.id) ? (aura.affects !== "enemies")
               : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token) && near(bearer, token, aura.radius);
-          if ( !reaches ) continue;
-          owners.push({ruleElements: aura.ruleElements, source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id}});
+          if ( !reaches || (!aura.bearerOnly && leftOut(aura, token, bearer)) ) continue;
+          owners.push({ruleElements, source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id, ...(bearer.uuid ? {bearer: bearer.uuid} : {})}});
         }
       }
     }

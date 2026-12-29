@@ -67,6 +67,7 @@ const ALSO_READ_AT = {
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all reduceDamage.afterResistance leaveAt critical redirectDamage.share redirectDamage.damageType "
     + ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"].map(key => `${key}.multiply`).join(" "),
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
+  Aura: "bearerOnly eligible",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   CreatureType: "creatureType subtype mode",
   AttunementGroup: "group shares single",
@@ -114,7 +115,7 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
   "(hits|misses)OnTarget", "hitNumber", "event.data.(hits|misses)OnTarget",
-  "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
+  "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "(is|controlledBy|summonedBy|bondedTo)Source", "place.(light|inSunlight|inBrightLight|environment.<path>)",
   "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerAlignment|attackerSize)", "attack.target(Alignment|Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
   "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype|(saver|source)Alignment)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
   "check.(initiative|skill|ability|proficient)",

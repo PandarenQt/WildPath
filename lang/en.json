@@ -1849,6 +1849,13 @@
       },
       "Radius": "Radius (ft)",
       "AffectsLabel": "Affects",
+      "Only": {
+        "Label": "Only",
+        "Anyone": "anyone of them",
+        "controlled": "your companions and summons",
+        "bonded": "creatures bonded to you",
+        "others": "others, not you"
+      },
       "Kind": {
         "bonus": "A bonus or penalty",
         "rollMode": "Advantage or disadvantage",
@@ -2074,7 +2081,7 @@
         "DamageDice": "A bonus to damage is a number. For dice, use Extra damage.",
         "MixedDice": "A bonus is dice alone or a number alone. Write \"1d4 + 2\" as two bonuses.",
         "TriggerPredicate": "A Trigger's condition goes in its data (data.predicate), not beside it.",
-        "Aura": "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage.",
+        "Aura": "An aura does not pass this rule on. It gives bonuses to rolls, Armor Class and Speed, Advantage or Disadvantage, resistances, immunities, vulnerabilities, extra damage, Speeds, limits, and Triggers with an Action of their own.",
         "Regain": "The pool already refills on that rest, so the amount it regains is never used. Set \"Recovers\" to never, or clear the amount."
       },
       "Refused": "{name} was not changed. {problems}",

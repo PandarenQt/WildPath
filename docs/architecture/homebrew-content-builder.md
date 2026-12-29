@@ -115,7 +115,8 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - a resource pool (`GrantResource`), with a name, an id, a maximum formula and when it recovers;
 - extra damage on a hit (`ExtraDamage`), optionally once per turn or only on a d20 of N or higher, or less damage (a
   penalty in dice, as Reduce's);
-- an aura (`Aura`), with a radius, who it affects, and its own rows. An aura's rows can't be another aura.
+- an aura (`Aura`), with a radius, who it affects, whom of them alone (`eligible`: your companions and summons, those bonded
+  to you, others but you, or one condition), and its own rows. An aura's rows can't be another aura.
 
 **More kinds (2026-12-24):**
 - light (`GrantLight`): Bright and Dim Light in feet, and a cone's angle;
@@ -130,7 +131,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 - a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise. Also
   Simple or Martial weapons, on gear this weapon (`weapon.{item}`), and each kind of armor (2026-12-29).
 
-None of these can be an aura's rule: each is read only from its creature's own Items and effects. One
+Of these only a limit can be an aura's rule (as a Speed and a Trigger can): each other is read only from its creature's own Items and effects. One
 an aura already holds keeps its kind. A row's "while" also
 offers "wearing no armor".
 

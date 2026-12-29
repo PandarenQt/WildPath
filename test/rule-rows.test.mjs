@@ -91,7 +91,9 @@ test("a trigger row offers its moment's choices, a draft over them, and the endi
   const plain = shown("item", bonus, {attunes: true}).rows[0].attunements;
   assert.deepEqual([Object.keys(plain), shown("item", bonus).rows[0].attunements], [["", "any", "unattuned"], null]);
   assert.deepEqual([...Object.values(plain), ...gearOnly.map(when => `WILDPATH.RULES.Trigger.When.${when}`)].filter(label => typeof lookup(label) !== "string"), []);
-  assert.equal("trigger" in ctx.nestedKinds, false, "an aura grants none");
+  assert.equal("trigger" in ctx.nestedKinds, true);
+  const inAura = shown("effect", {...defaultRule("aura", "glow"), data: {radius: 10, affects: "allies", ruleElements: [trigger]}}).rows[0].rules[0].t.moments;
+  assert.deepEqual(Object.keys(effect.moments).filter(when => !(when in inAura)), ["ended", "every", "hour"], "an aura's has nothing of its own to end or to count time on");
   const who = Object.values(TRIGGER_MOMENTS).flatMap(moment => moment.who).map(each => `WILDPATH.RULES.Trigger.Who.${each}`);
   assert.deepEqual([...Object.values(effect.moments), ...who].filter(label => typeof lookup(label) !== "string"), []);
 });
@@ -103,7 +105,7 @@ test("a while on a status no condition lists stays chosen: an untouched form wou
   assert.equal(rows[0].whileChoices.kindled, "kindled");
 });
 
-test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants none of them", async t => {
+test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants only the limits of them", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
   const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType"];
@@ -113,7 +115,7 @@ test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every
   assert.deepEqual(rows.slice(5).flatMap(row => Object.values(row.appliesToChoices)).filter(label => /WILDPATH|undefined/u.test(label)), []);
   assert.deepEqual(rows[1].capChoices.filter(choice => typeof lookup(choice.label) !== "string"), []);
   assert.deepEqual(rows[1].capChoices.filter(choice => choice.on).map(choice => choice.id), ["movement"]);
-  assert.deepEqual([...kinds, "rollOutcome"].filter(kind => kind in ctx.nestedKinds), []);
+  assert.deepEqual([...kinds, "rollOutcome"].filter(kind => kind in ctx.nestedKinds), ["cap"]);
 });
 
 test("a rule of a kind an aura can't grant, already in one, keeps its kind in the choices: an untouched form would else post the first", async t => {

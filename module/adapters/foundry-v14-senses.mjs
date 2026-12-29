@@ -17,6 +17,7 @@ import { COVER_ORDER, coverBetween, curtainBetween, foundrySightCollision, heldC
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { CREATURE_SIZE_ORDER, feetApart } from "../helpers/grid-footprints.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
+import { relatedCreatures, summonerFromToken } from "../helpers/related-creatures.mjs";
 import { movementSpeeds } from "../helpers/movement-modes.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
@@ -343,12 +344,14 @@ export function targetFacts(attackerToken, targetToken, { attacker = null, targe
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
  * whose candidates carry none of these. `damaged`: it is missing any Hit Points. `immune.<condition>`: a condition the
  * source can't give it. `fromSource.<condition>`: one it has from the source (Consume Memories: "Charmed or Grappled by the
- * aboleth"). `tokenId`: its Token; `feetTo.<Token id>`: how far it stands from another on its Scene. `ridesSource`: it rides the source (mountOf). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
+ * aboleth"). `tokenId`: its Token; `feetTo.<Token id>`: how far it stands from another on its Scene. `ridesSource`: it rides the source (mountOf). `isSource`: it is the source;
+ * `controlledBySource`, `summonedBySource`, `bondedToSource`: the source controls it, summoned it, or an effect ties them (related-creatures `bonded`). `hostile`: it and the source are enemies (tokensHostile: a neutral one once it has turned). `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
  */
 export function ineligibleTarget(predicate, token, sourceToken) {
     if (!predicate)
         return false;
     const scene = token?.parent ?? sourceToken?.parent;
+    const sourceUuid = sourceToken?.actor?.uuid ?? null;
     const facts = { conditions: [...(token?.actor?.statuses ?? [])], actor: { name: token?.actor?.name ?? "",
             // Its Items, so `wearing`, `itemCount` and `hasFeature` read; none without an Actor.
             items: token?.actor?.items ?? [],
@@ -387,6 +390,13 @@ export function ineligibleTarget(predicate, token, sourceToken) {
         get seesSource() { return tokenSees(scene, token, sourceToken); },
         get seesLitSource() { return tokenSees(scene, token, sourceToken, { lit: true }); },
         get seenBySource() { return tokenSees(scene, sourceToken, token); },
+        get isSource() { return Boolean(sourceToken?.actor) && (token?.actor === sourceToken.actor); },
+        get controlledBySource() { return Boolean(sourceUuid) && (token?.actor?.system?.companion?.controllers ?? []).includes(sourceUuid); },
+        get summonedBySource() { return Boolean(sourceUuid) && ((summonerFromToken(token))?.uuid === sourceUuid); },
+        get bondedToSource() {
+            return Boolean(sourceUuid && token?.actor) && relatedCreatures("bonded", { actor: token.actor })
+                .some(other => other.uuid === sourceUuid);
+        },
         get ridesSource() { return Boolean(sourceToken) && (mountOf(token)?.id === sourceToken.id); } };
     return !evaluatePredicate(predicate, facts).ok;
 }

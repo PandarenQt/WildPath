@@ -583,6 +583,9 @@ test("the check names the traps that do nothing, and is silent on what the engin
     [saves({hasCondition: "@{item}"}), /status "humming-lamp"/, saves({hasCondition: "brass-body"})],
     [rule("modifier", {domains: ["speed"], value: 10}), /walking Speed/, rule("modifier", {domains: ["speed.fly"], value: 10})],
     [saves({hasFeature: "wizzard"}), /"wizzard"/, saves({hasFeature: "{{class}}"})],
+    [saves({related: {creature: "bearer", predicate: {bloodied: true}}}), /has a bearer/, rule("Aura", {radius: 10, affects: "allies", eligible: is("bondedToSource", true),
+      ruleElements: saves({related: {creature: "bearer", predicate: {bloodied: true}}}).ruleElements})],
+    [rule("Aura", {radius: 10, eligible: is("bondedToBearer", true), ruleElements: saves().ruleElements}), /reads the fact "bondedToBearer"/, rule("Aura", {radius: 10, eligible: is("isSource", false), ruleElements: saves().ruleElements})],
     [slam({abilitys: ["agility"]}), /struck\.save\.abilitys/, slam({abilities: ["agility", "might"]})],
     [most("maxValues"), /configuration\.maxValues/, most("maxValue")]
   ] ) {

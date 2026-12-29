@@ -10,7 +10,7 @@ import {formatFormula, parseFormula} from "./formula.mjs";
 import {VALUE_EXPRESSION_CODES, evaluateValueExpression, withEventNumbers} from "./value-expressions.mjs";
 import {modifierDice} from "./modifiers.mjs";
 import {WILDPATH} from "../config.mjs";
-import {DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
+import {DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, placeRuleProblem, standingAuraRule, validateRuleElementDefinition}
   from "./rule-elements.mjs";
 import {defaultTriggerData, triggerGaps, triggerToRow, writeTrigger} from "./trigger-builder.mjs";
 import {clone, loose, nextRowId, number, rowsOf} from "./builder-rows.mjs";
@@ -29,8 +29,20 @@ const TYPE_OF_KIND: Record<string, string> = {bonus: "Modifier", rollMode: "Roll
 const KIND_OF_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
-/** The kinds an aura passes on to the creatures in it: only these are read from the auras around a creature (auraOwners). */
-export const AURA_KINDS = Object.freeze(["bonus", "rollMode", "resistance", "immunity", "vulnerability", "conditionImmunity", "extraDamage"]);
+/**
+ * The kinds an aura passes on to the creatures in it: only these are read from the auras around a creature (auraOwners), the
+ * last three as rules it stands with (standingAuraRule).
+ */
+export const AURA_KINDS = Object.freeze(["bonus", "rollMode", "resistance", "immunity", "vulnerability", "conditionImmunity", "extraDamage", "speed", "cap", "trigger"]);
+/** Who alone an aura reaches (`eligible`), besides those with one condition, by key. */
+export const AURA_ONLY: Readonly<Record<string, Data>> = Object.freeze({
+  "@controlled": {any: [{equals: {path: "controlledBySource", value: true}}, {equals: {path: "summonedBySource", value: true}}]},
+  "@bonded": {equals: {path: "bondedToSource", value: true}},
+  "@others": {not: {equals: {path: "isSource", value: true}}}
+});
+const auraOnly = (eligible: Data | null | undefined) => (!eligible ? ""
+  : Object.entries(AURA_ONLY).find(([, known]) => JSON.stringify(known) === JSON.stringify(eligible))?.[0]
+    ?? (((Object.keys(eligible).length === 1) && (typeof eligible.hasCondition === "string")) ? eligible.hasCondition as string : null));
 export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.ranged", "damage.weapon", "damage.spell"]);
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
 
@@ -82,7 +94,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
   "no-disadvantage": {on: "rolls"}
 });
 
-/** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
+/** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them; of them an aura gives Speeds alone. */
 const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc|spells|breath|carrying|attunement)(\.|$)/.test(domain);
 
 /**
@@ -90,7 +102,7 @@ const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc|
  * inside an aura (`inAura`) has only those an aura reaches.
  */
 export function ruleDomains(kind: string, abilities: readonly string[] = [], outcome = "", {inAura=false}: {inAura?: boolean}={}): string[] {
-  if ( inAura ) return ruleDomains(kind, abilities, outcome).filter(domain => !prepared(domain));
+  if ( inAura ) return ruleDomains(kind, abilities, outcome).filter(domain => !prepared(domain) || standingAuraRule({type: TYPE_OF_KIND[kind], data: {domains: [domain]}}));
   if ( kind === "rollOutcome" ) {
     const on = ROLL_OUTCOMES[outcome]?.on ?? [];
     if ( typeof on !== "string" ) return [...on];
@@ -348,7 +360,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     scoreMode: data.mode ?? "add",
     scoreValue: number(data.value),
     scoreMaximum: number(data.maximum) ?? "",
-    affects: data.affects ?? "allies",
+    affects: data.affects ?? "allies", only: auraOnly(data.eligible) ?? "", onlyReadOnly: auraOnly(data.eligible) === null,
     rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested: Data) => ruleToRow(nested, abilities)) : [],
     creatureType: typeof data.creatureType === "string" ? data.creatureType : "", creatureSubtype: typeof data.subtype === "string" ? data.subtype : "",
     creatureTypeAdds: data.mode === "add",
@@ -392,7 +404,7 @@ const ROW_DATA: Record<string, readonly string[]> = {
   rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "fromTypes", "critical", "onlyWhen"],
   unaffected: ["actions"],
   allow: ["actions", "lifts"],
-  aura: ["radius", "affects", "ruleElements"],
+  aura: ["radius", "affects", "eligible", "ruleElements"],
   testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "before", "pool", "amount", "spend", "reaction", "range",
     "side", "anyResult"],
   attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
@@ -423,6 +435,7 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       if ( row.appliesToText && !row.outcomeReadOnly ) gaps.add(`${name}.domains`);
       if ( row.amountReadOnly && ["bonus", "extraDamage", "armorClass"].includes(row.kind) ) gaps.add(`${name}.amount`);
       if ( ["resource", "cap"].includes(row.kind) && row.maximumReadOnly ) gaps.add(`${name}.maximum`);
+      if ( row.onlyReadOnly ) gaps.add(`${name}.eligible`);
       if ( row.lightReadOnly ) gaps.add(`${name}.amount`);
       if ( row.outcomeReadOnly ) gaps.add(`${name}.outcome`);
       if ( row.tagsReadOnly ) gaps.add(`${name}.actions`);
@@ -821,6 +834,7 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
     case "aura":
       if ( changed("radius") ) set("radius", Math.max(5, number(row.radius) ?? 10));
       if ( changed("affects") ) set("affects", ["allies", "enemies", "all"].includes(row.affects) ? row.affects : "allies");
+      if ( changed("only") && !model.onlyReadOnly ) set("eligible", row.only ? clone(AURA_ONLY[row.only] ?? {hasCondition: String(row.only)}) : undefined);
       if ( (row.rules !== undefined) && differs(row.rules, model.rules) ) {
         const nested = foldRows(row.rules, rule.data.ruleElements ?? [], model.rules, `${field}.${index}.rules`, errors, options);
         rule.data.ruleElements = nested;
@@ -1014,8 +1028,9 @@ function unreadIssue(rule: Data, {type, data}: Data): {text: string; key: string
   if ( type === "Aura" ) for ( const nested of rowsOf(data.ruleElements) ) {
     const nestedKind = KIND_OF_TYPE[normalizeRuleElementType(nested?.type)] ?? "";
     const domains: string[] = [].concat(nested?.data?.domains ?? nested?.data?.domain ?? []);
-    if ( !AURA_KINDS.includes(nestedKind) || ((nestedKind === "bonus") && domains.length && domains.every(prepared)) ) {
-      return issue("Aura", "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage.");
+    if ( !AURA_KINDS.includes(nestedKind) || nested?.data?.aloft || placeRuleProblem(nested)
+      || ((nestedKind === "bonus") && domains.length && domains.every(prepared) && !standingAuraRule(nested)) ) {
+      return issue("Aura", "An aura does not pass this rule on. It gives bonuses to rolls, Armor Class and Speed, Advantage or Disadvantage, resistances, immunities, vulnerabilities, extra damage, Speeds, limits, and Triggers with an Action of their own.");
     }
   }
   return null;

@@ -1,4 +1,4 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, AURA_ONLY, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {alignmentKey} from "../helpers/creature-facts.mjs";
@@ -89,11 +89,11 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       : key.startsWith("@targetAligned:") ? game.i18n.format("WILDPATH.RULES.While.targetAligned", {alignment: game.i18n.localize(alignmentKey(key.split(":")[1]))})
       : `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
-  const triggerView = (row, name, key, at) => {
+  const triggerView = (row, name, key, at, inAura) => {
     const moment = TRIGGER_MOMENTS[row.when];
     // An effect's own ending reaches only the effect's rules, gear going on only the gear's.
     const own = (list === "item") && (at.length === 1);
-    const only = {ended: !own, equipped: own && gear, attuned: own && attunes};
+    const only = {ended: !own && !inAura, every: !inAura, hour: !inAura, equipped: own && gear, attuned: own && attunes};
     const moments = Object.keys(TRIGGER_MOMENTS).filter(when => (only[when] ?? true) || (row.when === when));
     const action = `${name}.action`;
     const field = `${key}.action`;
@@ -123,6 +123,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     };
   };
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
+  const auraOnly = {"": "WILDPATH.RULES.Only.Anyone", ...Object.fromEntries(Object.keys(AURA_ONLY).map(key => [key, `WILDPATH.RULES.Only.${key.slice(1)}`])), ...conditionNames};
   // Every other kind is read from a creature's own owners, so an aura's rules can't be one.
   const nestedKinds = options(AURA_KINDS, "WILDPATH.RULES.Kind.");
   const view = (list, namePrefix, fieldPrefix, path, inAura=false) => list.map((row, index) => {
@@ -138,7 +139,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isProficiency: row.kind === "proficiency", isTool: row.appliesTo === "tool",
       isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isFlight: row.mode === "fly", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
-      isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
+      isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at, inAura) : null,
       isTestOffer: row.kind === "testOffer",
       offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
@@ -168,6 +169,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
         outcomeNumber: errorText[`${key}.outcomeNumber`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
+      onlyChoices: row.kind === "aura" ? keep(auraOnly, row.only) : null,
       rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at, true) : []
     };
   });

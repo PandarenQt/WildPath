@@ -541,7 +541,7 @@ export function bestAuraCopies(owners=[]) {
   for ( const owner of owners ) {
     // Copies whose rules read their bearer (Rage of the Wilds' Wolf: its bearer's allies) grant different attackers, so
     // each bearer's is kept. shortcut: such copies' Modifiers add up where several hold; upgrade by choosing after predicates.
-    const ownBearer = JSON.stringify(owner.ruleElements ?? []).includes("source.bearerTokenId");
+    const ownBearer = /source\.bearerTokenId|"(?:creature|actsFor)":"bearer"/.test(JSON.stringify(owner.ruleElements ?? []));
     const key = JSON.stringify([owner.source?.aura ?? null, owner.source?.parent?.name ?? null,
       ownBearer ? (owner.source?.bearerTokenId ?? null) : null]);
     const kept = best.get(key);
@@ -1345,10 +1345,33 @@ export const OBJECT_RULE = Object.freeze({schemaVersion: 1, id: "object", type: 
 
 const AURA_AFFECTS = Object.freeze(["allies", "enemies", "all"]);
 
+const SPEED_DOMAINS = /^(?:speed|movement|resources\.movement\.max)(?:\.|$)/;
+/**
+ * Whether a rule an aura gives stands on the creatures in it (Actor#standingAuraOwners) as a place's rules do, worked into
+ * what they are prepared with, instead of being read around them as a statistic is rolled: a Speed, a limit, a Trigger.
+ */
+export function standingAuraRule(rule) {
+  const type = normalizeRuleElementType(rule?.type);
+  return [RULE_ELEMENT_TYPES.GRANT_MOVEMENT, RULE_ELEMENT_TYPES.RESOURCE_CAP, RULE_ELEMENT_TYPES.TRIGGER].includes(type)
+    || ((type === RULE_ELEMENT_TYPES.MODIFIER) && normalizeStrings(rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector).some(domain => SPEED_DOMAINS.test(domain)));
+}
+
+/** `value` with each number it reads of an aura's `bearer` written in, worked out now with `context`'s creature, which is that bearer. */
+function bearersNumbers(value, context) {
+  if ( Array.isArray(value) ) return value.map(entry => bearersNumbers(entry, context));
+  if ( !isPlainObject(value) ) return value;
+  if ( (value.type === "related") && (value.creature === "bearer") ) {
+    const worked = evaluateNumeric(value.value, context);
+    if ( worked.ok ) return {type: "constant", value: worked.value};
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, bearersNumbers(entry, context)]));
+}
+
 /**
  * An aura: `{radius, affects: "allies" | "enemies" | "all", ruleElements: [...]}` grants its nested rules to the
- * creatures within `radius` feet of its bearer (allies and all include the bearer). The Foundry adapter works out
- * who is inside when a statistic is read.
+ * creatures within `radius` feet of its bearer (allies and all include the bearer). `eligible` narrows them further: a
+ * predicate judged on each, its bearer too, as an Action's `targeting.eligible` is with the bearer as its source. The Foundry
+ * adapter works out who is inside when a statistic is read.
  */
 function auraRuleElement(ruleElement, context={}) {
   const data = ruleElement.data;
@@ -1361,13 +1384,16 @@ function auraRuleElement(ruleElement, context={}) {
   if ( !AURA_AFFECTS.includes(affects) ) return handlerFailure("Aura RuleElement affects allies, enemies or all.");
   const invalid = nestedRulesInvalid(ruleElements, "Aura");
   if ( invalid ) return invalid;
+  if ( (data.eligible != null) && (!isPlainObject(data.eligible) || (evaluatePredicate(data.eligible, {}).code === PREDICATE_CODES.INVALID)) ) {
+    return handlerFailure("Aura RuleElement eligible is a predicate on each creature it reaches.");
+  }
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
   // stands in it.
-  const granted = ruleElements.map(nested => nestedWorkedOut(nested, context));
+  const granted = ruleElements.map(nested => nestedWorkedOut(bearersNumbers(nested, context), context));
   return success({
     // `bearerOnly`: its rules are its bearer's alone, while another creature it `affects` stands within its radius (Steadfast).
     auras: [{id: data.id ?? ruleElement.id, radius, affects, ruleElements: granted, ...(data.bearerOnly === true ? {bearerOnly: true} : {}),
-      source: ruleElementSource(ruleElement),
+      ...(data.eligible ? {eligible: clonePlain(data.eligible)} : {}), source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]
   });
 }
