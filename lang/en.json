@@ -1684,6 +1684,7 @@
           "damagedBy": "another creature damages you",
           "damaged": "you take damage",
           "bloodied": "damage makes you Bloodied (half your Hit Points or fewer)",
+          "healed": "you regain Hit Points",
           "turnStart": "your turn starts",
           "turnEnd": "your turn ends",
           "initiative": "you roll Initiative",

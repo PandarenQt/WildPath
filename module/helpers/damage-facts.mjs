@@ -14,7 +14,43 @@ export function damageFacts(results) {
 }
 
 /**
- * The faces of rolled damage components' dice: every die's facts (facesFacts) at the top, the weapon's own dice under
+ * What a healing plan gave its creature: `amount`, the Hit Points it regained once committed (what landed, as the creature's
+ * own rules may change the write), and `overheal`, what its maximum left over. A 2014 form's are its Temporary Hit Points.
+ * shortcut: a creature's bonus to healing it receives counts in `amount` alone, never in `overheal`; add it when a rule needs it.
+ */
+export function regainedOf(plan) {
+  if ( !plan || (plan.ok === false) || plan.metadata?.notHealing ) return {amount: 0, overheal: 0};
+  const {form, healingResult} = plan.metadata ?? {};
+  const asked = askedOf(plan);
+  if ( form ) {
+    const amount = plan.temporary ? Math.max(plan.temporary.to - plan.temporary.from, 0) : 0;
+    return {amount, overheal: healingResult ? Math.max(asked - amount, 0) : 0};
+  }
+  const to = Number(plan.landed ?? plan.to) || 0;
+  const amount = Math.max(to - (Number(plan.from) || 0), 0);
+  return {amount, overheal: (to >= Number(plan.max)) ? Math.max(asked - amount, 0) : 0};
+}
+
+/** The Hit Points a healing plan was to give, Temporary Hit Points apart. */
+const askedOf = ({amount, metadata}) => (metadata?.form ? Math.max((Number(metadata.healingResult?.total) || 0)
+  - (Number(metadata.healingResult?.byHealingType?.temporary) || 0), 0) : Number(amount) || 0);
+
+/**
+ * What an Action's own healing came to (`event.data.healing`), from its healing plans `{target, plan}` as they committed:
+ * `total` before any maximum, the `amount` regained and the `overheal`, over every creature and per creature (`targets`),
+ * and its `dice` as damage tells them. Null when it healed nobody (Temporary Hit Points are no healing).
+ */
+export function healingFacts(entries) {
+  const healing = entries.filter(({plan}) => plan && (plan.ok !== false) && (askedOf(plan) > 0));
+  if ( !healing.length ) return null;
+  const targets = healing.map(({target, plan}) => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null, ...regainedOf(plan)}));
+  const sum = key => targets.reduce((total, target) => total + target[key], 0);
+  const dice = diceFacts(healing.flatMap(({plan}) => (plan.metadata?.healingResult?.components ?? []).filter(component => component?.healingType !== "temporary")));
+  return {total: healing.reduce((total, {plan}) => total + askedOf(plan), 0), amount: sum("amount"), overheal: sum("overheal"), targets, ...(dice ? {dice} : {})};
+}
+
+/**
+ * The faces of rolled damage or healing components' dice: every die's facts (facesFacts) at the top, the weapon's own dice under
  * `weapon`, and each part's under `parts.<id>`: its component id, or its rule's id for extra damage (a `.` in it is a `-`,
  * as a path splits there). A shared roll counts once however many creatures took it.
  */

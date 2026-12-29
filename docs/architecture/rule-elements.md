@@ -891,6 +891,19 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   does). Not raised: for a roll from the sheet or tracker (its card has no DC and stays open to rerolls), a death save, an
   Action that was cancelled or refused, a save to stay above 0 Hit Points, or a test of the Action such a Trigger itself
   ran or of one that Action used (so two never answer each other for ever).
+- `healing.received` (2026-12-29) is raised on a creature that regained Hit Points, whoever healed it: once per Action, after
+  it completed (`reportHealed`), and once per write outside an Action (Hit Dice, a rest, an edit; `WildPathActor#_onUpdate`).
+  `event.data` is `{amount, overheal, self, healer}`: the Hit Points it got back, what its maximum left over, whether its own
+  Action or Hit Dice gave them, and the healer's `{actorId, tokenId}` (null for a write outside an Action), plus
+  `hitDice: true` for a rest's Hit Dice. Its tags are the Action's, any spell `magical` too, and its target is the healer
+  (`trigger-target`). Example, "healing beyond your maximum becomes Temporary Hit Points": `{event: "healing.received",
+  predicate: {atLeast: {path: "event.data.overheal", value: 1}}, action: {..., healing: [{id: "extra", healingType:
+  "temporary", expression: {type: "context", path: "event.data.overheal"}}]}}`. Not raised for a creature that got nothing
+  back (already at its maximum: its healer reads that on `action.completed`), for Temporary Hit Points, for Hit Points a
+  higher maximum or a transformation brings, for a rollback, nor for healing the Action of such a Trigger gives, so healing
+  that heals never loops. `overheal` counts what the healing was to give, not what the creature's own `healing.received`
+  Modifiers would add, and is 0 outside an Action. (`healing.applied` is another name: only a `kind: "healer"` or
+  `"shared-healing"` rule reads it.) The Trigger row offers it.
 - `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
   has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
   as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die
@@ -1050,6 +1063,13 @@ A die rolled again counts by its new face, a dropped one not at all, and a roll 
 the faces are not known (a typed total that several faces could make, fixed or maximized damage) `dice` is absent and every
 predicate on it is false. A typed total only one answer fits (one die and a number: "1d8 + 3" typed as 11; every die at its
 lowest or highest) tells its faces. An amount that reads absent dice cannot be worked out, so gate it with such a predicate.
+
+**The healing just given (2026-12-29).** `action.completed` also tells what the Action's own healing came to, as
+`event.data.healing` (`healingFacts`): `total` before any maximum, the `amount` regained and the `overheal`, over every
+creature and for each under `targets.<place>` (`{actorId, tokenId, amount, overheal}`), and its `dice` as above
+(`healing.dice.total`, `healing.dice.parts.<component id>`). It is absent when the Action healed nobody; Temporary Hit
+Points are no healing. "When your spell heals more than its target can take, you gain that many Temporary Hit Points": an
+`action.completed` Trigger with `{atLeast: {path: "event.data.healing.overheal", value: 1}}`.
 
 **Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
 only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,

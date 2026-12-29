@@ -8,6 +8,7 @@ import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
+import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {requiresContext, restTags} from "../helpers/combat.mjs";
 import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -165,6 +166,10 @@ export default class WildPathActor extends Actor {
       // With its creature, as one write to several shares its options.
       if ( spent ) foundry.utils.setProperty(options, "wildpath.healingSpent", [...(options.wildpath?.healingSpent ?? []),
         {actorUuid: this.uuid, plan: spent, key: `healing:${foundry.utils.randomID()}`}]);
+      // What it regains, for its `healing.received` Triggers; an Action's own tells it once it has completed (reportHealed).
+      const regained = Number(foundry.utils.getProperty(changes, "system.resources.health.value")) - health?.value;
+      if ( (regained > 0) && !options?.wildpath?.endsAfterCommit ) foundry.utils.setProperty(options, "wildpath.regained",
+        [...(options.wildpath?.regained ?? []), {actorUuid: this.uuid, amount: regained, key: `write:healed:${foundry.utils.randomID()}`}]);
     }
     // Nor gain Temporary Hit Points (`ResourceCap` on `temporaryHealth` at 0: a swarm).
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
@@ -249,6 +254,11 @@ export default class WildPathActor extends Actor {
     const spent = options.wildpath?.healingSpent?.findLast(entry => entry.actorUuid === this.uuid);
     if ( spent ) void game.wildpath?.automation?.raisePoolChanges?.({actor: this, plans: [spent.plan], key: spent.key})
       ?.catch(error => console.warn("Wild Path | A pool trigger failed", error));
+    // Its `healing.received` Triggers, for Hit Points no Action gave (Hit Dice, a rest, an edit): on the active GM alone too.
+    const regained = options.wildpath?.regained?.findLast(entry => entry.actorUuid === this.uuid);
+    if ( regained ) void game.wildpath?.automation?.dispatch?.(AUTOMATION_EVENT_TYPES.HEALING_RECEIVED, {actor: this, token: creatureToken(this),
+      tags: [], targets: [], key: regained.key, data: {amount: regained.amount, overheal: 0, self: options.wildpath.hitDice === true, healer: null,
+        ...(options.wildpath.hitDice ? {hitDice: true} : {})}})?.catch(error => console.warn("Wild Path | A healing trigger failed", error));
     // 2024 Polymorph ends once its Temporary Hit Points are gone; the client that took them reverts it.
     if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id) && !options.wildpath?.reverting
       && this.transformation?.policy?.untilTemporaryHealthLost ) void this.revertTransformation();

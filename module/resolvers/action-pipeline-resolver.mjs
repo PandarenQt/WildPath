@@ -867,8 +867,8 @@ function damagedHealth(state, target) {
 /**
  * `damage.reduced`, once the Action's damage is planned: its targets are the creatures a reaction's reduction took damage
  * off (riderDurability's entries, which carry their reactor `by` and its Action `actionId`), its source the creature
- * dealing it. `data.reducers.<reactor Token id>` is `{target, to, actionId}`: whom it reduced and the damage that creature
- * still takes from it (planTaken: Temporary Hit Points it loses count, so they never make it 0), read by the reactor's own
+ * dealing it. `data.reducers.<reactor Token id>` is `{target, to, amount, actionId}`: whom it reduced, how much it took off
+ * (never more than there was to take: "dealing the damage reduced to the attacker") and the damage that creature still takes (planTaken: Temporary Hit Points it loses count, so they never make it 0), read by the reactor's own
  * Trigger as `reducers.{self}` (Deflect Attacks' Redirect when `to` is 0, a homebrew ward on any reduction). Tags as the
  * damage events' (attackEventTags) and the reduced damage's types (`damage:<type>`; `data.damageTypes` in component
  * order: what `damageTypeFrom: "event"` takes). A zeroed creature is not one of damage.applied's targets. Null when no
@@ -890,7 +890,9 @@ function damageReducedReactionEvent(state) {
     reduced.push(entry.target);
     for ( const application of applied ) {
       const {by, actionId} = byId.get(application.id);
-      reducers[by] = {target: entry.target?.tokenId ?? null, to: planTaken(entry.plan), actionId: actionId ?? null};
+      // What it took off in all: each of the Action's hits (`every`), or each creature it protected, counts.
+      const amount = (reducers[by]?.amount ?? 0) + Number(application.appliedAmount);
+      reducers[by] = {target: entry.target?.tokenId ?? null, to: planTaken(entry.plan), amount, actionId: actionId ?? null};
     }
     results.push(entry.plan.metadata.originalDamageResult);
   }

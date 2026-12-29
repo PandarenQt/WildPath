@@ -202,7 +202,8 @@ export async function executeActionMutationTransaction({result, actor, targetAct
           : committedPlans.get(targetMutationPlans.indexOf(plan));
         if ( committed?.metadata?.skipped ) return [];
         if ( payment >= 0 ) return [committed?.metadata?.mutationPlan ?? plan];
-        return [committed?.metadata?.mutationPlan?.plan?.rebased ? committed.metadata.mutationPlan : plan];
+        const written = committed?.metadata?.mutationPlan;
+        return [(written?.plan?.rebased || (written?.plan?.landed != null)) ? written : plan];
       })
     };
   }

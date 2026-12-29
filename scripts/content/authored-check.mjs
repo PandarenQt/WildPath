@@ -91,12 +91,12 @@ const ALSO_DOMAINS = {
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "healing.received", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
   either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
-  "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
+  "cast", "slot", "heals", "magical", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
@@ -119,7 +119,10 @@ const ALSO_FACTS = anyOf([
   "event.data.(|relations.{self}.)damage", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
-  "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)"
+  "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)",
+  // Hit Points regained, an Action's healing, and what a reaction took off a hit.
+  "event.data.(amount|overheal|self|hitDice)", "event.data.healing.(|targets.<digit>.)(amount|overheal)", "event.data.healing.total",
+  "event.data.healing.dice.(|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)", "event.data.reducers.{self}.(to|amount|actionId)"
 ]);
 
 /**

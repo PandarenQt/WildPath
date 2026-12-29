@@ -40,6 +40,8 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   damaged: {event: "damage.taken", kind: "automation", types: true, damage: DAMAGE, who: AROUND},
   // The damage that brings it to half its Hit Points or fewer.
   bloodied: {event: "damage.subjected", kind: "automation", fixed: {becameBloodied: true}, who: AROUND},
+  // Hit Points it got back, whoever healed it; never Temporary Hit Points.
+  healed: {event: "healing.received", kind: "automation", match: {}, who: AROUND},
   turnStart: {event: "turn.started", kind: "automation", who: AROUND},
   turnEnd: {event: "turn.ended", kind: "automation", who: AROUND},
   initiative: {event: "initiative.rolled", kind: "automation", who: AROUND},

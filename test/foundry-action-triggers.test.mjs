@@ -466,9 +466,18 @@ for ( const [amount, boundTo, offered] of [[10, "action:reduce", true], [4, "act
   if ( !offered ) return;
   const event = record.state.metadata.reactionWindows.find(window => window.timing === "after-damage-reduced")?.event;
   assert.deepEqual([event?.type, event?.targets?.map(target => target.tokenId), event?.data?.reducers], ["damage.reduced", ["target-token"],
-    {"target-token": {target: "target-token", to: 0, actionId: "action:reduce"}}]);
+    {"target-token": {target: "target-token", to: 0, amount: 6, actionId: "action:reduce"}}]);
   assert.ok(["melee", "weapon", "hit", "damage:slashing"].every(tag => event.tags.includes(tag)), event.tags.join());
   assert.deepEqual(event.data.damageTypes, ["slashing"]);
+});
+
+test("what a reaction took off a hit is dealt back, never more than there was to take", async t => {
+  const [reduce, redirect] = reduceAndRedirect(10);
+  redirect.system.definition.damage[0].expression = {type: "context", path: "event.data.reducers.{self}.amount"};
+  const {sourceActor, gm, player, intent} = counterattackFixture(t, {holderItems: [reduce, redirect]});
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(sourceActor.system.resources.health.value, 14, "of 20: the hit's 6, not the reduction's 10");
 });
 
 for ( const [name, reduceDamage, left] of [["4 off its fire only", {dice: {type: "constant", value: 4}, types: ["fire"]}, 23],

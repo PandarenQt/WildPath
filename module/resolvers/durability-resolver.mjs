@@ -246,6 +246,16 @@ export function revertActorDurabilityMutationPlan(liveSystem, committed, landedS
   return updates;
 }
 
+/**
+ * A committed healing plan with the Hit Points its creature then had (`landed`), where its own rules made them other than
+ * planned (a bonus to healing received, no healing at all): what it regained (regainedOf). The same plan otherwise.
+ */
+export function landedHealingPlan(plan, landedSystem) {
+  if ( (plan?.type !== DURABILITY_CHANGE_TYPES.HEALING) || !Object.hasOwn(plan.updates ?? {}, plan.path) ) return plan;
+  const landed = resolveActorResourceRef(landedSystem, plan.resourceId)?.current;
+  return ((landed == null) || (landed === plan.to)) ? plan : {...plan, landed};
+}
+
 /* -------------------------------------------- */
 
 /** `deferEndings`: inside a transaction, its update ends no `temporaryHealthGone` effect; the transaction's afterCommit does. */

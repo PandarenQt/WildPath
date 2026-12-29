@@ -177,7 +177,8 @@ export function fillContextPaths(expression, numbers, parent=null) {
  * not every target's together; its dealer, caught in its own blast, still reads all it dealt. So with the damage of each
  * type (`event.data.damageByType.<type>`, 0 for one not dealt), its Hit Points across it (`event.data.health.to`) and what
  * the damage dice show (`event.data.dice.*`), which stays unfilled when no face is known; and with any other number of the
- * event at its path (`attackResults.0.margin`, `attackResolution.hits.length`), `relations.{self}.*` being `tokenId`'s.
+ * event at its path (`attackResults.0.margin`, `attackResolution.hits.length`), `relations.{self}.*` being `tokenId`'s, as
+ * `reducers.{self}.*` is what its reaction took off the damage.
  */
 export function withEventNumbers(definition, event, tokenId=null) {
   if ( !definition || !JSON.stringify(definition).includes("\"event.data.") ) return definition;
@@ -186,6 +187,7 @@ export function withEventNumbers(definition, event, tokenId=null) {
   const told = Number.isFinite(own?.damage) ? {...data, damage: own.damage, damageByType: own.damageByType, dice: own.dice, health: own.health ?? data.health} : data;
   return fillContextPaths(definition, Object.fromEntries([
     ...numbersUnder("event.data", told), ...numbersUnder("event.data.relations.{self}", data.relations?.[tokenId]),
+    ...numbersUnder("event.data.reducers.{self}", data.reducers?.[tokenId]),
     ...(told.damageByType ? [["event.data.damageByType.*", 0]] : [])]));
 }
 
