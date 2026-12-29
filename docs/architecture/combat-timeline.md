@@ -250,7 +250,7 @@ and the world time it arrived. It is ignored 8 hours after that and cleared by a
 the tool and the sheet). The dialog shows the party's highest count; a changed number counts for everyone. By vehicle: vehicles-and-mythic.md. Optional since 2026-12-29 (`journeyOptions`): a terrain factor, the slowest member's Speed, a save each hour or once (`trial`), a foraging check (`forage`), and encounter rolls (`encounterRolls`, GMs only). shortcut: navigation and what else a forager finds are the GM's.
 **Supplies (2026-12-29).** With the world setting `travelSupplies` (off by default) each traveler, on foot or aboard, uses a day's food and a day's
 water once in 24 hours of world time (`flags.wildpath.fedAt`; `module/helpers/supplies.mjs`): gear with `system.supply` `"food"` or `"water"`, `system.supplyPerDay` of it (1; a pint of water
-8), its own first, then what the others have over. One without enough of either gains 1 Exhaustion level; a successful forager needs none. The converter marks
+8), its own first, then what the others have over. One without enough of either gains 1 Exhaustion level; a successful forager and the dead need none. "Refresh items" fills the two fields on gear from before them. The converter marks
 rations and fresh water. shortcut: only journeys use supplies, not days in camp, and a vehicle's cargo is not read. Live (14.369): 9 hours at a Fast
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
 

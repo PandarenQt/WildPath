@@ -6925,10 +6925,10 @@ function ownAttack(document, {id, beside, img, description, source, options}) {
   });
 }
 
-/** The gear Item a dnd5e document becomes: what its owner equips, with its rules and the Actions (`grants`, ids) it brings. */
 /** The day's food and water (`system.supply`, helpers/supplies.mjs) by their identifier: a gallon of water, 8 pints, a day. */
 const SUPPLIES = {rations: {supply: "food"}, "water-pint": {supply: "water", supplyPerDay: 8}, "water-fresh-pint": {supply: "water", supplyPerDay: 8}};
 
+/** The gear Item a dnd5e document becomes: what its owner equips, with its rules and the Actions (`grants`, ids) it brings. */
 export function gearOf(document, {id, img, description, source, notes=[], ruleElements=[], grants=[]}) {
   const {system} = document;
   return {_id: id, _key: `!items!${id}`, name: document.name, type: "gear", img,

@@ -47,11 +47,11 @@ export function daysMeals(eaters, actors=eaters) {
 /**
  * The day's food and water of `actors` on a journey from `now` to `until` (world time), once in 24 hours
  * (`flags.wildpath.fedAt`, when its last day of supplies began). One of `foraged` finds its own; one without enough food or
- * water gains 1 Exhaustion level. Returns the names of those who went without.
+ * water gains 1 Exhaustion level, unless it is immune. The dead need none. Returns the names of those who gained it.
  */
 export async function eatAndDrink({actors, now, until, foraged=[]}) {
   const since = actor => until - (actor.flags?.wildpath?.fedAt ?? -Infinity);
-  const due = actors.filter(actor => (since(actor) > DAY) || (since(actor) < 0));
+  const due = actors.filter(actor => !actor.statuses?.has?.("dead") && ((since(actor) > DAY) || (since(actor) < 0)));
   const {left, hungry} = daysMeals(due.filter(actor => !foraged.includes(actor)), actors);
   for ( const [item, quantity] of left ) await item.update({"system.quantity": quantity});
   for ( const actor of due ) {
@@ -59,6 +59,7 @@ export async function eatAndDrink({actors, now, until, foraged=[]}) {
     const last = actor.flags?.wildpath?.fedAt ?? -Infinity;
     await actor.setFlag("wildpath", "fedAt", (last + DAY > now) && (last + DAY <= until) ? last + DAY : now);
   }
-  for ( const actor of hungry ) await actor.toggleCondition("exhaustion");
-  return hungry.map(actor => actor.name);
+  const worn = hungry.filter(actor => !actor.getConditionImmunities?.().includes("exhaustion"));
+  for ( const actor of worn ) await actor.toggleCondition("exhaustion");
+  return worn.map(actor => actor.name);
 }

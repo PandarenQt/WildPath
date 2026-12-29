@@ -110,5 +110,9 @@ export function refreshChanges(source, packSource) {
   // When its spells may be replaced, the same way.
   const swaps = Object.entries(packSource.system?.spellcasting?.swaps ?? {}).filter(([kind, when]) => when && !source.system?.spellcasting?.swaps?.[kind]);
   for ( const [kind, when] of swaps ) system[`spellcasting.swaps.${kind}`] = when;
+  // Gear from before supplies: the day's food or water it is, the same way.
+  if ( packSource.system?.supply && !source.system?.supply ) {
+    Object.assign(system, {supply: packSource.system.supply, supplyPerDay: packSource.system.supplyPerDay ?? 1});
+  }
   return (Object.keys(system).length || Object.keys(flags).length) ? {system, flags} : null;
 }

@@ -221,6 +221,12 @@ test("a journey's supplies: a day's food and water in 24 hours, its own first, t
   await time.advance(8 * 3600);
   assert.deepEqual([(await go(8)).unfed, worn], [["Ana", "Bo", "Cy"], ["Ana", "Bo", "Cy"]], "4 pints are nobody's day; no level twice for one lack of water");
   assert.deepEqual([rations.system.quantity, pints.system.quantity], [0, 4]);
+  // The dead use none, and one immune to Exhaustion gains none.
+  await time.advance(24 * 3600);
+  [rations.system.quantity, pints.system.quantity] = [3, 0];
+  ana.statuses = new Set(["dead"]);
+  cy.getConditionImmunities = () => ["exhaustion"];
+  assert.deepEqual([(await go(8)).unfed, rations.system.quantity], [["Bo"], 1]);
   // Left out, nothing is used and nobody is named.
   assert.equal((await go(24, {supplies: false})).unfed, undefined);
 });

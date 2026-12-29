@@ -21,6 +21,14 @@ test("a refresh takes what the converter writes and keeps what play changed", ()
     {type: "action", system: {...packed.system, active: false}, flags: {}}, "another type: the copy's whole system, with what play changed");
 });
 
+test("gear from before supplies is told it is food or water; one the table set stays", () => {
+  const gear = system => ({type: "gear", system, flags: {}});
+  const pint = gear({supply: "water", supplyPerDay: 8});
+  assert.deepEqual(refreshChanges(gear({supply: "", supplyPerDay: 1}), pint).system, {supply: "water", supplyPerDay: 8});
+  assert.equal(refreshChanges(gear({supply: "water", supplyPerDay: 4}), pint), null);
+  assert.equal(refreshChanges(gear({supply: "food", supplyPerDay: 1}), gear({supply: "", supplyPerDay: 1})), null);
+});
+
 test("the same data stored in another field order, or with HTML line breaks written another way, does not differ", () => {
   const data = (system, flags) => ({type: "action", system, flags: {wildpath: flags}});
   const world = data({definition: {damage: [{type: "fire", faces: 6}], id: "f"}, description: "<p>a<br>b</p>"}, {source: {type: "spell", id: "f"}});

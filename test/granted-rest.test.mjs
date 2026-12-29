@@ -78,7 +78,7 @@ test("owed levels go when the effect that owes them ends, on the active GM, and 
 
 test("whom an Action rests: those that failed its save, each less the pools it paid with, once on the active GM", async t => {
   const said = [], rested = [];
-  setGlobals(t, {game: world, ChatMessage: {create: async data => said.push(data), getWhisperRecipients: () => []}, foundry: {utils: {escapeHTML: String}}});
+  setGlobals(t, {game: world, ChatMessage: {create: async data => said.push(data), getWhisperRecipients: () => [], getSpeaker: ({actor}) => ({alias: actor.name})}, foundry: {utils: {escapeHTML: String}}});
   const actors = Object.fromEntries(["Actor.ana", "Actor.bo"].map(uuid => [uuid, {uuid, name: uuid, hasPlayerOwner: true, restBenefits: () => true,
     rest: async (kind, {granted}) => { rested.push([uuid, kind, granted]); return true; }}]));
   const state = {actionDefinition: {rest: "shortRest"}, source: {actorRef: "Actor.ana"}, targets: [{actorRef: "Actor.ana"}, {actorRef: "Actor.bo"}, {actorRef: "Actor.bo"}],
@@ -89,6 +89,25 @@ test("whom an Action rests: those that failed its save, each less the pools it p
   await grantRests({state}, {...ports, game: world});
   assert.deepEqual(rested, [["Actor.ana", "shortRest", ["horn"]], ["Actor.bo", "shortRest", []]]);
   assert.match(said[0].content, /REST\.Granted/u);
+  // As its resolution leaves them: targets picked at a prompt or by an area, and those that failed its save.
+  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const target = {id: "bo", actorId: "bo", actorRef: "Actor.bo", uuid: "Actor.bo", tokenId: "tok"};
+  const planned = planStagedActionResolution({id: "r", actorSystem: {resources: {}, pools: []}, source: {actorId: "ana", tokenId: "ana"}, targets: [target],
+    action: {id: "n", type: "action", name: "Nap", system: {active: true, ruleElements: [], definition: {schemaVersion: 1, id: "action:nap", label: "Nap",
+      costs: {allOf: []}, targeting: {type: "single", count: 1}, rest: "longRest"}}}}).state;
+  const saved = {actionDefinition: {rest: "longRest", save: {}}, results: {saveResolution: {results: [
+    {ok: true, success: false, target: {id: "bo", uuid: "Actor.bo", actorId: "bo", tokenId: "tok"}}, {ok: true, success: true, target: {uuid: "Actor.ana"}}]}}};
+  for ( const settled of [planned, saved] ) {
+    rested.length = 0;
+    await grantRests({state: settled}, {...ports, game: world});
+    assert.deepEqual(rested, [["Actor.bo", "longRest", []]]);
+  }
+  // A creature no player owns is told to the GMs alone, not beside the others.
+  said.length = 0;
+  actors["Actor.bo"].hasPlayerOwner = false;
+  globalThis.ChatMessage.getWhisperRecipients = () => [{id: "gm"}];
+  await grantRests({state}, {...ports, game: world});
+  assert.deepEqual(said.map(({speaker, whisper}) => [speaker.alias, whisper]), [["Actor.ana", []], ["Actor.bo", ["gm"]]]);
 });
 
 test("the parts are refused when wrong, kept when right, and shown in the Builder", () => {

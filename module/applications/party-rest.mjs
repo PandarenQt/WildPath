@@ -12,6 +12,7 @@ import {restTags} from "../helpers/combat.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {partyMembers} from "../helpers/related-creatures.mjs";
+import {normalizeTargetRef} from "../helpers/target-contexts.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
 
 export const REST_CASTING_QUERY = "wildpath.restCasting";
@@ -300,7 +301,8 @@ export async function announceRest(kind, actors, key="WILDPATH.REST.PartyRested"
 export async function grantRests({options, state}, {game=globalThis.game, fromUuid=globalThis.fromUuid}={}) {
   const definition = state?.actionDefinition;
   if ( !definition?.rest || !game?.user?.id || (game.users?.activeGM?.id !== game.user.id) ) return [];
-  const targets = [...new Set(rolledTargets(state, definition).map(target => target?.actorRef).filter(Boolean))];
+  // One that rolled, or was picked at a prompt, keeps its Actor's uuid alone.
+  const targets = [...new Set(rolledTargets(state, definition).map(target => normalizeTargetRef(target ?? {}).uuid ?? target?.actorRef).filter(Boolean))];
   const paid = (state.mutationPlans ?? []).filter(plan => plan?.type === "resourcePayment");
   const rested = [];
   for ( const uuid of targets ) {
@@ -309,7 +311,11 @@ export async function grantRests({options, state}, {game=globalThis.game, fromUu
       .flatMap(({plan}) => (plan?.payments ?? []).map(({resourceId}) => resourceId));
     if ( actor?.restBenefits?.(definition.rest, {limited: false}) && await actor.rest(definition.rest, {granted: spent}) ) rested.push(actor);
   }
-  if ( rested.length ) await announceRest(definition.rest, rested, "WILDPATH.REST.Granted");
+  // Told apart: a creature no player owns is named to the GMs alone, whoever else it helped.
+  for ( const owned of [true, false] ) {
+    const told = rested.filter(actor => Boolean(actor.hasPlayerOwner) === owned);
+    if ( told.length ) await announceRest(definition.rest, told, "WILDPATH.REST.Granted");
+  }
   return rested;
 }
 
