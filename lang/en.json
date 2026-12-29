@@ -728,7 +728,7 @@
       "Ridden": "Ridden",
       "RiddenControlled": "Ridden (controlled)",
       "FallingOff": "Falling Off",
-      "TooSmall": "A mount must be at least one size larger than its rider.",
+      "TooSmall": "Only a creature at least one size larger than you.",
       "Extinguish": "Extinguish",
       "Disarm": "Disarm Trap",
       "EscapeHold": "Which hold",

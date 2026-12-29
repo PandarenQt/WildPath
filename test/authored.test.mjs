@@ -720,3 +720,18 @@ test("a pool taken away is not still used by a rule that names its gear, which i
   entry.ruleElements[0].data.action.costs = {allOf: [{capability: "@{item}", amount: 1}]};
   assert.match(applyEntry(document, result, entry).problems.join(), /still names the pool "test-blade"/);
 });
+
+test("what reads an extra damage rule's dice by its id as written reads the rule it became, and a damage part's own id stays", () => {
+  const [document, result] = blade();
+  const read = path => ({atLeast: {path: `event.data.dice.parts.${path}.maximum`, value: 1}});
+  const spark = {id: "spark", type: "ExtraDamage", data: {domains: ["damage"], expression: dice(1, 4), damageType: "fire"}};
+  const entry = {attackRules: [spark], ruleElements: [{type: "Trigger", data: {kind: "reaction", event: "damage.applied", match: {phase: "interrupt", sourceTokenId: "{self}"}, policy: "always",
+    triggerPredicate: {all: [read("spark"), read("base")]}, action: {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}, damage: [{expression: dice(1, 4), damageType: "fire"}]}}}]};
+  const {ok, problems, result: made} = applyEntry(document, result, entry);
+  assert.deepEqual([ok, problems], [true, []]);
+  const [gear, attack] = made.items, [{id}] = attack.system.ruleElements;
+  assert.notEqual(id, "spark");
+  assert.deepEqual(gear.system.ruleElements[0].data.triggerPredicate.all, [read(id), read("base")]);
+  // Two rules of one written id: which is meant can't be told.
+  assert.match(applyEntry(document, result, {...entry, attackRules: [spark, {...spark, data: {...spark.data, damageType: "cold"}}]}).problems.join(), /2 rules are called "spark"/);
+});

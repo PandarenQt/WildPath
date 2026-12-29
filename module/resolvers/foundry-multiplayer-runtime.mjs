@@ -151,7 +151,7 @@ import {createTakeBack} from "../adapters/foundry-v14-take-back.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
-import {castsWithSlot, configurationDeclined, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
+import {castsWithSlot, configurationDeclined, drawnChoiceValue, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {zeroHpFor, zeroHpAgainst, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -1928,9 +1928,11 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     }
     // `statuses`: each effect giving one of them, or given by the Action of that id, with every other effect its use gave from the same source (its effect
     // group: Hypnotic Pattern's Incapacitated beside its Charmed); a status toggled by hand has no group but itself.
-    const groups = new Set(effects.filter(effect => effectMarks(effect).some(mark => statuses.has(mark)))
+    // One this very use has just given stays: a mode set anew ends the mode before it.
+    const earlier = effect => !state.id || !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
+    const groups = new Set(effects.filter(effect => earlier(effect) && effectMarks(effect).some(mark => statuses.has(mark)))
       .map(effectGroupKey));
-    for ( const effect of actor.effects ) if ( groups.has(effectGroupKey(effect)) && !ids.includes(effect.id) ) ids.push(effect.id);
+    for ( const effect of actor.effects ) if ( earlier(effect) && groups.has(effectGroupKey(effect)) && !ids.includes(effect.id) ) ids.push(effect.id);
     // Above the level it was cast at: its caster's check for each.
     for ( const entry of beyond.filter(entry => entry.actor === actor) ) if ( await check(entry) ) ids.push(entry.effect.id);
     if ( ends.instead ) {
@@ -2157,7 +2159,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
   if ( !spec || (typeof actor?.transform !== "function") ) return null;
   if ( spec.revert ) return actor.revertTransformation();
   const origin = options?.action?.uuid ? {concentrationOrigin: options.action.uuid} : {};
-  const formRef = chosenFormRef(spec, state.configuration?.choices);
+  const formRef = chosenFormRef(spec, state.configuration?.choices) ?? drawnChoiceValue(state, spec.choiceId);
   const [host] = (spec.formFrom === "target") ? outcomeTargets(state, state.actionDefinition, "failure") : [];
   // A possession whose every target made its save does nothing.
   if ( spec.formFrom && !host ) return null;

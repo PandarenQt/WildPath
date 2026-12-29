@@ -6,6 +6,7 @@ import {areaCovers} from "./foundry-v14-persistent-areas.mjs";
 import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expressions.mjs";
 import {resolveActorAttackStatistic} from "../helpers/combat-statistics.mjs";
 import {controllerPaid, withGrantedCastingAbility} from "../helpers/action-definitions.mjs";
+import {drawnChoiceValue} from "../helpers/action-configuration.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -737,7 +738,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     }
     const choices = (state?.configuration as {choices?: unknown} | undefined)?.choices;
     const chosen = !spec.choiceId ? null : Array.isArray(choices) ? choices.find(entry => entry?.id === spec.choiceId) : null;
-    const ref = String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? "");
+    const ref = String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? drawnChoiceValue(state, spec.choiceId) ?? "");
     const source = (copied?.actor ?? await fromUuid(ref)) as SummonActor | null;
     // A copy's size and turn are read from its original; the copy itself is made once the old ones (`limit`) are gone.
     const base = (copied || !source) ? source : await worldActor(source);

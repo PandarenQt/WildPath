@@ -137,6 +137,20 @@ test("condition effect commit adapter rolls stacking updates back to the previou
   assert.equal(actor.effects[0].duration, null);
 });
 
+test("a levelled condition given by an Action is named in the table's language, with its level", async () => {
+  const kept = globalThis.game;
+  globalThis.game = {i18n: {localize: key => ({"WILDPATH.CONDITIONS.Exhaustion": "Exhaustion"})[key] ?? key}};
+  try {
+    const actor = actorWithEffects([]);
+    const commit = await commitConditionEffectMutationPlan(actor, {type: "conditionEffect", conditionId: "exhaustion", levels: 1, action: "create",
+      stacking: true, maxLevel: 6, definition: {name: "WILDPATH.CONDITIONS.Exhaustion"}, metadata: {}});
+    assert.equal(commit.ok, true);
+    assert.equal(actor.effects[0].name, "Exhaustion (1)");
+  } finally {
+    globalThis.game = kept;
+  }
+});
+
 test("an Action's commit operation rides on the effects it updates and creates, for the hooks that answer them", async () => {
   const run = async options => {
     const actor = actorWithEffects([{id: "effect-exhaustion", name: "Exhaustion (4)", system: {type: "exhaustion", level: 4}}]);

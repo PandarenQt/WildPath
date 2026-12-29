@@ -597,7 +597,9 @@ export function effectEntrySkip(request, entry, damagedTargets=null, stateOf=nul
   if ( request.predicate ) {
     const seen = stateOf ? stateOf(entry.target) : null;
     if ( !seen ) return {code: "EFFECT_PREDICATE_UNREADABLE", reason: `No creature to judge ${request.id}'s predicate on.`, target: entry.target};
-    const result = evaluatePredicate(request.predicate, {...(entry.targetContext ?? {}), tags: entry.targetContext?.tags ?? entry.target?.tags,
+    // Its size and side are its target's own where the context names neither.
+    const result = evaluatePredicate(request.predicate, {size, disposition: entry.target?.disposition ?? null, ...(entry.targetContext ?? {}),
+      tags: entry.targetContext?.tags ?? entry.target?.tags,
       ...attackCounts(attackResolution, (request.appliesTo === "source") ? null : entry.target, entry.targetContext?.instance), ...seen});
     if ( !result.ok ) return {reason: result.reason ?? "predicate failed", target: entry.target};
   }

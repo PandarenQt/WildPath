@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {resolveActionEffects, shouldResolveEffects} from "../module/resolvers/action-resolver.mjs";
+import {resolveActionEffects, shouldResolveEffects, effectEntrySkip} from "../module/resolvers/action-resolver.mjs";
 import {applyItemOutcomes, armorBaseAC, destroyOne, makeNonmagical, owningItem, wearDown, wornDownItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {runAuthorityAction} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
@@ -567,4 +567,11 @@ test("a recharge gives nothing back to the pool that paid for it while its Item 
   };
   assert.deepEqual(await run("daily", ["charges", "daily"]), [{charges: 4}]);
   assert.deepEqual(await run("charges", ["charges"]), [{charges: 4}], "its only pool is what it refills");
+});
+
+test("an effect's predicate reads the size and side of a target chosen without an attack, where its context names neither", () => {
+  const held = target => effectEntrySkip({id: "choke", predicate: {all: [{oneOf: {path: "size", values: ["small", "medium"]}}, {equals: {path: "disposition", value: "enemy"}}]}},
+    {target, targetContext: {target, selected: true}}, null, () => ({actorSystem: {}})) === null;
+  assert.deepEqual([held({id: "a", size: "medium", disposition: "enemy"}), held({id: "a", size: "large", disposition: "enemy"}),
+    held({id: "a", size: "small", disposition: "friendly"})], [true, false, false]);
 });

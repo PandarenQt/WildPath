@@ -186,12 +186,33 @@ function completeRules(list, prefix, look, taken=new Set()) {
     let id = base;
     for ( let more = 2; taken.has(id); more++ ) id = `${base}-${more}`;
     taken.add(id);
+    if ( rule.id && (normalizeRuleElementType(rule.type) === "ExtraDamage") ) look.extras?.set(rule.id, [...(look.extras.get(rule.id) ?? []), id]);
     const {data={}} = rule, made = {schemaVersion: 1, ...rule, id, data: {...data}};
     for ( const key of ["ruleElements", "rules"] ) if ( Array.isArray(data[key]) ) made.data[key] = completeRules(data[key], id, look);
     if ( isObject(data.action) ) made.data.action = completeDefinition(data.action, `action:${id}`, id, look);
     if ( isObject(data.area?.persistence) ) made.data.area = {...data.area, persistence: completePersistence(data.area.persistence, `action:${id}`, id, look)};
     return made;
   });
+}
+
+/**
+ * Extra damage's dice are read by its rule's id (`event.data.dice.parts.<id>`), which completeRules made longer: what names
+ * the id as written (`extras`: each written id's made ones) gets the made one. A damage part of that id is meant before a rule.
+ */
+function nameParts(items, extras, problems) {
+  const own = new Set(), walk = value => {
+    if ( !value || (typeof value !== "object") ) return;
+    if ( Array.isArray(value.damage) ) for ( const part of value.damage ) own.add(part?.id);
+    Object.values(value).forEach(walk);
+  };
+  walk(items.map(item => item.system));
+  for ( const item of items ) {
+    item.system = JSON.parse(JSON.stringify(item.system).replace(/(\bdice\.parts\.)([^."]+)(?=\.)/g, (path, start, id) => {
+      const made = own.has(id) ? [] : (extras.get(id) ?? []);
+      if ( made.length > 1 ) problems.push(`"${path}": ${made.length} rules are called "${id}"`);
+      return made.length ? `${start}${made[0]}` : path;
+    }));
+  }
 }
 
 /** The same for a lasting area's rules on its source and the Actions of its triggers. */
@@ -295,7 +316,7 @@ export function applyEntry(document, source, rawEntry) {
   const sources = items.map(item => item.flags.wildpath.source).filter(Boolean), {castBy: _castBy, ...spell} = sources[0] ?? {};
   const wildpath = {...first.flags.wildpath, source: sources.find(own => !own.castBy) ?? {...spell, id: document._id, type: document.type, license: document.system.source?.license || null,
     rules: document.system.source?.rules || spell.rules, identifier: document.system.identifier || slugify(document.name), subtype: document.system.type?.subtype || null}};
-  const description = first.system.description, look = {img: first.img, name: document.name};
+  const description = first.system.description, look = {img: first.img, name: document.name, extras: new Map()};
   const taken = new Set(items.flatMap(item => (item.system.ruleElements ?? []).map(rule => rule.id)));
   // Read before any Action goes: a pool only that Action spent is still the item's, for a new Action to spend.
   const converted = new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule]));
@@ -449,6 +470,7 @@ export function applyEntry(document, source, rawEntry) {
     if ( runs ) problems.push(`"${runs.name}" still runs "${item.name}", which is taken away`);
   }
 
+  nameParts(items, look.extras, problems);
   if ( problems.length ) return {ok: false, problems};
   problems.push(...problemsOf(items).filter(problem => !before.has(problem)));
   if ( problems.length ) return {ok: false, problems};

@@ -446,7 +446,8 @@ function shouldPersistLifecycleMetadata(plan) {
 
 function conditionDisplayName(plan, level) {
   const label = plan.definition?.name ?? plan.conditionId;
-  return plan.stacking && level != null ? `${label} (${level})` : label;
+  // Foundry translates a name that is a language key alone, not one with a level after it.
+  return plan.stacking && level != null ? `${globalThis.game?.i18n?.localize?.(label) ?? label} (${level})` : label;
 }
 
 function restoreUpdatesFromSnapshot(snapshot) {

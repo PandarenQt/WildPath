@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {readFileSync} from "node:fs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
@@ -39,6 +40,16 @@ test("Wild Shape turns its creature into the form the Player chose, after the Ac
   await applyActionTransformation({options: {actor}, state: {actionDefinition: WILD_SHAPE, configuration}},
     {fromUuid: async uuid => forms[uuid] ?? null});
   assert.deepEqual(actor.calls, [["transform", "Wolf", {status: "wild-shape"}]], "its status is the creature's while the form lasts");
+});
+
+test("a form its dice drew (one roll for all) is the form taken", async () => {
+  const actor = shifter();
+  const definition = {...WILD_SHAPE, draw: {choiceId: "form", formula: "1d2"}};
+  const drew = async drawResolution => applyActionTransformation({options: {actor}, state: {actionDefinition: definition, results: {drawResolution}}},
+    {fromUuid: async uuid => forms[uuid] ?? null, logger: {warn() {}}});
+  await drew({byTarget: {all: ["Actor.wolf"]}});
+  await drew(undefined);
+  assert.deepEqual(actor.calls, [["transform", "Wolf", {status: "wild-shape"}]]);
 });
 
 test("a fixed form keeps its policy, a revert Action returns the creature, and an unknown form changes nothing", async () => {
@@ -746,5 +757,24 @@ test("ends.fromSource reaches the user's own disabled effects and dismisses only
   tokens.wolf = summon("Actor.darkmantle");
   await run({spells: 9, fromSource: true}, "wolf");
   assert.deepEqual(dismissed, ["wolf"], "its own user's summon is dismissed");
+  delete globalThis.ChatMessage;
+});
+
+test("ends.statuses on an Action giving one of them ends the mode set before it, never the one it has just given", async () => {
+  const modes = {schemaVersion: 1, id: "action:mode", label: "Mode", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+    ends: {statuses: ["mode-low", "mode-high"]}, effects: [{id: "high", type: "effect", name: "Mode", slug: "mode-high", ruleElements: []}]};
+  const landed = planStagedActionResolution({id: "resolution:mode", actorSystem: {resources: {}, pools: []},
+    action: {id: modes.id, type: "action", name: modes.label, system: {definition: modes}}, source: {actorId: "hero"},
+    targets: [{id: "hero", actorId: "hero"}]}).state.mutationPlans.find(entry => entry.metadata?.resolutionIds);
+  assert.deepEqual(landed?.metadata.resolutionIds, ["resolution:mode"], "it remembers the use that gave it");
+  const given = (id, status, resolutionId) => ({id, name: id, statuses: new Set([status]),
+    flags: {wildpath: {conditionEffect: {sourceRef: "Actor.hero", metadata: {actionDefinitionId: "action:mode", resolutionIds: [resolutionId]}}}}});
+  const deleted = [];
+  const hero = {uuid: "Actor.hero", effects: [given("before", "mode-low", "resolution:earlier"), given("now", "mode-high", "resolution:mode")],
+    deleteEmbeddedDocuments: async (type, ids) => deleted.push(...ids)};
+  globalThis.ChatMessage = {create: async () => null};
+  await endEffectsOnTargets({state: {id: "resolution:mode", actionDefinition: modes, source: {tokenRef: "x"}, targets: [{tokenId: "hero"}]}},
+    {fromUuid: async () => ({parent: {tokens: {get: () => ({actor: hero, name: "Hero"})}}, actor: hero}), game: {scenes: []}});
+  assert.deepEqual(deleted, ["before"]);
   delete globalThis.ChatMessage;
 });

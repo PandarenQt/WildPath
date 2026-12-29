@@ -6636,6 +6636,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       flags: {wildpath: {source, conversion: {notes: [UNKNOWN_SPELL_NOTE]}}}});
   }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
+  // A wand or rod filed as a consumable (dnd5e's place for them before version 5) stays with its owner, who may attune to it.
   // So is a weapon that gives its holder something while held (a Staff of Fire's Resistance): its Actions alone would lose it.
   // One made from a base weapon gives it by its enchantment instead (Frost Brand).
   // One with nothing to hit with either (no damage in its data) is a thing its owner carries, as any other; of no kind of
@@ -6643,7 +6644,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const wielded = (document.type === "weapon") && !creature && (passive.length || (strikes.length && trait?.rules?.length)) && items.length
     && !items.some(item => item.system?.definition?.enchant);
   const bare = object && document.system.type?.value && !items.length && !testOffer && !rollModeOffer && !castOption;
-  if ( wielded || bare || (GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length)) ) {
+  if ( wielded || bare || (GEAR_TYPES.has(document.type) && !(isUsedUp(document) && items.length)) ) {
     // Not onto a left-out first activity's id (idTaken): a world copy's old grant of that Action would grant the gear again.
     const gearId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:gear`) : document._id;
     // Its training is its flag, no longer a note.
@@ -8729,6 +8730,8 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
 
 /** dnd5e Item types that are things a creature carries: WildPath gear. */
 export const GEAR_TYPES = new Set(["equipment", "consumable", "tool", "loot", "container"]);
+/** A consumable that is gone once used, so only its Actions: not a wand or rod, which dnd5e files as consumables before version 5. */
+const isUsedUp = document => (document.type === "consumable") && !["wand", "rod"].includes(document.system?.type?.value);
 
 /** An armor's kind (`light`, `medium`, `heavy`, `shield`), which armor training must name (G8); null for anything else. */
 export function armorKind(system) {

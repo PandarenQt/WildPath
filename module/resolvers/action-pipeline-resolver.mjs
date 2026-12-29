@@ -1033,8 +1033,10 @@ function createConfigurationStage() {
       const given = input.configuration ?? accepted?.response?.value;
       const configured = given?.configuration || given || {};
       const choices = configured.choices ?? configured.responses ?? (configured.effectiveDefinition ? {} : configured);
+      // A cost worked out from its event or its creature's pools (costsAtEvent) at that amount, so the payment planned here is
+      // the one the payment stage makes.
       const request = {
-        definition,
+        definition: {...definition, costs: costsAtEvent(definition.costs, state.sourceEvent, input.actorSystem) ?? definition.costs},
         actorSystem: input.actorSystem,
         choices,
         context,
@@ -3897,7 +3899,7 @@ function createHealingStage() {
  *   Strike's success answers (`attacked`, endEffectsWhenAttacked). So does one whose save repeats on damage, which that
  *   same hit's damage does not repeat (repeatSaveGroups), and one sustained by concentration: casting it again refreshes
  *   it in place, and the caster's earlier concentration, ending once this Action completes, must not end it
- *   (endEarlierConcentration).
+ *   (endEarlierConcentration). So does one of an Action that also `ends` statuses: it ends the earlier copy, never its own.
  * An entry lowering a condition's level (Greater Restoration's Exhaustion -1) ends part of an effect it did not make, so
  * it takes no `spellLevel` or `tags`: they would make the levels left its own.
  */
@@ -3927,7 +3929,7 @@ function landedEffects(effects, {save}, state) {
         ...(tags.length ? {tags: uniqueStrings([...strings(metadata?.tags), ...tags])} : {})
       }),
       ...((entry?.concentration || definition?.replacesEarlier || (repeat?.onDamage === true)
-        || effectEndings({definition, metadata}).length) ? {resolutionIds} : {})
+        || state.actionDefinition?.ends?.statuses || effectEndings({definition, metadata}).length) ? {resolutionIds} : {})
     };
     return Object.keys(landed).length ? {...entry, metadata: {...metadata, ...landed}} : entry;
   })};

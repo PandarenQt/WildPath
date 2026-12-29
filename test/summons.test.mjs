@@ -1282,3 +1282,13 @@ test("a summon whose spell ends by damage leaves when it takes some; one that fa
   assert.deepEqual(await run(steed, {dead: true}), [false, undefined, 0]);
   assert.deepEqual(await run({rounds: 3, fades: 10}, {turns: [[7, 1]]}), [true, 10, 1], "its time up, it fades too");
 });
+
+test("a summon whose creature its dice drew (one roll for all) brings the drawn one", async () => {
+  const {summons, tokens} = summonRig({uuid: "Actor.wolf"});
+  const configuration = [{id: "choice:beast", type: "option", options: [{id: "beast:bear", value: "Actor.bear"}, {id: "beast:wolf", value: "Actor.wolf"}]}];
+  const placed = await summons.afterResolution({options: {actor: {uuid: "Actor.caster", system: {}}}, state: {
+    source: {tokenRef: "Scene.s.Token.caster"}, results: {drawResolution: {byTarget: {all: ["beast:wolf"]}}},
+    actionDefinition: {configuration, draw: {choiceId: "choice:beast", formula: "1d2"}, summon: {choiceId: "choice:beast"}}}});
+  assert.equal(placed.length, 1);
+  assert.equal(tokens.size, 2, "the caster and the drawn creature");
+});

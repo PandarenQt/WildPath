@@ -494,3 +494,13 @@ test("a picked choice is not asked by the configuration; a draw is one of table,
       effects: [...definition.configuration[0].effects, {type: "add-effects", effects: []}]}]}]
   ]);
 });
+
+test("an Action with a choice pays a cost worked out from its creature's pool: all it holds, not the amount as written", () => {
+  const definition = {...chance({}), costs: {allOf: [{capability: "action", amount: 1},
+    {capability: "tails", amount: 1, amountExpression: {type: "resource-current", resource: "tails"}}]}};
+  const waiting = plan("resolution:tails", ["orc"], {definition, extra: {actorSystem: {resources: {action: {value: 1, max: 1}},
+    pools: [{id: "tails", value: 3, max: 3}]}}}).state;
+  assert.deepEqual(waiting.configuration.selectedPaymentPlan.resources.map(entry => [entry.resourceId, entry.amount]), [["economy.action", 1], ["tails", 3]]);
+  const state = answer(answer(waiting, "draw:all", {total: 5}), "damage-roll", {total: 4});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+});

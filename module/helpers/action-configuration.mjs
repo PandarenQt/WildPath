@@ -312,6 +312,13 @@ function summonCreatures({summon, configuration}) {
     : normalizeChoiceOptions((configuration ?? []).find(choice => choice.id === summon.choiceId)?.options).map(option => option.value ?? option.id);
 }
 
+/** What the option one shared roll drew for a choice names (`draw` without `perTarget`), as a picked option's value; null when none was. */
+export function drawnChoiceValue(state, choiceId) {
+  const id = (state?.actionDefinition?.draw?.choiceId === choiceId) ? state.results?.drawResolution?.byTarget?.all?.[0] : null;
+  const option = id ? (state.actionDefinition.configuration ?? []).find(choice => choice.id === choiceId)?.options?.find(entry => entry.id === id) : null;
+  return option ? (option.value ?? option.id) : null;
+}
+
 function collectChoiceDefinitions(actionDefinition) {
   // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked; one
   // picked for each creature (`draw.pick`) is asked there too, once its creatures are known.

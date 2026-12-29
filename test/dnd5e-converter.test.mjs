@@ -511,6 +511,14 @@ test("older dnd5e data (2014 modules, before activities) converts like the curre
   assert.deepEqual([wand({max: 7, per: "dawn", recovery: "1d6+1"}).recovery, wand({max: 7, per: "dawn", recovery: "1d6+1"}).regain],
     ["none", {longRest: {type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "constant", value: 1}]}}], "1d6 + 1 at dawn");
   assert.equal(wand({max: 3, per: "lr", recovery: ""}).recovery, "longRest");
+  // A wand or rod filed as a consumable is a thing its owner carries and attunes to, with its Actions; a potion is only its Actions.
+  const kept = value => convertItem({_id: "legacyKept000001", name: "Kept", type: "consumable", system: {...legacy, actionType: "util", attunement: "required",
+    type: {value}, activation: {type: "action", cost: 1}, uses: {max: 7, per: "dawn", recovery: "1d6+1"}}}, own).items;
+  for ( const value of ["wand", "rod"] ) {
+    const [gear, action] = kept(value);
+    assert.deepEqual([gear.type, gear.system.attunement, gear.flags.wildpath.grants, action.type], ["gear", "required", [action._id], "action"], value);
+  }
+  assert.deepEqual(kept("potion").map(({type}) => type), ["action"]);
   const cure = convertItem({_id: "legacyCure000001", name: "Cure", type: "spell", system: {...legacy, level: 1, actionType: "heal",
     activation: {type: "action", cost: 1}, range: {units: "touch"}, target: {value: 1, type: "creature"}, preparation: {mode: "prepared"},
     scaling: {mode: "level", formula: "1d8"}, damage: {parts: [["1d8 + @mod", "healing"]]}}}, own);

@@ -754,6 +754,7 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
   a roll against its Hit Points). It is written into the rolled formula (`1d100+30`), so physical dice add it as well; one
   that reads the target is added after the roll instead, since the formula would tell its roller that creature's Hit Points.
   Such a draw has no `noRepeat` and no `again`, and its bonus no dice.
+  A `transform` or `summon` whose `choiceId` is the draw's takes the form or creature one shared roll drew (`drawnChoiceValue`).
 - `{pick: true, choiceId, perTarget?}` (2026-11-29, gap-analysis area-pick): no dice; the Action's user picks the option
   in the same `action.draw` stage, for each creature with `perTarget` (one pick for all without), once its targets are
   known. Each pick is a `choice` request (`draw:<token>`, `draw:all` when shared) to its source's controller
@@ -1878,7 +1879,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
 - `{statuses: ["charmed", "frightened"]}` (2026-11-20, Q68): each effect giving one of those statuses, with every other
   effect on that creature from the same use (its effect group, `effectGroupKey`: the same Action's id and source), so
   Guarded Mind ends Hypnotic Pattern's Incapacitated beside its Charmed. Effects from another source are judged on their
-  own; a status toggled by hand has no group and ends alone. Only the target's copies end: a caster concentrating on the
+  own; a status toggled by hand has no group and ends alone. An effect this very use has just given stays
+  (`metadata.resolutionIds`), so a mode's Action ends the mode set before it. Only the target's copies end: a caster concentrating on the
   same spell over others keeps it on them (Q123's default). To keep a mark the same use gave (a cooldown on the same
   creature), tag the other effect (`metadata: {tags: ["glow"]}`) and end that one with `{tags: ["glow"]}`: tags end only the
   effects that have them. The authored check says where a mark would go too (`lostMarks`).
