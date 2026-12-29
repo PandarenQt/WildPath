@@ -13922,6 +13922,10 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     ...(splits ? {replacesSource: /\bone size smaller\b/iu.test(plainText(document)) ? {sizeSteps: -1} : true} : {}),
     ...(variant ? {variantChoiceId: variant.id} : {}),
     ...(rules.endsWithSummoner ? {endsWithSummoner: true} : {}),
+    // "The spell ends early if the steed takes any damage" (Phantom Steed; 2014 "or if the steed takes any damage"), and
+    // "When the spell ends, the steed gradually fades, giving the rider 1 minute to dismount".
+    ...(/\bthe spell ends\b[^.]*\bif the steed takes any damage\b/iu.test(plainText(document)) ? {endsWhen: "damaged"} : {}),
+    ...(/\bwhen the spell ends, the \w+ gradually fades, giving the rider 1 minute to dismount\b/iu.test(plainText(document)) ? {fades: 10} : {}),
     // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"); every other summon that
     // acts rolls its own Initiative (Q32's scope), a creature that "acts during your turn" (Primal Companion) too, though
     // its summoner pays for its commanded Actions (`controllerCosts`). Set outright, so its turn never depends on the

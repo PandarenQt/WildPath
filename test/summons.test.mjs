@@ -1227,3 +1227,38 @@ test("copyTarget's shape: one creature source, pools full or empty, and system o
   assert.equal(valid({actorRef: "Actor.wolf", leavesAtDeath: "yes"}), false);
   assert.equal(valid({actorRef: "Actor.wolf", dispellable: 1}), false);
 });
+
+test("a summon whose spell ends by damage leaves when it takes some; one that fades stays its rounds first, in a fight", async t => {
+  const said = [];
+  setGlobals(t, {foundry: {utils: {escapeHTML: text => text.replaceAll("<", "&lt;")}},
+    ChatMessage: {getSpeaker: () => ({}), create: async data => said.push(data.content)}});
+  const run = async (spec, {started=true, gm="gm", dead=false, hurt="t0", turns=[]}={}) => {
+    said.length = 0;
+    const combat = {id: "c", round: 4, turn: 1, started, combatants: [{id: "cc", tokenId: "caster", sceneId: "s"}]};
+    const users = {activeGM: {id: "gm"}};
+    const {tokens, summons, cast} = summonRig({uuid: "Actor.steed"}, {documents: {"Actor.t0": {uuid: "Actor.t0"}},
+      game: {combat, combats: [combat], users, i18n: {format: (key, data) => `${data.name} ${data.rounds}`}},
+      token: i => ({name: "<Steed>", actor: {uuid: `Actor.t${i}`, statuses: new Set(dead ? ["dead"] : [])},
+        async update(data) { for ( const [path, value] of Object.entries(data) ) this.flags.wildpath.summon[path.split(".").at(-1)] = value; }})});
+    await cast({count: 1, rounds: 600, ...spec});
+    users.activeGM = {id: gm};
+    const damage = () => summons.onDamaged(hurt ? [{actorRef: `Actor.${hurt}`}] : [], []);
+    await damage();
+    // Hurt again while it fades, nothing starts anew.
+    if ( tokens.has("t0") ) await damage();
+    for ( const [round, turn] of turns ) await summons.onTurnStart({...combat, round, turn});
+    return [tokens.has("t0"), tokens.get("t0")?.flags.wildpath.summon.rounds, said.length];
+  };
+  assert.deepEqual(await run({}), [true, 600, 0], "no such ending");
+  assert.deepEqual(await run({endsWhen: "damaged"}), [false, undefined, 0]);
+  assert.deepEqual(await run({endsWhen: "damaged"}, {gm: "other"}), [true, 600, 0], "the active GM alone");
+  assert.deepEqual(await run({endsWhen: "damaged"}, {hurt: null}), [true, 600, 0]);
+  const steed = {endsWhen: "damaged", fades: 10};
+  assert.deepEqual(await run(steed), [true, 10, 1], "told once");
+  assert.deepEqual(said, ["<p>&lt;Steed> 10</p>"]);
+  assert.deepEqual(await run(steed, {turns: [[14, 0]]}), [true, 10, 1]);
+  assert.deepEqual(await run(steed, {turns: [[14, 1]]}), [false, undefined, 1], "gone ten rounds later");
+  assert.deepEqual(await run(steed, {started: false}), [false, undefined, 0], "no rounds pass outside a fight");
+  assert.deepEqual(await run(steed, {dead: true}), [false, undefined, 0]);
+  assert.deepEqual(await run({rounds: 3, fades: 10}, {turns: [[7, 1]]}), [true, 10, 1], "its time up, it fades too");
+});

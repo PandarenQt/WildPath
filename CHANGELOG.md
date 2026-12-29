@@ -19,7 +19,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 2. Run **Refresh items from compendiums**. The list is long this time, because many texts changed. The lines below that say "refresh" work on existing characters and creatures only after this.
 3. Do these by hand, if they apply:
    - Creatures already in the world keep their old picture, name setting and bar. Import them again to get the new ones.
-   - Refreshing keeps the names of items. Rename what still says its name twice, such as "Breath Weapon (Breath Weapon (Cone))", if you like.
+   - Refreshing keeps the names of items. Refresh items lists the Actions whose name in the compendium is another, such as an old "Breath Weapon (Breath Weapon (Cone))". Check those you want renamed; none is checked for you.
    - Traps already on a map: refresh the trap item, then set the trap again.
    - A Paladin or Ranger who never chose a Fighting Style: undo levels back to level 2 and take them again. A Fighter can pick one at the next level.
    - A Hunter keeps Colossus Slayer until the player chooses.
@@ -34,7 +34,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Fighters, Paladins and Rangers choose their Fighting Style. Before, Level Up left the choice out without saying so. It now also says when a step has nothing left to choose.
 - An info button beside each spell, feat, feature and weapon mastery shows what it does while you choose.
 - Bards, Sorcerers and Warlocks can replace a spell and a cantrip when they gain a level, and Clerics and Druids a cantrip. After a Long Rest, Clerics, Druids, Paladins, Rangers and Wizards are offered a change of prepared spells, and Wizards of a cantrip. An Evoker is asked for one more Evocation spell at each new spell slot level. Homebrew classes can offer all of this. Refresh.
-- New spell slots, Hit Dice and uses from a level are ready at once, and Undo takes them back. A level cut off by a reload can be undone. Its Hit Points and ability scores can, rarely, stay behind.
+- New spell slots, Hit Dice and uses from a level are ready at once, and Undo takes them back. A level cut off by a reload can be undone whole, with its Hit Points and ability scores.
 - Ability points are no longer lost on a score near its maximum.
 - A spell the subclass chosen in the same window always gives can't be picked as well.
 - Starting armor and a Shield are worn at once when the character is trained with them.
@@ -89,6 +89,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The rings of Wall of Fire and Wall of Thorns are hollow.
 - Rug of Smothering, Chain Devil, Gray Ooze, Black Pudding, Pirate Captain and Ghoul use their special attacks and reactions. Escape works against a Giant Toad and others that grapple on a hit.
 - Dragons' Legendary Actions that cast a spell say so, and don't count as part of Multiattack.
+- Phantom Steed ends when the steed takes damage. In a fight the steed fades first and is gone after 1 minute, also when the hour is up. Outside a fight it leaves at once. Cast it again after the refresh.
 - The Nightmare's fire resistance is for its rider, and ends with the ride.
 - Creatures under Pipes of Haunting repeat their save.
 - About 40 more SRD items say on their sheet what is still by hand.
@@ -99,6 +100,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Hidden traps are found with Search, Study or Passive Perception, and disarmed with Disarm Trap. Players don't see a trap's level range. Refresh, and set traps again.
 - The GM can place a door, a chest or another breakable object.
 - Weapons, consumables and coins count in what you carry.
+- Paying takes coins the character has and makes change only when needed. Before, all coins left were turned into the largest kinds.
 - The Long Rest window names characters who rested less than 16 hours ago. If you rest with no GM connected, a message names what did not run.
 - Bastion facilities added together each cost their price, one that can't be paid for does not stay, and one can be deleted from the sheet.
 - Players read, and no longer change, the weight, price, slot and armor of gear, the kind and level of a Bastion facility, and the numbers of their class. Levels come from Level Up.
@@ -124,6 +126,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 **For GMs and module makers**
 
 - When control of a creature ends, a player gets back the ownership they had before.
+- Older worlds are cleaned once of an ownership setting that shut players out of creatures they had controlled. Nobody gets more access by it.
 - Passing time and resting no longer load every unlinked creature on every map.
 - The guide has a page for macros and modules, and lists every setting.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.

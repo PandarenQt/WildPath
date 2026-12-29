@@ -64,6 +64,8 @@ interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; c
   tags?: string[];
   /** What sends it away early (`summon.endsWhen`, read as an effect's), and the gear it came from (withCarrier). */
   endsWhen?: unknown; metadata?: {fromItem?: string};
+  /** The rounds its creature still stays once its spell has ended (`summon.fades`); null while it fades. */
+  fades?: number | null;
   /** The compendium creature it was imported from, so a Token brought back (undo) with its import gone imports it again. */
   sourceUuid?: string;
   /** A dispellable summon (a lasting spell's, or `summon.dispellable`): the level it was cast at, so Dispel Magic can end it (Q99 (f)). */
@@ -540,7 +542,42 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const sameCast = (flag: SummonFlag | undefined) => !!flag && casts.some(cast => (cast.at != null) && (cast.at === flag.at)
       && (cast.casterUuid === flag.casterUuid) && ((cast.actionId ?? null) === (flag.actionId ?? null)));
     const cast = [...scene.tokens].filter(token => sameCast(token.flags?.wildpath?.summon)).map(token => token.id);
-    await dismiss(scene, [...new Set([...tokenIds, ...cast])]);
+    await spellEnds(scene, [...new Set([...tokenIds, ...cast])]);
+  }
+
+  /**
+   * Their spell ended (its time up, Dispel Magic, a hurt steed): they leave, but one that `fades` stays that many rounds
+   * first, which everyone is told. A dead one leaves at once, and so does any outside a fight, where no rounds pass.
+   */
+  async function spellEnds(scene: SummonScene, tokenIds: string[]) {
+    const leaving: string[] = [];
+    for ( const id of tokenIds ) {
+      const token = scene.tokens.get(id);
+      const fades = Number(token?.flags?.wildpath?.summon?.fades) || 0;
+      const combat = token ? (combatOf(token, game) ?? game.combat) : null;
+      if ( !token?.update || !(fades > 0) || !combat?.started || deadCreature(token.actor) ) {
+        leaving.push(id);
+        continue;
+      }
+      await token.update({"flags.wildpath.summon.rounds": fades, "flags.wildpath.summon.createdAt": combatStart(combat),
+        "flags.wildpath.summon.endsWhen": null, "flags.wildpath.summon.fades": null});
+      const {ChatMessage, foundry} = globalThis as unknown as {ChatMessage?: {create(data: Data): Promise<unknown>; getSpeaker(data: Data): unknown};
+        foundry?: {utils: {escapeHTML(text: string): string}}};
+      if ( foundry && !token.hidden ) await ChatMessage?.create({speaker: ChatMessage.getSpeaker({token}),
+        content: `<p>${foundry.utils.escapeHTML(game.i18n?.format("WILDPATH.SUMMON.Fades", {name: token.name ?? "", rounds: String(fades)}) ?? "")}</p>`});
+    }
+    if ( leaving.length ) await dismiss(scene, leaving);
+  }
+
+  /** The summons an Action (its `tags`) damaged whose spell ends by it (`damaged`: a Phantom Steed); `targets`: damagedTargetsOf. */
+  async function onDamaged(targets: Array<{uuid?: string; actorRef?: string}>, tags: string[]) {
+    if ( !targets.length || !isActiveGM() ) return;
+    const documents = await Promise.all(targets.map(target => fromUuid(String(target.uuid ?? target.actorRef ?? "")))) as Array<{uuid?: string; actor?: {uuid?: string} | null} | null>;
+    const hurt = new Set(documents.map(document => document?.actor?.uuid ?? document?.uuid).filter(Boolean));
+    for ( const scene of game.scenes ?? [] ) {
+      const ended = [...scene.tokens].filter(token => hurt.has(token.actor?.uuid) && endsOn(token.flags?.wildpath?.summon, "damaged", tags)).map(token => token.id);
+      if ( ended.length ) await spellEnds(scene, ended);
+    }
   }
 
   /**
@@ -648,7 +685,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     state?: Data; killed?: readonly string[]}, used: {actorId?: string} = {}) {
     const definition = state?.actionDefinition as {label?: string; tags?: string[]; summon?: {actorRef?: string; choiceId?: string; variantChoiceId?: string; count?: number;
       counts?: Array<{actorRef?: string; count?: unknown}>; rounds?: number; concentration?: boolean; bonuses?: Data; spellLevel?: number; dispellable?: boolean;
-      limit?: number | Data; replacesSource?: boolean | {sizeSteps?: number}; endsWhen?: unknown; metadata?: {fromItem?: string}; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
+      limit?: number | Data; replacesSource?: boolean | {sizeSteps?: number}; endsWhen?: unknown; fades?: number; metadata?: {fromItem?: string}; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
       metadata?: {spellLevel?: number | null}; range?: {normal?: {value?: number}; distance?: {value?: number}} | null} | undefined;
     const spec = definition?.summon;
     const caster = options?.actor;
@@ -800,6 +837,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const summon: SummonFlag = {casterUuid: caster.uuid, kind: "summon", rounds: Number(spec.rounds) || null,
       createdAt: combatStart(combat), actionId, tags: actionTags(definition) as string[], at: Date.now(), ...(dispellable ? {castLevel: Number(castingLevel ?? spellLevel)} : {}),
       ...(spec.endsWhen ? {endsWhen: spec.endsWhen, ...(spec.metadata?.fromItem ? {metadata: {fromItem: spec.metadata.fromItem}} : {})} : {}),
+      ...(spec.fades ? {fades: spec.fades} : {}),
       ...(spec.endsWithSummoner ? {endsWithSummoner: true} : {}), ...(source?.pack ? {sourceUuid: source.uuid} : {})};
     // At most `limit` of its caster's from this Action (a Steel Defender, two Eldritch Cannons): the oldest go first.
     const limit = (spec.limit && (typeof spec.limit === "object")) ? Number(evaluate(spec.limit, {actor: caster, actorSystem: caster.system}).value)
@@ -1064,7 +1102,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     if ( !isActiveGM() ) return;
     for ( const scene of game.scenes ?? [] ) {
       const expired = [...scene.tokens].filter(token => summonExpired(token.flags?.wildpath?.summon, combat)).map(token => token.id);
-      if ( expired.length ) await dismiss(scene, expired);
+      if ( expired.length ) await spellEnds(scene, expired);
     }
   }
 
@@ -1097,5 +1135,5 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     } finally { await placed(); }
   }
 
-  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast};
+  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, onDamaged, turnHostile, dismiss, dismissCast};
 }

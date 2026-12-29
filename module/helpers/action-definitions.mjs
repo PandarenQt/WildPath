@@ -1765,8 +1765,8 @@ function validateDeathSaves({deathSaves, save}, errors) {
   }
 }
 
-/** The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, or its summoner too far. */
-const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar"]);
+/** The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, its summoner too far, or damage it takes. */
+const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar", "damaged"]);
 
 function validateSummon(summon, errors) {
   if ( !summon ) return;
@@ -1818,6 +1818,10 @@ function validateSummon(summon, errors) {
     if ( endings.length && endings.every(ending => SUMMON_ENDS_WHEN.includes(isPlainObject(ending) ? ending.when : ending)) ) {
       validateEndsWhen(summon.endsWhen, "summon.endsWhen", errors);
     } else errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.endsWhen", `A summon ends when: ${SUMMON_ENDS_WHEN.join(", ")}.`));
+  }
+  // The rounds its creatures stay once its spell has ended (a Phantom Steed fades for a minute).
+  if ( (summon.fades != null) && !(Number.isInteger(summon.fades) && (summon.fades > 0)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.fades", "A summon's fades is a whole number of rounds, 1 or more."));
   }
   // The lasting area each summoned creature carries (Flaming Sphere's flames): an emanation around it that lasts as it
   // does, so it has no concentration, duration or object of its own.

@@ -2259,7 +2259,7 @@ export const COMPLETION_STEPS = Object.freeze({
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
 export async function afterReactionCompleted({resolutionId, state: settled, actor, initiatorUserId}, {game, logger, automation, endings, areas, dying,
-  falling, pushes, steps=COMPLETION_STEPS}) {
+  falling, pushes, summons, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // A state's parts are frozen, and Foundry writes into the data a document is made from.
   const state = structuredClone(settled);
@@ -2280,6 +2280,7 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   await steps.endEffectsOnTargets({options: {actor}, state}, endings);
   // What its attack, save, damage, healing or being used ends (Turn Undead's turned creature hurt by an Opportunity Attack).
   await steps.endEffectsAfterAction({state, used: reactionUsed(state)}, {game});
+  await summons.onDamaged(damagedTargetsOf(state), actionCompletedEvent({state}).tags);
   // What ends with those it killed ends as it completes, not when its parent does: a parent it stops never completes.
   await dying.settleDeaths(killed, state.sourceEvent ?? {});
   // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
@@ -2340,6 +2341,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await masteries.afterResolution(event);
   await steps.endEffectsOnTargets(event, endings);
   await steps.endEffectsAfterAction(event, {game});
+  await summons.onDamaged(damagedTargetsOf(event.state), actionCompletedEvent(event).tags);
   await steps.endEffectsWhenChecked(event.options?.actor, event.state?.input?.check ?? null);
   const opponent = event.state?.input?.check?.opponent;
   if ( opponent?.roll ) await steps.endEffectsWhenChecked(event.options?.targetActors?.[opponent.roller?.actorRef], opponent);

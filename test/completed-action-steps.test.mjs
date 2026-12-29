@@ -6,7 +6,7 @@ import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "..
 
 const REPORTS = ["reportDropped", "reportTests", "raiseActionPoolChanges"];
 const ADAPTERS = {areas: ["reach", "create", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
-  falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution"], enchantments: ["afterResolution"],
+  falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution", "onDamaged"], enchantments: ["afterResolution"],
   teleports: ["afterResolution"], mounts: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
 const RETURNS = {"dying.afterResolution": ["Actor.killed"], "dying.droppedBy": ["dropped"], "summons.afterResolution": ["summoned"],
   actionCompletedFollowUps: {reported: true}};
@@ -44,7 +44,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
-  "teleports.afterResolution"];
+  "summons.onDamaged", "teleports.afterResolution"];
 
 test("a completed Action runs every step once, each finished before the next", async () => {
   const run = recording();
@@ -87,7 +87,7 @@ test("a completed reaction runs every step of its own once, each finished before
   await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
   assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
     "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "pushes.afterResolution",
-    "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportTests"]);
+    "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportTests", "summons.onDamaged"]);
   assert.deepEqual(run.early, []);
   assert.deepEqual(run.warned.sort(), [...REPORTS].sort());
 

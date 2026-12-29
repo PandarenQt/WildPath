@@ -407,11 +407,17 @@ summon of its user's, not only the one this item called; upgrade when a summon f
 ## Leaving early and turning (2026-12-25)
 
 `summon.endsWhen` sends a summon away early, read as an effect's `endsWhen` with its summoner as giver: `"itemGone"`,
-`"itemLost"`, `{when: "sourceFar", feet: 120}`, or a list of them. It is kept on the summon's flag, as is the gear that made it. The
+`"itemLost"`, `{when: "sourceFar", feet: 120}`, `"damaged"`, or a list of them. It is kept on the summon's flag, as is the gear that made it. The
 distance is judged as either ends a move, to the nearest of the summoner's Tokens on that Scene; with none there it is not
 judged. `ends: {control: "hostile"}` turns a summon on its summoner: its controllers are cleared and its Token's
 disposition set against the summoner's side (`turnHostile`, active GM), while its rounds, concentration and `endsWhen`
-still end it. A Trigger on its summoner runs such an Action on every summon of theirs (or those of `summonedBy`), and a
+still end it. `"damaged"` (2026-12-29) ends its spell when any Action or reaction deals it damage, as an effect's does
+(`onDamaged`; Hit Points typed on the sheet are no damage). `summon.fades` (additive, optional, a number of rounds) keeps
+its creatures that long after their spell ended by damage, its time or Dispel Magic (`spellEnds`), told in the chat; a dead
+one, and any outside a fight, where no rounds pass, leaves at once. Phantom Steed has both, read from its text by the
+converter: "The spell ends early if the steed takes any damage", "gradually fades, giving the rider 1 minute to dismount"
+(2014's wording too).
+A Trigger on its summoner runs such an Action on every summon of theirs (or those of `summonedBy`), and a
 drawn result does so by using an Action that has it (`uses`). Limit: a lost concentration still dismisses a summon.
 
 ## A stat block's kind (2026-12-06, gap cluster p-variant)
