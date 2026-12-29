@@ -22,6 +22,7 @@ import {durationSeconds} from "./combat-timeline.mjs";
 import {actsFromIssues, canActFrom} from "./acting-origin.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
+import {withCompendiumSpells} from "./spell-catalog.mjs";
 import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNull} from "./values.mjs";
 
 /**
@@ -356,9 +357,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   validateSummon(definition.summon, errors);
   validateEnchant(definition.enchant, errors);
-  if ( definition.grantItems && ((typeof definition.grantItems.choiceId !== "string") || !isPlainObject(definition.grantItems.options)) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "grantItems", "A grant names its choice and the Items of each option."));
-  }
+  validateGrantItems(definition, errors);
   if ( definition.storeSpell && !((typeof definition.storeSpell.choiceId === "string") && definition.storeSpell.choiceId
     && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)
     && [undefined, true, false].includes(definition.storeSpell.replaces)) ) {
@@ -452,6 +451,16 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
+    if ( choice?.optionsFrom?.type === "compendiumSpells" ) {
+      const {lists, school, level, minLevel, maxLevel} = choice.optionsFrom;
+      const levels = [level, minLevel, maxLevel].filter(value => value != null);
+      if ( ((lists != null) && !isNameList(lists)) || ((school != null) && !(school && (typeof school === "string")))
+        || !levels.every(value => Number.isInteger(value) && (value >= 0) && (value <= 9)) || ((level != null) && (levels.length > 1))
+        || ((minLevel ?? 0) > (maxLevel ?? 9)) ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `configuration.${index}.optionsFrom`,
+          "optionsFrom compendiumSpells takes lists (spell list names), school, and a level from 0 to 9, or minLevel and maxLevel."));
+      }
+    }
     if ( choice?.optionsFrom?.type === "pools" ) {
       const {amount, amountExpression, items} = choice.optionsFrom;
       const path = `configuration.${index}.optionsFrom`;
@@ -530,7 +539,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const mastered = withWeaponMastery(withAttackLimit(withExtraAttacks(stored, item), actor), actor);
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
-  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withSpentPools(withOwnSpells(withOwnWeapons(attacking, actor), item), actor), item), actor), actor);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withSpentPools(withCompendiumSpells(withOwnSpells(withOwnWeapons(attacking, actor), item), actor?.items ?? []), actor), item), actor), actor);
   // A held spell's slot was paid as it was readied: it is cast free at that level, whatever other ways it has.
   const held = (stored !== bound) ? readiedCast(actor) : null;
   const free = definition => (held ? atCastLevel(definition, held.level) : definition);
@@ -760,6 +769,34 @@ function rangeFactor(actor, domains, options) {
   return (actor.getStatistic(domains, options)?.applied ?? [])
     .filter(modifier => [...(modifier.domains ?? [])].some(domain => domains.includes(domain)) && Number.isFinite(modifier.value))
     .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
+}
+
+/** A list of one or more names. */
+const isNameList = value => Array.isArray(value) && (value.length > 0) && value.every(name => (typeof name === "string") && name);
+
+/**
+ * `grantItems`: the Items of its choice's option (`choiceId`, `options`), fixed ones (`items`), or the compendium spell its
+ * choice picked (`choiceId` alone). `quantity`, `lasts` and `replaces` make each use's Items a batch of their own.
+ */
+function validateGrantItems({grantItems: spec, configuration}, errors) {
+  if ( !spec ) return;
+  const wrong = (path, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `grantItems${path}`, reason));
+  const picks = !spec.options && (typeof spec.choiceId === "string")
+    && (configuration ?? []).some(choice => (choice?.id === spec.choiceId) && (choice.optionsFrom?.type === "compendiumSpells"));
+  if ( !isNameList(spec.items) && !picks && ((typeof spec.choiceId !== "string") || !isPlainObject(spec.options)) ) {
+    wrong("", "A grant names its choice and the Items of each option, or its items (uuids), or a choice of compendium spells.");
+  }
+  if ( (spec.items != null) && (!isNameList(spec.items) || spec.choiceId || spec.options) ) wrong(".items", "items is a list of uuids, without a choice or options.");
+  if ( (spec.quantity != null) && !(Number.isInteger(spec.quantity) && (spec.quantity >= 1)) ) {
+    if ( isPlainObject(spec.quantity) ) validateValueExpressionShape(spec.quantity, "grantItems.quantity", errors);
+    else wrong(".quantity", "quantity is a whole number of 1 or more, or a value expression.");
+  }
+  const lasts = spec.lasts;
+  if ( (lasts != null) && !(isPlainObject(lasts) && ((lasts.until != null) ? (["shortRest", "longRest"].includes(lasts.until) && (Object.keys(lasts).length === 1))
+    : (Number.isInteger(lasts.value) && (lasts.value >= 1) && (durationSeconds(lasts) > 0)))) ) {
+    wrong(".lasts", "lasts is {until: \"shortRest\" or \"longRest\"}, or {value: a whole number, units: rounds, minutes, hours or days}.");
+  }
+  if ( ![undefined, null, true, false].includes(spec.replaces) ) wrong(".replaces", "replaces is true or false.");
 }
 
 /**

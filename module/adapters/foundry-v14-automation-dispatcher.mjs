@@ -590,7 +590,7 @@ export async function breatheAgain(effect) {
  * finishes a rest) runs each of its automatic triggers as an authority Action on that creature. Only the active
  * GM dispatches; another client reports a rest through a user query, which the GM accepts for an owned Actor.
  */
-export function createFoundryAutomationDispatcher({ game, coordinator, resolveAction, logger = globalThis.console, fromUuid = null, dropToZero = null }) {
+export function createFoundryAutomationDispatcher({ game, coordinator, resolveAction, logger = globalThis.console, fromUuid = null, dropToZero = null, restEnded = null }) {
     let sequence = 0;
     // A swallower's Hit Points as each creature it swallowed starts its turn (`on: "swallowed"`), by swallower and creature.
     const swallowerHealth = new Map();
@@ -608,6 +608,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     async function dispatch(type, { actor, token = null, data = {}, owners = null, tags = [], targets = [], key = null, initiatorUserId = null, ancestry = null }) {
         if (!actor || !isActiveGM())
             return [];
+        if (type === AUTOMATION_EVENT_TYPES.REST_COMPLETED)
+            await restEnded?.(actor, data.restType);
         // An event the GM raises itself (a turn, an initiative) is a creature's: its Triggers' choices go to its player.
         initiatorUserId ??= playerOf(game, actor);
         // Read once: another dispatch raises `sequence` while this one waits, and an id used twice is a run skipped.

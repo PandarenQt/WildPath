@@ -574,6 +574,30 @@
   </fieldset>
 
   <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Grants.Legend"}}</legend>
+    {{#if b.values.grantsReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>{{else}}
+    <label>{{localize "WILDPATH.BUILDER.Grants.Items"}}
+      <input type="text" name="wildpath.builder.grants.items" value="{{b.values.grants.items}}"
+             placeholder="Compendium.wildpath.srd-items.Item..."></label>
+    {{#if b.values.grants.items}}
+    <label>{{localize "WILDPATH.BUILDER.Grants.Quantity"}}
+      <input type="text" class="formula" name="wildpath.builder.grants.quantity" value="{{b.values.grants.quantity}}"
+             data-tooltip="WILDPATH.BUILDER.Grants.QuantityHint" {{#if b.grantsError}}aria-invalid="true"{{/if}}></label>
+    {{#if b.grantsError}}<span class="field-error">{{b.grantsError}}</span>{{/if}}
+    {{> choice name="wildpath.builder.grants.lasts" from=b.choices.grantLasts selected=b.values.grants.lasts label="WILDPATH.BUILDER.Grants.Lasts"}}
+    {{#if b.grantsForTime}}
+    <label>{{localize "WILDPATH.BUILDER.Grants.Time"}}
+      <input type="number" name="wildpath.builder.grants.value" value="{{b.values.grants.value}}" min="1" step="1"></label>
+    <select name="wildpath.builder.grants.units" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+      {{selectOptions b.choices.grantUnits selected=b.values.grants.units localize=true}}</select>
+    {{/if}}
+    {{> checkbox name="wildpath.builder.grants.replaces" on=b.values.grants.replaces label="WILDPATH.BUILDER.Grants.Replaces"}}
+    {{/if}}
+    <p class="hint">{{localize "WILDPATH.BUILDER.Grants.Hint"}}</p>
+    {{/if}}
+  </fieldset>
+
+  <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Teleport.Legend"}}</legend>
     <label>{{localize "WILDPATH.BUILDER.Teleport.Distance"}}
       <input type="number" name="wildpath.builder.teleport.distance" value="{{b.values.teleport.distance}}" min="0" step="5"></label>

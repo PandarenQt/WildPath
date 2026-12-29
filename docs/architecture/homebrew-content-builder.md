@@ -328,6 +328,9 @@ Then (the second round):
 - **Ability scores** are a rule row ("An ability score": is at least / rises by / is at most / becomes).
 - **Teleport** ("Does it teleport its user?", up to N feet).
 - **Skill checks** are rule-row domains ("Stealth checks"), from `CONFIG.WILDPATH.SKILLS`.
+- **Items it gives** (2026-12-29): the Items by UUID, how many of each (a number or a formula), how long they last (for
+  good, until its user's rest, or a time) and whether new ones end the earlier ones (`grantItems`). Those a choice picks
+  are Advanced only.
 - **Summon:** the creature by UUID (its name is shown when it resolves), how many (1-20), rounds (blank: until
   dismissed), and concentration. A creature chosen when cast (`choiceId`) and bonuses by level stay Advanced.
 

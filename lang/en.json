@@ -869,7 +869,8 @@
       "AtLeast": "counts as {total}",
       "Whose": "{name}: {roll}",
       "AreaDuration": "{label}: how many rounds it lasts",
-      "SummonRounds": "{label}: how many rounds they stay"
+      "SummonRounds": "{label}: how many rounds they stay",
+      "GrantedQuantity": "{label}: how many it gives"
     },
     "ABILITYSCORES": {
       "Button": "Ability Scores",
@@ -2120,6 +2121,7 @@
         "restores": "Refills",
         "requires": "Requirements",
         "ends": "What it ends",
+        "grants": "Items it gives",
         "teleport": "Teleport",
         "push": "Push or pull",
         "reroll": "Damage dice rolled again",
@@ -2266,6 +2268,22 @@
         "RoundsHint": "A number, or a formula such as 1d4 or level. A round is 6 seconds, so 10 rounds are 1 minute.",
         "UntilDismissed": "until dismissed",
         "Hint": "Paste the creature's UUID: its sheet's header copies it. Leave it empty for no summon."
+      },
+      "Grants": {
+        "Legend": "Does it give its user Items?",
+        "Items": "Items (UUIDs, with commas)",
+        "Quantity": "How many of each",
+        "QuantityHint": "A number, or a formula such as 1d4 or level. Leave empty for what the Item has.",
+        "Lasts": "They last",
+        "Until": {
+          "NotSet": "for good",
+          "shortRest": "until the user's Short or Long Rest",
+          "longRest": "until the user's Long Rest",
+          "time": "for a time"
+        },
+        "Time": "How long",
+        "Replaces": "Giving new ones ends the earlier ones",
+        "Hint": "Items with an end still end when they are handed to someone else. A spell stays with its user."
       },
       "Teleport": {
         "Legend": "Does it teleport its user?",
@@ -2924,6 +2942,8 @@
       "Unidentified": "Unidentified item",
       "Destroyed": "{item} is destroyed.",
       "Dropped": "{name} drops {item}.",
+      "TemporaryGone": "Temporary items gone from {name}: {items}.",
+      "TemporaryStuck": "The temporary items of {name} could not be removed. Remove them by hand.",
       "Taken": "{taker} takes from {name}: {item}.",
       "Given": "{name} gets {item}.",
       "Recharged": "{item} regains charges: {amount}.",
@@ -3102,6 +3122,8 @@
       "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",
       "AreaLeavesNoCaster": "A section of {name} opened, but its caster's Token isn't on the Scene, so nothing was left in its space.",
       "AreaDurationUnread": "Wild Path: how long {name} lasts couldn't be worked out, so it lasts until it is ended.",
+      "GrantUnrolled": "Wild Path: {name} gave nothing, as the roll for how many was closed.",
+      "GrantMissing": "Wild Path: {name} could not find all the Items it gives.",
       "SummonRoundsUnread": "Wild Path: how long the creatures of {name} stay couldn't be worked out, so they stay until dismissed.",
       "AreaPressed": "{name} ended: a move carried its edge across a creature it keeps out or in.",
       "AreaSpentNoCaster": "{name} was set off, but its caster's Token isn't on the Scene, so the area it leaves wasn't made.",

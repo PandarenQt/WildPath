@@ -39,6 +39,7 @@ import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFound
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
+import {createFoundryTemporaryItems, grantBatch, isBatchGrant} from "../adapters/foundry-v14-temporary-items.mjs";
 import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
@@ -362,10 +363,14 @@ export function registerFoundryV14MultiplayerResolution({
     while ( timeWork.size ) await Promise.all(timeWork);
     return {ok: true};
   };
+  // Items given for a while end as time passes or their maker rests, whoever has them by then.
+  const temporaryItems = createFoundryTemporaryItems({game});
+  onTimePassed("TemporaryItems", worldTime => temporaryItems.onWorldTime(worldTime));
   // Items' and effects' automatic triggers: turns and rests reach them from Combat and Actor#rest.
   const automation = createFoundryAutomationDispatcher({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
     // Built below; only called as a turn ends.
-    dropToZero: actor => dying.dropToZero(actor), resolveAction});
+    dropToZero: actor => dying.dropToZero(actor), resolveAction,
+    restEnded: (actor, restType) => temporaryItems.onRest(actor, restType)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[AUTOMATION_QUERY] = automation.handleQuery;
   // The GM's Release of a stored cast (Contingency), pressed on another GM's client.
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[RELEASE_QUERY] = automation.handleRelease;
@@ -2991,17 +2996,25 @@ export async function recordAttackHostility({state}={}, {game=globalThis.game, f
 /**
  * An Action giving its creature the Items its choice picked (`grantItems`: Circle of the Land Spells, as each Long Rest
  * ends): once it completes, granted by the feature whose rule the Action is (or the Action Item itself), which keeps the
- * choice (`flags.wildpath.grantChoice.<choiceId>`) so a level-up brings its rows to the new level (grantItemsFor).
+ * choice (`flags.wildpath.grantChoice.<choiceId>`) so a level-up brings its rows to the new level (grantItemsFor). One with
+ * `items`, `quantity`, `lasts` or `replaces`, or a compendium spell its choice picked, gives a batch each time (grantBatch).
  */
 export async function grantChosenItems({options, state}={}, deps={}) {
   const spec = state?.actionDefinition?.grantItems;
   const actor = options?.actor ?? null;
   const value = spec ? chosenFormRef({choiceId: spec.choiceId}, state.configuration?.choices) : null;
-  if ( !spec?.options?.[value] || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
+  const batch = isBatchGrant(spec) && !configurationDeclined(state.configuration);
+  if ( !(batch || spec?.options?.[value]) || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
   const id = state.actionDefinition.id;
   const granter = [...(actor.items ?? [])].find(item => (item.system?.ruleElements ?? []).some(rule => rule?.data?.action?.id === id))
     ?? actor.items?.get?.(options.action?.id) ?? null;
   if ( !granter ) return null;
+  if ( batch ) {
+    // A picked spell must be one its choice offers: the value comes from the client that asked.
+    const offered = state.actionDefinition.configuration?.find(choice => choice?.id === spec.choiceId)?.options?.some(option => option?.value === value);
+    const uuids = spec.items ?? (spec.options ? grantedRows(actor, spec, value) : offered ? value.split(",") : []);
+    return uuids.length ? grantBatch(actor, granter, spec, uuids, {...deps, actionId: id, castLevel: castLevelOf(state)}) : null;
+  }
   if ( (granter.flags?.wildpath?.grantChoice?.[spec.choiceId] !== value) && (typeof granter.update === "function") ) {
     await granter.update({[`flags.wildpath.grantChoice.${spec.choiceId}`]: value});
   }
@@ -3051,17 +3064,21 @@ export async function releaseHeldSpell({options, state}={}) {
   await action.delete?.();
 }
 
+/** The Item uuids a `grantItems` option has up to its creature's `class` level; every row without a class. */
+function grantedRows(actor, spec, value) {
+  const level = !spec.class ? Infinity : (actor.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === spec.class)
+    .reduce((sum, entry) => sum + (Number(entry.level ?? entry.levels) || 0), 0);
+  return Object.entries(spec.options[value] ?? {}).filter(([at]) => Number(at) <= level).flatMap(([, uuids]) => uuids);
+}
+
 /**
  * The Items `granter`'s `grantItems` option `value` gives its creature: its rows up to the `class` level (every row
  * without one), granted by `granter`, so they go with it and a spell among them is always prepared. What the other options
  * gave before goes; what both give stays. Its Items' own Actions come with them (WildPathItem#addGrantedActions).
  */
 export async function grantItemsFor(actor, granter, spec, value, {fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
-  const rows = spec?.options?.[value];
-  if ( !rows ) return null;
-  const level = !spec.class ? Infinity : (actor.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === spec.class)
-    .reduce((sum, entry) => sum + (Number(entry.level ?? entry.levels) || 0), 0);
-  const wanted = Object.entries(rows).filter(([at]) => Number(at) <= level).flatMap(([, uuids]) => uuids);
+  if ( !spec?.options?.[value] ) return null;
+  const wanted = grantedRows(actor, spec, value);
   const offered = new Set(Object.values(spec.options).flatMap(entry => Object.values(entry ?? {}).flat()));
   const sourceOf = item => item._stats?.compendiumSource ?? null;
   const held = [...(actor.items ?? [])].filter(item => (item.flags?.wildpath?.grantedBy === granter.id) && offered.has(sourceOf(item)));
@@ -5582,7 +5599,7 @@ function needsActiveGM(action, actor, choices) {
   const used = configured ?? definition;
   // shortcut: a contest named against another creature (`check.contest.by`: an Escape) always waits for a GM, though one user
   // may own both; upgrade by checking that creature's owner when a table without a GM needs it.
-  return Boolean(used?.area?.persistence || used?.check?.contest?.by || isLockAction(action.uuid)) || ACTIVE_GM_PARTS.some(part => used?.[part]);
+  return Boolean(used?.area?.persistence || used?.check?.contest?.by || used?.grantItems?.replaces || isLockAction(action.uuid)) || ACTIVE_GM_PARTS.some(part => used?.[part]);
 }
 
 /**

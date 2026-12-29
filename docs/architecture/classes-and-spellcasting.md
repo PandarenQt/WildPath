@@ -527,6 +527,20 @@ needing Warlock levels was offered. Armor of Shadows was added.
     level; another spell does not. The feature keeps the land chosen (`flags.wildpath.grantChoice.<choiceId>`), so the
     level-up dialog adds a new druid level's row at once (`grantItemsFor`), and asks the land when the feature first comes
     (a druid made at level 3 or higher, or one just taking the Circle).
+  - **Items for a while (2026-12-29).** The same `grantItems` gives a batch each time its Action is used when it has any of
+    `items: [uuid, ...]` (fixed Items, no choice), `quantity` (a whole number or a ValueExpression, its dice rolled),
+    `lasts: {until: "shortRest" | "longRest"}` or `{value, units}` (rounds, minutes, hours, days), and `replaces: true`
+    (a newer batch of this Action ends the earlier one): `grantItems: {items: ["Compendium..."], quantity: {type: "dice",
+    number: 1, faces: 4}, lasts: {value: 1, units: "hours"}}`. Its choice may also be of compendium spells
+    (`optionsFrom: {type: "compendiumSpells"}`, [action-configuration.md](action-configuration.md)), then with `choiceId`
+    alone. `grantBatch` (foundry-v14-temporary-items) makes them: gear as one stack, another object as that many copies
+    (at most 20), a spell or a creature's own Action once. An object is not `grantedBy` its feature, so it can be handed
+    over; a spell is, so it is always prepared and stays. Items with an end carry it themselves
+    (`flags.wildpath.temporary: {batch, of, until?, expires?}`), so a stack with an end joins no other, and one given
+    away, stowed or dropped into the world still ends: the active GM looks for them in the whole world as world time
+    passes and as their maker rests (a Long Rest ends "shortRest" too; the holder's rest counts once the maker is gone),
+    before the rest's own Triggers give anew. The level-up dialog leaves such a grant alone.
+    shortcut: the clock set back brings none back, and one moved into a compendium does not end.
 - **The pool chosen pays.** A resource choice's option is paid from the pool it named (`resourceId` on the requirement),
   not from another pool with the same capability: Pact Magic slots chosen are not swapped for a level-1 slot.
 - **One spell slot per turn (2026-12-28, Q163 (b)).** The `oneSpellSlotPerTurn` world setting, off by default.

@@ -25,6 +25,7 @@ import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-aura
 import {actingOrigins, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
+import {loadSpellCatalog, wantsSpellCatalog} from "../helpers/spell-catalog.mjs";
 import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {otherForms} from "../helpers/crafting.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
@@ -155,6 +156,11 @@ export default class WildPathItem extends Item {
     const {grantedBy, grantedByEffect} = this.flags?.wildpath ?? {};
     const bound = grantedBy && grantedByEffect && definition?.tags?.includes("spell");
     if ( definition?.scroll || definition?.held || bound ) Object.assign(definition, castFromItem(definition));
+    // A compendium's own copy waits until a creature has it.
+    if ( this.actor && wantsSpellCatalog(this.system) ) {
+      if ( globalThis.game?.ready ) void loadSpellCatalog();
+      else globalThis.Hooks?.once?.("ready", () => void loadSpellCatalog());
+    }
     if ( globalThis.game?.user?.isGM !== false ) return;
     const hidden = hiddenBy(this);
     if ( !hidden ) return;

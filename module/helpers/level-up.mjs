@@ -291,6 +291,7 @@ export function choiceOptions(pool, items) {
  * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
  * creature already has (`owned`: compendium sources). A homebrew spell has no source id: each is a spell of its own. So is
  * a renamed copy in one of the world's compendiums, which keeps the source id; a book may name the SRD's spell otherwise.
+ * `spellLists` null is any list, or none.
  */
 export function spellChoiceOptions(entries, pool, owned) {
     const all = [...entries];
@@ -313,7 +314,7 @@ export function spellChoiceOptions(entries, pool, owned) {
             continue;
         }
         const level = Number(metadata?.spellLevel);
-        if (!fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)))
+        if (!fits(level) || (spellLists && !metadata?.spellLists?.some(list => spellLists.includes(list))))
             continue;
         if (!tagsAll.every(tag => entry.system?.definition?.tags?.includes(tag)))
             continue;

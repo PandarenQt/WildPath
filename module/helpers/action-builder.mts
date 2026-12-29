@@ -485,6 +485,11 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     summon: {creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: isExpression(d.summon?.rounds) ? formatFormula(d.summon.rounds) : d.summon?.rounds ?? null,
       concentration: d.summon?.concentration === true},
     summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
+    // The Items it gives its user (by UUID), how many, for how long; those a choice picks are Advanced only.
+    grants: {items: textOf(d.grantItems?.items), quantity: isExpression(d.grantItems?.quantity) ? formatFormula(d.grantItems.quantity) ?? "" : d.grantItems?.quantity ?? "",
+      lasts: d.grantItems?.lasts?.until ?? (d.grantItems?.lasts ? "time" : ""), value: d.grantItems?.lasts?.value ?? 1, units: d.grantItems?.lasts?.units ?? "hours",
+      replaces: d.grantItems?.replaces === true},
+    grantsReadOnly: Boolean(d.grantItems?.choiceId),
     // Which of the effects apply; read-only when the choice is more than one effect each. An Action has one draw, so with
     // another choice's (a table's) the dice are not offered.
     choices: {effectMode: effectChoice?.mode ?? "all"},
@@ -731,6 +736,25 @@ const WRITERS = {
     if ( value("concentration") ) summon.concentration = true;
     else delete summon.concentration;
     next.summon = summon;
+  },
+
+  grants({next, submitted, model, view, options, errors}: WriteContext) {
+    if ( view.grantsReadOnly ) return;
+    const {value, changed} = fields(submitted, model);
+    const items = listOf(value("items"));
+    if ( !items.length ) {
+      next.grantItems = null;
+      return;
+    }
+    const {quantity: stored, lasts: _lasts, replaces: _replaces, ...kept} = next.grantItems ?? {};
+    // A number, or a formula ("1d4"). One the field can't show stays while it is left empty.
+    const text = String(value("quantity") ?? "").trim();
+    const quantity = !changed("quantity") ? stored : !text ? undefined : /^\d+$/.test(text) ? Math.max(1, Number(text))
+      : readFormula(text, "grants.quantity", errors, {abilities: options.abilities ?? null});
+    const lasts = String(value("lasts") ?? "");
+    next.grantItems = {...kept, items, ...((quantity != null) ? {quantity} : {}),
+      ...((lasts === "time") ? {lasts: {value: Math.max(1, Math.trunc(number(value("value")) ?? 1)), units: String(value("units") || "hours")}} : lasts ? {lasts: {until: lasts}} : {}),
+      ...(value("replaces") ? {replaces: true} : {})};
   },
 
   teleport({next, submitted, model}: WriteContext) {
@@ -1499,7 +1523,7 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
 }
 
 const SECTION_OF_PATH: Record<string, string> = {costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
-  save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll"};
+  save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", teleport: "teleport", push: "push", rider: "reroll"};
 /** What every creature can pay with; anything else is a pool it must have. */
 const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "temporary-hit-points"];
 
@@ -1594,6 +1618,8 @@ const GAP_SPEC: GapSpec = {
     eligible: (predicate: Data) => gapIf(eligibility(predicate) === null)},
   push: {distance: true, toward: true, maxSize: true, from: (from: unknown) => gapIf(from !== "area"), half: true, success: true, failedBy: {by: true, distance: true}, up: true, self: true, on: (on: unknown) => gapIf(!["failure", "success"].includes(String(on)))},
   actsFrom: {bond: true, status: true, within: true, sight: true, orSelf: true},
+  grantItems: {items: true, quantity: (quantity: unknown) => gapIf(isExpression(quantity) && (formatFormula(quantity) === null)),
+    lasts: {until: true, value: true, units: true}, replaces: true},
   teleport: {distance: true, withTargets: true, to: {marks: true, random: true}, who: true},
   rider: (rider: Data) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.
