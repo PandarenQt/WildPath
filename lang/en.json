@@ -1860,6 +1860,8 @@
         "rangeMultiplier": "Range, times",
         "ammunition": "Extra ammunition each attack uses (-1: none is used up)",
         "damageThreshold": "Damage Threshold",
+        "healingCeiling": "Most it can be healed to (share of its Hit Point maximum: 0.5 is half)",
+        "temporaryHealthReceived": "Temporary Hit Points it gains",
         "damage": "Damage",
         "damageMelee": "Melee damage",
         "damageRanged": "Ranged damage",
@@ -2687,6 +2689,7 @@
       "EndedEffects": "{action} ends: {list}.",
       "DispelStayed": "{name} (level {level}) stays: the check was {total} against DC {dc}.",
       "NoHealing": "{name} can't regain Hit Points right now.",
+      "HealingCeiling": "{name} can't be healed any further right now.",
       "NoTemporaryHealth": "{name} can't gain Temporary Hit Points right now."
     },
     "ITEM": {

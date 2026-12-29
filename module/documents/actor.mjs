@@ -201,6 +201,7 @@ export default class WildPathActor extends Actor {
    * twice). Both see `tags`, what the healing comes from when an Action gives it (its tags, and `magical` for any spell), and
    * `amount` is what it was before its maximum held it, so half of a large healing is not half of the little it lacked.
    * shortcut: healing no Action gives (a rest, a death save, an edit on the sheet) has no tags and only the amount written; name them when a rule needs it.
+   * It never goes above healingCeiling, and a notice says when that held it.
    * Returns what the write spends as a resource mutation plan, for `pool.changed` once it has landed (_onUpdate).
    */
   async receiveHealing(changes, {hitDice=false, tags=[], amount=null}={}) {
@@ -210,7 +211,16 @@ export default class WildPathActor extends Actor {
     const factor = (this.getStatistic("healing.received.multiplier", {tags}).applied ?? [])
       .filter(modifier => [...(modifier.domains ?? [])].includes("healing.received.multiplier") && Number.isFinite(modifier.value))
       .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
-    if ( (raised >= health.max) && (factor >= 1) ) return;
+    const ceiling = this.healingCeiling(tags);
+    const limit = (ceiling < health.max) ? Math.max(ceiling, health.value) : health.max;
+    const heldAtCeiling = () => ui.notifications?.info(noticeText(game.i18n.format("WILDPATH.NOTIFY.HealingCeiling", {name: this.name})));
+    if ( (raised >= limit) && (factor >= 1) ) {
+      if ( (raised > limit) && (limit < health.max) ) {
+        foundry.utils.setProperty(changes, "system.resources.health.value", limit);
+        heldAtCeiling();
+      }
+      return;
+    }
     const pools = foundry.utils.getProperty(changes, "system.pools") ?? this.toObject(true).system?.pools ?? [];
     const token = creatureToken(this);
     const combat = combatTurnContext(token, token).targetActed === true;
@@ -220,7 +230,9 @@ export default class WildPathActor extends Actor {
     let added = 0;
     for ( const modifier of counted ) added += modifier.dice ? await this.receivedDice(modifier) : modifier.value;
     const given = (factor === 1) ? raised - health.value : Math.max(raised - health.value, Number(amount) || 0);
-    const healed = Math.clamp(health.value + Math.floor((given + added) * factor), health.value, health.max);
+    const whole = health.value + Math.floor((given + added) * factor);
+    const healed = Math.clamp(whole, health.value, limit);
+    if ( (whole > limit) && (limit < health.max) ) heldAtCeiling();
     if ( healed === raised ) return;
     foundry.utils.setProperty(changes, "system.resources.health.value", healed);
     const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
@@ -229,6 +241,19 @@ export default class WildPathActor extends Actor {
       ? {...pool, value: Number(pool.value) - 1} : pool)));
     return {ok: true, payments: pools.flatMap((pool, index) => (spent.has(pool.id) ? [{resourceId: pool.id,
       path: `system.pools.${index}.value`, from: Number(pool.value), to: Number(pool.value) - 1, amount: 1}] : []))};
+  }
+
+  /**
+   * The Hit Points no healing takes it above: the lowest of its `healing.received.ceiling` Modifiers, each a share of its
+   * maximum (0.5: half), rounded down; Infinity without any. It is read as the healing lands, so a predicate sees its Hit
+   * Points then and `tags`, what the healing comes from.
+   * shortcut: healing a 2014 form (its Temporary Hit Points) is not held; upgrade when a rule needs it.
+   */
+  healingCeiling(tags=[]) {
+    const shares = (this.getStatistic("healing.received.ceiling", {tags, auras: true}).applied ?? [])
+      .filter(modifier => [...(modifier.domains ?? [])].includes("healing.received.ceiling") && Number.isFinite(modifier.value))
+      .map(modifier => Math.max(modifier.value, 0));
+    return shares.length ? Math.floor((Number(this.system?.resources?.health?.max) || 0) * Math.min(...shares)) : Infinity;
   }
 
   /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */

@@ -103,7 +103,8 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
     return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
-        "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold", ...DAMAGE_DOMAINS];
+        "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold",
+        "healing.received.ceiling", "temporaryHealth.received", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
@@ -197,9 +198,9 @@ export function readableWhiles(kind, domain = "") {
     if (["reach", "range"].includes(family))
         return ["@magical", ...own];
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
-    if ((kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain))
+    if ((kind === "bonus") && ["healing.received", "healing.received.multiplier", "healing.received.ceiling"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -1081,7 +1082,7 @@ export function standingRules(ruleElements) {
     });
 }
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive)(\.|$)/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node) => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */

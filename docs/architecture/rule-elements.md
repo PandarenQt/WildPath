@@ -1456,6 +1456,19 @@ regains, `healing.received` bonuses included, rounded down: `{type: "Modifier", 
 magical healing only. The whole amount rolled is scaled, not only what its creature lacked. shortcut: the healing card
 shows the amount before it; a rest, a death save, a healer's own reward and an edit on the sheet have no tags.
 
+**Healed no higher than (2026-12-29).** `Modifier {domains: ["healing.received.ceiling"], value: 0.5}` keeps healing from
+taking its creature above that share of its Hit Point maximum, rounded down (`WildPathActor#healingCeiling`); the lowest
+of several holds, and Hit Points already above it stay. It is read as the healing lands, auras too, so its predicate sees
+the Hit Points then (`{bloodied: true}`) and the healing's tags. A number that is not above 0 and at most 1 is refused; for no
+healing at all use the `ResourceCap`. Hit Points gained with their maximum are no healing. shortcut: a 2014 form's healing
+(its Temporary Hit Points) is not held.
+
+**More Temporary Hit Points (2026-12-29).** `Modifier {domains: ["temporaryHealth.received"], value: 2}` is added to any
+Temporary Hit Points an Action or a rule's reward gives its creature (a negative one takes off, never below 0), before they
+are compared with what it has. The Actor snapshot carries it (`temporaryHealthReceived`) and the healing plan adds it, so
+an effect that takes back what it gave knows the whole pool. It is a number, sees no tags and is not read by a
+transformation's Hit Points, a summon's or an edit on the sheet.
+
 **Regaining the most any healing gives (2026-12-06, leftover healing-received-max-dice).** A `RollOutcome` `maximum` on
 `healing.received`, with no other fields, belongs to the healed creature (`WildPathActor#healingMaximized`): Beacon of
 Hope, `{"type": "RollOutcome", "data": {"domains": ["healing.received"], "outcome": "maximum"}}` on its Hopeful effect

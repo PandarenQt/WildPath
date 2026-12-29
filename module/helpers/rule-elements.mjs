@@ -698,6 +698,11 @@ function modifierRuleElement(ruleElement) {
   if ( (data.pool != null) && ((typeof data.pool !== "string") || !data.pool || domains.some(domain => domain !== "healing.received")) ) {
     return handlerFailure("Modifier RuleElement pool must be a pool id, on healing.received only.");
   }
+  // A share of its Hit Point maximum (WildPathActor#healingCeiling): 0.5, not 50.
+  const share = data.value ?? ((data.valueExpression?.type === "constant") ? data.valueExpression.value : null);
+  if ( domains.includes("healing.received.ceiling") && (share != null) && !((Number(share) > 0) && (Number(share) <= 1)) ) {
+    return handlerFailure("A Modifier on healing.received.ceiling is a share of the Hit Point maximum: above 0, at most 1.");
+  }
   const selector = data.selector ?? domains[0] ?? null;
   return success({
     modifiers: [{

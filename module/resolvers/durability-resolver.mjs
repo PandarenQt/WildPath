@@ -55,6 +55,7 @@ export function createActorHealingMutationPlan(actorSystem, {
   // Temporary Hit Points (`healingType: "temporary"`, False Life) heal nothing; they replace the creature's own only
   // when higher, as they never stack (2024).
   const temporary = Math.max(Number(healingResult?.byHealingType?.temporary) || 0, 0);
+  const given = temporaryGiven(actorSystem, healingResult);
   const total = amount ?? healingResult?.total;
   const plan = createActorDurabilityMutationPlan(actorSystem, {
     type: DURABILITY_CHANGE_TYPES.HEALING,
@@ -77,7 +78,13 @@ export function createActorHealingMutationPlan(actorSystem, {
         ...metadata, form: true}});
     return (healed > temp) ? withTemporary(formPlan, resourceId, temp, healed) : formPlan;
   }
-  return (temporary > temp) ? withTemporary(plan, resourceId, temp, temporary) : plan;
+  return (given > temp) ? withTemporary(plan, resourceId, temp, given) : plan;
+}
+
+/** The Temporary Hit Points a healing gives its creature, with what its own rules add to any it gains (`temporaryHealth.received`). */
+function temporaryGiven(actorSystem, healingResult) {
+  const temporary = Number(healingResult?.byHealingType?.temporary) || 0;
+  return (temporary > 0) ? Math.max(temporary + (Number(actorSystem?.temporaryHealthReceived) || 0), 0) : 0;
 }
 
 /** A built-in resource's Temporary Hit Points (`health.temp`), 0 without any. */
@@ -211,7 +218,7 @@ export function rebaseActorDurabilityMutationPlan(liveSystem, plan) {
   if ( !ref ) return plan;
   const liveTemp = temporaryOf(liveSystem, plan.resourceId);
   // The Temporary Hit Points a healing was to give: none planned where its creature had as many, which it may have paid or lost since.
-  const given = (isDamage || plan.metadata?.form) ? 0 : Number(plan.temporary?.to ?? plan.metadata?.healingResult?.byHealingType?.temporary) || 0;
+  const given = (isDamage || plan.metadata?.form) ? 0 : Number(plan.temporary?.to) || temporaryGiven(liveSystem, plan.metadata?.healingResult);
   const plannedTemp = plan.temporary?.from ?? (isDamage ? 0 : Math.max(liveTemp, given));
   if ( (ref.current === plan.from) && (ref.max === plan.max) && (ref.path === plan.path) && (liveTemp === plannedTemp) ) return plan;
   const options = {resourceId: plan.resourceId, source: plan.source, target: plan.target, metadata: plan.metadata};
