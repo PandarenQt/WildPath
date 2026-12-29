@@ -4,6 +4,7 @@ import { contentStampOf } from "../helpers/migrations.mjs";
 import { foundryAreaTokens, foundryPointInRange } from "./foundry-v14-area-placement.mjs";
 import { areaCovers } from "./foundry-v14-persistent-areas.mjs";
 import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expressions.mjs";
+import { rollAmount } from "./foundry-digital-roll-provider.mjs";
 import { resolveActorAttackStatistic } from "../helpers/combat-statistics.mjs";
 import { controllerPaid, withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
 import { drawnChoiceValue } from "../helpers/action-configuration.mjs";
@@ -608,6 +609,19 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             await placed(used.actorId);
         }
     }
+    /**
+     * The rounds a summon stays, a ValueExpression of them (`rounds: {type: "dice", number: 1, faces: 4}`), worked out once for
+     * all it brings with its caster and the level it was cast at, its dice by the dice policy. One that can't be read, or whose
+     * roll is closed, is told to the GM, and they stay until dismissed, as a lasting area's does (workDuration).
+     */
+    async function workRounds(expression, caster, level, name) {
+        const context = { actor: caster, actorSystem: caster.system, castLevel: level };
+        const rolled = await rollAmount(expression, context, game.i18n?.format("WILDPATH.ROLL.SummonRounds", { label: name }) ?? name, { game });
+        if ((rolled?.total ?? 0) > 0)
+            return rolled.total;
+        gmNotice("WILDPATH.NOTICE.SummonRoundsUnread", { name }, expression, { logger });
+        return null;
+    }
     async function summon({ options, state, killed: killedRefs = [] }, used = {}) {
         const definition = state?.actionDefinition;
         const spec = definition?.summon;
@@ -767,7 +781,8 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // instead (plan S7): true for one lasting until dispelled (a Simulacrum), false for one no Dispel ends.
         const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
         const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
-        const rounds = Number(spec.rounds) || null;
+        const rounds = (spec.rounds && (typeof spec.rounds === "object")) ? await workRounds(spec.rounds, caster, level, definition?.label ?? "")
+            : Number(spec.rounds) || null;
         // A fight not begun yet counts nothing: it takes the summon up at its first turn (joinedClock).
         const summon = { casterUuid: caster.uuid, kind: "summon", rounds,
             createdAt: combat?.round ? combatStart(combat) : null, ...(rounds ? { lasted: { at: worldTimeOf(game), seconds: 0 } } : {}), actionId,

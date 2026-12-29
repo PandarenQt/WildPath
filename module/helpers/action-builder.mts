@@ -469,7 +469,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     dcReadOnly: dc === null,
     // The creature it summons (by UUID), how many, for how long; one chosen when cast (`choiceId`) or a copy of its target
     // (`copyTarget`) is Advanced only.
-    summon: {creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: d.summon?.rounds ?? null,
+    summon: {creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: isExpression(d.summon?.rounds) ? formatFormula(d.summon.rounds) : d.summon?.rounds ?? null,
       concentration: d.summon?.concentration === true},
     summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
     // Which of the effects apply; read-only when the choice is more than one effect each. An Action has one draw, so with
@@ -690,9 +690,9 @@ const WRITERS = {
     next.costs = withCostGroups(next.costs, options.map(option => rows.filter(row => row.option === option).map(row => row.base)));
   },
 
-  summon({next, submitted, model, view}: WriteContext) {
+  summon({next, submitted, model, view, options, errors}: WriteContext) {
     if ( view.summonReadOnly ) return;
-    const {value} = fields(submitted, model);
+    const {value, changed} = fields(submitted, model);
     const creature = String(value("creature") ?? "").trim();
     if ( !creature ) {
       next.summon = null;
@@ -700,9 +700,15 @@ const WRITERS = {
     }
     const summon: Data = {...(next.summon ?? {}), actorRef: creature,
       count: Math.min(20, Math.max(1, Math.trunc(number(value("count")) ?? 1)))};
-    const rounds = Math.trunc(number(value("rounds")) ?? 0);
-    if ( rounds > 0 ) summon.rounds = rounds;
-    else delete summon.rounds;
+    // A number of rounds, or a formula of them ("1d4 + 1"). One the field can't show stays while it is left empty.
+    const text = String(value("rounds") ?? "").trim();
+    const rounds = text ? number(text) : 0;
+    if ( rounds === null ) {
+      const expression = changed("rounds") ? readFormula(text, "summon.rounds", errors, {abilities: options.abilities ?? null}) : summon.rounds;
+      if ( expression ) summon.rounds = expression;
+    }
+    else if ( rounds >= 1 ) summon.rounds = Math.trunc(rounds);
+    else if ( text || changed("rounds") || !isExpression(summon.rounds) ) delete summon.rounds;
     if ( value("concentration") ) summon.concentration = true;
     else delete summon.concentration;
     next.summon = summon;
@@ -1483,6 +1489,7 @@ type GapSpec = true | ((value: any, options: BuilderOptions) => string[]) | {[ke
 const isNothing = (entry: unknown) => (entry == null) || (entry === false) || (entry === "") || ((typeof entry === "object") && !Object.keys(entry).length);
 const gapIf = (gap: boolean) => (gap ? [""] : []);
 const distance = {value: true, unit: true} as const;
+const isExpression = (value: unknown) => Boolean(value) && (typeof value === "object");
 const formulaSpec = (value: unknown) => gapIf(formatFormula(value) === null);
 const dcSpec = (dc: unknown) => gapIf(dcText(dc) === null);
 const endingGap = (endsWhen: unknown) => gapIf(endingKeys(endsWhen) === null);
@@ -1519,7 +1526,7 @@ const GAP_SPEC: GapSpec = {
   teleport: {distance: true, withTargets: true, to: {marks: true, random: true}, who: true},
   rider: (rider: Data) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.
-  summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true},
+  summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: (rounds: unknown) => gapIf(isExpression(rounds) && (formatFormula(rounds) === null)), concentration: true, spellLevel: true},
   area: {shape: (shape: string) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
     persistence: {oncePerTurn: true, duration: {value: true, unit: true}, concentration: true,
       obscures: true, affects: true, difficultTerrain: {cost: true}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),

@@ -732,7 +732,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       dcError: fieldErrors["roll.dc"],
       scaleErrors: Object.fromEntries(["slot", "charges"].map(section => [section,
         {upcast: fieldErrors[`${section}.upcast`], healing: fieldErrors[`${section}.healing`]}])),
-      rerollError: fieldErrors["reroll.count"],
+      rerollError: fieldErrors["reroll.count"], summonRoundsError: fieldErrors["summon.rounds"],
       showSlot: basics.spell || Boolean(slot.level),
       showUpcast: values.damage.length > 0,
       showHealingScale: values.healing.length > 0,

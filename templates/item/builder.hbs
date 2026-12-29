@@ -522,8 +522,10 @@
     <label>{{localize "WILDPATH.BUILDER.Summon.Count"}}
       <input type="number" name="wildpath.builder.summon.count" value="{{b.values.summon.count}}" min="1" max="20" step="1"></label>
     <label>{{localize "WILDPATH.BUILDER.Summon.Rounds"}}
-      <input type="number" name="wildpath.builder.summon.rounds" value="{{b.values.summon.rounds}}" min="1" step="1"
-             placeholder="{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}"></label>
+      <input type="text" class="formula" name="wildpath.builder.summon.rounds" value="{{b.values.summon.rounds}}"
+             placeholder="{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}" data-tooltip="WILDPATH.BUILDER.Summon.RoundsHint"
+             {{#if b.summonRoundsError}}aria-invalid="true"{{/if}}></label>
+    {{#if b.summonRoundsError}}<span class="field-error">{{b.summonRoundsError}}</span>{{/if}}
     {{> checkbox name="wildpath.builder.summon.concentration" on=b.values.summon.concentration label="WILDPATH.BUILDER.Concentration"}}
     {{/if}}
     <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>

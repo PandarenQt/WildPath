@@ -795,7 +795,8 @@
       "Save": "{ability} saving throw",
       "AtLeast": "counts as {total}",
       "Whose": "{name}: {roll}",
-      "AreaDuration": "{label}: how many rounds it lasts"
+      "AreaDuration": "{label}: how many rounds it lasts",
+      "SummonRounds": "{label}: how many rounds they stay"
     },
     "ABILITYSCORES": {
       "Button": "Ability Scores",
@@ -2084,6 +2085,7 @@
         "Creature": "Creature (UUID)",
         "Count": "How many",
         "Rounds": "Rounds",
+        "RoundsHint": "A number, or a formula such as 1d4 or level. A round is 6 seconds, so 10 rounds are 1 minute.",
         "UntilDismissed": "until dismissed",
         "Hint": "Paste the creature's UUID: its sheet's header copies it. Leave it empty for no summon."
       },
@@ -2884,6 +2886,7 @@
       "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",
       "AreaLeavesNoCaster": "A section of {name} opened, but its caster's Token isn't on the Scene, so nothing was left in its space.",
       "AreaDurationUnread": "Wild Path: how long {name} lasts couldn't be worked out, so it lasts until it is ended.",
+      "SummonRoundsUnread": "Wild Path: how long the creatures of {name} stay couldn't be worked out, so they stay until dismissed.",
       "AreaPressed": "{name} ended: a move carried its edge across a creature it keeps out or in.",
       "AreaSpentNoCaster": "{name} was set off, but its caster's Token isn't on the Scene, so the area it leaves wasn't made.",
       "OpensNoArea": "Wild Path: {name} opens its openings across the area that runs it, and no area ran it, so nothing opened.",

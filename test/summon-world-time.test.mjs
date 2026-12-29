@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {summonRig} from "./fixtures/summon-rig.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
 
@@ -7,7 +8,7 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
  * A creature summoned at world time 1000 with this `summon` (10 rounds unless it says), outside a fight unless `fight` is its
  * caster's. `pass(seconds)` moves the world's clock as V14 does: the time first, then the updateWorldTime hook.
  */
-async function conjure(spec={}, {fight=null, dead=false}={}) {
+async function conjure(spec={}, {fight=null, dead=false, wildpath={}}={}) {
   const caster = {uuid: "Actor.caster", isToken: true, system: {}, effects: [],
     createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...entry, id: `m${i}`}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
@@ -15,7 +16,7 @@ async function conjure(spec={}, {fight=null, dead=false}={}) {
   const game = {combat: fight, combats: fight ? [fight] : [], time: {worldTime: 1000}, users};
   const dismissed = [];
   const updates = [];
-  game.wildpath = {automation: {dispatch: async (type, {token}) => { dismissed.push(`${type} ${token.id}`); }}};
+  game.wildpath = {...wildpath, automation: {dispatch: async (type, {token}) => { dismissed.push(`${type} ${token.id}`); }}};
   const {scene, scenes, tokens, summons, cast} = summonRig({uuid: "Actor.steed"}, {documents: {"Actor.caster": caster}, game,
     logger: {warn: () => {}},
     token: i => ({name: "Steed", actor: {uuid: `Actor.t${i}`, statuses: new Set(dead ? ["dead"] : [])},
@@ -42,6 +43,25 @@ test("a summon cast outside a fight leaves once its rounds have passed as world 
   const guardian = await conjure({rounds: 4800});
   await guardian.pass(8 * 3600);
   assert.equal(guardian.standing(), 0, "8 hours, gone after a Long Rest");
+});
+
+test("a summon's rounds may be a formula or dice, worked out once as they appear", async t => {
+  const byLevel = await conjure({count: 2, spellLevel: 1, rounds: {type: "multiply", terms: [2, {type: "context", path: "castLevel"}]}});
+  assert.deepEqual([byLevel.flag().rounds, byLevel.flag("t1").rounds], [2, 2]);
+  await byLevel.pass(12);
+  assert.equal(byLevel.standing(), 0);
+  setGlobals(t, {foundry: {utils: {randomID: () => "id"}}, Roll: class { async evaluate() { return this; } }});
+  const asked = [];
+  const roller = total => ({requestRoll: async ({formula}) => { asked.push(formula); return total && {total}; }});
+  const rolled = await conjure({count: 2, rounds: {type: "dice", number: 1, faces: 4}}, {wildpath: roller(3)});
+  assert.deepEqual([rolled.flag().rounds, rolled.flag("t1").rounds, asked], [3, 3, ["1d4"]], "one roll for all of them");
+  const closed = await conjure({rounds: {type: "dice", number: 1, faces: 4}}, {wildpath: roller(null)});
+  assert.equal(closed.flag().rounds, null, "its roll closed: until dismissed");
+  const unread = await conjure({rounds: {type: "class-level", class: "tinker"}});
+  assert.equal(unread.flag().rounds, null, "one that can't be read: until dismissed");
+  const checked = rounds => validateActionDefinition({schemaVersion: 1, id: "action:call", label: "Call", costs: {allOf: []}, targeting: {type: "none"},
+    summon: {actorRef: "Actor.steed", rounds}}).ok;
+  assert.deepEqual([10, null, {type: "dice", number: 1, faces: 4}, "1d4", {}, [2]].map(checked), [true, true, true, false, false, false]);
 });
 
 test("one with no duration (a familiar, a steed) never leaves by time; a dead one leaves when its spell's time is up", async () => {
