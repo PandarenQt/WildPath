@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-29)
 
 Easier to start with, more rules that run by themselves, and a long list of faults found by playing. It needs Foundry Virtual Tabletop 14.
 
@@ -12,10 +12,11 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Turns are guarded: players act on their creature's own turn, and a turn is never lost because no GM was connected.
 - Large fights are much faster: long moves and turn changes take about a third of the time.
 - A tidier interface that fits narrow windows, with pictures and names on every creature.
+- Many more building blocks for homebrew magic items, spells and features.
 
 ### If you already have a WildPath world
 
-1. Back up the world, update, then start it as the GM.
+1. Back up the world, update, then start it as the GM. Coming from 0.11.0 or older, also follow the steps under 0.11.1 and 0.11.0 below.
 2. Run **Refresh items from compendiums**. The list is long this time, because many texts changed. The lines below that say "refresh" work on existing characters and creatures only after this.
 3. Do these by hand, if they apply:
    - Creatures already in the world keep their old picture, name setting and bar. Import them again to get the new ones.
@@ -194,6 +195,11 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A summon can leave once it strays too far from where it appeared (`placeFar`); an Action can make several copies of its target, with Hit Points and Temporary Hit Points of their own; and a transformation can have a Hit Point pool of its own (`hitPoints: "fresh"`) that is gone when the form ends.
 - A number choice can put dice into a part of its Action without a pool (`spendAmount` with `faces`), so an Action can let its user divide its dice between parts.
 - Gear that stores a spell can hold only the last one put in it (`storeSpell.replaces`).
+- Fixed: an Action whose dice draw a creature to turn into or to summon now uses the one drawn.
+- Fixed: an Action with a choice can cost all the charges left. Before, it was refused.
+- Fixed: an Action that ends its earlier mode keeps the mode it has just given.
+- Fixed: an effect limited by its target's size also lands when the target is chosen without an attack.
+- Fixed: the card names the damage type a Critical Hit changed the damage to.
 
 ## 0.11.1 (2026-12-28)
 

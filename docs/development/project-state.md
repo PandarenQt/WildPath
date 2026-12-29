@@ -2,17 +2,22 @@
 
 ## Current state (verified 2026-12-29)
 
-- **On the way to 1.0 (2026-12-28, after release 0.11.1).** The 62 findings of the release review, two audits and three
-  playtests are closed in the code, and `CHANGELOG.md` has them under "Unreleased". 1.0 is published only when the owner says so.
-  - Tests: 4,898 passed, 0 failed; typecheck clean; the SRD conversion matches the committed packs.
-  - Checked live (Foundry 14.369, a GM and two players): the interface, fights, mounts, areas on squares and hexes, characters,
-    and worlds last run on 0.10.0 and 0.11.1.
-  - Owner's answers to Q170 and Q171 are built and checked live (2026-12-29): casting with old slots at the end of a Long Rest,
-    the swap window only from the sheet, areas and summons ending by world time, clearer prompts, and migration 9 (stored -1
-    ownership). Not checked live: 2014 rules, a second player in the same rest. Q171 (g) and (h) are unanswered.
-  - Not checked: Quench on this build, Firefox, a real tablet, converted premium books.
+- **Release 1.0.0 (2026-12-29, owner-approved; GitHub only).** The 62 findings of the release review, two audits and three
+  playtests, the answers to Q170 and Q171, three small fixes, and 96 general rule and converter parts that the item books
+  needed (`CHANGELOG.md` 1.0.0; none names a book or an item).
+  - Tests: 5,020 passed, 0 failed; typecheck clean; the SRD conversion matches the committed packs.
+  - Checked live (Foundry 14.369, a GM and one player): the three fixes, a fight, level up and undo, rests, about 40 of the new
+    parts, homebrew rules made on the item sheet, and 38 items of the converted books. The faults found are fixed.
+  - Not checked live: a tied contest, the Armor Class facts for light, the companion Challenge Rating rule, a third client,
+    2014 rules, Quench on this build, Firefox, a real tablet, the premium books (not converted again).
   - Known and left: the save against falling off comes after the mount moved; a Find Steed steed leaves a body (Q137 d); a
-    facility sheet has no field for its space; finishing a rest while still aiming a spell pays it with a new slot.
+    facility sheet has no field for its space; a cost larger than what is left reads "No ... left"; a card shows damage dice
+    as rolled, before halving, maximums or rerolls; an aura carried by a character reaches Tokens on another Scene where that
+    character also has one; magic ammunition works only while its stack is equipped, and nothing says so.
+  - Unanswered: Q171 (g) and (h), Q172 except (l), Q173. Next: the general parts the other books need (Q172), and a second
+    reading of the item books' authored rules (local data).
+  - `test/foundry-token-movement-runtime.test.mjs` ("a GM's reload lets go of a move held for a reaction") failed once under
+    load and passed on every repeat; its fixture has a real 50 ms timeout.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

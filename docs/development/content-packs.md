@@ -520,6 +520,12 @@ What the readers leave by hand, because each item says it in its own words, some
 
 "Automated" does not mean complete: what an item's text says beyond it is in its `text: ... (by hand)` notes.
 
+**Written again on 2026-12-29** with that day's general parts. No entry was refused or skipped, and items with something by
+hand fell to about 21, 21, 0 and 10. All 8,381 documents of the four books open live with no error, and 38 items were played. An
+entry may also set an Action's `flags` (`castOption`, `rollModeOffer`, `freeCast`, `slotRecall`, `damageTwice`, `trained`).
+A wand or rod filed as a consumable becomes gear with its Actions, so it can be attuned to. A second reading of every entry
+against its text is not done.
+
 shortcut: features and creatures' items are not in the work list.
 `convert-dnd5e-module.mjs` and the work list share `module-conversion.mjs`. Tests: `test/authored.test.mjs`.
 
