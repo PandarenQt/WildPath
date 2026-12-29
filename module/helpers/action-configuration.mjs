@@ -12,6 +12,7 @@ import {
   picksNumber,
   validateActionDefinition
 } from "./action-definitions.mjs";
+import {canActFrom} from "./acting-origin.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
 import {RULE_ELEMENT_CODES, actionTags, evaluateRuleElement} from "./rule-elements.mjs";
@@ -988,6 +989,11 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "set-range":
       definition.range = clonePlain(effect.range);
       return {ok: true, trace: [appliedTrace(selection, "set-range", {range: effect.range})], errors: []};
+    case "act-from":
+      // Used from another creature's space (`actsFrom`), when it has something to measure from there.
+      if ( !canActFrom(definition) ) return {ok: true, trace: [appliedTrace(selection, "act-from", {skipped: true})], errors: []};
+      definition.actsFrom = clonePlain(effect.actsFrom);
+      return {ok: true, trace: [appliedTrace(selection, "act-from", {actsFrom: effect.actsFrom})], errors: []};
     case "set-check":
       // The check its choice decides (Escape: the chosen hold's skill and DC).
       definition.check = clonePlain(effect.check);

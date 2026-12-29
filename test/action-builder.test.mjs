@@ -17,7 +17,7 @@ function asForm(builder) {
   return {basics: builder.basics, costs: rows(builder.costs), range: builder.range, targets: builder.targets, area: builder.area,
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
-    triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges,
+    triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges, actsFrom: builder.actsFrom,
     longUse: builder.longUse};
 }
 
@@ -626,6 +626,17 @@ test("an attack's Light, Thrown and Two-Handed properties and its ammunition are
   assert.deepEqual([changed.attack.properties, changed.ammunition], [["thrown", "two-handed"], "arrow"]);
   assert.equal(submit(sling, {roll: {kind: "none"}}).definition.ammunition, null);
   assert.deepEqual(builderGaps({...sling, attack: {...sling.attack, properties: ["humming"]}}), ["attack.properties"]);
+});
+
+test("whose space it is used from: a bond, its mark, a distance, whose sight; its predicate is kept and named", () => {
+  const all = built(invented(), {actsFrom: {bond: "marked", status: "echo", within: "30", ownSight: true, orSelf: true}});
+  assert.deepEqual(all.actsFrom, {bond: "marked", status: "echo", within: 30, sight: "own", orSelf: true});
+  assert.deepEqual(builderGaps(all), []);
+  assert.deepEqual(built(all, {actsFrom: {bond: "summon", within: "", ownSight: false, orSelf: false}}).actsFrom, {bond: "summon"});
+  assert.equal("actsFrom" in built(all, {actsFrom: {bond: ""}}), false);
+  const seen = {...all, actsFrom: {bond: "summon", eligible: {equals: {path: "seenBySource", value: true}}}};
+  assert.deepEqual(builderGaps(seen), ["actsFrom.eligible"]);
+  assert.deepEqual(submit(seen, {actsFrom: {within: "10"}}).definition.actsFrom, {...seen.actsFrom, within: 10});
 });
 
 test("who may be targeted: willing, others, seen, some creature types, a size, a hold", () => {

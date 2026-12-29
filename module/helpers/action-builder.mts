@@ -417,6 +417,9 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       notHostile: targeting?.notHostile === true, notSelf: targeting?.notSelf === true, selfIfNone: targeting?.selfIfNone === true,
       repeatable: targeting?.repeatable === true, maxSize: targeting?.maxSize ?? "", seen: eligible?.seen ?? false,
       creatureTypes: eligible?.types ?? [], alignments: eligible?.alignments ?? [], sourceCondition: targeting?.sourceCondition ?? ""},
+    // Used from the space of a creature bonded to its user (acting-origin.mjs).
+    actsFrom: {bond: d.actsFrom?.bond ?? "", status: d.actsFrom?.status ?? "", within: d.actsFrom?.within ?? null,
+      ownSight: d.actsFrom?.sight === "own", orSelf: d.actsFrom?.orSelf === true},
     eligibleReadOnly: eligible === null,
     targetCountReadOnly: (targeting?.count != null) && (typeof targeting.count !== "number"),
     area: {
@@ -1327,6 +1330,16 @@ const WRITERS = {
     syncEffectChoice(next, was);
   },
 
+  actsFrom({next, submitted, model}: WriteContext) {
+    const {value} = fields(submitted, model);
+    const bond = value("bond"), status = String(value("status") ?? "").trim(), within = number(value("within"));
+    if ( !bond ) return void delete next.actsFrom;
+    // What has no field here (`eligible`) stays.
+    const {status: _status, within: _within, sight: _sight, orSelf: _orSelf, ...kept} = next.actsFrom ?? {};
+    next.actsFrom = {...kept, bond, ...((bond === "marked") ? {status} : {}), ...(within ? {within} : {}),
+      ...(value("ownSight") ? {sight: "own"} : {}), ...(value("orSelf") ? {orSelf: true} : {})};
+  },
+
   choices({next, submitted, model, view}: WriteContext) {
     if ( view.effectChoiceReadOnly ) return;
     const {value} = fields(submitted, model);
@@ -1485,7 +1498,7 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
   return next;
 }
 
-const SECTION_OF_PATH: Record<string, string> = {costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", area: "area", attack: "roll",
+const SECTION_OF_PATH: Record<string, string> = {costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
   save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll"};
 /** What every creature can pay with; anything else is a pool it must have. */
 const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "temporary-hit-points"];
@@ -1580,6 +1593,7 @@ const GAP_SPEC: GapSpec = {
     notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
     eligible: (predicate: Data) => gapIf(eligibility(predicate) === null)},
   push: {distance: true, toward: true, maxSize: true, from: (from: unknown) => gapIf(from !== "area"), half: true, success: true, failedBy: {by: true, distance: true}, up: true, self: true, on: (on: unknown) => gapIf(!["failure", "success"].includes(String(on)))},
+  actsFrom: {bond: true, status: true, within: true, sight: true, orSelf: true},
   teleport: {distance: true, withTargets: true, to: {marks: true, random: true}, who: true},
   rider: (rider: Data) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.

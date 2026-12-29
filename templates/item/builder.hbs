@@ -249,6 +249,17 @@
     {{/if}}
     {{> choice name="wildpath.builder.targets.maxSize" from=b.choices.targetSizes selected=b.values.targets.maxSize label="WILDPATH.BUILDER.Push.MaxSize"}}
     {{> choice name="wildpath.builder.targets.sourceCondition" from=b.choices.sourceConditions selected=b.values.targets.sourceCondition label="WILDPATH.BUILDER.Targets.SourceCondition"}}
+    {{> choice name="wildpath.builder.actsFrom.bond" from=b.choices.actsFrom selected=b.values.actsFrom.bond label="WILDPATH.BUILDER.ActsFrom.Label"}}
+    {{#if b.values.actsFrom.bond}}
+    {{#if b.actsFromMarked}}
+    <label>{{localize "WILDPATH.BUILDER.ActsFrom.Status"}}
+      <input type="text" name="wildpath.builder.actsFrom.status" value="{{b.values.actsFrom.status}}"></label>
+    {{/if}}
+    <label>{{localize "WILDPATH.BUILDER.ActsFrom.Within"}}
+      <input type="number" name="wildpath.builder.actsFrom.within" value="{{b.values.actsFrom.within}}" min="5" step="5"></label>
+    {{> checkbox name="wildpath.builder.actsFrom.ownSight" on=b.values.actsFrom.ownSight label="WILDPATH.BUILDER.ActsFrom.OwnSight"}}
+    {{> checkbox name="wildpath.builder.actsFrom.orSelf" on=b.values.actsFrom.orSelf label="WILDPATH.BUILDER.ActsFrom.OrSelf"}}
+    {{/if}}
     {{/if}}
   </fieldset>
 

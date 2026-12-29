@@ -1511,7 +1511,7 @@ An authored entry (scripts/content/authored.mjs) sets a cast option, and the oth
      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
 
 - **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
-  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`,
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `rangeType` for its range (`touch`, `ranged`, `self`), `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`,
   `ownTurn` (any time outside a started combat), `conditions` (its creature's statuses, so `hasCondition` can name an
   effect's own, such as Rage's `raging`), and `grantedBy`
   (`grantFacts`, which action-definitions' actionFacts shares: `type`, the type of the Item its `flags.wildpath.grantedBy`
@@ -1519,7 +1519,8 @@ An authored entry (scripts/content/authored.mjs) sets a cast option, and the oth
   compendium source, a subclass's "Psionic Spells", each null without one); and its creature as `actor`, so
   `hasFeature` can name an Item it holds), its creature has `cost.amount` (a number, or a value
   expression over the cast facts: `{type: "context", path: "castLevel"}`) in the `cost.capability` pool, and each effect
-  can change the spell: `replace-cost` needs its `from` cost (and, when its `to` is one of its creature's pools, that
+  can change the spell: `act-from` (`{type: "act-from", actsFrom: {...}}`, "Acting from another creature's space" in
+  targeting.md) needs a creature standing there to use it from, `replace-cost` needs its `from` cost (and, when its `to` is one of its creature's pools, that
   pool holding what it replaces), `set-save` a
   save, `empower-damage` damage dice, `set-duration` something sustained by Concentration, `scale-targets` without
   `perLevel` the spell's own `scale-targets` (Twinned Spell takes its `perLevel`).

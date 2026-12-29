@@ -239,6 +239,8 @@ export function sanitizeActionIntentPayload(payload={}) {
   if ( (typeof intent.dispelObject?.effectUuid === "string") && intent.dispelObject.effectUuid ) {
     projected.dispelObject = {effectUuid: intent.dispelObject.effectUuid.slice(0, 256)};
   }
+  // The creature whose space it is used from (`actsFrom`): one Token id, which the authority looks for again.
+  if ( (typeof intent.actFrom?.tokenId === "string") && intent.actFrom.tokenId ) projected.actFrom = {tokenId: intent.actFrom.tokenId.slice(0, 64)};
   // Its melee attack is to knock out whom it drops, not kill, which the authority checks again.
   if ( intent.knockOut === true ) projected.knockOut = true;
   // Used with no target confirmed, as its user agreed ("unseen": against a creature it can't see), which the authority checks again.

@@ -1099,6 +1099,11 @@
       "Impact": "Impact",
       "Direction": "Random direction (1 is up, then clockwise)"
     },
+    "ACTSFROM": {
+      "Choose": "{name}: from whose space?",
+      "Option": "{name} ({distance} ft away)",
+      "Own": "Your own space"
+    },
     "DISPEL": {
       "Choose": "{name}: which magical effect?",
       "Option": "{label} (level {level})",
@@ -2341,6 +2346,17 @@
         "SourceCondition": "Only with this condition from the user",
         "AnyCreature": "Any creature"
       },
+      "ActsFrom": {
+        "Label": "Used from the space of",
+        "NotSet": "The user",
+        "summon": "A creature the user summoned",
+        "companion": "A creature the user controls",
+        "marked": "A creature with a condition or mark from the user",
+        "Status": "Which condition or mark",
+        "Within": "At most this far from the user (ft)",
+        "OwnSight": "The user still sees from its own space",
+        "OrSelf": "The user's own space can be chosen too"
+      },
       "Area": {
         "Legend": "What area does it cover?",
         "Shape": "Shape",
@@ -2979,6 +2995,7 @@
       "SlotLevel": "That spell slot's level doesn't fit the other choice.",
       "SummonsNothing": "At this level it summons nothing. It needs a higher spell slot, or another creature.",
       "StillResolving": "This creature's last Action is still being resolved. The GM can finish or cancel it in the Rules Inspector.",
+      "NoOrigin": "{name} needs a creature of yours in the right place to be used from.",
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "MoveUndo": "That move can't be undone: only your last move can, if it took no other creature along and no Action, reaction, area or new turn has followed it. Ask the GM.",

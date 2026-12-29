@@ -340,3 +340,31 @@ creature (`targetChoice`, `uses.target: "pick"`, area origins, `teleport`) are n
 (framework 2) will read the anchor words for teleport landings. A Robe of Eyes answers its own wearer's Daylight through a
 second Trigger matched `sourceTokenId: "{self}"` with the same `toArea` predicate (a creature reacts to its own Action
 only through that binding).
+
+## Acting from another creature's space (2026-12-29)
+
+An Action with `actsFrom` (helpers/acting-origin.mjs) is used from the space of a creature its user has a bond with:
+
+    actsFrom: {bond: "summon" | "companion" | "marked", status?: "<id>", within?: <feet>, eligible?: <predicate>,
+               sight?: "own", orSelf?: true}
+
+- **`bond`**: a creature its user summoned, one it controls, or one with `status` (a condition, or an effect's status or
+  mark) from it. A marker or a duplicate is a Token too: an Action summons it. `within` is the most feet between the
+  user and that creature; `eligible` is a predicate as `targeting.eligible`. With `orSelf` its own space may be chosen.
+- **Offered by a feature** instead: the configuration effect `{type: "act-from", actsFrom: {...}}` on a choice's option, or
+  in a cast option (`anyAction` for more than spells), which is offered while such a creature stands there.
+- **Measured from there**: range, reach and long range, cover, walls, where an area starts, which way a push goes, enemies
+  beside a ranged attacker, high ground and water. Sight is the user's own senses from that space, or from its own space
+  with `sight: "own"`. An Emanation leaves out the creature it starts from, not the user.
+- **Still the user's**: every number, cost and once-a-turn limit, its Concentration, hostility, and "within 5 feet of you"
+  for whoever reacts to it. Reactions and Opportunity Attacks are never measured from the other space, and the other
+  creature pays nothing (owner, 2026-12-29).
+- **Authority**: the intent names the creature (`actFrom: {tokenId}`). The active GM's client finds it again among those the
+  Action allows: on the same Scene and plane, alive, bonded, within the distance, and not hidden from the player who asks.
+  Otherwise nothing is spent (`WILDPATH.REFUSAL.NoOrigin`).
+- **Refused by the validator** where there is nothing to measure or it moves with its user: targets `self` or `none`, its
+  user's own teleport, `summon`, `swap`, `moveArea`, and an Emanation that lasts.
+
+Limits: an Action the authority runs by itself (a Trigger's, an area's) ignores `actsFrom`; an Action used by another
+(`uses`) does not inherit it; the odds before a click measure from the first such creature, and with `orSelf` or a cast
+option from the user; a click on an enemy never picks such an attack; `requires` with `eligibleTargetInRange` still looks around the user.

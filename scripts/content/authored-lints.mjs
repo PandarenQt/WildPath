@@ -72,7 +72,7 @@ const namedComponents = ({configuration}) => listed(configuration).flatMap(choic
 
 /** What a choice's or an option's `effects` can do (action-configuration.mjs, applyConfigurationEffect); another type is ignored. */
 export const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "scale-damage", "scaleHealing", "scale-healing", "scaleTargets", "scale-targets", "scaleArea", "scale-area", "scalePush", "scale-push", "spendAmount", "spend-amount", "restore", "replace-cost",
-  "add-effects", "add-to-effect", "weapon-mastery", "set-range", "set-check", "set-save", "add-tags", "scale-duration", "set-duration", "replaceDamageType", "setDamageType", "replace-damage-type", "set-damage-type", "keepEffect", "keep-effect",
+  "add-effects", "add-to-effect", "weapon-mastery", "set-range", "act-from", "set-check", "set-save", "add-tags", "scale-duration", "set-duration", "replaceDamageType", "setDamageType", "replace-damage-type", "set-damage-type", "keepEffect", "keep-effect",
   "bindChoice", "bind-choice", "decline", "remove-components", "empower-damage", "maximize-damage", "add-source-damage", "add-damage", "add-healing", "require-level"];
 
 /** What an event is matched by (automation-events.mjs, eventMatches): another key is ignored. */

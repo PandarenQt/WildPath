@@ -19,6 +19,7 @@ import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceD
 import {combatTurnKey, movementTracked, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
 import {afflictionErrors} from "./contagions.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
+import {actsFromIssues, canActFrom} from "./acting-origin.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNull} from "./values.mjs";
@@ -259,6 +260,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.stableAtZero != null ? {stableAtZero: raw.stableAtZero} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
+    // Used from the space of a creature bonded to its own: {bond, status?, within?, eligible?, sight?, orSelf?} (acting-origin.mjs).
+    ...(raw.actsFrom ? {actsFrom: normalizePlainComponent(raw.actsFrom)} : {}),
     ...(["on", "off"].includes(raw.mount) ? {mount: raw.mount} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
     // its use cancels it (an Ioun Stone of Absorption). `wastes`: "any resources used to cast it are wasted", its slot too.
@@ -465,6 +468,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   });
   validateUses(definition, errors, options);
   validateTargetChoice(definition.targetChoice, definition.targeting, errors);
+  validateActsFrom(definition, errors);
   if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "swap", "A swap trades places with one target."));
   }
@@ -2420,6 +2424,20 @@ function validatePredicate(predicate, path, errors, bound=null) {
     (whole, token) => (bound.has(token) ? "0" : whole))) : predicate;
   const result = evaluatePredicate(tokens, {});
   if ( result.code === PREDICATE_CODES.INVALID ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, path, result.reason));
+}
+
+/** `actsFrom`, its own or a choice's (`act-from`), and that the Action has something to measure from there. */
+function validateActsFrom(definition, errors) {
+  const fail = (path, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, path, reason));
+  const issues = (from, path) => { for ( const issue of actsFromIssues(from) ) fail(`${path}${issue.path}`, issue.reason); };
+  if ( definition.actsFrom ) {
+    issues(definition.actsFrom, "actsFrom");
+    if ( !canActFrom(definition) ) fail("actsFrom", "Only an Action with targets or an area acts from another creature's space, and none that teleports its user, summons, swaps, moves an area or leaves an Emanation.");
+  }
+  normalizeArray(definition.configuration).forEach((choice, index) => [choice, ...normalizeArray(choice?.options)].forEach((part, option) =>
+    normalizeArray(part?.effects).forEach((effect, at) => {
+      if ( effect?.type === "act-from" ) issues(effect.actsFrom, `configuration.${index}.${option ? `options.${option - 1}.` : ""}effects.${at}.actsFrom`);
+    })));
 }
 
 function validateTargeting(definition, errors) {

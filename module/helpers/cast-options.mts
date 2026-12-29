@@ -23,6 +23,7 @@
  * include `<tag>` at no cost too, once per combat turn (Arcane Apotheosis: recordFreeOption).
  */
 
+import {canActFrom} from "./acting-origin.mjs";
 import {combatTurnKey, fightOf, runningTurnOf} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {damageTypeKey} from "./damage-type-label.mjs";
@@ -89,7 +90,7 @@ export function castOptionOf(item: Data | null | undefined, actor?: Data | null)
 
 /**
  * What a cast option's `when` sees: actionFacts' `tags` and `castLevel` (its bound level, else its own: options are
- * offered before its slot is picked); `lastsSeconds`, its longest effect or concentration; `inCombat`;
+ * offered before its slot is picked); `rangeType`, its range's own (`touch`, `ranged`, `self`); `lastsSeconds`, its longest effect or concentration; `inCombat`;
  * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn; `ownTurn`, as requiresContext's; `conditions`,
  * its statuses (`hasCondition`: an effect's own too); and `grantedBy` (grantFacts).
  * withCastOptions adds its creature (`actor`).
@@ -99,7 +100,7 @@ export function castFacts(raw: Data, actor: Data | null | undefined, item?: Data
   const fight = fightOf(actor);
   const lasting = [...(raw.effects ?? []).map((effect: Data) => effect?.duration), raw.concentration?.duration].map(durationSeconds);
   return {...(actionFacts as (definition: Data) => Data)(raw),
-    lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn),
+    rangeType: raw.range?.type ?? null, lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn),
     ownTurn: !fight || runningTurnOf(actor, fight), conditions: [...(actor?.statuses ?? [])], grantedBy: grantFacts(item, actor)};
 }
 
@@ -388,6 +389,9 @@ function resolvedEffect(effect: Data, raw: Data, actor: Data | null | undefined,
       const longer = (distance: Data | undefined) => (distance ? {...distance, value: Number(distance.value) * (Number(effect.factor) || 1)} : distance);
       return {type: "set-range", range: {...range, normal: longer(range.normal), ...(range.long ? {long: longer(range.long)} : {})}};
     }
+    case "act-from":
+      // Only from a creature standing there now (Actor#hasActingOrigin).
+      return (canActFrom(raw) && (actor?.hasActingOrigin?.(effect.actsFrom) ?? true)) ? resolved : null;
     case "set-save":
       // Not a target's check (`save.check`): it is no save.
       return (raw.save && !raw.save.check) ? resolved : null;

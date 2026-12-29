@@ -8,6 +8,7 @@ import {longUseText, summarizeActionDefinition} from "../helpers/action-definiti
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
+import {ACTING_BONDS} from "../helpers/acting-origin.mjs";
 import {SPELL_SWAPS} from "../helpers/spellcasting.mjs";
 import {ALIGNMENT_WORDS, alignmentKey} from "../helpers/creature-facts.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
@@ -721,6 +722,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         moves: row.events.includes("area.moved") || Boolean(row.per),
         onSuccessChoices: keep(choices(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), row.onSuccess)})),
       targetsArea: targets.type === "area",
+      actsFromMarked: values.actsFrom.bond === "marked",
       targetsCreatures: ["single", "multiple", "area"].includes(targets.type),
       rangeHasDistance: ["touch", "reach", "ranged"].includes(range.type),
       rangeIsRanged: range.type === "ranged",
@@ -760,6 +762,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
         alignments: targets.alignments.reduce(keep, Object.fromEntries(ALIGNMENT_WORDS.map(word => [word, alignmentKey(word)]))),
         sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),
+        actsFrom: keep(choices(["", ...ACTING_BONDS], "WILDPATH.BUILDER.ActsFrom."), values.actsFrom.bond),
         targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
         obscures: choices(["", "lightly", "heavily"], "WILDPATH.BUILDER.Area.Obscured."),

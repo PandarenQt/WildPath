@@ -91,6 +91,7 @@ ActionDefinition
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
 |- rest?            ("shortRest" | "longRest": "Giving a rest's benefits")
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
+|- actsFrom?        ({bond, status?, within?, eligible?, sight?, orSelf?}: used from another creature's space; targeting.md)
 |- targetPools[]   (what it gives back to or takes from its targets' pools, below; restores[] refills its user's)
 |- ruleElements[]
 |- policies

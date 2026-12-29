@@ -3,6 +3,7 @@ import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
+import {actingOrigins} from "../adapters/foundry-v14-acting-origin.mjs";
 import {countCreatures, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
@@ -584,6 +585,11 @@ export default class WildPathActor extends Actor {
     if ( (around === this) || !token ) return token ? countCreatures(token, filter) : (around === this) ? 0 : null;
     const other = creatureTokens(around).find(entry => entry.parent?.id === token.parent?.id);
     return other ? countCreatures(token, filter, other) : null;
+  }
+
+  /** Whether a creature it could use an Action from (`actsFrom`) stands on the Scene of one of its Tokens. */
+  hasActingOrigin(from) {
+    return creatureTokens(this).some(token => actingOrigins(from, token, {user: globalThis.game?.user}).length > 0);
   }
 
   /** The rule owners (`{ruleElements, source}`) the auras around its Tokens grant it (game.wildpath.auras). */

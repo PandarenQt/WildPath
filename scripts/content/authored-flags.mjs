@@ -1,4 +1,5 @@
 import {evaluatePredicate, PREDICATE_CODES} from "../../module/helpers/predicates.mjs";
+import {actsFromIssues} from "../../module/helpers/acting-origin.mjs";
 import {CHOICE_EFFECTS} from "./authored-lints.mjs";
 
 /**
@@ -43,6 +44,7 @@ function castOptionIssues(value) {
   if ( issues.length ) return issues;
   const effects = value.effects ?? [];
   for ( const {type} of effects ) if ( ![...CHOICE_EFFECTS, "scale-range"].includes(type) ) issues.push(`no effect "${type}"`);
+  for ( const {type, actsFrom} of effects ) if ( type === "act-from" ) issues.push(...actsFromIssues(actsFrom).map(issue => issue.reason));
   // `<label>One` and `<label>Free` are read too, so words of its own would be shown with those endings.
   if ( value.label && !/^[A-Z]+\.\S+$/.test(value.label) ) issues.push("label is a language key: write what it is called in name");
   if ( !value.name && !value.label && !UNNAMED.some(key => value[key]) ) issues.push("it needs name");

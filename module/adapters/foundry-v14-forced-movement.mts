@@ -354,7 +354,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
   /** `apart`: the Actions its `impact` runs are not waited for (a reaction's push, which its parent waits for). */
   async function afterResolution({state, options, apart=false}: {state?: Data; apart?: boolean; options?: {pushTo?: {tokenId: string; x: number; y: number};
     persistentArea?: {footprint?: {fields?: unknown[]}; more?: {fields?: unknown[]}[]} | null; parentArea?: {fields?: unknown[]} | null;
-    areaFootprints?: {footprints: {fields?: unknown[]}[]} | null}}) {
+    areaFootprints?: {footprints: {fields?: unknown[]}[]} | null; actedFrom?: {tokenId: string}}}) {
     const definition = state?.actionDefinition as {push?: PushSpec; save?: unknown; attack?: unknown} | undefined;
     // Its own push, or a reaction's rider's on it (Forceful Blow: the creature its attack hit).
     const spec = definition?.push ?? ((state?.input as {riderPush?: PushSpec} | undefined)?.riderPush);
@@ -370,7 +370,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
     const feet = pushDistance(spec, {actorSystem: (state.input as {actorSystem?: unknown} | undefined)?.actorSystem ?? null,
       castLevel: castLevelOf(state)});
     const reduction = (state.input as {pushReduction?: Record<string, number>} | undefined)?.pushReduction ?? {};
-    const own = centreOf(source);
+    const own = centreOf(scene.tokens.get(options?.actedFrom?.tokenId ?? "") as PushToken | undefined ?? source);
     const reached = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")));
     const others = spec.self ? reached.filter((token): token is PushToken => Boolean(token) && (token !== source)) : [];
     if ( spec.self && !others.length ) return [];
