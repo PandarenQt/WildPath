@@ -777,7 +777,7 @@ function withSpentPools(raw, actor) {
  * A ranged Action's range (10 feet or more) made longer by its creature's `range` Modifiers, and a spell's by `range.spell`
  * ones, as its tags select (2024 Eldritch Spear: a damaging cantrip's range + 30 feet per warlock level), worked out
  * whenever the Action is read. `range.normal` and `range.long` change one of its two ranges alone, then `range.multiplier`
- * (and `range.<normal|long>.multiplier`) multiplies them; none comes below 5 feet, nor long below normal. A `reach` range
+ * (and `range.<normal|long>.multiplier`) multiplies them. A negative total shortens it; none comes below 5 feet, nor long below normal. A `reach` range
  * grows by its `reach` Modifiers, and a `touch` one by `reach.touch` alone; all see the tags a
  * Forbid does (actionTags: `id:`, `cost:`). A reach is marked, so a weapon's Action read again (the common Opportunity Attack) grows once.
  */
@@ -800,7 +800,7 @@ function withRangeBonus(raw, item) {
   const bonus = Number(item.actor.getStatistic(both, {item, tags})?.totalModifier) || 0;
   const changed = band => {
     const own = Number(item.actor.getStatistic([`range.${band}`], {item, tags})?.totalModifier) || 0;
-    const feet = Number(range[band].value) + Math.max(bonus, 0) + own;
+    const feet = Number(range[band].value) + bonus + own;
     return Math.max(Math.floor(feet * rangeFactor(item.actor, ["range.multiplier", `range.${band}.multiplier`], {item, tags})), 5);
   };
   const normal = changed("normal");

@@ -223,6 +223,9 @@ test("a range made longer or shorter: both bands, one of them, or times a number
   assert.deepEqual([read(bow, []), read(bow, [modifier("range", 20)]), read(bow, [modifier("range.normal", 40)]), read(bow, [modifier("range.long", -100)])], [[80, 320], [100, 340], [120, 320], [80, 220]]);
   assert.deepEqual([read(bow, [modifier("range.multiplier", 2)]), read(bow, [modifier("range.multiplier", 2), modifier("range", 10)]), read(bow, [modifier("range.normal.multiplier", 1.5)])], [[160, 640], [180, 660], [120, 320]]);
   assert.deepEqual([read(bow, [modifier("range.multiplier", 0.5)]), read({type: "ranged", normal: feet(60)}, [modifier("range.multiplier", 2)])], [[40, 160], [120, null]]);
+  assert.deepEqual([read(bow, [modifier("range", -30)]), read(bow, [modifier("range", -100)]), read(bow, [modifier("range", -30), modifier("range.multiplier", 0.5)])],
+    [[50, 290], [5, 220], [25, 145]], "a penalty shortens both, never below 5 feet");
+  assert.deepEqual([read(bow, [modifier("range.spell", -30)]), read(bow, [modifier("range.spell", -30)], {tags: ["spell"]})], [[80, 320], [50, 290]]);
   const onlySpells = modifier("range.multiplier", 2, {predicate: {tagsAny: ["spell"]}});
   assert.deepEqual([read(bow, [onlySpells]), read(bow, [onlySpells], {tags: ["spell"]})], [[80, 320], [160, 640]]);
   const touch = {type: "touch", distance: feet(5)};

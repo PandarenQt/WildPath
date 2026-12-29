@@ -177,7 +177,8 @@ normal and long range. Eldritch Spear: `range.spell` +30 x warlock level on a ca
 
 **Range by band and by factor (2026-12-29).** The same Action also reads `range.normal` and `range.long` (feet added to
 or taken from one of its two ranges), then `range.multiplier`, `range.normal.multiplier` and `range.long.multiplier`,
-which multiply what the additions gave: a doubled range is `{domains: ["range.multiplier"], value: 2}`. Neither range
+which multiply what the additions gave: a doubled range is `{domains: ["range.multiplier"], value: 2}`. A negative total on
+`range` or `range.spell` shortens both ranges (`{domains: ["range"], value: -30}`), where before it did nothing. Neither range
 comes below 5 feet, and the long one never below the normal one. An Action under 10 feet is left alone. The preview, the
 click range and the authority all read the changed definition.
 
