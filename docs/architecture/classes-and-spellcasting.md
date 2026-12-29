@@ -346,7 +346,7 @@ Feats, Invocations, Maneuvers, Metamagic options and infusions carry `flags.wild
 | Field | Example |
 | --- | --- |
 | `level` | A feat's character level, or a class option's class level. |
-| `items` | Identifiers: "fighting-style", "pact-of-the-blade". |
+| `items` | All of these, an option chosen earlier among them: identifiers ("fighting-style", "pact-of-the-blade") or, since 2026-12-29, a pick recorded on an Item it has ("adept:fire"). A list inside is any one of its own: `[["storm-mark", "giant-mark"]]`. |
 | `abilities` | Any of them at their minimum: "Strength or Dexterity 13+". |
 | `training` | "Heavy Armor Training", a martial weapon. |
 | `spellcasting` | "Spellcasting or Pact Magic". |

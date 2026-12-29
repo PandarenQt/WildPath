@@ -352,7 +352,7 @@ export function unmetPrerequisites(prerequisites, facts, { identifier = null } =
     const p = prerequisites ?? {};
     if (p.level && (facts.level < p.level))
         unmet.push("level");
-    if (p.items?.some(key => !facts.identifiers.has(key)))
+    if (p.items?.some(key => ![key].flat().some(each => facts.identifiers.has(each))))
         unmet.push("items");
     if (p.abilities?.length && !p.abilities.some(({ ability, min }) => (facts.abilities[ability] ?? 0) >= min))
         unmet.push("abilities");

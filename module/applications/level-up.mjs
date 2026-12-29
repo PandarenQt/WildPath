@@ -347,7 +347,7 @@ function watchForm(form, ok) {
     form.addEventListener("input", check);
     check();
 }
-/** What a creature brings to prerequisites: its classes' levels, abilities, training, spellcasting and Items by identifier. */
+/** What a creature brings to prerequisites: its classes' levels, abilities, training, spellcasting, Items by identifier and the picks recorded on them. */
 function prerequisiteFacts(actor, held) {
     const system = actor.system;
     const classes = system.classes ?? [];
@@ -358,7 +358,8 @@ function prerequisiteFacts(actor, held) {
         abilities: Object.fromEntries(Object.entries(actor.system.abilities ?? {}).map(([key, ability]) => [key, Number(ability.value) || 10])),
         training: { armor: actor.system.training?.armor ?? [], weapons: actor.system.training?.weapons ?? [] },
         spellcasting: classes.some(entry => entry.spellcasting?.progression && (entry.spellcasting.progression !== "none")),
-        identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name)])
+        identifiers: new Set(items.flatMap(entry => [entry.flags?.wildpath?.source?.identifier, entry.system?.identifier, slug(entry.name),
+            ...(entry.flags?.wildpath?.training ?? [])])
             .filter((key) => !!key)) };
 }
 /** Every compendium Item's index entry, and whether this world offers its source (its source settings; all of them by default). */
