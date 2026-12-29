@@ -2051,7 +2051,8 @@ recommended". "Rec." is what I would choose. Until a line is answered, that part
 Already answered (2026-12-29): companions share one Challenge Rating limit, and what is left of it can go to sidekick levels.
 (The letters are new; older notes that say "Q172 (l)" mean the companions.)
 
-A:
+A: (2026-12-29) All as recommended: (a) 1, (b) no, (c) 2, (d) 3, (e) yes, (f) no, (g) no, (h) no, (i) yes, (j) yes, (k) yes, (l) no,
+(m) 1, 2 and 3.
 
 ### Q173. Four more rules (2026-12-29, asked again in plainer words)
 - (a) **Ethereal creatures.** A ghost steps into the Ethereal Plane. Do others stop seeing it by itself (yes), or does the GM hide it
@@ -2062,11 +2063,11 @@ A:
 - (d) **Alignment.** Some items work only for good or evil creatures. Should a creature have an alignment field, empty until someone
   fills it in (yes / no)? Rec. yes.
 
-A:
+A: (2026-12-29) All as recommended: yes to (a), (b), (c) and (d).
 
 ### Q174. Two left from Q171 (2026-12-29)
 - (a) **Tabs on the character sheet.** Should the tab bar mark the section you are looking at (yes / no)? Rec. no.
 - (b) **Macros.** Which commands do I promise not to change, so your macros keep working: those in the guide (1), or none yet (2)?
   Rec. 1.
 
-A:
+A: (2026-12-29) As recommended: (a) no, (b) 1.
