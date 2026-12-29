@@ -143,7 +143,14 @@ The party travels some hours at a pace:
 - **Normal**, 3 miles an hour: Disadvantage on Stealth checks.
 - **Slow**, 2 miles an hour: Advantage on Perception and Survival checks.
 
-On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
+On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation is yours to judge.
+
+Open **Terrain, conditions, foraging and encounters** for more. All of it is optional.
+
+- **Speed in this terrain**: 50% halves the distance. **The slowest member's Speed sets the pace**: at Speed 30 nothing changes, at Speed 20 the party goes two thirds as far.
+- **A save against Exhaustion**: each hour or once, for heat, cold or thin air. Its DC can rise by 1 each hour.
+- **A foraging check** for each character. The chat says who finds something; how much is yours to say.
+- **An encounter roll** every so many hours, on a d20 or always, and a table to draw from. Only GMs see it.
 
 To travel by ship, drop the characters on the vehicle's sheet to bring them aboard, then pick the vehicle under **Pace**. It goes at its travel Speed: a Sailing Ship covers 48 miles in 24 hours. There is no forced march and no pace effect, and the hours don't count toward the day's 8. Only the characters aboard travel; the chat names any player character left behind, and time moves on for everyone. The list shows vehicles with a travel Speed and a player character aboard, from the Actors sidebar and from the Scene you are viewing.
 

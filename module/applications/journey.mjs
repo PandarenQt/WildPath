@@ -1,3 +1,4 @@
+import {WILDPATH} from "../config.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {partyMembers} from "./party-rest.mjs";
@@ -14,7 +15,11 @@ import {gmTool} from "./gm-tool.mjs";
  * - Aboard a vehicle the party goes at the vehicle's own travel Speed, with no forced march and no pace effect; only the
  *   characters aboard travel.
  * - The world's time moves on by those hours, and the chat says how far the party went.
- * shortcut: navigation, foraging and terrain (difficult terrain halving the distance) are the GM's; upgrade with a route.
+ * - Optional, each off unless the GM fills it in (2026-12-29): a factor on the distance for the terrain, the slowest member's
+ *   Speed in place of the pace's (Speed / 10 miles an hour at a normal pace), a save each hour or once against 1 Exhaustion
+ *   level (`trial`), a foraging check (`forage`), and an encounter roll every so many hours (`encounter`). The last three
+ *   count aboard a vehicle too.
+ * shortcut: navigation, and how much a forager finds, are the GM's; upgrade with a route, and with a rule for supplies.
  */
 
 export const PACES = Object.freeze({
@@ -32,11 +37,23 @@ export function travelledToday(actor, now) {
   return (since >= 0) && (since < 8 * 3600) ? wholeHours(hours) : 0;
 }
 
-/** How far a journey of `hours` at `pace` goes, and the DCs of its hours past the day's 8, `already` travelled that day. */
-export function journeyPlan(pace, hours, already=0) {
+/** The factor of the slowest of `actors` on a pace's distance: a walking Speed of 30 feet is a pace's own. */
+export const slowestFactor = actors => actors.length
+  ? Math.min(...actors.map(actor => Math.max(Number(actor.system?.speeds?.walk) || 0, 0))) / 30 : 1;
+
+/** The hours of a journey of `hours` at which something happening every `every` hours does: 4 and 8 of 9 hours, every 4. */
+export const hoursEvery = (hours, every) => (wholeHours(every) > 0)
+  ? Array.from({length: Math.floor(wholeHours(hours) / wholeHours(every))}, (_, index) => (index + 1) * wholeHours(every)) : [];
+
+/**
+ * How far a journey of `hours` at `pace` goes, `factor` its terrain's and its slowest member's, and the DCs of its hours past
+ * the day's 8, `already` travelled that day.
+ */
+export function journeyPlan(pace, hours, already=0, {factor=1}={}) {
   const h = wholeHours(hours);
   const speed = PACES[pace] ?? PACES.normal;
-  return {miles: speed.mph * h, forcedMarch: Array.from({length: h}, (_, index) => wholeHours(already) + index + 1 - 8)
+  // Rounded: a third of a mile doesn't multiply cleanly.
+  return {miles: Number((speed.mph * h * factor).toFixed(2)), forcedMarch: Array.from({length: h}, (_, index) => wholeHours(already) + index + 1 - 8)
     .filter(past => past > 0).map(past => 10 + past)};
 }
 
@@ -62,22 +79,77 @@ export function journeyVehicles(actors, {vehicles=[], scene=null}={}) {
     (actor?.type === "vehicle") && (actor.system.travelSpeed > 0) && actors.some(member => isAboard(actor, member)));
 }
 
+/** `actor`'s saves against `dcs` in turn, 1 Exhaustion level for each it fails. Returns how many it failed. */
+async function exhaustingSaves(actor, save, dcs) {
+  // The situations its rules ask about ("against a forced march") are asked on its first save and hold for the rest.
+  let situations = null;
+  let failed = 0;
+  for ( const dc of dcs ) {
+    const roll = await actor.rollTest?.({save, judged: true, asks: true, situations});
+    if ( roll ) situations ??= roll.situations ?? [];
+    const total = countedRollTotal(roll);
+    // A roll closed unrolled (physical dice) is no failure.
+    if ( (total != null) && !(total >= dc) ) {
+      await actor.toggleCondition?.("exhaustion");
+      failed++;
+    }
+  }
+  return failed;
+}
+
+/**
+ * What a journey of `hours` asks of each of `actors` besides a forced march: `trial` (`{ability, dc, each: "hour"|"journey",
+ * rises}`), a save each hour or once, its DC 1 higher each time when it `rises`; and `forage` (`{skill, dc}`), one check, with the
+ * pace's own roll mode. Returns the names of those worn out and of those who found something.
+ */
+export async function hardships({actors, hours, pace=null, trial=null, forage=null}) {
+  const [worn, foraged] = [[], []];
+  const {mode, domains=[]} = PACES[pace] ?? {};
+  for ( const actor of actors ) {
+    const saves = !trial ? [] : Array.from({length: (trial.each === "hour") ? wholeHours(hours) : 1}, (_, index) => trial.dc + (trial.rises ? index : 0));
+    if ( await exhaustingSaves(actor, trial?.ability, saves) ) worn.push(actor.name);
+    if ( !forage ) continue;
+    const total = countedRollTotal(await actor.rollTest?.({skill: forage.skill, judged: true,
+      ...(domains.includes(`check.${forage.skill}`) ? {rollMode: mode} : {})}));
+    if ( (total != null) && (total >= forage.dc) ) foraged.push(actor.name);
+  }
+  return {worn, foraged};
+}
+
+/**
+ * The encounter rolls of a journey, told to the GMs only: every `every` hours a d20, an encounter on `from` or higher (none
+ * given: always), and what the RollTable `table` gives, if any. Returns the hours at which there is one.
+ */
+export async function encounterRolls({hours, every, from=null, table=null}, {game=globalThis.game}={}) {
+  const met = [];
+  for ( const hour of hoursEvery(hours, every) ) {
+    if ( from && !((await new globalThis.Roll("1d20").evaluate()).total >= from) ) continue;
+    met.push(hour);
+    await globalThis.ChatMessage.create({content: globalThis.foundry.utils.escapeHTML(game.i18n.format("WILDPATH.JOURNEY.Encounter", {hour}))}, {messageMode: "gm"});
+    await table?.draw?.({messageMode: "gm"});
+  }
+  return met;
+}
+
 /** A journey aboard `vehicle`: time moves on, and those of `actors` aboard go that far. Returns the miles, who went and who stayed. */
-export async function sail({vehicle, hours, actors, time=globalThis.game?.time}) {
+export async function sail({vehicle, hours, actors, trial=null, forage=null, time=globalThis.game?.time}) {
   const travelers = actors.filter(actor => isAboard(vehicle, actor));
+  const met = await hardships({actors: travelers, hours, trial, forage});
   for ( const actor of travelers ) await endPace(actor);
   await time?.advance?.(wholeHours(hours) * 3600);
   // Rounded: a Rowboat goes 1.5 miles an hour, and other fractions don't multiply cleanly.
-  return {miles: Number((vehicle.system.travelSpeed * wholeHours(hours)).toFixed(2)), travelers,
+  return {miles: Number((vehicle.system.travelSpeed * wholeHours(hours)).toFixed(2)), travelers, ...met,
     left: actors.filter(actor => !travelers.includes(actor))};
 }
 
 /**
  * The journey: each member's forced march, then time moves on and each gets its pace's effect. `already`: the hours each has
- * travelled today, when the GM says so; else each one's own count. Returns what happened.
+ * travelled today, when the GM says so; else each one's own count. `terrain` is a factor on the distance, `slowest` whether
+ * the slowest member's Speed sets it; `trial` and `forage` are hardships'. Returns what happened, those the forced march
+ * wore out (`exhausted`) apart from those the trial did (`worn`).
  */
-export async function travel({pace, hours, actors, already=null, time=globalThis.game?.time, i18n=globalThis.game?.i18n}) {
-  const {miles} = journeyPlan(pace, hours);
+export async function travel({pace, hours, actors, already=null, terrain=1, slowest=false, trial=null, forage=null, time=globalThis.game?.time, i18n=globalThis.game?.i18n}) {
+  const {miles} = journeyPlan(pace, hours, 0, {factor: terrain * (slowest ? slowestFactor(actors) : 1)});
   const now = Number(time?.worldTime) || 0;
   const before = new Map(actors.map(actor => [actor, already ?? travelledToday(actor, now)]));
   const effect = paceEffect(pace, i18n?.format?.("WILDPATH.JOURNEY.Pace", {pace: i18n.localize(`WILDPATH.JOURNEY.${pace}`)})
@@ -85,19 +157,9 @@ export async function travel({pace, hours, actors, already=null, time=globalThis
   const exhausted = [];
   for ( const actor of actors ) {
     await endPace(actor);
-    // The situations its rules ask about ("against a forced march") are asked on its first save and hold for the rest.
-    let situations = null;
-    for ( const dc of journeyPlan(pace, hours, before.get(actor)).forcedMarch ) {
-      const roll = await actor.rollTest?.({save: "fortitude", judged: true, asks: true, situations});
-      if ( roll ) situations ??= roll.situations ?? [];
-      const total = countedRollTotal(roll);
-      // A roll closed unrolled (physical dice) is no failure.
-      if ( (total != null) && !(total >= dc) ) {
-        await actor.toggleCondition?.("exhaustion");
-        exhausted.push(actor.name);
-      }
-    }
+    if ( await exhaustingSaves(actor, "fortitude", journeyPlan(pace, hours, before.get(actor)).forcedMarch) ) exhausted.push(actor.name);
   }
+  const {worn, foraged} = await hardships({actors, hours, pace, trial, forage});
   const seconds = wholeHours(hours) * 3600;
   await time?.advance?.(seconds);
   // Only now: made before, it would run out as the clock moves.
@@ -105,11 +167,45 @@ export async function travel({pace, hours, actors, already=null, time=globalThis
     await actor.createEmbeddedDocuments("ActiveEffect", [{...effect, flags: {wildpath: {journeyPace: pace}}}]);
     await actor.setFlag("wildpath", "travelled", {hours: wholeHours(before.get(actor)) + wholeHours(hours), at: now + seconds});
   }
-  return {miles, exhausted};
+  return {miles, exhausted, worn, foraged};
 }
 
 /** How far in how long, counted in words ("3 miles", "1 hour"). */
 const covered = (miles, hours) => ({miles: longUseText({value: miles, units: "miles"}), hours: longUseText({value: hours, units: "hours"})});
+
+/** What the dialog's `answer` adds to a journey, each null or its default when left empty. */
+export function journeyOptions(answer) {
+  const dc = Math.floor(Number(answer.trialDc)) || 0;
+  const forage = Math.floor(Number(answer.forageDc)) || 0;
+  return {terrain: (Number(answer.terrain) > 0) ? Number(answer.terrain) / 100 : 1, slowest: Boolean(answer.slowest),
+    trial: (dc > 0) ? {ability: answer.trialAbility, dc, each: (answer.trialEach === "hour") ? "hour" : "journey", rises: Boolean(answer.trialRises)} : null,
+    forage: (forage > 0) ? {skill: answer.forageSkill, dc: forage} : null,
+    encounter: (wholeHours(answer.encounterEvery) > 0)
+      ? {every: wholeHours(answer.encounterEvery), from: wholeHours(answer.encounterFrom) || null, table: answer.encounterTable || null} : null};
+}
+
+/** The dialog's optional rows, closed until opened. */
+function optionRows(row) {
+  const {i18n} = globalThis.game;
+  const {escapeHTML} = globalThis.foundry.utils;
+  const field = (name, label, attributes) => row(name, `WILDPATH.JOURNEY.${label}`, `<input id="wildpath-journey-${name}" name="${name}" ${attributes}>`);
+  const select = (name, label, choices, chosen) => row(name, `WILDPATH.JOURNEY.${label}`, `<select id="wildpath-journey-${name}" name="${name}">${choices.map(([key, text]) =>
+    `<option value="${key}"${(key === chosen) ? " selected" : ""}>${escapeHTML(i18n.localize(text))}</option>`).join("")}</select>`);
+  const labels = entries => Object.entries(entries).map(([key, {label}]) => [key, label]);
+  return `<details><summary>${i18n.localize("WILDPATH.JOURNEY.More")}</summary><p class="hint">${i18n.localize("WILDPATH.JOURNEY.MoreHint")}</p>
+    ${field("terrain", "Terrain", 'type="number" value="100" min="1" step="1"')}
+    ${field("slowest", "Slowest", 'type="checkbox"')}
+    ${field("trialDc", "TrialDC", 'type="number" min="1" step="1"')}
+    ${select("trialAbility", "TrialAbility", labels(WILDPATH.ABILITIES), "fortitude")}
+    ${select("trialEach", "TrialEach", [["hour", "WILDPATH.JOURNEY.EachHour"], ["journey", "WILDPATH.JOURNEY.EachJourney"]], "hour")}
+    ${field("trialRises", "TrialRises", 'type="checkbox"')}
+    ${field("forageDc", "ForageDC", 'type="number" min="1" step="1"')}
+    ${select("forageSkill", "ForageSkill", labels(WILDPATH.SKILLS), "survival")}
+    ${field("encounterEvery", "EncounterEvery", 'type="number" min="1" max="24" step="1"')}
+    ${field("encounterFrom", "EncounterFrom", 'type="number" min="1" max="20" step="1"')}
+    ${row("encounterTable", "WILDPATH.JOURNEY.EncounterTable", '<document-tags id="wildpath-journey-encounterTable" name="encounterTable" type="RollTable" single></document-tags>')}
+  </details>`;
+}
 
 async function askAndTravel() {
   const game = globalThis.game;
@@ -131,24 +227,34 @@ async function askAndTravel() {
       aboard ? `<p>${game.i18n.localize("WILDPATH.JOURNEY.VehicleHint")}</p>` : ""}
       ${row("pace", "WILDPATH.JOURNEY.PaceLabel", `<select id="wildpath-journey-pace" name="pace">${Object.keys(PACES).map(pace).join("")}${aboard}</select>`)}
       ${row("hours", "WILDPATH.JOURNEY.Hours", number("hours", 8, 'min="1" max="24"'))}
-      ${row("already", "WILDPATH.JOURNEY.Already", number("already", travelled, 'min="0"'))}`,
+      ${row("already", "WILDPATH.JOURNEY.Already", number("already", travelled, 'min="0"'))}
+      ${optionRows(row)}`,
     rejectClose: false});
   if ( !answer?.pace || !(Number(answer.hours) > 0) ) return;
+  const {encounter, ...options} = journeyOptions(answer);
+  const names = list => list.map(actor => actor.name ?? actor).join(", ");
+  // What the journey did besides its distance, each told only when it was asked for.
+  const more = ({worn, foraged}) => [worn.length ? ["Worn", worn] : null,
+    options.forage ? (foraged.length ? ["Foraged", foraged] : ["ForagedNone", []]) : null].filter(Boolean)
+    .map(([key, list]) => ` ${game.i18n.format(`WILDPATH.JOURNEY.${key}`, {names: names(list)})}`).join("");
+  const encounters = async () => encounter && encounterRolls({...encounter, hours: Number(answer.hours),
+    table: encounter.table ? await globalThis.fromUuid(encounter.table) : null});
   const vehicle = vehicles[String(answer.pace).split("vehicle:")[1]];
   if ( vehicle ) {
-    const {miles, travelers, left} = await sail({vehicle, hours: Number(answer.hours), actors});
-    const names = list => list.map(actor => actor.name).join(", ");
+    const {miles, travelers, left, ...met} = await sail({vehicle, hours: Number(answer.hours), actors, ...options});
     await globalThis.ChatMessage?.create?.({content: escapeHTML(game.i18n.format("WILDPATH.JOURNEY.DoneAboard",
       {names: names(travelers), vehicle: vehicle.name, ...covered(miles, answer.hours)})
-      + (left.length ? ` ${game.i18n.format("WILDPATH.JOURNEY.LeftBehind", {names: names(left)})}` : ""))});
+      + (left.length ? ` ${game.i18n.format("WILDPATH.JOURNEY.LeftBehind", {names: names(left)})}` : "") + more(met))});
+    await encounters();
     return;
   }
   // Left as shown, each character keeps its own count, which may be lower.
   const already = [null, undefined, travelled].includes(answer.already) ? null : wholeHours(answer.already);
-  const result = await travel({pace: answer.pace, hours: Number(answer.hours), actors, already});
+  const result = await travel({pace: answer.pace, hours: Number(answer.hours), actors, already, ...options});
   await globalThis.ChatMessage?.create?.({content: escapeHTML(game.i18n.format("WILDPATH.JOURNEY.Done", {...covered(result.miles, answer.hours),
     pace: game.i18n.localize(`WILDPATH.JOURNEY.${answer.pace}`)}) + (result.exhausted.length
-    ? ` ${game.i18n.format("WILDPATH.JOURNEY.Exhausted", {names: [...new Set(result.exhausted)].join(", ")})}` : ""))});
+    ? ` ${game.i18n.format("WILDPATH.JOURNEY.Exhausted", {names: [...new Set(result.exhausted)].join(", ")})}` : "") + more(result))});
+  await encounters();
 }
 
 export function registerJourney() {
