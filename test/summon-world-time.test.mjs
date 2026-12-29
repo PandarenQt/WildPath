@@ -14,14 +14,15 @@ async function conjure(spec={}, {fight=null, dead=false}={}) {
   const users = {activeGM: {id: "gm"}};
   const game = {combat: fight, combats: fight ? [fight] : [], time: {worldTime: 1000}, users};
   const dismissed = [];
+  const updates = [];
   game.wildpath = {automation: {dispatch: async (type, {token}) => { dismissed.push(`${type} ${token.id}`); }}};
   const {scene, scenes, tokens, summons, cast} = summonRig({uuid: "Actor.steed"}, {documents: {"Actor.caster": caster}, game,
     logger: {warn: () => {}},
     token: i => ({name: "Steed", actor: {uuid: `Actor.t${i}`, statuses: new Set(dead ? ["dead"] : [])},
-      async update(data) { for ( const [path, value] of Object.entries(data) ) this.flags.wildpath.summon[path.split(".").at(-1)] = value; }})});
+      async update(data) { updates.push(data); for ( const [path, value] of Object.entries(data) ) this.flags.wildpath.summon[path.split(".").at(-1)] = value; }})});
   caster.token = tokens.get("caster");
   await cast({count: 1, rounds: 10, ...spec}, {actor: caster});
-  return {scene, scenes, tokens, summons, users, fights: (...now) => game.combats.splice(0, Infinity, ...now), caster, dismissed, flag: (id="t0") => tokens.get(id).flags.wildpath.summon,
+  return {scene, scenes, tokens, summons, users, fights: (...now) => game.combats.splice(0, Infinity, ...now), caster, dismissed, updates, game, flag: (id="t0") => tokens.get(id).flags.wildpath.summon,
     standing: () => [...tokens.keys()].filter(id => id !== "caster").length,
     pass: seconds => summons.onWorldTime(seconds, game.time.worldTime += seconds)};
 }
@@ -166,4 +167,44 @@ test("a steed that fades leaves at once outside a fight; in one it fades first, 
   const rested = await conjure(steed, {fight: fightOf()});
   await rested.pass(8 * 3600);
   assert.equal(rested.standing(), 0, "a Long Rest with the fight never ended");
+});
+
+test("with a fight open elsewhere a steed whose time is up outside it leaves at once; one in a fight fades whatever the tracker shows", async () => {
+  const steed = {rounds: 600, fades: 10};
+  // The GM's tracker shows the other fight, which counted the steed as it was cast.
+  const elsewhere = fightOf(["ogre"], "elsewhere");
+  elsewhere.turns[0].sceneId = "s2";
+  const outside = await conjure(steed, {fight: elsewhere});
+  assert.equal(outside.flag().createdAt.combatId, "elsewhere");
+  await outside.pass(3600);
+  assert.equal(outside.standing(), 0);
+  // Its caster is in a fight, the steed has no Combatant, and the tracker shows none.
+  const fight = fightOf();
+  const ridden = await conjure(steed, {fight});
+  ridden.game.combat = null;
+  fight.round = 601;
+  await ridden.summons.onTurnStart(fight);
+  assert.deepEqual([ridden.standing(), ridden.flag().rounds, ridden.flag().createdAt.combatId], [1, 10, "fight"]);
+});
+
+test("where a round moves the clock, a steed starts to fade once, and another fight's turns end no summon of this one", async t => {
+  setGlobals(t, {CONFIG: {...(globalThis.CONFIG ?? {}), time: {roundTime: 6, turnTime: 0}}});
+  for ( const worldFirst of [true, false] ) {
+    const fight = fightOf();
+    const steed = await conjure({fades: 10}, {fight});
+    fight.round = 11;
+    const steps = [() => steed.pass(6), () => steed.summons.onTurnStart(fight)];
+    await Promise.all((worldFirst ? steps : steps.reverse()).map(step => step()));
+    assert.deepEqual([steed.standing(), steed.flag().rounds, steed.flag().fades, steed.updates.length], [1, 10, null, 1]);
+  }
+  const fight = fightOf();
+  const other = fightOf(["ogre"], "other");
+  other.turns[0].sceneId = "s2";
+  const wolf = await conjure({}, {fight});
+  wolf.fights(fight, other);
+  // 6 rounds in each: 72 seconds of world time, 6 rounds of its own fight.
+  fight.round = other.round = 7;
+  await wolf.pass(72);
+  await wolf.summons.onTurnStart(other);
+  assert.equal(wolf.standing(), 1);
 });

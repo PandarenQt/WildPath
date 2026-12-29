@@ -426,7 +426,7 @@ still end it. `"damaged"` (2026-12-29) ends its spell when any Action or reactio
 (`onDamaged`; Hit Points typed on the sheet are no damage). `summon.fades` (additive, optional, a number of rounds) keeps
 its creatures that long after their spell ended by damage, its time or Dispel Magic (`spellEnds`), told in the chat; a dead
 one, and any outside a fight, leaves at once, as does one still fading when its fight ends (`onCombatEnded`). When world time
-ends its spell it fades only in the fight that counts it, and not when the time that passed covers the fading too (a Long Rest). Phantom Steed has both, read from its text by the
+ends its spell it fades only in the fight that counts it (never one on another Scene), and not when the time that passed covers the fading too (a Long Rest). Phantom Steed has both, read from its text by the
 converter: "The spell ends early if the steed takes any damage", "gradually fades, giving the rider 1 minute to dismount"
 (2014's wording too).
 A Trigger on its summoner runs such an Action on every summon of theirs (or those of `summonedBy`), and a

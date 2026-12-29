@@ -453,15 +453,17 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
     }
     /**
      * Their spell ended (its time up, Dispel Magic, a hurt steed): they leave, but one that `fades` stays that many rounds
-     * first, which everyone is told. A dead one leaves at once, and so does any outside a fight, where no rounds pass.
+     * first, which everyone is told. A dead one leaves at once, and so does any outside a fight: its own, the one counting it
+     * or the tracker's, but never one on another Scene.
      */
     async function spellEnds(scene, tokenIds) {
         const leaving = [];
         for (const id of tokenIds) {
             const token = scene.tokens.get(id);
             const fades = Number(token?.flags?.wildpath?.summon?.fades) || 0;
-            const combat = token ? (combatOf(token, game) ?? game.combat) : null;
-            if (!token?.update || !(fades > 0) || !combat?.started || deadCreature(token.actor)) {
+            const combat = token ? [combatOf(token, game), countingFight(token.flags?.wildpath?.summon ?? {}, game), game.combat]
+                .find(fight => fight?.started && [...(fight.combatants ?? [])].some(combatant => combatant.sceneId === scene.id)) : null;
+            if (!token?.update || !(fades > 0) || !combat || deadCreature(token.actor)) {
                 leaving.push(id);
                 continue;
             }
@@ -1087,13 +1089,17 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 if (joined)
                     await recount(token, joined);
             }
-            return summonExpired(token.flags?.wildpath?.summon, combat, worldTimeOf(game));
+            const live = token.flags?.wildpath?.summon;
+            const counting = live ? countingFight(live, game) : null;
+            // Another fight's own turns end what it counts.
+            return (!counting || (counting.id === combat?.id)) && summonExpired(live, combat, worldTimeOf(game));
         }, spellEnds);
     }
     /**
      * World time moved on by `seconds` to `now` (the updateWorldTime hook's), on the active GM: the summons whose time is up
      * leave, on every Scene, as at a turn's start. One that `fades` does so only in the fight that counts it, and not when the
-     * time that passed covers its fading too.
+     * time that passed covers its fading too. One whose rounds had run out before this change (a round that moves the clock) is
+     * left to that fight's turn, so it starts to fade once.
      */
     async function onWorldTime(seconds, now = worldTimeOf(game)) {
         if (!isActiveGM() || !seconds)
@@ -1104,12 +1110,18 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 await recount(token, clock);
             return summonExpired(token.flags?.wildpath?.summon, countingFight(read, game), now);
         }, async (scene, ids) => {
-            const fading = ids.filter(id => {
+            const gone = [], fading = [];
+            for (const id of ids) {
                 const flag = scene.tokens.get(id)?.flags?.wildpath?.summon;
                 const fight = flag ? countingFight(flag, game) : null;
-                return Boolean(fight && flag.fades) && !timeUp(flag, Number(flag.rounds) + flag.fades, fight, now);
-            });
-            const gone = ids.filter(id => !fading.includes(id));
+                // Read again: that turn may have made it fade meanwhile.
+                if (!flag || !summonExpired(flag, fight, now))
+                    continue;
+                if (!fight || !flag.fades || timeUp(flag, Number(flag.rounds) + flag.fades, fight, now))
+                    gone.push(id);
+                else if (!summonExpired(flag, fight, now - seconds))
+                    fading.push(id);
+            }
             if (gone.length)
                 await dismiss(scene, gone);
             if (fading.length)
