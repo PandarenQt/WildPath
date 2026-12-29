@@ -33,7 +33,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 
 - Fighters, Paladins and Rangers choose their Fighting Style. Before, Level Up left the choice out without saying so. It now also says when a step has nothing left to choose.
 - An info button beside each spell, feat, feature and weapon mastery shows what it does while you choose.
-- Bards, Sorcerers and Warlocks can replace a spell and a cantrip when they gain a level, and Clerics and Druids a cantrip. After a Long Rest, Clerics, Druids, Paladins, Rangers and Wizards are offered a change of prepared spells, and Wizards of a cantrip. An Evoker is asked for one more Evocation spell at each new spell slot level. Homebrew classes can offer all of this. Refresh.
+- Bards, Sorcerers and Warlocks can replace a spell and a cantrip when they gain a level, and Clerics and Druids a cantrip. After a Long Rest, Clerics, Druids, Paladins, Rangers and Wizards can change prepared spells, and Wizards a cantrip, with **Change spells and masteries** on the sheet; no window opens by itself. An Evoker is asked for one more Evocation spell at each new spell slot level. Homebrew classes can offer all of this. Refresh.
 - New spell slots, Hit Dice and uses from a level are ready at once, and Undo takes them back. A level cut off by a reload can be undone. Its Hit Points and ability scores can, rarely, stay behind.
 - Ability points are no longer lost on a score near its maximum.
 - A spell the subclass chosen in the same window always gives can't be picked as well.
@@ -99,6 +99,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Hidden traps are found with Search, Study or Passive Perception, and disarmed with Disarm Trap. Players don't see a trap's level range. Refresh, and set traps again.
 - The GM can place a door, a chest or another breakable object.
 - Weapons, consumables and coins count in what you carry.
+- At the end of a Long Rest, before spell slots come back, players with slots left are asked whether to cast with them. The window lists the slots left; cast from the sheet or the action bar as usual, then finish the rest. In a Party Rest the 8 hours pass first, so the new spells keep their full time. The GM sees who is still casting and can finish the rest without them. While it is open, those characters can't start another rest.
 - The Long Rest window names characters who rested less than 16 hours ago. If you rest with no GM connected, a message names what did not run.
 - Bastion facilities added together each cost their price, one that can't be paid for does not stay, and one can be deleted from the sheet.
 - Players read, and no longer change, the weight, price, slot and armor of gear, the kind and level of a Bastion facility, and the numbers of their class. Levels come from Level Up.

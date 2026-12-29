@@ -263,12 +263,10 @@ only what one level asks, and adds what it grants:
   after a Long Rest that gave a benefit. The picks are those of the pool's kind in the training of the feature itself or
   else of the Item that gave it (`grantedBy`: a class; `restSwapsOf`), so the change is written there. The window
   (`changeRestPicks`) offers what the level-up window would, the present picks ticked; Keep them is the default.
-  A creature has one such window on a client: a new Long Rest closes the earlier one. An answer whose picks were changed
+  A creature has one such window on a client: pressing the button again closes the earlier one. An answer whose picks were changed
   elsewhere meanwhile (the GM's window and the player's) is not used, with a warning.
-  - Who is asked (`offerRestPicks`, party-rest.mjs): a player who took the rest; on a GM's client the creature's connected
-    player who owns it (its assigned one first), through the user query `wildpath.restPicks {actorUuid}`,
-    which answers at once and is refused from anyone but a GM. With no player connected, the GM is asked for a creature
-    rested from its own sheet, and no one in a Party Rest.
+  - The window opens from the sheet's "Change spells and masteries" button, shown when the creature has something of the kind;
+    it no longer opens by itself after a Long Rest (Q170, 2026-12-29). That a Long Rest was taken is not checked.
   - A character made before this needs Refresh items for its feature's flag. Masteries typed on the sheet are not on a
     class, so they are changed there.
 - Shortcuts: deleting a class does not take back its hit points (undoing its levels does); a subclass dropped directly gets no dialog.
@@ -292,7 +290,7 @@ only what one level asks, and adds what it grants:
     be replaced (`SPELL_SWAPS`: `level`, `longRest`, `longRestAll`). At a `level` the steps get the Replace list of a choice
     step (`replacement`), of the class's own picks (`ownSpells`: not one something gave), also where the class learns
     none. The replaced one goes inactive before the new ones come, so its place among the prepared spells is free, and Undo
-    brings it back. After a Long Rest the window of `changeRestPicks` has a section for each class (`spellSwapsOf`): its
+    brings it back. The window of `changeRestPicks` has a section for each class (`spellSwapsOf`): its
     prepared spells ticked, with those its table still leaves open to fill; a class with a spellbook prepares only what it
     has. A spell put away stays on the sheet, unprepared, and is prepared again, not added again. A spell on the
     lists of two of its classes counts for one that can cast its level, up to that class's table. shortcut: which one is a

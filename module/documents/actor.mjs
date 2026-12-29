@@ -8,7 +8,7 @@ import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
-import {requiresContext} from "../helpers/combat.mjs";
+import {requiresContext, restTags} from "../helpers/combat.mjs";
 import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
@@ -1480,13 +1480,16 @@ export default class WildPathActor extends Actor {
 
   /**
    * Rest (`shortRest` or `longRest`): false when a Forbid bars it (nothing happens, no hours pass), else true. `hours` count
-   * toward a stable creature's wait: 0 when the caller moves the world's time on by them.
+   * toward a stable creature's wait: 0 when the caller moves the world's time on by them. `before`: a Long Rest whose
+   * creature could cast at its end (party-rest.mjs): the ids of its effects and its Temporary Hit Points before that. What
+   * came since is not this rest's to end, and that it may rest, with a benefit, was judged as the rest began.
    */
-  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1}={}) {
-    if ( this.forbidsActivity(restTags(recovery)) ) return false;
+  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null}={}) {
+    if ( !before && this.forbidsActivity(restTags(recovery)) ) return false;
+    const justCast = effect => Boolean(before) && !before.effects.has(effect.id);
     const long = recovery === "longRest";
     // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
-    const benefits = this.restBenefits(recovery);
+    const benefits = Boolean(before) || this.restBenefits(recovery);
     if ( !benefits ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name})));
     await globalThis.game?.wildpath?.dying?.restHours?.(this, hours);
     if ( !benefits ) return true;
@@ -1500,7 +1503,7 @@ export default class WildPathActor extends Actor {
       .flatMap(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.holdsRests ?? []) : []);
     if ( long ) for ( const effect of [...this.effects] ) {
       const left = effect.flags?.wildpath?.restsLeft ?? effect.flags?.wildpath?.conditionEffect?.definition?.restsLeft;
-      if ( !left ) continue;
+      if ( !left || justCast(effect) ) continue;
       if ( held.size && (effect.flags?.wildpath?.conditionEffect?.definition?.ruleElements ?? [])
         .some(rule => (rule?.data?.domains ?? []).some(domain => held.has(domain))) ) continue;
       if ( left <= 1 ) await effect.delete();
@@ -1516,7 +1519,7 @@ export default class WildPathActor extends Actor {
     const restless = contagions.some(contagion => contagion.noRestHealing) && exhausted;
     if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = health.max;
     // 2024: Temporary Hit Points last until a Long Rest.
-    if ( long && health?.temp ) updates["system.resources.health.temp"] = 0;
+    if ( long && health?.temp && !(before && (health.temp > before.temp)) ) updates["system.resources.health.temp"] = 0;
     for ( const [id, resource] of Object.entries(this.system.resources) ) {
       if ( recovers(resource.recovery) ) updates[`system.resources.${id}.value`] = resource.max;
     }
@@ -1570,6 +1573,7 @@ export default class WildPathActor extends Actor {
     const user = globalThis.game?.user;
     const lifecycle = await executeEffectLifecycleCommit({
       actors: [this],
+      ends: effect => !justCast(effect),
       events,
       authority: {isGM: user?.isGM === true, canCommit: (user?.isGM === true) || (this.isOwner === true), userId: user?.id ?? null,
         actorId: this.id ?? null},
@@ -1883,8 +1887,6 @@ const QUICKENED = Object.freeze({schemaVersion: 1, id: "quickened", type: "Forbi
 const MYTHIC = Object.freeze({schemaVersion: 1, id: "mythic", type: "Forbid",
   data: {actions: {tagsAny: ["mythic"]}, reason: "WILDPATH.REFUSAL.Mythic"}});
 
-/** The tags a Forbid checks a rest by: `rest` and `rest:<recovery>` (`rest:shortRest`, `rest:longRest`). */
-export const restTags = recovery => ["rest", `rest:${recovery}`];
 
 /**
  * The armor and Shields a creature wears without the training for them (G8). A creature with no armor training at

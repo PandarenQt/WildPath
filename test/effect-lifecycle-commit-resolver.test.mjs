@@ -70,8 +70,10 @@ test("EffectLifecycleCommitResolver noops when no lifecycle mutation is due", as
 
 test("EffectLifecycleCommitResolver commits rest-duration condition removals", async () => {
   const {actor, effect} = actorWithCondition({duration: {unit: DURATION_UNITS.LONG_REST, value: 1}});
-  const result = await commit({actors: [actor], events: [{type: TIMELINE_EVENT_TYPES.REST_COMPLETE, restType: DURATION_UNITS.LONG_REST,
-    actorIds: ["target"], actorId: "target"}]});
+  const events = [{type: TIMELINE_EVENT_TYPES.REST_COMPLETE, restType: DURATION_UNITS.LONG_REST, actorIds: ["target"], actorId: "target"}];
+  const spared = await commit({actors: [actor], events, ends: entry => entry !== effect});
+  assert.deepEqual([spared.code, effect.deleted], [EFFECT_LIFECYCLE_COMMIT_CODES.NO_MUTATION_PLANS, undefined], "one the caller spares (cast at the rest's end)");
+  const result = await commit({actors: [actor], events});
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.OK);

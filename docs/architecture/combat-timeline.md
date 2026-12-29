@@ -251,12 +251,29 @@ the tool and the sheet). The dialog shows the party's highest count; a changed n
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
 
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests
-every player character at once, a Short Rest (1 hour) or a Long Rest (8 hours), each by `WildPathActor#rest()`, then
-moves the world's time on by those hours, so what lasts hours runs out. Those hours count once toward a stable
+every player character at once, a Short Rest (1 hour) or a Long Rest (8 hours), each by `WildPathActor#rest()`, and
+moves the world's time on by those hours, so what lasts hours runs out: after a Short Rest's recovery, before a Long Rest's. Those hours count once toward a stable
 creature's wait: the clock counts them, the rests don't (2026-12-27). Each player spends Hit Dice from its sheet; an
 interrupted rest is the GM's call. A creature a Forbid bars from resting does not rest, and the chat names only those
 that did (wave D B8). Live (14.369): a Long Rest took a player's character from 3 to 10 health and the world
 8 hours on.
+
+**Rest-casting (2026-12-29).** At the end of a Long Rest, before slots come back, a creature with spell slots left and a
+leveled spell to spend one on may cast (`canCastBeforeRecovery`, by the action bar's own verdict). The rest is only held open:
+a window lists the slots left, and the spell is cast from the sheet or bar through the ordinary pipeline.
+- **Party Rest** (`restParty`): who may rest, and with a benefit, is judged first. The clock moves 8 hours, and the rest waits
+  for what that started: the active GM's queued world-time work (user query `wildpath.timeWork`), then V14's own deletion of
+  effects whose time ran out. All players are asked at once (`wildpath.restCasting {actorUuid, done}`, answered at once; the
+  player's client sends `done` back). One who disconnects or can't be asked is not waited for, and the GM's window finishes
+  without the rest. Then each creature recovers. One without a connected player is not asked; one that died in those hours
+  does not recover.
+- **From the sheet** (`restActor`): the same window, on the client that takes the rest. No clock moves.
+- `Actor#rest({before})` gets the effect ids and Temporary Hit Points from just before the casting. What came since is not
+  counted down or ended by the rest (`restsLeft`, "until a Long Rest" durations), and its Temporary Hit Points stay.
+- While held open, the creatures are in the holding user's `flags.wildpath.resting` (additive, optional, a list of uuids), so
+  no client starts another rest of theirs. A disconnected user holds no one. After a reload that user is told who may not
+  have recovered, and the flag is emptied. shortcut: a hold lives in its client's memory and is not taken up again after a
+  reload; upgrade by storing each creature's `before` with the flag.
 
 `ConditionTriggerResolver` also consumes turn-start events for condition Trigger RuleElements. The
 current representative implementation is Bleeding's turn-start durability damage. Since 2026-10-20 that damage is

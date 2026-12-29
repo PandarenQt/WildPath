@@ -4,7 +4,8 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
-const {default: WildPathActor, invalidateRules, restTags} = await import("../module/documents/actor.mjs");
+const {default: WildPathActor, invalidateRules} = await import("../module/documents/actor.mjs");
+const {restTags} = await import("../module/helpers/combat.mjs");
 const {evaluateRuleElement, actionFacts, actionTags} = await import("../module/helpers/rule-elements.mjs");
 const {WILDPATH} = await import("../module/config.mjs");
 

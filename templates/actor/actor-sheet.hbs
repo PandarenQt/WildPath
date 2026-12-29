@@ -110,6 +110,9 @@
         {{#if canSpendHitDice}}
           <button type="button" data-action="spendHitDice" data-tooltip="WILDPATH.SHEET.SpendHitDiceHint">{{localize "WILDPATH.SHEET.SpendHitDice"}}</button>
         {{/if}}
+        {{#if canChangeRestPicks}}
+          <button type="button" data-action="restPicks" data-tooltip="WILDPATH.REST.SwapHint">{{localize "WILDPATH.REST.SwapButton"}}</button>
+        {{/if}}
         {{#if canChooseAbilityScores}}
           <button type="button" data-action="abilityScores">{{localize "WILDPATH.ABILITYSCORES.Button"}}</button>
         {{/if}}

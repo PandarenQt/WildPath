@@ -1342,11 +1342,14 @@ test("the GM cancels an Action a Player's client left waiting: nothing applies, 
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL);
   assert.equal((await declare()).ok, true, "the second intent is sent");
   assert.equal(gm.errors.at(-1)?.error?.reason, "This creature is still resolving another Action.");
+  const acting = record.options.actor;
+  assert.equal(gm.isActing(acting), true);
   const request = received.find(envelope => envelope.messageType === "PENDING_REQUEST");
 
   const cancelled = await gm.cancelResolution(declared.resolutionId);
   assert.equal(cancelled.code, "RESOLUTION_CANCELLED_BY_GM");
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.CANCELLED);
+  assert.equal(gm.isActing(acting), false);
   assert.equal(targetActor.system.resources.health.value, 30, "nothing applied");
   assert.deepEqual(gm.waitingRequests(), []);
   const withdrawn = received.find(envelope => (envelope.messageType === "RESOLUTION_ERROR") && envelope.requestId);

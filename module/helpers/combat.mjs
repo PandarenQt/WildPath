@@ -255,6 +255,9 @@ export function getCombatEndLifecycleEvents(combat) {
 
 /* -------------------------------------------- */
 
+/** The tags a Forbid checks a rest by: `rest` and `rest:<recovery>` (`rest:shortRest`, `rest:longRest`). */
+export const restTags = recovery => ["rest", `rest:${recovery}`];
+
 /**
  * Convert a rest action into semantic rest lifecycle events for duration expiry.
  * @param {object} [options]

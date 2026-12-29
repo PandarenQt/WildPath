@@ -117,13 +117,15 @@ A mount that a character controls gets its rider the same way, for as long as it
 
 ## Party Rest
 
-Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a rest at 0 Hit Points gives no benefit (under the 2014 rules, only a Long Rest), and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. After a Short Rest, players press **Spend Hit Dice** on their own sheets; it doesn't rest them a second time, as the sheet's Short Rest button would. If a rest is interrupted, decide whether to rest again.
+Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a rest at 0 Hit Points gives no benefit (under the 2014 rules, only a Long Rest), and a contagion may hold its Exhaustion. The world's time moves on by those hours, so lit torches and other timed effects run out. After a Short Rest, players press **Spend Hit Dice** on their own sheets; it doesn't rest them a second time, as the sheet's Short Rest button would. If a rest is interrupted, decide whether to rest again.
 
 A character needs 16 hours between Long Rests. The rest window names anyone who had one less than 16 hours ago by the world's clock; you can still rest.
 
 Players can also rest from their own sheets; a Long Rest asks first, and the chat says who rested. During a fight those buttons refuse a player, but not you.
 
-After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any for a Paladin, Ranger or Rogue. The same window offers a casting class its prepared spells: any for a Cleric, Druid or Wizard, one for a Paladin or Ranger, and one cantrip for a Wizard. The question goes to its player. If that player isn't connected, a Party Rest asks no one; for a rest from the character's sheet, you are asked.
+**Casting before the slots come back.** At the end of a Long Rest, a player whose character has spell slots left, and a spell to cast with them, gets a small window. It lists the slots left, and the player casts from the sheet or the action bar as usual, then presses **Finish the rest**. In a Party Rest the 8 hours have already passed by then, so the new spells keep their full time. You see who is still casting, and **Finish the rest now** goes on without them. A player who isn't connected, or who leaves, is not waited for. Until the rest is finished, those characters can't start another. If your page reloads meanwhile, the hours have passed but nobody has recovered yet: take a Long Rest from each character's sheet, which doesn't move the clock.
+
+**Changing spells and masteries.** After a Long Rest, players press **Change spells and masteries** on their sheets; no window opens by itself. A character with Weapon Mastery changes the weapons it masters there: one for a Barbarian or Fighter, any for a Paladin, Ranger or Rogue. A casting class changes its prepared spells: any for a Cleric, Druid or Wizard, one for a Paladin or Ranger, and one cantrip for a Wizard.
 
 ## Journey
 
