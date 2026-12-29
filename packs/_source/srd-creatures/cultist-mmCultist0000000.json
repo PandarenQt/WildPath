@@ -57,7 +57,8 @@
     "details": {
       "threat": 0.125,
       "type": "humanoid",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

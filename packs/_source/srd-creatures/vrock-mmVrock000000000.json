@@ -52,7 +52,8 @@
     "details": {
       "threat": 6,
       "type": "fiend",
-      "subtype": "demon"
+      "subtype": "demon",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

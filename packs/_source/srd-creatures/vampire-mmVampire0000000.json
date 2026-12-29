@@ -61,7 +61,8 @@
       "threat": 13,
       "type": "undead",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

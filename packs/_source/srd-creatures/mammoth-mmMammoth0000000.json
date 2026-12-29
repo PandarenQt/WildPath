@@ -46,7 +46,8 @@
     "details": {
       "threat": 6,
       "type": "beast",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

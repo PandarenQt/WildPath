@@ -57,7 +57,8 @@
     "details": {
       "threat": 2,
       "type": "fey",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral good"
     },
     "dyingMode": "auto"
   },

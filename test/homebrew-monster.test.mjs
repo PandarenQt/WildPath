@@ -83,3 +83,17 @@ test("a character's sheet stores only an experience someone typed, never the lea
   assert.deepEqual(post(9000, 9000), {});
   assert.deepEqual([post(0, 7000), post(9000, 6500)], [{xp: 7000}, {xp: 6500}]);
 });
+
+test("a rule that adds a creature type leaves its own, and one that replaces it changes the own", () => {
+  const typesOf = (...rules) => {
+    const system = Object.assign(new WildPathNPC(), source(""), {parent: {type: "npc", items: [], effects: [], getCreatureTypes: () => rules}});
+    system.details = {...system.details, type: "humanoid", types: ["ooze"]};
+    system.prepareBaseData();
+    system.prepareDerivedData();
+    return [system.details.type, system.details.types, system.details.subtypes];
+  };
+  const added = {creatureType: "undead", mode: "add"};
+  assert.deepEqual(typesOf(), ["humanoid", undefined, undefined], "nothing kept from before");
+  assert.deepEqual(typesOf(added, {...added, subtype: "elf"}), ["humanoid", ["undead"], ["elf"]]);
+  assert.deepEqual(typesOf({creatureType: "beast"}, added), ["beast", ["undead"], undefined]);
+});

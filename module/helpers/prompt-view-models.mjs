@@ -1,5 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
+import {pickLabel} from "./combat-statistics.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "./resolution-state.mjs";
 import {ROLL_INPUT_MODES, rollBounds, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
 import {attackedName, rollLabel} from "./multiplayer-authority.mjs";
@@ -304,8 +305,12 @@ function formulaForRollRequest(request) {
   }
 }
 
-/** "Goblin: Agility saving throw against Fireball", or as much of it as the request tells; a death save by its own name. */
-function saveTitle(name, {ability=null, cause=null}) {
+/**
+ * "Goblin: Agility saving throw against Fireball", or as much of it as the request tells; a death save by its own name. "Goblin:
+ * Athletics check against Wave" for a target's check in a save's place (`check`).
+ */
+function saveTitle(name, {ability=null, cause=null, check=false}) {
+  if ( check ) return {title: `WILDPATH.PROMPT.Title.${cause ? "CheckAgainst" : "CheckWith"}`, titleData: {name, ability: pickLabel(ability) ?? ability, cause, check}};
   const label = WILDPATH.ABILITIES[ability]?.label ?? null;
   if ( label ) return {title: `WILDPATH.PROMPT.Title.${cause ? "SaveAgainst" : "SaveWith"}`, titleData: {name, ability: label, cause}};
   return cause ? {title: "WILDPATH.PROMPT.Title.ActionBy", titleData: {name, label: cause}} : {title: "WILDPATH.PROMPT.Title.Save", titleData: {name}};

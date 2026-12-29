@@ -782,6 +782,9 @@ export function checkPick(pick) {
   return WILDPATH.ABILITIES[pick] ? {ability: pick, skill: null, pick} : {skill: pick};
 }
 
+/** The lang key of such a pick's name, a skill's or an ability's; null for one that is neither. */
+export const pickLabel = pick => (WILDPATH.SKILLS[pick] ?? WILDPATH.ABILITIES[pick])?.label ?? null;
+
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
  * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or tool or

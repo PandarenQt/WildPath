@@ -91,6 +91,7 @@ ActionDefinition
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
 |- rest?            ("shortRest" | "longRest": "Giving a rest's benefits")
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
+|- targetPools[]   (what it gives back to or takes from its targets' pools, below; restores[] refills its user's)
 |- ruleElements[]
 |- policies
 |- metadata
@@ -660,6 +661,27 @@ Two optional fields (2026-10-19):
   (`rolledRestores`); a restore that is refused or whose pool the creature lacks rolls nothing, as does a table
   whose key cannot be read (it adds 0). A dice term's own `reroll` ("2d4r1") is rolled with it.
 
+## A target's pools (2026-12-29)
+
+`targetPools: [{resourceId, amount, amountExpression?, takes?, maxLevel?, on?}]` gives each target uses, charges or slots
+back, or takes them (`takes: true`): "the target loses 2 focus on a failed save" is `{resourceId: "focus", amount: 2, takes:
+true}`, "it regains every slot of level 3 or lower" is `{resourceId: "spell-slot", amount: "all", maxLevel: 3}`. `restores`
+stays the user's own pools.
+
+- `resourceId` is a pool's id (`spell-slot.2`, a homebrew one), or the family of several (`spell-slot`, `hit-die`): the
+  highest level or largest die first. `maxLevel` leaves higher ones out; Pact Magic counts at its slots' level. A pool
+  the target lacks is skipped.
+- `amount` is a whole number of at least 1, or `"all"`. `amountExpression` is worked out for the Action's user (its
+  numbers, `castLevel`, the event it answers), its dice rolled once for all targets.
+- Who: with a save, those that failed it (`on: "success"`: those that succeeded); with an attack, the creatures hit, once
+  each; else every target, nobody after a failed check (`rolledTargets`).
+
+The payment stage plans it (`targetPoolPlans`, `targetPoolPlan`), one `resourcePayment` plan for each creature with
+`payerRef` its Actor, so it commits and rolls back with the Action. The plan is `clamped`: a pool changed since stops at 0
+or its maximum and never fails the Action. `pool.changed` tells the target of it, and its answer never holds the user's
+Action. shortcut: nobody picks which slot or pool is lost, and what is taken is not given to the user; upgrade with a
+choice on the target, and an amount read from what the plan took, when an Action needs either.
+
 ## Costs worked out from the event (2026-11-16)
 
 A cost entry may carry `amountExpression` (a ValueExpression), read with `{event}` only: the event the Action answers
@@ -1087,6 +1109,14 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 - **Grapple, Shove, Push:** `save.abilities: ["might", "agility"]`. The runtime gives each target the save it is
   likelier to pass against the DC (`bestSaveAbility`: its bonus, cover, roll modes, automatic failures) as
   `save.abilityByTarget`. `targeting.maxSizeAboveSource: 1` refuses a target more than one size larger.
+- **A target's check in a save's place (2026-12-29):** `save: {check: ["athletics", "acrobatics"], dc: {value: 14}}`. Each
+  target makes an ability check with the skill or ability of `check` it is likelier to pass, against the save's DC. The
+  save stages run it: the same prompts, batch window, per-target outcomes and `saveOutcomePolicy`. What speaks of saves
+  never counts for it (owner's decision): save bonuses, Advantage, forced outcomes, Evasion, Legendary Resistance, a
+  cover's bonus, Heightened and Careful Spell, `imposed.save`, endings on `saves`, the `save` damage cause. Its creature's
+  own rules for `check` do, `test.resolved` tells of a `check`, and endings on `checks` answer. `ability`, `abilities`,
+  `rollModes` and `rollOutcomes` are refused beside it, and an effect's repeated save must name its own `ability`. In the
+  Item sheet's Builder it is picked in the Save list ("Athletics check"), one skill or ability; more are Advanced only.
 - **Dash:** a ×2 factor on every Speed, so Exhaustion, Slow and Haste count.
   A flat number of extra feet for each Dash is a Modifier on `speed.dash.feet` (2026-12-25), added to every Speed above 0
   after its factors; a share of the Speed is `speed.dash` itself (0.5: half its Speed more until the effect ends).
@@ -1897,7 +1927,7 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   so Remove Curse ends nothing new, and `{tags: ["magical"]}` ends magic items' effects. Gear its creature can't take off for an
   `Unremovable` rule with one of the tags is freed too (rule-elements.md; not with `fromSource` or `instead`).
 - `{contagions: true}` (2026-11-01): magical contagions, effects whose metadata names one (`metadata.contagion`,
-  helpers/contagions.mjs): an Elixir of Health.
+  helpers/contagions.mjs), and any other affliction (`metadata.affliction`) tagged `contagion`: an Elixir of Health.
 - `{spells: "slot"}` or a level: spells up to that level (Dispel Magic, the level it is cast at). A spell's effects carry
   `metadata.spellLevel`, the slot it was cast with (else the spell's own level, from the definition's
   `metadata.spellLevel`).

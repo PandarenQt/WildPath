@@ -348,7 +348,7 @@ test("the card shows the acting creature's own check outcome, and nothing for an
 });
 
 test("Immune floats over a target given a condition it is immune to, unless the condition never reached it", async () => {
-  const {immuneOutcomes} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");
+  const {floatingOutcomes, immuneOutcomes} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");
   const view = {targets: [
     {name: "Golem", uuid: "Actor.golem", attack: null, save: {label: CHAT_OUTCOME_KEYS.saveFailure}},
     {name: "Saver", uuid: "Actor.saver", attack: null, save: {label: CHAT_OUTCOME_KEYS.saveSuccess}},
@@ -359,6 +359,9 @@ test("Immune floats over a target given a condition it is immune to, unless the 
   const resolve = uuid => ({getConditionImmunities: () => actors[uuid] ?? []});
   assert.deepEqual(immuneOutcomes(view, hold, resolve), [{uuid: "Actor.golem", label: CHAT_OUTCOME_KEYS.immune}],
     "the saver resisted it anyway; the goblin is not immune; a hidden target is not named");
+  const checked = {targets: [{...view.targets[1], save: {label: CHAT_OUTCOME_KEYS.checkSuccess}}]};
+  assert.deepEqual(immuneOutcomes(checked, hold, resolve), [], "nor one whose check in the save's place succeeded");
+  assert.deepEqual(floatingOutcomes(checked), [{uuid: "Actor.saver", label: CHAT_OUTCOME_KEYS.checkSuccess}]);
   assert.deepEqual(immuneOutcomes({targets: [{...view.targets[0], attack: {label: CHAT_OUTCOME_KEYS.miss}}]}, hold, resolve), [], "a miss");
   assert.deepEqual(immuneOutcomes(view, {system: {definition: {effects: []}}}, resolve), []);
 });

@@ -1,5 +1,6 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {creatureFacts, isCreatureType} from "../helpers/creature-facts.mjs";
 import {contentStampOf} from "../helpers/migrations.mjs";
 import {foundryAreaTokens, foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {areaCovers} from "./foundry-v14-persistent-areas.mjs";
@@ -372,11 +373,10 @@ export function summonEnded(token: EndedSummon | null | undefined, reason: "drop
   const summoner = (summonerFromToken as (token: unknown) => {statuses?: Iterable<string>} | null)(token);
   if ( !summoner || deadCreature(summoner) ) return;
   const flag = token.flags?.wildpath?.summon;
-  const details = token.actor.system?.details;
   void wildpath?.automation?.dispatch?.("summon.ended", {actor: summoner, token: creatureToken(summoner as never, game as never), tags: [...(flag?.tags ?? [])],
     // One that left has no Token to act on.
     targets: (reason === "dropped") ? [{actorId: token.actor.id ?? null, tokenId: token.id ?? null}] : [],
-    data: {reason, targetType: details?.type || null, targetSubtype: details?.subtype || null}})
+    data: {reason, ...creatureFacts(token.actor, "target")}})
     ?.catch(error => logger.warn("Wild Path | A summoner's trigger failed", error));
 }
 
@@ -732,7 +732,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // dying adapter's: a corpse hit again, even one healed since, is not killed twice) rises as the summon, in its corpse's space.
     // shortcut: it rises at once, not "at the start of your next turn", upgrade with a turn-start trigger if the delay matters.
     const typed = (token: SummonToken | undefined): token is SummonToken => Boolean(token?.actor
-      && (spec.fromKilled?.types ?? []).includes(String(token.actor.system?.details?.type ?? "")));
+      && (spec.fromKilled?.types ?? []).some(type => isCreatureType(token.actor, type)));
     const slain = !spec.fromKilled ? null : [...new Set(((state?.mutationPlans as Data[] | undefined) ?? [])
       .map(entry => String((entry.target as Data | undefined)?.tokenId ?? "")))].map(id => scene.tokens.get(id))
       .filter(token => typed(token) && killedRefs.includes(String(token.actor!.uuid))) as SummonToken[];

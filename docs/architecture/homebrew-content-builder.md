@@ -143,7 +143,7 @@ offers "wearing no armor".
 **By cause and by target (2026-12-25):**
 - resistance, immunity and vulnerability have "Only from": comma-separated causes (`from`, rule-elements.md);
 - "Counts twice" (`double`) on damage, and "Every hit is a Critical Hit" on the creature's own attacks;
-- the "while" of an attack's or its damage's row also offers "the target is: <creature type or Object>", "the target is in
+- the "while" of an attack's or its damage's row also offers "the target is: <creature type or Object>", "the target's alignment is: <Good, Evil, ...>", "the target is in
   the air" and "two or more enemies are within 5 feet". Other counts and distances are Advanced.
 
 **What a row applies to** is chosen in plain words, each one an engine statistic domain:
@@ -307,6 +307,11 @@ Then (the second round):
   - A monster's Tentacle is "its Multiattack pool, or the Action" (options 1 and 2).
 - **What it refills when used** (`restores`): pool and amount rows (Multiattack refills its attacks' pools).
   An amount may be a formula with dice ("1d4 + 1"), rolled as the Action is used.
+- **What it gives back to or takes from its targets** (`targetPools`, 2026-12-29): a pool of theirs or a family
+  (`spell-slot`), an amount, a formula or "all", "Takes them", "Up to level", and on a save Action whether on a failed
+  or a successful save.
+- **A check in place of a save** (2026-12-29): the Save list of an Action, a lasting area and a rule's own Action also
+  offers each skill's and ability's check ("Athletics check").
 - **Push or pull:**
   - a distance, "pulls toward the user instead", and "up to size";
   - on a save Action, "on a successful save instead", or "half as far on a successful save";
@@ -644,8 +649,8 @@ does `gap-census.mjs`. The Builder now has fields for:
 - **Concentration on the Action itself** (`concentration`), with its duration.
 - **Attack:** Light, Thrown and Two-handed beside Finesse, and the kind of ammunition it fires.
 - **Targets:** not hostile, not the user, the user when no one is targeted, one creature more than once, chosen within an
-  area, seen by the user, creature types, largest size, and only with a condition from the user. `targeting.eligible` is
-  read when it is made of "seen" and creature types; any other predicate is kept and stays Advanced.
+  area, seen by the user, creature types, alignments, largest size, and only with a condition from the user. `targeting.eligible` is
+  read when it is made of "seen", creature types and alignments; any other predicate is kept and stays Advanced.
 - **When it can be used** (`requires`): while the user has a condition (and not on the turn it began), on the user's turn,
   where the user can hide. Any other predicate stays Advanced.
 - **Refills:** a number or a formula without dice, and "not usable while it is full".

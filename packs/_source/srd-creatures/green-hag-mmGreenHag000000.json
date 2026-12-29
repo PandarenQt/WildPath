@@ -65,7 +65,8 @@
       "threat": 3,
       "type": "fey",
       "subtype": "",
-      "spellcastingAbility": "wits"
+      "spellcastingAbility": "wits",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

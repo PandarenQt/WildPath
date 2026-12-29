@@ -186,6 +186,7 @@
         "SlotKept": "Spell Recall: slot kept",
         "SlotSpent": "Spell Recall: slot spent",
         "Restored": "Uses regained",
+        "Taken": "Uses lost",
         "Added": "{name} (new total {total})",
         "Subtracted": "{name} (subtracted; new total {total})"
       },
@@ -466,6 +467,7 @@
       "Batch": {
         "Title": "Saving throws",
         "TitleAgainst": "{ability} saving throws against {cause}",
+        "Checks": "Ability checks",
         "Hint": "Type the dice you rolled. Rows left empty are rolled for you.",
         "RollRest": "Roll the rest"
       },
@@ -484,6 +486,8 @@
         "ActionOnto": "{name}: {label} ({target})",
         "Roll": "Enter your roll",
         "Save": "{name}'s saving throw",
+        "CheckWith": "{name}: {ability} check",
+        "CheckAgainst": "{name}: {ability} check against {cause}",
         "SaveWith": "{name}: {ability} saving throw",
         "SaveAgainst": "{name}: {ability} saving throw against {cause}",
         "Draw": "{label}: {name}",
@@ -501,6 +505,22 @@
       "CreatureTypes": "Creature types",
       "HitPointDice": "Hit Point Dice",
       "HoursRead": "Hours read"
+    },
+    "ALIGNMENT": {
+      "Good": "Good",
+      "Evil": "Evil",
+      "Lawful": "Lawful",
+      "Chaotic": "Chaotic",
+      "Neutral": "Neutral",
+      "Unaligned": "Unaligned",
+      "LawfulGood": "Lawful Good",
+      "NeutralGood": "Neutral Good",
+      "ChaoticGood": "Chaotic Good",
+      "LawfulNeutral": "Lawful Neutral",
+      "ChaoticNeutral": "Chaotic Neutral",
+      "LawfulEvil": "Lawful Evil",
+      "NeutralEvil": "Neutral Evil",
+      "ChaoticEvil": "Chaotic Evil"
     },
     "CREATURE_TYPES": {
       "Aberration": "Aberration",
@@ -781,6 +801,8 @@
       "NotEligible": "That creature isn't a valid target for this action.",
       "OnlyType": "Only these creature types: {list}.",
       "NotType": "Not these creature types: {list}.",
+      "OnlyAlignment": "Only a creature of this alignment: {list}.",
+      "NotAlignment": "Not a creature of this alignment: {list}.",
       "OnlyCondition": "Only a creature that is {list}.",
       "NotCondition": "Not a creature that is {list}.",
       "OnlySize": "Only a {list} creature.",
@@ -1318,6 +1340,8 @@
       "Hit": "{name}: {chance}% to hit ({modifier} vs AC {defense}{mode})",
       "Fails": "{name}: {chance}% to fail its {ability} save (DC {dc}, {modifier}{mode})",
       "AlwaysFails": "{name}: fails its {ability} save automatically",
+      "FailsCheck": "{name}: {chance}% to fail its {ability} check (DC {dc}, {modifier}{mode})",
+      "AlwaysFailsCheck": "{name}: fails its {ability} check automatically",
       "Mode": {
         "advantage": ", advantage",
         "disadvantage": ", disadvantage"
@@ -1737,6 +1761,7 @@
       "Aloft": "Held up (feet)",
       "AloftHint": "On an effect: it lifts its creature this high and holds it there. When it ends, the creature falls.",
       "SafeDescent": "Comes down unhurt when it ends",
+      "TypeAdds": "Beside its own type",
       "SpeedExtend": "Give the Speed, or add to it if it already has it",
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",
@@ -1974,6 +1999,7 @@
         "targetAlone": "nobody but the attacker is within 5 feet of the target",
         "enemiesNear": "two or more enemies are within 5 feet",
         "target": "the target is: {type}",
+        "targetAligned": "the target's alignment is: {alignment}",
         "object": "Object",
         "Custom": "Has a condition set on the Advanced tab."
       },
@@ -2098,6 +2124,7 @@
         "Attack": "Attack",
         "Save": "Save",
         "Check": "Check",
+        "TargetCheck": "Target's check",
         "Choices": "Choices",
         "Transform": "Transform",
         "Summon": "Summon",
@@ -2271,6 +2298,15 @@
         "Add": "Add a pool to refill",
         "RefuseWhenFull": "Not usable while it is full"
       },
+      "TargetPools": {
+        "Legend": "What does it give back to or take from its targets?",
+        "Hint": "Uses, charges or slots each target has. A family such as spell-slot or hit-die starts with its highest. The amount can be all.",
+        "Pool": "The target's pool (spell-slot: slots of any level)",
+        "Takes": "Takes them",
+        "MaxLevel": "Up to level",
+        "On": "When",
+        "Add": "Add a target's pool"
+      },
       "Range": {
         "Legend": "How far does it reach?",
         "NotSet": "Not set",
@@ -2301,6 +2337,7 @@
         "SelfIfNone": "The user, if no one is targeted",
         "Seen": "Only creatures the user can see",
         "CreatureTypes": "Only these creature types",
+        "Alignments": "Only these alignments",
         "SourceCondition": "Only with this condition from the user",
         "AnyCreature": "Any creature"
       },
@@ -2411,6 +2448,7 @@
         "Automatic": "Automatic",
         "SaveAbility": "Save",
         "CheckAbility": "Check",
+        "CheckOf": "{name} check",
         "SkillOwn": "The skill's own",
         "Skill": "Skill",
         "Tool": "Tool",
@@ -2717,6 +2755,7 @@
       "Threat": "Threat",
       "CreatureType": "Creature type",
       "CreatureSubtype": "Subtype",
+      "Alignment": "Alignment",
       "SpellcastingAbility": "Spellcasting ability",
       "SpellcastingAbilityHint": "Sets its spell save DC, spell attacks and spell healing. A class with its own ability is used instead.",
       "NotSet": "None",

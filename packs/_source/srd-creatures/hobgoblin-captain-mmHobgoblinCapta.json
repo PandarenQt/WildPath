@@ -50,7 +50,8 @@
     "details": {
       "threat": 3,
       "type": "fey",
-      "subtype": "goblinoid"
+      "subtype": "goblinoid",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

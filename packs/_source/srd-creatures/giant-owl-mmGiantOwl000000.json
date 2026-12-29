@@ -61,7 +61,8 @@
       "threat": 0.25,
       "type": "celestial",
       "subtype": "",
-      "spellcastingAbility": "wits"
+      "spellcastingAbility": "wits",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

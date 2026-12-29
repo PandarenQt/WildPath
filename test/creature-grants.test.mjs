@@ -5,7 +5,8 @@ import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor, invalidateRules, untrainedArmor} = await import("../module/documents/actor.mjs");
 const {attackProficient, attackTags} = await import("../module/helpers/combat-statistics.mjs");
-const {unmetAttunement} = await import("../module/helpers/effect-sources.mjs");
+const {speciesFacts, unmetAttunement} = await import("../module/helpers/effect-sources.mjs");
+const {creatureFacts, isCreatureType} = await import("../module/helpers/creature-facts.mjs");
 const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
 const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
 const {defaultRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows} = await import("../module/helpers/rule-builder.mjs");
@@ -129,6 +130,27 @@ test("a CreatureType names a type; its row writes a type and a subtype", () => {
   const [made] = edit([defaultRule("creatureType", "t")], {0: {creatureType: "fiend", creatureSubtype: " Devil"}});
   assert.deepEqual(made.data, {creatureType: "fiend", subtype: "devil"});
   assert.deepEqual([ruleIssues([made]), ruleGaps([made], {abilities})], [[], []]);
+  const [beside] = edit([made], {0: {creatureTypeAdds: true}});
+  assert.deepEqual(beside.data, {creatureType: "fiend", subtype: "devil", mode: "add"});
+  assert.deepEqual([ruleIssues([beside]), ruleGaps([beside], {abilities})], [[], []]);
+  assert.deepEqual(edit([beside], {0: {creatureTypeAdds: false}})[0].data, made.data);
+  assert.equal(ruleIssues([rule("CreatureType", {creatureType: "undead", mode: "replace"})]).length, 1);
+});
+
+test("a creature that counts as two types is met by either, in its own data and in an event's facts", () => {
+  const actor = {system: {details: {type: "humanoid", subtype: "", types: ["undead"], subtypes: ["elf"]}}};
+  const asks = (path, value, context) => evaluatePredicate({equals: {path, value}}, context).ok;
+  for ( const type of ["humanoid", "undead"] ) assert.equal(asks("actor.system.details.type", type, {actor}), true, type);
+  assert.equal(asks("actor.system.details.type", "fiend", {actor}), false);
+  assert.equal(evaluatePredicate({not: {oneOf: {path: "actor.system.details.type", values: ["undead", "ooze"]}}}, {actor}).ok, false);
+  const attack = creatureFacts(actor, "target");
+  assert.deepEqual(attack, {targetType: "humanoid", targetSubtype: null, targetTypes: ["undead"], targetSubtypes: ["elf"]});
+  assert.deepEqual([asks("attack.targetType", "undead", {attack}), asks("attack.targetSubtype", "elf", {attack}), asks("attack.targetType", "elf", {attack})], [true, true, false]);
+  assert.deepEqual(creatureFacts({system: {details: {type: "ooze"}}}, "saver"), {saverType: "ooze", saverSubtype: null}, "one type: the facts as before");
+  assert.deepEqual(["humanoid", "undead", "ooze", ""].map(type => isCreatureType(actor, type)), [true, true, false, false]);
+  assert.deepEqual(speciesFacts(actor), {elf: true}, "a subtype it also has names its species as its own does");
+  // Another list of the same name beside a value is no such pair.
+  assert.equal(asks("event.data.damageType", "cold", {event: {data: {damageType: "fire", damageTypes: ["cold"]}}}), false);
 });
 
 test("gear that needs attunement gives its rules once attuned; one says it counts either way, one only before", () => {

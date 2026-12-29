@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {EFFECT_TYPES} from "../module/helpers/action-configuration.mjs";
 import {realGapNotes} from "../module/helpers/conversion-notes.mjs";
 import {applyAuthored, applyEntry, authoredReport, named, problemsOf, readAuthored, textHash, textOf, unnamed} from "../scripts/content/authored.mjs";
-import {checkEntries, checkEntry, knownWords} from "../scripts/content/authored-check.mjs";
+import {checkEntries, checkEntry, knownWords, wordsOf} from "../scripts/content/authored-check.mjs";
 import {CHOICE_EFFECTS, REACTION_EVENTS, lintsOf} from "../scripts/content/authored-lints.mjs";
 import {owningItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {TRIGGER_MOMENTS} from "../module/helpers/trigger-builder.mjs";
@@ -746,4 +746,11 @@ test("what reads an extra damage rule's dice by its id as written reads the rule
   assert.deepEqual(gear.system.ruleElements[0].data.triggerPredicate.all, [read(id), read("base")]);
   // Two rules of one written id: which is meant can't be told.
   assert.match(applyEntry(document, result, {...entry, attackRules: [spark, {...spark, data: {...spark.data, damageType: "cold"}}]}).problems.join(), /2 rules are called "spark"/);
+});
+
+test("the check reads the rules, conditions and saves of an affliction, its stages' too", () => {
+  const affliction = {onset: {condition: "dizzy", ruleElements: [{type: "Modifier", data: {domains: ["save"], valueExpression: {type: "context", path: "affliction.buildUp"}}}]},
+    stages: [{failures: 1, ruleElements: [{type: "Modifier", data: {domains: ["nonsense"], value: 1}}]}]};
+  const words = wordsOf([{system: {definition: {effects: [{type: "effect", name: "Ill", metadata: {affliction}}]}}}]);
+  assert.deepEqual([[...words.condition], [...words.fact], [...words["domain:Modifier"]]], [["dizzy"], ["affliction.buildUp"], ["save", "nonsense"]]);
 });

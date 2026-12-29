@@ -56,7 +56,8 @@
     "details": {
       "threat": 11,
       "type": "monstrosity",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

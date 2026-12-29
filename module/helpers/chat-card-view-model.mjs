@@ -105,6 +105,8 @@ function saveOutcome(entry) {
     if (entry.success && entry.succeededInstead)
         return by ? { label: CHAT_OUTCOME_KEYS.succeededInstead, tone: "success", name: by }
             : { label: CHAT_OUTCOME_KEYS.legendaryResistance, tone: "success" };
+    if (entry.check)
+        return entry.success ? { label: CHAT_OUTCOME_KEYS.checkSuccess, tone: "success" } : { label: CHAT_OUTCOME_KEYS.checkFailure, tone: "failure" };
     return entry.success
         ? { label: CHAT_OUTCOME_KEYS.saveSuccess, tone: "success" }
         : { label: CHAT_OUTCOME_KEYS.saveFailure, tone: "failure" };

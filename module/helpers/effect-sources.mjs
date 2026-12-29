@@ -542,7 +542,7 @@ export function freedItems(actor, tags) {
 /**
  * What a creature lacks to attune to `item` (or to `binding`, an effect on it with its own attunement), in the words of
  * each `AttunementRequirement` it does not meet: rule-elements.mjs says what one holds. One with nothing the system can
- * check (an alignment) is never met here: the GM attunes the creature. An invalid one is not met either.
+ * check is never met here: the GM attunes the creature. An invalid one is not met either.
  */
 export function unmetAttunement(item, actor, binding=null) {
   return attunementRequirements(item, binding).filter(rule => !meetsAttunement(rule, actor)).map(rule => String(rule.data?.label ?? "?"));
@@ -569,7 +569,8 @@ const speciesKinds = actor => [actor?.system?.details?.ancestry, ...[...(actor?.
  * digit names none.
  */
 export function speciesFacts(actor) {
-  const kinds = [...speciesKinds(actor), speciesSlug(actor?.system?.details?.subtype)].filter(Boolean);
+  const {subtype, subtypes=[]} = actor?.system?.details ?? {};
+  const kinds = [...speciesKinds(actor), ...[subtype, ...subtypes].map(speciesSlug)].filter(Boolean);
   return Object.fromEntries(kinds.flatMap(kind => [kind, ...(kind.match(/half-[a-z0-9]+|[a-z0-9]+/g) ?? [])]).map(word => [word, true]));
 }
 

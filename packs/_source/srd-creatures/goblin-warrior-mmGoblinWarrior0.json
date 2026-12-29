@@ -54,7 +54,8 @@
     "details": {
       "threat": 0.25,
       "type": "fey",
-      "subtype": "goblinoid"
+      "subtype": "goblinoid",
+      "alignment": "chaotic neutral"
     },
     "dyingMode": "auto"
   },

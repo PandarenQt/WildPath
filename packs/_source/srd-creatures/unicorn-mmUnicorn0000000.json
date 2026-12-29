@@ -52,7 +52,8 @@
       "threat": 5,
       "type": "celestial",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "lawful good"
     },
     "dyingMode": "auto"
   },

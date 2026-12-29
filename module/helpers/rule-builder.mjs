@@ -5,6 +5,7 @@
  * left unchanged writes nothing, so whatever a row does not show survives and an unchanged form gives back the
  * stored list. Rows match stored rules by position; an aura's nested rules are rows of their own.
  */
+import { ALIGNMENT_WORDS } from "./creature-facts.mjs";
 import { formatFormula, parseFormula } from "./formula.mjs";
 import { VALUE_EXPRESSION_CODES, evaluateValueExpression, withEventNumbers } from "./value-expressions.mjs";
 import { modifierDice } from "./modifiers.mjs";
@@ -145,7 +146,8 @@ export const TARGET_PREDICATES = Object.freeze({
     "@targetMetal": { related: { creature: "target", predicate: { wearing: { metal: true } } } },
     "@targetAlone": { creatureCount: { within: 5, around: "target", atMost: 0 } },
     "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
-    ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))
+    ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }])),
+    ...Object.fromEntries(ALIGNMENT_WORDS.map(word => [`@targetAligned:${word}`, { equals: { path: "attack.targetAlignment", value: word } }]))
 });
 export const TARGET_KINDS = Object.freeze(["bonus", "rollMode", "extraDamage", "rollOutcome"]);
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
@@ -343,6 +345,7 @@ function ruleToRow(rule, abilities) {
         affects: data.affects ?? "allies",
         rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested) => ruleToRow(nested, abilities)) : [],
         creatureType: typeof data.creatureType === "string" ? data.creatureType : "", creatureSubtype: typeof data.subtype === "string" ? data.subtype : "",
+        creatureTypeAdds: data.mode === "add",
         ...(kind === "attunement" ? { attuneLabel: String(data.label ?? ""), attuneClasses: listText(data.classes), attuneSpecies: listText(data.species),
             attuneSpellcaster: data.spellcaster === true, attuneAbility: String(data.ability ?? ""), attuneScore: number(data.score) ?? "", attuneRequires: Boolean(data.requires) } : {}),
         ...(kind === "attunementGroup" ? { attuneGroup: String(data.group ?? ""), groupMode: data.shares ? "shares" : data.single ? "single" : "" } : {}),
@@ -385,7 +388,7 @@ const ROW_DATA = {
     testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "before", "pool", "amount", "spend", "reaction", "range",
         "side", "anyResult"],
     attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
-    creatureType: ["creatureType", "subtype"],
+    creatureType: ["creatureType", "subtype", "mode"],
     attunementGroup: ["group", "shares", "single"],
     unremovable: ["tags"]
 };
@@ -916,6 +919,8 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("creatureType", String(row.creatureType));
             if (changed("creatureSubtype"))
                 set("subtype", String(row.creatureSubtype).trim().toLowerCase() || undefined);
+            if (changed("creatureTypeAdds"))
+                set("mode", row.creatureTypeAdds ? "add" : undefined);
             break;
         case "attunementGroup":
             // Its group can't be empty: a cleared field keeps it.

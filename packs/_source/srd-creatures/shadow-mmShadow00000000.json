@@ -48,7 +48,8 @@
     "details": {
       "threat": 0.5,
       "type": "undead",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

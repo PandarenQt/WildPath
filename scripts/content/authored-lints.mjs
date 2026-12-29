@@ -1,6 +1,7 @@
 import {WILDPATH} from "../../module/config.mjs";
 import {EFFECT_ENDINGS} from "../../module/helpers/action-builder.mjs";
 import {CREATURE_SIZE_ORDER, EFFECT_ENDS_WHEN, normalizeActionDefinition} from "../../module/helpers/action-definitions.mjs";
+import {ALIGNMENTS, ALIGNMENT_WORDS} from "../../module/helpers/creature-facts.mjs";
 import {CREATURE_TYPE_IDS, DAMAGE_DOMAINS} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 
@@ -48,7 +49,7 @@ const OTHERS_EVENTS = ["turn.started", "turn.ended", "creature.died", "creature.
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];
-const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended", "round.started", "round.ended"], worldTime: ["time.elapsed"], feet: ["fall.landed"], landedOn: ["fall.landed"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
+const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], targetAlignment: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended", "round.started", "round.ended"], worldTime: ["time.elapsed"], feet: ["fall.landed"], landedOn: ["fall.landed"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded", "check.failed"], ...Object.fromEntries(["ability", "skill", "concentration", "dropped", "doubles"].map(fact => [fact, ["test.resolved"]])), test: ["test.resolved", "pool.changed"], rolled: ["pool.changed"],
   success: ["test.resolved", "deathSave.resolved"], natural: ["test.resolved", "deathSave.resolved", "initiative.rolled"], margin: ["test.resolved", "deathSave.resolved", "check.failed"], ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS,
   reducers: ["damage.reduced"], healing: ["action.completed"], ...Object.fromEntries(["amount", "overheal", "self", "healer", "hitDice"].map(fact => [fact, ["healing.received"]]))};
@@ -57,7 +58,7 @@ const NOT_EVENT_TAGS = /^(?:id|attack|cost|range):/;
 const eventFact = path => (/^event\.data\.(?:relations\.\{self\}\.)?(\w+)/.exec(path)?.[1]);
 /** Facts of one of a few words: compared with another, they never hold. */
 const FACT_WORDS = [[/^event\.data\.test$/, ["check", "save", "attack"]], [/^event\.data\.ability$/, Object.keys(WILDPATH.ABILITIES)], [/^event\.data\.skill$/, Object.keys(WILDPATH.SKILLS)], [/^event\.data\.reason$/, ["dropped", "left"]],
-  [/^event\.data\.endedBy$/, [...EFFECT_ENDS_WHEN, ...EFFECT_ENDINGS, "repeatSave"]], [/(?:^|\.)(?:target|source|attacker|saver)Type$/, [...CREATURE_TYPE_IDS, "object"]], [/^(?:attack\.(?:target|attacker)|save\.saver)Size$/, CREATURE_SIZE_ORDER]];
+  [/^event\.data\.endedBy$/, [...EFFECT_ENDS_WHEN, ...EFFECT_ENDINGS, "repeatSave"]], [/(?:^|\.)(?:target|source|attacker|saver)Type$/, [...CREATURE_TYPE_IDS, "object"]], [/(?:^|\.)(?:details\.a|(?:target|source|attacker|saver)A)lignment$/, [...ALIGNMENTS, ...ALIGNMENT_WORDS]], [/^(?:attack\.(?:target|attacker)|save\.saver)Size$/, CREATURE_SIZE_ORDER]];
 const neverSaid = value => some(value, ({equals, oneOf}) => [equals && [equals.path, [equals.value]], oneOf && [oneOf.path, listed(oneOf.values)]].some(asks => { const words = asks && FACT_WORDS.find(([path]) => path.test(asks[0]))?.[1];
   return words && asks[1].some(word => (typeof word === "string") && !word.includes("{{") && !words.includes(word)); }));
 /** `value` without the rules it gives: those answer events of their own. */
@@ -129,11 +130,11 @@ export const LINTS = [
   {says: "a Modifier's number is its value or valueExpression, and its kind modifierType: without a number it never counts", rule: ({type, data}) => (type === "Modifier") && [data.value, data.valueExpression, data.expression].every(value => value == null)},
   {says: `its event does not tell this fact: ${Object.entries(EVENT_FACTS).map(([fact, events]) => `${fact} is told by ${events.join(", ")}`).join("; ")}`, rule: ({type, data}) => (type === "Trigger") && readsPath(asked(data), path => { const fact = eventFact(path);
     return Object.hasOwn(EVENT_FACTS, fact ?? "") && !EVENT_FACTS[fact].includes(data.event); })},
-  {says: "this fact never has that value: event.data.test is check, save or attack, event.data.reason dropped or left, event.data.endedBy an endsWhen value or repeatSave, and an ability, a skill, a size or a creature type is one of this system's ids", rule: ({data, predicate}) => neverSaid([predicate, asked(data)])},
+  {says: "this fact never has that value: event.data.test is check, save or attack, event.data.reason dropped or left, event.data.endedBy an endsWhen value or repeatSave, and an ability, a skill, a size, an alignment or a creature type is one of this system's ids", rule: ({data, predicate}) => neverSaid([predicate, asked(data)])},
   {says: "a reaction does not know firstTurn or damaged: for its first turn write data.ownTurn with the predicate round 1", rule: value => reaction(value) && readsPath(asked(value.data), path => /^(?:firstTurn|damaged)$/.test(path))},
-  {says: "only a reaction knows round, sourceTurn, targetType, targetSubtype, sourceType, sourceSubtype and targetHealth: ask event.data here, or firstTurn", rule: value => automation(value) && readsPath(asked(value.data), path => /^(?:(?:round|sourceTurn)$|(?:target|source)(?:Sub)?[tT]ype$|targetHealth\.)/.test(path))},
-  {says: "a roll's rule does not know this: firstTurn, the subtypes and movedToward are attack.<fact> here, round attack.round, and damaged, toTarget and toSource are not told", rule: ({type, data, predicate}) => ["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
-    && readsPath([predicate, data.predicate], path => /^(?:firstTurn|damaged|round|(?:target|source)(?:Sub)?[tT]ype|to(?:Source|Target)\..*)$/.test(path))},
+  {says: "only a reaction knows round, sourceTurn, targetType, targetSubtype, sourceType, sourceSubtype, their alignments and targetHealth: ask event.data here, or firstTurn", rule: value => automation(value) && readsPath(asked(value.data), path => /^(?:(?:round|sourceTurn)$|(?:target|source)(?:(?:Sub)?[tT]ype|Alignment)$|targetHealth\.)/.test(path))},
+  {says: "a roll's rule does not know this: firstTurn, the subtypes, the alignments and movedToward are attack.<fact> here, round attack.round, and damaged, toTarget and toSource are not told", rule: ({type, data, predicate}) => ["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
+    && readsPath([predicate, data.predicate], path => /^(?:firstTurn|damaged|round|(?:target|source)(?:(?:Sub)?[tT]ype|Alignment)|to(?:Source|Target)\..*)$/.test(path))},
   {says: "a reach is only ever made longer: a total of 0 or less does nothing", rule: ({type, data}) => (type === "Modifier") && domainsOf(data).some(domain => ["reach", "reach.touch"].includes(domain)) && (Number(data.value ?? data.valueExpression?.value ?? 1) <= 0)},
   {says: "the tag \"opportunity\" cannot select a reach: an Opportunity Attack has its weapon's", rule: ({type, data, predicate}) => (type === "Modifier") && domainsOf(data).includes("reach") && tagsOf([predicate, data.predicate]).includes("opportunity")},
   {says: "around.condition needs around.from: \"it\" (bound by it), \"them\" (binding it) or \"either\"; without one it reaches nobody", rule: ({type, data}) => (type === "Trigger") && data.around?.condition && !["it", "them", "either"].includes(data.around.from)},
@@ -142,8 +143,8 @@ export const LINTS = [
   {says: "ends.summons and ends.control act on the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => (ends?.summons || ends?.control) && ["none"].includes(targeting?.type ?? targeting ?? "none")},
   {says: `a choice's effects are ${CHOICE_EFFECTS.filter(type => !/[A-Z]/.test(type)).join(", ")}: another type is ignored`, definition: ({configuration}) => listed(configuration)
     .flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => !CHOICE_EFFECTS.includes(effect?.type ?? effect?.kind)))},
-  {says: "a choice is only written into effects, a lasting area, uses, the rider and ends: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, check, restores}) => listed(configuration)
-    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, check, restores]).includes(`{{${choice.id}}}`))},
+  {says: "a choice is only written into effects, a lasting area, uses, the rider and ends: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, check, restores, targetPools}) => listed(configuration)
+    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, check, restores, targetPools]).includes(`{{${choice.id}}}`))},
   {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft?.pool ?? entry.poolLeft).includes(pool)))},
   {says: "an automatic Trigger does not read its Action's requires: put it in the Trigger's predicate", definition: (definition, by) => by && ((by.kind ?? "automation") === "automation") && definition.requires},
   {says: "requires does not know this: round and the subtypes are read by a reaction", definition: ({requires}) => readsPath(requires, path => /^(?:round|(?:target|source)Subtype)$/.test(path))},

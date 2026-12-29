@@ -36,6 +36,9 @@ before damage/payment planning.
 - records excluded/unselected targets as skipped audit entries
 - preserves partial invalid results when one target is missing save data
 
+The rolls may be ability checks its targets make in a save's place (`save.check`, action-definitions.md): the resolver only
+compares totals with the DC, and the runtime keeps what is meant for saves out of them.
+
 ## What It Does Not Do Yet
 
 SaveResolver does not:

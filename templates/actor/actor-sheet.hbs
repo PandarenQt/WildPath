@@ -94,6 +94,10 @@
           <label class="actor-threat" data-tooltip="WILDPATH.SHEET.SpellcastingAbilityHint">{{localize "WILDPATH.SHEET.SpellcastingAbility"}}
             <select name="system.details.spellcastingAbility" {{disabled (not editable)}}>{{selectOptions creature.abilities selected=creature.spellcastingAbility localize=true}}</select></label>
         {{/if}}
+        {{#if hasAlignment}}
+          <label class="actor-threat">{{localize "WILDPATH.SHEET.Alignment"}}
+            <select name="system.details.alignment" {{disabled (not editable)}}>{{selectOptions alignment.options selected=alignment.value localize=true}}</select></label>
+        {{/if}}
         {{#if variantOptions}}
           <label class="actor-variant" title="{{localize "WILDPATH.SHEET.VariantHint"}}">{{localize "WILDPATH.SHEET.Variant"}}
             <select name="flags.wildpath.variant" {{disabled (not variantEditable)}}>{{selectOptions variantOptions selected=variant}}</select></label>

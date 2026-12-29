@@ -335,7 +335,7 @@ export function projectPendingRequestPayloadForChooser(type, payload, {privateCa
       // read (`privateCause`).
       const ability = saver ? stringOrNull(data.ability) : null;
       const cause = (saver && !privateCause) ? stringOrNull(data.cause) : null;
-      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(ability ? {ability} : {}), ...(cause ? {cause} : {}), ...(attacked ? {attacked} : {}),
+      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(ability ? {ability} : {}), ...((saver && data.check) ? {check: true} : {}), ...(cause ? {cause} : {}), ...(attacked ? {attacked} : {}),
         ...(drawer ? {drawer, label: stringOrNull(data.label) ?? ""} : {})};
     }
     case RESOLUTION_REQUEST_TYPES.TARGET_SELECTION:
@@ -499,7 +499,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
     }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
     outcomes: {
       attack: current.results?.attackResolution ?? null,
-      save: current.results?.saveResolution ?? null,
+      save: checkedInstead(current),
       check: current.results?.checkResolution ?? null,
       damage: current.results?.damageResolution ?? null,
       healing: current.results?.healingResolution ?? null,
@@ -577,9 +577,15 @@ function withDealtType(label, requestId, damageResolution) {
   return ((types.size === 1) && type) ? {...label, damageType: type} : label;
 }
 
+/** The outcome of an Action's saves, each marked `check` where its targets made an ability check instead (`save.check`). */
+function checkedInstead(state) {
+  const saves = state.results?.saveResolution ?? null;
+  return (saves && state.input?.save?.check) ? {...saves, results: normalizeArray(saves.results).map(result => ({...result, check: true}))} : saves;
+}
+
 /** `label` with the creature that rolled this save (`creature`), by its public name: a hidden Token has none (publicName). */
 function withSaver(label, request) {
-  const saver = [ROLL_TYPES.SAVING_THROW, ROLL_TYPES.CONCENTRATION].includes(request?.type) ? (request.source?.target ?? request.source) : null;
+  const saver = ([ROLL_TYPES.SAVING_THROW, ROLL_TYPES.CONCENTRATION].includes(request?.type) || request?.metadata?.targetCheck) ? (request.source?.target ?? request.source) : null;
   return (label && saver?.name && !saver.hidden) ? {...label, creature: saver.name} : label;
 }
 
@@ -663,7 +669,7 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // A hit that landed on a duplicate (Mirror Image) is shown as such.
       attack: projectContestOutcome(data.outcomes?.attack, ["hit", "critical", "outcome"], ["decoy"]),
       // A save turned into a success, and by what when a feature or item did (Ring of Evasion: its name, as the card says).
-      save: projectContestOutcome(data.outcomes?.save, ["success", "critical", "outcome"], ["succeededInstead"], ["succeededBy"]),
+      save: projectContestOutcome(data.outcomes?.save, ["success", "critical", "outcome"], ["succeededInstead", "check"], ["succeededBy"]),
       // The acting creature's own check: whether it succeeded, never its DC or margin.
       check: data.outcomes?.check ? {success: data.outcomes.check.success === true} : null,
       movement: projectMovementOutcome(data.outcomes?.movement),

@@ -60,7 +60,8 @@
     "details": {
       "threat": 1,
       "type": "celestial",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "lawful good"
     },
     "dyingMode": "auto"
   },

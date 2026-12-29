@@ -463,6 +463,13 @@ included, also has:
     its own turn counts too.
   - `attack.targetSubtype` and `attack.attackerSubtype` beside the types (`system.details.subtype`, null when empty), and
     `save.sourceSubtype` beside `save.sourceType`.
+- **Alignment (2026-12-29).** `system.details.alignment` of a creature or character ("lawful good", "neutral", "unaligned";
+  `helpers/creature-facts.mjs` `ALIGNMENTS`), picked on its sheet and converted from the SRD stat blocks. Rules read it at
+  `actor.system.details.alignment`, `attack.targetAlignment`, `attack.attackerAlignment`, `save.saverAlignment`, `save.sourceAlignment`,
+  `event.data.targetAlignment` and a reaction's `targetAlignment` and `sourceAlignment`, whole or by one word: `{equals: {path:
+  "attack.targetAlignment", value: "evil"}}` is any evil, "neutral" any alignment with it. It is empty until filled in, and an
+  empty one meets no question: `{not: {equals: ... "good"}}` fails for it too (`predicates.mjs`, `unknown`). An
+  `AttunementRequirement` asks it in `requires`.
 - **More roll facts (2026-12-29)**, all read live:
   - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
     below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
@@ -2227,6 +2234,33 @@ Rest), Sight Rot's ointment, and spreading any of them are by hand.
 Live (14.369): Sewer Plague incubated a day, then gave 1 Exhaustion; a Long Rest left Hit Points at 3 and the failed
 save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blinded ended it.
 
+**Afflictions as data (2026-12-29).** Any other disease, contagion, parasite or curse is written on its own effect row, in the
+same shape as the three above, as `metadata.affliction`:
+
+```js
+{type: "effect", name: "Stone Lung", ruleElements: [], saveOutcomePolicy: "failure", metadata: {tags: ["contagion"], affliction: {
+  incubation: {number: 1, faces: 4, units: "days"},
+  onset: {exhaustion: 1},
+  fight: {ability: "fortitude", dc: 13, every: {value: 1, units: "days"}, successes: 3, rises: {failure: 1}},
+  stages: [{failures: 3, failBy: 10, condition: "poisoned"}, {after: {value: 7, units: "days"}, dies: true}]}}}
+```
+
+- `incubation`: `{value, units}` or `{number, faces, units}` dice, in minutes, hours or days (days when unsaid); none: at once.
+- `onset`, all optional: `exhaustion` levels, a `condition`, `ruleElements` in force from then on, `buildUp` (a number or dice), `dies: true`.
+- `fight`: its save. `ability` and `dc` are the Action's own save's when left out. After each Long Rest, or `every` span of world
+  time, each missed one rolled in turn. `successes` end it; `success` and `failure` change its Exhaustion (a success that leaves none
+  ends it); `buildUp: {success?, failure?}` changes its build-up (a success that leaves none ends it); `rises: {success?, failure?}`
+  changes its DC from then on. With none of these ends no save cures it.
+- `stages`, in order, each an onset with when it comes: `after` a span since the one before, at `failures` failed saves (or one
+  failed by `failBy`), or at a `buildUp`. A stage's own `fight` replaces the one before (its counts start anew); `null` ends the saves.
+- `endsWith`: a condition it gives; magic ending that condition ends it. `holdsExhaustion`, `noRestHealing`: as above.
+- Its rules read the build-up as `{type: "context", path: "affliction.buildUp"}`, written into the effect's rules at each change: "each
+  failed save lowers Agility by 1d4" is `buildUp: {failure: {number: 1, faces: 4}}` and an `AbilityScore` rule of -1 times it.
+- Cure: its tags (`ends: {tags: ["curse"]}`; `ends.contagions` ends those tagged `contagion`). The conditions it gave go with it.
+
+The active GM runs the clock, the rules and a death; a save after a Long Rest is rolled by whoever rests. A save repeated on a turn
+is `repeatSave`. shortcut: a death asks nothing that wards off an instant death; spreading one is an Action of its own.
+
 **Other conditions (2026-10-21).** Cursed, Ethereal and the three cover conditions carry no rules of their own:
 - **Cursed** marks a curse whose rules are its effect's or its text's; the converter tags it `curse`, so Remove Curse
   ends it. dnd5e's "cursed" status becomes it only on an effect with nothing else (Hex's and Bestow Curse's keep their
@@ -3134,7 +3168,13 @@ searching the dead, are not stopped.
 the rule applies. The Actor model writes it into the prepared `system.details.type` (and `subtype`) before anything else is
 prepared, so targeting, `attack.targetType`, Slayer damage, immunities by type and every other reader see it with no change of
 their own; the stored type, which the sheet edits, stays. Without a `subtype` the creature keeps its own; `""` clears it. Of
-several the last counts, an effect's after an Item's, all of them after a form's. It replaces: no creature has two types.
+several the last counts, an effect's after an Item's, all of them after a form's.
+
+`mode: "add"` makes its creature count as that type beside the one it has (a Humanoid that is also Undead): every added type is in
+the prepared `system.details.types` (and `subtypes`), and whatever asks for a type is met by either. A predicate does so by itself
+at `actor.system.details.type`, `attack.targetType`, `attack.attackerType`, `save.saverType`, `save.sourceType`, `event.data.targetType`,
+a reaction's `targetType` and `sourceType`, and their subtypes (`predicates.mjs` `valuesAt`); code asks `isCreatureType` and
+builds an event's facts with `creatureFacts` (`helpers/creature-facts.mjs`). `not` a type then means neither.
 
 ## TestOffer (2026-12-24)
 

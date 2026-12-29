@@ -1,5 +1,6 @@
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
+import {creatureFacts} from "../helpers/creature-facts.mjs";
 import {creaturesWithEffects, runAuthorityAction, tokenSource} from "./foundry-v14-automation-dispatcher.mjs";
 import {zeroHpFor, beginPhase, killsAtZeroFor} from "./foundry-v14-zero-hp.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
@@ -32,7 +33,7 @@ export interface DurabilityChange {type?: string; from?: number; to?: number; ma
   metadata?: {notHealing?: boolean} | null}
 /** A creature an Action reduced to 0 Hit Points: its refs and what `creature.dropped` tells of it (`event.data`). */
 export interface DroppedCreature {actorRef: string; actorId: string; tokenId: string | null;
-  data: {killed: boolean; targetType: string | null; targetSubtype: string | null; hostile: boolean; size: string | null; challenge: number | null} & DamageFacts}
+  data: {killed: boolean; targetType?: string | null; targetSubtype?: string | null; hostile: boolean; size: string | null; challenge: number | null} & DamageFacts}
 /** damageFacts: a hit's damage, each type of it, and what its dice show when that is known. */
 interface DamageFacts {damage: number; damageByType: Record<string, number>; dice?: Data}
 export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves;
@@ -711,9 +712,9 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       const token = creatureToken(actor, game);
       dropped.set(actor.uuid, {actorRef: actor.uuid, actorId: actor.id, tokenId: (target.tokenId as string | null | undefined) ?? token?.id ?? null,
         // The same object its later hits add to.
-        data: Object.assign(data, {killed: isDead(actor), targetType: details?.type || null,
+        data: Object.assign(data, {killed: isDead(actor), ...creatureFacts(actor, "target"),
           // ... whether it was an enemy of the Action's user, read before a dead creature's Token leaves.
-          targetSubtype: details?.subtype || null, hostile: Boolean(source && token && tokensHostile(source, token as SidedToken, game as never)), size: token ? foundryTokenCreatureSize(token) as string : null,
+          hostile: Boolean(source && token && tokensHostile(source, token as SidedToken, game as never)), size: token ? foundryTokenCreatureSize(token) as string : null,
           challenge: details?.threat ?? null})});
     }
     return [...dropped.values()];

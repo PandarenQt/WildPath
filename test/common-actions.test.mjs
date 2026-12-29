@@ -441,6 +441,19 @@ test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that
   assert.deepEqual(condition?.metadata?.escapeSkills, ["athletics"]);
 });
 
+test("an affliction's own save takes the ability and DC it leaves out from its Action's as it lands", () => {
+  const infect = fight => {
+    const definition = {schemaVersion: 1, id: "action:infect", label: "Infect", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      save: {ability: "might", dc: {value: 15}}, effects: [{type: "effect", name: "Test Pox", ruleElements: [], saveOutcomePolicy: "failure", metadata: {affliction: {fight}}}]};
+    const plan = planStagedActionResolution({id: "resolution:infect", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-source"},
+      targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
+    return rollReply(plan.state, 3).state.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata?.affliction.fight;
+  };
+  assert.deepEqual(infect({successes: 3}), {successes: 3, ability: "might", dc: 15});
+  assert.deepEqual(infect({ability: "fortitude", dc: 11, successes: 3}), {ability: "fortitude", dc: 11, successes: 3});
+});
+
 test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundDC \"check\"); a failed Hide gives nothing", () => {
   const {requires: _place, ...hide} = commonAction({uuid: "Actor.rogue"}, "hide").system.definition;
   // It ends once its creature attacks or casts a spell with a Verbal component (endEffectsWhenAttacked, endEffectsOnActing).

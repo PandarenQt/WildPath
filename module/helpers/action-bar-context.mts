@@ -1,4 +1,5 @@
 import {createActionBarViewModel} from "./ui-view-models.mjs";
+import {pickLabel} from "./combat-statistics.mjs";
 import {reactionPolicyOf} from "./automation-events.mjs";
 import {attunementLets} from "./effect-sources.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
@@ -28,7 +29,7 @@ interface GroupView {id: string; label: string; actions: string[]}
 interface BarView {actorName: string | null; resources: ResourceView[]; actions: ActionView[]; groups: GroupView[]}
 interface ConditionDefinition {id: string; name: string; img: string; stacking?: boolean}
 /** The odds of an Action against one target (`foundryActionOdds`). */
-export interface OddsEntry {name: string; kind: "attack" | "save"; chance: number; modifier: number; rollMode: string;
+export interface OddsEntry {name: string; kind: "attack" | "save" | "check"; chance: number; modifier: number; rollMode: string;
   defense?: number; dc?: number; ability?: string | null; automatic?: boolean;
   reasons?: ReadonlyArray<{mode: string; name: string}>}
 interface BarActor {
@@ -132,10 +133,12 @@ export function oddsView(entries: readonly OddsEntry[] = []) {
       const reasons = entry.reasons?.length ? {reasons: entry.reasons} : {};
       if ( entry.kind === "attack" ) return {key: "WILDPATH.ODDS.Hit", mode, ability: null, ...reasons,
         data: {name: entry.name, chance: percents[index], modifier: signed(entry.modifier), defense: entry.defense}};
-      const ability = `WILDPATH.ABILITIES.${capitalize(String(entry.ability ?? ""))}`;
+      // A target's check in a save's place, by its skill or ability.
+      const check = entry.kind === "check";
+      const ability = (check ? pickLabel(entry.ability) : null) ?? `WILDPATH.ABILITIES.${capitalize(String(entry.ability ?? ""))}`;
       // An automatic save that it fails (Stunned); one it can't fail shows its 0% like any other.
-      return (entry.automatic && (entry.chance >= 1)) ? {key: "WILDPATH.ODDS.AlwaysFails", mode: null, ability, data: {name: entry.name}}
-        : {key: "WILDPATH.ODDS.Fails", mode, ability, ...reasons,
+      return (entry.automatic && (entry.chance >= 1)) ? {key: check ? "WILDPATH.ODDS.AlwaysFailsCheck" : "WILDPATH.ODDS.AlwaysFails", mode: null, ability, data: {name: entry.name}}
+        : {key: check ? "WILDPATH.ODDS.FailsCheck" : "WILDPATH.ODDS.Fails", mode, ability, ...reasons,
           data: {name: entry.name, chance: percents[index], dc: entry.dc, modifier: signed(entry.modifier)}};
     })
   };

@@ -44,7 +44,8 @@
     "details": {
       "threat": 4,
       "type": "ooze",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

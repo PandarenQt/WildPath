@@ -56,7 +56,8 @@
     "details": {
       "threat": 3,
       "type": "undead",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

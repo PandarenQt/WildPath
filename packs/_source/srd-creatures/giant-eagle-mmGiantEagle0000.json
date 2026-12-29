@@ -55,7 +55,8 @@
     "details": {
       "threat": 1,
       "type": "celestial",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral good"
     },
     "dyingMode": "auto"
   },

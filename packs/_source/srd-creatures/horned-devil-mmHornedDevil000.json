@@ -53,7 +53,8 @@
     "details": {
       "threat": 11,
       "type": "fiend",
-      "subtype": "devil"
+      "subtype": "devil",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

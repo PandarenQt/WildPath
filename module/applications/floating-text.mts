@@ -24,7 +24,7 @@ const globals = globalThis as unknown as Globals;
 const FILLS = {damage: 0xdd3333, healing: 0x33cc66, miss: 0xdddddd, critical: 0xffcc33, saved: 0x66aaff};
 const KIND_OF_LABEL: Record<string, keyof typeof FILLS> = {
   "WILDPATH.CHAT.Outcome.Miss": "miss", "WILDPATH.CHAT.Outcome.Critical": "critical", "WILDPATH.CHAT.Outcome.SaveSuccess": "saved",
-  "WILDPATH.CHAT.Outcome.Immune": "miss"
+  "WILDPATH.CHAT.Outcome.CheckSuccess": "saved", "WILDPATH.CHAT.Outcome.Immune": "miss"
 };
 /** Damage coloured by its type, as Baldur's Gate 3 does; weapon damage keeps the damage red. */
 const DAMAGE_FILLS: Record<string, number> = {acid: 0x99dd33, cold: 0x77ccff, fire: 0xff7722, force: 0xdd66ff, lightning: 0x88aaff,

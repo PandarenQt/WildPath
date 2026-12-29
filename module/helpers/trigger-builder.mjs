@@ -263,7 +263,7 @@ export function triggerGaps(rule, options = {}) {
     if (shown.rowsReadOnly)
         gaps.add("action.rows");
     // What the Action Builder shows and this shorter row does not.
-    for (const key of ["area", "push", "teleport", "summon", "restores", "rider", "rest"])
+    for (const key of ["area", "push", "teleport", "summon", "restores", "targetPools", "rider", "rest"])
         if (action[key] && (!Array.isArray(action[key]) || action[key].length))
             gaps.add(`action.${key}`);
     if (action.configuration.length)

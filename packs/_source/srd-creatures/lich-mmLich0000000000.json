@@ -67,7 +67,8 @@
       "threat": 21,
       "type": "undead",
       "subtype": "wizard",
-      "spellcastingAbility": "intellect"
+      "spellcastingAbility": "intellect",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

@@ -52,7 +52,8 @@
       "threat": 11,
       "type": "elemental",
       "subtype": "genie",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

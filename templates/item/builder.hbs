@@ -181,6 +181,31 @@
   </fieldset>
 
   <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.TargetPools.Legend"}}</legend>
+    <p class="hint">{{localize "WILDPATH.BUILDER.TargetPools.Hint"}}</p>
+    <ol class="builder-rows">
+      {{#each b.targetPools as |row|}}
+      <li>
+        <input type="text" name="wildpath.builder.targetPools.{{@index}}.resourceId" value="{{row.resourceId}}" list="{{../b.listId}}-capabilities"
+               aria-label="{{localize "WILDPATH.BUILDER.TargetPools.Pool"}}">
+        {{#if row.amountReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <input type="text" class="formula" name="wildpath.builder.targetPools.{{@index}}.amount" value="{{row.amount}}" placeholder="1"
+               aria-label="{{localize "WILDPATH.BUILDER.Costs.Amount"}}" {{#if row.error}}aria-invalid="true" aria-describedby="{{row.errorId}}"{{/if}}>
+        {{/if}}
+        {{> checkbox name=(concat "wildpath.builder.targetPools." @index ".takes") on=row.takes label="WILDPATH.BUILDER.TargetPools.Takes"}}
+        <label>{{localize "WILDPATH.BUILDER.TargetPools.MaxLevel"}} <input type="number" name="wildpath.builder.targetPools.{{@index}}.maxLevel" value="{{row.maxLevel}}" min="1" max="20" step="1"></label>
+        {{#if ../b.rollIsSave}}{{> choice name=(concat "wildpath.builder.targetPools." @index ".on") from=../b.choices.poolOutcomes selected=row.on label="WILDPATH.BUILDER.TargetPools.On"}}{{/if}}
+        {{#if ../b.editable}}{{> rowRemove section="targetPools" index=@index}}{{/if}}
+        {{#if row.error}}<span class="field-error" id="{{row.errorId}}">{{row.error}}</span>{{/if}}
+      </li>
+      {{else}}
+      <li class="hint">{{localize "WILDPATH.BUILDER.Restores.None"}}</li>
+      {{/each}}
+    </ol>
+    {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="targetPools">{{localize "WILDPATH.BUILDER.TargetPools.Add"}}</button>{{/if}}
+  </fieldset>
+
+  <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Range.Legend"}}</legend>
     <select name="wildpath.builder.range.type" aria-label="{{localize "WILDPATH.BUILDER.Range.Legend"}}">
       {{selectOptions b.choices.rangeTypes selected=b.values.range.type localize=true}}</select>
@@ -219,6 +244,8 @@
     {{> checkbox name="wildpath.builder.targets.seen" on=b.values.targets.seen label="WILDPATH.BUILDER.Targets.Seen"}}
     <label class="multi">{{localize "WILDPATH.BUILDER.Targets.CreatureTypes"}}
       <multi-select name="wildpath.builder.targets.creatureTypes" aria-label="{{localize "WILDPATH.BUILDER.Targets.CreatureTypes"}}">{{selectOptions b.choices.creatureTypes selected=b.values.targets.creatureTypes localize=true}}</multi-select></label>
+    <label class="multi">{{localize "WILDPATH.BUILDER.Targets.Alignments"}}
+      <multi-select name="wildpath.builder.targets.alignments" aria-label="{{localize "WILDPATH.BUILDER.Targets.Alignments"}}">{{selectOptions b.choices.alignments selected=b.values.targets.alignments localize=true}}</multi-select></label>
     {{/if}}
     {{> choice name="wildpath.builder.targets.maxSize" from=b.choices.targetSizes selected=b.values.targets.maxSize label="WILDPATH.BUILDER.Push.MaxSize"}}
     {{> choice name="wildpath.builder.targets.sourceCondition" from=b.choices.sourceConditions selected=b.values.targets.sourceCondition label="WILDPATH.BUILDER.Targets.SourceCondition"}}

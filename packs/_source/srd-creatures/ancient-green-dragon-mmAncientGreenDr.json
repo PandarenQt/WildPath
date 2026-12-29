@@ -66,7 +66,8 @@
       "threat": 22,
       "type": "dragon",
       "subtype": "chromatic",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

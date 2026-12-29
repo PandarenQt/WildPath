@@ -55,7 +55,8 @@
       "threat": 8,
       "type": "aberration",
       "subtype": "",
-      "spellcastingAbility": "wits"
+      "spellcastingAbility": "wits",
+      "alignment": "chaotic neutral"
     },
     "dyingMode": "auto"
   },

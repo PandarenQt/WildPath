@@ -58,7 +58,8 @@
       "threat": 6,
       "type": "monstrosity",
       "subtype": "",
-      "spellcastingAbility": "wits"
+      "spellcastingAbility": "wits",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

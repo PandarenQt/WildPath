@@ -51,7 +51,8 @@
       "threat": 10,
       "type": "construct",
       "subtype": "",
-      "spellcastingAbility": "fortitude"
+      "spellcastingAbility": "fortitude",
+      "alignment": "unaligned"
     },
     "dyingMode": "auto"
   },

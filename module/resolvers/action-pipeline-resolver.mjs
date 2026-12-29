@@ -2,12 +2,13 @@ import {
   TARGET_DEFAULT_SELECTION,
   TARGET_OPERATIONS
 } from "../helpers/targeting.mjs";
+import {WILDPATH} from "../config.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {hitDiceSpend, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
-import {pushDistance, pushFeet, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
+import {pushDistance, pushFeet, pushable, pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
   actionDefinitionFromAction,
@@ -99,7 +100,7 @@ import {
   shouldResolveEffects,
   shouldResolveTargets
 } from "./action-resolver.mjs";
-import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
+import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, targetPoolPlan, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID, SLOT_SPENT} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp, standsNoChance} from "./durability-resolver.mjs";
@@ -704,7 +705,8 @@ function comingOutcomes(state, input, services, damageResolution) {
   const sure = Object.fromEntries(Object.entries(durability?.zeroHpByTarget ?? {}).filter(([, rule]) => rule?.mode !== "save"));
   const plans = planned ? zeroHpOutcomes(state, {...input, durability: {...durability, zeroHpByTarget: sure, onReduce: null}}, planned)
     .durabilityResolution.mutationPlans : [];
-  const {successes=[], failures=[]} = state.results?.saveResolution ?? {};
+  // A target's check in the save's place (`save.check`) is no save.
+  const {successes=[], failures=[]} = (input.save?.check ? null : state.results?.saveResolution) ?? {};
   const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
   return target => {
     const health = damagedHealth({mutationPlans: plans}, target);
@@ -2180,6 +2182,7 @@ function createSaveRollStage() {
 function saveRollResolutionRequest(state, input, rollRequest, targets) {
   return rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, rollKind: "save",
     payload: {save: input.save, targets, targeting: input.targeting ?? null, ability: rollRequest.metadata?.saveKey ?? null,
+      ...(input.save?.check ? {check: true} : {}),
       cause: state.actionDefinition?.label ?? null}});
 }
 
@@ -2253,7 +2256,8 @@ function rollModeTargetKey(target) {
  */
 function metamagicSaves(state, input, saveTargets) {
   const save = state.actionDefinition?.save ?? {};
-  if ( !input.save || !saveTargets.length || (!save.heightened && !save.careful && !save.spared) ) return {input};
+  // A target's check in the save's place (`save.check`) is no save for a Metamagic to change.
+  if ( !input.save || input.save.check || !saveTargets.length || (!save.heightened && !save.careful && !save.spared) ) return {input};
   const keyOf = target => rollModeTargetKey(target);
   const shown = saveTargets.filter(target => target?.undisclosed !== true);
   const options = shown.map(target => ({value: keyOf(target), label: target?.name ?? target?.target?.name ?? keyOf(target)}));
@@ -2475,7 +2479,7 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-added-die`, roll, reroll: true, targetKey: key, ...addedByOf(option),
       ...(subtract ? {subtracted: true} : {})}),
-    payment: option.payment ?? optionPayment(option, rollKind, (Number(result.total) || 0) - plus),
+    payment: option.payment ?? optionPayment(option, testKind(input, rollKind), (Number(result.total) || 0) - plus),
     refundOnFail: option.refundOnFail === true};
 }
 
@@ -2555,8 +2559,12 @@ function paysBesideAction(state, input, {payerRef=null, plan=null}) {
     ? ((to - from + cost.to - cost.from) <= input.actorSystem.resources[actorResourceId].value) : ((to - (cost.from - cost.to)) >= 0))));
 }
 
+/** The kind of test a roll is: a save its target makes as an ability check (`save.check`) is a check. */
+const testKind = (input, rollKind) => (((rollKind === "save") && input?.save?.check) ? "check" : rollKind);
+
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
   id="heroic-inspiration", judged=null, automatic=false, critical=false, naturalCritical=false, paid=new Set()}) {
+  const test = testKind(input, rollKind);
   // An option only for one natural (Halfling Luck's 1) is offered only when the d20 shows it.
   const natural = Number(original?.natural ?? original?.die) || 0;
   // A creature's own options (its own offer's, or `failedOnly` beside a monster offer) only when the roll failed; a foe's
@@ -2579,7 +2587,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     const choiceId = requestIdFor(state, round ? `${id}:${key}:${round}` : `${id}:${key}`);
     const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     // The roller's own options ask what its roll came to, with its numbers; an ally's ask in its own words.
-    const outcome = decider.own ? testOutcome(state, offer, {rollKind, failed, judged, roll: original,
+    const outcome = decider.own ? testOutcome(state, offer, {rollKind: test, failed, judged, roll: original,
       gm: (decider.authority?.kind ?? decider.chooser) === ROLL_AUTHORITY.GM}) : null;
     if ( !chosen ) return {wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
@@ -2608,7 +2616,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( !option ) return {};
   // Ring of Evasion: the failed save succeeds instead (`succeed`), with no roll; the save stage keeps it as an override.
   if ( option.succeed ) return {succeed: true, name: option.name ?? null,
-    payment: optionPayment(option, rollKind)};
+    payment: optionPayment(option, test)};
   // Bardic Inspiration adds a die to the roll instead of rolling it again.
   if ( option.addDice ) return addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest, targets, original});
   // Flash of Genius adds a number to the roll (`addFlat`): its natural stays, so it is no critical.
@@ -2618,14 +2626,14 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
       modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
       ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
-      payment: optionPayment(option, rollKind)};
+      payment: optionPayment(option, test)};
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
   // Guardian Emblem: a critical hit is a normal hit instead (`uncritical`), its d20 kept.
   if ( option.forceHit || option.uncritical ) {
     const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...(option.forceHit ? {forcedHit: true} : {notCritical: true})}};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : "uncritical"}`, roll, reroll: true, targetKey: key},
-      payment: optionPayment(option, rollKind)};
+      payment: optionPayment(option, test)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
@@ -2639,7 +2647,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
-      payment: optionPayment(option, rollKind)};
+      payment: optionPayment(option, test)};
   }
   // A reroll may add a bonus (Indomitable: its fighter level), or have its own roll mode (Countercharm: Advantage).
   const rollRequest = makeRollRequest(`${rollKind}-roll:reroll:${key}`, Number(option.bonus) || 0, option.rollMode ?? null);
@@ -2655,7 +2663,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
-    payment: optionPayment(option, rollKind)};
+    payment: optionPayment(option, test)};
 }
 
 /**
@@ -2970,7 +2978,8 @@ function createSaveOutcomeStage() {
 
       actionResult = addResolutionStep(actionResult, {
         stage: ACTION_RESOLUTION_STAGES.ROLL,
-        events: saveEvents(actionContext, saveResolution),
+        // Nobody saved when they made a check instead (`save.check`): test.resolved tells of it.
+        events: input.save.check ? [] : saveEvents(actionContext, saveResolution),
         consequences: [{
           type: "saveResolved",
           saveResolution
@@ -3920,7 +3929,11 @@ function landedEffects(effects, {save}, state) {
     const dc = finiteNumber(repeat?.dc) ?? saveDC;
     const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
     const escapeDC = ((metadata?.escapeDC === "save") ? saveDC ?? NaN : Number(metadata?.escapeDC ?? NaN)) + (Number(effects.escapeBonus) || 0);
+    // An affliction's own save (helpers/contagions.mjs) takes what it leaves out from the Action's, likewise.
+    const fight = metadata?.affliction?.fight;
     const landed = {
+      ...((fight && ((fight.ability == null) || (fight.dc == null))) ? {affliction: {...metadata.affliction,
+        fight: {...fight, ability: fight.ability ?? save?.ability ?? save?.saveKey, dc: fight.dc ?? saveDC}}} : {}),
       ...((repeat && ability && (dc != null)) ? {repeatSave: {...repeat, ability, dc, ...(tags.length ? {tags} : {})}} : {}),
       ...((Number.isFinite(escapeDC) && (escapeDC !== metadata.escapeDC)) ? {escapeDC} : {}),
       ...(((metadata?.foundDC === "check") && (checkTotal != null)) ? {foundDC: checkTotal} : {}),
@@ -4681,6 +4694,9 @@ function createPaymentStage() {
         return failActionPlanningStage({state, input, actionResult, stage: ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
           code: ACTION_RESOLVER_CODES.PAYMENT_UNAVAILABLE, reason: payment.mutationPlan?.code ?? "RESOURCE_FULL", data: {payment}});
       }
+      // What it gives back to or takes from its targets' pools, on each of them, with the rest.
+      const touched = targetPoolPlans(state, input, services);
+      if ( touched.stop ) return touched.stop;
 
       const paymentRequiredEvent = createActionLifecycleEvent(actionContext, {
         type: AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED,
@@ -4712,7 +4728,7 @@ function createPaymentStage() {
         // One spell slot per turn: a slot Boon of Spell Recall kept was not expended.
         ...((castsWithSlot(payment.paymentPlan, state.actionDefinition?.tags) && !recall?.kept) ? oncePerTurnPlans(input.actorSystem?.slotTurn) : []),
         // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
-        ...rollModeCancelPayments(input)],
+        ...rollModeCancelPayments(input), ...touched.plans],
         data: {
           paymentPlan: payment.paymentPlan,
           discovery: payment.discovery,
@@ -4776,7 +4792,7 @@ function createPaymentStage() {
             targetKey: rollModeTargetKey(state.source) || String(state.source?.actorId ?? "")}} : {})}
         : null;
       // Its dice are rolls of its own, on its card like any other (Mirror Image's d6s, a Cutting Words die).
-      const riderRolls = [recall, ...regained.rolls, penalty, reduction, damagePenalty, decoy].map(entry => entry?.rollResult).filter(Boolean);
+      const riderRolls = [recall, ...regained.rolls, ...touched.rolls, penalty, reduction, damagePenalty, decoy].map(entry => entry?.rollResult).filter(Boolean);
       // A reaction that counters with no save (an Ioun Stone of Absorption) cancels the Action it answers once it is paid
       // for, whatever rider it also has, unless its check failed (a check gates it as it gates `stabilize`).
       const definition = state.actionDefinition ?? {};
@@ -5725,15 +5741,44 @@ function slotRecallRoll(state, input, paymentPlan) {
 }
 
 /**
+ * What an Action's `targetPools` do: `{plans, rolls}`, a plan for each creature one of them reaches (rolledTargets: its failed
+ * saves or its successes, its hits, else its targets), marked `ofTarget` and committed on it (`payerRef`), or `{stop}`
+ * while an amount's dice are rolled, once for every target. Nothing is rolled when nobody is reached.
+ */
+function targetPoolPlans(state, input, services) {
+  const definition = state.actionDefinition ?? {};
+  const entries = definition.targetPools ?? [];
+  const reached = new Map();
+  entries.forEach((entry, index) => {
+    for ( const target of rolledTargets(state, definition, entry.on) ) {
+      const actor = targetActorOf(services, target);
+      if ( actor ) reached.set(actor, new Set([...(reached.get(actor) ?? []), index]));
+    }
+  });
+  if ( !reached.size ) return {plans: [], rolls: []};
+  const landing = entries.map((entry, index) => ([...reached.values()].some(set => set.has(index)) ? entry : {...entry, amountExpression: null}));
+  const rolled = rolledRestores(state, input, landing, {ok: true, restores: landing}, "target-pool");
+  if ( rolled.stop ) return rolled;
+  const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null, castLevel: castLevelOf(state)};
+  const plans = [...reached].flatMap(([actor, indices]) => {
+    const plan = targetPoolPlan(services.snapshotActor?.(actor) ?? actor.system, rolled.restores.filter((entry, index) => indices.has(index)), context);
+    return plan ? [{type: "resourcePayment", resolver: "ResourceResolver", plan, payerRef: actor.uuid, ofTarget: true}] : [];
+  });
+  return {plans, rolls: rolled.rolls};
+}
+
+/**
  * An Action's `restores` with each die of an `amountExpression` ("1d4 + 1") rolled by its creature, one request per dice
  * term, and its total written in: `{restores, rolls}`, or `{stop}` while one is rolled. Only those `planned` (their plan with
  * the dice as 0) refills: a refused or skipped restore rolls nothing.
  */
-function rolledRestores(state, input, restores, planned) {
+function rolledRestores(state, input, restores, planned, prefix="restore") {
   const applied = new Set(planned?.ok ? (planned.restores ?? []).map(restore => restore.restore ?? restore.resourceId) : []);
   const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null};
   const rolls = [];
   let stop = null;
+  // Whether the restore being rolled takes its amount instead (`targetPools`), for its line on the card.
+  let takes = false;
   const roll = (expression, key) => {
     if ( stop || !expression || (typeof expression !== "object") ) return expression;
     if ( Array.isArray(expression) ) return expression.map((entry, index) => roll(entry, `${key}.${index}`));
@@ -5745,18 +5790,21 @@ function rolledRestores(state, input, restores, planned) {
     const number = Math.trunc(Number(expression.number ?? expression.count ?? 1)) || 0;
     const bonus = roll(expression.bonus ?? 0, `${key}.bonus`);
     if ( stop || !(number > 0) ) return bonus;
-    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides, reroll: expression.reroll}}, `restore:${key}`);
+    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides, reroll: expression.reroll}}, `${prefix}:${key}`);
     if ( !rolled || rolled.wait ) {
       stop = rolled?.wait ?? failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_PLANNING_FAILED,
         reason: "The dice of what it refills could not be rolled."});
       return expression;
     }
     rolls.push({rollResult: {...rolled.rollResult, rollRequest: {...rolled.rollResult.rollRequest,
-      metadata: {...(rolled.rollResult.rollRequest?.metadata ?? {}), labelKey: "WILDPATH.CHAT.Roll.Restored"}}}});
+      metadata: {...(rolled.rollResult.rollRequest?.metadata ?? {}), labelKey: takes ? "WILDPATH.CHAT.Roll.Taken" : "WILDPATH.CHAT.Roll.Restored"}}}});
     return {type: "add", terms: [{type: "constant", value: rolled.total}, bonus]};
   };
-  const next = restores.map((restore, index) => ((restore.amountExpression && applied.has(restore.resourceId))
-    ? {...restore, amountExpression: roll(selectTableRows(restore.amountExpression, context), index)} : restore));
+  const next = restores.map((restore, index) => {
+    if ( !restore.amountExpression || !applied.has(restore.resourceId) ) return restore;
+    takes = restore.takes === true;
+    return {...restore, amountExpression: roll(selectTableRows(restore.amountExpression, context), index)};
+  });
   return stop ? {stop} : {restores: next, rolls};
 }
 
@@ -6550,6 +6598,8 @@ function saveRollMode(save, key, extra=null) {
 
 function saveRollRequestForState(state, input, {target=null, suffix="save-roll", bonus=0, rollMode=null, mode=null}={}) {
   const save = input.save ?? {};
+  // A check in the save's place (`save.check`): what its target rolls, marked so its roller is still the one asked and named.
+  const pick = save.check ? save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.check[0] : null;
   // Each target adds its own save bonus, which the runtime keys by Token.
   const targetBonus = save.modifiersByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))];
   const known = Number.isFinite(targetBonus) ? {known: true, value: targetBonus}
@@ -6561,7 +6611,7 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
-    type: ROLL_TYPES.SAVING_THROW,
+    type: !pick ? ROLL_TYPES.SAVING_THROW : WILDPATH.SKILLS[pick] ? ROLL_TYPES.SKILL_CHECK : ROLL_TYPES.ABILITY_CHECK,
     modifier: modifier.value,
     formula: save.formula ?? save.rollFormula ?? null,
     // Each target rolls with its own advantage or disadvantage, which the runtime keys by Token; a reroll's own mode
@@ -6591,7 +6641,8 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
       // The save its target chose, when it may (a Grapple's Might or Agility).
       saveKey: save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.saveKey ?? save.ability ?? null,
       ability: save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.ability ?? null,
-      dcKey: save.dcKey ?? "save"
+      dcKey: save.dcKey ?? "save",
+      ...(pick ? {rollKind: "check", targetCheck: true, ability: WILDPATH.ABILITIES[pick] ? pick : null, skill: WILDPATH.SKILLS[pick] ? pick : null} : {})
     }
   });
 }

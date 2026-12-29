@@ -1,5 +1,6 @@
 import { mutationTargetIdentity } from "../helpers/mutation-target.mjs";
 import { resolveTargetLookupValue, sameTargetRefs, targetLookupRefs } from "../helpers/target-actor-refs.mjs";
+import { creatureFacts } from "../helpers/creature-facts.mjs";
 import { creaturesWithEffects, runAuthorityAction, tokenSource } from "./foundry-v14-automation-dispatcher.mjs";
 import { zeroHpFor, beginPhase, killsAtZeroFor } from "./foundry-v14-zero-hp.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
@@ -672,9 +673,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             const token = creatureToken(actor, game);
             dropped.set(actor.uuid, { actorRef: actor.uuid, actorId: actor.id, tokenId: target.tokenId ?? token?.id ?? null,
                 // The same object its later hits add to.
-                data: Object.assign(data, { killed: isDead(actor), targetType: details?.type || null,
+                data: Object.assign(data, { killed: isDead(actor), ...creatureFacts(actor, "target"),
                     // ... whether it was an enemy of the Action's user, read before a dead creature's Token leaves.
-                    targetSubtype: details?.subtype || null, hostile: Boolean(source && token && tokensHostile(source, token, game)), size: token ? foundryTokenCreatureSize(token) : null,
+                    hostile: Boolean(source && token && tokensHostile(source, token, game)), size: token ? foundryTokenCreatureSize(token) : null,
                     challenge: details?.threat ?? null }) });
         }
         return [...dropped.values()];

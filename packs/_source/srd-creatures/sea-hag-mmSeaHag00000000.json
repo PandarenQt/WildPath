@@ -52,7 +52,8 @@
       "threat": 2,
       "type": "fey",
       "subtype": "",
-      "spellcastingAbility": "fortitude"
+      "spellcastingAbility": "fortitude",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },

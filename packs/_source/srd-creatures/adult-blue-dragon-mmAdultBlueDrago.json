@@ -60,7 +60,8 @@
       "threat": 16,
       "type": "dragon",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

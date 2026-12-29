@@ -60,7 +60,7 @@ const ALSO_READ_AT = {
   AvoidOpportunityAttacks: "feet from",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity at rounds rounds.from rounds.every around.on around.anchor around.includeAnchor around.includeSelf",
   Action: "rest targetChoice.count longUse longUse.value longUse.units replacesAttack storeSpell.replaces configuration.maxValue configuration.optionsFrom.amount configuration.optionsFrom.amountExpression configuration.optionsFrom.items sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
-    + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
+    + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities save.check targetPools targetPools.resourceId targetPools.amount targetPools.amountExpression targetPools.takes targetPools.maxLevel targetPools.on push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
     + "teleport.to teleport.to.marks teleport.to.random teleport.who deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.copyTarget.hitPoints summon.copyTarget.temporaryHitPoints summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
@@ -68,7 +68,7 @@ const ALSO_READ_AT = {
     + ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"].map(key => `${key}.multiply`).join(" "),
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
-  CreatureType: "creatureType subtype",
+  CreatureType: "creatureType subtype mode",
   AttunementGroup: "group shares single",
   Unremovable: "tags",
   "Action:area.persistence": "difficultTerrain.cost replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves margin margin.distance margin.side margin.persistence",
@@ -107,18 +107,19 @@ const ALSO_TAGS = anyOf([
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
+  "affliction.buildUp",
   // Its creature, and what is around it.
   "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
-  "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
+  "actor(System|.system).details.(level|type|subtype|threat|alignment)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
   "(hits|misses)OnTarget", "hitNumber", "event.data.(hits|misses)OnTarget",
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
-  "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerSize)", "attack.target(Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
-  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
+  "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerAlignment|attackerSize)", "attack.target(Alignment|Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
+  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype|(saver|source)Alignment)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.
-  "(target|source)Subtype", "sourceTurn", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
+  "(target|source)(Subtype|Alignment)", "sourceTurn", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
   "to(Source|Target).{self}.(self|sees|visible|undeceived|controlledBy|hostile|distance|size|largerBy|movedToward)",
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
@@ -128,7 +129,7 @@ const ALSO_FACTS = anyOf([
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
   "fall.(feet|landedOn)", "event.data.(feet|landedOn)",
-  "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)",
+  "event.data.(killed|hostile|targetType|targetSubtype|targetAlignment|size|challenge|reason|endedBy|from|round)",
   // Hit Points regained, an Action's healing, and what a reaction took off a hit.
   "event.data.(amount|overheal|self|hitDice)", "event.data.healing.(|targets.<digit>.)(amount|overheal)", "event.data.healing.total",
   "event.data.healing.dice.(|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)", "event.data.reducers.{self}.(to|amount|actionId)"
@@ -207,9 +208,20 @@ export function wordsOf(items) {
       if ( key === "conditionId" ) say("condition", entry);
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
-      if ( (key === "capability") || (key === "resourceId") ) say("spent", entry);
+      // A target's own pool is the target's to have, not this Item's to grant.
+      if ( (key === "capability") || ((key === "resourceId") && (path !== "targetPools")) ) say("spent", entry);
       if ( (key === "capability") && /(?:^|\.)costs?\.anyOf$/.test(path) ) say("either", entry);
       if ( (key === "status") && (path === "transform") ) say("status", entry);
+      // An affliction's rules, conditions and save, each stage's too (helpers/contagions.mjs).
+      if ( (key === "metadata") && isObject(entry.affliction) ) {
+        const {onset, fight, stages} = entry.affliction;
+        for ( const part of [onset, ...(Array.isArray(stages) ? stages : [])].filter(isObject) ) {
+          say("condition", part.condition);
+          (Array.isArray(part.ruleElements) ? part.ruleElements : []).forEach(rule);
+          say("ability", part.fight?.ability);
+        }
+        say("ability", fight?.ability);
+      }
       if ( OPEN.has(key) && (key !== "options") ) continue;
       const choice = /^configuration(?:\.options)?\.effects$/.test(path);
       if ( (key === "ruleElements") || (key === "sourceRules") || (key === "rollOutcomes") || ((key === "rules") && Array.isArray(entry)) ) (Array.isArray(entry) ? entry : []).forEach(rule);
@@ -272,7 +284,7 @@ function automationOf(items) {
       // Attunement, which the layer adds, tells no two apart.
       .filter(predicate => predicate && (predicate.not?.equals?.path !== "owner.system.attunement"));
     if ( asked.length ) when += JSON.stringify(asked);
-    if ( value.save?.ability ) add("a save", [value.save.ability, value.save.dc?.value ?? value.save.dc?.valueExpression, parts(value.damage), (value.effects ?? []).map(effect => effect.conditionId ?? (effect.ruleElements ?? []).map(textOfRule)), value.push, value.ends], when);
+    if ( value.save?.ability || value.save?.check ) add("a save", [value.save.ability ?? value.save.check, value.save.dc?.value ?? value.save.dc?.valueExpression, parts(value.damage), (value.effects ?? []).map(effect => effect.conditionId ?? (effect.ruleElements ?? []).map(textOfRule)), value.push, value.ends], when);
     // An effect's `amount.damage` lists damage types.
     else if ( isObject(value.damage?.[0]) && !value.attack ) add("damage", parts(value.damage), when);
     // What a choice brings is had when it is chosen: no two Actions' are chosen together.

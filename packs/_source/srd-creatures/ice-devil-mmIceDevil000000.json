@@ -64,7 +64,8 @@
       "threat": 14,
       "type": "fiend",
       "subtype": "devil",
-      "spellcastingAbility": "intellect"
+      "spellcastingAbility": "intellect",
+      "alignment": "lawful evil"
     },
     "dyingMode": "auto"
   },

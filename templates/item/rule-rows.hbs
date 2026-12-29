@@ -196,6 +196,7 @@
           {{selectOptions row.creatureTypes selected=row.creatureType localize=true}}</select>
         <label>{{localize "WILDPATH.SHEET.CreatureSubtype"}}
           <input type="text" name="{{row.name}}.creatureSubtype" value="{{row.creatureSubtype}}" placeholder="{{localize "WILDPATH.RULES.SubtypeKept"}}"></label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.creatureTypeAdds" {{checked row.creatureTypeAdds}}>{{localize "WILDPATH.RULES.TypeAdds"}}</label>
       {{/if}}
       {{#if row.isTestOffer}}
         <fieldset class="inline"><legend>{{localize "WILDPATH.RULES.Offer.Rolls"}}</legend>

@@ -638,6 +638,12 @@ test("who may be targeted: willing, others, seen, some creature types, a size, a
   assert.equal(submit(all, {targets: {creatureTypes: ["plant", "beast"]}}).changed, false);
   assert.deepEqual(built(all, {targets: {seen: false, creatureTypes: ["ooze"]}}).targeting.eligible, {equals: {path: "actor.system.details.type", value: "ooze"}});
   assert.equal("eligible" in built(all, {targets: {seen: false, creatureTypes: []}}).targeting, false);
+  const evil = built(all, {targets: {seen: false, creatureTypes: ["ooze"], alignments: ["evil"]}});
+  assert.deepEqual(evil.targeting.eligible, {all: [{equals: {path: "actor.system.details.type", value: "ooze"}},
+    {equals: {path: "actor.system.details.alignment", value: "evil"}}]});
+  assert.equal(submit(evil, {targets: {alignments: ["evil"]}}).changed, false);
+  assert.deepEqual(built(evil, {targets: {creatureTypes: [], alignments: ["good", "lawful"]}}).targeting.eligible,
+    {oneOf: {path: "actor.system.details.alignment", values: ["good", "lawful"]}});
 
   const wary = invented({targeting: {type: "single", required: true, count: 1, eligible: {bloodied: true}}});
   assert.deepEqual(builderGaps(wary), ["targeting.eligible"]);

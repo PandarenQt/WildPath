@@ -9,13 +9,14 @@ import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilder
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
 import {SPELL_SWAPS} from "../helpers/spellcasting.mjs";
+import {ALIGNMENT_WORDS, alignmentKey} from "../helpers/creature-facts.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules, standingRules} from "../helpers/rule-builder.mjs";
 import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from "../helpers/trigger-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {ATTUNEMENT_STATES, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {itemActionLines} from "./action-facts.mjs";
-import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
+import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext, targetChecks} from "./rule-rows.mjs";
 import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
@@ -715,6 +716,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       conditionIds: Object.keys(conditions),
       ammunition: AMMUNITION_KINDS,
       restores: rows("restores"),
+      targetPools: rows("targetPools"),
       triggers: rows("triggers").map((row, index) => ({...row, dcError: fieldErrors[`triggers.${index}.dc`],
         moves: row.events.includes("area.moved") || Boolean(row.per),
         onSuccessChoices: keep(choices(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), row.onSuccess)})),
@@ -756,6 +758,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         attunements: choices(["attuned", ...ATTUNEMENT_STATES], "WILDPATH.RULES.Attunement."),
         creatureTypes: targets.creatureTypes.reduce(keep, Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type,
           `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
+        alignments: targets.alignments.reduce(keep, Object.fromEntries(ALIGNMENT_WORDS.map(word => [word, alignmentKey(word)]))),
         sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),
         targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
@@ -766,13 +769,14 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         areaEvents: Object.fromEntries(AREA_PERSISTENCE_EVENTS.map(event => [event, `WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`])),
         areaOnce: choices(["", "turn", "area"], "WILDPATH.BUILDER.Area.Once."),
         anyCondition: values.triggers.reduce((map, row) => keep(map, row.condition), {"": "WILDPATH.BUILDER.Area.NoCondition", ...conditionNames}),
-        saves: values.triggers.reduce((map, row) => keep(map, row.save), {"": "WILDPATH.BUILDER.Area.NoSave", ...abilities}),
+        saves: values.triggers.reduce((map, row) => keep(map, row.save), {"": "WILDPATH.BUILDER.Area.NoSave", ...abilities, ...targetChecks()}),
         endings: choices(EFFECT_ENDINGS, "WILDPATH.BUILDER.Ending."),
         endsSpells: keep({"": "WILDPATH.BUILDER.Ends.NoSpells", slot: "WILDPATH.BUILDER.Ends.SlotLevel", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Ends.UpTo", {level: i + 1})]))}, values.ends.spells),
         addTimeUnits: choices(["seconds", "rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."),
         endsInstead: choices(["", "repeatSave", "addTime"], "WILDPATH.BUILDER.Ends.InsteadIs."),
         endsOn: choices(["", "failure", "success"], "WILDPATH.BUILDER.Ends.Outcome."),
+        poolOutcomes: choices(["failure", "success"], "WILDPATH.BUILDER.Ends.Outcome."),
         slotLevels: {"": "WILDPATH.BUILDER.Slot.None", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Slot.Level", {level: i + 1})]))},
         rangeTypes: choices(["", "self", "touch", "reach", "ranged", "sight", "special"], "WILDPATH.BUILDER.Range."),
@@ -789,7 +793,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         attackAbilities: {"": "WILDPATH.BUILDER.Roll.Automatic", ...abilities, spellcasting: "WILDPATH.BUILDER.Roll.SpellcastingAbility"},
         otherAttackAbilities: {"": "WILDPATH.BUILDER.Roll.NoOther", ...abilities, spellcasting: "WILDPATH.BUILDER.Roll.SpellcastingAbility"},
         healthStates: choices(["", "unhurt", "damaged"], "WILDPATH.BUILDER.Requires.HealthStates."),
-        abilities: keep(abilities, roll.saveAbility),
+        abilities: keep({...abilities, ...targetChecks()}, roll.saveAbility),
         contestTies: keep(choices(["opponent", "user", "nobody"], "WILDPATH.BUILDER.Roll.ContestTies."), roll.contestTie),
         // A check may name only its skill, which then uses its own ability.
         checkAbilities: keep({"": "WILDPATH.BUILDER.Roll.SkillOwn", ...abilities}, roll.checkAbility),

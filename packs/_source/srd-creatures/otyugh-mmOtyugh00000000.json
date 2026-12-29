@@ -45,7 +45,8 @@
     "details": {
       "threat": 5,
       "type": "aberration",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral"
     },
     "dyingMode": "auto"
   },

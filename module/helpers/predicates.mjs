@@ -75,6 +75,8 @@ export function evaluatePredicate(predicate, context={}) {
     if ( !isPlainObject(predicate.not) ) return invalid("Predicate 'not' must contain a structured predicate.");
     const result = evaluatePredicate(predicate.not, context);
     if ( result.code === PREDICATE_CODES.INVALID ) return result;
+    // Nothing answers what is asked of an alignment nobody filled in, its opposite neither.
+    if ( result.unknown ) return result;
     return result.ok ? fail("negated predicate matched") : pass();
   }
   if ( "related" in predicate ) return evaluateRelated(predicate.related, context);
@@ -100,27 +102,37 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateCreatureCount(predicate, context),
     evaluateTimeOfDay(predicate, context)
   ];
-  return tests.find(result => !result.ok) ?? pass();
+  return firstFailure(tests) ?? pass();
 }
 
 /* -------------------------------------------- */
 
 function evaluateAll(predicates, context) {
+  let unknown = null;
   for ( const predicate of predicates ) {
     const result = evaluatePredicate(predicate, context);
-    if ( !result.ok ) return result;
+    if ( !result.ok && !result.unknown ) return result;
+    if ( !result.ok ) unknown ??= result;
   }
-  return pass();
+  return unknown ?? pass();
+}
+
+/** The first of some results that failed, one that is sure before one that is unknown. */
+function firstFailure(results) {
+  const failed = results.filter(result => !result.ok);
+  return failed.find(result => !result.unknown) ?? failed[0] ?? null;
 }
 
 function evaluateAny(predicates, context) {
   const failures = [];
+  let unknown = false;
   for ( const predicate of predicates ) {
     const result = evaluatePredicate(predicate, context);
     if ( result.ok ) return pass();
     failures.push(result.reason);
+    unknown ||= Boolean(result.unknown);
   }
-  return fail(`none matched: ${failures.filter(Boolean).join("; ")}`);
+  return {...fail(`none matched: ${failures.filter(Boolean).join("; ")}`), ...(unknown ? {unknown} : {})};
 }
 
 /**
@@ -138,6 +150,9 @@ function evaluateRelated(related, context) {
   return (actor || (result.code === PREDICATE_CODES.INVALID)) ? result : fail(`no ${related.creature}`);
 }
 
+/** A predicate that stays unknown wherever it is judged: it asks for an alignment where there is none. */
+const UNKNOWN = Object.freeze({equals: Object.freeze({path: "unknown.details.alignment", value: null})});
+
 /**
  * `predicate` with each `related` part replaced by what it gives now in `context` (`{all: []}` holding, `{any: []}` not):
  * for a predicate judged later where the rule's creature and carrier are not in its context (a reaction's trigger, judged
@@ -148,7 +163,7 @@ export function bindRelated(predicate, context={}) {
   if ( !isPlainObject(predicate) ) return predicate;
   if ( "related" in predicate ) {
     const result = evaluateRelated(predicate.related, context);
-    return (result.code === PREDICATE_CODES.INVALID) ? predicate : (result.ok ? {all: []} : {any: []});
+    return (result.code === PREDICATE_CODES.INVALID) ? predicate : (result.unknown ? UNKNOWN : result.ok ? {all: []} : {any: []});
   }
   return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindRelated(value, context) : boundLimit(key, value, context)]));
 }
@@ -213,13 +228,30 @@ function evaluateConditions(predicate, context) {
   return pass();
 }
 
+/** The paths naming a creature's type or subtype, in its own data or an event's facts (creature-facts.mjs). */
+const TYPE_PATH = /(?:^|\.)(?:details\.(?:type|subtype)|(?:target|attacker|source|saver)(?:Type|Subtype))$/;
+
+/** The paths naming a creature's alignment, there likewise. */
+const ALIGNMENT_PATH = /(?:^|\.)(?:details\.alignment|(?:target|attacker|source|saver)Alignment)$/;
+
+/**
+ * What stands at `path`: one value, but each of a creature's types where it counts as more than one (`<path>s`), and an
+ * alignment with each of its words ("lawful good": lawful, good), none at all when nobody filled it in.
+ */
+function valuesAt(path, context) {
+  const value = resolvePath(context, path);
+  if ( ALIGNMENT_PATH.test(path) ) return value ? [value, ...String(value).split(" ")] : [];
+  const also = TYPE_PATH.test(path) ? resolvePath(context, `${path}s`) : null;
+  return Array.isArray(also) ? [value, ...also] : [value];
+}
+
 function evaluateEquals(predicate, context) {
   if ( !("equals" in predicate) ) return pass();
   if ( !isPlainObject(predicate.equals) || !("path" in predicate.equals) ) {
     return invalid("Predicate 'equals' must include a path.");
   }
-  const value = resolvePath(context, predicate.equals.path);
-  return value === predicate.equals.value ? pass() : fail(`${predicate.equals.path} did not equal ${predicate.equals.value}`);
+  const {path, value} = predicate.equals, values = valuesAt(path, context);
+  return values.includes(value) ? pass() : {...fail(`${path} did not equal ${value}`), ...(values.length ? {} : {unknown: true})};
 }
 
 /**
@@ -251,7 +283,9 @@ function evaluateOneOf(predicate, context) {
     return invalid("Predicate 'oneOf' must include a path and a values array or valuesPath.");
   }
   const allowed = Array.isArray(values) ? values : resolvePath(context, valuesPath);
-  return (Array.isArray(allowed) && allowed.includes(resolvePath(context, path))) ? pass() : fail(`${path} was not in allowed values`);
+  const found = valuesAt(path, context);
+  return (Array.isArray(allowed) && found.some(value => allowed.includes(value))) ? pass()
+    : {...fail(`${path} was not in allowed values`), ...(found.length ? {} : {unknown: true})};
 }
 
 /**

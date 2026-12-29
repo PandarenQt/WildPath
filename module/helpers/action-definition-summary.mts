@@ -2,6 +2,7 @@
  * A short, plain summary of what an ActionDefinition does, for the item sheet's Builder: each line names one part of
  * the definition as the engine reads it, in the words of the Builder's own fields.
  */
+import {pickLabel} from "./combat-statistics.mjs";
 import {damageTypeLabel} from "./damage-type-label.mjs";
 import {formatFormula} from "./formula.mjs";
 import {TOOLS, toolKey} from "./level-up.mjs";
@@ -112,7 +113,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
     targeting?: {type?: string; count?: number | DiceLike}; range?: {type?: string; distance?: {value?: number}; normal?: {value?: number};
       long?: {value?: number}}; area?: {shape?: string; size?: {value?: number | DiceLike}; persistence?: unknown};
     attack?: {type?: string; defenseKey?: string; properties?: string[]; proficient?: boolean};
-    save?: {ability?: string; dc?: {value?: number; valueExpression?: DiceLike}};
+    save?: {ability?: string; check?: string[]; dc?: {value?: number; valueExpression?: DiceLike}};
     check?: {ability?: string; skill?: string; tool?: string; dc?: {against?: string; value?: number; valueExpression?: DiceLike}; contest?: unknown};
     damage?: Array<{expression?: DiceLike; damageType?: string}>; healing?: Array<{expression?: DiceLike}>;
     effects?: Array<{type?: string; item?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
@@ -148,7 +149,8 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
       defense: ((attack.defenseKey ?? "ac") === "ac") ? localize("WILDPATH.SHEET.ArmorClass") : ability(attack.defenseKey!)})
       + (attack.properties?.length ? ` (${attack.properties.map(property => named("BUILDER.Roll", property)).join(", ")})` : "")
       + (attack.proficient ? `, ${say("Proficient")}` : "") : null],
-    ["WILDPATH.BUILDER.Summary.Save", save ? fill(localize, "WILDPATH.PROMPT.Configure.SaveDC", {ability: ability(save.ability ?? "?"), dc: dc(save.dc)}) : null],
+    [save?.check ? "WILDPATH.BUILDER.Summary.TargetCheck" : "WILDPATH.BUILDER.Summary.Save", save ? fill(localize, "WILDPATH.PROMPT.Configure.SaveDC",
+      {ability: save.check ? save.check.map(pick => localize(pickLabel(pick) ?? pick)).join(" / ") : ability(save.ability ?? "?"), dc: dc(save.dc)}) : null],
     ["WILDPATH.BUILDER.Summary.Check", check ? [check.ability && ability(check.ability),
       ...[check.skill && named("SKILLS", check.skill), check.tool && (TOOLS[toolKey(check.tool)]?.name ?? check.tool)]
         .map(text => (text && check.ability ? `(${text})` : text)),

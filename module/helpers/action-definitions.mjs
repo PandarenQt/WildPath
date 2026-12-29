@@ -17,6 +17,7 @@ import {ATTACK_POOL} from "./click-attack.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
 import {combatTurnKey, movementTracked, movementTurn, readiedCast, readiedFor} from "./combat.mjs";
+import {afflictionErrors} from "./contagions.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -296,6 +297,9 @@ export function normalizeActionDefinition(rawDefinition={}, {
       resourceId: stringOrNull(entry?.resourceId ?? entry?.resource), amount: finiteNumber(entry?.amount) ?? 1,
       ...(entry?.amountExpression ? {amountExpression: clonePlain(entry.amountExpression)} : {}),
       ...(entry?.refuseWhenFull === true ? {refuseWhenFull: true} : {})}))} : {}),
+    // Pools of its targets it gives back to, or takes from (`takes`): "two of its focus", "every slot of level 3 or lower".
+    ...(Array.isArray(raw.targetPools) && raw.targetPools.length ? {targetPools: raw.targetPools.map(entry => (isPlainObject(entry)
+      ? {...clonePlain(entry), amount: entry.amount ?? 1} : entry))} : {}),
     configuration: normalizeArray(raw.configuration ?? raw.configurations).map(clonePlain),
     ruleElements: normalizeArray(raw.ruleElements).map(clonePlain),
     policies: clonePlain(raw.policies ?? raw.resolutionPolicies ?? {}) ?? {},
@@ -330,6 +334,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, `restores.${index}`, "A restore names a pool and a whole amount of at least 1."));
     }
   });
+  validateTargetPools(definition, errors);
   validateTransform(definition, errors);
   const concentrationUnits = definition.concentration?.duration?.units;
   if ( concentrationUnits && !CUSTOM_EFFECT_DURATION_UNITS.includes(concentrationUnits) ) {
@@ -490,7 +495,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateArea(definition.area, errors, boundTokens(definition));
   if ( !options.areaTrigger ) refuseAreaPathsOutsideTriggers(rawDefinition, errors);
   validateAttack(definition.attack, errors);
-  validateSave(definition.save, errors);
+  validateSave(definition.save, errors, definition.effects);
   validateCheck(definition.check, errors);
   validateDamage(definition.damage, errors);
   validateHealing(definition.healing, errors);
@@ -824,7 +829,7 @@ function withHalfOnSuccess(raw, actor) {
   const halves = domains => (actor?.getRollOutcomes?.(domains, {context: {tags: raw.tags ?? []}}) ?? [])
     .some(outcome => outcome.outcome === "half-on-success");
   let halved = raw;
-  if ( raw?.save && (raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") && halves(["imposed.save"]) ) {
+  if ( raw?.save && !raw.save.check && (raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") && halves(["imposed.save"]) ) {
     halved = {...halved, damage: halved.damage.map(entry => ((entry?.saveOutcomePolicy?.success === "none")
       ? {...entry, saveOutcomePolicy: {...entry.saveOutcomePolicy, success: "half"}} : entry))};
   }
@@ -1379,7 +1384,9 @@ function resolverRequestFromSaveDefinition(saveDefinition, runtimeSave, evaluati
   const bonus = Number(runtimeSave?.dcBonus) || 0;
   const dc = (resolved && bonus && Number.isFinite(resolved.value)) ? {...resolved, value: resolved.value + bonus} : resolved;
   return mergeResolverRequest({
-    saveKey: saveDefinition.saveKey ?? saveDefinition.ability ?? null,
+    saveKey: saveDefinition.saveKey ?? saveDefinition.ability ?? saveDefinition.check?.[0] ?? null,
+    // Its targets make an ability check in its place: nothing that speaks of saves counts for it.
+    ...(saveDefinition.check ? {check: [...saveDefinition.check]} : {}),
     dc,
     dcKey: saveDefinition.dcKey ?? "save",
     policy: saveDefinition.policy ?? {},
@@ -1399,7 +1406,7 @@ export function damageCauses(definition) {
   const attack = definition?.attack;
   return [...new Set([...tags, tags.includes("spell") ? "magical" : null, attack ? "attack" : null, attack?.type, attack?.statistic,
     ((attack?.type === "ranged") && (attack.statistic === "weapon") && !attack.weapon?.melee) ? "ranged-weapon" : null,
-    definition?.save ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
+    (definition?.save && !definition.save.check) ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
     .filter(cause => (typeof cause === "string") && cause))];
 }
 
@@ -2944,9 +2951,29 @@ function validateAttack(attack, errors) {
   }
 }
 
-function validateSave(save, errors) {
+function validateSave(save, errors, effects=[]) {
+  // An affliction's save says what no save of the Action's own fills in (landedEffects).
+  effects.forEach((effect, index) => {
+    const fight = effect?.metadata?.affliction?.fight;
+    for ( const [key, own] of fight ? [["ability", save?.ability ?? save?.saveKey], ["dc", save?.dc]] : [] ) {
+      if ( (fight[key] == null) && !own ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, `effects.${index}.metadata.affliction.fight.${key}`,
+        `An affliction's fight names its ${key} when its Action has no save.`));
+    }
+  });
   if ( !save ) return;
-  if ( !save.ability && !save.saveKey ) {
+  // Each target's ability or skill check in place of a save (`save.check`): the save's own parts have no place beside it.
+  if ( save.check != null ) {
+    const known = pick => Object.hasOwn(WILDPATH.SKILLS, pick) || Object.hasOwn(WILDPATH.ABILITIES, pick);
+    if ( !Array.isArray(save.check) || !save.check.length || !save.check.every(known) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE,
+      "save.check", "save.check lists the skills or abilities each target may check with: [\"athletics\", \"acrobatics\"]."));
+    const saves = ["ability", "abilities", "saveKey", "rollModes", "rollOutcomes"].filter(key => save[key] != null);
+    if ( saves.length ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, `save.${saves[0]}`, `A target's check takes no save.${saves[0]}.`));
+    // An effect repeats a saving throw, which the check can't name.
+    effects.forEach((effect, index) => {
+      if ( (effect?.repeatSave || effect?.repeatOnDamage) && !effect.metadata?.repeatSave?.ability ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE,
+        `effects.${index}.metadata.repeatSave.ability`, "Beside save.check, a repeated save names its own ability."));
+    });
+  } else if ( !save.ability && !save.saveKey ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.ability", "SaveDefinition requires a save ability/key."));
   }
   if ( !save.dc ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.dc", "SaveDefinition requires a DC source."));
@@ -2961,6 +2988,29 @@ function validateSave(save, errors) {
       : !domains.every(domain => (domain === "save") || String(domain).startsWith("save.")) ? "A save's RollOutcome domains are save or save.<ability>."
       : DEFAULT_RULE_ELEMENT_REGISTRY.get("RollOutcome")(rule, {}).reason;
     if ( reason ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `save.rollOutcomes.${index}`, reason));
+  });
+}
+
+/** The keys of a `targetPools` entry. */
+const TARGET_POOL_KEYS = Object.freeze(["resourceId", "amount", "amountExpression", "takes", "maxLevel", "on"]);
+
+/** What it gives back to or takes from its targets' pools (`targetPools`). */
+function validateTargetPools(definition, errors) {
+  (definition.targetPools ?? []).forEach((entry, index) => {
+    const path = `targetPools.${index}`;
+    const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, key ? `${path}.${key}` : path, reason));
+    if ( !isPlainObject(entry) ) return fail("", "A target's pool is {resourceId, amount}.");
+    const stray = Object.keys(entry).find(key => !TARGET_POOL_KEYS.includes(key));
+    if ( stray ) fail(stray, `A target's pool has ${TARGET_POOL_KEYS.join(", ")}.`);
+    if ( (typeof entry.resourceId !== "string") || !entry.resourceId ) fail("resourceId", "It names the pool, or its family: \"focus\", \"spell-slot\".");
+    if ( (entry.amount !== "all") && !(Number.isInteger(entry.amount) && (entry.amount >= 1)) ) fail("amount", "Its amount is a whole number of at least 1, or \"all\".");
+    if ( entry.amountExpression != null ) validateValueExpressionShape(entry.amountExpression, `${path}.amountExpression`, errors);
+    if ( (entry.takes != null) && (typeof entry.takes !== "boolean") ) fail("takes", "takes is true (it takes them) or false (it gives them back).");
+    if ( (entry.maxLevel != null) && !(Number.isInteger(entry.maxLevel) && (entry.maxLevel >= 1)) ) fail("maxLevel", "maxLevel is a whole number of at least 1.");
+    if ( entry.on != null ) {
+      if ( !["failure", "success"].includes(entry.on) ) fail("on", "on is \"failure\" or \"success\".");
+      else if ( !definition.save ) fail("on", "on needs a save.");
+    }
   });
 }
 
@@ -3137,6 +3187,10 @@ function validateHealing(components, errors, prefix="healing") {
 function validateEffects(effects, errors, {conditionDefinitions=null, effectDefinitions=null, prefix="effects"}={}) {
   effects.forEach((effect, index) => {
     const path = `${prefix}.${index}`;
+    // Its rules are written over as it runs (onEffectUpdated): a condition's own would be lost.
+    if ( (effect.metadata?.affliction != null) && (effect.type !== "effect") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.affliction`, "An affliction is written on a custom effect; a condition it gives is its onset's or a stage's."));
+    }
     validateHoldMetadata(effect.metadata, `${path}.metadata`, errors, {conditionDefinitions, effectDefinitions});
     if ( (effect.maxSize != null) && !CREATURE_SIZE_ORDER.includes(effect.maxSize) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.maxSize`, `Unknown creature size: ${effect.maxSize}`));
@@ -3271,6 +3325,7 @@ function validateItemRow(effect, path, errors) {
  * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
  * - `carriesGiver: true`, the creature that gave it is attached to the bearer and moves with it (foundry-v14-carry);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
+ * - `affliction`, a disease, contagion or curse that runs for days (helpers/contagions.mjs);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
  */
@@ -3327,6 +3382,10 @@ function validateHoldMetadata(metadata, path, errors, options) {
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");
+  }
+  if ( metadata?.affliction != null ) {
+    const faults = afflictionErrors(metadata.affliction, (rules, at) => validateRuleElementList(rules, `${path}.affliction.${at}`, errors));
+    for ( const [at, message] of faults ) fail(`affliction${at ? `.${at}` : ""}`, message);
   }
   const holder = metadata?.holder;
   if ( holder == null ) return;

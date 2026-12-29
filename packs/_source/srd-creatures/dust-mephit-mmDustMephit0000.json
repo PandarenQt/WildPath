@@ -58,7 +58,8 @@
       "threat": 0.5,
       "type": "elemental",
       "subtype": "",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

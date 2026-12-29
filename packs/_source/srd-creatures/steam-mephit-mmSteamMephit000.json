@@ -54,7 +54,8 @@
     "details": {
       "threat": 0.25,
       "type": "elemental",
-      "subtype": ""
+      "subtype": "",
+      "alignment": "neutral evil"
     },
     "dyingMode": "auto"
   },

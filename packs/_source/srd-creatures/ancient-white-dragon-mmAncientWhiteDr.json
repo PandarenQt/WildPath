@@ -60,7 +60,8 @@
       "threat": 20,
       "type": "dragon",
       "subtype": "chromatic",
-      "spellcastingAbility": "presence"
+      "spellcastingAbility": "presence",
+      "alignment": "chaotic evil"
     },
     "dyingMode": "auto"
   },
