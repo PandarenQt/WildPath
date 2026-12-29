@@ -2957,8 +2957,7 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
   // An area that fails to end must not keep what it sustains alive: end those anyway, then report the failure.
   let failure = null;
   try {
-    await areas?.endWithSource(actor, "sourceIncapacitated");
-    if ( ["unconscious", "dead"].includes(effect.system.type) ) await areas?.endWithSource(actor, "sourceUnconscious");
+    await areas?.endWithSource(actor, "sourceIncapacitated", ...(["unconscious", "dead"].includes(effect.system.type) ? ["sourceUnconscious"] : []));
   } catch (error) {
     failure = error;
   }

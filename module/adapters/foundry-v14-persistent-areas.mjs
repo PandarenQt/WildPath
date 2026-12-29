@@ -1323,15 +1323,16 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await region.delete();
     }
     /**
-     * A creature died (`ending` `"sourceDies"`), was Incapacitated (`"sourceIncapacitated"`) or fell Unconscious or died
+     * A creature died (`endings` `"sourceDies"`, or none), was Incapacitated (`"sourceIncapacitated"`) or fell Unconscious or died
      * (`"sourceUnconscious"`): each lasting area of its own
-     * on any Scene whose `persistence.endsWhen` is that ending ends through `end`. Called by the death settle step (plan S2),
+     * on any Scene whose `persistence.endsWhen` is one of them ends through `end`. Called by the death settle step (plan S2),
      * before its effects go, so nobody is saved against again, and by the runtime's endConcentrationOnIncapacitation; Dead
      * ends concentration, so a death ends a `sourceIncapacitated` area there.
      */
-    async function endWithSource(actor, ending = "sourceDies") {
+    async function endWithSource(actor, ...endings) {
         if (actor?.uuid)
-            await endWhere(flag => (flag.sourceActorRef === actor.uuid) && Boolean(endsOn(flag.persistence, ending)));
+            await endWhere(flag => (flag.sourceActorRef === actor.uuid)
+                && (endings.length ? endings : ["sourceDies"]).some(ending => endsOn(flag.persistence, ending)));
     }
     /** Gear put away, unattuned or `gone` ends each lasting area made with it that lasts only with it (`itemGone`, `itemLost`). */
     async function endWithItem(item, { gone = false } = {}) {
