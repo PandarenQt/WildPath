@@ -86,7 +86,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
   Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "pools.<path>.max"]),
-  RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)"]),
+  RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };

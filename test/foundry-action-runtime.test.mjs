@@ -5111,6 +5111,19 @@ test("damage doubled and a hit made critical against one creature type: its atta
   }
 });
 
+test("damage halved, and damage that leaves its target at 1 Hit Point: the attacker's own rules reach the commit", async t => {
+  for ( const outcome of ["half", "leaves-one"] ) {
+    const mercy = {id: "mercy", type: "feature", name: "Mercy", system: {active: true, ruleElements: [{schemaVersion: 1, id: "m", type: "RollOutcome", data: {domains: ["damage"], outcome}}]}};
+    const {sourceActor, targetActor, gm, player, intent} = counterattackFixture(t, {reactor: "source", items: [mercy]});
+    sourceActor.getRollOutcomes = (domains, options) => rollOutcomesFromRuleElements([{ruleElements: mercy.system.ruleElements}], {domains, ...options});
+    if ( outcome === "leaves-one" ) targetActor.system.resources.health.value = 2;
+    const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+    const rolled = state.results.damageResolution.results[0].total;
+    assert.equal(targetActor.system.resources.health.value, (outcome === "half") ? 30 - Math.floor(rolled / 2) : 1);
+  }
+});
+
 test("\"when you deal damage, 1 Fire damage\" answers its creature's hit once, never its own damage or what that brings back", async t => {
   const burn = {id: "burn", type: "feature", name: "Burn", system: {active: true, ruleElements: [{schemaVersion: 1, id: "burn", type: "Trigger",
     data: {kind: "reaction", event: "damage.applied", policy: "always", match: {phase: "interrupt", sourceTokenId: "{self}"},

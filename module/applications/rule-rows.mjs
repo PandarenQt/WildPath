@@ -16,7 +16,7 @@ const DOMAIN_KEYS = {
   "speed.dash.feet": "dashFeet", reach: "reach", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", healing: "healing", "healing.spell": "healingSpell", "healing.received": "healingReceived",
-  "healing.hitDie": "healingHitDie", tool: "tool"
+  "healing.hitDie": "healingHitDie", "damage.received": "damageReceived", tool: "tool"
 };
 
 /** A statistic domain in plain words: "Melee attack rolls", "Agility saves". */

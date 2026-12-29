@@ -59,8 +59,12 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
   "minimum-natural": {on: "d20", number: "threshold", min: 1, max: 20, initial: 10},
   "damage-types": {on: DAMAGE_DOMAINS, types: true, fromTypes: true, critical: true},
   "reroll-damage-die": {on: ["attacked", ...DAMAGE_DOMAINS], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional"},
-  "ignore-resistance": {on: DAMAGE_DOMAINS, types: true},
-  "ignore-immunity": {on: DAMAGE_DOMAINS, types: true},
+  "ignore-resistance": {on: [...DAMAGE_DOMAINS, "damage.received"], types: true},
+  "ignore-immunity": {on: [...DAMAGE_DOMAINS, "damage.received"], types: true},
+  "ignore-reduction": {on: DAMAGE_DOMAINS, types: "optional"},
+  half: {on: DAMAGE_DOMAINS},
+  "leaves-one": {on: DAMAGE_DOMAINS},
+  "no-last-stand": {on: DAMAGE_DOMAINS, types: "optional", critical: true},
   maximum: {number: "count", min: 1, max: 10, optional: true, types: "optional", on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"]},
   double: {on: [...DAMAGE_DOMAINS, "healing.hitDie"]},
   "automatic-success": {on: "tests"},
@@ -165,7 +169,8 @@ const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LI
 export function readableWhiles(kind: string, domain = ""): readonly string[] {
   const family = domain.split(".")[0]!;
   const own = ["@unarmored", ...((["cap", "abilityScore", "resource"].includes(kind) || (family === "resources")) ? [] : ["@bloodied"]), "@day", "@night"];
-  if ( ["resistance", "immunity", "vulnerability"].includes(kind) ) return [...LIGHT_WHILES, ...own];
+  // What it has lost of its own defenses, as those are: `damage.received` is no attack of its own.
+  if ( ["resistance", "immunity", "vulnerability"].includes(kind) || (domain === "damage.received") ) return [...LIGHT_WHILES, ...own];
   if ( !["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind) ) return own;
   // A melee attack is never a ranged one.
   const never = domain.endsWith(".melee") ? "@ranged" : (domain.endsWith(".ranged") ? "@melee" : "");

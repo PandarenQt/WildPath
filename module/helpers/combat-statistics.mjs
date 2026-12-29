@@ -315,17 +315,39 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
 }
 
 /**
- * How many times over an Action's damage counts on one creature (`double`: 2, else 1; several do not add up). Its predicate
- * sees that creature in `contextOf()`, worked out only when the Action's creature has such a rule.
+ * How many times over an Action's damage counts on one creature: `double` 2 and `half` 0.5, which together leave it as it
+ * is; several of one do not add up. Their predicates see that creature in `contextOf()`.
  */
-export function damageMultiplier(actor, definition, {item=null, contextOf=() => ({})}={}) {
+export function damageMultiplier(actor, definition, options) {
+  const outcomes = dealtOutcomes(actor, definition, ["double", "half"], options).map(outcome => outcome.outcome);
+  return (outcomes.includes("double") ? 2 : 1) * (outcomes.includes("half") ? 0.5 : 1);
+}
+
+/**
+ * What an Action's damage makes of the creature it would drop to 0 Hit Points, by its dealer's rules: `leavesOne` (the name
+ * of what keeps it at 1: `leaves-one`), and `beats`, true or the damage types and "critical" for which nothing keeps the
+ * creature up (`no-last-stand`). Null without either.
+ */
+export function dropVerdict(actor, definition, options) {
+  const outcomes = dealtOutcomes(actor, definition, ["leaves-one", "no-last-stand"], options);
+  const leaves = outcomes.find(outcome => outcome.outcome === "leaves-one");
+  const reasons = outcomes.filter(outcome => outcome.outcome === "no-last-stand")
+    .map(({damageTypes, critical}) => [...(damageTypes ?? []), ...(critical ? ["critical"] : [])]);
+  if ( !outcomes.length ) return null;
+  const parent = leaves?.source?.parent;
+  return {...(leaves ? {leavesOne: parent?.unidentified ? "" : String(parent?.name ?? "")} : {}),
+    ...(reasons.length ? {beats: reasons.some(list => !list.length) || uniqueStrings(reasons.flat())} : {})};
+}
+
+/** An Action's creature's damage RollOutcomes of `wanted`; `contextOf()` is worked out only when it has one. */
+function dealtOutcomes(actor, definition, wanted, {item=null, contextOf=() => ({})}={}) {
   // shortcut: one an aura or its summoner lends it is not looked for; ask the outcomes first when content has one.
-  const doubles = owner => (owner?.system?.ruleElements ?? []).some(rule => (rule?.data?.outcome ?? rule?.outcome) === "double");
+  const has = owner => (owner?.system?.ruleElements ?? []).some(rule => wanted.includes(rule?.data?.outcome ?? rule?.outcome));
   // Its Items' own effects too (gear's, a binding's).
-  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.allApplicableEffects?.() ?? actor?.effects ?? []), item].some(doubles) ) return 1;
+  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.allApplicableEffects?.() ?? actor?.effects ?? []), item].some(has) ) return [];
   const tags = dealingTags(actor, definition, item);
   return (actor.getRollOutcomes?.(damageDomains(definition.attack, tags), {item, context: {...contextOf(), tags}}) ?? [])
-    .some(outcome => outcome.outcome === "double") ? 2 : 1;
+    .filter(outcome => wanted.includes(outcome.outcome));
 }
 
 /** The tags those rules see: the Action's (attackTags), its attack's type and statistic, and its weapon's properties. */
@@ -689,16 +711,18 @@ export function ignoredResistances(actor, options={}) {
 export function ignoredDefenses(actor, options={}) {
   const ignoresResistance = ignoredResistances(actor, options);
   const ignoresImmunity = [...new Set(ignoredTypes(actor, "ignore-immunity", options))];
-  return (ignoresResistance.length || ignoresImmunity.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
-    ...(ignoresImmunity.length ? {ignoresImmunity} : {})} : null;
+  // Its targets' own damage reductions (`ignore-reduction`), of any type (`*`) when it names none.
+  const ignoresReduction = [...new Set(ignoredTypes(actor, "ignore-reduction", options, ["*"]))];
+  return (ignoresResistance.length || ignoresImmunity.length || ignoresReduction.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
+    ...(ignoresImmunity.length ? {ignoresImmunity} : {}), ...(ignoresReduction.length ? {ignoresReduction} : {})} : null;
 }
 
-function ignoredTypes(actor, wanted, {tags=[], attack=null, context={}, item=null}) {
+function ignoredTypes(actor, wanted, {tags=[], attack=null, context={}, item=null}, unnamed=[]) {
   tags = [...new Set([...tags, attack?.statistic, attack?.type].filter(Boolean))];
   const domains = [tags.includes("spell") ? "damage.spell" : null, tags.includes("weapon") ? "damage.weapon" : null,
     attack?.type ? `damage.${attack.type}` : null, "damage"].filter(Boolean);
   return (actor?.getRollOutcomes?.(domains, {item, context: {...context, tags}}) ?? []).filter(outcome => outcome.outcome === wanted)
-    .flatMap(outcome => outcome.damageTypes ?? []);
+    .flatMap(outcome => outcome.damageTypes ?? unnamed);
 }
 
 /**

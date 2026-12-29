@@ -1485,6 +1485,16 @@ Modifiers").
   (the trait `siege-monster`: `double` on `damage` with the predicate `attack.targetType` `object`).
   shortcut: only the creature's own Items and effects are asked, not a rule an aura lends it.
   `double` on `healing.hitDie` (its Hit Point Dice) is older and unchanged.
+- `half`, `leaves-one` and `no-last-stand` on `damage.*` (2026-12-29), judged for each target as `double` is:
+  - `half`: the damage its creature's Actions deal is halved, after `double`, rounded down over the whole hit, before the
+    target's own Immunity, reductions and Resistance (`{domains: ["damage"], outcome: "half"}`). With `double` it changes nothing.
+  - `leaves-one`: that damage never takes a creature below 1 Hit Point, massive damage neither; nothing that could keep it
+    up is spent. A death with no damage (a Dead condition) is not stopped.
+  - `no-last-stand`: a `health.zero` Trigger that would keep the creature up does not (Relentless Endurance, Death Ward), and
+    spends nothing. With `damageTypes` or `critical: true`, only when that damage did it or on a Critical Hit:
+    `{domains: ["damage"], outcome: "no-last-stand", damageTypes: ["radiant"]}`. A `Phase` still begins.
+  The last two travel as `durability.dropVerdictsByTarget` (`dropVerdict`) and on each damage plan's `metadata.dropVerdict`,
+  so a drop only the commit makes is judged alike (`standsNoChance`, dying.mts).
 - `evasion` on its saves (2026-10-14, G5): damage a success halves becomes none on a success and half on a failure.
   The runtime passes it per target (`save.evasionByTarget`), and the damage step reads it from the save result.
   Evasion is `{domains: ["save.agility"], outcome: "evasion"}`, unless the creature is Incapacitated.
@@ -1714,6 +1724,12 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   Action alone.
 - `ignore-immunity`, on the same domains and with `damageTypes` (required): the same for an Immunity that names the type.
   Resistance still holds, so a creature with both takes half unless both outcomes are there (`ignoredDefenses`).
+- Both on **`damage.received`** (2026-12-29) are what their own creature has lost: its Resistance or Immunity naming one of
+  `damageTypes` does not count, whoever damages it. A curse on the target: `{domains: ["damage.received"], outcome:
+  "ignore-resistance", damageTypes: ["fire"]}`. A halving of every type stays, and an Immunity that heals no longer does for
+  that type. They join its own damage profile (`damageProfileFromRuleElements`).
+- `ignore-reduction` (2026-12-29) on `damage.*`, `{damageTypes?}`: its damage ignores the target's own `DamageReduction`s, for
+  those types or all; a reaction's reduction still counts (its entry is marked `reaction`).
 - `reroll-damage-die` (2026-10-31) on `damage.melee` / `damage.ranged` (an attack's), `{count?: 1-10 (1), once?: "turn",
   damageTypes?}`: once its damage is rolled, up to `count` of its dice below their die's average, lowest first, are
   rolled again and the new rolls kept (Empowered Spell's `empoweredReroll`, one roll per die size, so physical dice see

@@ -15,6 +15,7 @@ import {tokensHostile, type SidedToken} from "./foundry-v14-hostility.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
+import {standsNoChance} from "../resolvers/durability-resolver.mjs";
 import {KNOCKED_OUT, isDying, knockOutEffects, savesForDeath} from "../helpers/death-saves.mjs";
 
 /**
@@ -565,12 +566,14 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     let system: Data;
     try { system = foundryActorSystemSnapshot(actor as never) as Data; } catch { return false; }
     // The damaging Action's definition, so a rule its outright kill bars (notOn killed) is passed over as in planning.
-    const rule = zeroHpFor(actor as unknown as Data, system, {definition, instantDeath: massive, spentWards});
+    const metadata = (change.metadata ?? {}) as {damageType?: string; damageResult?: {byDamageType?: Record<string, number>}; dropVerdict?: Data | null};
+    const verdict = metadata.dropVerdict ?? null;
+    // Damage that leaves its target at 1 Hit Point (`leaves-one`) does, whatever else could.
+    const rule = (verdict?.leavesOne != null) ? {name: verdict.leavesOne, mode: "set", hitPoints: 1} as Data
+      : zeroHpFor(actor as unknown as Data, system, {definition, instantDeath: massive, spentWards});
     if ( !rule ) return false;
-    const metadata = (change.metadata ?? {}) as {damageType?: string; damageResult?: {byDamageType?: Record<string, number>}};
-    const byType = metadata.damageResult?.byDamageType ?? {};
-    if ( (rule.notOn ?? []).some((reason: string) => ((reason === "critical") ? critical
-      : ((reason === metadata.damageType) || (Number(byType[reason]) > 0)))) ) return false;
+    const byType = {...(metadata.damageResult?.byDamageType ?? {}), ...(metadata.damageType ? {[metadata.damageType]: 1} : {})};
+    if ( (verdict?.leavesOne == null) && standsNoChance(rule, {critical, byType, verdict}) ) return false;
     const resolutionId = `zero-hp:${actor.uuid}:${++sequence}`;
     // Its use paid, by its payer (its effect's giver: `poolOf: "source"`), then the pools that changed raise `pool.changed`
     // (its use's last), not awaited.

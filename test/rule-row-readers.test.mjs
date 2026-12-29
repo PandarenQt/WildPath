@@ -17,7 +17,7 @@ globalThis.CONFIG = {WILDPATH};
 globalThis.game = {i18n: {localize: key => key, format: key => key}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
-const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, ignoredDefenses,
+const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, dropVerdict, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
 const {spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
@@ -54,7 +54,7 @@ function everyRoll(actor, {context={attack: {}}}={}) {
     const seen = {...context, tags: attackTags(attacker, definition, {ability}).tags};
     return [attackRollModeSources(attacker, target, {...definition.attack, ability, context: seen}).map(entry => entry.mode),
       actionCombatStatistics(attacker, definition, {context, target}), attackForcedOutcome(target, {type: definition.attack.type, context: seen, attacker, definition}),
-      damageMultiplier(attacker, definition, {contextOf: () => context}),
+      damageMultiplier(attacker, definition, {contextOf: () => context}), dropVerdict(attacker, definition, {contextOf: () => context}),
       ignoredDefenses(attacker, {tags: definition.tags, attack: definition.attack, context})];
   });
   const saves = [...ABILITIES, "death"].map(ability => {
@@ -69,7 +69,7 @@ function everyRoll(actor, {context={attack: {}}}={}) {
   const combatant = Object.assign(Object.create(WildPathCombatant.prototype), {actor, token: null});
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
     resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes(),
-    spellDcBreakdowns(actor)]);
+    spellDcBreakdowns(actor), actor.getDamageProfile()]);
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space test). */
@@ -108,7 +108,9 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
     "@targetFlying": {attack: {targetFlying: true}}, "@enemiesNear": {enemiesWithin: {5: 2}},
     "@day": {worldHour: 12}, "@night": {worldHour: 23},
     "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
-  for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage)(\.|$)/.test(entry.domain)) ) {
+  // What a creature without the rule rolls while each holds, worked out once.
+  const bare = new Map();
+  for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage(?!\.received))(\.|$)/.test(entry.domain)) ) {
     for ( const key of readableWhiles(kind.split(" ")[0], domain) ) {
       if ( key === "@unarmored" ) continue;
       const own = {...rule, data: {...rule.data, domains: [domain]}, predicate: WHILE_PREDICATES[key]};
@@ -119,7 +121,8 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
         for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
         return everyRoll(actor, {context: held});
       };
-      assert.ok(roll(creature([own])) !== roll(creature()), `${kind} on ${domain} while ${key}`);
+      if ( !bare.has(key) ) bare.set(key, roll(creature()));
+      assert.ok(roll(creature([own])) !== bare.get(key), `${kind} on ${domain} while ${key}`);
     }
   }
   for ( const attack of ATTACKS ) attack.tags = attack.tags.filter(tag => tag !== "magical");

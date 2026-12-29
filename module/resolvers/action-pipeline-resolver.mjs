@@ -100,7 +100,7 @@ import {
 import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID, SLOT_SPENT} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
-import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp} from "./durability-resolver.mjs";
+import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp, standsNoChance} from "./durability-resolver.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
@@ -4288,9 +4288,14 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
   const byTarget = input.durability?.zeroHpByTarget ?? {};
   const wards = input.durability?.deathWardsByTarget ?? {};
   const onReduce = input.durability?.onReduce ?? null;
-  const entries = durabilityResolution?.mutationPlans ?? [];
+  // What its dealer's rules make of a drop (dropVerdict), kept on each plan so a drop only the commit makes is judged alike.
+  const verdicts = input.durability?.dropVerdictsByTarget ?? {};
+  const entries = (durabilityResolution?.mutationPlans ?? []).map(entry => {
+    const verdict = ((entry.type === "durabilityDamage") && entry.plan) ? verdicts[rollModeTargetKey(entry.target)] : null;
+    return verdict ? {...entry, plan: {...entry.plan, metadata: {...entry.plan.metadata, dropVerdict: verdict}}} : entry;
+  });
   const none = {durabilityResolution, plans: [], records: [], state, rolled: null};
-  if ( !entries.length || (!Object.keys(byTarget).length && !Object.keys(wards).length && !onReduce) ) return none;
+  if ( !entries.length || (!Object.keys(byTarget).length && !Object.keys(wards).length && !Object.keys(verdicts).length && !onReduce) ) return none;
   const critical = new Set((state.results?.attackResolution?.hits ?? []).filter(hit => hit.outcome === "criticalHit")
     .map(hit => rollModeTargetKey(hit.target)));
   const rolled = {...(input.zeroHpRolled ?? {})};
@@ -4312,9 +4317,11 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       continue;
     }
     const key = rollModeTargetKey(entry.target);
-    const rule = (dropsToZero(plan) ? byTarget : wards)[key];
+    const verdict = verdicts[key] ?? null;
+    // Damage that leaves its target at 1 Hit Point does so whatever else could, which is not spent.
+    const rule = (verdict?.leavesOne != null) ? {name: verdict.leavesOne, mode: "set", hitPoints: 1} : (dropsToZero(plan) ? byTarget : wards)[key];
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
-    const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
+    const barred = (verdict?.leavesOne == null) && standsNoChance(rule, {critical: critical.has(key), byType, verdict});
     let kept = false;
     if ( rule && !barred && (!rule.payment || affordable(rule.payment)) ) {
       if ( rule.mode === "save" ) {

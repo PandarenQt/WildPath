@@ -219,9 +219,9 @@ function adjustDamageForTarget({damageResult, target, adjustments, adjustmentPro
   };
   const reductions = once(reductionsByTarget);
   const absorptions = once(absorptionsByTarget);
-  // Doubled on this creature by its dealer's rules (damageMultiplier).
+  // Doubled or halved on this creature by its dealer's rules (damageMultiplier).
   const multiplier = resolveTargetLookupValue(multipliersByTarget, target, damageResult) ?? null;
-  const profile = withPoolsHeld(mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions}] : []),
+  const profile = withPoolsHeld(mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions: [reductions].flat().map(entry => ({...((typeof entry === "number") ? {amount: entry} : entry), reaction: true}))}] : []),
     ...(absorptions ? [{absorptions}] : []), ...(multiplier ? [{damageMultiplier: multiplier}] : [])), planningSystem, workingFor);
   // A type its attacker picks is picked for this creature before anything reads the result, so its damage events and
   // their tags (originalDamageResult) name the type it took, not the first option.

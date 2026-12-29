@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {createActionResolutionState, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {actionCombatStatistics} from "../module/helpers/combat-statistics.mjs";
+import {actionCombatStatistics, damageMultiplier, dropVerdict, ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
@@ -30,6 +30,7 @@ const faces = (size, ...results) => ({total: results.reduce((sum, value) => sum 
 function deal(definition, {rules=[], defends=[], d20=15, rolls=[], durability={}, hp=100, ac=10}={}) {
   const [actor, target] = [creature(rules), creature(defends, {id: "orc"})];
   const statistics = actionCombatStatistics(actor, definition, {target, context: {attack: {}}});
+  const [times, verdict, ignored] = [damageMultiplier(actor, definition, {}), dropVerdict(actor, definition, {}), ignoredDefenses(actor, {tags: definition.tags ?? [], attack: definition.attack})];
   const definitionOn = {...definition, targeting: {type: "multiple", required: true, count: 1}};
   const asked = [], damage = [...rolls];
   const base = createActionResolutionState({id: "resolution:deal", actorSystem: health(20), action: {id: definition.id, type: "action", name: definition.label, system: {definition: definitionOn}},
@@ -37,7 +38,8 @@ function deal(definition, {rules=[], defends=[], d20=15, rolls=[], durability={}
     targeting: {required: true, candidates: [{id: "orc", target: {id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy", defenses: {ac: {value: ac}}},
       actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]},
     ...(definition.attack ? {attack: {modifierTotal: 0, ...(statistics.attack.policy ? {policy: statistics.attack.policy} : {})}} : {}), ...(statistics.damage ? {damage: {...statistics.damage, modifierTotal: 0}} : {}),
-    durability: {targetSystems: {"token-orc": health(hp)}, ...durability}});
+    durability: {targetSystems: {"token-orc": health(hp)}, adjustmentProfiles: {"token-orc": target.getDamageProfile() ?? {}}, ...(ignored ? {adjustments: ignored} : {}),
+      ...((times !== 1) ? {multipliersByTarget: {"token-orc": times}} : {}), ...(verdict ? {dropVerdictsByTarget: {"token-orc": verdict}} : {}), ...durability}});
   let {state} = planStagedActionResolution({state: base, services: {}});
   while ( state.pendingRequests.length ) {
     const [request] = state.pendingRequests;
@@ -103,4 +105,69 @@ test("low damage dice rolled again at or below a number, for spells too; a defen
   assert.deepEqual([hit.total, hit.asked], [4, ["2d6", "1d6"]]);
   assert.deepEqual(deal(blade([part("edge", dice(2, 6))]), {defends: [rule({...wary.data, threshold: 6, count: null})], rolls: [faces(6, 5, 5)]}).asked, ["2d6"]);
   assert.deepEqual([issue(low.data), issue({...low.data, threshold: 0}), issue({...wary.data, once: "turn"}), issue({...wary.data, domains: ["attacked", "damage"]})], [0, 1, 1, 1]);
+});
+
+const grant = (type, data) => ({schemaVersion: 1, id: type, type, data});
+const edge = (number=2, damageType="slashing") => blade([part("edge", dice(number, 6), damageType)]);
+
+test("a creature's own damage halved, after it is doubled, rounded down over the hit and before the target's Resistance", () => {
+  const half = rule({domains: ["damage"], outcome: "half"});
+  const mixed = blade([part("edge", dice(1, 6)), part("ember", dice(1, 6), "fire")]);
+  assert.equal(deal(mixed, {rules: [half], rolls: [3, 4]}).taken, 3, "7 is 3, not 1 + 2 or 4");
+  assert.equal(deal(mixed, {rules: [half, rule({domains: ["damage"], outcome: "double"})], rolls: [3, 4]}).taken, 7);
+  assert.equal(deal(edge(), {rules: [half], defends: [grant("GrantResistance", {damageTypes: ["slashing"]})], rolls: [9]}).taken, 2, "9, 4, 2");
+  assert.equal(deal(spell([part("bolt", dice(1, 6), "fire")]), {rules: [half], rolls: [5]}).taken, 2, "a save's damage too");
+  assert.deepEqual([issue(half.data), issue({...half.data, domains: ["damage.received"]})], [0, 1]);
+});
+
+test("damage that never takes a creature below 1 Hit Point, even massive damage, and spends nothing that could keep it up", () => {
+  const merciful = rule({domains: ["damage.weapon"], outcome: "leaves-one"});
+  for ( const roll of [6, 11] ) assert.equal(deal(edge(), {rules: [merciful], hp: 5, rolls: [roll]}).taken, 4);
+  const stands = {zeroHpByTarget: {"token-orc": {name: "Stubborn", mode: "set", hitPoints: 3, payment: {payerRef: "actor-orc", plan: {payments: [{path: "p", from: 1, to: 0}]}}}}};
+  const {state, taken} = deal(edge(), {rules: [merciful], hp: 5, rolls: [6], durability: stands});
+  assert.deepEqual([taken, state.mutationPlans.filter(plan => plan.payerRef === "actor-orc").length], [4, 0]);
+  assert.equal(deal(edge(), {hp: 5, rolls: [6]}).taken, 5);
+  assert.equal(deal(edge(), {rules: [merciful], hp: 20, rolls: [6]}).taken, 6);
+});
+
+test("damage that beats what keeps a creature up at 0 Hit Points: always, for a damage type, or on a Critical Hit", () => {
+  const stands = {zeroHpByTarget: {"token-orc": {name: "Stubborn", mode: "set", hitPoints: 1}}, deathWardsByTarget: {"token-orc": {name: "Ward", mode: "set", hitPoints: 1}}};
+  const taken = (more, options={}) => deal(edge(2, options.type), {rules: more ? [rule({domains: ["damage"], outcome: "no-last-stand", ...more})] : [], hp: 5, rolls: [6], durability: stands, ...options}).taken;
+  assert.deepEqual([taken(null), taken({}), taken({}, {rolls: [12]})], [4, 5, 5]);
+  assert.deepEqual([taken({damageTypes: ["fire"]}), taken({damageTypes: ["fire"]}, {type: "fire"})], [4, 5]);
+  assert.deepEqual([taken({critical: true}), taken({critical: true}, {d20: 20})], [4, 5]);
+  const phase = {zeroHpByTarget: {"token-orc": {name: "Second form", mode: "set", hitPoints: 5, flag: "mythicPhase"}}};
+  assert.equal(taken({}, {durability: phase}), 0, "a phase is no last stand");
+  assert.equal(issue({domains: ["attack"], outcome: "no-last-stand"}), 1);
+});
+
+test("a drop only the commit makes is judged by the same verdict (standsNoChance, the plan's metadata)", async () => {
+  const {rebaseActorDurabilityMutationPlan, standsNoChance} = await import("../module/resolvers/durability-resolver.mjs");
+  const {state} = deal(edge(), {rules: [rule({domains: ["damage"], outcome: "leaves-one"})], hp: 20, rolls: [6]});
+  const plan = rebaseActorDurabilityMutationPlan(health(5), state.mutationPlans.find(entry => entry.type === "durabilityDamage").plan);
+  assert.deepEqual([plan.to, plan.zeroHpUnchecked, plan.metadata.dropVerdict], [0, true, {leavesOne: "Charm"}]);
+  assert.deepEqual([standsNoChance({}, {}), standsNoChance({}, {verdict: {beats: true}}), standsNoChance({notOn: ["critical"]}, {critical: true})], [false, true, true]);
+});
+
+test("damage that ignores the target's own reductions, not a reaction's", () => {
+  const hide = grant("DamageReduction", {amount: 3, damageTypes: ["slashing"]});
+  const pierces = more => [rule({domains: ["damage"], outcome: "ignore-reduction", ...more})];
+  assert.equal(deal(edge(), {defends: [hide], rolls: [8]}).taken, 5);
+  assert.equal(deal(edge(), {rules: pierces(), defends: [hide], rolls: [8]}).taken, 8);
+  assert.equal(deal(edge(), {rules: pierces({damageTypes: ["fire"]}), defends: [hide], rolls: [8]}).taken, 5);
+  assert.equal(deal(edge(), {rules: pierces(), defends: [hide], rolls: [8], durability: {reductionsByTarget: {"token-orc": [{amount: 2}]}}}).taken, 6);
+});
+
+test("a creature's own loss of a Resistance or an Immunity: whoever damages it, only the types named", () => {
+  const lost = (outcome, ...damageTypes) => rule({domains: ["damage.received"], outcome, damageTypes});
+  const taken = (defends, type="fire") => deal(edge(2, type), {defends, rolls: [8]}).taken;
+  const resists = grant("GrantResistance", {damageTypes: ["fire", "cold"]});
+  assert.deepEqual([taken([resists]), taken([resists, lost("ignore-resistance", "fire")]), taken([resists, lost("ignore-resistance", "fire")], "cold")], [4, 8, 4]);
+  const every = grant("GrantResistance", {damageTypes: []});
+  if ( !ruleIssues([every]).length ) assert.equal(taken([every, lost("ignore-resistance", "fire")]), 4, "a halving of every type stays");
+  const whole = {adjustmentProfiles: {"token-orc": {...creature([lost("ignore-resistance", "fire")]).getDamageProfile(), resistances: [{id: "stone", multiplier: 0.5}]}}};
+  assert.equal(deal(edge(2, "fire"), {rolls: [8], durability: whole}).taken, 4, "a halving of every type stays");
+  const heals = grant("GrantImmunity", {damageTypes: ["fire"], heals: true});
+  assert.deepEqual([taken([heals]), taken([heals, lost("ignore-immunity", "fire")])], [0, 8]);
+  assert.equal(creature([lost("ignore-immunity", "fire")]).getDamageProfile().ignoresImmunity[0], "fire");
 });
