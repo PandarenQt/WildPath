@@ -134,6 +134,7 @@ import {
   damageMultiplier,
   dropVerdict,
   ignoredDefenses,
+  keptRollModes,
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
@@ -4039,9 +4040,11 @@ export function saveContext(definition, ability, token=null, {saver=null, source
 export function saveRollModesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, situations=null, game=globalThis.game,
   context=saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game})}) {
   const domains = ["save", `save.${ability}`];
-  return [...(targetActor?.getRollModes?.(domains, context) ?? []),
+  // Its own rules take away what others put on its save too (`no-disadvantage`).
+  return keptRollModes([...(targetActor?.getRollModes?.(domains, context) ?? []),
     ...(actor?.getRollModes?.(["imposed.save", `imposed.save.${ability}`], context) ?? []),
-    ...rollModesFromRuleElements([{ruleElements: definition?.save?.rollModes ?? []}], {domains, context: saverContext(targetActor, context.context)})];
+    ...rollModesFromRuleElements([{ruleElements: definition?.save?.rollModes ?? []}], {domains, context: saverContext(targetActor, context.context)})],
+  facts => targetActor?.getRollOutcomes?.(domains, {...context, context: {...context.context, ...facts}}));
 }
 
 /**

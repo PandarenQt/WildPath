@@ -1357,7 +1357,7 @@ function abilityScoreRuleElement(ruleElement, context) {
 }
 
 const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage",
-  "half", "leaves-one", "no-last-stand", "ignore-reduction"]);
+  "half", "leaves-one", "no-last-stand", "ignore-reduction", "critical-on-margin"]);
 /** The damage a creature's own Actions deal, not the damage it takes (`damage.received`). */
 const DEALT_DAMAGE = /^damage(?!\.received)(\.|$)/;
 /** A `count` that takes every die: more than any damage roll has, and a number a stored state keeps. */
@@ -1367,7 +1367,8 @@ const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
   "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
-  "ability-damage": /^damage(\.|$)/, half: DEALT_DAMAGE, "leaves-one": DEALT_DAMAGE, "no-last-stand": DEALT_DAMAGE, "ignore-reduction": DEALT_DAMAGE
+  "ability-damage": /^damage(\.|$)/, half: DEALT_DAMAGE, "leaves-one": DEALT_DAMAGE, "no-last-stand": DEALT_DAMAGE, "ignore-reduction": DEALT_DAMAGE,
+  "critical-on-margin": /^attack(\.|$)/
 });
 
 /**
@@ -1435,14 +1436,17 @@ function rollOutcomeRuleElement(ruleElement) {
   // `ignore-reduction`: it ignores its target's own damage reductions (of `damageTypes`, if any are named), not a reaction's.
   // `ignore-resistance` and `ignore-immunity` on `damage.received`: its own Resistance or Immunity naming one of
   // `damageTypes` does not count, whoever damages it (a curse on it); a halving of every type stays.
+  // `critical-on-margin` on `attack`: its hit whose total is at least `margin` above the target's defense is a Critical Hit.
+  // `no-advantage` and `no-disadvantage` are read on `attack` and `attacked` (on either side of the attack), `check` and
+  // `save` alike, each asked once per source it may name (`advantage.id`, `disadvantage.id`: keptRollModes).
   // Those four shapes count on any damage its Actions deal, a save's too; the others on `damage.*` on an attack's.
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
     "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage",
-    "half", "leaves-one", "no-last-stand", "ignore-reduction"].includes(data.outcome) ) {
+    "half", "leaves-one", "no-last-stand", "ignore-reduction", "critical-on-margin"].includes(data.outcome) ) {
     return handlerFailure("RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
-      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled, ability-damage, half, leaves-one, no-last-stand or ignore-reduction.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles, critical-undoubled, ability-damage, half, leaves-one, no-last-stand, ignore-reduction or critical-on-margin.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
   const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
@@ -1464,6 +1468,10 @@ function rollOutcomeRuleElement(ruleElement) {
   const fromTypes = (data.outcome === "damage-types") ? normalizeStrings(data.fromTypes) : [];
   if ( (data.outcome === "damage-types") && (data.fromTypes != null) && !fromTypes.length ) {
     return handlerFailure("A damage-types RollOutcome's fromTypes must name the damage types it changes.");
+  }
+  const margin = Number(data.margin);
+  if ( (data.outcome === "critical-on-margin") && !(Number.isInteger(margin) && (margin >= 1) && (margin <= 30)) ) {
+    return handlerFailure("A critical-on-margin RollOutcome needs a margin from 1 to 30.");
   }
   const onCritical = ["damage-types", "no-last-stand"].includes(data.outcome);
   const critical = onCritical && (data.critical === true);
@@ -1515,7 +1523,7 @@ function rollOutcomeRuleElement(ruleElement) {
       ...(["ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome)
         || ((picksDice || ["no-last-stand", "ignore-reduction"].includes(data.outcome)) && damageTypes.length) ? {damageTypes} : {}),
       ...((data.outcome === "reroll-damage-die") ? {count: (rerollsAll && (data.count == null)) ? EVERY_DIE : count, once: data.once ?? null} : {}),
-      ...((picksDice && (data.count != null)) ? {count} : {}), ...(fromTypes.length ? {fromTypes} : {}), ...(critical ? {critical} : {}),
+      ...((picksDice && (data.count != null)) ? {count} : {}), ...((data.outcome === "critical-on-margin") ? {margin} : {}), ...(fromTypes.length ? {fromTypes} : {}), ...(critical ? {critical} : {}),
       ...((data.outcome === "critical-dice") ? {dice} : {}), ...(((data.outcome === "damage-types") && (data.force === true)) ? {force: true} : {}),
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]

@@ -1683,8 +1683,15 @@ provider reads them.
   once per Disadvantage and may name that one by the id of the `RollMode` rule giving it (`disadvantage.id`): `{equals:
   {path: "disadvantage.id", value: "prone.own-attacks"}}` lifts only its own being Prone. Built-in ids are in config.mjs
   (`prone.own-attacks`, `poisoned.own-rolls`, `restrained.own-attacks`, `frightened.own-rolls`) and documents/actor.mjs
-  (`close-combat`, `long-range`, `unseen.target`, `untrained-armor`). Limits: neither outcome reaches a mode a reaction
-  adds later (`rider.addRollMode`), nor checks and saves.
+  (`close-combat`, `long-range`, `unseen.target`, `untrained-armor`).
+- Both, everywhere (2026-12-29): `no-advantage` and `no-disadvantage` are read on `attack.*` and `attacked` from either side of
+  the attack, and on the creature's own `check.*` and `save.*`, each asked once per source, which its predicate may name
+  (`advantage.id`, `disadvantage.id`; `keptRollModes`): `{domains: ["save"], outcome: "no-disadvantage"}` with `{equals:
+  {path: "disadvantage.id", value: "frightened.own-rolls"}}`. Limits: a mode a reaction adds later (`rider.addRollMode`), a
+  concentration save's own domain, and what a searched-for creature puts on the search (`perceived`) are not reached.
+- `critical-on-margin` (2026-12-29) on `attack.*`, `{margin: 1-30}` (required): a hit whose total is at least `margin` above
+  the target's defense is a Critical Hit (the attack policy's `criticalMargin`); `no-critical` wins over it, and it does not
+  widen what a natural roll hits.
 
 **A total floor (2026-10-31).** `minimum-score` on `check.<ability>` or `save.<ability>`: the check's or save's total counts
 as at least that ability's score (Indomitable Might: `check.might` and `save.might`). The save and check statistics carry

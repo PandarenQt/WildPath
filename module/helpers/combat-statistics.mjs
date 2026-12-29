@@ -192,22 +192,30 @@ export function attackRollMode(attacker, target, options={}) {
 }
 
 /**
+ * `sources` of Advantage and Disadvantage less those a `no-advantage` or `no-disadvantage` takes away. `readers` each give a
+ * creature's RollOutcomes on the roll's domains, asked once per source with the facts its predicate may name it by
+ * (`advantage.id`, `disadvantage.id`: the id of the RollMode rule giving it, "prone.own-attacks", "close-combat").
+ */
+export function keptRollModes(sources, ...readers) {
+  return sources.filter(source => {
+    const mode = source?.mode ?? source;
+    return !["advantage", "disadvantage"].includes(mode) || !readers.some(read => (read({[mode]: {id: source?.id ?? null}}) ?? [])
+      .some(outcome => outcome.outcome === `no-${mode}`));
+  });
+}
+
+/**
  * Each source of an attack's Advantage or Disadvantage, the attacker's and the target's, before they combine. Those a
- * `no-advantage` (the target's) or a `no-disadvantage` (the attacker's) takes away are left out.
+ * `no-advantage` or a `no-disadvantage` of either (`attack`, `attacked`: Elusive) takes away are left out.
  */
 export function attackRollModeSources(attacker, target, {type=null, statistic=null, item=null, ability=null, context={}}={}) {
   const domains = [...attackDomains({statistic, type}), ...(ability ? [`attack.${ability}`] : [])];
-  // Its predicate sees the Disadvantage it is asked about (`disadvantage.id`: "prone.own-attacks", "close-combat").
-  const steady = source => (attacker?.getRollOutcomes?.(domains, {item, context: {...context, disadvantage: {id: source?.id ?? null}}}) ?? [])
-    .some(outcome => outcome.outcome === "no-disadvantage");
-  const sources = [
+  const against = ["attacked", `attacked.${type}`];
+  return keptRollModes([
     ...(attacker?.getRollModes?.(domains, {item, context}) ?? []),
-    ...(target?.getRollModes?.(["attacked", `attacked.${type}`], {context}) ?? [])
-  ].filter(source => ((source?.mode ?? source) !== "disadvantage") || !steady(source));
-  // 2024 Elusive: no attack roll against it has Advantage (`no-advantage`); its Disadvantages stay.
-  const elusive = (target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}) ?? [])
-    .some(outcome => outcome.outcome === "no-advantage");
-  return elusive ? sources.filter(source => (source?.mode ?? source) !== "advantage") : sources;
+    ...(target?.getRollModes?.(against, {context}) ?? [])
+  ], facts => attacker?.getRollOutcomes?.(domains, {item, context: {...context, ...facts}}),
+  facts => target?.getRollOutcomes?.(against, {context: {...context, ...facts}}));
 }
 
 /** The domains an attack's d20 outcomes and roll modes are read on: `attack`, `attack.<weapon|spell>` and `attack.<melee|ranged>`. */
@@ -217,17 +225,20 @@ function attackDomains(attack) {
 
 /**
  * What a rule changes of when the attacker's hits are critical, as the attack's `{policy}`: `criticalHitThreshold` (its
- * critical range) and `criticalOnDoubles` (its two d20s show the same number), else nothing.
+ * critical range), `criticalOnDoubles` (its two d20s show the same number) and `criticalMargin` (it hits by that much or
+ * more), else nothing.
  */
 function criticalPolicy(actor, attackDefinition, context) {
   const outcomes = actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context}) ?? [];
   const ranges = outcomes.filter(outcome => outcome.outcome === "critical-range");
-  const doubles = outcomes.some(outcome => outcome.outcome === "critical-on-doubles") ? {criticalOnDoubles: true} : {};
-  if ( !ranges.length ) return doubles.criticalOnDoubles ? {policy: doubles} : {};
+  const margins = outcomes.filter(outcome => outcome.outcome === "critical-on-margin").map(outcome => outcome.margin);
+  const more = {...(outcomes.some(outcome => outcome.outcome === "critical-on-doubles") ? {criticalOnDoubles: true} : {}),
+    ...(margins.length ? {criticalMargin: Math.min(...margins)} : {})};
+  if ( !ranges.length ) return Object.keys(more).length ? {policy: more} : {};
   // The lowest set threshold (20 without one), less every widening (Improved and Superior Critical: 1 each, 18-20).
   const thresholds = ranges.map(outcome => Number(outcome.threshold)).filter(Number.isFinite);
   const widened = ranges.reduce((total, outcome) => total + (Number(outcome.widen) || 0), 0);
-  return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened), ...doubles}};
+  return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened), ...more}};
 }
 
 /**

@@ -40,7 +40,7 @@ const ALSO_READ_AT = {
     + "tagsAll whileStatus whileStatus.allies whileStatus.foes unlessStatus givenStatus heldUntilGiven natural requires",
   Modifier: "onlyWhen",
   RollMode: "onlyWhen",
-  RollOutcome: "force damageTypes fromTypes critical threshold widen count dice once onlyWhen",
+  RollOutcome: "force damageTypes fromTypes critical margin threshold widen count dice once onlyWhen",
   ExtraDamage: "id natural minimum subtract damageTypes metadata",
   DamageDieMinimum: "minimum damageTypes",
   DamageReduction: "amount damageTypes tags attackOnly from notFrom",
@@ -101,7 +101,7 @@ const ALSO_TAGS = anyOf([
 ]);
 const ALSO_FACTS = anyOf([
   // Its creature, and what is around it.
-  "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "disadvantage.id", "choices.<id>.metadata.castingLevel",
+  "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
   "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.

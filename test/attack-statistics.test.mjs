@@ -870,7 +870,7 @@ test("each roll a roll outcome row offers for the critical range, the minimum d2
     "ignore-resistance": ({ignored}) => ignored.includes("fire")
   };
   for ( const [outcome, applies] of Object.entries(reads) ) {
-    const domains = ruleDomains("rollOutcome", [], outcome).filter(domain => ["attack", "damage"].includes(domain.split(".")[0]));
+    const domains = ruleDomains("rollOutcome", [], outcome).filter(domain => /^(attack|damage(?!\.received))(\.|$)/.test(domain));
     assert.equal(domains.length, 5, outcome);
     const {number, initial, types} = ROLL_OUTCOMES[outcome];
     for ( const domain of domains ) for ( const attack of attacks ) {

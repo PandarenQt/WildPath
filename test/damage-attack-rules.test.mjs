@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {createActionResolutionState, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {actionCombatStatistics, damageMultiplier, dropVerdict, ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
+import {actionCombatStatistics, attackRollModeSources, damageMultiplier, dropVerdict, ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
@@ -170,4 +170,26 @@ test("a creature's own loss of a Resistance or an Immunity: whoever damages it, 
   const heals = grant("GrantImmunity", {damageTypes: ["fire"], heals: true});
   assert.deepEqual([taken([heals]), taken([heals, lost("ignore-immunity", "fire")])], [0, 8]);
   assert.equal(creature([lost("ignore-immunity", "fire")]).getDamageProfile().ignoresImmunity[0], "fire");
+});
+
+test("a hit by a margin over Armor Class is a Critical Hit, one less is not, and a miss never", () => {
+  const keen = rule({domains: ["attack.weapon"], outcome: "critical-on-margin", margin: 5});
+  const outcome = (ac, d20=15, more=[]) => deal(edge(), {rules: [keen, ...more], ac, d20, rolls: [6]}).state.results.attackResolution.results[0].outcome;
+  assert.deepEqual([outcome(10), outcome(11), outcome(16)], ["criticalHit", "hit", "miss"]);
+  assert.equal(outcome(5, 1), "criticalMiss", "a natural 1 misses still");
+  assert.equal(outcome(12, 18, [rule({domains: ["attack.weapon"], outcome: "critical-range", threshold: 19})]), "criticalHit", "beside a critical range");
+  assert.deepEqual([issue(keen.data), issue({...keen.data, margin: 0}), issue({...keen.data, domains: ["damage"]})], [0, 1, 1]);
+});
+
+test("one named source of Advantage or Disadvantage lifted, on either side of an attack, and on checks and saves", () => {
+  const mode = (id, domain, value) => ({schemaVersion: 1, id, type: "RollMode", data: {domains: [domain], mode: value}});
+  const lift = (outcome, domain, id) => rule({domains: [domain], outcome}, id ? {predicate: {equals: {path: `${outcome.slice(3)}.id`, value: id}}} : {});
+  const ids = (attacker, target) => attackRollModeSources(creature(attacker), creature(target, {id: "orc"}), {type: "melee", statistic: "weapon", context: {attack: {}}}).map(entry => entry.id).sort();
+  const eager = [mode("eager", "attack", "advantage"), mode("lucky", "attack", "advantage"), mode("dazed", "attack", "disadvantage")];
+  assert.deepEqual(ids(eager, [lift("no-advantage", "attacked", "eager")]), ["dazed", "lucky"], "the target's");
+  assert.deepEqual(ids(eager, [lift("no-advantage", "attacked")]), ["dazed"], "every one, as before");
+  assert.deepEqual(ids([...eager, lift("no-advantage", "attack", "lucky")], []), ["dazed", "eager"], "the attacker's own");
+  assert.deepEqual(ids(eager, [mode("blur", "attacked", "disadvantage"), lift("no-disadvantage", "attacked", "blur")]), ["dazed", "eager", "lucky"]);
+  const saver = creature([mode("chill", "save", "disadvantage"), mode("fog", "save", "disadvantage"), mode("chill", "check", "disadvantage"), lift("no-disadvantage", "save", "chill"), lift("no-disadvantage", "check.agility")]);
+  assert.deepEqual([["save", "save.agility"], ["check", "check.agility"], ["check", "check.might"]].map(domains => saver.getRollModes(domains).map(entry => entry.id)), [["fog"], [], ["chill"]]);
 });

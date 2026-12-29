@@ -84,12 +84,18 @@ const offered = [
   }))
 ];
 
+/** A creature with `rules`, and for a rule that takes roll modes away some of each to take (`modes`). */
+const MODES = ["advantage", "disadvantage"].flatMap(mode => ["attack", "attacked", "save", "check"].map(domain => (
+  {schemaVersion: 1, id: `${mode}-${domain}`, type: "RollMode", data: {domains: [domain], mode}})));
+const lifts = kind => /no-(dis)?advantage$/.test(kind);
+const bearer = (kind, rules) => creature([...(lifts(kind) ? MODES : []), ...rules]);
+
 test("every domain a rule row offers changes a roll the engine makes", () => {
-  const bare = everyRoll(creature());
-  const unread = offered.filter(({domain}) => !ELSEWHERE[domain]).filter(({rule, domain}) => {
+  const bare = {true: everyRoll(bearer("no-advantage", [])), false: everyRoll(creature())};
+  const unread = offered.filter(({domain}) => !ELSEWHERE[domain]).filter(({kind, rule, domain}) => {
     const own = {...rule, data: {...rule.data, domains: [domain]}};
     assert.deepEqual(ruleIssues([own]), [], domain);
-    return everyRoll(creature([own])) === bare;
+    return everyRoll(bearer(kind, [own])) === bare[lifts(kind)];
   });
   assert.deepEqual(unread.map(({kind, domain}) => `${kind}: ${domain}`), []);
 });
@@ -121,8 +127,9 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
         for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
         return everyRoll(actor, {context: held});
       };
-      if ( !bare.has(key) ) bare.set(key, roll(creature()));
-      assert.ok(roll(creature([own])) !== bare.get(key), `${kind} on ${domain} while ${key}`);
+      const without = `${key} ${lifts(kind)}`;
+      if ( !bare.has(without) ) bare.set(without, roll(bearer(kind, [])));
+      assert.ok(roll(bearer(kind, [own])) !== bare.get(without), `${kind} on ${domain} while ${key}`);
     }
   }
   for ( const attack of ATTACKS ) attack.tags = attack.tags.filter(tag => tag !== "magical");

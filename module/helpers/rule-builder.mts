@@ -41,18 +41,19 @@ export const ARMOR_CLASS_KINDS = Object.freeze(["unarmored", "armor", "minimum"]
 const ATTACK_DOMAINS = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell"];
 /**
  * The forced outcomes a `RollOutcome` row offers: the domains each is read on (`saves`: `save` and each ability's;
- * `tests`: those and checks; `d20`: attacks too), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
+ * `tests`: those and checks; `d20`: attacks too; `rolls`: also those against its creature), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
  * damage types (`types`; "optional" when none means any). `optional`: its number may be left out. `fromTypes`: the types it
  * changes; `critical`: only on a Critical Hit. "critical-widen" is `critical-range`'s `widen`. A healing domain has none of
  * those choices (`onHealing`).
  */
-export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d20" | readonly string[]; number?: string; min?: number; max?: number;
+export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d20" | "rolls" | readonly string[]; number?: string; min?: number; max?: number;
   initial?: number; types?: boolean | "optional"; optional?: boolean; fromTypes?: boolean; critical?: boolean}>> = Object.freeze({
   "critical-range": {on: ATTACK_DOMAINS, number: "threshold", min: 2, max: 20, initial: 19},
   "critical-widen": {on: ATTACK_DOMAINS, number: "widen", min: 1, max: 18, initial: 1},
   "critical-dice": {on: DAMAGE_DOMAINS, number: "dice", min: 1, max: 10, initial: 1, types: true},
   "critical-undoubled": {on: DAMAGE_DOMAINS},
   "ability-damage": {on: DAMAGE_DOMAINS.filter(domain => domain !== "damage.spell")},
+  "critical-on-margin": {on: ATTACK_DOMAINS, number: "margin", min: 1, max: 30, initial: 10},
   "critical-on-doubles": {on: ATTACK_DOMAINS},
   "no-critical": {on: ["attacked", ...ATTACK_DOMAINS]},
   "automatic-miss": {on: ["attacked"]},
@@ -72,8 +73,8 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
   evasion: {on: "saves"},
   "none-on-success": {on: "saves"},
   "critical-on-hit": {on: ["attacked", ...ATTACK_DOMAINS]},
-  "no-advantage": {on: ["attacked"]},
-  "no-disadvantage": {on: ATTACK_DOMAINS}
+  "no-advantage": {on: "rolls"},
+  "no-disadvantage": {on: "rolls"}
 });
 
 /** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
@@ -90,7 +91,7 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
     if ( typeof on !== "string" ) return [...on];
     const saves = ["save", ...abilities.map(ability => `save.${ability}`), "save.death"];
     const checks = ["check.proficient", ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
-    return on === "saves" ? saves : [...((on === "d20") ? ATTACK_DOMAINS : []), ...saves, ...checks];
+    return on === "saves" ? saves : [...((on === "rolls") ? ["attacked"] : []), ...(["d20", "rolls"].includes(on) ? ATTACK_DOMAINS : []), ...saves, ...checks];
   }
   // `tool`: a tool typed by name beside it (`tool.<name>`).
   if ( kind === "proficiency" ) return [...Object.keys((WILDPATH as {SKILLS?: Record<string, unknown>}).SKILLS ?? {}).map(skill => `check.${skill}`),
@@ -647,7 +648,7 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       if ( model.outcomeReadOnly ) break;
       if ( changed("outcome") && ROLL_OUTCOMES[row.outcome] ) {
         // Another outcome starts from its own data; what it applies to stays where the new one is read there too.
-        for ( const key of ["threshold", "widen", "dice", "count", "once", "damageTypes", "force", "fromTypes", "critical"] ) set(key, undefined);
+        for ( const key of ["threshold", "widen", "dice", "count", "margin", "once", "damageTypes", "force", "fromTypes", "critical"] ) set(key, undefined);
         for ( const [key, value] of Object.entries(outcomeData(row.outcome)) ) set(key, value);
         const allowed = ruleDomains("rollOutcome", options.abilities ?? [], row.outcome);
         const kept = [].concat(rule.data.domains ?? rule.domains ?? []).filter(domain => allowed.includes(domain));

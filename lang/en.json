@@ -1560,6 +1560,7 @@
         "critical-dice": "Extra damage dice on a Critical Hit",
         "critical-undoubled": "A Critical Hit does not double the weapon's own dice",
         "ability-damage": "The extra attack with a Light weapon adds the ability modifier",
+        "critical-on-margin": "Critical Hit when it beats Armor Class by",
         "critical-on-doubles": "Critical Hit when both d20s show the same number",
         "no-critical": "Never a Critical Hit",
         "automatic-miss": "Always misses",

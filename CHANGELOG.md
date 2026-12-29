@@ -56,6 +56,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Two-Handed weapons need both hands: not with a Shield. Heavy and Loading weapons follow their rules, and so does Heavy for Small creatures in a 2014 world. Refresh.
 - Homebrew damage rules can do more: change one damage type into another (also only on a Critical Hit), make some dice or one damage type roll their highest, and roll low dice again, for spells too. A creature's own rule can make its attacker roll high damage dice again.
 - More homebrew damage rules: damage that counts half, that ignores damage reduction, that never takes a creature below 1 Hit Point, or that beats what keeps a creature up at 0 Hit Points. An effect can take away its creature's Resistance or Immunity to a damage type.
+- Homebrew rules can lift one named source of Advantage or Disadvantage, also from the target's side and on checks and saves, and make a hit critical when it beats Armor Class by enough.
 - Cleave gives its extra attack at a second creature. A creature under Slow makes only one attack with the Attack action. Refresh for Slow.
 - Jumps can't be longer than the creature can jump, and the Jump spell, its ring, boots and class features change the length. Refresh.
 - A Burning creature can use Extinguish, or end its move under water.
