@@ -9,7 +9,7 @@
 
 import {obscured, onGround, perceives} from "../helpers/senses.mjs";
 import {inBrightLight, lightAt, sunlightContext, type Light} from "./foundry-v14-sunlight.mjs";
-import {areaObscurityAt, heavilyObscuredAt} from "./foundry-v14-persistent-areas.mjs";
+import {areaObscurityAt} from "./foundry-v14-persistent-areas.mjs";
 import type {Obscurity} from "./foundry-v14-persistent-areas.mjs";
 import {roomToGrow} from "./foundry-v14-occupancy.mjs";
 import {steppedSize} from "./foundry-v14-token-size.mjs";
@@ -105,23 +105,33 @@ export function attackSight({attacker, target, attackerToken = null, targetToken
   /** The target sheds its own light as it acts (the Robe of Scintillating Colors): plain darkness doesn't hide it. */
   targetLit?: boolean}) {
   // Fog hides more than any darkness (Truesight doesn't pierce it), so a Heavily Obscured area wins over its light.
-  const at = (token: Placed | null) => (heavilyObscuredAt(token as never) ? "heavilyObscured" as const : lightAt(token));
-  const attackerLight = at(attackerToken);
-  const ownLight = at(targetToken);
-  const targetLight = (targetLit && (ownLight === "dark")) ? "light" as const : ownLight;
+  // Fog sight (its own areas' or any's) reaching the other sees through it, out of it too, leaving the light under it.
+  const reaches = (viewer: Creature, sense: "fogSight" | "ownAreaSight") => {
+    const range = Number(viewer?.system?.senses?.[sense]) || 0;
+    return (range > 0) && ((distance === null) || (distance <= range));
+  };
+  const at = (token: Placed | null, viewer: Creature) => (!reaches(viewer, "fogSight")
+    && (areaObscurityAt(token as never, {exceptOf: reaches(viewer, "ownAreaSight") ? (viewer as {uuid?: string}).uuid ?? null : null}) === "heavily")
+    ? "heavilyObscured" as const : lightAt(token));
+  const lightsFor = (viewer: Creature) => {
+    const own = at(targetToken, viewer);
+    return {attacker: at(attackerToken, viewer), target: (targetLit && (own === "dark")) ? "light" as const : own};
+  };
+  const toAttacker = lightsFor(attacker);
+  const toTarget = [attacker, target].some(viewer => reaches(viewer, "fogSight") || reaches(viewer, "ownAreaSight")) ? lightsFor(target) : toAttacker;
   const curtain = curtainBetween(attackerToken, targetToken);
   const perceivesTarget = perceives(attacker, target, {distance, grounded: onGround(targetToken)});
   const perceivedByTarget = perceives(target, attacker, {distance, grounded: onGround(attackerToken)});
-  const targetHidden = perceivesTarget && obscured(attacker, {distance, grounded: onGround(targetToken), observerLight: attackerLight,
+  const targetHidden = perceivesTarget && obscured(attacker, {distance, grounded: onGround(targetToken), observerLight: toAttacker.attacker,
     // A wall that only hides (Wall of Fire) hides as fog does: Blindsight reaching past it still perceives.
-    observedLight: curtain ? "heavilyObscured" : targetLight});
+    observedLight: curtain ? "heavilyObscured" : toAttacker.target});
   const hidesAttacker = (observedLight: Light | "heavilyObscured") => perceivedByTarget && obscured(target, {distance,
-    grounded: onGround(attackerToken), observerLight: targetLight, observedLight});
+    grounded: onGround(attackerToken), observerLight: toTarget.target, observedLight});
   const seesTarget = perceivesTarget && !targetHidden;
   // Q168 (a): an attack through such a wall has Disadvantage, so the target not seeing its attacker either gives no
   // Advantage to cancel it; an attacker that perceives past it (Blindsight) has that Advantage.
-  const attackerHidden = hidesAttacker((curtain && seesTarget) ? "heavilyObscured" : attackerLight);
-  return {seesTarget, seenByTarget: perceivedByTarget && !hidesAttacker(curtain ? "heavilyObscured" : attackerLight), targetHidden, attackerHidden};
+  const attackerHidden = hidesAttacker((curtain && seesTarget) ? "heavilyObscured" : toTarget.attacker);
+  return {seesTarget, seenByTarget: perceivedByTarget && !hidesAttacker(curtain ? "heavilyObscured" : toTarget.attacker), targetHidden, attackerHidden};
 }
 
 /**

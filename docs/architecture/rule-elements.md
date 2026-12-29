@@ -1549,7 +1549,7 @@ language, Telepathy with its range, or an understanding of every language (`any`
 bonuses and factors and before Dashes (`flooredSpeed`). It never raises a Speed above the creature's own, and a movement
 cap (Speed 0: Grappled) still holds.
 **Senses (2026-10-20).** `GrantSense {sense, range}` gives a sense (`darkvision`, `blindsight`, `tremorsense`,
-`truesight`, `devilsSight`, `seeInvisibility`) out to `range` feet; a creature keeps the best range of each
+`truesight`, `devilsSight`, `seeInvisibility`, `fogSight`, `ownAreaSight`) out to `range` feet; a creature keeps the best range of each
 (senses-and-cover.md). `blindBeyond` (2026-12-06) is a limit written the same way: the creature sees nothing beyond
 `range` feet in any light ("blind beyond this radius"), perceiving past it only by Blindsight or Tremorsense; of two
 limits the tighter applies. `add: true` (2026-12-25) adds its feet to a sense its creature has from another grant

@@ -3,11 +3,12 @@
  * magical and nonmagical Darkness), each with a range in feet, from its
  * grants (`GrantSense` RuleElements on its species, features, gear and effects). Its Token's vision follows them
  * (documents/token.mjs), and the rules read them: Truesight sees the Invisible, Blindsight sees without sight. See
- * Invisibility (the spell) sees the Invisible too, and nothing else. `blindBeyond` is a limit, not a sense: the creature
+ * Invisibility (the spell) sees the Invisible too, and nothing else. `fogSight` sees through Heavily Obscured areas and
+ * `ownAreaSight` through those its creature made, the light there still counting (attackSight). `blindBeyond` is a limit, not a sense: the creature
  * sees nothing beyond its range ("blind beyond this radius", a construct perceiving only by its Blindsight); 0 is no limit.
  */
 export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight", "devilsSight", "seeInvisibility",
-    "blindBeyond"]);
+    "fogSight", "ownAreaSight", "blindBeyond"]);
 /**
  * Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it.
  * Then each `add` grant's feet on top, for a sense another grant gave.

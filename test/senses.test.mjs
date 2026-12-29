@@ -9,7 +9,7 @@ import {WILDPATH} from "../module/config.mjs";
 test("a creature's senses are the best range each grant gives", () => {
   assert.deepEqual(bestSenses([{sense: "darkvision", range: 60}, {sense: "darkvision", range: 120}, {sense: "truesight", range: 30},
     {sense: "smell", range: 10}]), {darkvision: 120, blindsight: 0, tremorsense: 0, truesight: 30, devilsSight: 0, seeInvisibility: 0,
-    blindBeyond: 0});
+    fogSight: 0, ownAreaSight: 0, blindBeyond: 0});
   assert.equal(bestSenses([{sense: "blindBeyond", range: 60}, {sense: "blindBeyond", range: 0}, {sense: "blindBeyond", range: 30},
     {sense: "darkvision", range: 60}]).blindBeyond, 30, "the tightest limit, a zero range no limit");
 });

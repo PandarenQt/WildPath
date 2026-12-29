@@ -280,6 +280,8 @@
       "truesight": "Truesight",
       "devilsSight": "Devil's Sight",
       "seeInvisibility": "See Invisibility",
+      "fogSight": "Sight through fog",
+      "ownAreaSight": "Sight through its own areas",
       "blindBeyond": "Blind beyond"
     },
     "CONDITIONS": {

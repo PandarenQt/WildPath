@@ -20,6 +20,7 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 | Tremorsense | adds `feelTremor` |
 | See Invisibility | adds Foundry's `seeInvisibility` detection mode within its range |
 | Blindsight | adds `blindsight`, a WildPath detection mode |
+| Sight through fog, or through its own areas | nothing: an area's fog is not drawn into Token vision |
 | Blind beyond (a limit) | caps the sight range, Foundry's `lightPerception`, `seeAll` and `seeInvisibility` at its range |
 
 - **Blindsight's mode.** It is type OTHER, so Blinded and Invisible don't stop it. Walls block it; darkness doesn't.
@@ -61,10 +62,14 @@ a search for the hidden (Q91 (a) default).
   nothing beyond it without them.
 - A Heavily Obscured lasting area (2026-10-31) hides a creature in it from every sight, Truesight included, and one in it
   sees nothing out ("Blinded while trying to see something in it"). `attackSight` reads it as `heavilyObscured` when the
-  Token stands in an area whose `flags.wildpath.area.persistence.obscures` is `heavily` (`heavilyObscuredAt`,
+  Token stands in an area whose `flags.wildpath.area.persistence.obscures` is `heavily` (`areaObscurityAt`,
   `adapters/foundry-v14-persistent-areas.mts`), before its light. An area that obscures `lightly` (2026-11-21) hides no
   one (`areaObscurityAt` gives the strongest degree of the areas a Token is in).
 - Blindsight, and Tremorsense on a creature on the ground, ignore light and fog.
+- Fog sight (2026-12-29): `fogSight` sees through every Heavily Obscured area within its range, into it and out of it, and
+  `ownAreaSight` through the areas its creature made (`sourceActorRef`: "you can see through the fog you create"). The light
+  under the fog still counts: in the dark it needs Darkvision. Neither sees through a wall that hides (a curtain) or past
+  `blindBeyond`. A creature may still take the Hide action in fog; an enemy with this sense finds it by searching.
 
 **Heavily Obscured areas (conversion).** A spell whose text says its area "is ... Heavily Obscured" gets
 `obscures: "heavily"` on its lasting area: Cloudkill, Incendiary Cloud and Sleet Storm beside their repeats (not Storm of

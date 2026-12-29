@@ -732,17 +732,12 @@ function tokenAt(scene: AreaScene, point: {x: number; y: number} | null) {
 export type Obscurity = "heavily" | "lightly";
 export const OBSCURITIES: readonly Obscurity[] = Object.freeze(["heavily", "lightly"]);
 
-/** The most a lasting area a Token stands in obscures it (Fog Cloud "heavily", Web "lightly"), or null. */
-export function areaObscurityAt(token: AreaToken | null | undefined): Obscurity | null {
+/** The most a lasting area a Token stands in obscures it (Fog Cloud "heavily", Web "lightly"), or null; `exceptOf`: not one this creature made. */
+export function areaObscurityAt(token: AreaToken | null | undefined, {exceptOf=null}: {exceptOf?: string | null}={}): Obscurity | null {
   if ( !token?.parent ) return null;
-  const levels = new Set(sceneAreas(token.parent).filter(({flag}) => flag.persistence?.obscures && areaCovers(flag, token))
+  const levels = new Set(sceneAreas(token.parent).filter(({flag}) => flag.persistence?.obscures && !(exceptOf && (flag.sourceActorRef === exceptOf)) && areaCovers(flag, token))
     .map(({flag}) => flag.persistence.obscures));
   return OBSCURITIES.find(level => levels.has(level)) ?? null;
-}
-
-/** Whether a Token stands in a Heavily Obscured lasting area (Fog Cloud, Cloudkill): no sight sees it, or out. */
-export function heavilyObscuredAt(token: AreaToken | null | undefined) {
-  return areaObscurityAt(token) === "heavily";
 }
 
 /**
