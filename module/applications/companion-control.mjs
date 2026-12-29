@@ -1,4 +1,7 @@
 import { COMPANION_KINDS } from "../adapters/foundry-v14-companions.mjs";
+import { groupSlug } from "../helpers/rule-builder.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
+import { companionLimitOf, takingProblems } from "../adapters/foundry-v14-companion-limits.mjs";
 import { partyMembers } from "./party-rest.mjs";
 const globals = globalThis;
 /** The creatures controlling `creature`, those that still exist. */
@@ -16,13 +19,34 @@ export async function askCompanion(creature) {
     const choices = new Map([...now, ...partyMembers(actors)].map(entry => [entry.uuid, entry.name]));
     const boxes = [...choices].map(([uuid, name], index) => `<label class="checkbox"><input type="checkbox" name="controller.${index}"${now.some(entry => entry.uuid === uuid) ? " checked" : ""}> ${escapeHTML(name)}</label>`).join("");
     const kinds = COMPANION_KINDS.map(kind => `<option value="${kind}"${(creature.system?.companion?.kind === kind) ? " selected" : ""}>${i18n.localize(`WILDPATH.COMPANION.Kind.${kind}`)}</option>`).join("");
+    // What each character with a limit on companions has used of it (CompanionLimit).
+    const limits = [...choices].flatMap(([uuid, name]) => {
+        const budget = companionLimitOf(globals.fromUuidSync(uuid, { strict: false }));
+        return budget ? [`<p class="hint">${escapeHTML(i18n.format("WILDPATH.COMPANION.Limit.Now", { name, used: budget.used, limit: budget.limit }))}</p>`] : [];
+    }).join("");
+    const link = creature.flags?.wildpath?.controlLink ?? "";
     const answer = await DialogV2.input({ classes: ["wildpath", "themed", "theme-light"], rejectClose: false,
         window: { title: i18n.format("WILDPATH.COMPANION.Title", { name: creature.name }) },
         content: `<p>${i18n.localize("WILDPATH.COMPANION.Hint")}</p>
-      <fieldset><legend>${i18n.localize("WILDPATH.COMPANION.Controllers")}</legend>${boxes || i18n.localize("WILDPATH.COMPANION.NoCharacters")}</fieldset>
+      <fieldset><legend>${i18n.localize("WILDPATH.COMPANION.Controllers")}</legend>${boxes || i18n.localize("WILDPATH.COMPANION.NoCharacters")}${limits}</fieldset>
       <div class="form-group"><label for="wildpath-companion-kind">${i18n.localize("WILDPATH.COMPANION.As")}</label>
-        <div class="form-fields"><select name="kind" id="wildpath-companion-kind">${kinds}</select></div></div>` });
+        <div class="form-fields"><select name="kind" id="wildpath-companion-kind">${kinds}</select></div></div>
+      <div class="form-group"><label for="wildpath-companion-link">${i18n.localize("WILDPATH.COMPANION.Link")}</label>
+        <div class="form-fields"><input type="text" name="link" id="wildpath-companion-link" value="${escapeHTML(link)}"></div>
+        <p class="hint">${i18n.localize("WILDPATH.COMPANION.LinkHint")}</p></div>` });
     if (!answer)
         return;
-    await creature.setCompanion({ kind: String(answer.kind), controllers: [...choices.keys()].filter((_uuid, index) => answer[`controller.${index}`] === true) });
+    const kind = String(answer.kind), controllers = [...choices.keys()].filter((_uuid, index) => answer[`controller.${index}`] === true);
+    // The GM may go over a limit, and is told.
+    const had = (creature.system?.companion?.kind === "summon") ? [] : now.map(entry => entry.uuid);
+    const problems = (kind === "summon") ? [] : controllers.filter(uuid => !had.includes(uuid)).flatMap(uuid => {
+        const master = globals.fromUuidSync(uuid, { strict: false });
+        return master ? takingProblems(master, creature) : [];
+    });
+    if (problems.length)
+        globals.ui?.notifications?.warn(noticeText(i18n.format("WILDPATH.COMPANION.Limit.Over", { problems: problems.join(" ") })));
+    await creature.setCompanion({ kind, controllers });
+    const linked = groupSlug(answer.link ?? link);
+    if (linked !== link)
+        await creature.update({ "flags.wildpath.controlLink": linked || null });
 }

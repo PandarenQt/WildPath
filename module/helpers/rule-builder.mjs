@@ -18,7 +18,8 @@ const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "Gra
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
     forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
     proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer",
-    attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable" };
+    attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable",
+    controlCreature: "ControlCreature", companionLimit: "CompanionLimit" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
 /**
@@ -239,8 +240,8 @@ function differs(submitted, model) {
     return loose(submitted) !== loose(model);
 }
 const listText = (value) => (Array.isArray(value) ? value : (value == null ? [] : [value])).join(", ");
-/** An `AttunementGroup`'s name as typed: "Storm Set" is `storm-set`. */
-const groupSlug = (text) => String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** An `AttunementGroup`'s name or a control link as typed: "Storm Set" is `storm-set`. */
+export const groupSlug = (text) => String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const listOf = (text) => String(text ?? "").split(",").map(entry => entry.trim().toLowerCase()).filter(Boolean);
 /** A number or formula as row text; null when only Advanced can show it. */
 function amountText(value) {
@@ -362,6 +363,9 @@ function ruleToRow(rule, abilities) {
             attuneSpellcaster: data.spellcaster === true, attuneAbility: String(data.ability ?? ""), attuneScore: number(data.score) ?? "", attuneRequires: Boolean(data.requires) } : {}),
         ...(kind === "attunementGroup" ? { attuneGroup: String(data.group ?? ""), groupMode: data.shares ? "shares" : data.single ? "single" : "" } : {}),
         ...(kind === "unremovable" ? { freedBy: listText(data.tags) } : {}),
+        ...(kind === "controlCreature" ? { controlLink: String(data.link ?? "") } : {}),
+        ...(kind === "companionLimit" ? { limitChallenge: amountText(data.challenge) ?? "", limitReadOnly: amountText(data.challenge) === null,
+            limitTypes: listText(data.creatureTypes), limitSize: number(data.sizeAbove) ?? "", limitFree: number(data.levels?.free) ?? "", limitPer: number(data.levels?.per) ?? "" } : {}),
         while: onlyCondition ? predicate.hasCondition : (named ?? ""),
         whileReadOnly: Boolean(predicate) && !onlyCondition && !named,
         whiles: whilesOf(kind, data),
@@ -402,7 +406,9 @@ const ROW_DATA = {
     attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
     creatureType: ["creatureType", "subtype", "mode"],
     attunementGroup: ["group", "shares", "single"],
-    unremovable: ["tags"]
+    unremovable: ["tags"],
+    controlCreature: ["link"],
+    companionLimit: ["challenge", "creatureTypes", "sizeAbove", "levels"]
 };
 /**
  * What of a list of RuleElements the rule rows cannot show or edit, as `<Type>` (a type with no row) or
@@ -432,6 +438,8 @@ export function ruleGaps(ruleElements, { abilities = [] } = {}) {
                 gaps.add(`${name}.maximum`);
             if (row.onlyReadOnly)
                 gaps.add(`${name}.eligible`);
+            if (row.limitReadOnly)
+                gaps.add(`${name}.challenge`);
             if (row.lightReadOnly)
                 gaps.add(`${name}.amount`);
             if (row.outcomeReadOnly)
@@ -499,6 +507,8 @@ export function defaultRule(kind, id) {
         case "creatureType": return rule({ creatureType: "undead" });
         case "attunementGroup": return rule({ group: "set", shares: true });
         case "unremovable": return rule({ tags: ["curse"] });
+        case "controlCreature": return rule({ link: "guardian" });
+        case "companionLimit": return rule({ challenge: 1, creatureTypes: ["beast"] });
         case "attunement": return rule({ label: "a spellcaster", spellcaster: true });
         case "aura": return rule({ radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)] });
         default: return { schemaVersion: 1, id, type: "Modifier", data: { domains: ["defense.ac"], value: 1, modifierType: "untyped" } };
@@ -948,6 +958,27 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             if (changed("freedBy"))
                 set("tags", listOf(row.freedBy).length ? listOf(row.freedBy) : undefined);
             break;
+        case "controlCreature":
+            if (changed("controlLink") && groupSlug(row.controlLink))
+                set("link", groupSlug(row.controlLink));
+            break;
+        case "companionLimit": {
+            if (changed("limitChallenge") && !model.limitReadOnly) {
+                const expression = formula("limitChallenge", false);
+                if (expression)
+                    set("challenge", expression.type === "constant" ? expression.value : expression);
+            }
+            if (changed("limitTypes"))
+                set("creatureTypes", listOf(row.limitTypes).length ? listOf(row.limitTypes) : undefined);
+            if (changed("limitSize"))
+                set("sizeAbove", (number(row.limitSize) === null) ? undefined : Math.trunc(number(row.limitSize)));
+            if (changed("limitFree") || changed("limitPer")) {
+                const free = number(row.limitFree ?? model.limitFree), per = number(row.limitPer ?? model.limitPer);
+                // Both empty: the limit says nothing of levels. One alone starts the other at the usual (no free one, a quarter each).
+                set("levels", ((free === null) && (per === null)) ? undefined : { free: Math.max(0, Math.trunc(free ?? 0)), per: ((per ?? 0) > 0) ? per : 0.25 });
+            }
+            break;
+        }
         case "attunement": {
             // Its words can't be empty: a cleared field keeps them.
             if (changed("attuneLabel") && String(row.attuneLabel).trim())
@@ -1066,7 +1097,8 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable"]);
+    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable",
+    "ControlCreature", "CompanionLimit"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
 /**
@@ -1111,12 +1143,13 @@ export function ruleIssues(ruleElements) {
         if ((type === "AttunementRequirement") && _predicate)
             return [{ index, text: "An AttunementRequirement has no predicate: put it in requires." }];
         // A radius that grows with its bearer (Aura of Protection's) is known only with one: any stands in for it here.
-        const aura = (type === "Aura")
-            && (evaluateValueExpression(validation.ruleElement.data.radius, {}).code === VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH);
+        const isUnknown = (value) => evaluateValueExpression(value, {}).code === VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH;
+        const aura = (type === "Aura") && isUnknown(validation.ruleElement.data.radius);
         const result = evaluateRuleElement({ ...unconditional, type: normalizeRuleElementType(rule.type),
             ...(aura ? { data: { ...validation.ruleElement.data, radius: 5 } } : {}),
             // An amount its creature works out is known only with one, too.
-            ...(((type === "DamageReduction") && (typeof validation.ruleElement.data.amount === "object")) ? { data: { ...validation.ruleElement.data, amount: 1 } } : {}) }, {}, { index });
+            ...(((type === "DamageReduction") && (typeof validation.ruleElement.data.amount === "object")) ? { data: { ...validation.ruleElement.data, amount: 1 } } : {}),
+            ...(((type === "CompanionLimit") && isUnknown(validation.ruleElement.data.challenge)) ? { data: { ...validation.ruleElement.data, challenge: 1 } } : {}) }, {}, { index });
         if (!result.ok)
             return [{ index, text: result.reason ?? result.failure?.reason ?? "Invalid" }];
         // An aura's own rules, told of on the aura.
@@ -1125,7 +1158,8 @@ export function ruleIssues(ruleElements) {
 }
 /** The kinds read only from what a creature has standing (grantOwners in documents/actor.mjs), never from an Action. */
 const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
-    "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable"]);
+    "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable",
+    "controlCreature", "companionLimit"]);
 /** And what a bonus on an Action never reaches: no use of the Action asks for these. */
 const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying|attunement)(\.|$)/;
 /** The rules of an Action Item, by index, that do nothing there. Not an issue of the list: a save is not refused for it. */

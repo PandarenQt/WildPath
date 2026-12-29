@@ -16,6 +16,7 @@ import {grantItemsFor} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {askForm} from "./ability-scores.mjs";
 import {requestShownDice} from "../adapters/foundry-digital-roll-provider.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {levellingProblems} from "../adapters/foundry-v14-companion-limits.mjs";
 
 type Data = Record<string, unknown>;
 interface ProgressionSystem {
@@ -43,7 +44,7 @@ interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: strin
 interface Globals {
   foundry: {applications: {ux: {TextEditor: {implementation: {enrichHTML(html: string, options: Data): Promise<string>}}}; instances: Map<string, {close(): Promise<unknown>; position: {top: number}; setPosition(position: {top: number}): unknown}>; api: {DialogV2: {confirm(config: Data): Promise<unknown>}}};
     utils: {escapeHTML(text: string): string; randomID(): string; mergeObject(target: Data, source: Data): Data}};
-  game: {i18n: {localize(key: string): string; format(key: string, data: Data): string};
+  game: {user?: {isGM?: boolean}; i18n: {localize(key: string): string; format(key: string, data: Data): string};
     packs: Iterable<{documentName: string; metadata?: {packageName?: string}; getIndex(options: {fields: string[]}): Promise<Iterable<IndexEntry>>}>;
     settings: {get(scope: string, key: string): unknown}; items: {fromCompendium(document: unknown): Data}};
   CONFIG: {WILDPATH: {ABILITIES: Record<string, {label: string}>; SKILLS: Record<string, {label: string}>}};
@@ -590,6 +591,10 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
   const subclasses = isClass ? actor.items.filter(entry => (entry.type === "subclass")
     && ((entry.system as {classIdentifier?: string}).classIdentifier === item.system.identifier)) : [];
   const otherLevels = classes.filter(entry => entry !== item).reduce((sum, entry) => sum + (Number(entry.system.levels) || 0), 0);
+  // A companion's levels come out of its master's limit (CompanionLimit): a player is stopped, the GM told.
+  const over = isClass ? levellingProblems(actor, item, level) : [];
+  if ( over.length ) globals().ui.notifications.warn(noticeText(format("WILDPATH.COMPANION.Limit.Over", {problems: over.join(" ")})));
+  if ( over.length && !game.user?.isGM ) return false;
   const steps = stepsForLevel(item, level, {original, otherLevels, subclasses,
     origins: isClass ? actor.items.filter(entry => ORIGIN_TYPES.has(entry.type)) : []});
   const first = isClass && !otherLevels && (level === 1);

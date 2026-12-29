@@ -476,6 +476,8 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [rule("AttunementRequirement", {label: "a bard", alignment: "good"}), /alignment/, rule("AttunementRequirement", {label: "a bard", classes: ["bard"]})],
     [rule("AttunementGroup", {group: "Lamp Set"}), /group/, rule("AttunementGroup", {group: "lamp-set", shares: true})],
     [rule("Unremovable", {tags: []}), /tags/, rule("Unremovable", {tags: ["curse"]})],
+    [rule("ControlCreature", {link: "Humming Lamp"}), /link/, rule("ControlCreature", {link: "humming-lamp"})],
+    [rule("CompanionLimit", {challenge: 1, levels: {free: 1}}), /levels/, rule("CompanionLimit", {challenge: 1, creatureTypes: ["beast"], sizeAbove: 1, levels: {free: 1, per: 0.25}})],
     [rule("Modifier", {domains: ["attunement.slots"], value: 1}), /attunement\.slots/, rule("Modifier", {domains: ["attunement.max.lamp-set"], value: 1})],
     [rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "noon"}), /timeOfDay/, rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "night"})],
     [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["humming-lamp", "longsword"], atLeast: 2}})],

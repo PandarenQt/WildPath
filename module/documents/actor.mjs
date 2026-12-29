@@ -21,7 +21,7 @@ import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectA
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, controlLinksFromRuleElements, companionLimitsFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
   situationsFromRuleElements, standingAuraRule
@@ -730,6 +730,16 @@ export default class WildPathActor extends Actor {
   /** The creature types its features, gear and effects make it (`CreatureType`); the last counts, beside those that add one. */
   getCreatureTypes() {
     return creatureTypesFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** The links of the creatures its gear and features let it control (`ControlCreature`). */
+  controlLinks() {
+    return controlLinksFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** What companions it may have (`CompanionLimit`); none is any its GM gives it. */
+  companionLimits() {
+    return companionLimitsFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The Speeds this creature's grants give (`GrantMovement`), as `{mode, distance}`. */

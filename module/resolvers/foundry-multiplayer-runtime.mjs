@@ -492,6 +492,11 @@ export function registerFoundryV14MultiplayerResolution({
   // An effect giving control (`metadata.control`: Sway Rats' Swayed) makes its creature its giver's companion while it lasts.
   globalThis.Hooks?.on?.("createActiveEffect", effect => void companions.onEffectCreated(effect).catch(stepFailed("Control")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void companions.onEffectDeleted(effect).catch(stepFailed("Control")));
+  // Gear that controls a creature (`ControlCreature`), as its wearer's gear or effects change or a creature is given another link.
+  for ( const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
+    globalThis.Hooks?.on?.(hook, ({parent}) => void companions.onGearChanged(parent?.controlLinks ? parent : parent?.parent).catch(stepFailed("Control")));
+  }
+  globalThis.Hooks?.on?.("updateActor", (_actor, changed) => void companions.onLinkChanged(changed).catch(stepFailed("Control")));
   // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or their time.
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
   let dismissed;

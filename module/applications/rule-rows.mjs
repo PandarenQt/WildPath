@@ -145,6 +145,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         noAttack: row.offerChange === "succeed", after: !OFFERS_BEFORE.includes(row.offerChange), changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       isAttunement: row.kind === "attunement", isAttunementGroup: row.kind === "attunementGroup", isUnremovable: row.kind === "unremovable",
+      isControlCreature: row.kind === "controlCreature", isCompanionLimit: row.kind === "companionLimit",
       takesGroup: (row.kind === "bonus") && (row.appliesTo === "attunement.max"),
       // A Trigger does not wait for attunement by itself, unlike every other rule.
       attunements: ((attunes && (at.length === 1) && !["attunement", "attunementGroup"].includes(row.kind)) || row.attunement)
@@ -167,7 +168,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
-        outcomeNumber: errorText[`${key}.outcomeNumber`],
+        outcomeNumber: errorText[`${key}.outcomeNumber`], limitChallenge: errorText[`${key}.limitChallenge`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
       onlyChoices: row.kind === "aura" ? keep(auraOnly, row.only) : null,
       rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at, true) : []

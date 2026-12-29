@@ -700,6 +700,8 @@ changing none of them. Not yet seen in a running Foundry.
 - Trigger moments "this item is equipped" and "this item's bearer attunes to it", on gear (2026-12-29).
 - Rule rows "Its attunement group" (an `AttunementGroup`) and "It can't be taken off or given away" (an `Unremovable`), and the bonus
   "Attunement slots", for one group alone when it is named (2026-12-29).
+- Rule rows "Its bearer controls a creature" (a `ControlCreature`; the creature's own "Gear link" is in its Companion window)
+  and "A limit on companions" (a `CompanionLimit`) (2026-12-29).
 - Rule row "Its creature type becomes" (2026-12-29): a `CreatureType`, a type and a subtype.
 - Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
   attunement it needs, and armor whether it is metal (GM only).

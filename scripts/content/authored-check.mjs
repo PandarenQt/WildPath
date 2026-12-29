@@ -72,6 +72,8 @@ const ALSO_READ_AT = {
   CreatureType: "creatureType subtype mode",
   AttunementGroup: "group shares single",
   Unremovable: "tags",
+  ControlCreature: "link",
+  CompanionLimit: "challenge creatureTypes sizeAbove levels levels.free levels.per",
   "Action:area.persistence": "difficultTerrain.cost replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves margin margin.distance margin.side margin.persistence",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,

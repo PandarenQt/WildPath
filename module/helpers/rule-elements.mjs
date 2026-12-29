@@ -47,7 +47,9 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   ATTUNEMENT_REQUIREMENT: "AttunementRequirement",
   CREATURE_TYPE: "CreatureType",
   ATTUNEMENT_GROUP: "AttunementGroup",
-  UNREMOVABLE: "Unremovable"
+  UNREMOVABLE: "Unremovable",
+  CONTROL_CREATURE: "ControlCreature",
+  COMPANION_LIMIT: "CompanionLimit"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -158,7 +160,9 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, attunementRequirementRuleElement],
     [RULE_ELEMENT_TYPES.CREATURE_TYPE, creatureTypeRuleElement],
     [RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, attunementGroupRuleElement],
-    [RULE_ELEMENT_TYPES.UNREMOVABLE, unremovableRuleElement]
+    [RULE_ELEMENT_TYPES.UNREMOVABLE, unremovableRuleElement],
+    [RULE_ELEMENT_TYPES.CONTROL_CREATURE, controlCreatureRuleElement],
+    [RULE_ELEMENT_TYPES.COMPANION_LIMIT, companionLimitRuleElement]
   ]);
 }
 
@@ -990,6 +994,16 @@ export function knownDetailsFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.REVEAL], "knows", context);
 }
 
+/** The links of the creatures a creature's gear and features let it control (`ControlCreature`). */
+export function controlLinksFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.CONTROL_CREATURE], "controlLinks", context);
+}
+
+/** What companions a creature may have (`CompanionLimit`; helpers/companion-limits.mts). */
+export function companionLimitsFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.COMPANION_LIMIT], "companionLimits", context);
+}
+
 /** The senses a creature's grants give (`GrantSense`): `{sense, range}`, one per grant. */
 export function grantedSensesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_SENSE], "senses", context);
@@ -1740,6 +1754,47 @@ function unremovableRuleElement({data}) {
   return success(emptyContributions());
 }
 
+/** What a `ControlCreature` and the creature it controls are both named by: lower case, digits and hyphens. */
+export const CONTROL_LINK = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * While it applies (its gear worn, and attuned when it needs it), its creature controls the creatures the GM gave the same
+ * `link` (`flags.wildpath.controlLink`), as their companion's master: `{link: "iron-guardian"}` (foundry-v14-companions.mts).
+ */
+function controlCreatureRuleElement({data}) {
+  const unknown = Object.keys(data).filter(key => !["label", "link", "attunement"].includes(key));
+  if ( unknown.length ) return handlerFailure(`ControlCreature RuleElement has no ${unknown.join(", ")}.`);
+  if ( (typeof data.link !== "string") || !CONTROL_LINK.test(data.link) ) return handlerFailure("ControlCreature RuleElement requires a link: lower case letters, digits and hyphens.");
+  return success({controlLinks: [data.link]});
+}
+
+/**
+ * What companions its creature may have, all of them together: `{challenge, creatureTypes?, sizeAbove?, levels?}`. `challenge`:
+ * the highest sum of their Challenge Ratings, a number or a ValueExpression (a table below its first row is 0). `creatureTypes`:
+ * the types they may be of; `sizeAbove`: how many sizes larger than their master at most. `levels` `{free, per}`: a companion
+ * may have `free` levels in classes, and they share one more for each `per` of Challenge Rating the limit has left
+ * (helpers/companion-limits.mts). A creature without one has any companions its GM gives it.
+ */
+function companionLimitRuleElement({data}, context) {
+  const fail = reason => handlerFailure(`CompanionLimit RuleElement ${reason}`);
+  const unknown = Object.keys(data).filter(key => !["label", "challenge", "creatureTypes", "sizeAbove", "levels", "attunement"].includes(key));
+  if ( unknown.length ) return fail(`has no ${unknown.join(", ")}.`);
+  const {creatureTypes, sizeAbove, levels} = data;
+  if ( data.challenge == null ) return fail("requires a challenge.");
+  if ( (creatureTypes !== undefined) && !(Array.isArray(creatureTypes) && creatureTypes.length && creatureTypes.every(type => (typeof type === "string") && type.trim())) ) {
+    return fail("creatureTypes is a list of creature types.");
+  }
+  if ( (sizeAbove !== undefined) && !Number.isInteger(sizeAbove) ) return fail("sizeAbove is a whole number of sizes.");
+  if ( (levels !== undefined) && !(isPlainObject(levels) && !Object.keys(levels).some(key => !["free", "per"].includes(key))
+    && Number.isInteger(levels.free) && (levels.free >= 0) && Number.isFinite(levels.per) && (levels.per > 0)) ) {
+    return fail("levels is {free, per}: a whole number, and a Challenge Rating above 0.");
+  }
+  const challenge = evaluateNumeric((data.challenge.type === "table") ? {default: 0, ...data.challenge} : data.challenge, context);
+  if ( !challenge.ok ) return challenge;
+  return success({companionLimits: [{challenge: Math.max(challenge.value, 0), ...(creatureTypes ? {creatureTypes: [...creatureTypes]} : {}),
+    ...((sizeAbove === undefined) ? {} : {sizeAbove}), ...(levels ? {levels: {...levels}} : {})}]});
+}
+
 /** The ways a `Compel` directs its creature's own movement, measured from its effect's giver (foundry-v14-fear.mts). */
 export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside"]);
 /** The creatures a `Compel` lets its creature attack: only the nearest it can see. */
@@ -1817,7 +1872,8 @@ const needsDocument = ({type, data={}}) => (normalizeRuleElementType(type) === R
 
 /** The rules read only from an Item or effect of the creature's own (a pool is stored as one comes), never from the place it stands in. */
 const OWN_ONLY = new Set([RULE_ELEMENT_TYPES.GRANT_RESOURCE, RULE_ELEMENT_TYPES.SUPPRESS, RULE_ELEMENT_TYPES.PHASE, RULE_ELEMENT_TYPES.CARRIED_AREA, RULE_ELEMENT_TYPES.COMPEL,
-  RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, RULE_ELEMENT_TYPES.UNREMOVABLE]);
+  RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, RULE_ELEMENT_TYPES.ATTUNEMENT_GROUP, RULE_ELEMENT_TYPES.UNREMOVABLE,
+  RULE_ELEMENT_TYPES.CONTROL_CREATURE, RULE_ELEMENT_TYPES.COMPANION_LIMIT]);
 
 /** The lang key of why a well-formed rule does nothing as a place's or a fight's (foundry-v14-place-rules.mts), or null. */
 export function placeRuleProblem(rule) {
@@ -2060,6 +2116,8 @@ function emptyContributions() {
     compulsions: [],
     summonRules: [],
     testOffers: [],
+    controlLinks: [],
+    companionLimits: [],
     triggers: []
   };
 }

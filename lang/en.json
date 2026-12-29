@@ -1792,6 +1792,18 @@
         "SlotsFor": "Only for the group",
         "SlotsForHint": "The slots hold only items of this attunement group. Leave empty for any item."
       },
+      "ControlLinkHint": "A name you choose. Write the same one on the creature: its sheet, Companion, Gear link.",
+      "CompanionLimit": {
+        "Challenge": "Challenge Ratings together",
+        "ChallengeHint": "A number or a formula: table(level, 3: 1, 5: 2) is 1 from level 3 and 2 from level 5.",
+        "Types": "Creature types",
+        "TypesHint": "Comma-separated. Leave empty for any type.",
+        "Size": "Sizes larger, at most",
+        "SizeHint": "How many sizes larger than its master a companion may be. Leave empty for any size.",
+        "Free": "Class levels each",
+        "Per": "One more for each CR left",
+        "LevelsHint": "Levels in classes a companion may have, and how much of the unused Challenge Rating buys one more (0.25: a quarter). Leave both empty to set no limit on levels."
+      },
       "FreedBy": "Freed by ending",
       "FreedByHint": "Comma-separated tags. An Action that ends effects with one of them, as Remove Curse ends a curse, also frees the item.",
       "ScoreMaximum": "To at most",
@@ -1884,7 +1896,9 @@
         "attunement": "Who can attune to it",
         "creatureType": "Its creature type becomes",
         "attunementGroup": "Its attunement group",
-        "unremovable": "It can't be taken off or given away"
+        "unremovable": "It can't be taken off or given away",
+        "controlCreature": "Its bearer controls a creature",
+        "companionLimit": "A limit on companions"
       },
       "Trigger": {
         "WhenLabel": "When",
@@ -2679,6 +2693,16 @@
       "ControlledBy": "Controlled by {names}",
       "NoCharacters": "No player owns a character yet.",
       "As": "As a",
+      "Link": "Gear link",
+      "LinkHint": "Whoever wears gear with the same link controls this creature. Leave empty for none.",
+      "Limit": {
+        "Now": "{name}: Challenge Rating {used} of {limit}",
+        "Over": "Over the limit. {problems}",
+        "Challenge": "{name}'s companions add up to Challenge Rating {used}; the limit is {limit}.",
+        "Type": "{creature} is not a type of creature {name} may have as a companion.",
+        "Size": "{creature} is too large to be {name}'s companion.",
+        "Levels": "{name}'s companions have {spent} class levels beyond {free} each; the limit leaves room for {more}."
+      },
       "Kind": {
         "companion": "Companion",
         "summon": "Summon",

@@ -45,6 +45,8 @@ The default registry currently supports these contribution types:
 - `AttunementRequirement` (who may attune to its Item; contributes nothing; attuning reads it: the
   `AttunementRequirement` section)
 - `CreatureType` (its creature's type while it applies: the `CreatureType` section)
+- `ControlCreature` and `CompanionLimit` (gear that controls a creature, and what companions its creature may have:
+  [companions.md](companions.md), "Control by worn gear" and "A limit on companions"; read only from its creature's own)
 - `AttunementGroup` and `Unremovable` (a family of magic items; gear that will not come off; both contribute nothing: their section)
 
 Handlers return contribution bundles only:

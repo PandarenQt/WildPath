@@ -5,6 +5,8 @@
  * ownership, so a Player's change is asked of the active GM through a user query.
  */
 import {effectGiverActor} from "../helpers/effect-sources.mjs";
+import {collectionContents} from "../helpers/collections.mjs";
+import {takingProblems} from "./foundry-v14-companion-limits.mjs";
 
 type Data = Record<string, unknown>;
 /** Each Player's ownership of a companion before they controlled it, by user id; null once it is given back. */
@@ -14,7 +16,10 @@ interface CompanionActor {
   uuid: string;
   ownership?: Record<string, number>;
   system?: {companion?: {kind?: string; controllers?: string[]}};
-  flags?: {wildpath?: {ownershipBefore?: OwnershipRecord}};
+  flags?: {wildpath?: {ownershipBefore?: OwnershipRecord; controlLink?: string | null; gearControls?: string[]}};
+  effects?: Iterable<ControlEffect>;
+  /** The links of the creatures its worn gear controls (`ControlCreature`). */
+  controlLinks?(): string[];
   testUserPermission?(user: unknown, level: string): boolean;
   update(data: Data): Promise<unknown>;
 }
@@ -57,7 +62,7 @@ export function companionOwnershipChanges({ownership={}, record={}, previous=[],
 declare const foundry: {data: {operators: {ForcedReplacement: {create(value: unknown): unknown}}}};
 
 export function createFoundryCompanions({game, fromUuid, replace=value => foundry.data.operators.ForcedReplacement.create(value)}: {
-  game: {user: User; users?: Iterable<User> & {activeGM?: (User & {query?(name: string, data: Data,
+  game: {actors?: object; scenes?: object; user: User; users?: Iterable<User> & {activeGM?: (User & {query?(name: string, data: Data,
     options: {timeout: number}): Promise<unknown>}) | null}};
   fromUuid: (uuid: string) => Promise<unknown> | unknown;
   replace?: (value: unknown) => unknown;
@@ -99,12 +104,21 @@ export function createFoundryCompanions({game, fromUuid, replace=value => foundr
     if ( !game.user.isGM || !user || (typeof payload.actorUuid !== "string") || !Array.isArray(payload.controllers) ) return {ok: false};
     const companion = await resolve(payload.actorUuid);
     if ( !companion?.testUserPermission?.(user, "OWNER") ) return {ok: false};
-    return apply(companion, {controllers: payload.controllers.filter((ref): ref is string => typeof ref === "string"),
-      kind: typeof payload.kind === "string" ? payload.kind : undefined});
+    const controllers = payload.controllers.filter((ref): ref is string => typeof ref === "string");
+    const kind = COMPANION_KINDS.includes(String(payload.kind)) ? String(payload.kind) : (companion.system?.companion?.kind ?? "companion");
+    // A master's limit (CompanionLimit) holds for whom a player's change newly makes one, a summon that is to be a companion
+    // too. Only a GM goes over it.
+    const had = (companion.system?.companion?.kind === "summon") ? [] : (companion.system?.companion?.controllers ?? []);
+    if ( kind !== "summon" ) for ( const ref of new Set(controllers) ) {
+      const master = had.includes(ref) ? null : await resolve(ref);
+      const problems = master ? takingProblems(master, companion) : [];
+      if ( problems.length ) return {ok: false, reason: problems.join(" ")};
+    }
+    return apply(companion, {controllers, kind});
   }
 
   const isActiveGM = () => Boolean(game.user.isGM) && (game.users?.activeGM?.id === game.user.id);
-  const controls = (effect: ControlEffect) => effect.flags?.wildpath?.conditionEffect?.metadata?.control === true;
+  const controlsBy = (effect: ControlEffect) => effect.flags?.wildpath?.conditionEffect?.metadata?.control === true;
   const giverOf = (effect: ControlEffect) => (effectGiverActor as (effect: unknown) => CompanionActor | null)(effect);
 
   /**
@@ -118,7 +132,7 @@ export function createFoundryCompanions({game, fromUuid, replace=value => foundr
    */
   async function onEffectCreated(effect: ControlEffect) {
     const companion = effect.parent;
-    if ( !controls(effect) || effect.disabled || !companion?.system?.companion || !isActiveGM() ) return null;
+    if ( !controlsBy(effect) || effect.disabled || !companion?.system?.companion || !isActiveGM() ) return null;
     const giver = giverOf(effect);
     const controllers = companion.system.companion.controllers ?? [];
     if ( !giver?.uuid || (giver.uuid === companion.uuid) ) return null;
@@ -136,16 +150,77 @@ export function createFoundryCompanions({game, fromUuid, replace=value => foundr
     const controllers = companion.system.companion.controllers ?? [];
     // Another effect still holding it for the same controller keeps the control.
     if ( !controllers.includes(ref) || heldBy(companion, ref, effect) ) return null;
-    return apply(companion, {controllers: controllers.filter(each => each !== ref)});
+    await apply(companion, {controllers: controllers.filter(each => each !== ref)});
+    // Gear its giver still wears for it takes the control over.
+    return onGearChanged(await resolve(ref));
+  }
+
+  /** The creatures with one of `links` (`flags.wildpath.controlLink`): the world's Actors, and unlinked Tokens' own. */
+  const linkedTo = (links: ReadonlySet<string>): CompanionActor[] => {
+    const has = (creature: CompanionActor | null | undefined) => links.has(creature?.flags?.wildpath?.controlLink ?? "");
+    // One V14 has not built yet (`isLazyDelta`) is judged on its stored data: asked for, it would be built.
+    const linked = (token: LinkToken) => (token.isLazyDelta ? links.has(token._source?.delta?.flags?.wildpath?.controlLink ?? token.baseActor?.flags?.wildpath?.controlLink ?? "")
+      : has(token.actor));
+    return [...(collectionContents(game.actors) as CompanionActor[]).filter(has), ...(collectionContents(game.scenes) as Array<{tokens?: object}>)
+      .flatMap(scene => collectionContents(scene.tokens) as LinkToken[]).filter(token => !token.actorLink && linked(token)).flatMap(token => token.actor ?? [])];
+  };
+
+  /**
+   * Gear that controls a creature (`ControlCreature`): `wearer` is the master of every creature with its link while the rule
+   * applies. The creatures it was given are noted on it (`flags.wildpath.gearControls`), so putting the gear away takes only
+   * that control: none it had before, and none an effect of its own holds. One the GM took off meanwhile stays off until the
+   * gear is put on again.
+   */
+  async function syncGear(wearer: CompanionActor) {
+    const links = new Set(wearer.controlLinks?.() ?? []);
+    const noted = wearer.flags?.wildpath?.gearControls ?? [];
+    if ( !links.size && !noted.length ) return;
+    const linked = links.size ? linkedTo(links).filter(creature => creature.uuid !== wearer.uuid) : [];
+    const controls = (creature: CompanionActor) => creature.system?.companion?.controllers?.includes(wearer.uuid) ?? false;
+    const kept = noted.filter(uuid => linked.some(creature => creature.uuid === uuid));
+    for ( const uuid of noted.filter(each => !kept.includes(each)) ) {
+      const creature = await resolve(uuid);
+      if ( !creature || !controls(creature) ) continue;
+      const effect = [...(creature.effects ?? [])].find(each => controlsBy(each) && !each.disabled && (giverOf(each)?.uuid === wearer.uuid));
+      if ( effect ) await effect.update?.({"flags.wildpath.controlRef": wearer.uuid});
+      else await apply(creature, {controllers: (creature.system?.companion?.controllers ?? []).filter(ref => ref !== wearer.uuid)});
+    }
+    for ( const creature of linked ) {
+      // A Token takes on what its world Actor was just given, so it is asked now.
+      if ( kept.includes(creature.uuid) || controls(creature) || !creature.system?.companion ) continue;
+      kept.push(creature.uuid);
+      await apply(creature, {controllers: [...(creature.system.companion.controllers ?? []), wearer.uuid]});
+    }
+    if ( (kept.length !== noted.length) || kept.some(uuid => !noted.includes(uuid)) ) await wearer.update({"flags.wildpath.gearControls": kept});
+  }
+
+  /** One change after another: two at once would each give what the other has just given. */
+  let queue: Promise<unknown> = Promise.resolve();
+  /** Follow `wearer`'s gear, attunement or effects having changed (active GM). */
+  function onGearChanged(wearer: CompanionActor | null | undefined): Promise<unknown> {
+    if ( !wearer?.controlLinks || !isActiveGM() ) return Promise.resolve(null);
+    const done = queue.then(() => syncGear(wearer));
+    queue = done.catch(() => {});
+    return done;
+  }
+
+  /**
+   * Follow a creature given another link (active GM): whoever's gear names the old or the new one.
+   * shortcut: a wearer that is an unlinked Token follows with its next change of gear or effects; upgrade by asking the Scenes too.
+   */
+  async function onLinkChanged(changed: {flags?: {wildpath?: Data}} | undefined) {
+    if ( !("controlLink" in (changed?.flags?.wildpath ?? {})) || !isActiveGM() ) return;
+    for ( const actor of collectionContents(game.actors) as CompanionActor[] ) await onGearChanged(actor);
   }
 
   /** Whether another enabled control effect on `companion` than `effect` holds it for `ref`. */
   const heldBy = (companion: NonNullable<ControlEffect["parent"]>, ref: string, effect: ControlEffect) => [...(companion.effects ?? [])]
     .some(other => (other.id !== effect.id) && !other.disabled && (other.flags?.wildpath?.controlRef === ref));
 
-  return {setControllers, handleQuery, onEffectCreated, onEffectDeleted};
+  return {setControllers, handleQuery, onEffectCreated, onEffectDeleted, onGearChanged, onLinkChanged};
 }
 
+interface LinkToken {actorLink?: boolean; isLazyDelta?: boolean; actor?: CompanionActor | null; baseActor?: CompanionActor | null; _source?: {delta?: CompanionActor | null}}
 interface ControlEffect {
   id?: string; disabled?: boolean; parent?: (CompanionActor & {effects?: Iterable<ControlEffect>}) | null;
   flags?: {wildpath?: {conditionEffect?: {metadata?: {control?: unknown}}; controlRef?: string}};
