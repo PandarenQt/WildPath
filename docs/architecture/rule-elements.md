@@ -2916,7 +2916,8 @@ A change to an attack roll, check or save its creature may pay for once it sees 
 - One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
   `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
-  comes to less than 1 for its creature, or can't be worked out, is not offered.
+  comes to less than 1 for its creature, or can't be worked out, is not offered. Dice and a number may go together
+  (`faces: 6, add: 2`, or `addAbility`): one offer, one roll of 1d6 + 2; a number that comes to nothing leaves the dice.
 - `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free. One the Action's own creature
   pays is made only when its pool also covers the Action's cost (`paysBesideAction`: Quickened Spell and Seeking Spell need 3),
   as must its Reaction when both cost one.
@@ -2924,6 +2925,11 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   can pay. Each use gives `add` (1 when nothing says how much) or its dice, `per` times. It needs a `pool`.
 - `range` offers it to allies within that many feet too; `side: "both"` or `"foes"` offers it against a hostile
   creature's success, where a number or dice are subtracted. `anyResult` offers it on a success as well.
+- What follows it is a Trigger on `pool.changed` beside it: spent by an offer, its event also tells `test` (the test it
+  changed) and `rolled` (what the offer's own dice came to, null without any), so `{equals: {path: "event.data.test", value:
+  "save"}}` answers only the offer, and an amount `{type: "context", path: "event.data.rolled"}` is its die. It runs once,
+  on the active GM, once the roll's Action has completed, never for one not taken or whose use was kept. An offer paid
+  only with a Reaction, or free, changes no pool and tells nothing.
 - The rule's `predicate` sees the roll's context (`save.ability`, `tags`, ...). The flag's other keys (`whileStatus`,
   `against`, `seen`, `others`, ...) work the same.
 

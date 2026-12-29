@@ -1636,7 +1636,9 @@ function testOfferRuleElement(ruleElement, context) {
   const tests = normalizeArray(spec.tests);
   if ( !tests.length || tests.some(test => !["attack", "check", "save"].includes(test)) ) return invalid("needs tests: attack, check or save.");
   const changes = TEST_OFFER_CHANGES.filter(key => (spec[key] != null) && (spec[key] !== false));
-  if ( (changes.length > 1) || (!changes.length && !spec.spend) ) return invalid(`makes one change: ${TEST_OFFER_CHANGES.join(", ")}.`);
+  // Dice and a number together are one change.
+  const both = (changes.length === 2) && (changes[0] === "faces") && ["add", "addAbility"].includes(changes[1]);
+  if ( ((changes.length > 1) && !both) || (!changes.length && !spec.spend) ) return invalid(`makes one change: ${TEST_OFFER_CHANGES.join(", ")} (faces beside add or addAbility is one).`);
   const [change="add"] = changes;
   // A number or a formula, not dice: a formula this creature can't work out now is no mistake, one nobody could is (a
   // table without a row for its key may have one later).

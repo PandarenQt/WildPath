@@ -2414,8 +2414,11 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   // Only its highest die counts (`keep: "highest"`: Mirror Image's d6 for each duplicate).
   const highest = option.addDice.keep === "highest";
   const modifiers = [...diceRerollModifiers(option.addDice), ...(highest ? ["kh"] : [])];
+  // A number added with its dice (`plus`), one amount on the card.
+  const plus = Number(option.addDice.plus) || 0;
   const rollRequest = createDamageRollRequest({id: base.id, resolutionId: state.id, type: ROLL_TYPES.CUSTOM,
-    formula: `${number}d${faces}${modifiers.join("")}`, definition: {dice: [{number, faces, ...(modifiers.length ? {modifiers} : {})}]}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
+    formula: `${number}d${faces}${modifiers.join("")}${plus ? `+${plus}` : ""}`,
+    definition: {dice: [{number, faces, ...(modifiers.length ? {modifiers} : {})}], ...(plus ? {modifierTotal: plus} : {})}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
     metadata: {...(base.metadata ?? {}), rollKind: `${rollKind}-added-die`}});
   const accepted = getResolutionResponse(state, {requestId: rollRequest.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
   if ( !accepted ) return {wait: waitResolutionStage({
@@ -2436,12 +2439,16 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-added-die`, roll, reroll: true, targetKey: key, ...addedByOf(option),
       ...(subtract ? {subtracted: true} : {})}),
-    payment: option.payment ?? optionPayment(option),
+    payment: option.payment ?? optionPayment(option, rollKind, (Number(result.total) || 0) - plus),
     refundOnFail: option.refundOnFail === true};
 }
 
-/** What an option taken costs its payer. */
-const optionPayment = option => (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null);
+/**
+ * What an option taken costs its payer. A test offer's plan says what test it changed and what its own dice rolled
+ * (`offer: {test, rolled}`), which its payer's `pool.changed` tells.
+ */
+const optionPayment = (option, test=null, rolled=null) => (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver",
+  plan: (test && option.offer) ? {...option.plan, offer: {test, rolled}} : option.plan, payerRef: option.payerRef} : null);
 
 /** The offer that added a die or a number to a test (`addedBy`: Precision Attack), so its card row is named by it. */
 const addedByOf = option => ((typeof option?.name === "string") && option.name.trim() ? {addedBy: option.name} : {});
@@ -2565,7 +2572,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( !option ) return {};
   // Ring of Evasion: the failed save succeeds instead (`succeed`), with no roll; the save stage keeps it as an override.
   if ( option.succeed ) return {succeed: true, name: option.name ?? null,
-    payment: optionPayment(option)};
+    payment: optionPayment(option, rollKind)};
   // Bardic Inspiration adds a die to the roll instead of rolling it again.
   if ( option.addDice ) return addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest, targets, original});
   // Flash of Genius adds a number to the roll (`addFlat`): its natural stays, so it is no critical.
@@ -2575,14 +2582,14 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
       modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
       ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
-      payment: optionPayment(option)};
+      payment: optionPayment(option, rollKind)};
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
   // Guardian Emblem: a critical hit is a normal hit instead (`uncritical`), its d20 kept.
   if ( option.forceHit || option.uncritical ) {
     const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...(option.forceHit ? {forcedHit: true} : {notCritical: true})}};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : "uncritical"}`, roll, reroll: true, targetKey: key},
-      payment: optionPayment(option)};
+      payment: optionPayment(option, rollKind)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
@@ -2596,7 +2603,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
-      payment: optionPayment(option)};
+      payment: optionPayment(option, rollKind)};
   }
   // A reroll may add a bonus (Indomitable: its fighter level), or have its own roll mode (Countercharm: Advantage).
   const rollRequest = makeRollRequest(`${rollKind}-roll:reroll:${key}`, Number(option.bonus) || 0, option.rollMode ?? null);
@@ -2612,7 +2619,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
-    payment: optionPayment(option)};
+    payment: optionPayment(option, rollKind)};
 }
 
 /**

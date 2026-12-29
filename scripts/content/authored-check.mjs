@@ -116,7 +116,7 @@ const ALSO_FACTS = anyOf([
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
   "event.data.attackResolution.(hits|misses).length", "event.data.attackResults.0.(margin|outcome)", "event.data.attackResults.0.roll.(mode|total|die)",
-  "event.data.(test|ability|skill|success|natural|total|margin|concentration|successes|failures|stable|died)",
+  "event.data.(test|ability|skill|success|natural|total|margin|concentration|successes|failures|stable|died|rolled)",
   "event.data.(|relations.{self}.)(damage|wouldDrop|saveSuccess)", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",

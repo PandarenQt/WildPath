@@ -963,6 +963,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * `pool.changed` on `actor` (the active GM only) for each pool the resource mutation plans it has committed changed or
      * overfilled (poolChanges), its data `{resourceId, from, to, past}`: `to` the pool's value now, `from` that less the
      * plans' own change (the plans as committed; the value read live in case a later write landed), `past` what restores lost to its maximum.
+     * One a test offer spent also tells `test` (the d20 test it changed) and `rolled` (what its own dice came to, null without any).
      * Keyed `<key>:pool:<actor uuid>:<pool id>`, so a repeated raise of one commit runs no Trigger twice. Raised by its
      * committers on the authority (a completed Action and a reaction child, a counter that wastes, a test offer's or a
      * Heroic Inspiration's card, a drop-to-0 rule, a healing bonus's pool), never for a sheet edit, a rest or a rollback.
@@ -974,17 +975,18 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         for (const plan of plans)
             for (const { resourceId, change, past } of poolChanges(plan)) {
                 const entry = changes.get(resourceId) ?? { change: 0, past: 0 };
-                changes.set(resourceId, { change: entry.change + change, past: entry.past + past });
+                const offer = plan.offer ?? entry.offer;
+                changes.set(resourceId, { change: entry.change + change, past: entry.past + past, ...(offer ? { offer } : {}) });
             }
         const pools = actor.system?.pools ?? [];
         const states = [];
-        for (const [resourceId, { change, past }] of changes) {
+        for (const [resourceId, { change, past, offer }] of changes) {
             const pool = pools.find(entry => entry.id === resourceId);
             if (!pool || (!change && !past))
                 continue;
             const to = Number(pool.value) || 0;
             states.push(...await dispatch(POOL_CHANGED, { actor, token: token ?? creatureToken(actor), initiatorUserId,
-                data: { resourceId, from: to - change, to, past }, key: `${key}:pool:${actor.uuid}:${resourceId}` }));
+                data: { resourceId, from: to - change, to, past, ...(offer ? { test: offer.test, rolled: offer.rolled } : {}) }, key: `${key}:pool:${actor.uuid}:${resourceId}` }));
         }
         return states;
     }

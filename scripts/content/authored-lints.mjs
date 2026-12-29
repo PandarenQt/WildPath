@@ -46,7 +46,7 @@ const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "r
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];
 const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
-  total: ["test.resolved", "deathSave.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "concentration"].map(fact => [fact, ["test.resolved"]])),
+  total: ["test.resolved", "deathSave.resolved", "check.succeeded"], ...Object.fromEntries(["ability", "skill", "concentration"].map(fact => [fact, ["test.resolved"]])), test: ["test.resolved", "pool.changed"], rolled: ["pool.changed"],
   ...Object.fromEntries(["success", "natural", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS};
 /** Tags an Action has where rules select it (actionTags), which a reaction's event does not carry: it has the definition's own, and what its attack shows. */
 const NOT_EVENT_TAGS = /^(?:id|attack|cost|range):/;

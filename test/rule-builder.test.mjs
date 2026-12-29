@@ -314,7 +314,10 @@ test("a test offer row: what it adds or does, its pool, a chosen number of uses,
   assert.deepEqual(data({offerNatural: "18", offerReaction: true, offerAnyResult: true, while: "raging"}, natural),
     {tests: ["save"], pool: "points", setNatural: 18, reaction: true, anyResult: true});
   assert.deepEqual(submit(natural, {0: {offerNatural: "21"}}).errors.map(error => [error.field, error.key]), [["rules.0.offerNatural", "D20Needed"]]);
-  assert.deepEqual(submit(start, {0: {offerAmount: "1d4 + 1"}}).errors.map(error => [error.field, error.key]), [["rules.0.offerAmount", "DiceOnly"]]);
+  assert.deepEqual(data({offerAmount: "1d4 + 1"}), {tests: ["save"], pool: "points", faces: 4, add: 1}, "dice and a number together");
+  const together = [{...start[0], data: {tests: ["save"], pool: "points", faces: 4, number: 2, addAbility: "wits"}}];
+  assert.deepEqual([ruleGaps(together), submit(together, {}).changed], [[], false]);
+  assert.deepEqual(submit(start, {0: {offerAmount: "1d4 + 1d6"}}).errors.map(error => [error.field, error.key]), [["rules.0.offerAmount", "DiceOnly"]]);
   // The offer rolls a fixed number of dice: a worked-out one is refused, not written as one die.
   assert.deepEqual(submit(start, {0: {offerAmount: "(prof)d4"}}).errors.map(error => [error.field, error.key]), [["rules.0.offerAmount", "DiceOnly"]]);
   assert.deepEqual(ruleGaps([{...start[0], data: {tests: ["attack"], pool: "points", forceHit: true}}]), ["TestOffer.forceHit"]);

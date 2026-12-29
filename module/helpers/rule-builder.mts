@@ -108,8 +108,10 @@ const OFFER_TESTS = Object.freeze([["attack", "offerAttack"], ["check", "offerCh
 /** A `TestOffer`'s data as its row's fields. What it adds is one text: a number, a formula, or dice. */
 function offerFields(data: Data): Data {
   const change = ["reroll", "setNatural", "succeed", "forceHit", "uncritical"].find(key => data[key]) ?? "add";
-  const added = data.faces ? ((typeof data.faces === "number") ? {type: "dice", number: number(data.number) ?? 1, faces: data.faces} : null)
-    : data.addAbility ? {type: "ability-modifier", ability: data.addAbility} : (data.add ?? (data.spend ? 1 : ""));
+  const flat = data.addAbility ? {type: "ability-modifier", ability: data.addAbility} : (data.add ?? ((data.spend && !data.faces) ? 1 : ""));
+  const dice = (typeof data.faces === "number") ? {type: "dice", number: number(data.number) ?? 1, faces: data.faces} : null;
+  const added = !data.faces ? flat : (!dice || (flat === "")) ? dice
+    : {type: "add", terms: [dice, (typeof flat === "number") ? {type: "constant", value: flat} : flat]};
   const amount = (added === "") ? "" : added && amountText(added);
   return {
     ...Object.fromEntries(OFFER_TESTS.map(([test, field]) => [field, ([] as string[]).concat(data.tests ?? []).includes(test)])),
@@ -680,14 +682,18 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
         if ( ["setNatural", "succeed"].includes(change) ) set("side", undefined);
       } else if ( adds && changed("offerAmount") && !model.offerAmountReadOnly ) {
         const expression = formula("offerAmount", true);
-        const dice = expression?.type === "dice";
+        // Dice, a number, or a sum of both ("1d8 + 2"): the offer's own `faces` and `add`.
+        const terms: any[] = (expression?.type === "add") ? expression.terms as any[] : expression ? [expression] : [];
+        const dice = terms.find(term => term.type === "dice");
+        const others = terms.filter(term => term !== dice);
+        const flat = !dice ? expression : (others.length > 1) ? {type: "add", terms: others} : others[0];
         // The offer rolls a fixed number of dice (rule-elements.mjs), never a worked-out one.
-        if ( expression && (dice ? (typeof expression.number !== "number") : JSON.stringify(expression).includes('"dice"')) ) {
+        if ( expression && ((dice && (typeof dice.number !== "number")) || JSON.stringify(flat ?? "").includes('"dice"')) ) {
           errors.push({field: `${field}.${index}.offerAmount`, key: "DiceOnly", data: {}});
         } else if ( expression ) {
           for ( const key of ["faces", "number", "add", "addAbility"] ) set(key, undefined);
-          if ( dice ) { set("faces", expression.faces); if ( Number(expression.number) > 1 ) set("number", expression.number); }
-          else set("add", expression.type === "constant" ? expression.value : expression);
+          if ( dice ) { set("faces", dice.faces); if ( Number(dice.number) > 1 ) set("number", dice.number); }
+          if ( flat ) set("add", flat.type === "constant" ? flat.value : flat);
         }
       } else if ( (change === "setNatural") && changed("offerNatural") ) {
         const natural = Number(row.offerNatural);

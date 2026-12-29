@@ -3535,7 +3535,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
       // Only when the d20 shows this number (Halfling Luck's 1), whatever it changes.
       const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
       // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
-      const push = option => options.push({value, payerRef: bearer.uuid, ...option,
+      const push = option => options.push({value, payerRef: bearer.uuid, offer: true, ...option,
         label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label: option.label, uses}) : option.label,
         ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
       // The failed save or check succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic
@@ -3568,7 +3568,9 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
       const adds = offerAdds(spec, times, bearer, system);
       if ( !adds ) continue;
       const {added, faces, number} = adds;
-      if ( added !== null ) push({addFlat: added, name, plan, label: format("WILDPATH.INSPIRATION.AddFlat", {name, value: added})});
+      if ( (added !== null) && (faces > 0) ) push({addDice: {number, faces, plus: added}, name, plan, ...(spec.refundOnFail ? {refundOnFail: true} : {}),
+        label: format(spec.refundOnFail ? "WILDPATH.INSPIRATION.AddDicePlusKept" : "WILDPATH.INSPIRATION.AddDicePlus", {name, number, faces, value: added})});
+      else if ( added !== null ) push({addFlat: added, name, plan, label: format("WILDPATH.INSPIRATION.AddFlat", {name, value: added})});
       else if ( faces > 0 ) push({addDice: {number, faces}, name, plan, ...(spec.refundOnFail ? {refundOnFail: true} : {}),
         label: (number > 1) ? format("WILDPATH.INSPIRATION.AddDice", {name, number, faces})
           : format(spec.refundOnFail ? "WILDPATH.INSPIRATION.AddDieKept" : "WILDPATH.INSPIRATION.AddDie", {name, faces})});
@@ -3615,16 +3617,17 @@ function offerPayments(spec, system, reacts) {
 
 /**
  * What a test offer adds, `times` over: `added`, a number (`addAbility`'s modifier, or `add`, a number or a value
- * expression; 1 for a `spend` naming neither), else null; and its dice, `number` of `faces` (0 without any). Null when
- * what it adds comes to nothing or can't be worked out: it is not offered, so nothing is paid for it.
+ * expression; 1 for a `spend` naming neither), else null; and its dice, `number` of `faces` (0 without any), or both. Null
+ * when what it adds comes to nothing or can't be worked out: it is not offered, so nothing is paid for it. Beside dice, a
+ * number that comes to nothing leaves the dice alone.
  */
 function offerAdds(spec, times, bearer, system) {
   const worth = expression => Math.trunc(Number(evaluateValueExpression((typeof expression === "object") ? expression
     : {type: "constant", value: Number(expression)}, {actor: bearer, actorSystem: system}).value) || 0);
   const adds = spec.addAbility ? {type: "ability-modifier", ability: spec.addAbility} : (spec.add ?? ((spec.spend && !spec.faces) ? 1 : null));
   const [add, faces] = [adds, spec.faces ?? null].map(value => ((value === null) ? null : worth(value)));
-  if ( ((add ?? 1) < 1) || ((faces ?? 1) < 1) ) return null;
-  return {added: (add === null) ? null : add * times, faces: faces ?? 0,
+  if ( ((faces === null) && ((add ?? 1) < 1)) || ((faces ?? 1) < 1) ) return null;
+  return {added: ((add === null) || (add < 1)) ? null : add * times, faces: faces ?? 0,
     number: Math.max(1, Math.trunc(Number(spec.number) || 1)) * times};
 }
 
@@ -3734,18 +3737,21 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         const {added, faces, number} = adds;
         const push = (kind, key, option) => {
           const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces});
-          options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, plan, ...authority, ...option,
+          options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
         // Only when the d20 shows this number (Bountiful Luck's 1), and whatever the roll shows (`anyResult`).
         const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
         const any = {...natural, ...(spec.anyResult ? {anyResult: true} : {})};
+        // A number beside its dice counts with them.
+        const both = (added !== null) && (faces > 0);
+        const dice = {number, faces, ...(both ? {plus: added} : {})};
         // A foe's success (`succeededOnly`), asked of its bearer in its own words: its dice or number subtracted, its
         // critical hit made normal (`criticalOnly`), else its roller rolls the d20 again.
         if ( foe ) {
-          const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : (faces > 0) ? {addDice: {number, faces, subtract: true}}
+          const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : (faces > 0) ? {addDice: {...dice, subtract: true}}
             : (added !== null) ? {addFlat: -added} : {};
-          push("foe-offer", spec.uncritical ? "FoeUncritical" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
+          push("foe-offer", spec.uncritical ? "FoeUncritical" : both ? "FoeDicePlus" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
             succeededOnly: true, offerLabel: format((test === "save") ? "WILDPATH.INSPIRATION.FoeSave" : "WILDPATH.INSPIRATION.FoeTest",
               {name: saverToken.name ?? saverToken.actor?.name ?? ""})});
           continue;
@@ -3756,12 +3762,12 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
             : (Number(spec.setNatural) > 0) ? {setNatural: Number(spec.setNatural),
               label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: Number(spec.setNatural)})} : null;
         if ( instead ) {
-          options.push({value: `ally-offer:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, plan, ...authority, ...any, ...instead});
+          options.push({value: `ally-offer:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...any, ...instead});
           continue;
         }
-        push("ally-offer", (faces > 0) ? "AllyDice" : (added !== null) ? "AllyAdd" : spec.rollMode ? "AllyReroll" : "AllyRerollPlain", {...any,
-          ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...((added !== null) ? {addFlat: added} : {}),
-          ...((faces > 0) ? {addDice: {number, faces}} : {})});
+        push("ally-offer", both ? "AllyDicePlus" : (faces > 0) ? "AllyDice" : (added !== null) ? "AllyAdd" : spec.rollMode ? "AllyReroll" : "AllyRerollPlain", {...any,
+          ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...(((added !== null) && !both) ? {addFlat: added} : {}),
+          ...((faces > 0) ? {addDice: dice} : {})});
       }
     }
   }

@@ -135,6 +135,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 
 **For GMs and module makers**
 
+- A "Change a roll after seeing it" rule can add dice and a number together (1d4 + 2), and a pool spent that way tells its Triggers which test it changed and what its die rolled, so something can follow it.
 - Homebrew reactions can do more: answer damage that would drop a creature and leave it at 1 Hit Point, take only part of another's damage or take it as another type, make a hit a Critical Hit, and multiply the number they roll.
 - When control of a creature ends, a player gets back the ownership they had before.
 - Older worlds are cleaned once of an ownership setting that shut players out of creatures they had controlled. Nobody gets more access by it.

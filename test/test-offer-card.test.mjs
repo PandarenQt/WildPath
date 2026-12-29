@@ -105,6 +105,20 @@ test("a failed sheet check adds the rolled die: the card is marked, the use spen
   assert.equal(message.flags.wildpath.rollTest.rerolled, true, "nor Portent or Heroic Inspiration");
 });
 
+test("a card's dice with a number beside them: one roll, its total checked, the die told apart", async () => {
+  const both = {...PEERLESS, flags: {wildpath: {testOffer: {...PEERLESS.flags.wildpath.testOffer, faces: 10, add: 2, refundOnFail: false}}}};
+  const {log, buttons} = table({items: [both], answers: [true], dice: [9]});
+  const raised = [];
+  globalThis.game.wildpath.automation = {raisePoolChanges: async options => { raised.push(options); return []; }};
+  await buttons()[0].listeners[0]();
+  assert.deepEqual(log[0], ["die", "1d10+2"]);
+  assert.match(log.at(-1)[1], /"value":9,"total":21/);
+  assert.deepEqual(raised[0].plans[0].offer, {test: "check", rolled: 7});
+  const cheat = table({items: [both]});
+  globalThis.game.user = gm;
+  assert.equal((await CONFIG.queries[TEST_OFFER_QUERY]({messageId: cheat.message.id, value: "test-offer:peerless", rolled: 13}, {user: player})).ok, false);
+});
+
 test("a card's paid offer raises pool.changed for its payer's pool on the GM (B23); one kept unpaid raises nothing", async () => {
   const paid = table({answers: [true, true], dice: [7]});
   const raised = [];
