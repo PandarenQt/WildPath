@@ -418,7 +418,10 @@ summon of its user's, not only the one this item called; upgrade when a summon f
 ## Leaving early and turning (2026-12-25)
 
 `summon.endsWhen` sends a summon away early, read as an effect's `endsWhen` with its summoner as giver: `"itemGone"`,
-`"itemLost"`, `{when: "sourceFar", feet: 120}`, `"damaged"`, or a list of them. It is kept on the summon's flag, as is the gear that made it. The
+`"itemLost"`, `{when: "sourceFar", feet: 120}`, `{when: "placeFar", feet: 60}` (2026-12-29: too far from where it appeared,
+kept as the flag's `placed`), `"damaged"`, or a list of them. One that leaves at half its Hit Points needs no ending of its
+own: a rule it is given, `rules: [{type: "Trigger", data: {kind: "automation", event: "damage.subjected", predicate: {equals:
+{path: "event.data.becameBloodied", value: true}}, action: {costs: {allOf: []}, targeting: {type: "single"}, ends: {summons: true}}}}]`. It is kept on the summon's flag, as is the gear that made it. The
 distance is judged as either ends a move, to the nearest of the summoner's Tokens on that Scene; with none there it is not
 judged. `ends: {control: "hostile"}` turns a summon on its summoner: its controllers are cleared and its Token's
 disposition set against the summoner's side (`turnHostile`, active GM), while its rounds, concentration and `endsWhen`
@@ -462,10 +465,14 @@ shortcut: a passive row, a Speed ("Fly 40 ft. (Wasp Only)") and an Animal Lord's
     data: {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}}]}}
 ```
 
-- **Shape.** `copyTarget: true | {pools?: {<pool family>: "full" | "empty"}}`, in place of `actorRef` or `choiceId`
+- **Its own numbers (2026-12-29).** `copyTarget.hitPoints` and `copyTarget.temporaryHitPoints` are value expressions of
+  its summoner's numbers (`{type: "class-level", class: "wizard"}`), its Hit Points in place of the original's, its maximum
+  too; `count` makes that many copies, each a world Actor of its own that ends as one does: `{copyTarget: {hitPoints:
+  {type: "constant", value: 1}}, count: 3}`. Use `hitPoints` or a rule multiplying the maximum, not both.
+- **Shape.** `copyTarget: true | {pools?: {<pool family>: "full" | "empty"}, hitPoints?, temporaryHitPoints?}`, in place of `actorRef` or `choiceId`
   (validation wants exactly one). A family names a pool id equal to it or starting with `<family>.`, so `spell-slot`
   covers `spell-slot.1` to `.9` and `spell-slot.pact`. A pool not named keeps the original's value (Q137 (b)). A copy is
-  one creature changed by its rules and system: `count` other than 1, `counts`, `fromKilled`, `bonuses` and `match` are
+  changed by its rules and system: `counts`, `fromKilled`, `bonuses` and `match` are
   refused beside it rather than ignored. The Action Builder shows it as Advanced only.
 - **What it becomes.** `summon.system` (system data merged into the copy, never `companion`) is read for a copy only, and
   validation refuses it on any other summon. `summon.rules` are rule elements, made into one active feature named after the

@@ -165,6 +165,21 @@ test("a payment rebased at commit finds a restored counted resource by its actor
   assert.deepEqual([full.ok, full.code], [false, "RESOURCE_FULL"]);
 });
 
+test("a restore of Hit Dice of any size gives back the largest spent first, within what is spent", () => {
+  const veteran = actorSystem({pools: [{id: "hit-die.d6", value: 1, max: 4}, {id: "hit-die.d10", value: 1, max: 3}]});
+  const none = {ok: true, updates: {}, payments: []};
+  const regain = (system, restore) => withResourceRestores(system, none, [{resourceId: "hit-die", ...restore}]);
+  assert.deepEqual(regain(veteran, {amount: 1}).updates, {"system.pools.1.value": 2});
+  assert.deepEqual(regain(veteran, {amount: 3}).updates, {"system.pools.1.value": 3, "system.pools.0.value": 2});
+  assert.deepEqual(regain(veteran, {amount: 99}).updates, {"system.pools.1.value": 3, "system.pools.0.value": 4});
+  assert.deepEqual(withResourceRestores(veteran, none, [{resourceId: "hit-die", amount: 2}, {resourceId: "hit-die", amount: 2}]).updates,
+    {"system.pools.1.value": 3, "system.pools.0.value": 3}, "a second one goes on from the first");
+  const rested = actorSystem({pools: [{id: "hit-die.d8", value: 5, max: 5}]});
+  assert.equal(regain(rested, {amount: 1, refuseWhenFull: true}).code, "RESOURCE_FULL");
+  assert.equal(regain(rested, {amount: 1}).updates["system.pools.0.value"], 5);
+  assert.deepEqual(regain(actorSystem({pools: []}), {amount: 1}).updates, {}, "a creature with no Hit Dice regains none");
+});
+
 test("movement rebased at commit is checked against its Speed again: a move or a lowered Speed since planning refuses it", () => {
   const walker = actorSystem({resources: {movement: {value: 30, max: 30, spent: 0}}});
   const move = createActorResourceMutationPlan(walker, {resources: [{resourceId: "economy.movement", amount: 20}]});

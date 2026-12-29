@@ -333,6 +333,20 @@ faces instead: dnd5e's "(@scaling)d6" (2024 Staff of Striking: "1d6 Force damage
 Spending 0 (2026-10-31) removes the listed components: Lay on Hands used only for Restoring Touch's conditions heals
 nothing.
 
+**Dice divided over an Action's parts (2026-12-29).** With `faces` and no `resourceId` the dice cost nothing: "5d6, divided
+as you choose between the fire and the healing" is a `number` choice for each part, the later one's `max` leaving what the
+earlier took (bounds reading earlier choices, below; a part given 0 is removed):
+
+```json
+[{"id": "fire", "type": "number", "label": "Fire dice", "required": true, "min": 0, "max": 5,
+  "effects": [{"type": "spendAmount", "faces": 6, "collection": "damage", "componentIds": ["fire"]}]},
+ {"id": "mend", "type": "number", "label": "Healing dice", "required": true, "min": 0,
+  "max": {"type": "subtract", "terms": [5, {"type": "context", "path": "choices.fire.value"}]},
+  "effects": [{"type": "spendAmount", "faces": 6, "componentIds": ["mend"]}]}]
+```
+
+Dice of a pool are divided the same way, each choice naming its `resourceId`.
+
 **Dice off the damage (2026-12-06).** `collection: "reduceDamage"` with `resourceId` and `faces` makes the amount that
 many dice of `faces` in the Action's `rider.reduceDamage.dice` (its `bonus` kept), paid from the pool: a reaction's
 rolled reduction (reactions.md, Stone's Endurance) of as many dice as its user spends. Spending 0 removes the reduction.
@@ -560,6 +574,13 @@ its pool so: options valued at the spell's level and up, each above the first ad
   chosen: `configuration: [{id: "glow", type: "select-one", required: true, options: [{id: "20", label: "20 feet",
   value: "20"}, {id: "40", label: "40 feet", value: "40"}], effects: [{type: "bindChoice"}]}]` with the effect's rule
   `{type: "GrantLight", data: {bright: "{{glow}}", dim: "{{glow}}"}}`.
+- **`optionsFrom: {type: "pools", amount?, amountExpression?, items?}`** (2026-12-29) on a `select-one` choice lists the
+  Items of its creature with a spent pool (one a `GrantResource` rule of the Item, or of an Action it brought, gives),
+  worked out whenever the Action is read (`withSpentPools`); the picked one regains `amount` (1 by default) or
+  `amountExpression` (dice are rolled) of that pool, as a `restore` effect. `items` keeps it to the Items a predicate over
+  `type`, `identifier`, `rarity` and `pool` holds for: `{"id": "refill", "type": "select-one", "label": "Item", "required": true,
+  "options": [], "optionsFrom": {"type": "pools", "amount": 1, "items": {"equals": {"path": "type", "value": "gear"}}}}`.
+  shortcut: its user's own Items only; a target's pools need a restore on the target.
 - **`optionsFrom: {type: "spells", slotChoice?, actions?}`** (wave D A10) on a `select-one` choice lists its creature's
   own spells whenever the Action is read (`withOwnSpells`), by Item id, so a forged id is refused as the weapons choice
   refuses one. A spell is listed when it is an active Action Item tagged `spell`, not unprepared (`isUnprepared`), not

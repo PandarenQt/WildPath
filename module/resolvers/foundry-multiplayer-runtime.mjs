@@ -6,6 +6,7 @@ import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
+import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
@@ -114,6 +115,7 @@ import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
+import {attackCounts} from "./action-resolver.mjs";
 import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
@@ -206,7 +208,9 @@ export function registerFoundryV14MultiplayerResolution({
   const endings = {fromUuid: uuid => globalThis.fromUuid?.(uuid) ?? null, endArea: region => areas.end(region),
     endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds),
     dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
-    turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds)};
+    turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds),
+    repeatSaves: (actor, token, effectIds) => automation.repeatSaves(actor, token, effectIds)
+      .catch(error => logger.warn("Wild Path | A repeated save failed", error))};
   // Read as an Action completes: the adapters below are built after the coordinator.
   const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
@@ -444,7 +448,7 @@ export function registerFoundryV14MultiplayerResolution({
   onTimePassed("Contagion", () => contagions.onWorldTime());
   // A condition's damage at turn start (Bleeding), resolved like any other damage (reactions, rescue, dying).
   const turnDamage = createFoundryTurnDamage({game, coordinator, logger, resolveAction});
-  game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, contagions};
+  game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, endEffectsAtTurnEnd, contagions};
   // 2024: an Incapacitated creature's concentration ends; everything it sustains ends with it (active GM).
   globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game, areas).catch(stepFailed("EndConcentration")));
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, _changed, options, userId) => void dying.onEffectChanged(effect, options, userId));
@@ -1834,10 +1838,12 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * `control: "hostile"` leaves those same creatures where they stand, no one's and turned on their summoner (`turnSummons`).
  * `ownAreas` ends its user's own lasting areas, whatever it targets (all with true, else those of the Actions with one of
  * its tags), through `endOwnAreas`; with `on`, only when some target's save had that outcome.
+ * `instead` leaves the effects it picks: they repeat their own save now, through `repeatSaves` (not awaited: it may wait
+ * on a prompt), or last longer (`addTime`).
  * `summonedBy` keeps either to the creatures an Action with one of those tags summoned (the summon flag's `tags`: `id:<action id>`).
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
-  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null, turnSummons=null}={}) {
+  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null, turnSummons=null, repeatSaves=null}={}) {
   const ends = state?.actionDefinition?.ends;
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
@@ -1896,7 +1902,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       if ( summons.length ) await dismissSummon(scene, summons.map(other => other.id));
       summons.forEach(dismissed);
     }
-    if ( endSummon && ownSummon && Number.isFinite(limit) && Number.isFinite(summoned)
+    if ( endSummon && ownSummon && !ends.instead && Number.isFinite(limit) && Number.isFinite(summoned)
       && await dispels({effect: {name: token.name}, level: summoned}) ) {
       await endSummon(scene, [token.id]);
       dismissed(token);
@@ -1916,7 +1922,8 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       if ( (metadata.tags ?? []).some(tag => tags.has(tag)) || (ends.contagions && metadata.contagion) ) ids.push(effect.id);
       else if ( Number.isFinite(limit) && Number.isFinite(level) ) {
         if ( level <= limit ) ids.push(effect.id);
-        else beyond.push({actor, effect, level});
+        // Its caster's check is to end a spell: `instead` picks only those within the level.
+        else if ( !ends.instead ) beyond.push({actor, effect, level});
       }
     }
     // `statuses`: each effect giving one of them, or given by the Action of that id, with every other effect its use gave from the same source (its effect
@@ -1926,6 +1933,13 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     for ( const effect of actor.effects ) if ( groups.has(effectGroupKey(effect)) && !ids.includes(effect.id) ) ids.push(effect.id);
     // Above the level it was cast at: its caster's check for each.
     for ( const entry of beyond.filter(entry => entry.actor === actor) ) if ( await check(entry) ) ids.push(entry.effect.id);
+    if ( ends.instead ) {
+      if ( !ids.length ) continue;
+      const updates = ends.instead.addTime ? ids.map(id => lengthened([...actor.effects].find(effect => effect.id === id), ends.instead.addTime)).filter(Boolean) : [];
+      if ( updates.length ) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
+      if ( ends.instead.repeatSave ) void repeatSaves?.(actor, token, ids);
+      continue;
+    }
     for ( const effect of actor.effects ) if ( ids.includes(effect.id) ) endedNames.push(token?.hidden ? effect.name : `${effect.name} (${token?.name ?? actor.name})`);
     if ( ids.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
     ended[actor.uuid] = ids;
@@ -1969,6 +1983,18 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
   if ( beyond.length ) await globalThis.ChatMessage?.create?.({content: beyond.map(entry => `<p>${escape(line(entry))}</p>`).join(""),
     whisper: game?.users?.filter?.(user => user.isGM)?.map?.(user => user.id) ?? []});
   return ended;
+}
+
+/**
+ * The update that makes an effect last `time` longer from when it began, or null for one with no counted length (or one
+ * counted in single turns). In its own unit where that stays whole, else in seconds.
+ */
+function lengthened(effect, time) {
+  const {value, units} = effect._source?.duration ?? effect.duration ?? {};
+  const unit = (units === "turns") ? 0 : durationSeconds({value: 1, units});
+  if ( !unit || !Number.isFinite(value) ) return null;
+  const more = durationSeconds(time) / unit;
+  return {_id: effect.id, duration: Number.isInteger(more) ? {value: value + more, units} : {value: (value + more) * unit, units: "seconds"}};
 }
 
 /** Text as it reads in a chat card's HTML. */
@@ -2240,7 +2266,8 @@ const idsOf = target => ({actorId: target?.actorId ?? null, tokenId: target?.tok
  * `metamagic:<option>`; actionTags' `heals` when it restores Hit Points other than Temporary Hit Points: Starry Form's
  * Chalice); its targets; its definition id, cast level and resolution id; and what it dealt after defenses (damageFacts:
  * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it, and what
- * its own healing gave (`healing`, healingFacts; absent when it healed nobody), a reward or a shared healing with a plan of its own apart.
+ * its own healing gave (`healing`, healingFacts; absent when it healed nobody), a reward or a shared healing with a plan of its own apart; and of
+ * its attacks at its first target, the one a `trigger-target` acts on, how many hit and missed (`hitsOnTarget`, `missesOnTarget`).
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
@@ -2248,10 +2275,11 @@ export function actionCompletedEvent({state}={}) {
   const cast = tags.includes("spell") && !isFollowUp(definition);
   // Its own healing alone carries what it comes from (healingMetadata).
   const healing = healingFacts(healingPlansOf(state).filter(({plan}) => plan?.metadata?.healingTags));
+  const {hitNumber: _number, ...counts} = attackCounts(state?.results?.attackResolution, state?.targets?.[0]);
   return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
   targets: (state?.targets ?? []).map(idsOf),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
-    resolutionId: state?.id ?? null, ...damageFacts(dealtDamageResults(state)), ...(healing ? {healing} : {})}};
+    resolutionId: state?.id ?? null, ...counts, ...damageFacts(dealtDamageResults(state)), ...(healing ? {healing} : {})}};
 }
 
 /** A resolution's healing plans, `{target, targetRef, plan}`, as they committed. */
@@ -2885,7 +2913,8 @@ export async function grantChosenItems({options, state}={}, deps={}) {
  * A spell cast into gear (`storeSpell`: Ring of Spell Storing): the spell its `choiceId` choice picked, at the level its
  * slot paid, joins the gear that brought this Action (its `grantedBy`) as a held spell (heldSpellEntry), in the gear's
  * `grantedActions` and as an Action Item of its creature, while the gear's held levels with it fit `capacity`; otherwise
- * "the spell is expended without effect" (the GM is told). Returns the created Items, or null.
+ * "the spell is expended without effect" (the GM is told). With `replaces` the spells it held go once it fits alone.
+ * Returns the created Items, or null.
  */
 export async function storeHeldSpell({options, state}={}, {randomID=globalThis.foundry?.utils?.randomID}={}) {
   const spec = state?.actionDefinition?.storeSpell;
@@ -2895,12 +2924,16 @@ export async function storeHeldSpell({options, state}={}, {randomID=globalThis.f
   const spell = actor.items?.get?.(chosenFormRef({choiceId: spec.choiceId}, state.configuration?.choices) ?? "") ?? null;
   const level = Number(state.configuration?.castingLevel);
   if ( !gear || !spell?.system?.definition || !Number.isInteger(level) ) return null;
-  if ( (heldLevels(gear) + level) > spec.capacity ) {
+  if ( ((spec.replaces ? 0 : heldLevels(gear)) + level) > spec.capacity ) {
     gmNotice("WILDPATH.NOTICE.HeldSpellFull", {gear: gear.name, name: spell.name, level});
     return null;
   }
   const entry = heldSpellEntry(spell, actor, level, {gear, randomID});
-  await gear.update({"flags.wildpath.grantedActions": [...(gear.flags?.wildpath?.grantedActions ?? []), entry]});
+  const carried = gear.flags?.wildpath?.grantedActions ?? [];
+  const gone = new Set(spec.replaces ? carried.map(each => each?.system?.definition).filter(definition => definition?.held).map(definition => definition.id) : []);
+  await gear.update({"flags.wildpath.grantedActions": [...carried.filter(each => !gone.has(each?.system?.definition?.id)), entry]});
+  const replaced = gone.size ? [...actor.items].filter(item => (item.flags?.wildpath?.grantedBy === gear.id) && gone.has(item.system?.definition?.id)) : [];
+  if ( replaced.length ) await actor.deleteEmbeddedDocuments("Item", replaced.map(item => item.id));
   return actor.createEmbeddedDocuments("Item", [{...entry, flags: {wildpath: {grantedBy: gear.id}}}]);
 }
 
@@ -2980,7 +3013,7 @@ async function inPlaceRecord(state, token, actor, fromUuid) {
 /** What a transform's creature keeps and takes of its form, as `WildPathActor#transform` reads it. */
 const transformationPolicy = spec => ({...(spec.takes ? {takes: spec.takes} : {}), ...(spec.keepItemTypes ? {keepItemTypes: spec.keepItemTypes} : {}),
   ...(spec.keepsSpellcasting ? {keepsSpellcasting: true} : {}), ...(spec.status ? {status: spec.status} : {}),
-  ...(Array.isArray(spec.copies) ? {copies: spec.copies} : {}), ...((spec.hitPoints === "form") ? {hitPoints: "form"} : {})});
+  ...(Array.isArray(spec.copies) ? {copies: spec.copies} : {}), ...(["form", "fresh"].includes(spec.hitPoints) ? {hitPoints: spec.hitPoints} : {})});
 
 /** A creature's level, else its Challenge Rating: what a form's Challenge Rating may not exceed (Polymorph, Shapechange). */
 const creatureRank = creature => Number(creature?.system?.details?.level ?? creature?.system?.details?.threat) || 0;
@@ -4350,7 +4383,7 @@ async function foundryActionController({action, actor, intent, sender, game, acc
  * (Death Ward) ends, and a phase that did (a mythic creature's) begins.
  */
 export async function endEffectsAfterAction(event, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
-  await endEffectsWhenAttacked(event, {fromUuid});
+  await endEffectsWhenAttacked(event, {fromUuid, game});
   await spendDecoys(event, {fromUuid});
   await endEffectsWhenSaved(event, {fromUuid});
   await endEffectsWhenDamaged(event, {fromUuid});
@@ -4860,7 +4893,65 @@ export async function spendDecoys({state}={}, {fromUuid=globalThis.fromUuid}={})
   return changed;
 }
 
-export async function endEffectsWhenAttacked({state, options}, {fromUuid}) {
+/** The effects on `holder` that `ends` picks and `giver` gave; whose they are is asked only of a creature with one. */
+function marksFrom(holder, giver, game, ends) {
+  return collectionContents(holder.effects).some(ends) ? effectsFrom(holder, giver, game).filter(ends) : [];
+}
+
+/**
+ * The marks its attacker gave (`attacked`, the creatures it attacked): `sourceAttacksOther` ends one whose creature is not
+ * the only one attacked, on any creature; for `sourceTurnWithoutAttack`, the creatures attacked this combat turn are kept
+ * on the attacker (`flags.wildpath.attackedTurn`, `{turn, actors}`) until its turn ends (endEffectsAtTurnEnd), marked or
+ * not, as a mark may be given after the attack. One this attack has just given stays.
+ */
+async function markAttacks(attacker, attacked, {ends, appliedNow, game}) {
+  if ( !game || !attacker?.uuid || !attacked.length ) return [];
+  const ended = [];
+  for ( const holder of new Set([...attacked, ...creaturesWithEffects(game)]) ) {
+    if ( attacked.every(({uuid}) => uuid === holder.uuid) ) continue;
+    const marks = marksFrom(holder, attacker, game, effect => ends(effect, "sourceAttacksOther", appliedNow(effect)));
+    if ( marks.length ) ended.push(...await endEffects(holder, marks.map(effect => ({effect, when: "sourceAttacksOther"}))));
+  }
+  const turn = combatTurnKey(attacker, game);
+  const now = attacked.map(({uuid}) => uuid);
+  const record = attacker.flags?.wildpath?.attackedTurn;
+  const earlier = (record?.turn === turn) ? normalizeArray(record.actors) : [];
+  if ( turn && now.some(uuid => !earlier.includes(uuid)) ) {
+    await attacker.setFlag?.("wildpath", "attackedTurn", {turn, actors: [...new Set([...earlier, ...now])]});
+  }
+  return ended;
+}
+
+/**
+ * As a combatant's turn ends, on the GM who runs it: the marks it gave whose creature it did not attack this turn
+ * (`sourceTurnWithoutAttack`), and the effects on it whose giver stands more than `feet` away (`turnEndFar`), measured as
+ * endEffectsBeyondGiver does: a giver with no Token on its Scene is not judged.
+ */
+export async function endEffectsAtTurnEnd({combatant, context}, {game=globalThis.game}={}) {
+  const {actor, combat} = combatant ?? {};
+  if ( !actor?.uuid ) return [];
+  // The combat has already passed on, so the turn is the one that ended.
+  const record = actor.flags?.wildpath?.attackedTurn;
+  const attacked = (record?.turn === `${combat?.id}:${context?.round}:${context?.turn ?? 0}`) ? normalizeArray(record.actors) : [];
+  const ended = [];
+  for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
+    if ( attacked.includes(holder.uuid) ) continue;
+    const marks = marksFrom(holder, actor, game, effect => endsOn(effect, "sourceTurnWithoutAttack"));
+    if ( marks.length ) ended.push(...await endEffects(holder, marks.map(effect => ({effect, when: "sourceTurnWithoutAttack"}))));
+  }
+  const token = combatant.token ?? null;
+  const far = collectionContents(actor.effects).filter(effect => {
+    const feet = Math.min(...effectEndings(effect).filter(ending => ending.when === "turnEndFar").map(ending => Number(ending.feet)));
+    const giver = Number.isFinite(feet) ? effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid : null;
+    const apart = giver ? collectionContents(token?.parent?.tokens).filter(other => other.actor?.uuid === giver)
+      .map(other => tokenDistance(token, other, {committed: true})).filter(distance => distance !== null) : [];
+    return (apart.length > 0) && (Math.min(...apart) > feet);
+  });
+  if ( far.length ) ended.push(...await endOnce(actor, far.map(effect => ({effect, when: "turnEndFar"}))));
+  return ended;
+}
+
+export async function endEffectsWhenAttacked({state, options}, {fromUuid, game=globalThis.game}) {
   const attacked = new Map();
   for ( const result of state?.results?.attackResolution?.results ?? [] ) {
     const tokenId = result?.target?.tokenId;
@@ -4899,6 +4990,7 @@ export async function endEffectsWhenAttacked({state, options}, {fromUuid}) {
   const hitAny = [...attacked.values()].some(Boolean);
   const own = (effect, when) => ends(effect, when, appliedNow(effect));
   if ( attacker ) await end(attacker, effect => (own(effect, "attacks") ? "attacks" : null) ?? ((hitAny && own(effect, "hits")) ? "hits" : null));
+  ended.push(...await markAttacks(attacker, [...attacked.keys()].map(id => scene?.tokens?.get(id)?.actor).filter(Boolean), {ends, appliedNow, game}));
   return ended;
 }
 

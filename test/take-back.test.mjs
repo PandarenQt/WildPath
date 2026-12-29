@@ -255,6 +255,18 @@ test("a spell Dispel Magic ended is back; a form or a summoned creature it ended
   assert.equal(caster.system.pools[0].value, 2);
 });
 
+test("an effect an Action made last longer (ends.instead) has its old length back", async t => {
+  const {ally, takeBack, use, setAfter} = table(t);
+  const [haste] = await ally.createEmbeddedDocuments("ActiveEffect", [{...HASTE, duration: {value: 1, units: "minutes"}}]);
+  Object.defineProperty(haste, "duration", {get: () => haste.toObject().duration});
+  ally.updateEmbeddedDocuments = async (_type, updates) => { for ( const {_id, ...data} of updates ) await ally.effects.find(effect => effect.id === _id).update(data); };
+  setAfter(event => endEffectsOnTargets(event, {game: globalThis.game}));
+  const id = await use({...DISPEL, ends: {spells: 9, instead: {addTime: {value: 1, units: "minutes"}}}}, [ally]);
+  assert.equal(haste.duration.value, 2);
+  assert.equal((await takeBack.take(id)).ok, true);
+  assert.equal(haste.duration.value, 1);
+});
+
 test("a creature back in its own body keeps its own Hit Points", async t => {
   const {caster, ally, takeBack, use, setAfter} = table(t);
   ally.system.resources.health = {value: 14, max: 20, temp: 0};

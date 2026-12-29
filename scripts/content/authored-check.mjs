@@ -33,7 +33,7 @@ const isObject = value => Boolean(value) && (typeof value === "object") && !Arra
 const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep", "levelByResourceId"]);
 /** Rows of damage, and what a choice or one of its options can bring. */
 const DAMAGE_ROWS = ["damage", "sourceDamage", "rider.damage"];
-const CHOICE_EFFECT_KEYS = "effect effects damage healing check range duration concentration tags statuses ruleElements from to pools pools.resourceId pools.faces levelChoiceId baseLevel perLevel level min max amount "
+const CHOICE_EFFECT_KEYS = "effect effects damage healing check range duration concentration tags statuses ruleElements from to pools pools.resourceId pools.faces levelChoiceId baseLevel perLevel level min max amount amountExpression "
   + "componentIds collection dice dice.number dice.faces bonus";
 /** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use, by rule type, or by where in an Action. */
 const ALSO_READ_AT = {
@@ -58,10 +58,10 @@ const ALSO_READ_AT = {
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet from",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
-  Action: "targetChoice.count longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
-    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control "
+  Action: "targetChoice.count longUse longUse.value longUse.units replacesAttack storeSpell.replaces configuration.maxValue configuration.optionsFrom.amount configuration.optionsFrom.amountExpression configuration.optionsFrom.items sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression check.against check.dc.against check.contest.tie check.dc.valueExpression.creature check.dc.valueExpression.value "
+    + "draw.bonus uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression push.impact.effects push.success push.failedBy push.failedBy.by push.failedBy.distance push.up ends.ownAreas ends.summonedBy ends.control ends.instead ends.instead.repeatSave ends.instead.addTime ends.instead.addTime.value ends.instead.addTime.units "
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
-    + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
+    + "summon.copyTarget.hitPoints summon.copyTarget.temporaryHitPoints summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet summon.fades "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all reduceDamage.afterResistance leaveAt critical redirectDamage.share redirectDamage.damageType "
     + ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"].map(key => `${key}.multiply`).join(" "),
@@ -109,6 +109,7 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
+  "(hits|misses)OnTarget", "hitNumber", "event.data.(hits|misses)OnTarget",
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "fromSource.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
   "attack.(firstTurn|firstInOrder|attackedThisTurn|longRange|movedToward|helpedByAlly|attackerSubtype|attackerSize)", "attack.target(Size|LargerBy|Concentrating)", "firstInOrder", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
   "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.(fromSource|fromSaver|resists|immuneTo).<id>",
@@ -341,7 +342,7 @@ export function checkEntry(document, source, entry, known, others={}) {
   }
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
   const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves", "attacks", "standing", "mounting", "crawling"]);
-  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|temporary-hit-points|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
+  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|temporary-hit-points|hit-die(?:\.d\d+)?)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);
   if ( (document.system?.attunement === "required") && items.some(item => item.type === "feature") && !items.some(item => item.type === "gear") ) checks.push("it needs attunement and converted to a feature, which nobody attunes to: its rules count without it, and an AttunementRequirement asks nobody: say it in byHand");

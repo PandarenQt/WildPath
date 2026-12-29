@@ -65,6 +65,8 @@ interface SummonFlag extends LastingClock {casterUuid: string; kind: string; rou
   tags?: string[];
   /** What sends it away early (`summon.endsWhen`, read as an effect's), and the gear it came from (withCarrier). */
   endsWhen?: unknown; metadata?: {fromItem?: string};
+  /** Where it appeared, for its `placeFar` ending. */
+  placed?: {x: number; y: number; elevation: number};
   /** The rounds its creature still stays once its spell has ended (`summon.fades`); null while it fades. */
   fades?: number | null;
   /** The compendium creature it was imported from, so a Token brought back (undo) with its import gone imports it again. */
@@ -299,7 +301,7 @@ export function summonInitiative(spec: {initiative?: string; controllerCosts?: u
  * What a copy (`summon.copyTarget`) becomes: its pools' fill by family, and the rules and system data it is given; and
  * whether its Tokens leave at its death (`leavesAtDeath`, on its prototype Token too).
  */
-export interface CopySpec {copyTarget?: boolean | {pools?: Record<string, "full" | "empty">}; rules?: Data[]; system?: Data;
+export interface CopySpec {copyTarget?: boolean | {pools?: Record<string, "full" | "empty">; hitPoints?: unknown; temporaryHitPoints?: unknown}; rules?: Data[]; system?: Data;
   leavesAtDeath?: boolean}
 
 /** The flags a copy keeps: what it is (its source and conversion) and the level it was summoned at, which its rules read. */
@@ -625,20 +627,30 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
    * A copy of a target Token's creature (copiedActorData), named "{its Token's name} ({the Action})". It is built in memory
    * first (an unsaved Foundry Actor is prepared as it is made), so it is created once, already at its own maxima: its
    * Hit Points after its rules (a Simulacrum's halving) and the pools `copyTarget.pools` fills; with its id chosen here
-   * (keepId), so it is created already naming itself (isCopy).
+   * (keepId), so it is created already naming itself (isCopy). `copyTarget.hitPoints` and `temporaryHitPoints`, worked out
+   * by `amountOf`, replace its own: its base makes up the difference to the maximum its other parts give.
+   * shortcut: a rule multiplying its Hit Point maximum still multiplies that; give one or the other.
    */
-  async function copyActor(token: SummonToken, flag: SummonFlag, {spec, disposition, label}: {spec: CopySpec; disposition: number | null; label: string}) {
+  async function copyActor(token: SummonToken, flag: SummonFlag, {spec, disposition, label, amountOf}: {spec: CopySpec; disposition: number | null;
+    label: string; amountOf: (expression: unknown) => number}) {
     type Prepared = Parameters<typeof filledCopyData>[1];
     const ActorClass = (globalThis as unknown as {CONFIG: {Actor: {documentClass: (new (data: Data) => Prepared)
       & {create(data: Data, operation: Data): Promise<SummonActor>}}}}).CONFIG.Actor.documentClass;
     const name = game.i18n?.format("WILDPATH.SUMMON.CopyName", {name: token.name ?? "", action: label}) ?? String(token.name ?? "");
     const data = copiedActorData((token.actor as unknown as SummonActor).toObject(), {name, img: token.texture?.src, label, flag, disposition, spec});
-    const pools = (typeof spec.copyTarget === "object") ? spec.copyTarget.pools : undefined;
+    const {pools, hitPoints, temporaryHitPoints} = (typeof spec.copyTarget === "object") ? spec.copyTarget : {};
     const id = (globalThis as {foundry?: {utils?: {randomID(): string}}}).foundry?.utils?.randomID();
     if ( !id ) throw new Error("Wild Path | a copy needs foundry.utils.randomID for its own id.");
     data._id = id;
     (data.flags as {wildpath: Data}).wildpath.summonCopy = id;
-    return ActorClass.create(filledCopyData(data, new ActorClass(data), pools), {keepId: true});
+    let prepared = new ActorClass(data);
+    const health = (data.system as {resources?: {health?: {base?: number; temp?: number}}}).resources?.health;
+    if ( health && (hitPoints != null) ) {
+      health.base = (Number(health.base) || 0) + Math.max(amountOf(hitPoints), 1) - (Number(prepared.system?.resources?.health?.max) || 0);
+      prepared = new ActorClass(data);
+    }
+    if ( health && (temporaryHitPoints != null) ) health.temp = Math.max(amountOf(temporaryHitPoints), 0);
+    return ActorClass.create(filledCopyData(data, prepared, pools), {keepId: true});
   }
 
   /** Whether someone other than a GM has `ownership` of a document. */
@@ -798,7 +810,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const castingLevel = (state?.configuration as {castingLevel?: number | null} | undefined)?.castingLevel;
     const level = Number(castingLevel ?? spec.spellLevel) || 0;
     const byOption = spec.counts?.find(entry => entry.actorRef === ref)?.count;
-    const counted = killed ? killed.length : copied ? 1 : (byOption == null) ? (Number(spec.count) || 1)
+    const counted = killed ? killed.length : (byOption == null) ? (Number(spec.count) || 1)
       : Math.floor(Number((typeof byOption === "object") ? evaluate(atLevel(byOption, level), {actor: caster, actorSystem: caster.system}).value
         : byOption) || 0);
     if ( counted < 1 ) {
@@ -853,22 +865,26 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const disposition = spec.uncontrolled ? null : (casterToken.disposition ?? 0);
     // What takes its source's place is no summon of it: it is whatever its source was, its own summoner's or nobody's.
     const flag: SummonFlag | undefined = copied ? {...summon, of: copied.actor!.uuid} : spec.replacesSource ? casterToken.flags?.wildpath?.summon : summon;
-    const creature = copied ? await copyActor(copied, flag!, {spec, disposition, label: definition?.label ?? base.name ?? ""}) : base;
+    // Each copy is an Actor of its own.
+    const creatures: SummonActor[] = [];
+    const amountOf = (expression: unknown) => Math.floor(Number(evaluate(atLevel(expression, level), {actor: caster, actorSystem: caster.system}).value) || 0);
+    const leashed = effectEndings({endsWhen: spec.endsWhen}).some((ending: {when: string}) => ending.when === "placeFar");
     let tokens: SummonToken[];
     try {
+      for ( const _offset of copied ? offsets : [] ) creatures.push(await copyActor(copied!, flag!, {spec, disposition, label: definition?.label ?? base.name ?? "", amountOf}));
       // `leavesAtDeath`: the dying adapter's settle dismisses it once it dies (dying-and-death.md).
-      const data = await Promise.all(offsets.map(async offset => (await creature.getTokenDocument({...scene.grid.getTopLeftPoint(offset),
+      const data = await Promise.all(offsets.map(async (offset, index) => (await (creatures[index] ?? base).getTokenDocument({...scene.grid.getTopLeftPoint(offset),
         actorLink: Boolean(copied), ...((disposition === null) ? {} : {disposition}),
         ...squares, ...(spec.replacesSource ? {hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0,
           ...(casterToken.level ? {level: casterToken.level} : {})} : {}),
-        flags: {wildpath: {...(flag ? {summon: flag} : {}), ...(sized ? {size: sized.size} : {}),
+        flags: {wildpath: {...(flag ? {summon: leashed ? {...flag, placed: {...scene.grid.getTopLeftPoint(offset), elevation: spec.replacesSource ? Number(casterToken.elevation) || 0 : 0}} : flag} : {}), ...(sized ? {size: sized.size} : {}),
           ...(ownSized ? {ownSize: {width: ownSized.squares, height: ownSized.squares, size: ownSized.size}} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
         {parent: scene})).toObject()));
-      const {appendNumber} = (creature.prototypeToken ?? {}) as {appendNumber?: boolean};
+      const {appendNumber} = (base.prototypeToken ?? {}) as {appendNumber?: boolean};
       tokens = await scene.createEmbeddedDocuments("Token", (appendNumber && !copied) ? numberApart(data, scene.tokens) : data);
     } catch ( error ) {
       // A copy whose Token was never placed is no one's: its Actor goes too, as nothing else would ever remove it.
-      if ( copied ) await (creature as {delete?(): Promise<unknown>}).delete?.();
+      for ( const creature of creatures ) await (creature as {delete?(): Promise<unknown>}).delete?.();
       throw error;
     }
     // Each summon is its caster's: every Player who owns the caster commands it. One `uncontrolled` (Pipes of the Sewers'
@@ -1063,7 +1079,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
 
   /**
    * A finished move that leaves a summon and its summoner more than its `sourceFar` ending's feet apart, whoever moved,
-   * sends it away. Measured to the nearest of its summoner's Tokens on its Scene; with none there it is not judged.
+   * or that takes it more than its `placeFar` ending's feet from where it appeared, sends it away. Measured to the nearest of its summoner's Tokens on its Scene; with none there it is not judged.
    */
   async function onMoved(event: {type?: string; data?: {tokenRef?: string}} | null | undefined) {
     if ( !["movement.completed", "movement.interrupted"].includes(String(event?.type)) || !isActiveGM() ) return;
@@ -1074,7 +1090,10 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const far = [...scene.tokens].filter(token => {
       const flag = token.flags?.wildpath?.summon;
       if ( !flag?.endsWhen || ((token.id !== mover.id) && (flag.casterUuid !== mover.actor!.uuid)) ) return false;
-      const feet = Math.min(...(effectEndings(flag) as Array<{when: string; feet?: number}>).filter(ending => ending.when === "sourceFar").map(ending => Number(ending.feet)));
+      const within = (when: string) => Math.min(...(effectEndings(flag) as Array<{when: string; feet?: number}>).filter(ending => ending.when === when).map(ending => Number(ending.feet)));
+      const there = flag.placed ? Object.create(token, {_source: {value: flag.placed}}) as never : null;
+      if ( there && ((tokenDistance(token as never, there, {committed: true}) ?? 0) > within("placeFar")) ) return true;
+      const feet = within("sourceFar");
       const apart = [...scene.tokens].filter(other => other.actor?.uuid === flag.casterUuid)
         .map(other => tokenDistance(token as never, other as never, {committed: true})).filter((distance): distance is number => distance !== null);
       return Number.isFinite(feet) && (apart.length > 0) && (Math.min(...apart) > feet);

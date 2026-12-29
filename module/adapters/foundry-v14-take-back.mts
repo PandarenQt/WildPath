@@ -42,7 +42,7 @@ interface Card {id: string; flags?: {wildpath?: {resolutionId?: string; takenBac
 const HEALTH = "system.resources.health.value";
 const DEATH_SAVES = "system.deathSaves";
 /** What the steps after an Action note on a creature: what would refuse or change using it again this turn, or a phase begun. */
-const NOTES = ["slotSpellTurn", "attackTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
+const NOTES = ["slotSpellTurn", "attackTurn", "attackedTurn", "drawnTurn", "magicTurn", "quickenedTurn", "onceUsed", "damageTaken", "stableSince", "mythicPhase"];
 // Passed as a copy: Foundry writes the parent and pack onto the operation it gets.
 const UNDO = Object.freeze({wildpath: {rollback: true}});
 /** A deletion that is no ending: its `effect.ended` Triggers don't run. */
@@ -250,7 +250,8 @@ export function createTakeBack({isActiveGM, records, combats=() => [], fromUuidS
       if ( !old ) {
         // The caster's mark of a spell that left nothing standing goes too; one that did keeps the End button.
         if ( concerns(group, data) || (!sustains && flagsOf(data).concentrationMarker) ) await effect.delete({...NOT_ENDED});
-      } else if ( concerns(group, data) && !same(old, data) ) {
+      // What its `ends.instead` lengthened too.
+      } else if ( (group.ends.has(actor.uuid) || concerns(group, data)) && !same(old, data) ) {
         const {_id, ...values} = old;
         await effect.update(values, {...UNDO});
       }

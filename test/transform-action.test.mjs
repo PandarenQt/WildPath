@@ -314,6 +314,27 @@ test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its 
   assert.deepEqual(deleted, ["pattern-charmed", "pattern-incapacitated", "pattern-hypnotized", "frightened"]);
   actor.effects.splice(0, Infinity, ...saved);
 
+  // `instead`: what it picks stays, and repeats its save now or lasts longer.
+  const repeated = [];
+  const updates = [];
+  actor.updateEmbeddedDocuments = async (_type, changes) => updates.push(...changes);
+  actor.effects.push({...effect("rounds", {tags: ["glow"]}), duration: {value: 3, units: "rounds"}},
+    {...effect("hour", {tags: ["glow"]}), duration: {value: 1, units: "hours"}}, {...effect("endless", {tags: ["glow"]}), duration: {value: null, units: "seconds"}});
+  deleted.length = 0;
+  const instead = (what, deps={}) => endEffectsOnTargets({state: state({tags: ["glow"], instead: what})}, {fromUuid, game: {}, ...deps});
+  await instead({addTime: {value: 1, units: "minutes"}});
+  assert.deepEqual(updates, [{_id: "rounds", duration: {value: 13, units: "rounds"}}, {_id: "hour", duration: {value: 3660, units: "seconds"}}]);
+  await instead({repeatSave: true}, {repeatSaves: (who, _token, ids) => repeated.push([who.uuid, ids])});
+  assert.deepEqual([repeated, deleted], [[["Actor.orc", ["rounds", "hour", "endless"]]], []]);
+  // By level it picks spells within it, with no check for one above, and dismisses no summon.
+  const [told, rolled, sent] = [posted.length, checks.length, []];
+  const spirit = {tokens: {get: () => ({id: "orc", actor, name: "Orc", flags: {wildpath: {summon: {castLevel: 1}}}})}};
+  repeated.length = 0;
+  await endEffectsOnTargets({options: {actor: caster(30)}, state: state({spells: 3, instead: {repeatSave: true}})}, {fromUuid: async () => ({parent: spirit}), game: {},
+    endSummon: (_scene, ids) => sent.push(...ids), repeatSaves: (_who, _token, ids) => repeated.push(ids)});
+  assert.deepEqual([repeated, sent, posted.length - told, checks.length - rolled], [[["bless", "haste", "curse"]], [], 0, 0]);
+  actor.effects.splice(-3);
+
   // `on` (Earthquake): only on the targets whose save had that outcome; a save it does not gate without `on`.
   const saving = (success, ends) => ({...state(ends), actionDefinition: {ends, save: {ability: "dexterity"}},
     results: {saveResolution: {results: [{ok: true, success, target: {tokenId: "orc"}}]}}});

@@ -95,6 +95,26 @@ test("hitPoints \"form\": the body's Hit Points become its creature's, its own a
   assert.deepEqual(plain.caster.updates, []);
 });
 
+test("hitPoints \"fresh\": a pool as large as the form's maximum, dropped as the form ends, the stat block never written to", async () => {
+  const {host, caster} = scene();
+  asUser("gm", {forms: [host]});
+  await caster.transform(host, {copies: [], hitPoints: "fresh"});
+  assert.deepEqual(caster.effects[0].flags.wildpath.transformation.hitPoints, {fresh: true, own: {value: 30, temp: 0}, max: 27});
+  assert.deepEqual(caster.updates, [[[27, 0], {notHealing: true}]]);
+  await caster.update({[HEALTH[0]]: 4});
+  await caster.revertTransformation();
+  assert.deepEqual([caster.updates.at(-1), host.updates, host.flags], [[[30, 0], {notHealing: true}], [], undefined]);
+
+  const valid = transform => validateActionDefinition({schemaVersion: 1, id: "action:shift", label: "Shift", costs: {allOf: []},
+    targeting: {type: "self"}, transform}).ok;
+  assert.deepEqual([valid({formRef: "Actor.bear", hitPoints: "fresh"}), valid({choiceId: "form", hitPoints: "fresh"}), valid({formRef: "Actor.bear", hitPoints: "form"}),
+    valid({revert: true, hitPoints: "fresh"}), valid({formRef: "Actor.bear", hitPoints: "fresh", temporaryHealth: "form"})], [true, true, false, false, false]);
+  const calls = [];
+  await applyActionTransformation({options: {actor: {transform: async (_form, policy) => calls.push(policy)}},
+    state: {actionDefinition: {transform: {formRef: host.uuid, hitPoints: "fresh"}}, source: {}}}, {fromUuid: async () => host});
+  assert.deepEqual(calls, [{hitPoints: "fresh"}]);
+});
+
 test("a revert gives the creature its own Hit Points before the deletion, and an owned body what is left, once", async () => {
   const {host, caster, deletes} = await possessing();
   assert.equal(await caster.revertTransformation(), true);

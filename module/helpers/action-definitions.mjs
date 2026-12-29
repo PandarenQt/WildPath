@@ -38,19 +38,21 @@ import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNul
  * unattuned or no longer carried (`itemLost`); its creature's move ended where `where` holds (`place`: `inSunlight`,
  * `inBrightLight`, `environment.<tag>`); or its creature, or its giver (`of: "source"`), gets a condition that includes
  * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's), or only one of `status` (Warding Bond's Unconscious
- * or Dead: "if you drop to 0 Hit Points"); or its creature no longer rides a mount (`dismounts`: "while it is on the nightmare").
+ * or Dead: "if you drop to 0 Hit Points"); or its creature no longer rides a mount (`dismounts`: "while it is on the nightmare");
+ * or its giver attacks a creature other than its own (`sourceAttacksOther`), or ends a turn in which it did not attack its
+ * creature (`sourceTurnWithoutAttack`): a mark; or its creature ends its turn more than `feet` from its giver (`turnEndFar`).
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "damagedByAllyOfSource", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
   "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place", "incapacitated",
-  "dismounts"]);
+  "dismounts", "sourceAttacksOther", "sourceTurnWithoutAttack", "turnEndFar"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
  * Action's tags, endsOn). Not `checks`: a check rolled from the sheet has no Action.
  */
 export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
-  "hits", "saves", "savedBySource", "damaged", "damagedByAllyOfSource", "damages", "forcesSave", "acts", "healed"]);
+  "hits", "saves", "savedBySource", "damaged", "damagedByAllyOfSource", "damages", "forcesSave", "acts", "healed", "sourceAttacksOther"]);
 
 /**
  * When a creature an effect reached repeats the save that let it in (2024: "At the end of each of its turns, the target
@@ -227,7 +229,7 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.scroll === true ? {scroll: true} : {}),
     // A choice filled by chance instead of by its user: a RollTable its use draws, whose result names the option (a Bag of
     // Tricks' creature: {table, choiceId}), or dice whose total falls in an option's `range` (Prismatic Spray's ray:
-    // {formula, choiceId, perTarget, noRepeat}, rolled by the pipeline's draw stage, for each creature with `perTarget`),
+    // {formula, bonus, choiceId, perTarget, noRepeat}, rolled by the pipeline's draw stage, for each creature with `perTarget`),
     // or its user's pick, asked there once its creatures are known ({pick: true, choiceId, perTarget}: Conjure Celestial's light).
     ...(raw.draw ? {draw: normalizePlainComponent(raw.draw)} : {}),
     // Enchants one of its creature's Items (an Artificer's infusion: inventory.md): the Item its `choiceId` choice picked
@@ -347,8 +349,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "grantItems", "A grant names its choice and the Items of each option."));
   }
   if ( definition.storeSpell && !((typeof definition.storeSpell.choiceId === "string") && definition.storeSpell.choiceId
-    && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "storeSpell", "storeSpell is {choiceId, capacity: a whole number of 1 or more}."));
+    && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)
+    && [undefined, true, false].includes(definition.storeSpell.replaces)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "storeSpell", "storeSpell is {choiceId, capacity: a whole number of 1 or more, replaces?: true}."));
   }
   if ( definition.held && !(Number.isInteger(definition.held.level) && (definition.held.level >= 0) && (definition.held.level <= 9)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "held.level", "A held spell's level is a whole number from 0 to 9."));
@@ -390,6 +393,19 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.ends?.summons != null) && (typeof definition.ends.summons !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summons", "summons is true or false."));
   }
+  // `ends.instead`: what it picks stays, and repeats its save now or lasts longer.
+  const instead = definition.ends?.instead;
+  if ( instead != null ) {
+    const {repeatSave, addTime} = isPlainObject(instead) ? instead : {};
+    const one = (Object.keys(instead).length === 1) && ((repeatSave === true) || (Number.isInteger(addTime?.value) && (addTime.value > 0)
+      && (addTime.units !== "turns") && (durationSeconds(addTime) > 0)));
+    if ( !one ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.instead",
+      "instead is {repeatSave: true} or {addTime: {value, units}}, a whole number of seconds, rounds, minutes, hours or days."));
+    if ( !["tags", "statuses", "spells", "contagions"].some(key => definition.ends[key])
+      || ["concentration", "summons", "control", "areas", "ownAreas", "enchantments"].some(key => definition.ends[key]) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.instead", "instead is for the effects tags, statuses, spells or contagions pick, and nothing else."));
+    }
+  }
   // `ends.summonedBy`: of those, only the creatures an Action with one of these tags summoned.
   if ( (definition.ends?.summonedBy != null) && !(((definition.ends.summons === true) || definition.ends.control) && Array.isArray(definition.ends.summonedBy)
     && definition.ends.summonedBy.length && definition.ends.summonedBy.every(tag => (typeof tag === "string") && tag)) ) {
@@ -422,6 +438,13 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
+    if ( choice?.optionsFrom?.type === "pools" ) {
+      const {amount, amountExpression, items} = choice.optionsFrom;
+      const path = `configuration.${index}.optionsFrom`;
+      if ( (amount != null) && !(Number.isInteger(amount) && (amount > 0)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `${path}.amount`, "amount is a whole number of at least 1."));
+      if ( amountExpression != null ) validateValueExpressionShape(amountExpression, `${path}.amountExpression`, errors);
+      if ( items != null ) validatePredicate(items, `${path}.items`, errors);
+    }
     // A weapons choice's `bases` (weapon kinds) is its own.
     for ( const key of (choice?.optionsFrom?.type === "weapons") ? ["notBases"] : ["notBases", "bases"] ) {
       const bases = choice?.optionsFrom?.[key];
@@ -494,7 +517,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const mastered = withWeaponMastery(withAttackLimit(withExtraAttacks(stored, item), actor), actor);
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
-  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(attacking, actor), item), item), actor), actor);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withSpentPools(withOwnSpells(withOwnWeapons(attacking, actor), item), actor), item), actor), actor);
   // A held spell's slot was paid as it was readied: it is cast free at that level, whatever other ways it has.
   const held = (stored !== bound) ? readiedCast(actor) : null;
   const free = definition => (held ? atCastLevel(definition, held.level) : definition);
@@ -724,6 +747,32 @@ function rangeFactor(actor, domains, options) {
   return (actor.getStatistic(domains, options)?.applied ?? [])
     .filter(modifier => [...(modifier.domains ?? [])].some(domain => domains.includes(domain)) && Number.isFinite(modifier.value))
     .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
+}
+
+/**
+ * A choice of an Item whose uses to give back (`optionsFrom: {type: "pools", amount?, amountExpression?, items?}`): its
+ * options are its creature's spent pools an Item of it grants (`GrantResource`), by pool id and named as the Item, each
+ * restoring `amount` (1 by default) or `amountExpression` of it when picked. An Action Item's pool is that of the gear or
+ * feature that brought it. `items` is a predicate over that Item: its `type`, `identifier`, `rarity` and `pool`.
+ */
+function withSpentPools(raw, actor) {
+  const choices = raw?.configuration;
+  if ( !Array.isArray(choices) || !choices.some(choice => choice?.optionsFrom?.type === "pools") ) return raw;
+  const items = [...(actor?.items ?? [])];
+  const spent = new Map();
+  for ( const item of items ) for ( const rule of item.system?.ruleElements ?? [] ) {
+    const pool = (rule?.type === "GrantResource") ? (actor.system?.pools ?? []).find(entry => entry.id === rule.data?.resourceId) : null;
+    if ( !pool || spent.has(pool.id) || !((Number(pool.value) || 0) < (Number(pool.max) || 0)) ) continue;
+    spent.set(pool.id, items.find(entry => entry.id === item.flags?.wildpath?.grantedBy) ?? item);
+  }
+  return {...raw, configuration: choices.map(choice => {
+    if ( choice?.optionsFrom?.type !== "pools" ) return choice;
+    const {amount=1, amountExpression=null, items: wanted=null} = choice.optionsFrom;
+    return {...choice, options: [...spent].filter(([pool, item]) => !wanted || evaluatePredicate(wanted, {type: item.type, pool,
+      identifier: item.flags?.wildpath?.source?.identifier ?? null, rarity: item.system?.rarity || null}).ok)
+      .map(([pool, item]) => ({id: pool, value: pool, label: shownName(item),
+        effects: [{type: "restore", resourceId: pool, amount, ...(amountExpression ? {amountExpression} : {})}]}))};
+  })};
 }
 
 /**
@@ -1753,13 +1802,12 @@ function validateTransform(definition, errors) {
   if ( (transform.status !== undefined) && ((typeof transform.status !== "string") || !transform.status) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.status", "A transform's status is a status id."));
   }
-  // The body's own Hit Points are given back when it ends, so it is a target's body, never a stat block many share.
-  // shortcut: a fixed or chosen form (a Wild Shape that uses the beast's own Hit Points) is refused; give it a fresh
-  // pool each time, and no write back, when one needs it.
-  if ( (transform.hitPoints !== undefined) && ((transform.hitPoints !== "form") || (transform.formFrom !== "target")
-    || (transform.temporaryHealth != null)) ) {
+  // "form": the body's own Hit Points, given back when it ends, so it is a target's body. "fresh": a stat block many share
+  // gives its maximum as a pool of its own each time, never written back.
+  if ( (transform.hitPoints !== undefined) && (!["form", "fresh"].includes(transform.hitPoints) || transform.revert
+    || ((transform.hitPoints === "form") !== (transform.formFrom === "target")) || (transform.temporaryHealth != null)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.hitPoints",
-      "A transform's hitPoints is \"form\", with formFrom \"target\" and no temporaryHealth."));
+      "A transform's hitPoints is \"form\" (with formFrom \"target\") or \"fresh\" (with a fixed or chosen form), without temporaryHealth."));
   }
   // Its ending trades the body's Token and its user's back, so the Action's own swap must have traded them.
   if ( (transform.inPlace !== undefined) && ((transform.inPlace !== true) || (transform.formFrom !== "target") || (definition.swap !== true)) ) {
@@ -1804,8 +1852,11 @@ function validateDeathSaves({deathSaves, save}, errors) {
   }
 }
 
-/** The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, its summoner too far, or damage it takes. */
-const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar", "damaged"]);
+/**
+ * The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, its summoner too far, or damage it
+ * takes; and one of its own, more than `feet` from where it appeared (`placeFar`).
+ */
+const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar", "damaged", "placeFar"]);
 
 function validateSummon(summon, errors) {
   if ( !summon ) return;
@@ -1855,7 +1906,9 @@ function validateSummon(summon, errors) {
   if ( summon.endsWhen != null ) {
     const endings = [summon.endsWhen].flat();
     if ( endings.length && endings.every(ending => SUMMON_ENDS_WHEN.includes(isPlainObject(ending) ? ending.when : ending)) ) {
-      validateEndsWhen(summon.endsWhen, "summon.endsWhen", errors);
+      // Measured as sourceFar is, so shaped as it is.
+      const shaped = endings.map(ending => ((ending?.when === "placeFar") ? {...ending, when: "sourceFar"} : (ending === "placeFar") ? "sourceFar" : ending));
+      validateEndsWhen(Array.isArray(summon.endsWhen) ? shaped : shaped[0], "summon.endsWhen", errors);
     } else errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.endsWhen", `A summon ends when: ${SUMMON_ENDS_WHEN.join(", ")}.`));
   }
   // The rounds its creatures stay once its spell has ended (a Phantom Steed fades for a minute).
@@ -1907,8 +1960,8 @@ export function validateCarriedArea(rule) {
 }
 
 /**
- * A summon that copies its target (`copyTarget`: true or {pools: {<pool family>: "full" | "empty"}}) is one creature, and
- * what it becomes (`system`, system data merged into it) is read for a copy only; `rules`, rule elements on each creature,
+ * A summon that copies its target (`copyTarget`: true or {pools?: {<pool family>: "full" | "empty"}, hitPoints?,
+ * temporaryHitPoints?}, the last two value expressions of its summoner's numbers) is `count` copies of one creature, and what it becomes (`system`, system data merged into it) is read for a copy only; `rules`, rule elements on each creature,
  * are any summon's. `system` never sets `companion`: who controls it is set as it is placed, as for every summon.
  */
 function validateSummonCopy(summon, errors) {
@@ -1918,9 +1971,12 @@ function validateSummonCopy(summon, errors) {
     || Object.values(copy.pools).some(fill => !["full", "empty"].includes(fill))))) ) {
     fail("summon.copyTarget", "A summon's copyTarget is true or {pools: {<pool family>: \"full\" or \"empty\"}}.");
   }
+  if ( isPlainObject(copy) ) for ( const key of ["hitPoints", "temporaryHitPoints"] ) {
+    if ( copy[key] != null ) validateValueExpressionShape(copy[key], `summon.copyTarget.${key}`, errors);
+  }
   // A copy changes only by its rules and system (it keeps its own summonLevel), so the level-scaled parts are refused, not ignored.
-  if ( (copy != null) && (((summon.count ?? 1) !== 1) || ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null)) ) {
-    fail("summon.copyTarget", "A summon copying its target is one creature changed by its rules and system: no count, counts, fromKilled, bonuses or match.");
+  if ( (copy != null) && ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null) ) {
+    fail("summon.copyTarget", "A summon copying its target is changed by its rules and system: no counts, fromKilled, bonuses or match.");
   }
   if ( (copy == null) && (summon.system != null) ) {
     fail("summon", "A summon's system applies to a copy (copyTarget) only.");
@@ -1951,11 +2007,16 @@ export const configuredAreaPersistences = definition => {
     .filter(persistence => Array.isArray(persistence?.triggers));
 };
 
+/** A rolled draw option's range as numbers: `[null, 5]` is 5 or less, `[96, null]` 96 or more. */
+export const drawRange = option => ((Array.isArray(option?.range) && (option.range.length === 2))
+  ? [option.range[0] ?? -Infinity, option.range[1] ?? Infinity] : [NaN, NaN]);
+
 /**
  * A draw names one of its configuration choices and either a RollTable, dice or its user's pick (`pick: true`, each option
  * named by its id, no range). Each option of a rolled choice has a whole
  * `range` of results; `again` (more rolls, its own range rerolled) is a whole number from 1, and its range must leave some
- * result to land on, or it would reroll forever. `noRepeat: "turn"` (a formula draw only) rolls again on an option its
+ * result to land on, or it would reroll forever. `bonus` (a formula draw only) is a ValueExpression over the Action's user,
+ * and with `perTarget` over that creature (`related`: "target"), added to the roll. `noRepeat: "turn"` (a formula draw only) rolls again on an option its
  * creature drew with this Action earlier in the combat turn; each of its options must be reachable, for the same reason. A rolled choice is never applied as a selection, so what its options do
  * is its keepEffect only: any other effect on it would silently do nothing.
  */
@@ -1973,6 +2034,15 @@ function validateDraw(definition, errors) {
   if ( draw.table ) return;
   const bounds = draw.formula ? simpleFormulaBounds(draw.formula) : null;
   if ( draw.formula && !bounds ) return fail("A draw's formula is dice and whole numbers (1d8, 1d100).");
+  if ( draw.bonus != null ) {
+    if ( !draw.formula ) return fail("Only a formula draw has a bonus.");
+    // Its results' ends are known only as it is rolled, so a reroll might never land.
+    if ( draw.noRepeat || (choice.options ?? []).some(option => option?.again != null) ) return fail("A draw with a bonus has no noRepeat, and no option with again.");
+    const expression = JSON.stringify(draw.bonus);
+    if ( expression.includes('"dice"') ) return fail("A draw's bonus has no dice: they belong in its formula.");
+    if ( expression.includes('"related"') && !draw.perTarget ) return fail("A draw's bonus reads its target only with perTarget.");
+    validateValueExpressionShape(draw.bonus, "draw.bonus", errors);
+  }
   if ( !(choice.effects ?? []).every(isKeepEffect) || (choice.options ?? []).some(option => option?.effects?.length) ) {
     return fail("What a rolled draw's options do is its choice's keepEffect only.");
   }
@@ -1995,8 +2065,10 @@ function validateDraw(definition, errors) {
     return;
   }
   for ( const option of choice.options ?? [] ) {
-    const [lo, hi] = Array.isArray(option?.range) ? option.range : [];
-    if ( !Number.isInteger(lo) || !Number.isInteger(hi) || (lo > hi) ) return fail("Each option of a rolled draw has a range [low, high].");
+    const [lo, hi] = drawRange(option);
+    if ( ![lo, hi].every(end => Number.isInteger(end) || (Math.abs(end) === Infinity)) || (lo > hi) ) {
+      return fail("Each option of a rolled draw has a range [low, high] (null: no end on that side).");
+    }
     // An option no total reaches is never drawn, so with every other excluded the draw would reroll forever.
     if ( draw.noRepeat && ((hi < bounds.min) || (lo > bounds.max)) ) return fail("Each option of a noRepeat draw has a range its formula can reach.");
     if ( option.again == null ) continue;
@@ -3299,7 +3371,7 @@ function validateGrantedActions(grantedActions, path, errors) {
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
  * ACTION_ENDINGS value; `status` (required) only on `statusEnds`; `of` on it and on `incapacitated`; `feet` (0 or more) and `willing` (a boolean)
- * only on `moves`; `feet` (above 0, required) on `sourceFar`; `where` (a predicate, required) on `place`. An object's other keys are refused until an ending reads them.
+ * only on `moves`; `feet` (above 0, required) on `sourceFar` and `turnEndFar`; `where` (a predicate, required) on `place`. An object's other keys are refused until an ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
@@ -3311,14 +3383,14 @@ function validateEndsWhen(endsWhen, path, errors) {
     const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
     const watched = when === "statusEnds";
     const moves = when === "moves";
-    const far = when === "sourceFar";
+    const far = ["sourceFar", "turnEndFar"].includes(when);
     const place = when === "place";
     const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
       || (["status", "of"].includes(key) && (watched || incapacitated)) || (["feet", "willing"].includes(key) && moves)
       || ((key === "feet") && far) || ((key === "where") && place))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar and turnEndFar; where on place).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -3332,7 +3404,7 @@ function validateEndsWhen(endsWhen, path, errors) {
       return;
     }
     if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "sourceFar is {when: \"sourceFar\", feet: a number above 0}."));
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, `${when} is {when: "${when}", feet: a number above 0}.`));
       return;
     }
     if ( place ) {

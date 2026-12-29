@@ -64,6 +64,13 @@ test("without a grid an ooze's halves stand in its space and right beside it", a
     (halves[1].x !== 1000) || (halves[1].y !== 1000)], [true, true, true]);
 });
 
+test("a leashed summon keeps where it was set down (`placed`), at its own height and not its flying caster's", async () => {
+  const {cast, caster} = gridlessRig();
+  caster.elevation = 60;
+  const [spirit] = await cast({endsWhen: {when: "placeFar", feet: 30}}, near);
+  assert.deepEqual(spirit.flags.wildpath.summon.placed, {x: spirit.x, y: spirit.y, elevation: 0});
+});
+
 test("a summon with no room tells the GM how many came, and with none leaves no Concentration", async t => {
   const wolf = {uuid: "Actor.wolf", items: []};
   const notices = [];
@@ -1078,6 +1085,13 @@ test("copyTarget: the GM copies the target Token's creature into one linked worl
   assert.deepEqual(created.map(entry => [entry.tokenId, entry.initiative]), [[token.id, 14.999]], "it acts right after its caster");
   assert.deepEqual(flagged, [], "the cast level is not written over its own summonLevel");
   assert.equal(source.name, "Spy", "the original is untouched");
+  // Several copies with Hit Points and Temporary Hit Points of their own, by its caster's numbers.
+  const before = actors.length;
+  const images = await cast({copyTarget: {hitPoints: {type: "constant", value: 7}, temporaryHitPoints: {type: "constant", value: 5}}, count: 2}, [{tokenId: "target"}]);
+  assert.deepEqual(actors.slice(before).map(({id, system: {resources: {health}}}) => [id, health.base, health.value, health.temp]), [["copy1", 7, 7, 5], ["copy2", 7, 7, 5]]);
+  assert.deepEqual(images.map(image => image.actorId), ["copy1", "copy2"], "a Token each");
+  actors.splice(before);
+  for ( const image of images ) tokens.delete(image.id);
   // An uncontrolled copy keeps the original's disposition and has no controller; with no target nothing is made.
   controlled.length = 0;
   const [twin] = await cast({...spec, limit: undefined, uncontrolled: true}, [{tokenId: "target"}]);
@@ -1210,7 +1224,9 @@ test("copyTarget's shape: one creature source, pools full or empty, and system o
   assert.equal(valid({copyTarget: true, actorRef: "Actor.wolf"}), false, "one source");
   assert.equal(valid({copyTarget: false}), false);
   assert.equal(valid({copyTarget: {pools: {"spell-slot": "half"}}}), false);
-  assert.equal(valid({copyTarget: true, count: 2}), false, "one creature");
+  assert.equal(valid({copyTarget: true, count: 2}), true, "several copies, each an Actor of its own");
+  assert.equal(valid({copyTarget: {hitPoints: {type: "character-level"}, temporaryHitPoints: {type: "constant", value: 5}}, count: 3}), true);
+  assert.equal(valid({copyTarget: {hitPoints: {type: "nope"}}}), false);
   assert.equal(valid({copyTarget: true, fromKilled: {types: ["humanoid"]}}), false);
   assert.equal(valid({copyTarget: true, bonuses: {ac: 2}}), false, "a copy's changes are its rules and system, not refused silently");
   assert.equal(valid({copyTarget: true, match: {attacks: true}}), false);

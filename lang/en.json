@@ -2109,7 +2109,7 @@
       },
       "Restores": {
         "Legend": "What does it refill when used?",
-        "Pool": "Pool",
+        "Pool": "Pool (hit-die: Hit Dice of any size)",
         "None": "Nothing",
         "Add": "Add a pool to refill",
         "RefuseWhenFull": "Not usable while it is full"
@@ -2411,6 +2411,13 @@
         "OwnAreas": "The user's own lasting areas",
         "OwnAreaTags": "Only those of Actions tagged",
         "FromSource": "Only effects from the user",
+        "Instead": "What happens to those effects",
+        "InsteadIs": {
+          "NotSet": "They end",
+          "repeatSave": "Their save is repeated now",
+          "addTime": "They last longer"
+        },
+        "AddTime": "Longer by",
         "On": "When",
         "Outcome": {
           "NotSet": "Always",
@@ -2446,6 +2453,8 @@
         "leavesWater": "It ends a move out of water",
         "incapacitated": "It is Incapacitated or dies",
         "dismounts": "It no longer rides a mount",
+        "sourceAttacksOther": "The giver attacks another creature",
+        "sourceTurnWithoutAttack": "The giver ends a turn without attacking it",
         "sourceIncapacitated": "The giver is Incapacitated or dies",
         "casts": "It casts a spell",
         "castsAloud": "It casts a spell with a Verbal component"

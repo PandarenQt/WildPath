@@ -295,6 +295,15 @@ test("a summon leaves once its summoner is too far, whoever moved, or its item i
   };
   assert.deepEqual([await moved("witch"), await moved("far"), await moved("near"), await moved("stranger")], [["far"], ["far"], [], []], "exactly 30 feet stays; a summoner not here is not judged");
   assert.deepEqual([await moved("witch", {type: "movement.started"}), await moved("witch", {user: "player"})], [[], []]);
+  // Its own leash: to where it appeared, whatever its summoner does.
+  const strayed = async (field, placed) => {
+    const {scene, of, gone} = board();
+    Object.assign(scene.tokens.get("free").flags.wildpath.summon, {endsWhen: [{when: "placeFar", feet: 60}], placed: {x: placed * 100, y: 0, elevation: 0}});
+    scene.tokens.get("free")._source.x = field * 100;
+    await of("gm").onMoved({type: "movement.completed", data: {tokenRef: "token:s.free"}});
+    return gone;
+  };
+  assert.deepEqual([await strayed(12, 0), await strayed(13, 0), await strayed(40, 30)], [[], ["free"], []]);
   const ended = async (system, options) => {
     const {of, gone} = board();
     await of("gm").onItemEnded({uuid: "I", actor: {}, system}, options);
@@ -306,6 +315,7 @@ test("a summon leaves once its summoner is too far, whoever moved, or its item i
   const summon = endsWhen => errorsOf(action({summon: {actorRef: "Actor.pet", endsWhen}}));
   assert.deepEqual([summon("damaged"), errorsOf(action({summon: {actorRef: "Actor.pet", fades: 10}})), errorsOf(action({summon: {actorRef: "Actor.pet", fades: 0}}))], [[], [], ["summon.fades"]]);
   assert.deepEqual([summon("itemGone"), summon({when: "sourceFar"}), summon("attacks"), summon([])], [[], ["summon.endsWhen"], ["summon.endsWhen"], ["summon.endsWhen"]]);
+  assert.deepEqual([summon({when: "placeFar", feet: 60}), summon("placeFar"), summon({when: "placeFar"})].map(errors => errors.length), [0, 1, 1]);
 });
 
 test("ends.control: a summon turns on its summoner and stays, by its own Trigger, as a target, or all of its user's", async () => {

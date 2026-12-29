@@ -361,6 +361,12 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /** The work of `_onEndTurn`. */
   async #endTurn(combatant, context) {
     await this.#applyTurnEvent("turn.ended", combatant, context);
+    // Marks it gave and did not attack, and what holds it too far from its giver; after its Triggers have read them.
+    try {
+      await globalThis.game?.wildpath?.endEffectsAtTurnEnd?.({combatant, context});
+    } catch (error) {
+      console.warn("Wild Path | Effects ending with a turn failed", error);
+    }
     // The damage its turn-end Triggers read as stopping them ("unless it has taken Fire damage since its last turn") counts
     // again from now.
     try {

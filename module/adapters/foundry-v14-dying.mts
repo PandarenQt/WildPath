@@ -142,7 +142,7 @@ interface DyingActor {
     companion?: {controllers?: string[]}; details?: {type?: string}};
   effects: Iterable<{system?: {type?: string; level?: number}; parent?: unknown}>;
   /** WildPathActor's: a `hitPoints: "form"` transformation makes its Hit Points its form's (dropForm). */
-  transformation?: {policy?: {formRef?: string; hitPoints?: unknown}} | null;
+  transformation?: {policy?: {formRef?: string; hitPoints?: {fresh?: boolean}}} | null;
   /** WildPathActor's: how far its Token stands from its form's body's (`form.distance`), null without one. */
   formDistance?: number | null;
   revertTransformation?(): Promise<unknown>;
@@ -538,10 +538,12 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * it settles at once, as it is not the creature whose turn it is.
    */
   async function dropForm(actor: DyingActor, entry: Data, change: DurabilityChange, critical: boolean, killed: string[] | null) {
-    const formRef = String(actor.transformation?.policy?.formRef ?? "");
+    const {formRef: ref, hitPoints} = actor.transformation?.policy ?? {};
+    const formRef = String(ref ?? "");
     const distance = actor.formDistance ?? null;
     await actor.revertTransformation?.();
-    const form = (formRef ? await fromUuid(formRef) : null) as DyingActor | null;
+    // `fresh`: the form is a stat block, which takes nothing. shortcut: damage past 0 is lost; carry it over when a form needs it.
+    const form = ((formRef && !hitPoints?.fresh) ? await fromUuid(formRef) : null) as DyingActor | null;
     // shortcut: only the dropping hit is recorded on the form, not stopping damage the creature took earlier that turn
     // while in it; record each hit on the form if a regenerating host turns up.
     if ( form ) await recordStoppingDamage(form, entry);

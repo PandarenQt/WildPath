@@ -92,7 +92,7 @@ function requirement(predicate) {
 /** The early endings the Builder offers, by key: the engine's own that need nothing more, and casting a spell. */
 const CASTS = { when: "acts", actions: { tagsAny: ["cast"] } };
 const CASTS_ALOUD = { when: "acts", actions: { tagsAll: ["cast", "component:verbal"] } };
-export const EFFECT_ENDINGS = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending) => !["statusEnds", "sourceFar", "place"].includes(ending)), "sourceIncapacitated", "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
+export const EFFECT_ENDINGS = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending) => !["statusEnds", "sourceFar", "turnEndFar", "place"].includes(ending)), "sourceIncapacitated", "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
 /** Endings by where its creature's move ends (`place`). */
 const PLACE_ENDINGS = {
     brightLight: { when: "place", where: { equals: { path: "inBrightLight", value: true } } },
@@ -468,7 +468,9 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         // What it ends on its targets, beside a condition an effect row ends.
         ends: { spells: d.ends?.spells ?? "", tags: textOf(d.ends?.tags), statuses: textOf(d.ends?.statuses), concentration: d.ends?.concentration === true,
             summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, summonedBy: textOf(d.ends?.summonedBy),
-            ownAreas: Boolean(d.ends?.ownAreas), ownAreaTags: textOf(d.ends?.ownAreas), on: d.ends?.on ?? "" },
+            ownAreas: Boolean(d.ends?.ownAreas), ownAreaTags: textOf(d.ends?.ownAreas), on: d.ends?.on ?? "",
+            instead: d.ends?.instead?.addTime ? "addTime" : d.ends?.instead?.repeatSave ? "repeatSave" : "",
+            addTime: d.ends?.instead?.addTime?.value ?? 1, addTimeUnits: d.ends?.instead?.addTime?.units ?? "minutes" },
         // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
         push: { distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
             onSuccess: d.push?.on === "success", fromArea: Boolean(d.push?.from), half: d.push?.half === true,
@@ -644,8 +646,17 @@ const WRITERS = {
             else
                 delete ends.ownAreas;
         }
-        // Whose save, whose effects and which summons say nothing alone.
-        next.ends = Object.keys(ends).some(key => !["on", "fromSource", "summonedBy"].includes(key)) ? ends : null;
+        if (["instead", "addTime", "addTimeUnits"].some(changed)) {
+            const instead = value("instead");
+            if (instead === "addTime")
+                ends.instead = { addTime: { value: Math.max(Math.trunc(number(value("addTime")) ?? 1), 1), units: String(value("addTimeUnits") || "minutes") } };
+            else if (instead === "repeatSave")
+                ends.instead = { repeatSave: true };
+            else
+                delete ends.instead;
+        }
+        // Whose save, whose effects, which summons and what happens instead say nothing alone.
+        next.ends = Object.keys(ends).some(key => !["on", "fromSource", "summonedBy", "instead"].includes(key)) ? ends : null;
     },
     longUse({ next, submitted, model }) {
         const { value } = fields(submitted, model);
@@ -1590,7 +1601,7 @@ export function builderIssues(definition, { pools = null, offered = true } = {})
             ["charges", [chargeChoice(definition.configuration)?.pool]], ["restores", (definition.restores ?? []).map((entry) => entry.resourceId ?? entry.resource)]];
         for (const [section, ids] of named)
             for (const pool of new Set(ids)) {
-                if (pool && !EVERY_CREATURE_PAYS.includes(String(pool)) && !String(pool).startsWith("spell-slot.") && !pools.includes(String(pool))) {
+                if (pool && !EVERY_CREATURE_PAYS.includes(String(pool)) && !String(pool).startsWith("spell-slot.") && (pool !== "hit-die") && !pools.includes(String(pool))) {
                     issues.push({ level: "warning", section, key: "UnknownPool", data: { pool: String(pool) } });
                 }
             }
@@ -1624,7 +1635,7 @@ const GAP_SPEC = {
     tags: (tags) => ((Array.isArray(tags) ? tags : []).filter(isSchool).length > 1 ? [".school"] : []),
     concentration: { duration: { value: (value) => gapIf(typeof value !== "number"), units: true } },
     requires: (predicate) => gapIf(requirement(predicate) === null),
-    ends: { spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, summonedBy: true, ownAreas: true, on: true },
+    ends: { spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, summonedBy: true, ownAreas: true, on: true, instead: true },
     // Shown with an attack, below.
     ammunition: true,
     costs: { allOf: [{ capability: true, amount: true, unit: true }], anyOf: [[{ capability: true, amount: true, unit: true }]] },

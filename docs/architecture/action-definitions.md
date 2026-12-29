@@ -365,6 +365,12 @@ debuff with its own rules.
   Point drain gated on Poisoned is "Subsequent Failures" (restSaveEffects in the converter, on any save its creature
   repeats every so often while it has the condition). shortcut: `hasCondition`
   reads any copy of a condition, so a creature Poisoned by something else is drained on its first failed Bite too.
+- **By how many attacks hit (2026-12-29).** A row's or a damage part's `predicate` also reads, of an Action with attacks
+  (`attackCounts`), `hitsOnTarget` and `missesOnTarget`: how many of them hit and missed that creature (a row on its user:
+  all of them). "If at least two hit the same creature" is `{atLeast: {path: "hitsOnTarget", value: 2}}`, "if all hit it" is
+  `{equals: {path: "missesOnTarget", value: 0}}`. An effect lands once; a damage part is dealt with every hit, so it adds
+  `{equals: {path: "hitNumber", value: 1}}` (which of the hits on that creature this one is) to be dealt once. The same two
+  counts for its first target are in `action.completed` (`event.data.hitsOnTarget`, `event.data.missesOnTarget`).
 - **On its user (2026-10-31).** `appliesTo: "source"` puts the effect on the creature using the Action, whatever it
   targets and whatever their rolls, unless the row has a `saveOutcomePolicy` (2026-12-25): then it lands once some
   creature's save matches it, and never without a save (`conditionEffectTargetsForRequest`). Resurrection's Taxing Cast gives its caster
@@ -442,7 +448,8 @@ the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so
   Action's casting level (its slot choice), joins the gear while the gear's held levels (`heldLevels`) with it are at most
   `capacity`; otherwise "the spell is expended without effect" (its slot is spent; the GM is told,
   `WILDPATH.NOTICE.HeldSpellFull`). It is appended to the gear's `grantedActions` and made as an Action Item of the
-  creature, `grantedBy` the gear.
+  creature, `grantedBy` the gear. `replaces: true` (2026-12-29: gear that holds the last spell put in it) takes out what it
+  held first, so only the new spell counts against `capacity`; one too high for it leaves the old one.
 - The entry (`heldSpellEntry`, spell-scrolls.mjs) is the spell cast free at the stored level (`atCastLevel`) with its
   storer's numbers (`withCasterNumbers`, worked out as it is stored: "the slot level, spell save DC, spell attack bonus,
   and spellcasting ability of the original caster"): every spellcasting-modifier or proficiency-bonus term (Cure Wounds'
@@ -618,6 +625,11 @@ back. Multiattack uses it: it costs the Action and restores its "Multiattack" po
 A payment never refills a pool it drew from. Extra Attack depends on this: an attack paid from its pool must not
 refill it (rule-elements.md, "Extra Attack").
 
+`resourceId: "hit-die"` is the creature's Hit Dice of any size: the amount goes to its spent dice, the largest first,
+never past what was spent, and `refuseWhenFull` refuses it only with none spent. Name one size with `hit-die.d8`. A
+creature picks how many with a choice whose options each carry `{type: "restore", resourceId: "hit-die", amount: 1}` (2, 3...).
+shortcut: it is not asked which size; offer `hit-die.d<faces>` options where that matters.
+
 Two optional fields (2026-10-19):
 - `refuseWhenFull: true` refuses the Action (`RESOURCE_FULL`, at payment) while that pool is full. Dragon Wings'
   Restore Use is refused when its use is already there.
@@ -730,12 +742,18 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
 
 - `{table, choiceId}`: a RollTable `Item#use` draws on the client before anything is asked; the result's document uuid
   or name names the option (a Bag of Tricks' creature, filled before its summon is placed).
-- `{formula, choiceId, perTarget?, noRepeat?}`: dice the pipeline's `action.draw` stage rolls once targets are known
+- `{formula, choiceId, perTarget?, noRepeat?, bonus?}`: dice the pipeline's `action.draw` stage rolls once targets are known
   (2024 Prismatic Spray's d8). With `perTarget` each selected, affected target gets its own roll; without it one roll is
   shared by all. With `noRepeat: "turn"` (2026-11-20, Q25: a Beholder's Eye Rays, "reroll if it has already used that
   ray during this turn") a total landing on an option its creature drew with this Action earlier in the combat turn is
   rolled again, another RollRequest (`draw:<token>:<n>`), and the first total stands when every option was drawn
   already. Only the first option skips them, not an `again` option's extra rolls.
+  `bonus` (2026-12-29) is a ValueExpression added to the roll before the options are read: over the Action's user (a pool's
+  count as it is before this use's cost and restores, so a chance that grows with each failure) and, with `perTarget`, over the creature
+  rolled for (`{type: "related", creature: "target", value: {type: "resource-current", resource: "health"}}`, subtracted:
+  a roll against its Hit Points). It is written into the rolled formula (`1d100+30`), so physical dice add it as well; one
+  that reads the target is added after the roll instead, since the formula would tell its roller that creature's Hit Points.
+  Such a draw has no `noRepeat` and no `again`, and its bonus no dice.
 - `{pick: true, choiceId, perTarget?}` (2026-11-29, gap-analysis area-pick): no dice; the Action's user picks the option
   in the same `action.draw` stage, for each creature with `perTarget` (one pick for all without), once its targets are
   known. Each pick is a `choice` request (`draw:<token>`, `draw:all` when shared) to its source's controller
@@ -746,7 +764,7 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
   its Cylinder, as it is cast and in its lasting area's trigger; a homebrew blessing whose caster gives each ally Advantage
   or a d4 heal; Twilight Sanctuary's Temporary Hit Points or an ended Charmed (its carried area, not converted yet).
 
-A rolled choice is an ordinary `option` choice whose options carry `range: [low, high]` (a RollTable result's shape).
+A rolled choice is an ordinary `option` choice whose options carry `range: [low, high]` (a RollTable result's shape; `null` leaves an end open: `[null, 5]`, `[96, null]`).
 An option may carry `again: n`: n more rolls, any landing in its own range rolled again ("Roll twice, rerolling any 8").
 Options reached by those extra rolls never roll again themselves. What an option does is the choice's own `keepEffect`
 (`{effectIds, keep: {option: [ids]}}`), whose ids may name damage components as well as effects; each target keeps the
@@ -1208,6 +1226,14 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   effect landing on a creature already farther away lasts until one of them moves; a move on a gridless Scene ends nothing.
   `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
+  `{when: "turnEndFar", feet: N}` (2026-12-29) is judged only as its creature ends a turn (`endEffectsAtTurnEnd`): it may
+  stray and come back.
+- **A mark ending by what its giver does (2026-12-29).** `"sourceAttacksOther"` ends it once its giver has attacked a
+  creature other than its own, hit or miss, on any turn (`{when, actions}` narrows it to some attacks); an attack that has
+  just given it does not. `"sourceTurnWithoutAttack"` ends it as its giver ends a turn, the one it was given in too, without having
+  attacked its creature in that turn, before or after giving it; the creatures attacked are kept on the giver
+  (`flags.wildpath.attackedTurn = {turn, actors}`). Outside combat no turn ends. A homebrew duelist's mark is
+  `endsWhen: ["sourceAttacksOther", "sourceTurnWithoutAttack"]`.
 - **Ending by place (2026-12-25).** `{when: "place", where: <predicate>}` (`where` required): the effect ends once its
   creature finishes a move of any kind where `where` holds, on the active GM (`endEffectsByPlace`). `where` reads what
   its Token stands in: `inSunlight`, `inBrightLight`, `environment.<tag>`. A homebrew hood of dusk is `endsWhen: {when:
@@ -1878,6 +1904,13 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   refuses any other `on` and a `concentration` that is not a boolean.
 
   Earthquake's save, as data: `{"save": {...}, "effects": [prone], "ends": {"concentration": true, "on": "failure"}}`.
+- `instead` (2026-12-29): the effects `tags`, `statuses`, `spells` or `contagions` pick stay, and `{repeatSave: true}` makes
+  the creature repeat their own save at once, whatever its timing (one save for the effects of one use, as at a turn's
+  end: `repeatSaveGroups`; an effect with no repeated save is left alone), or `{addTime: {value: 1, units: "hours"}}`
+  makes them last that much longer (an effect with no counted length, or counted in single turns, is left alone). A
+  status may be the giving Action's id, so one named effect can be picked. `spells` picks those within its level, with no
+  check for higher ones, and dismisses no summon. shortcut: the caster's own concentration
+  marker keeps its length, and ends the spell when it runs out; lengthen that too when an Action needs it.
 - `fromSource: true` (2026-11-23, wave E B16): limits each part above that reads its targets' effects (`tags`,
   `contagions`, `spells`, `statuses`) to the effects the Action's own user gave them (`effectsFrom`, by its source
   ref), disabled ones included. A `statuses` match still ends its whole effect group. With `spells`, a summoned

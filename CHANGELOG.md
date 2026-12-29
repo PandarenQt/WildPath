@@ -185,6 +185,15 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A lasting area can also end when its user falls Unconscious, or when the item it came from is put away, unattuned or gone; the Builder offers these ("Ends early when").
 - A rule may spare its creature the Opportunity Attacks of only those creatures it marked with an effect (`AvoidOpportunityAttacks {from: [...]}`).
 - A placed radial area can grow or shrink with its clock (`clock.resize.size`), as an emanation could.
+- A rolled result table can add a bonus to its roll: a pool's count, for a chance that grows with each use, or minus the target's Hit Points. Its lowest and highest results can be open-ended.
+- Effects have three more endings: the giver attacks another creature, the giver ends a turn without attacking its creature (both in the Builder's list), and its creature ends a turn too far from the giver.
+- An effect or a damage part can ask how many of an Action's attacks hit its target: "if at least two rays hit the same creature", "if every attack hit".
+- An Action or a choice can give back Hit Dice of any size: a refill of `hit-die` gives back the largest spent dice first, never more than were spent.
+- An Action can make its targets repeat an effect's own save at once, or make an effect last longer: "What happens to those effects" under what it ends on its targets.
+- A choice can list a creature's Items with spent uses and give the picked one's uses back (`optionsFrom: {"type": "pools"}`).
+- A summon can leave once it strays too far from where it appeared (`placeFar`); an Action can make several copies of its target, with Hit Points and Temporary Hit Points of their own; and a transformation can have a Hit Point pool of its own (`hitPoints: "fresh"`) that is gone when the form ends.
+- A number choice can put dice into a part of its Action without a pool (`spendAmount` with `faces`), so an Action can let its user divide its dice between parts.
+- Gear that stores a spell can hold only the last one put in it (`storeSpell.replaces`).
 
 ## 0.11.1 (2026-12-28)
 

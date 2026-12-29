@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {createActionResolutionState, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {actionCompletedEvent} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {projectPendingRequestPayloadForChooser, projectResolutionResultForDisclosure, sanitizeResolutionResultForTransport}
@@ -538,4 +539,28 @@ test("a part one creature gets rides one ray only: with its creature's first hit
   state = answerRoll(state, {choices: {"one-target:held-die:inspired": ask.payload.options.find(option => option.value.includes("goblin")).value}}).state;
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.deepEqual(damagePlans(state), [["token-orc", 30, 23], ["token-orc", 23, 18], ["token-goblin", 30, 23]], "7, 5, and 4+3");
+});
+
+test("a row's and a damage part's predicate read how many attacks hit their creature: lasting once, dealt once", () => {
+  const on = (path, how, value) => ({[how]: {path, value}});
+  const twice = on("hitsOnTarget", "atLeast", 2);
+  const definition = {...rays, damage: [{id: "ray", expression: {type: "constant", value: 1}, damageType: "fire"},
+    {id: "crossed", expression: {type: "constant", value: 5}, damageType: "fire", predicate: {all: [twice, on("hitNumber", "equals", 1)]}}],
+  effects: [{id: "twice", type: "condition", conditionId: "restrained", predicate: twice},
+    {id: "all", type: "condition", conditionId: "blinded", predicate: on("missesOnTarget", "equals", 0)},
+    {id: "own", type: "condition", conditionId: "prone", appliesTo: "source", predicate: on("hitsOnTarget", "atLeast", 3)}]};
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  const actor = id => ({id: `actor-${id}`, statuses: new Set(), system: health(30)});
+  const services = {targetActors: Object.fromEntries(["orc", "goblin", "caster"].flatMap(id => [[`token-${id}`, actor(id)], [`actor-${id}`, actor(id)], [`token:token-${id}`, actor(id)]]))};
+  const run = (...totals) => {
+    const waiting = planRays(`resolution:rays-count-${totals.join("-")}`, ["orc", "goblin"], {definition, services}).state;
+    let state = answerRoll(waiting, shares({orc: 2, goblin: 1}), {services}).state;
+    for ( const [index, total] of totals.entries() ) state = answer(state, index ? `attack-roll:${index + 1}` : "attack-roll", {natural: total, total}, {services});
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return [damagePlans(state).map(([token, from, to]) => [token, from - to]), state.results.effectResolution.conditionPlans.map(entry => [entry.target.tokenId ?? "its user", entry.conditionId]),
+      (({hitsOnTarget, missesOnTarget}) => [hitsOnTarget, missesOnTarget])(actionCompletedEvent({state}).data)];
+  };
+  assert.deepEqual(run(15, 16, 17), [[["token-orc", 6], ["token-orc", 1], ["token-goblin", 1]],
+    [["token-orc", "restrained"], ["token-orc", "blinded"], ["token-goblin", "blinded"], ["its user", "prone"]], [2, 0]]);
+  assert.deepEqual(run(2, 16, 17), [[["token-orc", 1], ["token-goblin", 1]], [["token-goblin", "blinded"]], [1, 1]], "one ray missed the orc");
 });

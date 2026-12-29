@@ -250,6 +250,8 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     const terminal = ["completed", "failed", "cancelled"].includes(String(hosted.state?.status));
     return (hosted.ok || terminal) ? await finished : hosted.state ?? { status: "failed" };
 }
+/** An Action makes a creature repeat the saves of `effectIds` now (`ends.instead.repeatSave`). */
+const SAVE_NOW = "save.now";
 /** The turn boundary each repeated save waits for. */
 const REPEAT_SAVE_EVENTS = { "turn.ended": "turnEnd", "turn.started": "turnStart" };
 /**
@@ -259,13 +261,13 @@ const REPEAT_SAVE_EVENTS = { "turn.ended": "turnEnd", "turn.started": "turnStart
  * (`metadata.repeatSave`: timing, onDamage, ability, DC) when it was applied. The damage of the Action that gave an effect,
  * or that a reaction giving it answered (`resolutionId`, named in its `metadata.resolutionIds`), repeats nothing, as it
  * ends no `endsWhen: "damaged"` effect. One with a `when` (Fear: only out of its giver's sight) is repeated only while that
- * predicate holds on `facts` of its effect.
+ * predicate holds on `facts` of its effect. An Action may ask for the saves of `now` (effect ids) at once, whatever their timing.
  */
-export function repeatSaveGroups(effects, eventType, resolutionId = null, facts = () => ({})) {
+export function repeatSaveGroups(effects, eventType, resolutionId = null, facts = () => ({}), now = null) {
     const timing = REPEAT_SAVE_EVENTS[eventType];
     const damaged = eventType === "damage.taken";
     const groups = new Map();
-    if (!timing && !damaged)
+    if (!timing && !damaged && !now)
         return [];
     for (const effect of effects) {
         const flag = effect.flags?.wildpath?.conditionEffect;
@@ -273,9 +275,9 @@ export function repeatSaveGroups(effects, eventType, resolutionId = null, facts 
         // A suppressed effect (sourceSuppressed: a spell inside an Antimagic Field) is not saved against while it is.
         if (damaged && resolutionId && (flag?.metadata?.resolutionIds ?? []).includes(resolutionId))
             continue;
-        if (effect.disabled || !repeat || (damaged ? (repeat.onDamage !== true) : (repeat.timing !== timing)) || !repeat.ability
+        if (effect.disabled || !repeat || (now ? !now.includes(effect.id) : damaged ? (repeat.onDamage !== true) : (repeat.timing !== timing)) || !repeat.ability
             || !Number.isFinite(Number(repeat.dc)) || sourceSuppressed(effect)
-            || (repeat.when && !evaluatePredicate(repeat.when, facts(effect)).ok))
+            || (!now && repeat.when && !evaluatePredicate(repeat.when, facts(effect)).ok))
             continue;
         // Rows of one Action with saves of their own (a row's own repeatSave ability or DC) are saves of their own.
         const key = `${effectGroupKey(effect)}|${repeat.ability}|${Number(repeat.dc)}`;
@@ -764,7 +766,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         if (type === "turn.ended")
             await suffocate(actor, token, legacyRules() ? dropToZero : null);
         // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
-        for (const group of repeatSaveGroups([...(actor.effects ?? [])].filter(effect => !hadEffects || hadEffects.has(effect.id)), type, data.resolutionId, effect => ({ sourceOutOfSight: effectSourceOutOfSight(token, effect) }))) {
+        for (const group of repeatSaveGroups([...(actor.effects ?? [])].filter(effect => !hadEffects || hadEffects.has(effect.id)), type, data.resolutionId, effect => ({ sourceOutOfSight: effectSourceOutOfSight(token, effect) }), (type === SAVE_NOW) ? data.effectIds : null)) {
             const rollOnSelf = async (kind, itsDefinition) => {
                 const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                     resolutionId: `${kind}:${actor.id}:${dispatchId}:${group.key}`, definition: itsDefinition, label: group.name, actorRef: actor.uuid,
@@ -1226,5 +1228,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             return;
         await breatheFreely(actor, creatureToken(actor));
     }
-    return { onBreathChanged, onGearChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
+    /** A creature repeats now the saves of these effects of its (`ends.instead.repeatSave`). */
+    const repeatSaves = (actor, token, effectIds) => dispatch(SAVE_NOW, { actor, token, data: { effectIds } });
+    return { onBreathChanged, onGearChanged, repeatSaves, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
 }

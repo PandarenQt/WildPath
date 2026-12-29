@@ -433,6 +433,51 @@ test("a picked draw nobody picks a save for rolls no save; a shared pick is one 
   assert.equal(bad.status, RESOLUTION_STATE_STATUS.FAILED, "an answer naming no option fails");
 });
 
+/** Two results, below and from `at` on, open at both ends, each its own damage. */
+const chance = (draw, at=100) => ({schemaVersion: 1, id: "action:chance", label: "Chance", tags: [], costs: {allOf: []},
+  targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
+  damage: ["cold", "fire"].map(type => ({id: type, expression: {type: "dice", number: 1, faces: 6}, damageType: type})),
+  configuration: [{id: "drawn", type: "option", label: "Chance", required: true, options: [{id: "low", label: "Low", range: [null, at - 1]},
+    {id: "high", label: "High", range: [at, null]}], effects: [{type: "keepEffect", effectIds: ["cold", "fire"], keep: {low: ["cold"], high: ["fire"]}}]}],
+  draw: {choiceId: "drawn", formula: "1d100", ...draw}});
+
+test("a draw's bonus is worked out as it is rolled and moves the result: a pool's count shows in the formula", () => {
+  const definition = chance({bonus: {type: "multiply", terms: [10, {type: "resource-current", resource: "surges"}]}});
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  const drawnWith = (value, total) => {
+    const waiting = plan("resolution:chance", ["orc"], {definition, extra: {actorSystem: {resources: {action: {value: 1, max: 1}},
+      pools: [{id: "surges", value, max: 10}]}}}).state;
+    return [waiting.pendingRequests[0].payload.rollRequest.formula, answer(waiting, "draw:all", {total}).results.drawResolution.byTarget.all];
+  };
+  assert.deepEqual(drawnWith(3, 99), ["1d100+30", ["low"]]);
+  assert.deepEqual(drawnWith(3, 130), ["1d100+30", ["high"]], "above the die's own highest");
+  assert.deepEqual(drawnWith(0, 5), ["1d100", ["low"]]);
+});
+
+test("a draw's bonus read from each target is added unseen, so its roller does not learn its Hit Points", () => {
+  const health = {type: "related", creature: "target", value: {type: "resource-current", resource: "health"}};
+  const definition = chance({perTarget: true, formula: "8d10", bonus: {type: "subtract", terms: [0, health]}}, 0);
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  let state = plan("resolution:against-health", ["orc", "goblin"], {definition}).state;
+  assert.equal(state.pendingRequests[0].payload.rollRequest.formula, "8d10");
+  assert.equal(JSON.stringify(state.pendingRequests[0]).includes("60"), false);
+  state = answer(state, "draw:token-orc", {total: 59});
+  state = answer(state, "draw:token-goblin", {total: 60});
+  assert.deepEqual(state.results.drawResolution.byTarget, {"token-orc": ["low"], "token-goblin": ["high"]});
+});
+
+test("a draw's bonus is refused where it can't be read or its draw could reroll forever", () => {
+  const bonus = {type: "constant", value: 5};
+  refusedAtDraw([
+    ["on a pick", {...chance({}), draw: {choiceId: "drawn", pick: true, bonus}}],
+    ["with noRepeat", chance({bonus, noRepeat: "turn"})],
+    ["dice", chance({bonus: {type: "dice", number: 1, faces: 4}})],
+    ["a shared roll reading its target", chance({bonus: {type: "related", creature: "target", value: {type: "resource-current", resource: "health"}}})],
+    ["a range of one end", withOptions(chance({}), option => ({...option, range: [1]}))]
+  ]);
+  assert.equal(validateActionDefinition(chance({bonus: {type: "nothing"}})).errors[0].path, "draw.bonus");
+});
+
 test("a picked choice is not asked by the configuration; a draw is one of table, formula and pick, a picked option an id alone", () => {
   assert.deepEqual(discoverActionConfigurationChoices({definition: pillar()}).requests.map(request => request.id), []);
   const valid = validateActionDefinition;

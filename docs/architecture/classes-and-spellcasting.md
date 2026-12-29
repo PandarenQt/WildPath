@@ -600,6 +600,10 @@ block:
   Fly Speed and makes its Climb, Swim and Burrow Speeds 0 (standing rules on an Action Item are never read). An Action named "(Vampire Form Only)" `requires` the
   status to be off. A Revert Action ends it. The mist form, sunlight and running water, and not speaking are by hand.
 
+  `hitPoints: "fresh"` (2026-12-29) gives a creature in a fixed or chosen form a pool of its own, as large as the form's
+  maximum: its own Hit Points come back when the form ends or that pool is empty (damage past 0 is lost), and the form, a
+  stat block, is never written to: `{formRef: "Actor.x", hitPoints: "fresh"}`.
+
   `hitPoints: "form"` (wave D B14) makes the body's Hit Points its creature's, for a possession whose "Hit Points are
   replaced by the creature's". It needs `formFrom: "target"` and no `temporaryHealth`: the Hit Points left are written
   back to the body when it ends, so a fixed or chosen form, a stat block many creatures share, is refused (a shortcut; a

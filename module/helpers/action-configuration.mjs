@@ -507,7 +507,7 @@ function pickable(options, {budgetTotal, actorSystem}) {
     if ( (budgetTotal != null) && (finiteNumber(option.value) > budgetTotal) ) return false;
     const {resourceId, amount} = option.effects?.find(effect => effect?.type === "restore") ?? {};
     if ( !resourceId || !actorSystem ) return true;
-    const pool = (actorSystem.pools ?? []).find(entry => entry.id === resourceId);
+    const pool = restorablePool(actorSystem.pools, resourceId);
     const before = restoring.get(resourceId) ?? 0;
     if ( before >= ((Number(pool?.max) || 0) - (Number(pool?.value) || 0)) ) return false;
     restoring.set(resourceId, before + (finiteNumber(amount) ?? 1));
@@ -896,7 +896,7 @@ function applySelectionsToDefinition({baseDefinition, selections, context}) {
   errors.push(...boundNumberErrors(baseDefinition, definition, selections));
   const zero = selections.find(selection => selection.active && (Number(selection.value) === 0)
     && normalizeArray(selection.choiceDefinition?.effects).some(effect => (normalizeEffectType(effect.type ?? effect.kind) === "spend-amount")
-      && (effect.resourceId || normalizeArray(effect.pools).length) && (effect.collection !== "summon")));
+      && (effect.resourceId || normalizeArray(effect.pools).length || (finiteNumber(effect.faces) > 0)) && (effect.collection !== "summon")));
   if ( zero && !["healing", "damage", "effects", "restores"].some(key => normalizeArray(definition[key]).length) ) {
     errors.push(choiceError(ACTION_CONFIGURATION_CODES.INVALID_CHOICE, zero.id, "Spending 0 leaves the Action nothing to do."));
   }
@@ -1181,14 +1181,15 @@ function applyAddCostEffect({definition, effect, selection}) {
  * A number chosen when used is spent from a pool and is the amount (2024 Lay on Hands: "restore a number of Hit Points
  * equal to the points spent"): `{type: "spendAmount", resourceId, componentIds, collection: "healing"}`. Each listed
  * healing (or damage) component becomes that many, times `per`; spending more than the pool holds fails at payment.
- * With `faces` it is that many dice instead (2024 Staff of Striking: "1d6 Force damage per charge spent"). With
+ * With `faces` it is that many dice instead (2024 Staff of Striking: "1d6 Force damage per charge spent"), and may name no
+ * pool: dice its use divides over its parts, each choice's `max` leaving what the earlier ones took. With
  * `collection: "summon"` it is how many creatures come, spent from the pool if it names one (Pipes of the Sewers:
  * "one Swarm of Rats with each expended charge"; a Horn of Valhalla's spirits, chosen without a cost).
  */
 function applySpendAmountEffect({definition, effect, selection, context}) {
   const amount = Math.trunc(finiteNumber(selection.value) ?? 0);
   const pools = normalizeArray(effect.pools).filter(pool => pool?.resourceId);
-  const paid = effect.resourceId || pools.length;
+  const paid = effect.resourceId || pools.length || ((effect.collection !== "summon") && (finiteNumber(effect.faces) > 0));
   // Ward dice spent against damage (Bastion of Law's): that many dice of `faces` rolled off it (`rider.reduceDamage`), and
   // none spent rolls none.
   if ( effect.collection === "reduceDamage" ) {
@@ -1212,7 +1213,7 @@ function applySpendAmountEffect({definition, effect, selection, context}) {
   }
   if ( !(amount > 0) || !paid ) return {ok: true, trace: [appliedTrace(selection, "spend-amount-noop", {amount})], errors: []};
   if ( pools.length ) return applySpendPoolsEffect({definition, effect, selection, context, amount, pools});
-  appendCostRequirements(definition, activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {
+  if ( effect.resourceId ) appendCostRequirements(definition, activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {
     source: selection.source, choiceId: selection.id});
   if ( effect.collection === "summon" ) return {ok: true, trace: [appliedTrace(selection, "spent-amount", {amount, value: amount})], errors: []};
   const value = amount * (finiteNumber(effect.per) ?? 1);
@@ -1267,17 +1268,35 @@ function applySpendPoolsEffect({definition, effect, selection, context, amount, 
   return {ok: true, trace, errors: []};
 }
 
+/** A restore's `resourceId` for a creature's Hit Dice of any size, the family its pools (`hit-die.d10`) share. */
+export const ANY_HIT_DIE = "hit-die";
+
+/** A creature's Hit Dice pools, the largest dice first (what heals most later). */
+export function hitDicePools(pools) {
+  const size = pool => Number(/^hit-die\.d(\d+)$/.exec(pool?.id)?.[1]) || 0;
+  return (pools ?? []).filter(size).sort((a, b) => size(b) - size(a));
+}
+
+/** `{value, max}` of the pool a restore names (`hit-die`: all its Hit Dice together), or undefined where its creature lacks it. */
+function restorablePool(pools, resourceId) {
+  const own = (pools ?? []).find(entry => entry.id === resourceId);
+  const dice = (own || (resourceId !== ANY_HIT_DIE)) ? [] : hitDicePools(pools);
+  const total = key => dice.reduce((sum, pool) => sum + (Number(pool[key]) || 0), 0);
+  return own ?? (dice.length ? {value: total("value"), max: total("max")} : undefined);
+}
+
 /**
- * A pool of its creature the Action refills when used (`restores`): `{type: "restore", resourceId, amount?}`, its amount
+ * A pool of its creature the Action refills when used (`restores`): `{type: "restore", resourceId, amount?, amountExpression?}`, its amount
  * by default the level its choice selected (Font of Magic: a spent slot's level in Sorcery Points). Refused when its
  * creature lacks the pool or it is full (Font of Magic: a slot level it has none of).
  */
 function applyRestoreEffect({definition, effect, selection, selectionsById, context}) {
   const amount = Math.trunc(finiteNumber(effect.amount) ?? scalingLevel(effect, selection, selectionsById) ?? 1);
-  const pool = (context?.actorSystem?.pools ?? []).find(entry => entry.id === effect.resourceId);
+  const pool = restorablePool(context?.actorSystem?.pools, effect.resourceId);
   if ( context?.actorSystem && (!pool || ((Number(pool.value) || 0) >= (Number(pool.max) || 0))) ) return {ok: false, trace: [],
     errors: [choiceError(ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE, selection.id, `${effect.resourceId} is missing or full.`)]};
-  definition.restores = [...(definition.restores ?? []), {resourceId: effect.resourceId, amount}];
+  definition.restores = [...(definition.restores ?? []), {resourceId: effect.resourceId, amount,
+    ...(effect.amountExpression ? {amountExpression: clonePlain(effect.amountExpression)} : {})}];
   return {ok: true, trace: [appliedTrace(selection, "restore", {resourceId: effect.resourceId, amount})], errors: []};
 }
 

@@ -31,6 +31,9 @@ test("the saves a creature repeats at a turn boundary: one per Action and source
     [["wits", 15, ["paralyzed", "marker"]], ["wits", 18, ["other-caster"]]]);
   assert.deepEqual(repeatSaveGroups([effect("start", "action:x", "s", {...held, timing: "turnStart"})], "turn.started")[0].effectIds, ["start"]);
   assert.deepEqual(repeatSaveGroups([effect("a", "b", "c", held)], "round.ended"), []);
+  // An Action asks for it now: only of the effects it picked, whatever their timing.
+  assert.deepEqual(repeatSaveGroups([effect("a", "b", "c", held), effect("other", "x", "y", held)], "save.now", null, undefined, ["a"])
+    .map(group => group.effectIds), [["a"]]);
   // What the repeated save is against: the conditions it would end.
   assert.deepEqual(repeatSaveGroups([effect("p", "action:sting", "s", held, {statuses: new Set(["poisoned"])}),
     effect("m", "action:sting", "s", held)], "turn.ended")[0].against, ["poisoned"]);
@@ -56,6 +59,16 @@ test("a save repeated as its creature takes damage (Dominate Person) answers dam
   const done = answerRoll(plan.state, {natural: 3, total: 3});
   assert.deepEqual(done.state.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata?.repeatSave,
     {onDamage: true, ability: "wits", dc: 15});
+});
+
+test("ends.instead repeats a save now or adds time, to the effects tags, statuses, spells or contagions pick", () => {
+  const ok = ends => validateActionDefinition({schemaVersion: 1, id: "action:again", label: "Again", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, ends}).ok;
+  const wrong = [{instead: {repeatSave: true}}, ...[true, {}, {repeatSave: false}, {repeatSave: true, addTime: {value: 1, units: "hours"}},
+    {addTime: {value: 0, units: "hours"}}, {addTime: {value: 1, units: "turns"}}].map(instead => ({statuses: ["frightened"], instead})),
+  {statuses: ["frightened"], summons: true, instead: {repeatSave: true}}];
+  assert.deepEqual([ok({statuses: ["frightened"], instead: {repeatSave: true}}), ok({tags: ["spell"], instead: {addTime: {value: 1, units: "rounds"}}}),
+    ...wrong.map(ok)], [true, true, ...wrong.map(() => false)]);
 });
 
 test("an effect whose save repeats keeps the save it was let in by: its ability and the DC it resolved to", () => {
@@ -946,6 +959,13 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
   outcomes.push(true);
   await automation.dispatch("turn.ended", {actor});
   assert.deepEqual([deleted, causes], [["restrained", "charmed"], [{}, {wildpath: {endedBy: "repeatSave"}}]]);
+
+  // An Action asks for one picked effect's save now (ends.instead), though its turn's end is far off.
+  deleted.length = 0;
+  effects.push(...["now", "later"].map(id => effect(id, `action:${id}`, "s", {timing: "turnEnd", ability: "wits", dc: 11})));
+  outcomes.push(true);
+  await automation.repeatSaves(actor, null, ["now"]);
+  assert.deepEqual([deleted, effects.pop().id], [["now"], "later"]);
 
   // Its Petrified failing to land keeps the Restrained and its tally, so the next failure tries again.
   const held = {...effect("restrained", "action:prismatic-spray", "s", indigo), statuses: new Set(["restrained"]), disabled: false};

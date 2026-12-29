@@ -45,7 +45,7 @@ const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "r
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];
-const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
+const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"], hitsOnTarget: ["action.completed"], missesOnTarget: ["action.completed"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded", "check.failed"], ...Object.fromEntries(["ability", "skill", "concentration", "dropped", "doubles"].map(fact => [fact, ["test.resolved"]])), test: ["test.resolved", "pool.changed"], rolled: ["pool.changed"],
   success: ["test.resolved", "deathSave.resolved"], natural: ["test.resolved", "deathSave.resolved", "initiative.rolled"], margin: ["test.resolved", "deathSave.resolved", "check.failed"], ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS,
   reducers: ["damage.reduced"], healing: ["action.completed"], ...Object.fromEntries(["amount", "overheal", "self", "healer", "hitDice"].map(fact => [fact, ["healing.received"]]))};
@@ -253,7 +253,7 @@ function emptiedPools(items) {
 function lostMarks(items) {
   const ended = new Set(), found = [];
   const known = row => [row.slug, row.conditionId, ...listed(row.statuses)].filter(Boolean);
-  some(items, entry => { for ( const status of listed(entry.ends?.statuses) ) ended.add(status); return false; });
+  some(items, entry => { if ( !entry.ends?.instead ) for ( const status of listed(entry.ends?.statuses) ) ended.add(status); return false; });
   if ( ended.size ) some(items, entry => {
     const rows = listed(entry.effects).filter(isObject), hit = rows.find(row => known(row).some(status => ended.has(status)));
     const mark = hit && rows.find(row => (row !== hit) && (row.type === "effect") && !listed(row.ruleElements).length && !listed(row.grantedActions).length
