@@ -153,7 +153,7 @@ test("an attack that attaches its creature: a hold, its damage on its creature's
   const {definition, ruleElements: [drain]} = attack.system;
   assert.deepEqual([more, notes], [[], []]);
   assert.deepEqual([definition.effects.map(effect => [effect.slug, effect.stack, effect.metadata]), definition.requires],
-    [[["attached", "separate", {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}]], {not: {equals: {path: "holding.attached", value: true}}}]);
+    [[["attached", "separate", {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies", carriesGiver: true}]], {not: {equals: {path: "holding.attached", value: true}}}]);
   assert.deepEqual([drain.data.event, drain.data.around, drain.data.action.damage[0].damageType],
     ["turn.started", {condition: "attached", from: "it"}, "necrotic"]);
   assert.deepEqual([detach.system.definition.costs, detach.system.definition.targeting.sourceCondition, detach.system.definition.ends],

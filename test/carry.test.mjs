@@ -271,3 +271,30 @@ test("riding along: Tokens standing on a vehicle where it set out move with it b
   assert.deepEqual(await carry.onMovementEvent({...sailed, data: {...sailed.data, movementKind: "forced"}}), [],
     "only its own voluntary move carries its riders");
 });
+
+/** A leech attached to the bearer `on`: that creature's hold, given by the leech, which takes its giver along. */
+function attach(made, giver, on, metadata={carriesGiver: true}) {
+  made.scene.tokens.get(on).actor.effects.push({statuses: new Set(["latched"]), flags: {wildpath: {conditionEffect: {sourceRef: `Actor.${giver}`, metadata}}}});
+  return made;
+}
+
+test("a creature attached to another goes along with its walk and its push, not with its teleport", async () => {
+  const route = [[10, 10], [10, 11], [10, 12]];
+  for ( const [kind, x] of [["voluntary", 1100], ["forced", 1100], ["teleport", 900]] ) {
+    const {scene, carry} = attach(world([["monk", 10, 12], ["leech", 10, 9]]), "leech", "monk");
+    await carry.onMovementEvent(ended(route, {kind}));
+    assert.equal(scene.tokens.get("leech").x, x, kind);
+  }
+  const plain = attach(world([["monk", 10, 12], ["leech", 10, 9]]), "leech", "monk", {});
+  await plain.carry.onMovementEvent(ended(route));
+  assert.equal(plain.scene.tokens.get("leech").x, 900, "a hold that does not say so takes nobody along");
+});
+
+test("an attached creature stopped on the way is set beside its bearer; two attached to each other do not chase", async () => {
+  const crowded = attach(world([["monk", 10, 13], ["leech", 10, 9], ["rock", 10, 11]]), "leech", "monk");
+  await crowded.carry.onMovementEvent(ended([[10, 10], [9, 11], [9, 12], [10, 13]]));
+  const leech = crowded.scene.tokens.get("leech");
+  assert.ok(Math.max(Math.abs(leech.x - 1300), Math.abs(leech.y - 1000)) === 100, `beside it, at ${leech.x},${leech.y}`);
+  const mutual = attach(attach(world([["monk", 10, 11], ["leech", 10, 9]]), "leech", "monk"), "monk", "leech");
+  assert.deepEqual(await mutual.carry.onMovementEvent(ended([[10, 10], [10, 11]], {kind: "forced"})), []);
+});

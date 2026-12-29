@@ -6,7 +6,8 @@ import {createBoundedIdCache} from "../helpers/multiplayer-authority.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {CREATURE_SIZE_ORDER, fieldDistance, fieldsToFeet, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {forcedStepBlocker, walk, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
-import {blink} from "./foundry-v14-teleport.mjs";
+import {blink, spaceBeside} from "./foundry-v14-teleport.mjs";
+import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
 /**
  * Carrying a creature along (2024 Heightened Focus' Step of the Wind: a `carried` effect from the mover). When a creature
@@ -23,6 +24,11 @@ import {mountOf, planeOf} from "./foundry-v14-creature-tokens.mjs";
  * step, or, when that is blocked, into the space its grappler just left. One that can't follow stays, and the hold ends by
  * its own `sourceFar`. A grappler that ends its move higher or lower than its hold reaches takes the creature to its own
  * height; the hold is flagged `aloft`, so its end drops the creature (foundry-v14-falling's onFlightEnded).
+ * Attached (a hold with `metadata.carriesGiver`: the creature that gave it clings to its bearer): the giver goes along with
+ * its bearer's walks and pushes the same way, whatever its elevation; stopped on the way, it is set beside its bearer. A bearer
+ * that is attached to another itself is moved by that one, so its own forced moves take nobody along (no two follow each other for ever).
+ * shortcut: a bearer that teleports leaves it behind; give the hold a `sourceFar` ending when that should end it.
+ *
  * shortcut: a move straight up tells no movement event, so the creature comes along with the next move that crosses a
  * space; upgrade when a pure change of elevation raises one.
  *
@@ -39,7 +45,7 @@ interface Point {x: number; y: number}
 interface CarryActor {uuid?: string; effects?: object | null; statuses?: Set<string>; system?: {aboard?: unknown};
   getStatistic?(domains: string[]): {totalModifier?: number} | null}
 interface CarryToken extends PushToken {actor?: CarryActor | null}
-interface Hold {statuses?: Set<string>; flags?: {wildpath?: {conditionEffect?: {metadata?: {dragsFree?: boolean}}}}; update?(data: Data): Promise<unknown>}
+interface Hold {statuses?: Set<string>; flags?: {wildpath?: {conditionEffect?: {metadata?: {dragsFree?: boolean; carriesGiver?: boolean}}}}; update?(data: Data): Promise<unknown>}
 interface Levels {bottom: number; top: number}
 interface Footprint {fields: Data[]; anchor: Data; topology: string; levels?: Levels}
 interface CarryEvent {type?: string; data?: {movementId?: string; movementKind?: string; tokenRef?: string; completedAnchors?: Data[];
@@ -67,6 +73,10 @@ function grappledBy(mover: CarryToken | null | undefined, game: unknown) {
     return Number.isFinite(feet) ? [{token, feet, holds}] : [];
   });
 }
+
+/** Whether `giver`'s creature is attached to `bearer`'s: a hold it gave that takes it along. */
+const attachedTo = (giver: CarryToken, bearer: CarryToken, game: unknown) => (giver !== bearer) && (effectsFrom(bearer.actor, giver.actor, game as never) as Hold[])
+  .some(hold => hold.flags?.wildpath?.conditionEffect?.metadata?.carriesGiver === true);
 
 /**
  * Whether a step of `mover` ending on `fields` drags a creature it Grapples at a cost (2024: each foot costs 1 extra foot,
@@ -122,18 +132,23 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
 
   async function carry(event: CarryEvent) {
     const data = event?.data;
-    // Only its own walking carries anyone: the carried creature's forced move never starts a chain.
-    if ( !ENDS.has(String(event?.type)) || (data?.movementKind !== "voluntary") || !isActiveGM() ) return [];
+    // Only its own walking carries anyone, but a push takes along those attached to it.
+    if ( !ENDS.has(String(event?.type)) || !["voluntary", "forced"].includes(String(data?.movementKind)) || !data || !isActiveGM() ) return [];
+    const pushed = data.movementKind === "forced";
     const ref = parseEntityRef(data.tokenRef);
     const scene = ref.ok ? game.scenes?.get(String(ref.scope)) : undefined;
     const carrier = scene?.tokens.get(String(ref.id)) as CarryToken | undefined;
     const anchors = data.completedAnchors ?? [];
     if ( !scene || !carrier?.actor || (anchors.length < 2) ) return [];
-    const moved: CarryToken[] = Array.isArray(carrier.actor.system?.aboard) ? await rideAlong(scene, carrier, data) : [];
-    const carried = [...scene.tokens as Iterable<CarryToken>].filter(token => (token !== carrier) && !moved.includes(token) && effectsFrom(token.actor, carrier.actor, game)
+    const others = [...scene.tokens as Iterable<CarryToken>].filter(token => token !== carrier);
+    if ( pushed && others.some(other => attachedTo(carrier, other, game)) ) return [];
+    const attached = others.filter(token => attachedTo(token, carrier, game));
+    if ( pushed && !attached.length ) return [];
+    const moved: CarryToken[] = !pushed && Array.isArray(carrier.actor.system?.aboard) ? await rideAlong(scene, carrier, data) : [];
+    const carried = pushed ? [] : others.filter(token => !moved.includes(token) && !attached.includes(token) && effectsFrom(token.actor, carrier.actor, game)
       .some((effect: {statuses?: Set<string>}) => effect.statuses?.has("carried")));
-    const held = grappledBy(carrier, game).filter(({token}) => !carried.includes(token) && !moved.includes(token));
-    if ( !carried.length && !held.length ) return moved;
+    const held = pushed ? [] : grappledBy(carrier, game).filter(({token}) => !carried.includes(token) && !attached.includes(token) && !moved.includes(token));
+    if ( !carried.length && !held.length && !attached.some(token => !moved.includes(token)) ) return moved;
     // A gridless Scene has no tactical anchors to follow: nothing is carried there.
     const adapter = createFoundryV14TacticalGridAdapter({scene}) as GridAdapter;
     const points = anchors.map(anchor => adapter.fieldToCenterPoint(anchor).point);
@@ -151,10 +166,21 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     const occupied = new Set(carrierSpace.map(offset => key(offset!)));
     const onCarrier = (token: CarryToken, position: Point) =>
       (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => occupied.has(key(offset)));
-    for ( const token of carried.filter(besideOrigin) ) {
+    /** Whether the carrier ended its move more than `feet` above or below a creature at `levels`. */
+    const outOfHeight = (levels: Levels | undefined, feet: number) => {
+      const own = data.actualDestination?.footprint?.levels;
+      return Boolean(own && levels) && (fieldsToFeet(Math.max(own!.bottom - levels!.top, levels!.bottom - own!.top), feetPerField(scene)) > feet);
+    };
+    const itsElevation = () => data.actualDestination!.footprint!.levels!.bottom * feetPerField(scene);
+    // One attached is held on whatever its height, so only its space is judged.
+    const besideFields = (token: CarryToken, fields: Data[] | undefined) => {
+      const footprint = adapter.tokenToFootprint(token).footprint;
+      return Boolean(fields?.length && footprint) && (fieldsToFeet(apart(fields!, footprint!.fields, footprint!.topology), feetPerField(scene)) <= 5);
+    };
+    for ( const token of [...carried.filter(besideOrigin), ...attached.filter(token => !moved.includes(token) && besideFields(token, origin?.fields))] ) {
       // It passes through its carrier's spaces on the way, but never stops on the one the carrier ends in.
       const blocked = forcedStepBlocker(scene, token, {except: [carrier]});
-      const waypoints: Point[] = [];
+      const waypoints: (Point & {elevation?: number})[] = [];
       const from = standingAt(token);
       let at: Point = {x: from.x, y: from.y};
       for ( const point of (points as Point[]).slice(1) ) {
@@ -164,8 +190,20 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
         at = next;
       }
       while ( waypoints.length && onCarrier(token, waypoints.at(-1)!) ) waypoints.pop();
-      if ( !waypoints.length ) continue;
-      await walk(token, waypoints);
+      const clings = attached.includes(token);
+      const height = (clings && outOfHeight(adapter.tokenToFootprint(token).footprint?.levels, 5)) ? {elevation: itsElevation()} : {};
+      if ( waypoints.length ) {
+        waypoints.push({...waypoints.pop()!, ...height});
+        await walk(token, waypoints);
+      }
+      const left = clings && !besideFields(token, data.actualDestination?.footprint?.fields);
+      if ( left ) {
+        const collides = sceneCollision(scene as never, {token: token as never});
+        const centre = carrier.getCenterPoint(standingAt(carrier));
+        const beside = spaceBeside(token as never, carrier as never, position => !collides(centre, token.getCenterPoint(position), {type: "move"}));
+        if ( beside ) await blink(token, {...beside, ...height}, "forced");
+      } else if ( !waypoints.length && ("elevation" in height) ) await blink(token, {x: from.x, y: from.y, ...height}, "forced");
+      else if ( !waypoints.length ) continue;
       moved.push(token);
     }
 
@@ -204,13 +242,11 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
         waypoints.push(at);
       }
       while ( waypoints.length && onCarrier(token, waypoints.at(-1)!) ) waypoints.pop();
-      const [own, levels] = [data.actualDestination?.footprint?.levels, footprint.levels];
-      const lifted = Boolean(follows && own && levels
-        && (fieldsToFeet(Math.max(own.bottom - levels.top, levels.bottom - own.top), feetPerField(scene)) > feet));
+      const lifted = follows && outOfHeight(footprint.levels, feet);
       if ( !waypoints.length && !lifted ) continue;
       if ( lifted ) {
         for ( const hold of holds ) await hold.update?.({"flags.wildpath.aloft": true});
-        waypoints.push({...(waypoints.pop() ?? at), elevation: own!.bottom * feetPerField(scene)});
+        waypoints.push({...(waypoints.pop() ?? at), elevation: itsElevation()});
       }
       await walk(token, waypoints);
       moved.push(token);

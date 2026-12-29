@@ -3244,6 +3244,7 @@ function validateItemRow(effect, path, errors) {
  * - `slipHolds: {feet, conditions}`, the bearer's own power to leave a hold of those conditions by spending that much
  *   movement (Slip; Wormlike Movement);
  * - `silencesSeal: true`, on an object: its lock's magical seal is silent while this lasts (foundry-v14-locks);
+ * - `carriesGiver: true`, the creature that gave it is attached to the bearer and moves with it (foundry-v14-carry);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
@@ -3295,6 +3296,9 @@ function validateHoldMetadata(metadata, path, errors, options) {
   }
   if ( (metadata?.silencesSeal != null) && (typeof metadata.silencesSeal !== "boolean") ) {
     fail("silencesSeal", "silencesSeal is true or false: whether a lock's magical seal is silent while the effect lasts.");
+  }
+  if ( (metadata?.carriesGiver != null) && (typeof metadata.carriesGiver !== "boolean") ) {
+    fail("carriesGiver", "carriesGiver is true or false: whether the creature that gave the hold moves with its bearer.");
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");

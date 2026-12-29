@@ -3136,7 +3136,7 @@ const ATTACHED = "attached";
 /**
  * A stat block's attack whose hit attaches its creature to the target (2024 Stirge: "the stirge attaches to the target ...
  * The target or a creature within 5 feet of it can detach the stirge as an action"): its `definition` giving the target a
- * hold of its own, status `attached`, that Escape or another's Free ends with no check, and, where "While attached, the
+ * hold of its own, status `attached`, that takes it along (`carriesGiver`), that Escape or another's Free ends with no check, and, where "While attached, the
  * stirge can't make <its own> attacks", refused while its creature holds anyone so (`holding.attached`). Unchanged for any other.
  */
 function withAttachment(document, definition) {
@@ -3147,7 +3147,7 @@ function withAttachment(document, definition) {
   return {...definition, ...((barred === document.name) ? {requires: {not: {equals: {path: `holding.${ATTACHED}`, value: true}}}} : {}),
     effects: [...(definition.effects ?? []), {id: ATTACHED, type: "effect", name: `${document.name}: Attached`, slug: ATTACHED, ruleElements: [],
       // Each creature's own hold: a second one attached to the same target does not take over the first's.
-      stack: "separate", metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}}]};
+      stack: "separate", metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies", carriesGiver: true}}]};
 }
 
 /** One of hitParts' amounts, its dice with its number. */

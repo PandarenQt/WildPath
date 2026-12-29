@@ -860,6 +860,15 @@ creature keeps its own elevation and stops at occupied spaces; nothing is carrie
 Scene. Live (2026-10-31): the authority approved the walking forced update; the QA Fighter moved 2 squares and the
 carried Bandit Captain followed, so the fallback (one forced `{x, y}` update to the last free position) is not needed.
 
+### A creature attached to another (2026-12-29)
+
+A hold with `metadata: {carriesGiver: true}` says the creature that gave it is attached to its bearer (a leech on its prey). The
+same adapter takes that giver along when the bearer walks or is pushed: the same steps, as `forced` movement, and to the bearer's
+height when it ended more than 5 feet above or below. Stopped on the way (a wall corner, a crowd), it is set on the nearest free
+space beside the bearer. One no longer beside the space the bearer set out from is not fetched. A bearer that is attached to
+another creature takes nobody along when it is itself carried, so no two follow each other for ever. A teleport leaves it behind, as
+does a move that only changes height until the next one that crosses a space.
+
 ### Dragging a Grappled creature (2026-12-27)
 
 The same adapter moves each creature the mover Grapples. How far a hold reaches is its Grappled's own `sourceFar` ending
