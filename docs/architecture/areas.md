@@ -848,14 +848,14 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     `areaExpired` adds the world time since, and the rounds of the fight that counts it (`createdAt`). Nothing is written
     as time passes.
   - **Into a fight and out of it.** At the first turn of a fight on its Scene that finds it counted by none (or its caster
-    fighting in it), the fight counts it (`joinFight`). Once the combat is deleted, `onCombatEnded` puts the rounds passed
+    fighting in it, though another counts it), the fight counts it (`joinFight`). Once the combat is deleted, `onCombatEnded` puts the rounds passed
     into `lasted`, a round not full left out. So it never ends early at either step.
   - **Not twice.** Turns move no world time (`CONFIG.time.roundTime` and `turnTime` are 0), so time the GM moves on in a fight
     counts beside the rounds. shortcut: in a world that sets either, none counts during the fight.
   - **Time set back** counts again only once it has passed again; set back to before the cast, the count starts there.
   - **Older areas** have no `lasted`. They stood through the first world time that passes after the update, so they are
     counted from the start of it: they may last longer than they should, never shorter.
-  - `areas.worldTimeSettled()` resolves once every area due by now has ended, for a caller that moves the clock.
+  - The promise `areas.onWorldTime` returns resolves once every area due by then has ended, for a caller that moves the clock.
 - **Concentration.** A `concentration: true` area puts a "Concentrating: …" marker on its caster. The
   marker names the caster as its concentration source, so the existing concentration checks see the
   caster concentrating. A broken check ends every concentration area that caster sustains, through its marker

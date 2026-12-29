@@ -2254,14 +2254,17 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
 
   /**
    * At a turn of `combat` on its Scene, an area no running fight counts (cast before this one, or in one that has ended) is
-   * counted by it from here on, what it lasted by world time kept; not one whose caster fights in another. Its flag as it stands.
+   * counted by it from here on, what it lasted kept; not one whose caster fights in another. One a fight its caster is not in
+   * counts (the tracker's as it was cast: one elsewhere, or never ended) goes over to its caster's own. Its flag as it stands.
    */
   async function joinFight(region: AreaRegion, flag: AreaFlag, combat: Combat | null | undefined) {
-    if ( !combat?.round || !runsOut(flag) || (flag.createdAt?.combatId === combat.id) || fightOf(flag) ) return flag;
+    if ( !combat?.round || !runsOut(flag) || (flag.createdAt?.combatId === combat.id) ) return flag;
     const own = combatOf(region.parent?.tokens.get(flag.sourceTokenId ?? ""), game);
-    if ( own?.started && (own.id !== combat.id) ) return flag;
+    const counting = fightOf(flag);
+    if ( (own?.started || counting) && (own?.id !== combat.id) ) return flag;
     const now = worldTimeOf(game);
-    await recount(region, combatStart(combat), {at: now, seconds: secondsLasted(flag, null, now)});
+    await recount(region, combatStart(combat), {at: now,
+      seconds: secondsLasted(flag, counting, now) + (roundsSince(flag.createdAt, counting) * ROUND_SECONDS)});
     return region.flags?.wildpath?.area ?? flag;
   }
 
@@ -2289,7 +2292,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   let worldTimeQueue: Promise<unknown> = Promise.resolve();
-  /** `run` on every Scene's lasting areas, one after another, after what world time still has to do (worldTimeSettled). */
+  /** `run` on every Scene's lasting areas, one after another, after what world time still has to do; it resolves once all of that is done. */
   function eachArea(run: (region: AreaRegion, flag: AreaFlag) => Promise<unknown>) {
     worldTimeQueue = worldTimeQueue.then(async () => {
       for ( const scene of game.scenes ?? [] ) {
@@ -2314,15 +2317,6 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !clock || flag.pending || ((tickSeconds(clock) < 60) && !clock.ends) ) return;
     if ( combatOf(region.parent?.tokens.get(flag.sourceTokenId ?? ""), game)?.started ) return;
     await advanceClock(region, flag, Math.min(seconds, Math.max(MAX_INTERVAL_RUNS, clock.ends ?? 0) * tickSeconds(clock)), flag.clock?.last ?? null);
-  }
-
-  /**
-   * Resolves once every area due by the world time moved on so far has ended, on the active GM's client; at once elsewhere.
-   * V14 calls the updateWorldTime hook just after `game.time.advance` resolves, hence the wait for the next task.
-   */
-  async function worldTimeSettled() {
-    await new Promise(resolve => setTimeout(resolve));
-    await worldTimeQueue;
   }
 
   /**
@@ -2589,5 +2583,5 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
 
   return {create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, onEffectDeleted,
-    onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, worldTimeSettled, onCombatEnded, ownAreas, endBeyond};
+    onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, onCombatEnded, ownAreas, endBeyond};
 }

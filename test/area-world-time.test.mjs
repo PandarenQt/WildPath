@@ -37,7 +37,7 @@ test("an area cast outside a fight ends once its rounds have passed as world tim
 
 test("only the active GM ends it, once; on a Scene no one views too", async t => {
   const fixture = await cast(t);
-  const {game, region, scene, areas} = fixture;
+  const {game, region, scene} = fixture;
   let deleted = 0;
   const remove = region.delete;
   region.delete = async function() { deleted++; await remove.call(this); };
@@ -49,8 +49,7 @@ test("only the active GM ends it, once; on a Scene no one views too", async t =>
   assert.deepEqual([deleted, scene.regions.length], [0, 1], "not a player's client");
   game.user = gm;
   void fixture.pass(3600);
-  void fixture.pass(3600);
-  await areas.worldTimeSettled();
+  await fixture.pass(3600);
   assert.deepEqual([deleted, scene.regions.length], [1, 0]);
 });
 
@@ -122,6 +121,27 @@ test("a fight elsewhere, and one its caster is not in while it fights another, l
   game.combats = [other];
   await turn(other, targetToken, 0);
   assert.equal(flag().createdAt.combatId, "other", "its caster in none: the fight around it does");
+});
+
+test("an area the tracker's fight counts, one elsewhere or never ended, goes over to its caster's own with what it had lasted", async t => {
+  const elsewhere = fightOf(["someone"], "elsewhere");
+  const {turn, standing, flag, game, sourceToken, targetToken} = await cast(t, {fight: elsewhere});
+  assert.equal(flag().createdAt.combatId, "elsewhere");
+  elsewhere.round = 4;
+  const bystanders = fightOf(["target-token"], "bystanders");
+  game.combats = [elsewhere, bystanders];
+  await turn(bystanders, targetToken, 0);
+  assert.equal(flag().createdAt.combatId, "elsewhere", "a fight its caster is not in takes nothing over");
+  const own = fightOf(undefined, "own");
+  game.combats = [elsewhere, own];
+  await turn(own, sourceToken, 0);
+  assert.deepEqual([flag().createdAt.combatId, flag().lasted.seconds], ["own", 18]);
+  own.round = 7;
+  await turn(own, sourceToken, 0);
+  assert.equal(standing(), 1);
+  own.round = 8;
+  await turn(own, sourceToken, 0);
+  assert.equal(standing(), 0);
 });
 
 test("time set back never ends an area early nor keeps it for good", async t => {
