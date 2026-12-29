@@ -26,8 +26,8 @@ a creature that has any the resource `economy.temporary-hit-points`, so discover
 Builder's cost list and a rollback are those of every cost; the action bar shows it with the Hit Points, not as a counter. A
 creature in a 2014 form cannot pay so: those are the form's own Hit Points. The payment commits before the Action's damage
 and healing, and its last point spent ends what lasts while it has them (`temporaryHealthGone`) once the whole
-transaction has committed. Limit: Temporary Hit Points the same Action gives its user are planned on those it had before
-paying, so an amount no higher than that is not given.
+transaction has committed. Temporary Hit Points the same Action gives its user count against what is left once it has paid.
+They are no part of the turn's economy: an Action another one uses still pays them, and turning a toggle off does not.
 
 ## Payment Flow
 

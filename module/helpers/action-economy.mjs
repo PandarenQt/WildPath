@@ -25,9 +25,11 @@ export const ECONOMY_CAPABILITIES = Object.freeze({
   REACTION: "reaction",
   MOVEMENT: "movement",
   LEGENDARY_ACTION: "legendary-action",
-  LAIR_ACTION: "lair-action",
-  TEMPORARY_HIT_POINTS: "temporary-hit-points"
+  LAIR_ACTION: "lair-action"
 });
+
+/** Not one of the turn's own above, which an Action used by another one is free of and turning a toggle off still costs. */
+const TEMPORARY_HIT_POINTS = "temporary-hit-points";
 
 export const ECONOMY_REFRESH = Object.freeze({
   TURN_START: "turnStart",
@@ -91,9 +93,9 @@ export const BUILTIN_ECONOMY_RESOURCE_DEFINITIONS = Object.freeze({
   }),
   "economy.temporary-hit-points": Object.freeze({
     id: "economy.temporary-hit-points",
-    category: ECONOMY_CAPABILITIES.TEMPORARY_HIT_POINTS,
+    category: TEMPORARY_HIT_POINTS,
     unit: ECONOMY_UNITS.POINTS,
-    paymentCapabilities: [ECONOMY_CAPABILITIES.TEMPORARY_HIT_POINTS],
+    paymentCapabilities: [TEMPORARY_HIT_POINTS],
     refreshPolicies: [],
     priority: 10,
     source: {type: "actor", slug: "temporaryHealth"}

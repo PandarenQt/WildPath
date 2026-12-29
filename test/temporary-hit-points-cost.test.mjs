@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {economyResourcesFromActorResources} from "../module/helpers/action-economy.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, usedDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {builderIssues} from "../module/helpers/action-builder.mjs";
 import {summarizeActionDefinition} from "../module/helpers/action-definition-summary.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
@@ -66,6 +66,20 @@ test("it is paid from what is left at the end, before the Action gives any, and 
   assert.deepEqual([last.health.temp, last.log], [0, [[{"system.resources.health.temp": 0}, true], "ended"]]);
   const given = await commit(8, [gives({total: 9, byHealingType: {temporary: 9}})]);
   assert.equal(given.health.temp, 9, "all 9 it gives, not 9 less the 5 paid");
+  const fewer = [gives({total: 6, byHealingType: {temporary: 6}})];
+  assert.equal((await commit(8, fewer)).health.temp, 6, "more than the 3 left, though fewer than the 8 it had");
+  assert.equal((await commit(20, fewer)).health.temp, 15, "it keeps the 15 left, as they do not add up");
+});
+
+test("an Action another one uses still pays them, and turning a toggle off costs none again", () => {
+  const costs = {allOf: [{capability: "bonus-action", amount: 1}, ...cost.allOf]};
+  assert.deepEqual(usedDefinition({...flare, costs}).costs, cost, "free of its turn's economy alone");
+  const glow = {...flare, costs, healing: [], effects: [{id: "glow", type: "effect", label: "Glow", slug: "glow", appliesTo: "source", toggle: true}]};
+  const status = actionDefinitionFromAction({id: "glow", type: "action", system: {definition: glow}}).definition;
+  assert.equal(status.costs.allOf.length, 2, "turned on at its whole cost");
+  const actor = {uuid: "Actor.ada", effects: [{statuses: ["glow"], origin: "Actor.ada"}], items: [], system: system(8)};
+  const off = actionDefinitionFromAction({id: "glow", type: "action", actor, system: {definition: glow}}).definition;
+  assert.deepEqual([off.metadata.followUp, off.costs.allOf.map(entry => entry.capability)], [true, ["bonus-action"]]);
 });
 
 test("an Action that fails gives them back, and ends nothing", async () => {

@@ -198,7 +198,9 @@ export function rebaseActorDurabilityMutationPlan(liveSystem, plan) {
   const ref = resolveActorResourceRef(liveSystem, plan.resourceId);
   if ( !ref ) return plan;
   const liveTemp = temporaryOf(liveSystem, plan.resourceId);
-  const plannedTemp = isDamage ? (plan.temporary?.from ?? 0) : (plan.temporary?.from ?? liveTemp);
+  // The Temporary Hit Points a healing was to give: none planned where its creature had as many, which it may have paid or lost since.
+  const given = (isDamage || plan.metadata?.form) ? 0 : Number(plan.temporary?.to ?? plan.metadata?.healingResult?.byHealingType?.temporary) || 0;
+  const plannedTemp = plan.temporary?.from ?? (isDamage ? 0 : Math.max(liveTemp, given));
   if ( (ref.current === plan.from) && (ref.max === plan.max) && (ref.path === plan.path) && (liveTemp === plannedTemp) ) return plan;
   const options = {resourceId: plan.resourceId, source: plan.source, target: plan.target, metadata: plan.metadata};
   if ( !isDamage ) {
@@ -212,7 +214,7 @@ export function rebaseActorDurabilityMutationPlan(liveSystem, plan) {
       return {...withTemporary(next, plan.resourceId, liveTemp, to), rebased: true};
     }
     // Temporary Hit Points never stack: the higher of what it has and what the plan gives.
-    const healed = plan.temporary ? withTemporary(next, plan.resourceId, liveTemp, Math.max(liveTemp, plan.temporary.to)) : next;
+    const healed = (plan.temporary || (given > liveTemp)) ? withTemporary(next, plan.resourceId, liveTemp, Math.max(liveTemp, given)) : next;
     return {...healed, rebased: true};
   }
   const dealt = plan.amount + Math.max((plan.temporary?.from ?? 0) - (plan.temporary?.to ?? 0), 0);

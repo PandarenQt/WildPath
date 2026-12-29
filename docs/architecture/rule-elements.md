@@ -902,7 +902,7 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   back (already at its maximum: its healer reads that on `action.completed`), for Temporary Hit Points, for Hit Points a
   higher maximum or a transformation brings, for a rollback, nor for healing the Action of such a Trigger gives, so healing
   that heals never loops. `overheal` counts what the healing was to give, not what the creature's own `healing.received`
-  Modifiers would add, and is 0 outside an Action. (`healing.applied` is another name: only a `kind: "healer"` or
+  Modifiers would add or scale it by (halved healing tells too much), and is 0 outside an Action. (`healing.applied` is another name: only a `kind: "healer"` or
   `"shared-healing"` rule reads it.) The Trigger row offers it.
 - `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
   has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four

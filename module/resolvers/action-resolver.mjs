@@ -185,7 +185,6 @@ export async function executeActionMutationTransaction({result, actor, targetAct
   const drops = [];
   const transaction = await executeResolutionTransaction({
     // Temporary Hit Points are paid before the Action gives or takes any, as they do not add up with what it gives.
-    // shortcut: what it gives is planned on those it had before paying, so an amount no higher than those is not given.
     operations: [...sourceOperations.filter(paysHealth), ...targetOperations.operations, ...updateOperations,
       ...sourceOperations.filter(operation => !paysHealth(operation))].map(operation => onDrop(operation, drops)),
     persistencePort,

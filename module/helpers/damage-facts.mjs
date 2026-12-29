@@ -16,7 +16,8 @@ export function damageFacts(results) {
 /**
  * What a healing plan gave its creature: `amount`, the Hit Points it regained once committed (what landed, as the creature's
  * own rules may change the write), and `overheal`, what its maximum left over. A 2014 form's are its Temporary Hit Points.
- * shortcut: a creature's bonus to healing it receives counts in `amount` alone, never in `overheal`; add it when a rule needs it.
+ * shortcut: what a creature's own rules add to or scale healing by counts in `amount` alone, never in `overheal` (one that
+ * halves it leaves `overheal` too high); have receiveHealing tell it when a rule needs it.
  */
 export function regainedOf(plan) {
   if ( !plan || (plan.ok === false) || plan.metadata?.notHealing ) return {amount: 0, overheal: 0};
