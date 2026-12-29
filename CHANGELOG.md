@@ -38,6 +38,14 @@
 - The card of a summon with a rolled duration says how many rounds the creature stays.
 - A lasting area that pushes or teleports a creature entering it no longer tells the mover that the move can't be made.
 - The rule rows show long option names in full.
+- When there are several such creatures, or your own space is allowed too, you are asked whose space to use. If there is none, you are told and nothing is spent.
+- You never get Opportunity Attacks or reactions from that other space.
+- A creature keeping several spells makes one concentration save for each when hurt. The prompt and card name the spell, and only a failed one ends.
+- The action bar shows each kept concentration on its own, with its own End button.
+- An effect can force a creature to move, attack or both as its turn starts, also in a random direction or at a random creature. The GM is asked first and can skip it, and the chat says it was forced (to the GM alone for a hidden creature).
+- The Companion window shows how much of that limit each character has used. A player can't go over it; the GM is told and may.
+- A Bastion that crafts an item with a recipe takes its components, and waits while they are missing.
+- Gear on a stat block can be harvested: players find it with Search once the creature is dead and take it with a check, and a failed check ruins it.
 
 **For homebrew**
 
@@ -84,6 +92,37 @@
 - A creature whose alignment is not filled in never counts for or against a rule about alignment.
 - A creature can count as two creature types at once, such as Humanoid and Undead. Whatever asks for either type finds it.
 - A disease, curse or parasite can be written on its effect, with an incubation time, symptoms, a save every so many minutes, hours or days or after each Long Rest, a rising DC, stages, build-up, a cure and death.
+- An Action can be used from the space of a creature you summoned, one you control, or one with a condition or mark from you. Range, reach, cover, sight and where an area starts are measured from there; your own numbers and costs apply.
+- The Builder has "Used from the space of" under who the Action affects, with a distance, whose sight counts, and whether the user's own space can be chosen.
+- A feature can offer this on spells or any Action through a cast option (act-from), and a cast option can ask for a spell's range type (rangeType).
+- A Trigger can answer another creature's Action reaching yours: any Action, one kind of attack, or any spell.
+- Formulas can read a creature's size with the word size, from Tiny 1 to Gargantuan 6.
+- An Action can take what a creature holds, or give the item it was used from to a creature.
+- An Action can give its user Items for a while: how many, and until a rest, for a time, or until it gives new ones. Set it in the Builder under "Does it give its user Items?"
+- Items given for a while still end after they are handed to someone else, stowed or dropped into the world.
+- An Action can let its user pick a spell from the world's compendiums by spell list, school and level, and have it for a while.
+- A feature can make a spell count as cast at a higher level, or cap that level, while the slot spent stays the same.
+- A feature can let matching spells be cast without concentration, with nothing to tick.
+- A feature can let a creature keep more than one concentration. Starting one too many asks which spell ends.
+- An effect can make its bearer's own attacks miss.
+- An Action can trade Initiative with its target.
+- A sense can notice only some creatures, such as Undead or those missing Hit Points: a new choice on a sense's rule row.
+- New rule row: some creatures can't see it. The creature is Invisible to them alone, so a feature can hide its user from one creature.
+- A forced move uses the creature's own Speed and can draw Opportunity Attacks. A forced attack uses its action.
+- A compulsion can be measured from the nearest creature, or from creatures with a chosen condition, instead of the creature that gave the effect.
+- A compulsion can limit a creature's attacks to the one creature it is drawn to.
+- New rule row on effects: It must move or attack. These rules could only be written as JSON before.
+- A bonus can change how far a creature is pushed or pulled, so a creature can resist or ignore pushes.
+- Rules can now depend on a creature's rider, its summons, its companions, whoever controls it, or a creature bonded to it.
+- Auras can now give Speed changes, limits and Triggers to the creatures inside them.
+- An aura can be limited to your companions and summons, to creatures bonded to you, to others but not you, or to creatures with one condition ("Only" on its rule row).
+- An aura's rules can read the creature the aura comes from, and its Triggers can act as that creature.
+- Worn gear can give control of a creature: add "Its bearer controls a creature" to the item and write the same Gear link in the creature's Companion window. Taking the gear off ends the control, and a change made while no GM is connected is followed when the GM joins.
+- A feature can limit a character's companions: one shared Challenge Rating by level, creature types, size, and class levels from what is left of the limit. Characters without such a feature keep their companions as before.
+- Items can grow in stages: the GM names them and picks the current one on the item's sheet, and an Action or Trigger can move the item to another stage.
+- An item's rules, Actions and formulas can depend on its stage.
+- Items can have a recipe: components, an ability, skill or tool check, and their own days and cost. "Craft for a character" takes the components and rolls the check.
+- New item fields for stages, recipes and harvests, on the item sheet and in authored rules.
 
 ## 1.0.0 (2026-12-29)
 

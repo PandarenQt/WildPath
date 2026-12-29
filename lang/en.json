@@ -1931,7 +1931,9 @@
         "attunementGroup": "Its attunement group",
         "unremovable": "It can't be taken off or given away",
         "unseen": "Some creatures can't see it",
-        "compel": "It must move or attack"
+        "compel": "It must move or attack",
+        "controlCreature": "Its bearer controls a creature",
+        "companionLimit": "A limit on companions"
       },
       "Compel": {
         "MoveLabel": "Movement",
@@ -1964,9 +1966,7 @@
         "any": "Every creature",
         "damaged": "Creatures missing Hit Points",
         "bloodied": "Bloodied creatures",
-        "from": "Creatures it gave {condition}",
-        "controlCreature": "Its bearer controls a creature",
-        "companionLimit": "A limit on companions"
+        "from": "Creatures it gave {condition}"
       },
       "Trigger": {
         "WhenLabel": "When",
