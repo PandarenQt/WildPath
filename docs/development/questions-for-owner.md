@@ -2026,4 +2026,11 @@ Eleven readers went through the other books; about 36 general parts are missing,
 - Recommendation: (a) only the second group; (b) yes; (c) one ration and one gallon of water a day, off by default; (d) as today, or
   anyone; (e) yes; (f) no; (g) yes; (h) it counts for what recovers and not for the one Long Rest a day, and it removes Exhaustion only
   when its text says so; (i) yes; (j) yes; (k) no; (l) as in the owner's own table; (m) all off by default, sanity left out.
+A: (2026-12-29) (l) Companions share one Challenge Rating limit, and what is left of it can go to sidekick levels. The rest is open.
+
+### Q173. Left open by the general parts of 2026-12-29
+- (a) Are creatures in the Ethereal Plane hidden from others by default? (b) May a creature count as two types at once?
+- (c) May a feature let someone keep two concentration spells, or cast a named one without concentration? (d) Should creatures store
+  an alignment, so rules can react to it?
+- Default until answered: nothing is built. Recommendation: (a) yes; (b) yes; (c) yes, only where a feature says so; (d) yes, optional.
 A:
