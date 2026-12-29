@@ -79,6 +79,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A cone or line no longer hits the creature it comes from. On hexes a line starts beside its caster from every corner. A cone or line aimed up or down tilts the same wherever in the field you click.
 - The preview does less work while you aim.
 - Choosing which creatures in an area to keep says how many. A wrong number no longer loses the Action.
+- A lasting area cast outside a fight, such as Wall of Fire or Fog Cloud, ends when the world's clock has moved on by its duration, so it is gone after a Long Rest. One cast before a fight keeps counting in it, and one left over from a fight keeps counting after it. Areas already on a map are counted from the first time the clock moves after the update.
 - When a lasting area ends or fails during a creature's turn, its other areas, regeneration and repeated saves still run.
 - Several light or darkness areas on one Token no longer mix up its light.
 - Hidden creatures stay hidden: they no longer show in Careful, Heightened and Sculpt Spells, in chat cards, or by making a right answer refused.

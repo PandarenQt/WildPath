@@ -573,7 +573,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   caster's next turn, `{unit: "turnEnd"}` until the end of it; `value` (a whole number, 1 without one) counts further
   turns. It becomes a `clock` with `ends` as the area is placed (`persistentAreaRegionData`), so one placed on another
   creature's turn is right too, and one placed on its caster's own turn outlives that turn's end. Refused beside a
-  `clock`. As with rounds, nothing ends it outside its caster's combat. The Builder: "Counted in". A homebrew ring of
+  `clock`. Outside its caster's combat world time ends it, 6 seconds a turn (below). The Builder: "Counted in". A homebrew ring of
   sparks lasting "until the end of your next turn" is `{"duration": {"unit": "turnEnd"}, "triggers": [...]}`.
 - **An area's clock (2026-11-22, wave E A7).** `persistence.clock: {at?, every?}` gives an area an age that its
   triggers can read and be gated on, so one area changes over its life without a definition per stage.
@@ -592,7 +592,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     (`updateWorldTime`, `areas.onWorldTime(dt)` on the active GM, one change after another) while its caster is in no
     started combat (`combatOf`), at most 24 ticks a change (the rest dropped, as for a `time.elapsed` Trigger): 10
     of its caster's turns make a minute in combat, world time outside (Q150 (e) default). A round clock (the default)
-    never ticks on world time, as no duration runs out there (`areaExpired`), so a storm cast before a fight waits for it.
+    never ticks on world time, so a storm cast before a fight waits for it, unless its ticks end it (`ends`, or a duration to
+    its user's next turn): then world time counts them too, and no 24-tick cap keeps such a clock from its end (2026-12-29).
   - **`ends: N`** (a positive whole number): at its Nth tick the area ends (`end`, so its `area.ended` triggers answer),
     before that tick's triggers; a `turn.ended` clock's last tick ends it once that turn's end has been answered. Uses: Eversmoking Bottle's smoke dispersing 10 minutes after it is closed, a homebrew
     fuse of 3 turn ends (`at: "turn.ended", ends: 3`) with an `area.ended` blast.
@@ -834,11 +835,27 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   Storm's 40-foot Cylinder; shortcut: not the cast's point height). Several areas can share a field, for example one on the ground and one in the air, and each
   one acts independently.
 - **Duration.** It is counted in rounds. An area runs out N rounds after the turn it was created on, and
-  is deleted at that turn's start, before anyone in it is affected. Rounds pass only in its own combat: the one
+  is deleted at that turn's start, before anyone in it is affected. Its rounds pass in its own combat: the one
   holding its caster's Combatant (a started one first), whatever combat the GM's tracker shows; a caster that is
   no Combatant takes the tracker's. That turn is the Combatant whose turn it was (`createdAt.combatantId`, 2026-11-20),
   wherever it now stands in the order, so a Combatant joining ahead of it (a summon rolling its own Initiative) does not
   end the area a turn early; an area made before that field keeps its recorded index.
+- **World time (2026-12-29, owner's answer to Q170).** A round is 6 seconds of world time, so an area cast outside a fight ends
+  once its time has passed, and is gone after a Long Rest. `onWorldTime` (the `updateWorldTime` hook, active GM) deletes the
+  Regions whose time is up, on every Scene, as the turn does, so all that hangs on them ends the same way
+  (`onRegionDeleted`). An area with no duration stays, and one another area left (`parentRegionId`) lasts as its parent does.
+  - **Stored.** `flags.wildpath.area.lasted: {at, seconds}` (optional): the seconds it had lasted at world time `at`.
+    `areaExpired` adds the world time since, and the rounds of the fight that counts it (`createdAt`). Nothing is written
+    as time passes.
+  - **Into a fight and out of it.** At the first turn of a fight on its Scene that finds it counted by none (or its caster
+    fighting in it, though another counts it), the fight counts it (`joinFight`). Once the combat is deleted, `onCombatEnded` puts the rounds passed
+    into `lasted`, a round not full left out. So it never ends early at either step.
+  - **Not twice.** Turns move no world time (`CONFIG.time.roundTime` and `turnTime` are 0), so time the GM moves on in a fight
+    counts beside the rounds. shortcut: in a world that sets either, none counts during the fight.
+  - **Time set back** counts again only once it has passed again; set back to before the cast, the count starts there.
+  - **Older areas** have no `lasted`. They stood through the first world time that passes after the update, so they are
+    counted from the start of it: they may last longer than they should, never shorter.
+  - The promise `areas.onWorldTime` returns resolves once every area due by then has ended, for a caller that moves the clock.
 - **Concentration.** A `concentration: true` area puts a "Concentrating: …" marker on its caster. The
   marker names the caster as its concentration source, so the existing concentration checks see the
   caster concentrating. A broken check ends every concentration area that caster sustains, through its marker
