@@ -151,6 +151,12 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     is removed.
   - With `rounds`, they leave at the start of the turn they arrived on, that many rounds later, as lasting
     areas do.
+  - **World time (2026-12-29).** A round is 6 seconds of world time, so one summoned outside a fight leaves once its time has
+    passed and is gone after a Long Rest. `onWorldTime` (the `updateWorldTime` hook, active GM, queued; a Party Rest waits for
+    it) dismisses those whose time is up on every Scene, through `dismiss`. The clock is the areas' own (areas.md "World
+    time"): `flags.wildpath.summon.lasted: {at, seconds}` (optional), taken up by a fight on its Scene at its first turn there
+    (`onTurnStart`), handed back when that fight is deleted (`onCombatEnded`), never counted twice, and counted from the first
+    time change for a summon that has none. One with no `rounds` (Find Familiar, Find Steed) never leaves by time.
   - Summons leave the combat with their Tokens.
   - As it leaves (2026-11-29): `dismiss` raises `creature.dismissed` on each living summon it removes, its Token still
     on the Scene, before any of them goes, so its automatic Triggers on that event reach those around it (a spirit's
@@ -419,7 +425,8 @@ disposition set against the summoner's side (`turnHostile`, active GM), while it
 still end it. `"damaged"` (2026-12-29) ends its spell when any Action or reaction deals it damage, as an effect's does
 (`onDamaged`; Hit Points typed on the sheet are no damage). `summon.fades` (additive, optional, a number of rounds) keeps
 its creatures that long after their spell ended by damage, its time or Dispel Magic (`spellEnds`), told in the chat; a dead
-one, and any outside a fight, where no rounds pass, leaves at once, as does one still fading when its fight ends (`onCombatEnded`). Phantom Steed has both, read from its text by the
+one, and any outside a fight, leaves at once, as does one still fading when its fight ends (`onCombatEnded`). When world time
+ends its spell it fades only in the fight that counts it, and not when the time that passed covers the fading too (a Long Rest). Phantom Steed has both, read from its text by the
 converter: "The spell ends early if the steed takes any damage", "gradually fades, giving the rider 1 minute to dismount"
 (2014's wording too).
 A Trigger on its summoner runs such an Action on every summon of theirs (or those of `summonedBy`), and a

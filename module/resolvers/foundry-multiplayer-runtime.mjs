@@ -466,8 +466,9 @@ export function registerFoundryV14MultiplayerResolution({
   // An effect giving control (`metadata.control`: Sway Rats' Swayed) makes its creature its giver's companion while it lasts.
   globalThis.Hooks?.on?.("createActiveEffect", effect => void companions.onEffectCreated(effect).catch(stepFailed("Control")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void companions.onEffectDeleted(effect).catch(stepFailed("Control")));
-  // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or rounds.
+  // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or their time.
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
+  onTimePassed("DismissSummons", (worldTime, dt) => summons.onWorldTime(dt, worldTime));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void summons.onEffectDeleted(effect));
   // A compendium summon's world import goes with its last Token, and comes back with a Token brought back (undo).
   globalThis.Hooks?.on?.("deleteToken", (token, options) => {

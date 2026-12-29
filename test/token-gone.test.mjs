@@ -364,12 +364,16 @@ test("a Party Rest's question is answered once what the hours started has run on
   const {CONFIG} = globalThis;
   globalThis.CONFIG = {...CONFIG, queries: {}};
   t.after(() => { globalThis.CONFIG = CONFIG; });
-  const {game, hero, fire} = world(t);
+  const {game, hero, scene, token, fire} = world(t);
   const sleeper = hero("sleeper");
   Object.assign(sleeper, {type: "character", flags: {wildpath: {stableSince: {worldTime: 0, hours: 2}}}});
   sleeper.system.resources.health.value = 0;
   const written = [];
   sleeper.update = async changes => { await settled(); written.push(...Object.keys(changes)); };
+  // A summon of 1 hour, cast outside a fight, with the area it carries.
+  const camp = scene("camp");
+  token(camp, "sphere", {flags: {wildpath: {summon: {casterUuid: "Actor.sleeper", kind: "summon", rounds: 600, createdAt: null, lasted: {at: 0, seconds: 0}}}}});
+  await camp.createEmbeddedDocuments("Region", [{attachment: {token: "sphere"}, flags: {}}]);
   const ask = globalThis.CONFIG.queries["wildpath.timeWork"];
   assert.deepEqual(await ask(), {ok: true}, "nothing to wait for");
   game.time = {worldTime: 8 * 3600};
@@ -377,4 +381,7 @@ test("a Party Rest's question is answered once what the hours started has run on
   assert.deepEqual(written, []);
   assert.deepEqual(await ask(), {ok: true});
   assert.ok(written.includes("system.resources.health.value"), String(written));
+  assert.equal(camp.tokens.length, 0, "the summon has left");
+  await settled();
+  assert.equal(camp.regions.length, 0, "its area with it");
 });

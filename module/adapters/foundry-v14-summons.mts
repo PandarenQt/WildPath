@@ -15,14 +15,15 @@ import {tokenDistance} from "./foundry-v14-auras.mjs";
 import {feetApart} from "../helpers/grid-footprints.mjs";
 import {boxesOverlap, foundryTokenCreatureSize, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {steppedSize} from "./foundry-v14-token-size.mjs";
-import {combatantOf, combatOf, combatStart, creatureToken, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
-import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
+import {carriedClock, clockAfter, combatantOf, combatOf, combatStart, countingFight, creatureToken, deadCreature, joinedClock, liesOnCreature, planeOf, timeUp,
+  worldTimeOf} from "./foundry-v14-creature-tokens.mjs";
+import type {LastingClock} from "./foundry-v14-creature-tokens.mjs";
 
 /**
  * Summoning from an Action (M5, companions.md): when an Action with `summon` completes, the active GM places
  * unlinked Tokens of the summoned creature on the nearest free fields around the caster. Each is a summon its
  * caster controls (shared control, as for companions). A concentration summon ends with its caster's
- * concentration marker; one with rounds expires at the start of a turn, like a lasting area.
+ * concentration marker; one with rounds as a turn starts or as world time passes, like a lasting area.
  */
 
 type Data = Record<string, unknown>;
@@ -57,7 +58,7 @@ interface SummonScene {
 }
 /** A concentration marker's summons: the Tokens as placed, and the uuid each has now (`moved`) once it changed Scene. */
 interface SummonLink {sceneId: string; tokenIds: string[]; moved?: Record<string, string>}
-interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; createdAt: CombatStart | null;
+interface SummonFlag extends LastingClock {casterUuid: string; kind: string; rounds: number | null;
   /** The Action that summoned it and when (its `limit` counts them), and whether it goes when its caster dies. */
   actionId?: string | null; at?: number; endsWithSummoner?: boolean;
   /** That Action's tags (actionTags), by which its summoner's `SummonRules` name the summons they change (Actor#summonOwners). */
@@ -75,7 +76,7 @@ interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; c
 interface Combatant {id: string; tokenId?: string | null; sceneId?: string | null; initiative?: number | null; roundJoined?: number}
 interface Combat {
   id: string; round: number; turn: number | null; started?: boolean;
-  combatant?: {id?: string} | null; turns?: Array<{id?: string}> | null;
+  combatant?: {id?: string; sceneId?: string | null} | null; turns?: Array<{id?: string}> | null;
   combatants?: Iterable<Combatant> & {get?(id: string): Combatant | undefined};
   createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
   updateEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
@@ -271,9 +272,9 @@ export function summonPlacements({start, count, occupied, adjacent, footprint=of
   return free;
 }
 
-/** Whether a summon's rounds have run out at this combat turn (N rounds after the turn it arrived on). */
-export function summonExpired(flag: SummonFlag | undefined, combat: Combat | null | undefined) {
-  return roundsPassed(flag?.createdAt, Number(flag?.rounds), combat);
+/** Whether a summon's rounds have run out at this turn of `combat` and world time `now` (timeUp). One with none never leaves by time. */
+export function summonExpired(flag: SummonFlag | undefined, combat: Combat | null | undefined, now=worldTimeOf((globalThis as {game?: object}).game)) {
+  return Boolean(flag) && timeUp(flag!, Number(flag!.rounds), combat, now);
 }
 
 /** A turn of its own: a Trigger on its turn's start or end (a Faithful Hound's bite), not on another creature's (`around.on`). */
@@ -409,7 +410,7 @@ function numberApart(data: Data[], tokens: Iterable<SummonToken>) {
 
 export function createFoundrySummons({game, companions, fromUuid, logger=globalThis.console}: {
   game: {user: {id: string}; users?: {activeGM?: {id: string} | null; get?(id: string): {isGM?: boolean} | undefined};
-    combat?: Combat | null; combats?: Iterable<Combat>; scenes?: Iterable<SummonScene>;
+    combat?: Combat | null; combats?: Iterable<Combat>; time?: {worldTime?: number}; scenes?: Iterable<SummonScene>;
     actors?: Iterable<SummonActor & {id?: string; ownership?: Record<string, number>; delete?(): Promise<unknown>;
       flags?: {wildpath?: {summonSource?: string; summonImport?: string; summonStamp?: string; summonCopy?: string}}}>;
     i18n?: {format(key: string, data: Data): string};
@@ -560,6 +561,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
         continue;
       }
       await token.update({"flags.wildpath.summon.rounds": fades, "flags.wildpath.summon.createdAt": combatStart(combat),
+        "flags.wildpath.summon.lasted": {at: worldTimeOf(game), seconds: 0},
         "flags.wildpath.summon.endsWhen": null, "flags.wildpath.summon.fades": null});
       const {ChatMessage, foundry} = globalThis as unknown as {ChatMessage?: {create(data: Data): Promise<unknown>; getSpeaker(data: Data): unknown};
         foundry?: {utils: {escapeHTML(text: string): string}}};
@@ -834,8 +836,11 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // instead (plan S7): true for one lasting until dispelled (a Simulacrum), false for one no Dispel ends.
     const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
     const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
-    const summon: SummonFlag = {casterUuid: caster.uuid, kind: "summon", rounds: Number(spec.rounds) || null,
-      createdAt: combatStart(combat), actionId, tags: actionTags(definition) as string[], at: Date.now(), ...(dispellable ? {castLevel: Number(castingLevel ?? spellLevel)} : {}),
+    const rounds = Number(spec.rounds) || null;
+    // A fight not begun yet counts nothing: it takes the summon up at its first turn (joinedClock).
+    const summon: SummonFlag = {casterUuid: caster.uuid, kind: "summon", rounds,
+      createdAt: combat?.round ? combatStart(combat) : null, ...(rounds ? {lasted: {at: worldTimeOf(game), seconds: 0}} : {}), actionId,
+      tags: actionTags(definition) as string[], at: Date.now(), ...(dispellable ? {castLevel: Number(castingLevel ?? spellLevel)} : {}),
       ...(spec.endsWhen ? {endsWhen: spec.endsWhen, ...(spec.metadata?.fromItem ? {metadata: {fromItem: spec.metadata.fromItem}} : {})} : {}),
       ...(spec.fades ? {fades: spec.fades} : {}),
       ...(spec.endsWithSummoner ? {endsWithSummoner: true} : {}), ...(source?.pack ? {sourceUuid: source.uuid} : {})};
@@ -1097,25 +1102,82 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     for ( const {scene, ids} of standing(link) ) await dismiss(scene, ids);
   }
 
-  /** At a turn's start, summons whose rounds have run out leave. */
-  async function onTurnStart(combat: Combat | null) {
-    if ( !isActiveGM() ) return;
+  /** A summon's count carried on from here. */
+  const recount = (token: SummonToken, {createdAt, lasted}: LastingClock) =>
+    token.update!({"flags.wildpath.summon.createdAt": createdAt, "flags.wildpath.summon.lasted": lasted});
+
+  /** On every Scene: `run` on each summon with rounds, one after another, then `leave` for those it answers true. */
+  async function eachTimed(run: (token: SummonToken, flag: SummonFlag, scene: SummonScene) => Promise<boolean>, leave: (scene: SummonScene, ids: string[]) => Promise<unknown>) {
     for ( const scene of game.scenes ?? [] ) {
-      const expired = [...scene.tokens].filter(token => summonExpired(token.flags?.wildpath?.summon, combat)).map(token => token.id);
-      if ( expired.length ) await spellEnds(scene, expired);
+      const ended: string[] = [];
+      // One gone meanwhile, or failing, takes no other along.
+      for ( const token of [...scene.tokens] ) try {
+        const flag = token.flags?.wildpath?.summon;
+        if ( flag && (Number(flag.rounds) > 0) && scene.tokens.get(token.id) && await run(token, flag, scene) ) ended.push(token.id);
+      } catch ( error ) {
+        logger.warn("Wild Path | A summon failed as its time was counted", error);
+      }
+      try {
+        if ( ended.length ) await leave(scene, ended);
+      } catch ( error ) {
+        logger.warn("Wild Path | A summon failed as its time ran out", error);
+      }
     }
   }
 
-  /** A fight is over, so no more rounds pass: what still faded in it leaves. */
-  async function onCombatEnded(combat: Pick<Combat, "id">) {
+  let clockQueue: Promise<unknown> = Promise.resolve();
+  /** `run` after what world time, or a fight's end, still has to do. A turn's start never waits for that: a dismissal may ask a player. */
+  const queued = (run: () => Promise<unknown>) => (clockQueue = clockQueue.then(run));
+
+  /** At a turn's start, `combat` takes up the summons on its Scene (joinedClock), and those whose rounds have run out leave. */
+  async function onTurnStart(combat: Combat | null) {
     if ( !isActiveGM() ) return;
-    for ( const scene of game.scenes ?? [] ) {
-      const faded = [...scene.tokens].filter(token => {
-        const flag = token.flags?.wildpath?.summon;
-        return (flag?.fades === null) && (flag.createdAt?.combatId === combat.id);
-      }).map(token => token.id);
-      if ( faded.length ) await dismiss(scene, faded);
-    }
+    await eachTimed(async (token, flag, scene) => {
+      if ( combat?.combatant?.sceneId === scene.id ) {
+        const summoner = await fromUuid(flag.casterUuid) as Parameters<typeof creatureToken>[0];
+        const joined = joinedClock(flag, combat, combatOf(creatureToken(summoner, game as never), game) ?? combatOf(token, game), game);
+        if ( joined ) await recount(token, joined);
+      }
+      return summonExpired(token.flags?.wildpath?.summon, combat, worldTimeOf(game));
+    }, spellEnds);
+  }
+
+  /**
+   * World time moved on by `seconds` to `now` (the updateWorldTime hook's), on the active GM: the summons whose time is up
+   * leave, on every Scene, as at a turn's start. One that `fades` does so only in the fight that counts it, and not when the
+   * time that passed covers its fading too.
+   */
+  async function onWorldTime(seconds: number, now=worldTimeOf(game)) {
+    if ( !isActiveGM() || !seconds ) return;
+    await queued(() => eachTimed(async (token, read) => {
+      const clock = clockAfter(read, seconds, now);
+      if ( clock ) await recount(token, clock);
+      return summonExpired(token.flags?.wildpath?.summon, countingFight(read, game), now);
+    }, async (scene, ids) => {
+      const fading = ids.filter(id => {
+        const flag = scene.tokens.get(id)?.flags?.wildpath?.summon;
+        const fight = flag ? countingFight(flag, game) : null;
+        return Boolean(fight && flag!.fades) && !timeUp(flag!, Number(flag!.rounds) + flag!.fades!, fight, now);
+      });
+      const gone = ids.filter(id => !fading.includes(id));
+      if ( gone.length ) await dismiss(scene, gone);
+      if ( fading.length ) await spellEnds(scene, fading);
+    }));
+  }
+
+  /**
+   * A combat ended (the deleteCombat hook), on the active GM: what still faded in it leaves, and each other summon whose rounds
+   * it counted keeps the time it has lasted and goes on by world time, or in the next fight that reaches it (joinedClock).
+   */
+  async function onCombatEnded(combat: Combat) {
+    if ( !isActiveGM() ) return;
+    const now = worldTimeOf(game);
+    await queued(() => eachTimed(async (token, flag) => {
+      if ( flag.createdAt?.combatId !== combat.id ) return false;
+      if ( flag.fades === null ) return true;
+      await recount(token, carriedClock(flag, combat, null, now));
+      return false;
+    }, dismiss));
   }
 
   /**
@@ -1147,5 +1209,5 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     } finally { await placed(); }
   }
 
-  return {afterResolution, onEffectDeleted, onTurnStart, onCombatEnded, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, onDamaged, turnHostile, dismiss, dismissCast};
+  return {afterResolution, onEffectDeleted, onTurnStart, onWorldTime, onCombatEnded, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, onDamaged, turnHostile, dismiss, dismissCast};
 }

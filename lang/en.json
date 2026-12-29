@@ -2710,7 +2710,7 @@
         "StableRecovery": "a stable creature's recovery",
         "Size": "a change of size",
         "EndConcentration": "ending concentration",
-        "DismissSummons": "dismissing a dead caster's summons",
+        "DismissSummons": "dismissing summons",
         "RemoveSummonImport": "removing a summoned creature's world Actor",
         "RestoreSummonImport": "importing a restored summon's creature again",
         "Initiative": "an initiative trigger",

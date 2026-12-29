@@ -846,7 +846,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   (`onRegionDeleted`). An area with no duration stays, and one another area left (`parentRegionId`) lasts as its parent does.
   - **Stored.** `flags.wildpath.area.lasted: {at, seconds}` (optional): the seconds it had lasted at world time `at`.
     `areaExpired` adds the world time since, and the rounds of the fight that counts it (`createdAt`). Nothing is written
-    as time passes.
+    as time passes. The clock itself (`timeUp`, `joinedClock`, `carriedClock`, `clockAfter`, foundry-v14-creature-tokens) is
+    shared with summons (companions.md "Ending").
   - **Into a fight and out of it.** At the first turn of a fight on its Scene that finds it counted by none (or its caster
     fighting in it, though another counts it), the fight counts it (`joinFight`). Once the combat is deleted, `onCombatEnded` puts the rounds passed
     into `lasted`, a round not full left out. So it never ends early at either step.

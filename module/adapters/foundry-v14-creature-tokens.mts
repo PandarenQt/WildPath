@@ -168,14 +168,83 @@ export function combatTurnContext(attackerToken: PlacedToken | null | undefined,
  * that many rounds later. That turn is its Combatant's place now, since Combatants joining or leaving ahead of it move
  * it (a summon rolling its own Initiative, Q32); else the place recorded. In another combat, or outside one, none pass.
  */
-export function roundsPassed(start: CombatStart | null | undefined, rounds: number, combat: TurnCombat | null | undefined) {
+function roundsPassed(start: CombatStart | null | undefined, rounds: number, combat: TurnCombat | null | undefined) {
   return (rounds > 0) && (roundsSince(start, combat) >= rounds);
 }
 
 /** The whole rounds passed since `start` at this turn of `combat`, as roundsPassed counts them; 0 in another combat or none. */
-export function roundsSince(start: CombatStart | null | undefined, combat: TurnCombat | null | undefined): number {
+function roundsSince(start: CombatStart | null | undefined, combat: TurnCombat | null | undefined): number {
   if ( !combat || !start || (start.combatId !== combat.id) ) return 0;
   const placed = start.combatantId ? (combat.turns ?? []).findIndex(entry => entry.id === start.combatantId) : -1;
   const turned = (combat.turn ?? 0) >= ((placed >= 0) ? placed : (start.turn ?? 0));
   return Math.max(combat.round - start.round - (turned ? 0 : 1), 0);
+}
+
+/**
+ * How long a lasting thing (an area, a summon) has lasted: the fight counting its rounds and where that began to
+ * (`createdAt`: as it was made, or as that fight reached it, joinedClock; null outside one), and the `seconds` it had lasted
+ * at world time `at` (`lasted`: with a duration; none on one made before 2026-12-29).
+ */
+export interface LastingClock {createdAt?: CombatStart | null; lasted?: {at: number; seconds: number} | null}
+/** A clock carried on from here. */
+type Recounted = Required<LastingClock>;
+interface ClockGame {combats?: Iterable<TurnCombat> | null; time?: {worldTime?: number}}
+
+const ROUND_SECONDS = 6;
+export const worldTimeOf = (game: {time?: {worldTime?: number}} | null | undefined) => Number(game?.time?.worldTime) || 0;
+
+/** The fight that counts `clock`'s rounds, while it still runs; else null. */
+export const countingFight = <C extends TurnCombat>(clock: LastingClock, game: {combats?: Iterable<C> | null}): C | null =>
+  [...(game.combats ?? [])].find(combat => (combat.id === clock.createdAt?.combatId) && combat.round) ?? null;
+
+/**
+ * The seconds `clock` had run at world time `now`, less the rounds of `combat`, the fight counting it, if any (timeUp and
+ * carriedClock add them). Its turns move no world time, so what the GM moves on during a fight counts too.
+ * shortcut: where turns do move it (CONFIG.time's roundTime or turnTime, 0 by default), none counts during the fight, as the
+ * two can't be told apart; upgrade by marking a turn's own `worldTime` options.
+ */
+function secondsLasted(clock: LastingClock, combat: TurnCombat | null | undefined, now: number) {
+  const {at, seconds} = clock.lasted ?? {at: now, seconds: 0};
+  const {roundTime, turnTime} = (globalThis as {CONFIG?: {time?: {roundTime?: number; turnTime?: number}}}).CONFIG?.time ?? {};
+  const counted = Boolean(combat && (clock.createdAt?.combatId === combat.id) && (roundTime || turnTime));
+  return seconds + (counted ? 0 : Math.max(now - at, 0));
+}
+
+/**
+ * Whether `rounds` have run out at this turn of `combat` and world time `now`: that many after the turn it was created on, a
+ * round being 6 seconds of world time. In another combat than the one counting it, rounds do not pass.
+ */
+export function timeUp(clock: LastingClock, rounds: number, combat: TurnCombat | null | undefined, now: number) {
+  if ( !(rounds > 0) ) return false;
+  const left = Math.ceil(rounds - (secondsLasted(clock, combat, now) / ROUND_SECONDS));
+  return (left <= 0) || roundsPassed(clock.createdAt, left, combat);
+}
+
+/** `clock` carried on at `now` from the fight that counted it (`counting`, or null) to `combat`, or to world time alone (null). */
+export const carriedClock = (clock: LastingClock, counting: TurnCombat | null, combat: TurnCombat | null, now: number): Recounted =>
+  ({createdAt: combatStart(combat), lasted: {at: now, seconds: secondsLasted(clock, counting, now) + (roundsSince(clock.createdAt, counting) * ROUND_SECONDS)}});
+
+/**
+ * `clock` as `combat` counts it from this turn on, what it lasted kept; null when it doesn't. A fight takes up one no running
+ * fight counts (made before this one, or in one that has ended), unless its caster fights in another (`own`: the caster's).
+ * One a fight its caster is not in counts (the tracker's as it was cast: one elsewhere, or never ended) goes over to its
+ * caster's own.
+ */
+export function joinedClock(clock: LastingClock, combat: TurnCombat | null | undefined, own: (TurnCombat & {started?: boolean}) | null,
+  game: ClockGame): Recounted | null {
+  if ( !combat?.round || (clock.createdAt?.combatId === combat.id) ) return null;
+  const counting = countingFight(clock, game);
+  if ( (own?.started || counting) && (own?.id !== combat.id) ) return null;
+  return carriedClock(clock, counting, combat, worldTimeOf(game));
+}
+
+/**
+ * `clock` once world time moved on by `seconds` to `now`, or null when it stands as it is. One with no `lasted` (made before
+ * 2026-12-29) stood through this change at least, so it is counted from the start of it: it may last longer than it should,
+ * never shorter. Time set back to before it was made starts its count there; set back less, that time counts again only once
+ * it has passed again.
+ */
+export function clockAfter(clock: LastingClock, seconds: number, now: number): Recounted | null {
+  if ( clock.lasted && (clock.lasted.at <= now) ) return null;
+  return {createdAt: clock.createdAt ?? null, lasted: {at: clock.lasted ? now : Math.min(now - seconds, now), seconds: clock.lasted?.seconds ?? 0}};
 }

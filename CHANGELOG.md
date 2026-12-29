@@ -80,6 +80,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The preview does less work while you aim.
 - Choosing which creatures in an area to keep says how many. A wrong number no longer loses the Action.
 - A lasting area cast outside a fight, such as Wall of Fire or Fog Cloud, ends when the world's clock has moved on by its duration, so it is gone after a Long Rest. One cast before a fight keeps counting in it, and one left over from a fight keeps counting after it. Areas already on a map are counted from the first time the clock moves after the update.
+- A summoned creature with a duration, such as a Flaming Sphere, Phantom Steed, Guardian of Faith or Conjure Animals, follows the same clock: cast outside a fight, it leaves when its time has passed, with the area around it and its caster's concentration. Before, it stayed until someone removed it. Find Familiar and Find Steed stay as before.
 - When a lasting area ends or fails during a creature's turn, its other areas, regeneration and repeated saves still run.
 - Several light or darkness areas on one Token no longer mix up its light.
 - Hidden creatures stay hidden: they no longer show in Careful, Heightened and Sculpt Spells, in chat cards, or by making a right answer refused.
