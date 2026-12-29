@@ -74,7 +74,7 @@ present on the damage components that this resolver totals.
   rule, an Arcane Ward) instead spends that pool by what it took (rule-elements.md)
 - takes its reductions and absorptions from the creature's rules too (`DamageReduction`, `DamageAbsorption`), beside a
   reaction's reduction for one creature
-- applies a Damage Threshold last
+- applies a Damage Threshold last (the creature's own plus its `defense.damageThreshold` Modifiers)
 - keeps original and adjusted totals for audit
 
 `DamageDurabilityResolver` can pass these adjusted totals to `ConcentrationResolver`, so

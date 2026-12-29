@@ -274,6 +274,8 @@ gear of that kind (`flags.wildpath.source.subtype`) supplies it (`adapters/found
 - An attack with none left is refused ("Out of ammunition for that weapon.").
 - Each attack spends one on the authority, after it resolves. In combat it is counted on its creature
   (`flags.wildpath.ammunitionSpent`, by Item).
+- Modifiers on `ammunition` change how many one attack spends (2026-12-29), as its tags select: -1 spends none (one must
+  still be there to fire), +2 spends three, over several stacks if needed. Too few left refuses the attack.
 - When the combat ends, the active GM is asked whether its creatures recover half of what they spent (2024: a minute's
   search, rounded down); the count is cleared either way.
 - Only characters: a stat block's attacks need none.

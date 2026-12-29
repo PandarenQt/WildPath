@@ -85,7 +85,7 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "pools.<path>.max"]),
+  Modifier: anyOf([`speed.${SPEED}`, "speed.dash(|.feet)", "movement.free", "range(|.spell|.normal|.long|.multiplier|.normal.multiplier|.long.multiplier)", "reach(|.touch)", "ammunition", "defense.damageThreshold", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "grapple.drag(|.smaller)", "pools.<path>.max"]),
   RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)", "damage.received"]),
   Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
@@ -96,7 +96,7 @@ const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
   either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
-  "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
+  "cast", "slot", "metal", "heals", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([

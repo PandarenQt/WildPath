@@ -319,9 +319,12 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   const itemIds = attack ? [...new Set([item?.id, item?.flags?.wildpath?.grantedBy, ...weaponFormIds, ammunitionId].filter(Boolean))] : [];
   const enchantments = [...new Set([weaponId, ...weaponFormIds, ammunitionId].filter(Boolean)
     .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
-  const own = [...(definition?.tags ?? []), ...[weaponId, ...weaponFormIds, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
+  // ... and that it is metal, when its Action or the gear it comes from says so (`flags.wildpath.metal: "yes"`).
+  const metal = Boolean(attack?.weapon) && [item, weaponId ? [...(actor?.items ?? [])].find(entry => entry?.id === weaponId) : null]
+    .some(each => each?.flags?.wildpath?.metal === "yes");
+  const own = [...(definition?.tags ?? []), ...(metal ? ["metal"] : []), ...[weaponId, ...weaponFormIds, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
-  return {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, own,
+  return {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, metal, own,
     tags: [...new Set([attack?.type, ...own, ability, ...(attack?.properties ?? [])].filter(Boolean))]};
 }
 
@@ -380,7 +383,7 @@ function dealingTags(actor, definition, item) {
  */
 export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
   const attackDefinition = definition?.attack ?? null;
-  const {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, own: tags} = attackTags(actor, definition, {item});
+  const {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, metal, own: tags} = attackTags(actor, definition, {item});
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags, context}) : null;
   let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
@@ -558,6 +561,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       ...(ammunitionId ? {ammunitionId} : {}),
       ...(itemIds.length ? {itemIds} : {}),
       ...(enchantments.length ? {enchantments} : {}),
+      ...(metal ? {metal} : {}),
       // Its damage is magical though its Action is not tagged so (a binding, Magic Weapon), as magicalItem judges it: a cause.
       ...((enchantments.length || (weaponId && [...(actor?.effects ?? [])].some(effect => !effect.disabled
         && [weaponId, ...weaponFormIds].includes(effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon)))) ? {magical: true} : {}),

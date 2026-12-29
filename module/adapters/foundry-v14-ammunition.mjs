@@ -2,7 +2,8 @@
  * Ammunition (2024, 2026-10-21). A weapon with the Ammunition property names the kind it fires (`definition.ammunition`:
  * "arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"); its character's gear of that kind (an
  * Item whose `flags.wildpath.source.subtype` is it) supplies it.
- * - An attack without any is refused (foundry-multiplayer-runtime.mjs); each attack spends one, on the authority.
+ * - An attack without any is refused (foundry-multiplayer-runtime.mjs); each attack spends one, on the authority, or as
+ *   many as its creature's `ammunition` Modifiers say (ammunitionUsed).
  * - In combat, what it spends is counted on its creature (`flags.wildpath.ammunitionSpent`, by Item). When the combat
  *   ends, the GM is asked whether its creatures recover half of it (2024: "After a fight, you can spend 1 minute to
  *   recover half the ammunition, rounded down"). Only characters: a stat block's attacks need none.
@@ -17,6 +18,7 @@
  *   pieces between stacks.
  */
 import {isCombatantOf, startedCombats} from "../helpers/combat.mjs";
+import {attackTags} from "../helpers/combat-statistics.mjs";
 
 /** Its creature's gear of `kind` with some left, its equipped pieces first, else in its order. */
 export function ammunitionOf(actor, kind) {
@@ -30,12 +32,23 @@ export function firedAmmunition(actor, definition) {
   return (definition?.ammunition && definition.attack && (actor?.type === "character")) ? (ammunitionOf(actor, definition.ammunition)[0] ?? null) : null;
 }
 
-/** Whether an Action of `actor` needs ammunition it does not have. */
-export function lacksAmmunition(actor, definition) {
-  return Boolean(definition?.ammunition) && (actor?.type === "character") && !ammunitionOf(actor, definition.ammunition).length;
+/**
+ * How many pieces an attack Action uses up: one, and what its creature's `ammunition` Modifiers add, never below 0 (-1: its
+ * ammunition is not used up; +2: three at once). They see the attack's tags.
+ */
+export function ammunitionUsed(actor, definition, item=null) {
+  const added = Number(actor?.getStatistic?.(["ammunition"], {item, tags: attackTags(actor, definition, {item}).tags})?.totalModifier) || 0;
+  return Math.max(1 + Math.trunc(added), 0);
 }
 
-/** After an attack Action: one piece of its ammunition spent, and counted when in combat. */
+/** Whether an Action of `actor` needs ammunition it does not have: what it uses up, and one even when it uses none. */
+export function lacksAmmunition(actor, definition, item=null) {
+  if ( !definition?.ammunition || (actor?.type !== "character") ) return false;
+  const held = ammunitionOf(actor, definition.ammunition).reduce((sum, piece) => sum + Number(piece.system.quantity), 0);
+  return held < Math.max(ammunitionUsed(actor, definition, item), 1);
+}
+
+/** After an attack Action: its ammunition spent (ammunitionUsed), the piece it fired first, and counted when in combat. */
 export async function spendAmmunition({options, state}, {game}) {
   const actor = options?.actor;
   const item = firedAmmunition(actor, state?.actionDefinition);
@@ -44,10 +57,19 @@ export async function spendAmmunition({options, state}, {game}) {
   const lost = state?.results?.attackResolution?.hits?.length ? [...(item.effects ?? [])]
     .filter(effect => effect.flags?.wildpath?.enchantment?.lostOnHit && !effect.disabled && !effect.isSuppressed).map(effect => effect.id) : [];
   if ( lost.length ) await item.deleteEmbeddedDocuments("ActiveEffect", lost);
-  await item.update({"system.quantity": (Number(item.system.quantity) || 0) - 1});
+  let left = ammunitionUsed(actor, state.actionDefinition, options.action ?? null);
+  const spent = {...(actor.flags?.wildpath?.ammunitionSpent ?? {})};
+  if ( !left ) return item;
+  for ( const piece of ammunitionOf(actor, state.actionDefinition.ammunition) ) {
+    const held = Number(piece.system.quantity);
+    const taken = Math.min(held, left);
+    await piece.update({"system.quantity": held - taken});
+    spent[piece.id] = (Number(spent[piece.id]) || 0) + taken;
+    left -= taken;
+    if ( !left ) break;
+  }
   if ( startedCombats(game).some(combat => [...(combat.combatants ?? [])].some(combatant => isCombatantOf(combatant, actor))) ) {
-    const spent = actor.flags?.wildpath?.ammunitionSpent ?? {};
-    await actor.setFlag("wildpath", "ammunitionSpent", {...spent, [item.id]: (Number(spent[item.id]) || 0) + 1});
+    await actor.setFlag("wildpath", "ammunitionSpent", spent);
   }
   return item;
 }

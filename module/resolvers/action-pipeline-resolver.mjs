@@ -721,7 +721,7 @@ export function attackEventTags(state, input) {
     input.attack?.ammunitionId ? `weapon:${input.attack.ammunitionId}` : null,
     ...normalizeArray(input.attack?.itemIds).map(id => `item:${id}`),
     ...normalizeArray(input.attack?.enchantments).map(key => `enchanted:${key}`),
-    hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,
+    input.attack?.metal ? "metal" : null, hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,
     ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && gateShown(component, hitsRidden(component, hits)))
       ? `extra:${component.metadata.ruleId}` : null)),
     ...normalizeArray(input.riderTags)].filter(Boolean);

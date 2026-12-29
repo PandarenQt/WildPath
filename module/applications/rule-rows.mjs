@@ -13,7 +13,8 @@ const DOMAIN_KEYS = {
   attack: "attack", "attack.melee": "attackMelee", "attack.ranged": "attackRanged", "attack.weapon": "attackWeapon",
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "dc.spell": "spellDc", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
-  "speed.dash.feet": "dashFeet", reach: "reach", damage: "damage", "damage.melee": "damageMelee",
+  "speed.dash.feet": "dashFeet", reach: "reach", "reach.touch": "reachTouch",
+  range: "range", "range.normal": "rangeNormal", "range.long": "rangeLong", "range.multiplier": "rangeMultiplier", ammunition: "ammunition", "defense.damageThreshold": "damageThreshold", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", healing: "healing", "healing.spell": "healingSpell", "healing.received": "healingReceived",
   "healing.hitDie": "healingHitDie", "damage.received": "damageReceived", tool: "tool"

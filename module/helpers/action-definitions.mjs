@@ -712,16 +712,25 @@ function withOwnSpells(raw, item) {
   })};
 }
 
+/** What the Modifiers on a factor domain (`range.multiplier`) come to: they multiply, as a Speed's do. */
+function rangeFactor(actor, domains, options) {
+  return (actor.getStatistic(domains, options)?.applied ?? [])
+    .filter(modifier => [...(modifier.domains ?? [])].some(domain => domains.includes(domain)) && Number.isFinite(modifier.value))
+    .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
+}
+
 /**
  * A ranged Action's range (10 feet or more) made longer by its creature's `range` Modifiers, and a spell's by `range.spell`
  * ones, as its tags select (2024 Eldritch Spear: a damaging cantrip's range + 30 feet per warlock level), worked out
- * whenever the Action is read. A `reach` range (never `touch`) grows by its `reach` Modifiers; both see the tags a
+ * whenever the Action is read. `range.normal` and `range.long` change one of its two ranges alone, then `range.multiplier`
+ * (and `range.<normal|long>.multiplier`) multiplies them; none comes below 5 feet, nor long below normal. A `reach` range
+ * grows by its `reach` Modifiers, and a `touch` one by `reach.touch` alone; all see the tags a
  * Forbid does (actionTags: `id:`, `cost:`). A reach is marked, so a weapon's Action read again (the common Opportunity Attack) grows once.
  */
 function withRangeBonus(raw, item) {
   const range = raw?.range;
-  if ( (range?.type === "reach") && !range.metadata?.reachAdded && (typeof item?.actor?.getStatistic === "function") ) {
-    const added = Number(item.actor.getStatistic(["reach"], {item, tags: actionTags(raw)})?.totalModifier) || 0;
+  if ( ["reach", "touch"].includes(range?.type) && !range.metadata?.reachAdded && (typeof item?.actor?.getStatistic === "function") ) {
+    const added = Number(item.actor.getStatistic([(range.type === "touch") ? "reach.touch" : "reach"], {item, tags: actionTags(raw)})?.totalModifier) || 0;
     if ( !(added > 0) ) return raw;
     const distance = normalizeDistanceDefinition(range.distance ?? range.value ?? range.normal) ?? {};
     return {...raw, range: {...range, distance: {unit: "ft", ...distance, value: (Number(distance.value) || 5) + added},
@@ -730,10 +739,20 @@ function withRangeBonus(raw, item) {
   if ( (range?.type !== "ranged") || !(Number(range.normal?.value) >= 10) || (typeof item?.actor?.getStatistic !== "function") ) return raw;
   // An attack's too (Spell Sniper: spell attacks).
   const tags = actionTags(raw);
-  const bonus = Number(item.actor.getStatistic([...(tags.includes("spell") ? ["range.spell"] : []), "range"], {item, tags})?.totalModifier) || 0;
-  if ( !(bonus > 0) ) return raw;
-  const longer = distance => (distance ? {...distance, value: Number(distance.value) + bonus} : distance);
-  return {...raw, range: {...range, normal: longer(range.normal), ...(range.long ? {long: longer(range.long)} : {})}};
+  const both = [...(tags.includes("spell") ? ["range.spell"] : []), "range"];
+  // One reading for nearly every Action, which has none of them.
+  const any = item.actor.getStatistic([...both, "range.normal", "range.long", "range.multiplier", "range.normal.multiplier", "range.long.multiplier"], {item, tags});
+  if ( !any?.applied?.length && !any?.totalModifier ) return raw;
+  const bonus = Number(item.actor.getStatistic(both, {item, tags})?.totalModifier) || 0;
+  const changed = band => {
+    const own = Number(item.actor.getStatistic([`range.${band}`], {item, tags})?.totalModifier) || 0;
+    const feet = Number(range[band].value) + Math.max(bonus, 0) + own;
+    return Math.max(Math.floor(feet * rangeFactor(item.actor, ["range.multiplier", `range.${band}.multiplier`], {item, tags})), 5);
+  };
+  const normal = changed("normal");
+  const long = range.long?.value ? changed("long") : null;
+  if ( (normal === Number(range.normal.value)) && (!long || (long === Number(range.long.value))) ) return raw;
+  return {...raw, range: {...range, normal: {...range.normal, value: normal}, ...(long ? {long: {...range.long, value: Math.max(long, normal)}} : {})}};
 }
 
 /**

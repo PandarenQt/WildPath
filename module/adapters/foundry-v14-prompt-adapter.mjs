@@ -396,7 +396,7 @@ function configuredAction({definition, actorSystem, choices}) {
 
 /** "150/600 ft.", "Touch"; null for an Action on its user, or with a range its text gives. */
 function rangeText(range) {
-  if ( range?.type === "touch" ) return localize("WILDPATH.PROMPT.Configure.Range.touch");
+  if ( (range?.type === "touch") && !(range.distance?.value > 5) ) return localize("WILDPATH.PROMPT.Configure.Range.touch");
   const near = range?.normal?.value ?? range?.distance?.value;
   if ( !Number.isFinite(near) ) return null;
   return localize("WILDPATH.PROMPT.Configure.Range.feet", {feet: Number.isFinite(range.long?.value) ? `${near}/${range.long.value}` : near});

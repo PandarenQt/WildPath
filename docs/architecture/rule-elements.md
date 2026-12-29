@@ -166,6 +166,12 @@ its tags, whenever it is read (`withRangeBonus`, action-definitions.mjs, before 
 normal and long range. Eldritch Spear: `range.spell` +30 x warlock level on a cantrip tagged with a damage type, an
 `item` Modifier so a second copy doesn't stack.
 
+**Range by band and by factor (2026-12-29).** The same Action also reads `range.normal` and `range.long` (feet added to
+or taken from one of its two ranges), then `range.multiplier`, `range.normal.multiplier` and `range.long.multiplier`,
+which multiply what the additions gave: a doubled range is `{domains: ["range.multiplier"], value: 2}`. Neither range
+comes below 5 feet, and the long one never below the normal one. An Action under 10 feet is left alone. The preview, the
+click range and the authority all read the changed definition.
+
 **Reach (2026-12-25).** An Action whose range is `reach` (5 ft unless it says more; never `touch`) reads Modifiers on
 `reach` the same way, and adds their total, when above 0, to its distance: `Modifier {domains: ["reach"], value: 5}`.
 They see the Action's tags as a Forbid does (`actionTags`), so `{tagsAny: ["attack:weapon"]}` leaves out Grapple, Shove,
@@ -173,6 +179,17 @@ Help and spells. The range check, targeting, reactions, the Opportunity Attack a
 distance. The range is marked `metadata.reachAdded`, so a weapon's Action the common Opportunity Attack takes over is
 lengthened once, with the weapon's own tags (`opportunity` is not among them). Not lengthened: an Action written inside a
 Trigger or an effect, which no Item of its creature carries.
+
+**A longer touch (2026-12-29).** A `touch` Action never grows by `reach`; it reads `reach.touch` instead, so a rule says so
+outright: `Modifier {domains: ["reach.touch"], value: 5}`. It stays a touch, and its range then names its feet.
+
+**A Damage Threshold from a rule (2026-12-29).** `Modifier {domains: ["defense.damageThreshold"], value: 5}` is added to the
+creature's own threshold (0 without one) in `getDamageProfile`; auras count, and its predicate sees the creature's place.
+The damage resolver applies it as it does a vehicle's.
+
+**A metal weapon (2026-12-29).** A GM marks a weapon as metal on its sheet (`flags.wildpath.metal: "yes"`, on the Action or
+on the gear that grants it). Its attacks then carry the tag `metal`, for both sides' rules
+(`{domains: ["attacked"], predicate: {tagsAny: ["metal"]}}`) and for the attack's hit, miss and damage events.
 
 **Dropping to 0 Hit Points (2026-10-20).** A `Trigger` with `kind: "zero-hp"` marks what happens then; the runtime
 reads it, and no dispatcher runs it. A declared Action and a reaction (an Opportunity Attack, Hellish Rebuke) read it alike

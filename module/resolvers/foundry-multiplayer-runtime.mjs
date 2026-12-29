@@ -1397,7 +1397,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // 2024 Total Cover: a creature behind it can't be targeted directly (an area's is left out of the area).
   if ( !seenByUser || ((definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total")) ) return refused("WILDPATH.COVER.TotalRefused");
   // A weapon that fires ammunition its character has none of (2024).
-  if ( !unchecked && lacksAmmunition(actor, definition) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
+  if ( !unchecked && lacksAmmunition(actor, definition, action) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
   // Two creatures on different planes (one Ethereal) can't target each other (an area leaves out those on another plane:
   // foundryActionArea), unless the Action reaches one its source holds there (heldThere, above).
   if ( !authorityAction && (definition?.targeting?.type !== "area")

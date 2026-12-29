@@ -1,8 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
-import {createActionResolutionState, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {actionCombatStatistics, attackRollModeSources, damageMultiplier, dropVerdict, ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
+import {attackEventTags, createActionResolutionState, planStagedActionResolution, rangeBandForDistance} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {actionCombatStatistics, attackRollModeSources, attackTags, damageMultiplier, dropVerdict, ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
+import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
+import {refusePlayerMechanics} from "../module/helpers/rule-guard.mjs";
+import {lacksAmmunition, spendAmmunition} from "../module/adapters/foundry-v14-ammunition.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
@@ -192,4 +195,67 @@ test("one named source of Advantage or Disadvantage lifted, on either side of an
   assert.deepEqual(ids(eager, [mode("blur", "attacked", "disadvantage"), lift("no-disadvantage", "attacked", "blur")]), ["dazed", "eager", "lucky"]);
   const saver = creature([mode("chill", "save", "disadvantage"), mode("fog", "save", "disadvantage"), mode("chill", "check", "disadvantage"), lift("no-disadvantage", "save", "chill"), lift("no-disadvantage", "check.agility")]);
   assert.deepEqual([["save", "save.agility"], ["check", "check.agility"], ["check", "check.might"]].map(domains => saver.getRollModes(domains).map(entry => entry.id)), [["fog"], [], ["chill"]]);
+});
+
+const modifier = (domain, value, more={}) => ({schemaVersion: 1, id: domain, type: "Modifier", data: {domains: [domain], value, modifierType: "untyped"}, ...more});
+
+test("a range made longer or shorter: both bands, one of them, or times a number; a touch reaches farther only by its own domain", () => {
+  const feet = value => ({value, unit: "ft"});
+  const read = (range, rules, more={}) => {
+    const actor = creature(rules);
+    const item = {id: "bow", type: "action", name: "Bow", actor, system: {active: true, modifiers: [], ruleElements: [], definition: {schemaVersion: 1, id: "action:bow", label: "Bow", costs: {allOf: []}, range,
+      attack: {type: "ranged", statistic: "weapon"}, targeting: {type: "single", required: true, count: 1}, ...more}}};
+    actor.items.push(item);
+    const {definition} = actionDefinitionFromItem(item);
+    return [definition.range.normal?.value ?? definition.range.distance?.value, definition.range.long?.value ?? null];
+  };
+  const bow = {type: "ranged", normal: feet(80), long: feet(320)};
+  assert.deepEqual([read(bow, []), read(bow, [modifier("range", 20)]), read(bow, [modifier("range.normal", 40)]), read(bow, [modifier("range.long", -100)])], [[80, 320], [100, 340], [120, 320], [80, 220]]);
+  assert.deepEqual([read(bow, [modifier("range.multiplier", 2)]), read(bow, [modifier("range.multiplier", 2), modifier("range", 10)]), read(bow, [modifier("range.normal.multiplier", 1.5)])], [[160, 640], [180, 660], [120, 320]]);
+  assert.deepEqual([read(bow, [modifier("range.multiplier", 0.5)]), read({type: "ranged", normal: feet(60)}, [modifier("range.multiplier", 2)])], [[40, 160], [120, null]]);
+  const onlySpells = modifier("range.multiplier", 2, {predicate: {tagsAny: ["spell"]}});
+  assert.deepEqual([read(bow, [onlySpells]), read(bow, [onlySpells], {tags: ["spell"]})], [[80, 320], [160, 640]]);
+  const touch = {type: "touch", distance: feet(5)};
+  assert.deepEqual([read(touch, [modifier("reach", 5)]), read(touch, [modifier("reach.touch", 5)]), read({type: "touch"}, [modifier("reach.touch", 25)]), read({type: "reach", distance: feet(5)}, [modifier("reach.touch", 5)])],
+    [[5, null], [10, null], [30, null], [5, null]]);
+  assert.deepEqual([5, 10, 11].map(distance => rangeBandForDistance({type: "touch", distance: feet(10)}, distance).ok), [true, true, false], "the authority reads it");
+});
+
+test("ammunition not used up, or several pieces at once, over two stacks", async () => {
+  const stack = (id, quantity) => { const item = {id, type: "gear", name: id, flags: {wildpath: {source: {subtype: "arrow"}}}, system: {quantity}, update: async changes => { item.system.quantity = changes["system.quantity"]; }}; return item; };
+  const bow = {ammunition: "arrow", attack: {type: "ranged", statistic: "weapon"}};
+  const shoot = async (rules, quantities, definition=bow) => {
+    const stacks = quantities.map((quantity, index) => stack(`s${index}`, quantity));
+    const actor = Object.assign(creature(rules, {items: stacks}), {type: "character", setFlag: async (_scope, key, value) => { actor.flags.wildpath = {[key]: value}; }});
+    const lacks = lacksAmmunition(actor, definition);
+    if ( !lacks ) await spendAmmunition({options: {actor}, state: {actionDefinition: definition}}, {game: {combat: {started: true, combatants: [{actor}]}}});
+    return [lacks, stacks.map(item => item.system.quantity), actor.flags.wildpath?.ammunitionSpent ?? null];
+  };
+  assert.deepEqual(await shoot([], [2, 2]), [false, [1, 2], {s0: 1}]);
+  assert.deepEqual(await shoot([modifier("ammunition", -1)], [2]), [false, [2], null], "not used up");
+  assert.deepEqual(await shoot([modifier("ammunition", -1)], [0]), [true, [0], null], "it still needs one");
+  assert.deepEqual(await shoot([modifier("ammunition", 2)], [2, 2]), [false, [0, 1], {s0: 2, s1: 1}]);
+  assert.deepEqual(await shoot([modifier("ammunition", 2)], [1, 1]), [true, [1, 1], null], "three are needed");
+  assert.deepEqual(await shoot([modifier("ammunition", 2, {predicate: {tagsAny: ["thrown"]}})], [2]), [false, [1], {s0: 1}]);
+});
+
+test("a metal weapon's attack says so to rules and events, by its Action or the gear that grants it", () => {
+  const item = (flags, id="club") => ({id, type: "action", system: {}, flags: {wildpath: flags}});
+  const definition = {tags: [], attack: {type: "melee", statistic: "weapon", weapon: {category: "simple", base: "club", melee: true}}};
+  const gear = {id: "case", type: "gear", system: {active: true}, flags: {wildpath: {metal: "yes"}}};
+  const tagged = (own, items=[], action=definition) => attackTags(creature([], {items}), action, {item: own}).tags.includes("metal");
+  assert.deepEqual([tagged(item({})), tagged(item({metal: "yes"})), tagged(item({metal: "no"})), tagged(item({grantedBy: "case"}), [gear])], [false, true, false, true]);
+  assert.equal(tagged(item({metal: "yes"}), [], {attack: {type: "melee", statistic: "spell"}}), false, "only a weapon");
+  const {attack} = actionCombatStatistics(creature([]), {...definition, damage: []}, {item: item({metal: "yes"})});
+  assert.ok(attackEventTags({results: {}}, {attack}).includes("metal"));
+  assert.equal(refusePlayerMechanics({type: "action"}, {"flags.wildpath.metal": "yes"}, {isGM: false}, {ui: {}, game: {}}), true);
+});
+
+test("a rule gives or raises a Damage Threshold", () => {
+  const tough = value => modifier("defense.damageThreshold", value);
+  assert.deepEqual([7, 8].map(roll => deal(edge(), {defends: [tough(8)], rolls: [roll]}).taken), [0, 8]);
+  const hull = creature([tough(5)]);
+  hull.system.resources.health.damageThreshold = 10;
+  assert.equal(hull.getDamageProfile().damageThreshold, 15);
+  assert.equal(creature([]).getDamageProfile(), null);
 });

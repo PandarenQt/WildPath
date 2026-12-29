@@ -369,10 +369,11 @@ export default class WildPathActor extends Actor {
     // else its own (an unlinked one's), else one on the viewed Scene. The auras around it count too: a profile is read as
     // damage lands, never while preparing.
     token ??= this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
-    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()],
-      ruleContext(this, token ? {...sunlightContext(token), ...environmentContext(token)} : {}));
-    // A vehicle's Damage Threshold, kept with its Hit Points.
-    const damageThreshold = Number(this.system?.resources?.health?.damageThreshold) || 0;
+    const place = token ? {...sunlightContext(token), ...environmentContext(token)} : {};
+    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()], ruleContext(this, place));
+    // A vehicle's Damage Threshold, kept with its Hit Points, and what its rules add (`defense.damageThreshold`).
+    const damageThreshold = Math.max((Number(this.system?.resources?.health?.damageThreshold) || 0)
+      + (Number(this.getStatistic("defense.damageThreshold", {auras: true, context: place}).totalModifier) || 0), 0);
     return damageThreshold ? {...(profile ?? {}), damageThreshold} : profile;
   }
 

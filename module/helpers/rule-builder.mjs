@@ -97,7 +97,8 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `attacked`: on attacks against its bearer (a mark's extra damage).
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
-    return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
+    return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "reach.touch",
+        "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
@@ -172,6 +173,11 @@ export function readableWhiles(kind, domain = "") {
         return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
     if (["check", "initiative"].includes(family))
         return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
+    // A shot's ammunition is read with its attack's own tags; a Damage Threshold as its creature's other defenses.
+    if (family === "ammunition")
+        return ["@magical", "@melee", "@ranged", ...own];
+    if (domain === "defense.damageThreshold")
+        return [...LIGHT_WHILES, ...own];
     // Armor Class is read with the attack's tags, not its target or light (resolveActorDefense).
     if ((kind === "bonus") && (family === "defense"))
         return ["@magical", "@melee", "@ranged", ...own];
