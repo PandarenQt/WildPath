@@ -81,3 +81,37 @@ test("the rule rows offer this weapon, armor training and a lengthened Speed", (
   assert.deepEqual([rulesToRows(fly, {abilities})[0].speedExtend, ruleGaps(fly, {abilities}), ruleIssues(fly)], [true, [], []]);
   assert.equal("extend" in edit(fly, {0: {mode: "walk"}})[0].data, false, "every creature walks");
 });
+
+const feature = (id, ...rules) => ({...gear(id, {ruleElements: rules}), type: "feature"});
+const bonus = (domain, value) => rule("Modifier", {domains: [domain], modifierType: "untyped", value});
+
+test("a creature's rules change how many spells it prepares, a bonus to everything does not", async () => {
+  const {preparedSpellLimit} = await import("../module/helpers/spellcasting.mjs");
+  const limit = (...rules) => {
+    const classItem = {type: "class", system: {levels: 1, spellcasting: {progression: "full", prepared: [4]}}};
+    classItem.actor = creature({items: [feature("tome", ...rules)]});
+    return preparedSpellLimit([classItem]);
+  };
+  assert.deepEqual([limit(), limit(bonus("spells.prepared", 2)), limit(bonus("spells.prepared", -9)), limit(bonus("all", 1))], [4, 6, 0, 4]);
+  const fighter = {type: "class", system: {levels: 1}, actor: creature({items: [feature("tome", bonus("spells.prepared", 2))]})};
+  assert.equal(preparedSpellLimit([fighter]), null, "a class that prepares none still has no limit");
+});
+
+test("breath: minutes added, multiplied, and the least it lasts", async () => {
+  const {suffocate} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const turns = async (...rules) => {
+    const flags = {}, effect = {statuses: new Set(["suffocating"]), flags: {wildpath: flags}, async setFlag(_scope, key, value) { flags[key] = value; }};
+    await suffocate(creature({effects: [effect], items: [feature("gills", ...rules)], system: {abilities: {fortitude: {value: 14}}}, allApplicableEffects: () => []}));
+    return flags.breathLeft + 1;
+  };
+  assert.deepEqual([await turns(), await turns(bonus("breath", 2)), await turns(bonus("breath.multiplier", 2)), await turns(bonus("breath.minimum", 15)),
+    await turns(bonus("breath", -9)), await turns(bonus("breath.minimum", 1))], [30, 50, 60, 150, 3, 30]);
+});
+
+test("the rows offer both bonuses, not in an aura, and say a die in one is never rolled", () => {
+  for ( const domain of ["spells.prepared", "breath"] ) {
+    assert.deepEqual(ruleGaps([bonus(domain, 1)], {abilities}), []);
+    assert.equal(ruleIssues([rule("Modifier", {domains: [domain], valueExpression: {type: "dice", number: 1, faces: 4}})]).length, 1);
+    assert.equal(ruleIssues([rule("Aura", {radius: 10, affects: "allies", ruleElements: [bonus(domain, 1)]})]).length, 1);
+  }
+});

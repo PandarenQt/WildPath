@@ -332,3 +332,13 @@ function slugify(value) {
     .replace(/^-+|-+$/g, "")
     ) || "modifier";
 }
+
+/**
+ * What each Modifier of `actor` that names `domain` itself gives, as numbers: a wildcard (`all`) bonus is a roll's, and none of them.
+ * @param {any} actor
+ * @param {string} domain
+ * @returns {number[]}
+ */
+export function namedValues(actor, domain) {
+  return (actor?.getStatistic?.(domain)?.applied ?? []).filter(({domains}) => [...(domains ?? [])].includes(domain)).map(({value}) => Number(value) || 0);
+}

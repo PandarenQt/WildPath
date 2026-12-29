@@ -1800,6 +1800,8 @@
         "freeMovement": "Free feet of each move",
         "dashFeet": "Extra feet for each Dash",
         "reach": "Melee reach (ft)",
+        "preparedSpells": "Spells it can prepare",
+        "breath": "Minutes it holds its breath",
         "damage": "Damage",
         "damageMelee": "Melee damage",
         "damageRanged": "Ranged damage",

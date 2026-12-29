@@ -166,13 +166,13 @@ test("a maximum's factor scales what its data and Items give it; its effects' Mo
 
 test("an `armor.unhindered` Modifier drops its Heavy Armor's speed penalty in preparation, with no load; a fixed bonus stays", () => {
   const SPEED = ["resources.movement.max", "speed"];
-  const movement = (unhindered, armor="heavy", {type="vehicle", domain="armor.unhindered", weight=0}={}) => {
+  const movement = (unhindered, armor="heavy", {type="vehicle", domain="armor.unhindered", weight=0, value=1}={}) => {
     const vehicle = ship();
     const items = [{id: "plate", uuid: "Actor.ship.Item.plate", type: "gear", actor: vehicle, effects: [], system: {active: true, armor,
       weight, modifiers: [], ruleElements: [{id: "strength", type: "Modifier", data: {domains: SPEED, modifierType: "untyped",
         valueExpression: {type: "constant", value: -10}}}, {id: "swift", type: "Modifier", data: {domains: SPEED, modifierType: "untyped", value: 5}}]}}];
     const effects = unhindered ? [{id: "e", uuid: "Actor.ship.ActiveEffect.e", disabled: false, system: {ruleElements: [{id: "free",
-      type: "Modifier", data: {domains: [domain], modifierType: "untyped", valueExpression: 1}}]}}] : [];
+      type: "Modifier", data: {domains: [domain], modifierType: "untyped", valueExpression: value}}]}}] : [];
     Object.assign(vehicle, {type, items, effects, allApplicableEffects: () => effects});
     const system = Object.assign(new WildPathVehicle(), {parent: vehicle, biography: "", defenses: {ac: {base: 15}}, pools: [],
       resources: {health: {base: 60, bonus: 0, max: 1, value: 60}, movement: {base: 30, bonus: 0, max: 0, value: 0, spent: 0}},
@@ -190,6 +190,7 @@ test("an `armor.unhindered` Modifier drops its Heavy Armor's speed penalty in pr
   assert.deepEqual(movement(false, "heavy", loaded), [null, false, 5], "over capacity: Speed 5");
   assert.deepEqual(movement(true, "heavy", {...loaded, domain: "carrying.unburdened"}), [true, false, 25],
     "unburdened: no cap, though the armor's penalty stays");
+  assert.deepEqual(movement(true, "heavy", {...loaded, domain: "carrying.capacity.multiplier", value: 1.5}), [null, false, 25], "225 lb of capacity: not over it");
 });
 
 test("a walking GrantMovement is walking Speed, so the movement maximum's factor reaches it", () => {

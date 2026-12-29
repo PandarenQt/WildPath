@@ -4,6 +4,8 @@
  * than branching inside callers (AGENTS §10).
  */
 
+import {namedValues} from "./modifiers.mjs";
+
 // A third caster (Eldritch Knight, Arcane Trickster) casts through its subclass: `effectiveSpellcasting`.
 // HALF_DOWN is the 2014 half caster: no slots at level 1, and rounded down beside another casting class.
 export const SPELLCASTING_PROGRESSIONS = Object.freeze({NONE: "none", FULL: "full", HALF: "half", HALF_DOWN: "half-down", THIRD: "third", PACT: "pact"});
@@ -117,7 +119,7 @@ export function casterLevel(classes: readonly ClassRecord[]): number {
   }, 0);
 }
 
-interface CastingItem {type?: string; system?: {identifier?: string; classIdentifier?: string; levels?: number;
+interface CastingItem {type?: string; actor?: unknown; system?: {identifier?: string; classIdentifier?: string; levels?: number;
   spellcasting?: {progression?: string; ability?: string; prepared?: number[]; cantrips?: number[]; spellbook?: number[]; swaps?: {cantrips?: string; spells?: string}}}}
 
 /**
@@ -357,10 +359,11 @@ export function preparedSpellCount(items: Iterable<PreparingItem>) {
 
 /**
  * How many spells a creature's classes let it prepare: each class's table at its level (or its casting subclass's, among
- * `items`), summed; null with none.
+ * `items`), summed, and what its rules add (`spells.prepared` Modifiers); null with no such class.
  */
 export function preparedSpellLimit(classes: readonly CastingItem[], items: readonly CastingItem[] = []) {
   const limits = classes.map(entry => effectiveSpellcasting(entry, items).prepared?.[(Number(entry.system?.levels) || 1) - 1])
     .filter((value): value is number => Number.isFinite(value));
-  return limits.length ? limits.reduce((sum, value) => sum + value, 0) : null;
+  const extra = namedValues(classes.find(entry => entry.actor)?.actor, "spells.prepared");
+  return limits.length ? Math.max([...limits, ...extra].reduce((sum, value) => sum + Math.trunc(value), 0), 0) : null;
 }

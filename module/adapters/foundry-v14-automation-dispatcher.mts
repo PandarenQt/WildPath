@@ -9,6 +9,7 @@ import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
 import {effectSourceOutOfSight} from "./foundry-v14-fear.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
+import {namedValues} from "../helpers/modifiers.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
@@ -608,7 +609,18 @@ async function breatheFreely(actor: SuffocatingActor, token: AutomationToken | n
 }
 
 /**
- * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
+ * How many of its turns a creature holds its breath: 1 + its Constitution modifier minutes and those its rules add (`breath`
+ * Modifiers), 30 seconds at least, times their factors (`breath.multiplier`), and never under the minutes one sets (`breath.minimum`).
+ */
+function breathTurns(actor: SuffocatingActor) {
+  const minutes = 1 + Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2)
+    + namedValues(actor, "breath").reduce((sum, value) => sum + value, 0);
+  const factor = namedValues(actor, "breath.multiplier").reduce((product, value) => product * value, 1);
+  return Math.max(Math.floor(Math.max(10 * minutes, 3) * factor), ...namedValues(actor, "breath.minimum").map(value => Math.floor(10 * value)), 0);
+}
+
+/**
+ * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least; breathTurns), counted
  * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
  * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
  * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
@@ -622,7 +634,7 @@ export async function suffocate(actor: SuffocatingActor, token: AutomationToken 
   const effect = await breatheFreely(actor, token);
   if ( !effect?.setFlag ) return false;
   const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
-  const breath = effect.flags?.wildpath?.breathLeft ?? Math.max(10 * (1 + fortitude), 3);
+  const breath = effect.flags?.wildpath?.breathLeft ?? breathTurns(actor);
   if ( breath > 0 ) {
     await effect.setFlag("wildpath", "breathLeft", breath - 1);
     return false;

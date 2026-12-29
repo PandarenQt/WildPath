@@ -2107,6 +2107,8 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   (`flags.wildpath.breathLeft`); then each turn's end gives it a level of Exhaustion, and when the effect ends those
   levels go (`suffocate`, `breatheAgain`). Live (14.369): QA Fighter held one turn, reached Exhaustion 2, and was back to
   0 once it could breathe. shortcut: its breath is counted in its turns, not in time out of combat.
+  Modifiers (2026-12-29): `breath` adds minutes, `breath.multiplier` multiplies them and `breath.minimum` sets the least
+  ("holds its breath for 15 minutes": 15), read as it starts to suffocate (`breathTurns`).
 
   **In a 2014 world (2026-12-27)** `breathLeft` counts on below 0 for max(1, Constitution modifier) turns; as the last of
   them ends the dying adapter's `dropToZero` takes the creature to 0 Hit Points, whatever its resistances and Temporary Hit

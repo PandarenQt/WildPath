@@ -141,6 +141,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - The guide has a page for macros and modules, and lists every setting.
 - Homebrew rules can train a creature with one weapon, a category of weapons or a kind of armor, and ask for that training.
 - A homebrew Speed can add to the Speed a creature already has, or give it if it has none.
+- Homebrew bonuses can change how many spells a creature prepares, how much it carries and how long it holds its breath.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

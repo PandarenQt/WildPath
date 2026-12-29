@@ -70,7 +70,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
 });
 
 /** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
-const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc)(\.|$)/.test(domain);
+const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc|spells|breath|carrying)(\.|$)/.test(domain);
 
 /**
  * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
@@ -98,7 +98,7 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   if ( kind === "rollMode" ) return [...d20, "attacked", "perceived", "checked", "checked.insight"];
   // `attacked`: on attacks against its bearer (a mark's extra damage).
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
-  return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
+  return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", ...DAMAGE_DOMAINS];
 }
 
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
@@ -178,7 +178,7 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   if ( ["reach", "range"].includes(family) ) return ["@magical", ...own];
   // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
   if ( (kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain) ) return ["@magical", ...own];
-  return ["dc", "defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+  return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind: string, data: Data): readonly string[] {
@@ -870,7 +870,7 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
 const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
   "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer"]);
 /** And what a bonus on an Action never reaches: no use of the Action asks for these. */
-const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative)(\.|$)/;
+const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying)(\.|$)/;
 
 /** The rules of an Action Item, by index, that do nothing there. Not an issue of the list: a save is not refused for it. */
 export function standingRules(ruleElements: unknown): number[] {
@@ -883,7 +883,7 @@ export function standingRules(ruleElements: unknown): number[] {
 }
 
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc)(\.|$)/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying)(\.|$)/;
 
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node: any): boolean => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
