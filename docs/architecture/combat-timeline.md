@@ -247,7 +247,11 @@ Disadvantage on Perception, Survival and Stealth checks; Normal: on Stealth; Slo
 the journey passes in one step, so an effect made before it would run out on arrival. The next journey removes it. The
 hours count over the day's journeys (2026-12-27): each traveler keeps `flags.wildpath.travelled` `{hours, at}`, its hours
 and the world time it arrived. It is ignored 8 hours after that and cleared by a Long Rest (`restActor`, party-rest.mjs, for
-the tool and the sheet). The dialog shows the party's highest count; a changed number counts for everyone. By vehicle: vehicles-and-mythic.md. Optional since 2026-12-29 (`journeyOptions`): a terrain factor, the slowest member's Speed, a save each hour or once (`trial`), a foraging check (`forage`), and encounter rolls (`encounterRolls`, GMs only). shortcut: navigation and how much a forager finds are the GM's. Live (14.369): 9 hours at a Fast
+the tool and the sheet). The dialog shows the party's highest count; a changed number counts for everyone. By vehicle: vehicles-and-mythic.md. Optional since 2026-12-29 (`journeyOptions`): a terrain factor, the slowest member's Speed, a save each hour or once (`trial`), a foraging check (`forage`), and encounter rolls (`encounterRolls`, GMs only). shortcut: navigation and what else a forager finds are the GM's.
+**Supplies (2026-12-29).** With the world setting `travelSupplies` (off by default) each traveler, on foot or aboard, uses a day's food and a day's
+water once in 24 hours of world time (`flags.wildpath.fedAt`; `module/helpers/supplies.mjs`): gear with `system.supply` `"food"` or `"water"`, `system.supplyPerDay` of it (1; a pint of water
+8), its own first, then what the others have over. One without enough of either gains 1 Exhaustion level; a successful forager needs none. The converter marks
+rations and fresh water. shortcut: only journeys use supplies, not days in camp, and a vehicle's cargo is not read. Live (14.369): 9 hours at a Fast
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
 
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests

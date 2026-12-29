@@ -813,9 +813,6 @@
   "Ram, Portable [phbagRamPortable]": [
     "\"Ram, Portable\" is passive or triggered (narrative): not automated"
   ],
-  "Rations [phbagRations0000]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
   "Reincarnate [phbsplReincarnat]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -1119,17 +1116,11 @@
     "draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text)",
     "draw: what else its result's text says is by hand"
   ],
-  "Water (Pint) [2nlARB78sJo8Z2W6]": [
-    "\"Consume\" is passive or triggered (narrative): not automated"
-  ],
   "Water Breathing [phbsplWaterBreat]": [
     "effect: \"Water Breathing\" marks its creature (narrative)"
   ],
   "Water Walk [phbsplWaterWalk0]": [
     "effect: \"Water Walking\" marks its creature (narrative)"
-  ],
-  "Water, fresh (Pint) [dmgspWaterfresh0]": [
-    "\"Consume\" is passive or triggered (narrative): not automated"
   ],
   "Water, salt (Pint) [dmgspWatersalt00]": [
     "\"Consume\" is passive or triggered (narrative): not automated"

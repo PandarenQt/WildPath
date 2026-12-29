@@ -267,6 +267,9 @@ Hooks.once("init", () => {
   setting("deathSaveDC", {type: Number, default: 10, range: {min: 1, max: 30, step: 1}});
   setting("shortRestLimit", {type: Number, default: 0, range: {min: 0, max: 10, step: 1}});
 
+  // Off by default: a journey uses each traveler's food and water, with Exhaustion for going without (helpers/supplies.mjs).
+  setting("travelSupplies", {type: Boolean, default: false});
+
   // Who may read a Spell Scroll (Item#use): a character with its spell on a class's list (2024), any spellcaster, or anyone.
   setting("scrollReaders", {
     type: String,

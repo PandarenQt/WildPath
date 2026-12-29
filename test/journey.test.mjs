@@ -198,3 +198,52 @@ test("a journey with its options left empty is as it was", () => {
     encounterEvery: 4, encounterFrom: 18, encounterTable: "RollTable.x"}), {terrain: 0.5, slowest: true, trial: {ability: "fortitude", dc: 5, each: "hour", rises: true},
     forage: {skill: "nature", dc: 15}, encounter: {every: 4, from: 18, table: "RollTable.x"}});
 });
+
+/** Gear of a supply kind, `perDay` of it a day; written as it is used. */
+const supply = (kind, quantity, perDay=1) => ({type: "gear", system: {supply: kind, supplyPerDay: perDay, quantity},
+  async update(changes) { this.system.quantity = changes["system.quantity"]; }});
+
+test("a journey's supplies: a day's food and water in 24 hours, its own first, then the others', or Exhaustion", async () => {
+  const time = clock();
+  const [ana, bo, cy] = ["Ana", "Bo", "Cy"].map(traveler);
+  const worn = [];
+  for ( const actor of [ana, bo, cy] ) Object.assign(actor, {rollTest: async () => ({total: (actor === cy) ? 20 : 1}), toggleCondition: async () => worn.push(actor.name)});
+  const [rations, pints, own, tent] = [supply("food", 3), supply("water", 12, 8), supply("food", 1), supply("", 1)];
+  ana.items = [rations, pints];
+  // Half a day of pints and half of what a jug of two days holds.
+  bo.items = [own, supply("water", 2, 2), tent];
+  const go = (hours, options={}) => travel({pace: "normal", hours, actors: [ana, bo, cy], time, supplies: true, ...options});
+  assert.deepEqual((await go(8, {forage: {skill: "survival", dc: 15}})).unfed, [], "Cy forages for itself");
+  assert.deepEqual([rations.system.quantity, pints.system.quantity, own.system.quantity, bo.items[1].system.quantity, tent.system.quantity], [2, 4, 0, 0, 1]);
+  await time.advance(8 * 3600);
+  assert.deepEqual((await go(1)).unfed, [], "still the same day");
+  assert.equal(rations.system.quantity, 2);
+  await time.advance(8 * 3600);
+  assert.deepEqual([(await go(8)).unfed, worn], [["Ana", "Bo", "Cy"], ["Ana", "Bo", "Cy"]], "4 pints are nobody's day; no level twice for one lack of water");
+  assert.deepEqual([rations.system.quantity, pints.system.quantity], [0, 4]);
+  // Left out, nothing is used and nobody is named.
+  assert.equal((await go(24, {supplies: false})).unfed, undefined);
+});
+
+test("the dialog offers supplies only with the world setting on", async t => {
+  restoreGlobals(t, "Hooks", "game", "foundry", "ChatMessage");
+  const chat = [];
+  const shown = async on => {
+    const controls = {tokens: {tools: {}}};
+    let content;
+    globalThis.game = {user: {isGM: true}, actors: [traveler("Ana")], time: clock(), settings: {get: (_scope, key) => (key === "travelSupplies") && on},
+      i18n: {localize: key => key.split(".").at(-1), format: (key, data) => [key.split(".").at(-1), ...Object.values(data)].join("|")}};
+    globalThis.Hooks = {on: (hook, fn) => fn(controls)};
+    globalThis.ChatMessage = {create: async data => chat.push(data.content)};
+    globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {DialogV2: {input: async options => {
+      content = options.content;
+      return {pace: "normal", hours: 2, ...(on ? {supplies: true} : {})};
+    }}}}};
+    registerJourney();
+    controls.tokens.tools.journey.onChange();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return content.includes('name="supplies" checked');
+  };
+  assert.deepEqual([await shown(false), await shown(true)], [false, true]);
+  assert.deepEqual(chat, ["Done|6 miles|2 hours|normal", "Done|6 miles|2 hours|normal Unfed|Ana"]);
+});

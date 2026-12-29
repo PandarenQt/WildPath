@@ -52,6 +52,10 @@
         "Name": "Short Rests between Long Rests",
         "Hint": "A house rule: how many Short Rests a creature can benefit from before it needs a Long Rest. 0 means no limit. Benefits an Action gives without a rest don't count."
       },
+      "TravelSupplies": {
+        "Name": "Food and water on journeys",
+        "Hint": "On: on a journey, each traveling player character uses 1 day of food and 1 day of water for every 24 hours, from its own gear first, then from what the others carry. One without enough gains 1 level of Exhaustion. An item's sheet says whether it is food or water. Off: journeys use none."
+      },
       "ScrollReaders": {
         "Name": "Reading Spell Scrolls",
         "Hint": "Who can read a Spell Scroll: a character with the spell on one of their class's spell lists (the 2024 rules), any spellcaster, or anyone. A spell above the reader's own spells still takes a check. Someone who casts no spells makes it with Intellect.",
@@ -576,6 +580,7 @@
         "price": "price",
         "weight": "weight",
         "rarity": "rarity",
+        "supply": "food or water",
         "levels": "what each level gives",
         "spells": "spells by level",
         "prerequisites": "prerequisites",
@@ -1519,6 +1524,14 @@
       "GrantedNotAction": "{name} is not an Action, so an item can't give it.",
       "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
+      "Supply": "Supply",
+      "SupplyHint": "Food or water that journeys use, when the setting Food and water on journeys is on.",
+      "SupplyPerDay": "Used per day",
+      "SupplyKind": {
+        "none": "Not a supply",
+        "food": "Food",
+        "water": "Water"
+      },
       "RarityKind": {
         "none": "None",
         "common": "Common",
@@ -3135,6 +3148,9 @@
       "Worn": "Worn out by the conditions: {names} gained Exhaustion.",
       "Foraged": "Foraging, something was found by: {names}.",
       "ForagedNone": "Nobody found anything while foraging.",
+      "Supplies": "Use the travelers' food and water",
+      "Unfed": "Without enough food or water: {names} gained Exhaustion.",
+      "Fed": "The travelers eat and drink from their supplies.",
       "Encounter": "An encounter at hour {hour} of the journey.",
       "More": "Terrain, conditions, foraging and encounters",
       "MoreHint": "All optional. What is left empty does nothing. Terrain and the slowest member count on foot only.",

@@ -2,44 +2,19 @@
   "_id": "phbagRations0000",
   "_key": "!items!phbagRations0000",
   "name": "Rations",
-  "type": "action",
+  "type": "gear",
   "img": "icons/consumables/food/berries-ration-round-red.webp",
   "system": {
-    "active": true,
+    "active": false,
     "description": "<p>Rations consist of travel-ready food, including jerky, dried fruit, hardtack, and nuts. See Malnutrition in the rules glossary for the risks of not eating.</p>",
-    "definition": {
-      "schemaVersion": 1,
-      "id": "action:srd-rations-consume",
-      "costs": {
-        "allOf": [
-          {
-            "capability": "action",
-            "amount": 1
-          },
-          {
-            "capability": "rations",
-            "amount": 1
-          }
-        ]
-      },
-      "label": "Rations"
-    },
-    "ruleElements": [
-      {
-        "schemaVersion": 1,
-        "id": "rations-uses",
-        "type": "GrantResource",
-        "data": {
-          "resourceId": "rations",
-          "label": "Rations",
-          "maximum": {
-            "type": "constant",
-            "value": 1
-          },
-          "recovery": "none"
-        }
-      }
-    ]
+    "quantity": 1,
+    "weight": 2,
+    "slot": "",
+    "ruleElements": [],
+    "attunement": "",
+    "armor": "",
+    "price": 0.5,
+    "supply": "food"
   },
   "flags": {
     "wildpath": {
@@ -55,12 +30,8 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
-        ]
-      },
-      "price": 0.5,
-      "weight": 2
+        "notes": []
+      }
     }
   }
 }

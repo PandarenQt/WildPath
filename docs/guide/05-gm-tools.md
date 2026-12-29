@@ -145,6 +145,8 @@ The party travels some hours at a pace:
 
 On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation is yours to judge.
 
+With the setting **Food and water on journeys** on, each traveler also uses 1 day of food and 1 day of water for every 24 hours: its own first, then what the others have over. One without enough of either gains 1 Exhaustion level, and one who finds something by foraging needs none. Clear **Use the travelers' food and water** where both are plentiful. Rations and pints of water from the compendium count already; for other gear, set **Supply** on its sheet and how many a creature uses in a day.
+
 Open **Terrain, conditions, foraging and encounters** for more. All of it is optional.
 
 - **Speed in this terrain**: 50% halves the distance. **The slowest member's Speed sets the pace**: at Speed 30 nothing changes, at Speed 20 the party goes two thirds as far.

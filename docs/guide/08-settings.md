@@ -19,6 +19,7 @@ Under Game Settings → Configure Settings → Wild Path. The GM sets them, exce
 | Exhaustion at 0 Hit Points | House rule, off by default: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. |
 | Death save DC | What a death save must reach to succeed: 10 by default. |
 | Short Rests between Long Rests | House rule: how many Short Rests a creature can benefit from before it needs a Long Rest. 0, the default, is no limit. |
+| Food and water on journeys | Off by default: each traveler on a journey uses a day's food and water, or gains Exhaustion. See **Journey** on the page GM tools. |
 | Reading Spell Scrolls | Who can read a Spell Scroll: a character with the spell on one of their class's lists (the default, the 2024 rule), any spellcaster, or anyone. A spell above the reader's own spells still takes a check, made with Intellect by someone who casts no spells. |
 | Identical monsters share one Initiative roll | On by default: monsters of the same kind roll Initiative once and act on the same number. One with another bonus, Advantage or Disadvantage rolls apart. Off, each monster rolls its own. |
 | Creatures block movement | On by default: a creature can't move through a hostile creature's space unless that creature is Tiny, Incapacitated or two sizes apart from it, and no creature can end its move in another's space. The GM's own drags are not checked. |

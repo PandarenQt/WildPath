@@ -13,7 +13,9 @@
     "ruleElements": [],
     "attunement": "",
     "armor": "",
-    "price": 0
+    "price": 0,
+    "supply": "water",
+    "supplyPerDay": 8
   },
   "flags": {
     "wildpath": {
@@ -29,9 +31,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "\"Consume\" is passive or triggered (narrative): not automated"
-        ]
+        "notes": []
       }
     }
   }

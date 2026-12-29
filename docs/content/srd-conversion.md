@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1152 automated, 161 manual, 232 features. Creatures: 383.
+Items: 1152 automated, 160 manual, 232 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -1219,7 +1219,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Rations | equipment24 | Rations (gear) | — |
 | Rations | equipment24 | Rations (gear) | — |
 | Rations | equipment24 | Rations (gear) | — |
-| Rations | equipment24 | Rations (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Rations | equipment24 | Rations (gear) | — |
 | Rations | equipment24 | Rations (gear) | — |
 | Rations | equipment24 | Rations (gear) | — |
 | Raven | actors24 | Raven (3 items) | — |
@@ -1636,17 +1636,17 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Warrior of the Open Hand | classes24 | Warrior of the Open Hand (subclass) | — |
 | Warrior Veteran | actors24 | Warrior Veteran (5 items) | — |
 | Warship | actors24 | Warship (0 items) | — |
-| Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
-| Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
-| Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
-| Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
-| Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
-| Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
+| Water (Pint) | equipment24 | Water (Pint) (gear) | — |
+| Water (Pint) | equipment24 | Water (Pint) (gear) | — |
+| Water (Pint) | equipment24 | Water (Pint) (gear) | — |
+| Water (Pint) | equipment24 | Water (Pint) (gear) | — |
+| Water (Pint) | equipment24 | Water (Pint) (gear) | — |
+| Water (Pint) | equipment24 | Water (Pint) (gear) | — |
 | Water Breathing | spells24 | Water Breathing (automated) | effect: "Water Breathing" marks its creature (narrative) |
 | Water Elemental | actors24 | Water Elemental (6 items) | — |
 | Water Ring of Elemental Command | equipment24 | Water Ring of Elemental Command (gear), Water Ring of Elemental Command (Elemental Compulsion) (automated), Water Ring of Elemental Command: Create or Destroy Water (manual), Water Ring of Elemental Command: Ice Storm (automated), Water Ring of Elemental Command: Tsunami (automated), Water Ring of Elemental Command: Wall of Ice (automated), Water Ring of Elemental Command: Wall of Ice (Create Panels) (automated), Water Ring of Elemental Command: Water Walk (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost; area: what else its description says is by hand; concentration: nothing it sustains was converted; effect: "Water Walking" marks its creature (narrative) |
 | Water Walk | spells24 | Water Walk (automated) | effect: "Water Walking" marks its creature (narrative) |
-| Water, fresh (Pint) | equipment24 | Water, fresh (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
+| Water, fresh (Pint) | equipment24 | Water, fresh (Pint) (gear) | — |
 | Water, salt (Pint) | equipment24 | Water, salt (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
 | Waterskin | equipment24 | Waterskin (gear) | — |
 | Waterskin | equipment24 | Waterskin (gear) | — |

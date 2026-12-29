@@ -22,6 +22,9 @@ export default class WildPathGear extends WildPathBaseItem {
       // Its price in gold, and a magic item's rarity (crafting and buying: helpers/crafting.mjs).
       price: new NumberField({required: false, initial: 0, min: 0}),
       rarity: new StringField({required: false, blank: true, initial: ""}),
+      // The day's food or water a journey may ask for, and how many of it a creature uses in a day (helpers/supplies.mjs).
+      supply: new StringField({required: false, blank: true, initial: "", choices: ["", "food", "water"]}),
+      supplyPerDay: new NumberField({required: false, integer: true, initial: 1, min: 1}),
       ...identificationFields()
     };
   }
