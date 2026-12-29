@@ -158,7 +158,8 @@ evenly, the rest carried down as smaller coins) and adds it to each purse, all o
 - a magic item its rarity's days and gold (Common 5 days, 50 GP; Uncommon 10, 200; Rare 50, 2,000; Very Rare 125,
   20,000; Legendary 250, 100,000), half of each for a consumable; a Spell Scroll its spell level's (1 day and 15 GP for
   a cantrip to 120 days and 50,000 GP at 9th);
-- paying makes change from the largest coins down (its coins are then gp, sp, cp and pp, no ep).
+- paying takes the coins the character has, the largest first, and breaks its smallest one left only for what they can't pay
+  exactly, its change in the fewest coins (no ep); the other coins stay as they are (`spendGold`).
 
 The GM's "Craft for a character" button on an item's sheet asks which player character crafts it, spends the materials
 from its coins (or says it can't pay), gives it the item, and says in the chat how many days it worked. shortcut: the

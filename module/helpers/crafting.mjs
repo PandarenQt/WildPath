@@ -3,7 +3,7 @@
  * - A mundane item takes raw materials worth half its price, and a day's work (8 hours) for each 10 GP of its price.
  * - A magic item takes its rarity's days and gold (Common 5 days and 50 GP to Legendary 250 days and 100,000 GP), half
  *   of each for a consumable (a potion, a scroll). A Spell Scroll takes its spell level's.
- * - Coins are a character's `system.currency` (pp, gp, ep, sp, cp); spending makes change from the largest coins down.
+ * - Coins are a character's `system.currency` (pp, gp, ep, sp, cp); spending takes the coins it has and breaks one only when they don't add up.
  * shortcut: the tool proficiency it needs, its formula and any rare ingredient are the GM's to check; upgrade with tool
  * proficiencies on items.
  */
@@ -131,17 +131,29 @@ export function newItemData(item, quantity=1) {
 /** A character's coins worth in copper. */
 export const coinsInCopper = (currency={}) => Object.entries(COINS).reduce((total, [coin, value]) => total + ((Number(currency[coin]) || 0) * value), 0);
 
-/** Its coins after spending `gold` (in GP), as change from its largest coins down; null when it has too little. */
+/**
+ * Its coins after spending `gold` (in GP); null when it has too little. It pays with the coins it has, the largest first;
+ * what they can't pay exactly breaks its smallest coin left, whose change (no electrum) it keeps. All others stay as they are.
+ */
 export function spendGold(currency={}, gold=0) {
-  const left = coinsInCopper(currency) - Math.round(Number(gold) * 100);
-  if ( left < 0 ) return null;
-  let rest = left;
-  const result = {};
-  for ( const [coin, value] of Object.entries(COINS).filter(([coin]) => coin !== "ep") ) {
-    result[coin] = Math.floor(rest / value);
-    rest -= result[coin] * value;
+  let rest = Math.round(Number(gold) * 100);
+  if ( coinsInCopper(currency) < rest ) return null;
+  const left = Object.fromEntries(Object.keys(COINS).map(coin => [coin, Number(currency[coin]) || 0]));
+  for ( const [coin, value] of Object.entries(COINS) ) {
+    const paid = Math.min(left[coin], Math.floor(rest / value));
+    left[coin] -= paid;
+    rest -= paid * value;
   }
-  return {...result, ep: 0};
+  if ( !rest ) return left;
+  // Each coin divides the next, so every coin still left is worth more than the rest.
+  const broken = Object.keys(COINS).findLast(coin => left[coin] > 0);
+  left[broken]--;
+  let change = COINS[broken] - rest;
+  for ( const [coin, value] of Object.entries(COINS).filter(([coin]) => coin !== "ep") ) {
+    left[coin] += Math.floor(change / value);
+    change %= value;
+  }
+  return left;
 }
 
 /**
