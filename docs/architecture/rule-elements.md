@@ -2481,7 +2481,7 @@ disadvantage".
 - `actor.getExtraDamage(domains, {item, tags})` collects these rules, including the acting Action's own.
   `actionCombatStatistics` adds them for the runtime and for reaction Actions.
 - **An effect's, from its giver (2026-11-01).** On an effect, `data.metadata.fromSource: true` works its expression's
-  tables out with the creature that gave the effect (its `sourceRef`), as an added die is (`metadata.addDie`): Inspiring
+  tables and counts out with the creature that gave the effect (its `sourceRef`), as an added die is (`metadata.addDie`): Inspiring
   Help's 1d6, 2d6 from its sidekick's expert level 20. Without that creature it is its holder's, as any other. Each
   component of an effect's rule names its effect (`metadata.effectId`), so a die from that effect added to the attack
   roll (which spends the effect) drops its damage from that attack: Inspiring Help goes on the roll or on the hit,

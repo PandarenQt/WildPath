@@ -28,7 +28,7 @@ import {
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, formOverrides,
   itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {increasesOf, trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
-import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows, withCounts} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
 import {askSituations} from "../applications/situations.mjs";
@@ -214,19 +214,21 @@ export default class WildPathActor extends Actor {
     const ceiling = this.healingCeiling(tags);
     const limit = (ceiling < health.max) ? Math.max(ceiling, health.value) : health.max;
     const heldAtCeiling = () => ui.notifications?.info(noticeText(game.i18n.format("WILDPATH.NOTIFY.HealingCeiling", {name: this.name})));
-    if ( (raised >= limit) && (factor >= 1) ) {
-      if ( (raised > limit) && (limit < health.max) ) {
-        foundry.utils.setProperty(changes, "system.resources.health.value", limit);
-        heldAtCeiling();
-      }
-      return;
-    }
+    if ( (raised >= health.max) && (limit === health.max) && (factor >= 1) ) return;
     const pools = foundry.utils.getProperty(changes, "system.pools") ?? this.toObject(true).system?.pools ?? [];
     const token = creatureToken(this);
     const combat = combatTurnContext(token, token).targetActed === true;
     const left = id => Number(pools.find(pool => pool?.id === id)?.value) > 0;
     const counted = (this.getStatistic(hitDice ? ["healing.received", "healing.received.hitDie"] : "healing.received", {tags}).applied ?? [])
       .filter(modifier => Number.isFinite(modifier.value) && !(combat && modifier.metadata?.fromPool && !left(modifier.metadata.fromPool)));
+    // Healed to its ceiling already: only what takes some of it off can matter, so no die is rolled and no pool spent for more.
+    if ( (raised >= limit) && (factor >= 1) && counted.every(modifier => (modifier.dice ? modifier.dice.sign : modifier.value) >= 0) ) {
+      if ( raised > limit ) {
+        foundry.utils.setProperty(changes, "system.resources.health.value", limit);
+        heldAtCeiling();
+      }
+      return;
+    }
     let added = 0;
     for ( const modifier of counted ) added += modifier.dice ? await this.receivedDice(modifier) : modifier.value;
     const given = (factor === 1) ? raised - health.value : Math.max(raised - health.value, Number(amount) || 0);
@@ -449,7 +451,9 @@ export default class WildPathActor extends Actor {
     return owners.flatMap(owner => extraDamageFromRuleElements([owner], {domains, context: ruleContext(this, {item, tags, ...contextFor(owner)})})).map(entry => {
       const effectId = (entry.metadata?.fromSource && (entry.source?.parent?.type === "effect")) ? entry.source.parent.id : null;
       const giver = effectId ? effectGiverActor([...(this.effects ?? [])].find(effect => effect.id === effectId)) : null;
-      return giver ? {...entry, expression: selectTableRows(entry.expression, {actor: giver, actorSystem: giver.system})} : entry;
+      if ( !entry.metadata?.fromSource ) return entry;
+      const expression = withCounts(entry.expression, {actor: giver ?? this, related: {target: null, ...context.related}});
+      return {...entry, expression: giver ? selectTableRows(expression, {actor: giver, actorSystem: giver.system}) : expression};
     });
   }
 

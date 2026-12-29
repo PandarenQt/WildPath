@@ -843,6 +843,14 @@ test("an effect's extra damage worked out from its giver (Inspiring Help's dice 
   assert.deepEqual(extra(helped("uuid:Actor.expert11")), [[1, "helped"]], "a level 11 sidekick's 1d6");
   assert.deepEqual(extra(helped("uuid:Actor.expert20", rider(false))), [[dice.number, "helped"]],
     "without fromSource it stays its holder's, worked out when rolled");
+  // A count in it is the giver's too, and its holder's without a giver.
+  const charms = {type: "item-count", items: ["charm"]};
+  givers["Actor.expert20"].items = [{type: "feature", system: {active: true}, flags: {wildpath: {source: {identifier: "charm"}}}}];
+  for ( const number of [charms, {type: "table", key: charms, rows: {0: 5, 1: 1}}] ) {
+    const rule = rider();
+    rule.data.expression = {type: "dice", number, faces: 6};
+    assert.deepEqual(extra(helped("uuid:Actor.expert20", rule)), [[1, "helped"]]);
+  }
   delete globalThis.fromUuidSync;
 });
 

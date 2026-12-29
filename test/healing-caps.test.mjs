@@ -282,6 +282,9 @@ test("healing.received.ceiling keeps healing from passing a share of the maximum
   assert.equal(await after(blighted(4, [rule(0.5)]), 20), 12, "half of 25, rounded down");
   assert.deepEqual(told.splice(0), ["WILDPATH.NOTIFY.HealingCeiling"]);
   assert.equal(await after(blighted(4, [rule(0.5)]), 11), 11);
+  const less = blighted(4, [rule(0.5)]), read = less.getStatistic;
+  less.getStatistic = (domain, options) => ((domain === "healing.received") ? {applied: [boon(-5, null)]} : read(domain, options));
+  assert.equal(await after(less, 14), 9, "10 healed less 5, not the ceiling");
   assert.deepEqual(told.splice(0), []);
   assert.equal(await after(blighted(18, [rule(0.5)]), 22), 18, "what it already has stays");
   assert.equal(await after(blighted(4, [rule(0.5), rule(0.2, {id: "rot"})]), 20), 5, "the lowest");

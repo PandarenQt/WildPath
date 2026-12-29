@@ -1136,8 +1136,9 @@ function extraDamageRuleElement(ruleElement, context={}) {
   if ( (data.damageTypes != null) && !damageTypes.length ) {
     return handlerFailure("ExtraDamage RuleElement damageTypes must list damage types.");
   }
-  // Damage that is no attack's names no target to count around: none.
-  const counted = withCounts(clonePlain(expression), {...context, related: {target: null, ...context.related}});
+  // Damage that is no attack's names no target to count around: none. One worked out by its effect's giver counts as that
+  // creature does (WildPathActor#getExtraDamage).
+  const counted = (data.metadata?.fromSource) ? clonePlain(expression) : withCounts(clonePlain(expression), {...context, related: {target: null, ...context.related}});
   return success({
     extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: counted, damageType: data.damageType ?? damageTypes[0] ?? null,
       ...(damageTypes.length > 1 ? {damageTypes} : {}),

@@ -306,6 +306,7 @@ test("a ceiling on what one hit deals and a threshold by damage type, beside a w
   assert.deepEqual(landed({fire: 10, cold: 4}, [guarded]).byDamageType, {fire: 10, cold: 4});
   assert.equal(landed({fire: 9, cold: 4}, [guarded], {damageThreshold: 5}).total, 0, "the 4 left is under its own threshold");
   assert.equal(landed({fire: 30}, [bound("ceiling", 5)], {damageThreshold: 20}).total, 5, "the ceiling does not make a large hit small");
+  assert.equal(landed({fire: 15, cold: 10}, [bound("ceiling", 1)], {damageThreshold: 20}).total, 1, "nor one of two types");
   const warded = landed({fire: 30}, [bound("ceiling", 12)], {absorptions: [{id: "ward", amount: 20}]});
   assert.deepEqual([warded.total, warded.adjustments.absorptionResults[0].absorbedAmount], [0, 12], "a ward takes no more than the ceiling lets through");
   assert.equal(ruleIssues([guarded, bound("ceiling", {type: "proficiency-bonus"})]).length, 0);

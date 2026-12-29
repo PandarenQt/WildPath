@@ -498,7 +498,7 @@ function applyDamageCeilings(components, ceilings) {
 function applyDamageThresholds(components, thresholds) {
   const applications = [];
   for ( const {id, amount: threshold, ...limit} of thresholds ) {
-    const counts = component => (component.amount > 0) && matchesComponent(component, limit);
+    const counts = component => matchesComponent(component, limit);
     const counted = components.filter(counts);
     const total = counted.reduce((sum, component) => sum + component.amount, 0);
     const heldBack = counted.flatMap(component => component.adjustments).filter(entry => entry.kind === DAMAGE_ADJUSTMENT_KINDS.CEILING)
