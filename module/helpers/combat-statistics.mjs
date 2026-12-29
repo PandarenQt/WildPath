@@ -254,8 +254,8 @@ function forcesOutcome(wanted, target, {type=null, context={}, attacker=null, de
 }
 
 /**
- * What the rules of `target` or its attacker make of an attack on it, as its per-target outcome: `automatic-miss` (the
- * target's own), else `no-critical`, else `critical-on-hit`, else null.
+ * What the rules of `target` or its attacker make of an attack on it, as its per-target outcome: `automatic-miss`,
+ * else `no-critical`, else `critical-on-hit`, else null.
  */
 export function attackForcedOutcome(target, options={}) {
   return ["automatic-miss", "no-critical", "critical-on-hit"].find(outcome => forcesOutcome(outcome, target, options)) ?? null;

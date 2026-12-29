@@ -1449,7 +1449,7 @@ const EVERY_DIE = 1000;
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
-  "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
+  "automatic-miss": /^(attack|attacked)(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/,
   "ability-damage": /^damage(\.|$)/, "roll-twice": /^healing\.hitDie$/, "minimum-die": /^healing\.hitDie$/, half: DEALT_DAMAGE, "leaves-one": DEALT_DAMAGE, "no-last-stand": DEALT_DAMAGE, "ignore-reduction": DEALT_DAMAGE, "lower-immunity": /^damage(\.|$)/,
   "critical-on-margin": /^attack(\.|$)/
 });
@@ -1486,7 +1486,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // `attacked`, each hit against it. `double` on `damage.*`: the damage its creature's Actions deal counts twice, before the
   // damaged creature's Immunity and Resistance (a siege weapon against an object). Both are judged for each target, their
   // predicate seeing it (`attack.targetType`).
-  // `automatic-miss`: on `attacked`, every attack on it misses, whatever the d20 (a Rakshasa against spells); it wins over the
+  // `automatic-miss`: on `attacked`, every attack on it misses, whatever the d20 (a Rakshasa against spells); on `attack`,
+  // every attack of its own does (an effect a failed save left on it, until its next attack roll); it wins over the
   // two that change a hit.
   // `no-critical`: on `attack` or `attacked`, its hits, or hits on it, are never Critical Hits (a natural 20 still hits), and
   // it wins over `critical-on-hit`. `critical-on-doubles`: on `attack`, its hit is a Critical Hit when both d20s of its

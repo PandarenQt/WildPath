@@ -263,6 +263,16 @@ export default class WildPathActor extends Actor {
     return shares.length ? Math.floor((Number(this.system?.resources?.health?.max) || 0) * Math.min(...shares)) : Infinity;
   }
 
+  /**
+   * Whether any rule on it (or on `item`, an Action's own) is a Modifier on one of `domains`, holding now or not: what is
+   * read for many levels or Actions at once asks this first.
+   */
+  hasModifiers(domains, item=null) {
+    const on = owner => (owner?.ruleElements ?? []).some(rule => (rule?.type === "Modifier") && [rule.data?.domains ?? rule.data?.domain ?? rule.data?.selector].flat()
+      .some(domain => domains.includes(domain)));
+    return on(item?.system) || cachedRules(this, `modifiers:${domains.join()}`, () => [...grantOwners(this), ...this.auraOwners()].some(on));
+  }
+
   /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */
   async receivedDice(modifier) {
     const {number, faces, sign} = modifier.dice;

@@ -47,7 +47,7 @@ function castOptionIssues(value) {
   if ( value.label && !/^[A-Z]+\.\S+$/.test(value.label) ) issues.push("label is a language key: write what it is called in name");
   if ( !value.name && !value.label && !UNNAMED.some(key => value[key]) ) issues.push("it needs name");
   if ( value.slot && !value.cost && effects.length ) issues.push("a slot option with effects needs a cost: without one it is never offered");
-  if ( value.always && (!effects.length || effects.some(({type}) => type !== "set-save")) ) issues.push("an always option has set-save effects and no others");
+  if ( value.always && (!effects.length || effects.some(effect => (effect.type !== "set-save") && !((effect.type === "set-duration") && (effect.concentration === false)))) ) issues.push("an always option has set-save effects, or a set-duration with concentration false, and no others");
   return issues;
 }
 

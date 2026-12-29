@@ -1572,6 +1572,18 @@ An authored entry (scripts/content/authored.mjs) sets a cast option, and the oth
   Neither it nor Heightened or Careful Spell offers a player a GM-hidden creature (`undisclosed`: targeting.md,
   Refinement), and each asks as if that creature were not there.
   shortcut: whether its caster sees the others is not checked.
+- **Without concentration (2026-12-29).** `{always: true, when: {tagsAll: ["school:illusion"]}, effects: [{type: "set-duration",
+  concentration: false}]}` casts every matching spell its creature would concentrate on without concentration, for its own
+  length or a `duration` given: it ends nothing concentrated on, and no damage ends it. As a named option (no `always`, a
+  `name` and perhaps a `cost`) it is asked with each cast; with `slot: true` and a `cost`, only that branch does it.
+- **The level a spell counts as cast at (2026-12-29)** is no option but a `Modifier` on `castingLevel` (any cast) or
+  `castingLevel.slot` (a cast a spell slot pays for), added to the level of the slot, or of the free or paid branch, and on
+  `castingLevel.ceiling`, the lowest of which holds it down (`withCountedLevels`): `{domains: ["castingLevel.slot"], value: 1}`,
+  `predicate: {tagsAll: ["school:evocation"]}`. Its predicate and value see the cast facts, `castLevel` being the level before:
+  A `valueExpression` of max(0, 5 - `castLevel`) counts every lower cast as level 5. Never below the spell's own level nor above 9; a cantrip and a
+  cast at a level of its own (an item's, a follow-up's `fromCast`) stay as they are. The slot spent does not change: the
+  choice's `metadata.countsAs` maps each level, `configuration.castingLevel` is what the spell counts as (its dice, targets,
+  dispelling, the record for its follow-ups), `configuration.slotLevel` (`spentSlotLevel`) the slot's own.
 - **A second pick (`again: "<choice id>"`, 2026-12-27).** No option itself: while its `when` holds, that choice is asked
   twice (`<choice id>:again`, named by its `label`), with the same options. The same option twice is refused, Transmuted
   Spell's types being one option (`metadata.once`, action-configuration.md), and the pool must pay for both. Not asked

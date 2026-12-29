@@ -239,8 +239,8 @@ export function atCastLevel<D extends {configuration?: Array<{id?: string; metad
   if ( !configuration?.some(choice => choice?.id === "spell-slot") ) return definition;
   return {...definition, configuration: configuration.map(choice => {
     if ( choice?.id !== "spell-slot" ) return choice;
-    // Not a Ritual any more, whatever its own slot choice offered.
-    const {freeCastAs: _named, ...metadata} = choice.metadata ?? {};
+    // Not a Ritual any more, whatever its own slot choice offered; its level already counted as it was stored.
+    const {freeCastAs: _named, countsAs: _counted, ...metadata} = choice.metadata ?? {};
     return {...choice, cost: {anyOf: [[]]}, metadata: {...metadata, freeCastLevel: level}};
   })};
 }

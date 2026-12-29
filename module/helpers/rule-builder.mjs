@@ -47,7 +47,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "critical-on-margin": { on: ATTACK_DOMAINS, number: "margin", min: 1, max: 30, initial: 10 },
     "critical-on-doubles": { on: ATTACK_DOMAINS },
     "no-critical": { on: ["attacked", ...ATTACK_DOMAINS] },
-    "automatic-miss": { on: ["attacked"] },
+    "automatic-miss": { on: ["attacked", ...ATTACK_DOMAINS] },
     "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
     "damage-types": { on: DAMAGE_DOMAINS, types: true, fromTypes: true, critical: true },
     "reroll-damage-die": { on: [...DAMAGE_DOMAINS, "attacked"], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional" },
@@ -105,7 +105,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
         return [...DAMAGE_DOMAINS, "attacked"];
     return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
         "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold",
-        "healing.received.ceiling", "temporaryHealth.received", "fall.ignored", "fall.glide", "attunement.max", ...DAMAGE_DOMAINS];
+        "healing.received.ceiling", "temporaryHealth.received", "fall.ignored", "fall.glide", "attunement.max", "castingLevel", "castingLevel.slot", "castingLevel.ceiling", "concentration.max", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
@@ -204,7 +204,7 @@ export function readableWhiles(kind, domain = "") {
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
     if ((kind === "bonus") && ["healing.received", "healing.received.multiplier", "healing.received.ceiling"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth", "fall"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth", "fall", "castingLevel", "concentration"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {

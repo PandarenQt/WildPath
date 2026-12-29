@@ -1620,7 +1620,9 @@ Modifiers").
   - On its attacker's own `attack.*` domains (2026-12-25), the attacker's hits are critical, judged against each target:
     `{domains: ["attack.weapon"], outcome: "critical-on-hit"}` with `predicate: {equals: {path: "attack.targetType",
     value: "undead"}}`.
-- `automatic-miss` on `attacked` (2026-12-27): every attack on it misses, a natural 20 too, and the odds say 0%. Limited by its
+- `automatic-miss` on `attacked` (2026-12-27): every attack on it misses, a natural 20 too, and the odds say 0%; on `attack.*`
+  (2026-12-29) every attack its bearer makes does. On an effect an Action leaves on a failed save, with `endsWhen: "attacks"`,
+  the foe's next attack misses: a foe's roll decided by a save, not by picking its die. Limited by its
   predicate (`{tagsAny: ["spell"]}`: a Rakshasa). Of the outcomes on one attack it wins over `no-critical`, and that over
   `critical-on-hit` (`attackForcedOutcome`, combat-statistics.mjs, one a target).
 - `double` on `damage.*` (2026-12-25), the damage its creature's Actions deal counts twice, judged against each target by

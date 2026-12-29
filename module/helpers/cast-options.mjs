@@ -15,13 +15,15 @@
  * (`addDie.spell`) is a choice too (heldDiceChoices).
  * An `unprepared: true` option is no choice either: its creature casts the spells its `when` holds for though it has not
  * prepared them, by their free slot branch alone, so only while they have one (Ritual Adept: castsUnprepared).
- * An `always: true` option is no choice either: its `set-save` effects are on every spell it applies to, for the save
- * to ask about (Sculpt Spells' `spared`,
- * action-pipeline-resolver.mjs).
+ * An `always: true` option is no choice either: its effects are on every spell it applies to. `set-save` is for the save
+ * to ask about (Sculpt Spells' `spared`, action-pipeline-resolver.mjs); `set-duration` with `concentration: false` casts
+ * it without concentration, for its own length or the `duration` given.
+ * What level a cast counts as is no option: `castingLevel` Modifiers (withCountedLevels).
  * Two more change the other options, not the spell: `{again: "<choice id>", label?}` asks that choice a second time, the
  * option picked in the first refused (Sorcery Incarnate), and `{free: "<tag>"}` offers each option whose chosen tags
  * include `<tag>` at no cost too, once per combat turn (Arcane Apotheosis: recordFreeOption).
  */
+import { withDuration } from "./action-configuration.mjs";
 import { combatTurnKey, fightOf, runningTurnOf } from "./combat.mjs";
 import { durationSeconds } from "./combat-timeline.mjs";
 import { damageTypeKey } from "./damage-type-label.mjs";
@@ -122,6 +124,40 @@ function costAmount(option, facts) {
  * Item, for `grantedBy`.
  */
 export function withCastOptions(raw, actor, item) {
+    return withCountedLevels(withOfferedOptions(raw, actor, item), actor, item);
+}
+const COUNTED_LEVELS = Object.freeze(["castingLevel", "castingLevel.slot", "castingLevel.ceiling"]);
+/**
+ * A spell's levels as its creature's Modifiers make them count: `castingLevel` adds to any cast of it, `castingLevel.slot` to
+ * one paid with a spell slot, and the lowest `castingLevel.ceiling` holds it down; never below the spell's own level nor
+ * above 9. The slot spent stays as it is: its choice's `metadata.countsAs` (`{slot, other}`, each by level, only those that
+ * change) is read as its payment is worked out (inferResourceOptionMetadata). A cantrip, a follow-up of a spell already cast
+ * and an item's cast at a level of its own (`fromCast`) keep theirs.
+ */
+function withCountedLevels(definition, actor, item) {
+    if (!definition?.tags?.includes("spell") || isFollowUp(definition) || !actor?.hasModifiers?.(COUNTED_LEVELS, item))
+        return definition;
+    const own = spellBaseLevel(definition);
+    if (!own)
+        return definition;
+    const facts = castFacts(definition, actor, item);
+    const counted = (level, slot) => {
+        // Not a Modifier on `all`, which is for rolls.
+        const read = (domains) => (actor.getStatistic(domains, { item, tags: facts.tags, auras: true, context: { ...facts, castLevel: level } }).applied ?? [])
+            .filter((modifier) => domains.some(domain => [...(modifier.domains ?? [])].includes(domain))).map((modifier) => Number(modifier.value)).filter(Number.isFinite);
+        const added = read(["castingLevel", ...(slot ? ["castingLevel.slot"] : [])]).reduce((total, value) => total + value, 0);
+        return Math.max(own, Math.min(9, level + Math.trunc(added), ...read(["castingLevel.ceiling"])));
+    };
+    const changed = (slot) => Object.fromEntries(Array.from({ length: 10 - own }, (_, index) => own + index)
+        .map(level => [level, counted(level, slot)]).filter(([level, as]) => level !== as));
+    const countsAs = { slot: changed(true), other: changed(false) };
+    if (!Object.keys({ ...countsAs.slot, ...countsAs.other }).length)
+        return definition;
+    return { ...definition, configuration: definition.configuration.map((choice) => ((choice?.id !== "spell-slot") ? choice
+            : { ...choice, metadata: { ...(choice.metadata ?? {}), countsAs } })) };
+}
+/** withCastOptions, before what its levels count as. */
+function withOfferedOptions(raw, actor, item) {
     const spell = Boolean(raw?.tags?.includes("spell"));
     // Most Actions are no spell and no Item gives an option for them: the flag alone says so, before itemCounts is asked.
     if (!raw || (!spell && ![...(actor?.items ?? [])].some(entry => entry?.flags?.wildpath?.castOption?.anyAction)))
@@ -156,6 +192,9 @@ export function withCastOptions(raw, actor, item) {
     // later too (Delayed Blast Fireball's explosion), its level written in as the area is placed.
     for (const { option } of offered.filter(entry => entry.option.always))
         for (const effect of option.effects ?? []) {
+            if ((effect.type === "set-duration") && resolvedEffect(effect, raw, actor, pools)) {
+                definition = withDuration({ ...definition }, effect.duration ?? null, { concentration: false });
+            }
             if (effect.type !== "set-save")
                 continue;
             const saving = (action) => (action?.save ? { ...action, save: { ...action.save, [effect.key]: effect.value } } : action);
