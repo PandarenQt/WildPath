@@ -2173,6 +2173,9 @@
         "Mastery": "Mastery",
         "NoMastery": "None",
         "Ability": "Ability",
+        "AbilityOr": "Or, if better",
+        "NoOther": "None",
+        "SpellcastingAbility": "Spellcasting ability",
         "Automatic": "Automatic",
         "SaveAbility": "Save",
         "CheckAbility": "Check",
@@ -2310,7 +2313,13 @@
         "Condition": "While the user has",
         "LaterTurn": "Not on the turn it got that",
         "OwnTurn": "Only on the user's turn",
-        "Hidden": "Only where the user can hide"
+        "Hidden": "Only where the user can hide",
+        "Health": "Hit Points",
+        "HealthStates": {
+          "NotSet": "Any",
+          "unhurt": "Only with all its Hit Points",
+          "damaged": "Only when missing Hit Points"
+        }
       },
       "Ends": {
         "Legend": "What does it end on its targets?",

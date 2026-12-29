@@ -44,6 +44,8 @@ test("an attack tells both sizes, the target's concentration, and whether its at
   assert.equal(facts(knight, ogre).attack.attackedThisTurn, false, "an earlier turn's");
   assert.deepEqual([[knight, ogre], [ogre, knight]].map(pair => combatTurnContext(...pair, game).firstInOrder), [false, true], "first in the Initiative order");
   assert.deepEqual([knight, ogre].map(token => requiresContext(token.actor, {game}).firstInOrder), [false, true]);
+  assert.deepEqual([4, 9].map(value => requiresContext({system: {resources: {health: {value, max: 9}}}}, {game}).damaged), [true, false],
+    "`requires` reads whether its creature is hurt");
 });
 
 test("a rule on attacks against its creature reads the attacker, and any rule the mount a creature rides", () => {

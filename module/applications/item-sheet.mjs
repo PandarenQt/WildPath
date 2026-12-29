@@ -773,7 +773,9 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         rollKinds: choices(["none", "attack", "save", "check"], "WILDPATH.BUILDER.Roll."),
         attackTypes: choices(["melee", "ranged"], "WILDPATH.BUILDER.Roll."),
         statistics: choices(["weapon", "spell"], "WILDPATH.BUILDER.Roll."),
-        attackAbilities: {"": "WILDPATH.BUILDER.Roll.Automatic", ...abilities},
+        attackAbilities: {"": "WILDPATH.BUILDER.Roll.Automatic", ...abilities, spellcasting: "WILDPATH.BUILDER.Roll.SpellcastingAbility"},
+        otherAttackAbilities: {"": "WILDPATH.BUILDER.Roll.NoOther", ...abilities, spellcasting: "WILDPATH.BUILDER.Roll.SpellcastingAbility"},
+        healthStates: choices(["", "unhurt", "damaged"], "WILDPATH.BUILDER.Requires.HealthStates."),
         abilities: keep(abilities, roll.saveAbility),
         contestTies: keep(choices(["opponent", "user", "nobody"], "WILDPATH.BUILDER.Roll.ContestTies."), roll.contestTie),
         // A check may name only its skill, which then uses its own ability.

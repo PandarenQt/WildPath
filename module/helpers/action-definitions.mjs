@@ -2018,8 +2018,8 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
     if ( other ) fail(`with.${other}`, `A use changes the used Action's attack, damage, effects or configuration, not ${other}.`);
     const attack = use.with.attack;
     if ( (attack != null) && (!isPlainObject(attack) || Object.keys(attack).some(key => key !== "ability")
-      || !["spellcasting", ...Object.keys(WILDPATH.ABILITIES)].includes(attack.ability)) ) {
-      fail("with.attack", "A use's attack sets its ability: \"spellcasting\" or an ability.");
+      || !isAttackAbilityList([attack.ability].flat())) ) {
+      fail("with.attack", "A use's attack sets its ability: \"spellcasting\", an ability, or a list of them (the best is used).");
     }
     const parts = validateActionDefinition({schemaVersion: ACTION_DEFINITION_SCHEMA_VERSION, id: `${definition.id}:use`, costs: {allOf: []},
       damage: use.with.damage, effects: use.with.effects, configuration: use.with.configuration}, {conditionDefinitions, effectDefinitions});
@@ -2732,11 +2732,18 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   });
 }
 
+/** Whether an attack's `ability` list, the best of which it uses, names at least one ability and nothing else. */
+const isAttackAbilityList = list => Array.isArray(list) && (list.length > 0)
+  && list.every(ability => ["spellcasting", ...Object.keys(WILDPATH.ABILITIES)].includes(ability));
+
 function validateAttack(attack, errors) {
   if ( !attack ) return;
   if ( !attack.type ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.type", "AttackDefinition requires an attack type."));
   if ( !attack.statistic && !attack.ability && !attack.statisticSource ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.statistic", "AttackDefinition requires a statistic or ability source."));
+  }
+  if ( (attack.ability != null) && (typeof attack.ability !== "string") && !isAttackAbilityList(attack.ability) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.ability", "AttackDefinition ability is an ability, \"spellcasting\", or a list of them (the best is used)."));
   }
   // Weapon properties, such as "finesse" (the better of Might and Agility).
   if ( (attack.properties !== undefined) && (!Array.isArray(attack.properties) || attack.properties.some(entry => typeof entry !== "string")) ) {

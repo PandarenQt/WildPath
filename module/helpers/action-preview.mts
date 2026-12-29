@@ -64,7 +64,7 @@ function sampleWithPools(ruleElements: Data[]): Data {
 /** The sample creature's attack bonus: an attack's own fixed one, else its proficiency (+2) and spellcasting (+3); every ability gives 0. */
 function sampleAttackBonus(attack: Data, tags: string[]) {
   if ( attack.fixedBonus != null ) return Number(attack.fixedBonus) || 0;
-  const casting = attack.ability ? (attack.ability === "spellcasting") : ((attack.statistic === "spell") || tags.includes("spell"));
+  const casting = attack.ability ? [attack.ability].flat().includes("spellcasting") : ((attack.statistic === "spell") || tags.includes("spell"));
   return (attack.proficient === true ? 2 : 0) + (casting ? 3 : 0);
 }
 

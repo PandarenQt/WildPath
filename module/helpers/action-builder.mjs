@@ -64,13 +64,14 @@ function eligibility(predicate) {
         return true;
     }) ? found : null;
 }
+const HURT = (damaged) => ({ equals: { path: "damaged", value: damaged } });
 const OWN_TURN = { equals: { path: "ownTurn", value: true } };
 // The place Hide asks for (common-actions.mts).
 const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
 const notJustStarted = (condition) => ({ not: { equals: { path: `startedThisTurn.${condition}`, value: true } } });
 /** What its user must be for it to be used (`requires`), as fields; null when it asks more than they show. */
 function requirement(predicate) {
-    const found = { condition: "", laterTurn: false, ownTurn: false, hidden: false };
+    const found = { condition: "", laterTurn: false, ownTurn: false, hidden: false, health: "" };
     if (!predicate)
         return found;
     return everyPart(predicate, part => {
@@ -78,6 +79,8 @@ function requirement(predicate) {
             return found.ownTurn = true;
         if (same(part, HIDDEN_PLACE))
             return found.hidden = true;
+        if (!found.health && (same(part, HURT(true)) || same(part, HURT(false))))
+            return Boolean(found.health = part.equals.value ? "damaged" : "unhurt");
         if (found.condition && same(part, notJustStarted(found.condition)))
             return found.laterTurn = true;
         if (found.condition || !same(part, { hasCondition: part?.hasCondition }))
@@ -430,7 +433,9 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             // The kind of ammunition each attack spends ("arrow").
             ammunition: d.ammunition ?? "",
             proficient: d.attack?.proficient === true,
-            ability: d.attack?.ability ?? "",
+            // One ability, or the better of two (a longer list is a gap).
+            ability: [d.attack?.ability ?? ""].flat()[0] ?? "",
+            abilityOr: Array.isArray(d.attack?.ability) ? (d.attack.ability[1] ?? "") : "",
             // A weapon attack's kind (Weapon Mastery needs its base weapon), and its mastery property.
             weaponCategory: d.attack?.weapon?.category ?? "",
             weaponBase: d.attack?.weapon?.base ?? "",
@@ -603,7 +608,8 @@ const WRITERS = {
         const { value } = fields(submitted, model);
         const condition = String(value("condition") ?? "").trim();
         next.requires = allOf([...(condition ? [{ hasCondition: condition }, ...(value("laterTurn") ? [notJustStarted(condition)] : [])] : []),
-            ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : [])]);
+            ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : []),
+            ...(value("health") ? [HURT(value("health") === "damaged")] : [])]);
         // The stored reason explains the old requirement.
         if (next.metadata?.requiresReason === undefined)
             return;
@@ -987,9 +993,10 @@ const WRITERS = {
                 }
             if (changed("ammunition"))
                 next.ammunition = String(value("ammunition") ?? "").trim() || null;
-            if (changed("ability")) {
-                if (value("ability"))
-                    attack.ability = value("ability");
+            if (changed("ability") || changed("abilityOr")) {
+                const abilities = [...new Set([value("ability"), value("abilityOr")].filter(Boolean))];
+                if (abilities.length)
+                    attack.ability = (abilities.length > 1) ? abilities : abilities[0];
                 else
                     delete attack.ability;
             }
@@ -1603,7 +1610,7 @@ const GAP_SPEC = {
         persistence: { oncePerTurn: true, duration: { value: true, unit: true }, concentration: true,
             obscures: true, affects: true, difficultTerrain: {}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
             triggers: [{ on: true, once: true, per: true, action: triggerGaps }] } },
-    attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: { category: true, base: true, mastery: true, melee: true },
+    attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: (ability) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: { category: true, base: true, mastery: true, melee: true },
         properties: (properties) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property))) },
     save: { ability: true, dc: dcSpec },
     check: { ability: true, skill: true, tool: true, contest: { skills: true, tie: true }, dc: dcSpec },

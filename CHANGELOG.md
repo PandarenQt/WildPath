@@ -151,6 +151,8 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Triggers on a finished d20 test can ask for the die Advantage or Disadvantage left out, and "both your d20s show the same number" is a new moment in the Trigger row (not for typed dice).
 - A saving throw is now known by every damage type its Action deals, so "Advantage on saves against fire" counts for a breath weapon or a trap as well as a spell.
 - An "only when" question on an Action's own save rules is now asked before the save.
+- An Action's attack can use the better of two abilities: "Or, if better" in the Builder (the Advanced tab takes a longer list).
+- An Action can be limited to when its user is unhurt, or missing Hit Points: "Hit Points" under "When can it be used?" in the Builder.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

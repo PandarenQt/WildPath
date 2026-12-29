@@ -534,6 +534,9 @@ It also sees its creature itself (`actor`), so a row of one kind of a stat block
 creature's variant: `{equals: {path: "actor.flags.wildpath.variant", value: "spider"}}` (2026-12-06, gap cluster p-variant;
 companions.md "A stat block's kind").
 
+It also sees `damaged` (2026-12-29): its creature is missing Hit Points; false is unhurt (`{equals: {path: "damaged",
+value: false}}`), as a Trigger's and `targeting.eligible`'s own `damaged`. The Builder's "Hit Points" writes it.
+
 It also sees `ownTurn` (2026-11-23, wave E E4; `requiresContext`): true while a started combat's running combatant is
 its creature (by Actor uuid, so an unlinked Token's synthetic Actor on its own Token's turn), false on another's turn;
 the combat is the creature's own (`fightOf`, combat-timeline.md), whichever one is viewed;

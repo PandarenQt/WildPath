@@ -530,11 +530,17 @@ export function withForcedDamageType(components, types) {
 const isSpellAttack = (attack, tags=[]) => (attack?.statistic === "spell") || tags.includes("spell");
 
 /**
- * The ability an attack adds (2024): the attack's own `ability` if it names one; a spell attack's spellcasting
+ * The ability an attack adds (2024): the attack's own `ability` if it names one, the best of them if it lists more (the
+ * first of equals); a spell attack's spellcasting
  * ability; for a weapon with the `finesse` property the better of Might and Agility; else Might in melee and
  * Agility at range.
  */
 export function attackAbility(actor, attack={}, {tags=[]}={}) {
+  if ( Array.isArray(attack.ability) ) {
+    const modifier = ability => actorAbilityModifier(actor, ability) ?? -Infinity;
+    return attack.ability.map(ability => attackAbility(actor, {...attack, ability}, {tags})).filter(Boolean)
+      .reduce((best, ability) => ((best === null) || (modifier(ability) > modifier(best))) ? ability : best, null);
+  }
   // "spellcasting": its creature's spellcasting ability, a weapon attack still (True Strike's used attack, `uses`).
   if ( attack.ability === "spellcasting" ) return actor?.system?.spellcasting?.ability ?? null;
   if ( attack.ability ) return String(attack.ability);

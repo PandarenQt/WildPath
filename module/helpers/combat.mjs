@@ -154,6 +154,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
   const turn = combatTurnKey(actor, game);
   // `actor`: what it wears (`wearing`: Martial Arts' strikes need no armor or Shield).
   return {actor: actor ?? null, actorSystem: actor?.system ?? null, attackedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.attackTurn === turn),
+    // Whether it is missing Hit Points, as a Trigger's and a target's `damaged` (false: unhurt).
+    damaged: Number(actor?.system?.resources?.health?.value) < Number(actor?.system?.resources?.health?.max),
     // Its statuses (`hasCondition`: Expeditious Retreat's Bonus Action Dash while its spell's marker lasts).
     conditions: [...(actor?.statuses ?? [])],
     // How far a possession's Token stands from its body's (`form.distance`: WildPathActor#formDistance; null without one).

@@ -442,7 +442,7 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [react("attack.hit", is("firstTurn", true)), /does not know firstTurn/, react("attack.hit", is("round", 1), {ownTurn: true})],
     [auto("damage.taken", is("sourceSubtype", "ooze")), /only a reaction knows/, react("attack.hit", is("sourceSubtype", "ooze"))],
     [rule("RollMode", {domains: ["attack"], mode: "advantage"}, is("damaged", true)), /a roll's rule does not know/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, is("attack.firstTurn", true))],
-    [use({...heal, requires: is("damaged", true)}), /requires does not know/, use({...heal, requires: is("firstTurn", true)})],
+    [use({...heal, requires: is("round", 1)}), /requires does not know/, use({...heal, requires: is("damaged", false)})],
     [both(burst(), sizzled), /raises action\.completed/, both(burst(), sizzle)],
     [both(burst({affects: "enemies"}), sizzle), /creature in its middle/, both(burst({affects: "others"}), sizzle)],
     [both(reach(5, "sizzling"), sizzled), /none of those is lengthened/, both(reach(5, "sizzling"), sizzle)],
