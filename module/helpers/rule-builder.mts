@@ -24,7 +24,7 @@ const TYPE_OF_KIND: Record<string, string> = {bonus: "Modifier", rollMode: "Roll
   speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
   forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
   proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer",
-  attunement: "AttunementRequirement"};
+  attunement: "AttunementRequirement", creatureType: "CreatureType"};
 const KIND_OF_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
@@ -313,6 +313,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     scoreMaximum: number(data.maximum) ?? "",
     affects: data.affects ?? "allies",
     rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested: Data) => ruleToRow(nested, abilities)) : [],
+    creatureType: typeof data.creatureType === "string" ? data.creatureType : "", creatureSubtype: typeof data.subtype === "string" ? data.subtype : "",
     ...(kind === "attunement" ? {attuneLabel: String(data.label ?? ""), attuneClasses: listText(data.classes), attuneSpecies: listText(data.species),
       attuneSpellcaster: data.spellcaster === true, attuneAbility: String(data.ability ?? ""), attuneScore: number(data.score) ?? "", attuneRequires: Boolean(data.requires)} : {}),
     while: onlyCondition ? predicate.hasCondition : (named ?? ""),
@@ -354,7 +355,8 @@ const ROW_DATA: Record<string, readonly string[]> = {
   aura: ["radius", "affects", "ruleElements"],
   testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "pool", "amount", "spend", "reaction", "range",
     "side", "anyResult"],
-  attunement: ["label", "classes", "species", "spellcaster", "ability", "score"]
+  attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
+  creatureType: ["creatureType", "subtype"]
 };
 
 /**
@@ -426,6 +428,7 @@ export function defaultRule(kind: string, id: string): Data {
     case "allow": return rule({lifts: "transformed", actions: {tagsAny: ["spell"]}});
     case "trigger": return rule(defaultTriggerData(id));
     case "testOffer": return rule({tests: ["save"], pool: "points", add: 1});
+    case "creatureType": return rule({creatureType: "undead"});
     case "attunement": return rule({label: "a spellcaster", spellcaster: true});
     case "aura": return rule({radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)]});
     default: return {schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], value: 1, modifierType: "untyped"}};
@@ -716,6 +719,10 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       if ( !rule.data.pool ) set("spend", undefined);
       break;
     }
+    case "creatureType":
+      if ( changed("creatureType") && row.creatureType ) set("creatureType", String(row.creatureType));
+      if ( changed("creatureSubtype") ) set("subtype", String(row.creatureSubtype).trim().toLowerCase() || undefined);
+      break;
     case "attunement": {
       // Its words can't be empty: a cleared field keeps them.
       if ( changed("attuneLabel") && String(row.attuneLabel).trim() ) set("label", String(row.attuneLabel).trim().slice(0, 80));
@@ -817,7 +824,7 @@ export function removeRule(rules: unknown, index: number, path: readonly number[
 
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement"]);
+  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType"]);
 
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
@@ -868,7 +875,7 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
 
 /** The kinds read only from what a creature has standing (grantOwners in documents/actor.mjs), never from an Action. */
 const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
-  "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer"]);
+  "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType"]);
 /** And what a bonus on an Action never reaches: no use of the Action asks for these. */
 const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying)(\.|$)/;
 

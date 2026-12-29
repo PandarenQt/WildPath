@@ -44,7 +44,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   COMPEL: "Compel",
   SUMMON_RULES: "SummonRules",
   TEST_OFFER: "TestOffer",
-  ATTUNEMENT_REQUIREMENT: "AttunementRequirement"
+  ATTUNEMENT_REQUIREMENT: "AttunementRequirement",
+  CREATURE_TYPE: "CreatureType"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -149,7 +150,8 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement],
     [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement],
     [RULE_ELEMENT_TYPES.TEST_OFFER, testOfferRuleElement],
-    [RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, attunementRequirementRuleElement]
+    [RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, attunementRequirementRuleElement],
+    [RULE_ELEMENT_TYPES.CREATURE_TYPE, creatureTypeRuleElement]
   ]);
 }
 
@@ -596,6 +598,11 @@ export function resourceCapsFromRuleElements(owners=[], context={}) {
 /** The changes a creature's owners make to its ability scores (`AbilityScore`): `{ability, mode, value, maximum}`. */
 export function abilityScoreChangesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.ABILITY_SCORE], "abilityScores", context);
+}
+
+/** The creature types a creature's owners make it (`CreatureType`): `{creatureType, subtype?}`, in their order; the last counts. */
+export function creatureTypesFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.CREATURE_TYPE], "creatureTypes", context);
 }
 
 export const ABILITY_SCORE_MODES = Object.freeze(["add", "upgrade", "downgrade", "override"]);
@@ -1369,6 +1376,21 @@ function abilityScoreRuleElement(ruleElement, context) {
   });
 }
 
+/**
+ * The creature type its creature has instead of its own while it applies: `{creatureType: "undead", subtype?}`. Without a
+ * `subtype` it keeps its own; `""` leaves it none.
+ */
+function creatureTypeRuleElement(ruleElement) {
+  const {creatureType, subtype} = ruleElement.data;
+  if ( (typeof creatureType !== "string") || !/^[a-z][a-z-]*$/.test(creatureType) ) {
+    return handlerFailure("CreatureType RuleElement requires a creatureType, in lower case.");
+  }
+  if ( (subtype !== undefined) && ((typeof subtype !== "string") || (subtype !== subtype.trim().toLowerCase())) ) {
+    return handlerFailure("CreatureType subtype must be a text in lower case.");
+  }
+  return success({creatureTypes: [{creatureType, ...(subtype === undefined ? {} : {subtype}), source: ruleElementSource(ruleElement)}]});
+}
+
 const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage"]);
 /** The domains each of these outcomes is read on: a RollOutcome on none of its own is refused, a new outcome's on any other. */
 const OUTCOME_DOMAINS = Object.freeze({
@@ -1809,6 +1831,7 @@ function emptyContributions() {
     rollModes: [],
     resourceCaps: [],
     abilityScores: [],
+    creatureTypes: [],
     rollOutcomes: [],
     extraDamage: [],
     dieMinimums: [],

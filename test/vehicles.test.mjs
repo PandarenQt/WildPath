@@ -272,3 +272,27 @@ test("the converter makes a CC-BY-4.0 2024 dnd5e vehicle a vehicle Actor, its It
   const plain = convertActor(dnd5eVehicle({items: [], system: {...dnd5eVehicle().system, details: {}}})).actor.system.capacity;
   assert.deepEqual(plain, {crew: 6, passengers: 0, cargo: 2}, "without its text, everyone it holds is crew");
 });
+
+test("a CreatureType rule is its creature's type while it applies, on every read; its stored type stays and comes back", () => {
+  const actor = ship();
+  const stored = {type: "humanoid", subtype: "elf"};
+  const effects = [];
+  Object.assign(actor, {type: "npc", effects, allApplicableEffects: () => effects});
+  const system = Object.assign(new WildPathVehicle(), {parent: actor, _source: {details: stored}, details: {...stored}, biography: "", defenses: {ac: {base: 15}},
+    pools: [], resources: {health: {base: 60, bonus: 0, max: 1, value: 60}, movement: {base: 30, bonus: 0, max: 0, value: 0, spent: 0}},
+    immunities: {damage: [], conditions: []}, aboard: []});
+  actor.system = system;
+  const prepared = (...rules) => {
+    effects.splice(0, Infinity, ...rules.map((data, index) => ({id: `e${index}`, uuid: `Actor.ship.ActiveEffect.e${index}`, disabled: false,
+      system: {ruleElements: [{id: "t", type: "CreatureType", data}]}})));
+    system.prepareBaseData();
+    system.prepareDerivedData();
+    system.prepareDerivedData();
+    return [system.details.type, system.details.subtype];
+  };
+  assert.deepEqual(prepared({creatureType: "undead"}), ["undead", "elf"]);
+  assert.equal(evaluatePredicate({equals: {path: "actor.system.details.type", value: "undead"}}, {actor}).ok, true, "as targeting asks");
+  assert.deepEqual(prepared({creatureType: "undead"}, {creatureType: "fiend", subtype: "devil"}), ["fiend", "devil"], "the last counts");
+  assert.deepEqual(prepared(), ["humanoid", "elf"]);
+  assert.deepEqual(stored, {type: "humanoid", subtype: "elf"});
+});

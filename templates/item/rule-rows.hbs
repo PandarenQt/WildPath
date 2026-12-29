@@ -179,6 +179,12 @@
         {{#if row.scoreAdds}}<label>{{localize "WILDPATH.RULES.ScoreMaximum"}}
           <input type="number" name="{{row.name}}.scoreMaximum" value="{{row.scoreMaximum}}" step="1" placeholder="20"></label>{{/if}}
       {{/if}}
+      {{#if row.creatureTypes}}
+        <select name="{{row.name}}.creatureType" aria-label="{{localize "WILDPATH.SHEET.CreatureType"}}">
+          {{selectOptions row.creatureTypes selected=row.creatureType localize=true}}</select>
+        <label>{{localize "WILDPATH.SHEET.CreatureSubtype"}}
+          <input type="text" name="{{row.name}}.creatureSubtype" value="{{row.creatureSubtype}}" placeholder="{{localize "WILDPATH.RULES.SubtypeKept"}}"></label>
+      {{/if}}
       {{#if row.isTestOffer}}
         <fieldset class="inline"><legend>{{localize "WILDPATH.RULES.Offer.Rolls"}}</legend>
         {{#unless row.offer.noAttack}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.offerAttack" {{checked row.offerAttack}}>{{localize "WILDPATH.RULES.Offer.attack"}}</label>{{/unless}}

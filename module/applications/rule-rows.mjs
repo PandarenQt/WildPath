@@ -1,4 +1,4 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
@@ -31,10 +31,12 @@ function domainLabel(domain) {
   return game.i18n.format(kind === "save" ? "WILDPATH.RULES.Domain.saveOf" : "WILDPATH.RULES.Domain.checkOf", {ability: name});
 }
 
+const creatureTypeKey = type => `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`;
+
 /** "the target is an Undead", for a creature type or "object". */
 function targetLabel(type) {
   return game.i18n.format("WILDPATH.RULES.While.target", {type: game.i18n.localize((type === "object") ? "WILDPATH.RULES.While.object"
-    : `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`)});
+    : creatureTypeKey(type))});
 }
 
 /** Fold a draft's submitted rows (by index, nested under `rules`) over the rows shown. */
@@ -132,6 +134,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         noAttack: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       isAttunement: row.kind === "attunement",
+      creatureTypes: (row.kind === "creatureType") ? keep(Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, creatureTypeKey(type)])), row.creatureType) : null,
       scoreAdds: row.scoreMode === "add",
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
       isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",

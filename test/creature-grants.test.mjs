@@ -115,3 +115,12 @@ test("the rows offer both bonuses, not in an aura, and say a die in one is never
     assert.equal(ruleIssues([rule("Aura", {radius: 10, affects: "allies", ruleElements: [bonus(domain, 1)]})]).length, 1);
   }
 });
+
+test("a CreatureType names a type; its row writes a type and a subtype", () => {
+  for ( const data of [{}, {creatureType: "Undead"}, {creatureType: "undead", subtype: "Elf "}, {creatureType: "undead", subtype: 1}] ) {
+    assert.equal(ruleIssues([rule("CreatureType", data)]).length, 1, JSON.stringify(data));
+  }
+  const [made] = edit([defaultRule("creatureType", "t")], {0: {creatureType: "fiend", creatureSubtype: " Devil"}});
+  assert.deepEqual(made.data, {creatureType: "fiend", subtype: "devil"});
+  assert.deepEqual([ruleIssues([made]), ruleGaps([made], {abilities})], [[], []]);
+});

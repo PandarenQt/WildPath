@@ -44,6 +44,7 @@ The default registry currently supports these contribution types:
 - `TestOffer` (spending something to change a d20 test once it is seen; contributes `testOffers`: the `TestOffer` section)
 - `AttunementRequirement` (who may attune to its Item; contributes nothing; attuning reads it: the
   `AttunementRequirement` section)
+- `CreatureType` (its creature's type while it applies: the `CreatureType` section)
 
 Handlers return contribution bundles only:
 
@@ -2909,6 +2910,14 @@ any predicate. A label alone (an alignment, which no sheet stores) is never met:
 all be met. `unmetAttunement` (effect-sources.mjs) lists what is lacking when the actor sheet's attune control is used: a
 player is refused by name, the GM is asked whether to attune anyway. Attunement already made is not looked at again. It has
 no `predicate` of its own; an unknown key is refused. The item sheet shows it, and its rule row edits all but `requires`.
+
+## CreatureType (2026-12-29)
+
+`{type: "CreatureType", data: {creatureType: "undead", subtype?: "..."}}` gives its creature that type instead of its own while
+the rule applies. The Actor model writes it into the prepared `system.details.type` (and `subtype`) before anything else is
+prepared, so targeting, `attack.targetType`, Slayer damage, immunities by type and every other reader see it with no change of
+their own; the stored type, which the sheet edits, stays. Without a `subtype` the creature keeps its own; `""` clears it. Of
+several the last counts, an effect's after an Item's, all of them after a form's. It replaces: no creature has two types.
 
 ## TestOffer (2026-12-24)
 

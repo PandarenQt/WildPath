@@ -91,7 +91,7 @@ test("a while on a status no condition lists stays chosen: an untouched form wou
 test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants none of them", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const kinds = ["light", "cap", "armorClass", "unaffected", "allow"];
+  const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType"];
   const rules = [...kinds.map(kind => defaultRule(kind, kind)), ...Object.keys(ROLL_OUTCOMES).map(outcome => ({id: outcome, type: "RollOutcome",
     data: {outcome: outcome === "critical-widen" ? "critical-range" : outcome, widen: 1}}))];
   const {rows, ctx} = ruleRowsContext(rules, {prefix: "wildpath.rules", list: "item"});

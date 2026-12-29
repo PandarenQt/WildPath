@@ -19,7 +19,7 @@ import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effe
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
   situationsFromRuleElements
@@ -610,6 +610,11 @@ export default class WildPathActor extends Actor {
    */
   getAbilityScoreChanges() {
     return abilityScoreChangesFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** The creature types its features, gear and effects make it (`CreatureType`); the last counts. */
+  getCreatureTypes() {
+    return creatureTypesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The Speeds this creature's grants give (`GrantMovement`), as `{mode, distance}`. */

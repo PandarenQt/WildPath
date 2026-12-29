@@ -5,7 +5,7 @@ import {WILDPATH} from "../../module/config.mjs";
 import {builderGaps} from "../../module/helpers/action-builder.mjs";
 import {ECONOMY_CAPABILITIES} from "../../module/helpers/action-economy.mjs";
 import {summarizeActionDefinition} from "../../module/helpers/action-definition-summary.mjs";
-import {ruleGaps} from "../../module/helpers/rule-builder.mjs";
+import {CREATURE_TYPE_IDS, ruleGaps} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 import {applyEntry, entriesOf, unnamed} from "./authored.mjs";
 import {lintsOf, some} from "./authored-lints.mjs";
@@ -65,6 +65,7 @@ const ALSO_READ_AT = {
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
+  CreatureType: "creatureType subtype",
   "Action:area.persistence": "replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
@@ -312,6 +313,9 @@ export function checkEntry(document, source, entry, known, others={}) {
   const identifiers = new Set([known, others, said].flatMap(words => [...(words.identifier ?? [])]));
   for ( const word of fresh("named") ) if ( !identifiers.has(word) && !word.includes("{{") ) checks.push(`no item of this items file or the SRD has the source identifier "${word}": right only if another module's has`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
+  for ( const {data} of items.flatMap(item => item.system?.ruleElements ?? []).filter(rule => rule.type === "CreatureType") ) {
+    if ( ![...CREATURE_TYPE_IDS, "object"].includes(data?.creatureType) ) checks.push(`"${data?.creatureType}" is no creature type (${CREATURE_TYPE_IDS.join(", ")})`);
+  }
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
   const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves"]);
   for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);

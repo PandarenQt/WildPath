@@ -687,6 +687,7 @@ changing none of them. Not yet seen in a running Foundry.
 
 ### Items, areas and the world (2026-12-25)
 
+- Rule row "Its creature type becomes" (2026-12-29): a `CreatureType`, a type and a subtype.
 - Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
   attunement it needs, and armor whether it is metal (GM only).
 - "Only while": by day, by night, the target wearing metal armor. `itemCount`, `poolLeft` with an amount and `{from, to}`
