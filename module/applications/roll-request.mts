@@ -143,8 +143,17 @@ export function resultFrom(message: Data, card: RollRequestCard): {id: string; r
     ...((rolled.forced === "automatic-failure") ? {failed: true} : {})}} : null;
 }
 
+/** The roll being recorded: the next waits for it, so each is judged with all before it (a running count ends on the first to decide it). */
+let recording: Promise<unknown> = Promise.resolve();
+
 /** The active GM writes a requested roll's total (or that its creature helps) on its request, and on the GMs' card with the DC. */
-export async function recordResult(message: Data, game: Data): Promise<boolean> {
+export function recordResult(message: Data, game: Data): Promise<boolean> {
+  const recorded = recording.then(() => writeResult(message, game));
+  recording = recorded.catch(() => null);
+  return recorded;
+}
+
+async function writeResult(message: Data, game: Data): Promise<boolean> {
   const {messageId: requestId} = requested(message);
   if ( !requestId || (game.users?.activeGM?.id !== game.user?.id) ) return false;
   const request = game.messages?.get(requestId);
@@ -264,7 +273,7 @@ export function onRender(message: Data, html: HTMLElement) {
         select?.setAttribute("aria-label", format("Choose", {name: entry.name}));
         const buttons: Data[] = [];
         // Rolled or helped once, whichever is pressed first; closed unrolled, it may be pressed again. A given one's row
-        // comes with the active GM's write.
+        // comes with the active GM's write. A creature only GMs are shown helps unannounced.
         const give = (run: () => Promise<unknown>) => async () => {
           if ( rolling.has(key) ) return;
           rolling.add(key);
@@ -280,7 +289,7 @@ export function onRender(message: Data, html: HTMLElement) {
           give(() => actor.rollTest({...tests[Number(select?.value) || 0], request})), rolling.has(key)));
         if ( card.help ) buttons.push(chatButton(format("Help", {name: entry.name}), give(() => globals().ChatMessage.create({
           content: `<p>${globals().foundry.utils.escapeHTML(format("Helps", {name: entry.name}))}</p>`,
-          flags: {wildpath: {rollHelp: {actorUuid: entry.actorUuid, request}}}}, {messageMode: "public"})), rolling.has(key)));
+          flags: {wildpath: {rollHelp: {actorUuid: entry.actorUuid, request}}}}, {messageMode: entry.player ? "public" : "gm"})), rolling.has(key)));
         if ( select ) row.append(select);
         for ( const button of buttons ) row.append(button);
       } else {

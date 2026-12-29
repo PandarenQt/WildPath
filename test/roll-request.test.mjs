@@ -194,6 +194,26 @@ test("each creature picks a test for each round, rolls once in it, and a decided
   assert.equal(card.done, true, "two failures now");
 });
 
+test("two rolls at once are judged one after the other: the first to decide a running count ends it", async () => {
+  const {messages, creatures} = table();
+  await requestRolls({test: {skill: "perception"}, dc: 10, group: {mode: "running", successes: 1, failures: 1}, creatures});
+  // The server answers a write only later.
+  for ( const message of [...messages] ) {
+    const {update} = message;
+    message.update = async change => { await new Promise(resolve => setTimeout(resolve, 5)); await update.call(message, change); };
+  }
+  assert.deepEqual(await Promise.all([recordResult(rolled("Actor.ana", 3), globalThis.game),
+    recordResult(rolled("Actor.orc", 18, {}, {author: {id: "gm"}}), globalThis.game)]), [true, false]);
+  assert.equal(judgeRequest(messages[1].flags.wildpath.rollRequestDc).success, false);
+});
+
+test("a creature only GMs are shown is not named to players when it helps", async () => {
+  const {messages, creatures, draw} = table();
+  await requestRolls({test: {skill: "perception"}, dc: 10, help: 2, creatures});
+  for ( const row of draw(messages[0])[0].children ) await row.children[1].listeners.click();
+  assert.deepEqual(messages.slice(2).map(each => [each.flags.wildpath.rollHelp.actorUuid, each.options.messageMode]), [["Actor.ana", "public"], ["Actor.orc", "gm"]]);
+});
+
 test("the active GM applies an outcome once, on the Tokens of those it is for", async () => {
   const {messages, actors, creatures, draw} = table();
   const ran = [];

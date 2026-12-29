@@ -126,8 +126,15 @@ export function resultFrom(message, card) {
     return Number.isFinite(rolled.total) ? { id, result: { total: rolled.total, hidden, ...which,
             ...((rolled.forced === "automatic-failure") ? { failed: true } : {}) } } : null;
 }
+/** The roll being recorded: the next waits for it, so each is judged with all before it (a running count ends on the first to decide it). */
+let recording = Promise.resolve();
 /** The active GM writes a requested roll's total (or that its creature helps) on its request, and on the GMs' card with the DC. */
-export async function recordResult(message, game) {
+export function recordResult(message, game) {
+    const recorded = recording.then(() => writeResult(message, game));
+    recording = recorded.catch(() => null);
+    return recorded;
+}
+async function writeResult(message, game) {
     const { messageId: requestId } = requested(message);
     if (!requestId || (game.users?.activeGM?.id !== game.user?.id))
         return false;
@@ -256,7 +263,7 @@ export function onRender(message, html) {
                 select?.setAttribute("aria-label", format("Choose", { name: entry.name }));
                 const buttons = [];
                 // Rolled or helped once, whichever is pressed first; closed unrolled, it may be pressed again. A given one's row
-                // comes with the active GM's write.
+                // comes with the active GM's write. A creature only GMs are shown helps unannounced.
                 const give = (run) => async () => {
                     if (rolling.has(key))
                         return;
@@ -279,7 +286,7 @@ export function onRender(message, html) {
                     buttons.push(chatButton(format("Help", { name: entry.name }), give(() => globals().ChatMessage.create({
                         content: `<p>${globals().foundry.utils.escapeHTML(format("Helps", { name: entry.name }))}</p>`,
                         flags: { wildpath: { rollHelp: { actorUuid: entry.actorUuid, request } } }
-                    }, { messageMode: "public" })), rolling.has(key)));
+                    }, { messageMode: entry.player ? "public" : "gm" })), rolling.has(key)));
                 if (select)
                     row.append(select);
                 for (const button of buttons)
