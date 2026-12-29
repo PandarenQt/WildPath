@@ -2619,6 +2619,7 @@
         "Miss": "{name}'s attack missed.",
         "MissTo": "{name}'s attack missed {target}.",
         "Check": "{name}'s check succeeded.",
+        "CheckFailed": "{name}'s check failed.",
         "DamageComing": "{name} is about to deal damage.",
         "DamageComingTo": "{name} is about to damage {target}.",
         "Damaged": "{name} dealt damage.",

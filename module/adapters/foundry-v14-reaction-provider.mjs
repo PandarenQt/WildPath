@@ -9,7 +9,7 @@ import { CREATURE_SIZE_ORDER, feetApart, feetToFields, fieldsToFeet, footprintDi
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { ineligibleTarget, placeContext, tokenSees } from "./foundry-v14-senses.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
-import { combatOf, deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { combatOf, deadCreature, ownTurnCombat, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
@@ -201,6 +201,8 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
                         // The round of the source's started combat, null outside one: with `ownTurn`, round 1 is the reactor's first turn.
                         round: combat?.started ? (combat.round ?? null) : null,
+                        // Whether it is the source's own turn there ("when a creature hits on its turn"), null outside one.
+                        sourceTurn: combat?.started ? Boolean(ownTurnCombat(sourceToken)) : null,
                         toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
                         toArea: relationsToArea(scene, event),
                         targetFrom, redirectable, reachBarred, eligible,

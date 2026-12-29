@@ -158,3 +158,13 @@ test("dice and a number together: one offer, one roll, and its pool.changed tell
   await dispatcher.raisePoolChanges({actor: bearer, plans: [{...plan, offer: undefined}], key: "two"});
   assert.deepEqual(ran, [{resourceId: "embers", from: 5, to: 4, past: 0, test: "save", rolled: 3}]);
 });
+
+test("a set natural may be a formula: a number stored earlier, not offered while it is no face of a d20", () => {
+  const stored = value => {
+    const actor = hero([offerRule({tests: ["save"], anyResult: true, pool: "embers", setNatural: {type: "context", path: "actorSystem.pools.1.value"}})]);
+    const sheet = system(5);
+    sheet.pools.push({id: "foretold", value, max: 20});
+    return (withTestOffers(null, actor, sheet, game, "save", {chooser: "target-controller"})?.options ?? []).map(option => [option.setNatural, option.anyResult]);
+  };
+  assert.deepEqual([stored(17), stored(0), stored(21)], [[[17, true]], [], []]);
+});

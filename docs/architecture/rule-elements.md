@@ -542,7 +542,7 @@ legacy dot data is ignored to avoid double application.
 (`module/adapters/foundry-v14-reaction-provider.mts`, installed as `game.wildpath.reactionServices`)
 turns `Trigger` RuleElements of `kind: "reaction"` on active Items into reaction triggers for any event:
 movement steps, staged and native (`event: "movement.transition-proposed"`, phase `interrupt`), and
-ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeeded`, `damage.applied`, `damage.reduced`,
+ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeeded`, `check.failed`, `damage.applied`, `damage.reduced`,
 `push.applied`; `damage.reduced`'s `data.reducers` and the `damageTypeFrom` key are in reactions.md, "After a reduction"):
 
 - The reaction's Action is the trigger's inline `data.action` (its setting `data.policy`, else its Item's), the Item itself (an Action
@@ -2918,6 +2918,7 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
   comes to less than 1 for its creature, or can't be worked out, is not offered. Dice and a number may go together
   (`faces: 6, add: 2`, or `addAbility`): one offer, one roll of 1d6 + 2; a number that comes to nothing leaves the dice.
+  `setNatural` is 1 to 20, or a value expression (a number stored earlier); one that comes to no face of a d20 is not offered.
 - `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free. One the Action's own creature
   pays is made only when its pool also covers the Action's cost (`paysBesideAction`: Quickened Spell and Seeking Spell need 3),
   as must its Reaction when both cost one.

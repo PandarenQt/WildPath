@@ -395,6 +395,7 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       if ( (row.kind === "testOffer") && (rule.data?.reaction === "others") ) gaps.add(`${name}.reaction`);
       // A choice of both modes is a list, which its row's one choice does not hold.
       if ( (row.kind === "testOffer") && Array.isArray(rule.data?.before) ) gaps.add(`${name}.before`);
+      if ( (row.kind === "testOffer") && (typeof rule.data?.setNatural === "object") ) gaps.add(`${name}.setNatural`);
       if ( row.forbidReadOnly ) gaps.add(`${name}.actions`);
       const data = {...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {})};
       for ( const key of Object.keys(data) ) if ( !ROW_DATA[row.kind]!.includes(key) && (key !== "label") ) gaps.add(`${name}.${key}`);

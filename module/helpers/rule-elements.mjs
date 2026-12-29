@@ -1651,7 +1651,9 @@ function testOfferRuleElement(ruleElement, context) {
   if ( (spec.bonus != null) && !amount(spec.bonus) ) return invalid("has a bonus that is a number or a formula.");
   if ( (change === "succeed") && tests.includes("attack") ) return invalid("that succeeds instead is for saves and checks only.");
   if ( ["forceHit", "uncritical"].includes(change) && tests.some(test => test !== "attack") ) return invalid(`with ${change} is for attacks only.`);
-  if ( (change === "setNatural") && !whole(spec.setNatural, 20) ) return invalid("sets a natural from 1 to 20.");
+  if ( (change === "setNatural") && !(isPlainObject(spec.setNatural) ? amount(spec.setNatural) : whole(spec.setNatural, 20)) ) {
+    return invalid("sets a natural from 1 to 20, or a formula.");
+  }
   if ( (spec.side != null) && !["both", "foes"].includes(spec.side) ) return invalid("side is both or foes.");
   if ( spec.side && ["setNatural", "succeed", "forceHit"].includes(change) ) return invalid(`with ${change} has no foe's side.`);
   if ( (change === "before") && !((spec.before === "normal") || (normalizeArray(spec.before).length && normalizeArray(spec.before).every(mode => ["advantage", "disadvantage"].includes(mode)))) ) {

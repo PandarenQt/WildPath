@@ -558,7 +558,7 @@ export function completeStagedReactionChildResolution({
 const REACTION_STAGE_BY_TIMING = Object.freeze({
   [REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED, actionDeclaredReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ATTACK_OUTCOME, attackOutcomeReactionEvent],
-  [REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME, checkSucceededReactionEvent],
+  [REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME, checkOutcomeReactionEvent],
   [REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE]: [ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_DAMAGE, damageComingReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_DAMAGE]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE, damageTakenReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE_REDUCED, damageReducedReactionEvent],
@@ -606,25 +606,26 @@ function siblingReoffer(state, window, services) {
 /**
  * `check.succeeded`: the Action's own ability check succeeded (an escape from a grapple), or the opponent's held in a
  * contest, before that counts. A reaction may lower it (Cutting Words), and it is judged again. Its source is the creature
- * that rolled it.
+ * that rolled it. `check.failed`: its own check failed, against its DC, with `margin` the points it missed by (below 0).
  */
-function checkSucceededReactionEvent(state) {
+function checkOutcomeReactionEvent(state) {
   const input = preparedResolverInput(state);
   const result = state.results?.checkResolution;
   const opponent = contestHeld(input.check, result) ? input.check.opponent : null;
-  if ( !input.check || !(result?.success || opponent) ) return null;
+  if ( !input.check || !result?.ok ) return null;
+  const failed = !result.success && !opponent;
   const own = state.actionContext?.source ?? input.source ?? state.source ?? null;
   const check = opponent ?? input.check;
   return createAutomationEvent({
-    id: `event:${state.id}:check-succeeded`,
-    type: AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED,
+    id: `event:${state.id}:check-${failed ? "failed" : "succeeded"}`,
+    type: failed ? AUTOMATION_EVENT_TYPES.CHECK_FAILED : AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED,
     phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
     source: opponent ? opponent.roller : own,
     targets: opponent ? [own].filter(Boolean) : (input.targets ?? []),
     tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), check.ability, check.skill].filter(Boolean)),
     data: {action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       total: Number(check.roll?.total) || 0, dc: opponent ? {value: result.total} : (input.check.dc ?? null),
-      timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
+      ...(failed ? {margin: result.margin ?? null} : {}), timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
   });
 }
 

@@ -25,7 +25,7 @@ Events are facts, not UI commands. The engine should not emit events such as
 `PromptDefenderForReaction`; it should emit facts like an interrupt-phase attack hit and then let
 Triggers and Predicates decide whether a reaction is eligible.
 
-**The events an Action opens a window on** are `action.declared`, `attack.hit` or `attack.miss`, `check.succeeded`,
+**The events an Action opens a window on** are `action.declared`, `attack.hit` or `attack.miss`, `check.succeeded` or `check.failed`,
 `damage.applied` (its `before` and `interrupt` phases), `damage.reduced` and `push.applied`
 (`REACTION_STAGE_BY_TIMING`); movement opens its own (`movement.transition-proposed`). `attack.roll`, `save.roll`,
 `save.success` and `save.failure` are only recorded in the Action's result: a Trigger on one, of either kind, never runs
@@ -498,6 +498,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   99}}`). Null with no creature or none with Hit Points, so a number check on it fails. Another use: a homebrew
   finishing blow offered only on a creature at 10 Hit Points or fewer. After the damage, the interrupt
   `damage.applied` event's `health` (`{from, to, max}`) is the reading instead.
+- **`sourceTurn`** (in a reaction's predicate, 2026-12-29): whether it is the turn of the event's source, in the started
+  combat it is in; null outside one, so `{equals: {path: "sourceTurn", value: false}}` is an attack out of turn.
 - **`ownTurn`** (Trigger data, 2026-11-14): offered only on its creature's own turn in a started combat (the combat's
   current Combatant is its Token), any time outside combat. The converter sets it from "on each of your turns" (Divine
   Fury, Psionic Strike), so such a rider is not offered on an Opportunity Attack's hit on another creature's turn.
@@ -1027,6 +1029,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - **On an ability check (2026-10-20):** a second Trigger on `check.succeeded`, a new event in a new window after an
     Action's check succeeds (`after-check-outcome`), or the opponent's holds in a contest. The same `attackPenalty` lowers that check, which is judged again
     against its DC or the other side's roll (`recheckAfterPenalty`).
+  - **On a failed check (2026-12-29):** the same window tells `check.failed` when the Action's own check failed, with its
+    `total`, `dc` and `margin` (below 0), after every offer on it. A contest whose other side held tells only that side's
+    `check.succeeded`, and a check a reaction just lowered opens no second window. To raise a failed check, use a
+    `TestOffer`; a sheet check opens no window.
   - **On a damage roll (2026-10-20):** "Cutting Words (Damage)", an Action the main one grants. It reacts to
     `damage.applied` before the damage is planned. Its rider `damagePenalty` takes its die off the rolled damage
     components in order, before any target's share (half on a save) is worked out.

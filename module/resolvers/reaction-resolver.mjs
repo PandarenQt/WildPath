@@ -1235,7 +1235,7 @@ function initiativeIndex(actorId, ordering) {
  * The event a reaction answers, in one line (lang REACTIONS.Event): its source's public name (else "A creature") and its
  * one target's (else none named), on a spell about to be cast, by its name (one its unnamed caster casts reads as any other
  * Action), an attack about to be rolled (Q50), a hit or miss, a hit's damage about to land
- * (Q48: the hit), damage dealt or coming (or reduced: its hit, else its damage), a successful check, a push or pull, a
+ * (Q48: the hit), damage dealt or coming (or reduced: its hit, else its damage), a check's outcome, a push or pull, a
  * move. Any other event asks plainly.
  */
 export function reactionEventLine(event) {
@@ -1249,6 +1249,7 @@ export function reactionEventLine(event) {
     "attack.hit": "Hit",
     "attack.miss": "Miss",
     "check.succeeded": "Check",
+    "check.failed": "CheckFailed",
     "damage.applied": tags.includes("hit") && before ? "Hit" : (before ? "DamageComing" : "Damaged"),
     "push.applied": tags.includes("pull") ? "Pull" : "Push",
     // The hit (or other damage) the reactor's reduction took damage off.
@@ -1258,7 +1259,7 @@ export function reactionEventLine(event) {
   if ( !kind ) return {label: "WILDPATH.REACTIONS.Event.Default"};
   const targets = event.targets ?? [];
   const target = (targets.length === 1) ? stringOrNull(targets[0]?.name) : null;
-  const named = target && !["Check", "Move", "Use"].includes(kind) && ((kind !== "Cast") || event.data.attacks);
+  const named = target && !["Check", "CheckFailed", "Move", "Use"].includes(kind) && ((kind !== "Cast") || event.data.attacks);
   return {label: `WILDPATH.REACTIONS.Event.${kind}${named ? "To" : ""}`,
     labelData: {name: source ?? "WILDPATH.REACTIONS.Event.Someone",
       ...(named ? {target} : {}), ...(["Cast", "Use"].includes(kind) ? {action} : {})}};

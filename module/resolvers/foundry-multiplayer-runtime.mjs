@@ -3560,9 +3560,9 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
         continue;
       }
       // Stroke of Luck: the roll becomes a 20 (`setNatural`), with no die of its own.
-      if ( Number(spec.setNatural) > 0 ) {
-        push({setNatural: Number(spec.setNatural), plan,
-          label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: Number(spec.setNatural)})});
+      if ( spec.setNatural ) {
+        const setNatural = offerNatural(spec, bearer, system);
+        if ( setNatural ) push({setNatural, plan, label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: setNatural})});
         continue;
       }
       const adds = offerAdds(spec, times, bearer, system);
@@ -3613,6 +3613,16 @@ function offerPayments(spec, system, reacts) {
     payments.push({uses, times: spend ? uses * (Number(spend.per) || 1) : 1, plan: payment.mutationPlan});
   }
   return payments;
+}
+
+/**
+ * The number a test offer turns the d20 into (`setNatural`: a number, or a value expression, such as one stored earlier),
+ * null when that is no face of a d20: it is not offered then.
+ */
+function offerNatural(spec, bearer, system) {
+  const natural = Number((typeof spec.setNatural === "object") ? evaluateValueExpression(spec.setNatural, {actor: bearer, actorSystem: system}).value
+    : spec.setNatural);
+  return (Number.isInteger(natural) && (natural >= 1) && (natural <= 20)) ? natural : null;
 }
 
 /**
@@ -3724,7 +3734,8 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       // creature's roll (`reaction: "others"`: Guided Strike).
       const reacts = (spec.reaction === "others") ? (token.id !== saverToken.id) : Boolean(spec.reaction);
       const payments = offerPayments(spec, system, reacts);
-      if ( !payments.length ) continue;
+      const setNatural = spec.setNatural ? offerNatural(spec, bearer, system) : null;
+      if ( !payments.length || (spec.setNatural && !setNatural) ) continue;
       register(bearer);
       // Its bearer decides (its player, else the GM): its resource and Reaction (owner's decision, 2026-10-30).
       const deciders = (token.id !== saverToken.id) ? controllerAuthority(bearer, game) : null;
@@ -3759,8 +3770,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         // Its bearer's own words for these name its feature alone, as on its own roll.
         const instead = spec.succeed ? {succeed: true, label: format("WILDPATH.INSPIRATION.SucceedInstead", {name})}
           : spec.forceHit ? {forceHit: true, label: format("WILDPATH.INSPIRATION.ForceHit", {name})}
-            : (Number(spec.setNatural) > 0) ? {setNatural: Number(spec.setNatural),
-              label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: Number(spec.setNatural)})} : null;
+            : setNatural ? {setNatural, label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: setNatural})} : null;
         if ( instead ) {
           options.push({value: `ally-offer:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...any, ...instead});
           continue;

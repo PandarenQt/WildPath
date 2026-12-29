@@ -92,7 +92,7 @@ const ALSO_DOMAINS = {
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "check.failed", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
@@ -111,7 +111,7 @@ const ALSO_FACTS = anyOf([
   "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|saverSize|sourceType|sourceSubtype)", "save.fromSource.<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.
-  "(target|source)Subtype", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
+  "(target|source)Subtype", "sourceTurn", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
   "to(Source|Target).{self}.(self|sees|visible|undeceived|controlledBy|hostile|distance|size|largerBy|movedToward)",
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
