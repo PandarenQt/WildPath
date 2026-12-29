@@ -343,8 +343,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "grantItems", "A grant names its choice and the Items of each option."));
   }
   if ( definition.storeSpell && !((typeof definition.storeSpell.choiceId === "string") && definition.storeSpell.choiceId
-    && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "storeSpell", "storeSpell is {choiceId, capacity: a whole number of 1 or more}."));
+    && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)
+    && [undefined, true, false].includes(definition.storeSpell.replaces)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "storeSpell", "storeSpell is {choiceId, capacity: a whole number of 1 or more, replaces?: true}."));
   }
   if ( definition.held && !(Number.isInteger(definition.held.level) && (definition.held.level >= 0) && (definition.held.level <= 9)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "held.level", "A held spell's level is a whole number from 0 to 9."));

@@ -148,6 +148,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A choice can list a creature's Items with spent uses and give the picked one's uses back (`optionsFrom: {"type": "pools"}`).
 - A summon can leave once it strays too far from where it appeared (`placeFar`); an Action can make several copies of its target, with Hit Points and Temporary Hit Points of their own; and a transformation can have a Hit Point pool of its own (`hitPoints: "fresh"`) that is gone when the form ends.
 - A number choice can put dice into a part of its Action without a pool (`spendAmount` with `faces`), so an Action can let its user divide its dice between parts.
+- Gear that stores a spell can hold only the last one put in it (`storeSpell.replaces`).
 
 ## 0.11.1 (2026-12-28)
 

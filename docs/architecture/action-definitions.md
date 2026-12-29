@@ -448,7 +448,8 @@ the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so
   Action's casting level (its slot choice), joins the gear while the gear's held levels (`heldLevels`) with it are at most
   `capacity`; otherwise "the spell is expended without effect" (its slot is spent; the GM is told,
   `WILDPATH.NOTICE.HeldSpellFull`). It is appended to the gear's `grantedActions` and made as an Action Item of the
-  creature, `grantedBy` the gear.
+  creature, `grantedBy` the gear. `replaces: true` (2026-12-29: gear that holds the last spell put in it) takes out what it
+  held first, so only the new spell counts against `capacity`; one too high for it leaves the old one.
 - The entry (`heldSpellEntry`, spell-scrolls.mjs) is the spell cast free at the stored level (`atCastLevel`) with its
   storer's numbers (`withCasterNumbers`, worked out as it is stored: "the slot level, spell save DC, spell attack bonus,
   and spellcasting ability of the original caster"): every spellcasting-modifier or proficiency-bonus term (Cure Wounds'

@@ -89,6 +89,7 @@ test("storeSpell and held are validated", () => {
   assert.equal(validateActionDefinition(store).ok, true);
   assert.equal(validateActionDefinition({...store, storeSpell: {choiceId: "held-spell", capacity: 0}}).ok, false);
   assert.equal(validateActionDefinition({...store, storeSpell: {capacity: 5}}).ok, false);
+  assert.deepEqual([true, "yes"].map(replaces => validateActionDefinition({...store, storeSpell: {...store.storeSpell, replaces}}).ok), [true, false]);
   assert.equal(validateActionDefinition({...base, id: "action:held", held: {level: 10}}).ok, false);
   assert.equal(validateActionDefinition({...base, id: "action:held", held: {level: 3}}).ok, true);
 });
@@ -126,6 +127,20 @@ test("a spell cast into gear is held there while its levels fit, and expended wi
   assert.equal(await storeHeldSpell(declined, {randomID}), null);
   assert.equal(await storeHeldSpell({...storeEvent(actor, 1), state: {actionDefinition: {}, configuration: {castingLevel: 1}}}), null,
     "an Action without storeSpell stores nothing");
+});
+
+test("gear that holds the last spell put in it (replaces) lets go of the earlier one, its own Actions kept", async () => {
+  const gear = gearOf([{name: "Glow", system: {definition: {id: "action:glow"}}}]);
+  const actor = {system: caster.system, items: Object.assign([gear, cure], {get(id) { return this.find(item => item.id === id) ?? null; }}),
+    async createEmbeddedDocuments(_type, data) { const made = data.map(entry => ({...entry, id: `item-${entry.system.definition.id}`})); this.items.push(...made); return made; },
+    async deleteEmbeddedDocuments(_type, ids) { this.items.splice(0, Infinity, ...this.items.filter(item => !ids.includes(item.id))); }};
+  const store = level => { const event = storeEvent(actor, level); event.state.actionDefinition.storeSpell.replaces = true; return storeHeldSpell(event, {randomID}); };
+  const held = () => gear.flags.wildpath.grantedActions.map(entry => entry.system.definition.held?.level ?? null);
+  await store(3);
+  await store(4);
+  assert.deepEqual([held(), actor.items.length], [[null, 4], 3]);
+  assert.equal(await store(6), null, "too high for it alone");
+  assert.deepEqual(held(), [null, 4], "the earlier one stays");
 });
 
 test("a held spell cast leaves its gear and its creature; another Action does not", async () => {

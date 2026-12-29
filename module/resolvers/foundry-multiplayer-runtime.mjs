@@ -2829,7 +2829,8 @@ export async function grantChosenItems({options, state}={}, deps={}) {
  * A spell cast into gear (`storeSpell`: Ring of Spell Storing): the spell its `choiceId` choice picked, at the level its
  * slot paid, joins the gear that brought this Action (its `grantedBy`) as a held spell (heldSpellEntry), in the gear's
  * `grantedActions` and as an Action Item of its creature, while the gear's held levels with it fit `capacity`; otherwise
- * "the spell is expended without effect" (the GM is told). Returns the created Items, or null.
+ * "the spell is expended without effect" (the GM is told). With `replaces` the spells it held go once it fits alone.
+ * Returns the created Items, or null.
  */
 export async function storeHeldSpell({options, state}={}, {randomID=globalThis.foundry?.utils?.randomID}={}) {
   const spec = state?.actionDefinition?.storeSpell;
@@ -2839,12 +2840,16 @@ export async function storeHeldSpell({options, state}={}, {randomID=globalThis.f
   const spell = actor.items?.get?.(chosenFormRef({choiceId: spec.choiceId}, state.configuration?.choices) ?? "") ?? null;
   const level = Number(state.configuration?.castingLevel);
   if ( !gear || !spell?.system?.definition || !Number.isInteger(level) ) return null;
-  if ( (heldLevels(gear) + level) > spec.capacity ) {
+  if ( ((spec.replaces ? 0 : heldLevels(gear)) + level) > spec.capacity ) {
     gmNotice("WILDPATH.NOTICE.HeldSpellFull", {gear: gear.name, name: spell.name, level});
     return null;
   }
   const entry = heldSpellEntry(spell, actor, level, {gear, randomID});
-  await gear.update({"flags.wildpath.grantedActions": [...(gear.flags?.wildpath?.grantedActions ?? []), entry]});
+  const carried = gear.flags?.wildpath?.grantedActions ?? [];
+  const gone = new Set(spec.replaces ? carried.map(each => each?.system?.definition).filter(definition => definition?.held).map(definition => definition.id) : []);
+  await gear.update({"flags.wildpath.grantedActions": [...carried.filter(each => !gone.has(each?.system?.definition?.id)), entry]});
+  const replaced = gone.size ? [...actor.items].filter(item => (item.flags?.wildpath?.grantedBy === gear.id) && gone.has(item.system?.definition?.id)) : [];
+  if ( replaced.length ) await actor.deleteEmbeddedDocuments("Item", replaced.map(item => item.id));
   return actor.createEmbeddedDocuments("Item", [{...entry, flags: {wildpath: {grantedBy: gear.id}}}]);
 }
 
