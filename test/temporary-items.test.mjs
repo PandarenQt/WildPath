@@ -25,10 +25,11 @@ function world() {
   maker.items.push(feature);
   const sources = {berry: {name: "Test Berry", type: "gear", system: {quantity: 5}},
     stick: {name: "Test Stick", type: "action", system: {definition: {attack: {weapon: {category: "simple"}}}}},
+    beast: {documentName: "Actor", name: "Test Beast", type: "npc", system: {}},
     spark: {name: "Test Spark", type: "action", system: {definition: {tags: ["spell"]}}}};
   const loose = [];
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, time: {worldTime: 1000}, actors: [maker, friend], scenes: [], items: loose};
-  const fromUuid = async uuid => (sources[uuid] ? {...sources[uuid], toObject: () => structuredClone(sources[uuid])} : null);
+  const fromUuid = async uuid => (sources[uuid] ? {documentName: "Item", ...sources[uuid], toObject: () => structuredClone(sources[uuid])} : null);
   const use = async (grantItems, {choices={}, ...extra}={}) => {
     const definition = action({grantItems, ...extra});
     assert.deepEqual(validateActionDefinition(definition).errors ?? [], []);
@@ -67,6 +68,20 @@ test("a grant gives a number of Items that end after a time, whoever has them by
   assert.deepEqual([names(maker), names(friend), loose.length], [[], [], 0]);
 });
 
+test("what is no Item is not given, and two time changes at once delete an Item once", async () => {
+  const {maker, use, names, temporary} = world();
+  await use({items: ["beast", "berry"], lasts: {value: 1, units: "minutes"}});
+  assert.deepEqual(names(maker), ["Test Berry"], "a creature's uuid gives nothing");
+  const deleted = [], remove = maker.deleteEmbeddedDocuments;
+  maker.deleteEmbeddedDocuments = async function(type, ids) {
+    deleted.push(...ids);
+    await new Promise(done => setTimeout(done, 5));
+    return remove.call(this, type, ids);
+  };
+  await Promise.all([temporary.onWorldTime(2000), temporary.onWorldTime(2006)]);
+  assert.equal(deleted.length, 1);
+});
+
 test("a grant that lasts until a rest ends with its maker's; a newer batch ends the earlier one", async () => {
   const {maker, friend, use, names, temporary} = world();
   await use({items: ["berry"], lasts: {until: "longRest"}});
@@ -96,7 +111,10 @@ test("a choice offers the compendiums' spells by list, school and level", async 
   const entry = (id, spellLevel, lists, school) => ({uuid: `Compendium.test.spells.Item.${id}`, name: id, type: "action",
     system: {definition: {metadata: {spellLevel, spellLists: lists}, tags: ["spell", `school:${school}`]}}, flags: {wildpath: {source: {id, type: "spell"}}}});
   const entries = [entry("Alpha", 1, ["wizard"], "evocation"), entry("Beta", 2, ["cleric"], "evocation"), entry("Gamma", 1, ["wizard"], "illusion"), entry("Delta", 0, ["wizard"], "evocation")];
-  await loadSpellCatalog({packs: [{documentName: "Item", metadata: {packageName: "test"}, getIndex: async () => entries}], settings: {get: () => true}});
+  // A wand's Alpha, which names what casts it, and a feature with a spell level: neither is a spell to pick.
+  const wand = {...entry("AlphaWand", 1, undefined, "evocation"), name: "Wand: Alpha", flags: {wildpath: {source: {id: "Alpha", type: "spell", castBy: "Wand"}}}};
+  const feature = {...entry("Smite", 1, undefined, "evocation"), flags: {wildpath: {source: {id: "Smite", type: "feat"}}}};
+  await loadSpellCatalog({packs: [{documentName: "Item", metadata: {packageName: "test"}, getIndex: async () => [...entries, wand, feature]}], settings: {get: () => true}});
   const offered = (optionsFrom, items=[]) => {
     const definition = action({configuration: [{id: "spell", type: "select-one", label: "Spell", required: true, options: [], optionsFrom: {type: "compendiumSpells", ...optionsFrom}}],
       grantItems: {choiceId: "spell", lasts: {until: "longRest"}}});
@@ -107,6 +125,7 @@ test("a choice offers the compendiums' spells by list, school and level", async 
   };
   const labels = (...given) => offered(...given).configuration[0].options.map(option => option.label);
   assert.deepEqual(labels({}), ["Delta", "Alpha", "Gamma", "Beta"], "every spell, by level");
+  assert.deepEqual(offered({}).configuration[0].options[1].value, entries[0].uuid, "the spell alone, not the wand's too");
   assert.deepEqual(labels({lists: ["wizard"], school: "evocation"}), ["Delta", "Alpha"]);
   assert.deepEqual([labels({level: 0}), labels({minLevel: 1, maxLevel: 1}), labels({minLevel: 2})], [["Delta"], ["Alpha", "Gamma"], ["Beta"]]);
   assert.deepEqual(labels({level: 1}, [{_stats: {compendiumSource: entries[0].uuid}}, {_stats: {compendiumSource: entries[2].uuid}, flags: {wildpath: {temporary: {}}}}]),
@@ -117,7 +136,7 @@ test("a choice offers the compendiums' spells by list, school and level", async 
   maker.items[0].system.ruleElements[0].data.action.id = definition.id;
   const pick = async value => grantChosenItems({options: {actor: maker}, state: {actionDefinition: definition,
     configuration: resolveActionConfiguration({definition, choices: {spell: value}}).configuration ?? {choices: {spell: value}}}},
-  {game, fromUuid: async uuid => ({toObject: () => structuredClone(entries.find(each => each.uuid === uuid))})});
+  {game, fromUuid: async uuid => ({documentName: "Item", toObject: () => structuredClone(entries.find(each => each.uuid === uuid))})});
   await pick(entries[1].uuid);
   assert.deepEqual(names(maker), []);
   await pick(entries[0].uuid);

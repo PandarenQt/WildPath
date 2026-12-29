@@ -3,7 +3,7 @@ import type {Prerequisites} from "./level-up.mjs";
 
 export interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: string;
   system?: {classIdentifier?: string; classIdentifiers?: string[]; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
-  system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string; type?: string}; prerequisites?: Prerequisites}}}
+  system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string; type?: string; castBy?: string}; prerequisites?: Prerequisites}}}
 interface CatalogGame {packs?: Iterable<{documentName: string; metadata?: {packageName?: string}; getIndex(options: {fields: string[]}): Promise<Iterable<IndexEntry>>}>;
   settings: {get(scope: string, key: string): unknown}}
 /** Which spells of the compendiums a choice offers (`optionsFrom: {type: "compendiumSpells"}`); nothing given is every one. */
@@ -29,6 +29,9 @@ export async function offeredEntries(game = (globalThis as unknown as {game: Cat
   return all;
 }
 
+/** Whether an entry is a spell itself: not one an object or a feature casts (a wand's, `castBy`), nor a feature with a spell level. */
+const isSpellItself = ({flags}: IndexEntry) => !flags?.wildpath?.source?.castBy && ((flags?.wildpath?.source?.type ?? "spell") === "spell");
+
 /**
  * The spells this world's compendiums offer, once loaded. An Action is read at once, and a compendium's index only after
  * asking the server, so a client loads it as it first prepares an Item with such a choice (WildPathItem#prepareDerivedData).
@@ -41,7 +44,7 @@ const worked = new Map<string, ReturnType<typeof spellChoiceOptions>>();
 
 export function loadSpellCatalog(game?: CatalogGame): Promise<void> {
   loading ??= offeredEntries(game).then(entries => {
-    catalog = entries.filter(({offered}) => offered).map(({entry}) => entry);
+    catalog = entries.filter(({entry, offered}) => offered && isSpellItself(entry)).map(({entry}) => entry);
     worked.clear();
   }).catch(error => {
     loading = null;

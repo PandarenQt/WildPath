@@ -609,5 +609,9 @@ test("handItem moves one of a stack, and never a creature's own Action", async (
   const to = {name: "Orc", createEmbeddedDocuments: async (_type, data) => { made.push(...data); return data; }};
   assert.equal((await handItem(bombs, to, {one: true})).system.quantity, 1);
   assert.deepEqual([made.length, updates], [1, [{"system.quantity": 2}]]);
+  // An attuned stack is one thing: none is split off, still attuned, for its receiver.
+  const rings = {...bombs, system: {quantity: 2, attunement: "attuned"}, parent: {uuid: "Actor.hero", items: []}};
+  await handItem(rings, to, {one: true}).catch(() => null);
+  assert.equal(made.length, 1);
   assert.equal(await handItem({id: "bite", type: "action", system: {}}, to), null);
 });

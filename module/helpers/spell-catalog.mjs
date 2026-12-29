@@ -15,6 +15,8 @@ export async function offeredEntries(game = globalThis.game) {
     }
     return all;
 }
+/** Whether an entry is a spell itself: not one an object or a feature casts (a wand's, `castBy`), nor a feature with a spell level. */
+const isSpellItself = ({ flags }) => !flags?.wildpath?.source?.castBy && ((flags?.wildpath?.source?.type ?? "spell") === "spell");
 /**
  * The spells this world's compendiums offer, once loaded. An Action is read at once, and a compendium's index only after
  * asking the server, so a client loads it as it first prepares an Item with such a choice (WildPathItem#prepareDerivedData).
@@ -26,7 +28,7 @@ let loading = null;
 const worked = new Map();
 export function loadSpellCatalog(game) {
     loading ??= offeredEntries(game).then(entries => {
-        catalog = entries.filter(({ offered }) => offered).map(({ entry }) => entry);
+        catalog = entries.filter(({ entry, offered }) => offered && isSpellItself(entry)).map(({ entry }) => entry);
         worked.clear();
     }).catch(error => {
         loading = null;

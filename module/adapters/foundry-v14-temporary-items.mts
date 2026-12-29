@@ -71,7 +71,7 @@ export async function grantBatch(actor: Holder & {system?: unknown}, granter: {i
     quantity = rolled.total;
   }
   if ( (quantity !== null) && (quantity < 1) ) return null;
-  const documents = (await Promise.all(uuids.map(async uuid => (await fromUuid?.(uuid)) ?? null))).filter((document): document is Data => Boolean(document));
+  const documents = (await Promise.all(uuids.map(async uuid => (await fromUuid?.(uuid)) ?? null))).filter((document): document is Data => document?.documentName === "Item");
   if ( documents.length < uuids.length ) gmNotice("WILDPATH.NOTICE.GrantMissing", {name: granter.name ?? ""}, uuids, {game});
   if ( !documents.length ) return null;
   const batch = `${actor.uuid}:${granter.id}:${actionId}`;
@@ -94,9 +94,13 @@ export async function grantBatch(actor: Holder & {system?: unknown}, granter: {i
 export function createFoundryTemporaryItems({game, fromUuidSync=(globalThis as any).fromUuidSync}: {game: TemporaryGame; fromUuidSync?: (uuid: string) => unknown}) {
   const isActiveGM = () => Boolean(game.user) && (game.users?.activeGM?.id === game.user?.id);
 
+  // One look at a time: a second time change must not find, and delete again, what the first is still deleting.
+  let queue: Promise<unknown> = Promise.resolve();
   async function end(over: Parameters<typeof endItems>[1]) {
     if ( !isActiveGM() ) return [];
-    const ended = await endItems(game, over);
+    const run = queue.catch(() => {}).then(() => endItems(game, over));
+    queue = run;
+    const ended = await run;
     const {ui} = globalThis as any;
     for ( const {holder, items} of ended ) ui?.notifications?.info?.(noticeText(game.i18n?.format?.("WILDPATH.ITEM.TemporaryGone",
       {name: holder?.name ?? "", items: items.map(item => item.name).join(", ")}) ?? ""));

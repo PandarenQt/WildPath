@@ -584,7 +584,7 @@ its pool so: options valued at the spell's level and up, each above the first ad
 - **`optionsFrom: {type: "compendiumSpells", lists?, school?, level?, minLevel?, maxLevel?}`** (2026-12-29) on a
   `select-one` choice lists the spells of the compendiums this world offers, by spell list, school and level (0 is a
   cantrip), one option per spell, its value the uuids of its Items, comma-joined (`withCompendiumSpells`,
-  helpers/spell-catalog). A spell the creature has is left out, unless it has it for a while. `grantItems: {choiceId}`
+  helpers/spell-catalog). What an object or a feature casts (a wand's spell, `castBy`) is no spell to pick. A spell the creature has is left out, unless it has it for a while. `grantItems: {choiceId}`
   gives the picked one: `{"id": "spell", "type": "select-one", "label": "Spell", "required": true, "options": [],
   "optionsFrom": {"type": "compendiumSpells", "lists": ["wizard"], "school": "illusion", "maxLevel": 2}}`. Each client
   loads the list as it first prepares such an Item on a creature; until then the choice is empty.
