@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+**For players and GMs**
+
+- Regions have a Teleport Destination field in their settings, under Appearance.
+- Place an Object can lock a door or chest: a DC to pick it, a DC to force it, a key, and a magical seal.
+- Next to a locked object, Pick the Lock, Force the Lock or Open the Lock appears among the common actions. Success also opens the door drawn under the object.
+- Taking back an Action that opened a lock tells the GM to check the lock and its door.
+- Remove Curse, and any Action that ends curses, also frees gear that a curse holds to its wearer.
+- Ask for a Roll can offer several skills, saves or abilities; each creature picks one for each roll.
+- Ask for a Roll can ask each creature for several rolls, and can let a creature help instead of rolling, which adds a bonus to the others.
+- Ask for a Roll can judge the whole group: at least half succeed, by the average, or successes against failures.
+- Ask for a Roll can use an Action by the result: drop an Action on an outcome, and once everyone has rolled your card has a button that uses it on those who failed, those who succeeded, or everyone.
+- A Journey can take terrain into account as a percentage of the normal speed, and can go at the slowest member's Speed.
+- A Journey can ask for a save each hour or once, for heat, cold or thin air; a failure gives 1 Exhaustion level.
+- A Journey can include a foraging check for each character, and encounter rolls every so many hours with a table to draw from. Only GMs see the encounters.
+
+**For homebrew**
+
+- Actions, traps and lasting areas can teleport their user or their targets to a place the GM named, in this Scene or another one, chosen or at random.
+- The Action Builder can set a teleport to a named place, and who goes.
+- Homebrew effects can silence a lock's magical seal for as long as they last.
+- How long a summoned creature stays can be a formula or dice (1d4 rounds), rolled once as it appears.
+- A Trigger can run as a combat round starts or ends, from a chosen round on, or every so many rounds.
+- A Trigger can run as the world clock passes an hour of the day, for example to refill a pool at midnight.
+- A Trigger can answer another creature nearby dropping to 0 Hit Points, dying or regaining Hit Points, and act on that creature or on its own.
+- "you drop to 0 Hit Points" is a new moment for a Trigger.
+- Homebrew rules can make a creature's Immunity to a damage type count as Resistance, for one attacker's damage or for everyone's.
+- Homebrew rules can set the most damage one hit deals a creature, or a Damage Threshold against some damage types or causes only.
+- Homebrew rules can keep a creature from being healed above a share of its Hit Point maximum, such as half; a notice says when that stopped healing.
+- Homebrew rules can add to the Temporary Hit Points a creature gains.
+- Homebrew rules can compare a number with a level, an ability score or what is left of a pool, not only with a fixed number.
+- Homebrew rules can ask whether a creature is proficient in a skill or knows a language.
+- Homebrew rules can count the creatures around a creature or around its attack's target, by distance, side, creature type and condition.
+- Formulas can use party (the number of player characters), enemies(10), allies(10) and creatures(10).
+- Rule rows have a new "While": nobody but the attacker is within 5 feet of the target.
+- Extra damage that counts a set's items now works when the count is the whole amount, such as 1 more damage for each piece.
+- Homebrew magic items can form an attunement group: together they fill one slot, or only one of them can be attuned at a time.
+- A homebrew rule can give extra attunement slots that hold only the items of one group.
+- Homebrew gear can be impossible for its player to take off, unattune, delete or give away, such as cursed gear. The GM can still do it.
+- The rule rows offer "Its attunement group", "It can't be taken off or given away" and a bonus to "Attunement slots".
+- A feat or class option can ask for something picked earlier, such as a chosen damage type, or for any one of several options.
+
 ## 1.0.0 (2026-12-29)
 
 Easier to start with, more rules that run by themselves, and a long list of faults found by playing. It needs Foundry Virtual Tabletop 14.

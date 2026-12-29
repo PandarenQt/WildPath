@@ -14,10 +14,13 @@
     facility sheet has no field for its space; a cost larger than what is left reads "No ... left"; a card shows damage dice
     as rolled, before halving, maximums or rerolls; an aura carried by a character reaches Tokens on another Scene where that
     character also has one; magic ammunition works only while its stack is equipped, and nothing says so.
-  - Unanswered: Q171 (g) and (h), Q172 except (l), Q173. Next: the general parts the other books need (Q172), and a second
-    reading of the item books' authored rules (local data).
   - `test/foundry-token-movement-runtime.test.mjs` ("a GM's reload lets go of a move held for a reaction") failed once under
     load and passed on every repeat; its fixture has a real 50 ms timeout.
+- **After 1.0: general parts for the owner's other books (from 2026-12-29).** Q172 to Q174 are answered (all as recommended). Round one
+  is in: marked teleports, locks, round, hour and other-creature Triggers, rolled summon time, damage and healing ceilings, lowered
+  Immunity, worked-out limits, creature counts, attunement groups, gear that can't be taken off, group checks and journeys over
+  terrain (`CHANGELOG.md` "Unreleased"; 5,080 tests, 0 failed). To know: `summon.rounds` written as text such as "1d4" is now
+  refused; before it meant no end. Still to do: a second reading of the item books' authored rules (local data).
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
