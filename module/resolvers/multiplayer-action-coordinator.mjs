@@ -1740,7 +1740,7 @@ function targetControllerUserIdsForRequest(record, request, state=null) {
   // request's its target (a Legendary Resistance's saver). Its own controllers, an Action's target's or a reaction's
   // creature's, so a reaction's caster that was its Action's target is never asked for another's save.
   const rollRequest = request?.payload?.rollRequest;
-  const asked = (rollRequest?.type === ROLL_TYPES.SAVING_THROW) ? refsFromObject(rollRequest.source) : requestTargetRefs(request);
+  const asked = ((rollRequest?.type === ROLL_TYPES.SAVING_THROW) || rollRequest?.metadata?.targetCheck) ? refsFromObject(rollRequest.source) : requestTargetRefs(request);
   for ( const map of [record.requestContext.targetControllerUserIdsByTargetRef, record.services?.reactions?.controllerUserIdsByActor] ) {
     const own = lookupControllerUserIds(map, asked);
     if ( own.length ) return own;

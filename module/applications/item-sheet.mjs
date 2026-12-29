@@ -15,7 +15,7 @@ import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {ATTUNEMENT_STATES, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {itemActionLines} from "./action-facts.mjs";
-import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
+import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext, targetChecks} from "./rule-rows.mjs";
 import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
@@ -762,7 +762,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         areaEvents: Object.fromEntries(AREA_PERSISTENCE_EVENTS.map(event => [event, `WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`])),
         areaOnce: choices(["", "turn", "area"], "WILDPATH.BUILDER.Area.Once."),
         anyCondition: values.triggers.reduce((map, row) => keep(map, row.condition), {"": "WILDPATH.BUILDER.Area.NoCondition", ...conditionNames}),
-        saves: values.triggers.reduce((map, row) => keep(map, row.save), {"": "WILDPATH.BUILDER.Area.NoSave", ...abilities}),
+        saves: values.triggers.reduce((map, row) => keep(map, row.save), {"": "WILDPATH.BUILDER.Area.NoSave", ...abilities, ...targetChecks()}),
         endings: choices(EFFECT_ENDINGS, "WILDPATH.BUILDER.Ending."),
         endsSpells: keep({"": "WILDPATH.BUILDER.Ends.NoSpells", slot: "WILDPATH.BUILDER.Ends.SlotLevel", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Ends.UpTo", {level: i + 1})]))}, values.ends.spells),
@@ -785,7 +785,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         attackAbilities: {"": "WILDPATH.BUILDER.Roll.Automatic", ...abilities, spellcasting: "WILDPATH.BUILDER.Roll.SpellcastingAbility"},
         otherAttackAbilities: {"": "WILDPATH.BUILDER.Roll.NoOther", ...abilities, spellcasting: "WILDPATH.BUILDER.Roll.SpellcastingAbility"},
         healthStates: choices(["", "unhurt", "damaged"], "WILDPATH.BUILDER.Requires.HealthStates."),
-        abilities: keep(abilities, roll.saveAbility),
+        abilities: keep({...abilities, ...targetChecks()}, roll.saveAbility),
         contestTies: keep(choices(["opponent", "user", "nobody"], "WILDPATH.BUILDER.Roll.ContestTies."), roll.contestTie),
         // A check may name only its skill, which then uses its own ability.
         checkAbilities: keep({"": "WILDPATH.BUILDER.Roll.SkillOwn", ...abilities}, roll.checkAbility),

@@ -1185,11 +1185,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Prepares one saver, with the situations its rules ask about. Returns its save's context (`saving`) and whether its
   // cover changed its bonus.
   const prepareSaver = (prepared, key, saver) => {
-    const {ability, covered} = prepareTargetSave(prepared, key, saver);
+    const {ability, covered, situations: checked} = prepareTargetSave(prepared, key, saver);
     const saving = saveContext(saver.definition, ability, saver.saverToken, {saver: saver.targetActor, source: actor, sourceToken, game});
     const domains = (ability === "death") ? ["save.death"] : ["save", `save.${ability}`];
     // Its own rules' situations, and those of the Action's own rules for its saver.
-    const asked = uniqueStrings([...(saver.targetActor.getSituations?.(domains, saving) ?? []), ...situationsFromRuleElements(
+    const asked = saver.definition.save.check ? checked : uniqueStrings([...(saver.targetActor.getSituations?.(domains, saving) ?? []), ...situationsFromRuleElements(
       [{ruleElements: [...(saver.definition.save.rollModes ?? []), ...(saver.definition.save.rollOutcomes ?? [])]}],
       {domains, context: saverContext(saver.targetActor, saving.context)})]);
     if ( asked.length ) {
@@ -2634,6 +2634,12 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
 /** What reportTests keys a test by, found in the id of every resolution that answers it, however far down. */
 const TEST_KEY = /:test:(check|save|attack):\d+(:|$)/;
 
+/** The ability and skill of the check a target made for `pick` (`save.check`). */
+const testedBy = pick => {
+  const {ability=null, skill=null} = checkPick(pick);
+  return {ability: ability ?? WILDPATH.SKILLS[skill]?.ability ?? null, skill};
+};
+
 /**
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
  * `target` the creature that rolled (null: the Action's own). `data` is what `test.resolved` tells: `{test, ability, skill,
@@ -2669,9 +2675,12 @@ export function resolvedTests(state) {
       natural: results[0].roll?.die, total: results[0].roll?.total, margin: results.length === 1 ? results[0].margin : null, roll: results[0].roll})});
   const save = state?.input?.save;
   const saves = (save?.ability === "death") ? [] : normalizeArray(saveResolution?.results).filter(rolledBy);
-  for ( const result of saves ) tests.push({test: "save", target: result.target, targets: [source],
-    data: facts("save", {ability: save?.abilityByTarget?.[result.target?.tokenId] ?? save?.ability ?? save?.saveKey, success: result.success,
+  for ( const result of saves ) {
+    const ability = save?.abilityByTarget?.[result.target?.tokenId] ?? save?.ability ?? save?.saveKey;
+    const test = save?.check ? "check" : "save";
+    tests.push({test, target: result.target, targets: [source], data: facts(test, {...(save?.check ? testedBy(ability) : {ability}), success: result.success,
       natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin, roll: result.roll})});
+  }
   for ( const {checkRequest, success, total, margin} of normalizeArray(concentrationResolution?.checks?.decisions) ) if ( checkRequest ) tests.push({
     test: "save", target: {...checkRequest.target, uuid: checkRequest.target?.uuid ?? checkRequest.target?.actorRef ?? checkRequest.targetRef}, targets: [source],
     data: {...facts("save", {ability: checkRequest.ability, success, total, margin,
@@ -4035,20 +4044,23 @@ const UNPREPARED_SAVE = Object.freeze({abilityByTarget: null, rollModeSourcesByT
  * Disadvantage and their sources, its bonus with its `cover` on a Dexterity save, its bonus dice (Bless), its total floor
  * (Indomitable Might), a forced outcome (automatic failure or success, Evasion) and its Legendary Resistance. The target
  * loop and a reaction's child (preparedSaveInput) both prepare each saver this way. Returns its `ability`, and whether its
- * cover changed its bonus (`covered`). `situations`: those its roller said hold (`onlyWhen`).
+ * cover changed its bonus (`covered`). `situations`: those its roller said hold (`onlyWhen`). For an ability check in the
+ * save's place (`save.check`) it is the creature's check, with no cover, Evasion nor Legendary Resistance, and the
+ * situations its rules ask about are returned (`situations`).
  */
 export function prepareTargetSave(save, key, {definition, targetActor, targetSystem, saverToken=null, cover="none", actor=null,
   actorSystem=null, sourceToken=null, situations=null, game=globalThis.game}) {
   // A choice of saves (2024 Grapple: Might or Agility): the one it is likelier to pass.
   const ability = bestSaveAbility({definition, targetActor, saverToken, cover, actor, actorSystem, sourceToken, game});
-  if ( (definition.save.abilities?.length ?? 0) > 1 ) (save.abilityByTarget ??= {})[key] = ability;
-  const {sources, statistic: bonus, forced} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
+  const checks = Boolean(definition.save.check);
+  if ( checks || ((definition.save.abilities?.length ?? 0) > 1) ) (save.abilityByTarget ??= {})[key] = ability;
+  const {sources, statistic: bonus, forced, situations: asked=[]} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
   const modes = sources.map(entry => entry?.mode ?? entry);
   (save.rollModesByTarget ??= {})[key] = combineRollModes(modes);
   // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
   if ( modes.length ) (save.rollModeSourcesByTarget ??= {})[key] = modes;
   // Its own save bonus (Modifiers on save.<ability> and save).
-  const covered = (ability === "agility") ? COVER_BONUS[cover] : 0;
+  const covered = (!checks && (ability === "agility")) ? COVER_BONUS[cover] : 0;
   save.modifiersByTarget ??= {};
   if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
   if ( bonus?.dice?.length ) (save.diceByTarget ??= {})[key] = bonus.dice;
@@ -4061,9 +4073,9 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   // Evasion's halved failure wins over a success alone taking none (Circle of Power).
   const evades = ["evasion", "none-on-success"].find(outcome => forced.includes(outcome));
   if ( evades ) (save.evasionByTarget ??= {})[key] = evades;
-  const legendary = legendaryResistanceFor(targetActor, targetSystem, game);
+  const legendary = checks ? null : legendaryResistanceFor(targetActor, targetSystem, game);
   if ( legendary ) (save.legendaryByTarget ??= {})[key] = legendary;
-  return {ability, covered: Boolean(covered)};
+  return {ability, covered: Boolean(covered), situations: asked};
 }
 
 /**
@@ -4148,11 +4160,12 @@ export function preparedSaveInput({definition, actor, item=null, sourceToken=nul
 /**
  * The save a target makes when its Action lets it choose (`save.abilities`, 2024 Grapple and Shove: "a Strength or
  * Dexterity saving throw (it chooses)"): the one it is likelier to pass against the Action's DC, from its own bonus,
- * cover, Advantage or Disadvantage and automatic failures. Else the Action's one save.
+ * cover, Advantage or Disadvantage and automatic failures. Else the Action's one save. The check of several it may make
+ * instead (`save.check`: "an Athletics or Acrobatics check") is chosen alike.
  */
 export function bestSaveAbility({definition, targetActor, saverToken, cover="none", actor=null, actorSystem=null, sourceToken=null, game=globalThis.game}) {
   const save = definition.save ?? {};
-  const choices = save.abilities?.length ? save.abilities : [save.ability ?? save.saveKey ?? null];
+  const choices = save.check ?? (save.abilities?.length ? save.abilities : [save.ability ?? save.saveKey ?? null]);
   if ( choices.length < 2 ) return choices[0];
   const dc = Number(save.dc?.value ?? evaluateValueExpression(save.dc?.valueExpression, {actor, actorSystem}).value) || 10;
   const chance = ability => passChance(saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, game, cover}), dc);
@@ -4162,6 +4175,11 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
 /** A saver's numbers against `definition`: its roll-mode sources, its forced outcomes, its statistic, and its modifier with its `cover`. */
 function saveNumbers({definition, ability, targetActor, actor, token, sourceToken, situations=null, game, cover}) {
   const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
+  if ( definition.save?.check ) {
+    const {rollModeSources: sources, outcome, situations: asked, ...statistic} = actionCheckInput(targetActor, checkPick(ability), token, situations, context.context.tags);
+    return {sources, forced: outcome ? [outcome] : [], statistic: {...statistic, totalModifier: statistic.modifier ?? 0}, modifier: statistic.modifier ?? 0,
+      situations: asked};
+  }
   const shared = {targetActor, actor, definition, ability, context};
   const statistic = resolveActorSaveStatistic(targetActor, ability, [], context.context);
   return {sources: saveRollModesFor(shared), forced: saveRollOutcomesFor(shared).map(entry => entry.outcome), statistic,
@@ -4201,6 +4219,7 @@ const damageTags = definition => uniqueStrings(normalizeArray(definition?.damage
  * you or your allies are fighting it").
  * `save.allied`: the saver's Token is the user's own or of its disposition (alliedTokens), so an Action's `save.rollOutcomes`
  * can fail it for a willing creature ("An unwilling creature can make a Wisdom saving throw": True Polymorph).
+ * An ability check in the save's place (`save.check`, `ability` its pick) sees what a check does (`check`: checkContext).
  */
 export function saveContext(definition, ability, token=null, {saver=null, source=null, sourceToken=null, situations=null, game=globalThis.game}={}) {
   const tags = definition?.tags ?? [];
@@ -4208,6 +4227,9 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   // (`save.against`), so "Advantage on saves to avoid or end the Poisoned condition" is a RollMode on that tag.
   const against = [...new Set([...(definition?.effects ?? []).map(effect => effect?.conditionId),
     ...(definition?.save?.against ?? [])].filter(Boolean))].map(condition => `against:${condition}`);
+  const seen = [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...damageTags(definition), ...against];
+  if ( definition?.save?.check ) return {context: {check: checkContext(saver, checkPick(ability)), tags: seen, ...(situations ? {situations} : {}),
+    ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
   // Any started combat holding its Token, not the viewed one (`game.combat`): the authority may view another Scene.
   const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
   // `save.sourceType` and `save.sourceSubtype`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
@@ -4224,7 +4246,7 @@ export function saveContext(definition, ability, token=null, {saver=null, source
     get resists() { return damageTypeFacts(saver, "resistances", token?.document ?? token); }, get immuneTo() { return damageTypeFacts(saver, "immunities", token?.document ?? token); },
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
-    tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...damageTags(definition), ...against],
+    tags: seen,
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }
 
@@ -4336,7 +4358,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const numbers = saveNumbers({definition, ability, targetActor: target, actor, token, sourceToken, game, cover});
     const {sources, forced, modifier} = numbers;
     const automatic = forced.includes("automatic-success") || forced.includes("automatic-failure");
-    return {tokenId: token.id, name: token.name, kind: "save", ability, dc, modifier, rollMode: combineRollModes(sources), automatic,
+    return {tokenId: token.id, name: token.name, kind: definition.save.check ? "check" : "save", ability, dc, modifier, rollMode: combineRollModes(sources), automatic,
       reasons: automatic ? [] : rollModeReasons(sources, {user, scene: token.parent, action}), chance: 1 - passChance(numbers, dc)};
   });
 }
@@ -4439,8 +4461,14 @@ export async function endEffectsWhenSaved({state}, {fromUuid}) {
   const source = sourceToken?.actor ?? null;
   const ended = [];
   const {tags} = actionCompletedEvent({state});
+  const {check, abilityByTarget} = state.input?.save ?? {};
   for ( const tokenId of new Set(saved) ) {
     const actor = scene?.tokens?.get(tokenId)?.actor;
+    // It made an ability check in the save's place, which ends what ends on one.
+    if ( check ) {
+      ended.push(...await endEffectsWhenChecked(actor, checkPick(abilityByTarget?.[tokenId] ?? check[0])));
+      continue;
+    }
     const fromSource = new Set((actor && source) ? effectsFrom(actor, source).map(effect => effect.id) : []);
     const effects = [...(actor?.effects ?? [])].map(effect => ({effect, when: endsOn(effect, "saves", tags) ? "saves"
       : (endsOn(effect, "savedBySource", tags) && fromSource.has(effect.id)
@@ -4563,7 +4591,7 @@ export async function endEffectsOnActing({state, used=true, ownUse=false}, {from
     const document = await fromUuid(String(entry.target?.uuid ?? entry.target?.actorRef ?? ""));
     damages = Boolean(document) && ((document.actor ?? document).uuid !== actor.uuid);
   }
-  const forcesSave = !countered && (state?.results?.saveResolution?.results ?? [])
+  const forcesSave = !countered && !state?.input?.save?.check && (state?.results?.saveResolution?.results ?? [])
     .some(result => result?.target?.tokenId && (String(result.target.tokenId) !== String(sourceToken.id)));
   const {tags} = countered ?? actionCompletedEvent({state});
   // A held die its use added (`spent-effect:<id>`: a cast choice, cast-options.mts heldDiceChoices) is spent, unless countered.
@@ -5138,10 +5166,11 @@ function saveOffers(saver, system, saverToken, game, {payers, target, context, d
  * changing its mode before the d20 (Restore Balance). Each paying creature is registered.
  */
 function addSaveOffers(save, key, {saver, system, token, target, context, definition, spentTags=[], payers, register, game}) {
+  const test = definition.save?.check ? "check" : "save";
   const offers = {
-    inspirationByTarget: saveOffers(saver, system, token, game, {payers, target, context, definition, spentTags, register}),
+    inspirationByTarget: saveOffers(saver, system, token, game, {payers, target, context, definition, spentTags, register, test}),
     portentByTarget: portentOffer(token, game, {register}),
-    rollModeOfferByTarget: withRollModeOffers(token, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register, context})
+    rollModeOfferByTarget: withRollModeOffers(token, game, test, {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register, context})
   };
   for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }

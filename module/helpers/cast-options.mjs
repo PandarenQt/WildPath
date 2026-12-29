@@ -386,7 +386,8 @@ function resolvedEffect(effect, raw, actor, pools) {
             return { type: "set-range", range: { ...range, normal: longer(range.normal), ...(range.long ? { long: longer(range.long) } : {}) } };
         }
         case "set-save":
-            return raw.save ? resolved : null;
+            // Not a target's check (`save.check`): it is no save.
+            return (raw.save && !raw.save.check) ? resolved : null;
         case "empower-damage":
             // Dice anywhere in its damage: a cantrip's table of dice too.
             return (raw.damage ?? []).some((component) => JSON.stringify(component?.expression ?? {}).includes('"type":"dice"')

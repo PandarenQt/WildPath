@@ -21,6 +21,10 @@ const DOMAIN_KEYS = {
   "armor.light": "armorLight", "armor.medium": "armorMedium", "armor.heavy": "armorHeavy", "armor.shield": "armorShield"
 };
 
+/** The checks each target may make in a save's place, as a save choice offers them (`check:athletics`: action-builder.mts). */
+export const targetChecks = () => Object.fromEntries(Object.entries({...CONFIG.WILDPATH.SKILLS, ...CONFIG.WILDPATH.ABILITIES})
+  .map(([pick, {label}]) => [`check:${pick}`, game.i18n.format("WILDPATH.BUILDER.Roll.CheckOf", {name: game.i18n.localize(label)})]));
+
 /** A statistic domain in plain words: "Melee attack rolls", "Agility saves". */
 function domainLabel(domain) {
   const key = DOMAIN_KEYS[domain];
@@ -102,7 +106,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       while: keep({"": "WILDPATH.RULES.While.Always",
         ...(moment.kind === "reaction" ? {} : Object.fromEntries(Object.keys(TRIGGER_PLACES).map(place => [place, conditions[place]]))), ...conditionNames}, row.while),
       who: options(moment.who, "WILDPATH.RULES.Trigger.Who."), reaches: ["others", "enemies"].includes(row.who),
-      saves: keep({"": "WILDPATH.RULES.Trigger.NoSave", ...Object.fromEntries(abilities.map(ability => [ability, CONFIG.WILDPATH.ABILITIES[ability].label]))},
+      saves: keep({"": "WILDPATH.RULES.Trigger.NoSave", ...Object.fromEntries(abilities.map(ability => [ability, CONFIG.WILDPATH.ABILITIES[ability].label])), ...targetChecks()},
         row.action?.roll.saveAbility),
       success: keep(options(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), row.action?.roll.onSuccess),
       hasDamage: row.action?.damage.length > 1,

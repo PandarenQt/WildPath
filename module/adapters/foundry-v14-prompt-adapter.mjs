@@ -3,6 +3,7 @@ import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigur
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {PACT_SLOT_POOL} from "../helpers/spellcasting.mjs";
+import {pickLabel} from "../helpers/combat-statistics.mjs";
 import {finiteNumber} from "../helpers/values.mjs";
 import {firstTableRows, wordedFormula} from "../helpers/action-definition-summary.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
@@ -210,9 +211,10 @@ export function createFoundryV14PromptAdapter({
   };
 }
 
-/** "Agility saving throws against Fireball" when every row's save is that one, else "Saving throws". */
+/** "Agility saving throws against Fireball" when every row's save is that one, else "Saving throws"; checks in their place by their name. */
 function batchTitle(rows) {
   const {ability, cause} = rows[0]?.viewModel.titleData ?? {};
+  if ( rows.every(({viewModel}) => viewModel.titleData?.check) ) return localize("WILDPATH.PROMPT.Batch.Checks");
   return (ability && cause && rows.every(({viewModel}) => viewModel.titleData?.ability === ability))
     ? localize("WILDPATH.PROMPT.Batch.TitleAgainst", {ability, cause}) : localize("WILDPATH.PROMPT.Batch.Title");
 }
@@ -489,8 +491,10 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   // Its user's bonus to its spells' DC counts on a written one too (a scroll's), as when it is used.
   const dc = numbers.dc ?? definition.save?.dc?.value;
   if ( definition.save ) {
-    const ability = localize(globalThis.CONFIG?.WILDPATH?.ABILITIES?.[definition.save.ability]?.label ?? definition.save.ability ?? "");
-    lines.push([localize("WILDPATH.PROMPT.Configure.Save"), (dc != null) ? localize("WILDPATH.PROMPT.Configure.SaveDC", {ability, dc}) : ability]);
+    const {check} = definition.save;
+    const ability = check ? check.map(pick => localize(pickLabel(pick) ?? pick)).join(" / ")
+      : localize(globalThis.CONFIG?.WILDPATH?.ABILITIES?.[definition.save.ability]?.label ?? definition.save.ability ?? "");
+    lines.push([localize(check ? "WILDPATH.BUILDER.Summary.TargetCheck" : "WILDPATH.PROMPT.Configure.Save"), (dc != null) ? localize("WILDPATH.PROMPT.Configure.SaveDC", {ability, dc}) : ability]);
   }
   const duration = durationText(definition, preview);
   if ( duration ) lines.push([localize("WILDPATH.PROMPT.Configure.Duration"), duration]);

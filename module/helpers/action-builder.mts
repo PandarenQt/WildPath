@@ -456,7 +456,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       weaponCategory: d.attack?.weapon?.category ?? "",
       weaponBase: d.attack?.weapon?.base ?? "",
       mastery: d.attack?.weapon?.mastery ?? "",
-      saveAbility: d.save?.ability ?? "",
+      // `check:<skill or ability>`: its targets make that check in the save's place (a longer list is a gap).
+      saveAbility: d.save?.check ? `check:${d.save.check[0] ?? ""}` : d.save?.ability ?? "",
       checkAbility: d.check?.ability ?? "",
       checkSkill: d.check?.skill ?? "",
       checkTool: d.check?.tool ?? "",
@@ -1002,7 +1003,14 @@ const WRITERS = {
     if ( (kind === "save") || (kind === "check") ) {
       const roll: Data = (kindChanged || !next[kind]) ? {} : {...next[kind]};
       if ( kind === "save" ) {
-        if ( set("saveAbility") ) roll.ability = value("saveAbility") || options.abilities?.[0] || "agility";
+        if ( set("saveAbility") ) {
+          const picked = String(value("saveAbility") || options.abilities?.[0] || "agility");
+          const check = picked.startsWith("check:") ? picked.slice("check:".length) : null;
+          // What only a save, or only a check, has leaves with it.
+          for ( const key of check ? ["ability", "abilities", "saveKey", "rollModes", "rollOutcomes"] : ["check"] ) delete roll[key];
+          if ( check ) roll.check = [check];
+          else roll.ability = picked;
+        }
       } else {
         // Blank: the skill's own ability (a skill-only check keeps no ability).
         if ( set("checkAbility") ) {
@@ -1533,7 +1541,7 @@ const GAP_SPEC: GapSpec = {
       triggers: [{on: true, once: true, per: true, action: triggerGaps}]}},
   attack: {type: true, statistic: true, defenseKey: true, proficient: true, ability: (ability: unknown) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: {category: true, base: true, mastery: true, melee: true},
     properties: (properties: string[]) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property)))},
-  save: {ability: true, dc: dcSpec},
+  save: {ability: true, check: (picks: unknown[]) => gapIf(picks.length !== 1), dc: dcSpec},
   check: {ability: true, skill: true, tool: true, contest: {skills: true, tie: true}, dc: dcSpec},
   damage: [{id: true, expression: formulaSpec, damageType: true, provenance: true, saveOutcomePolicy: true}],
   healing: [{id: true, expression: formulaSpec, healingType: true, appliesTo: (who: unknown) => gapIf(who !== "source")}],

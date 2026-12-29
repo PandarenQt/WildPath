@@ -2,6 +2,7 @@ import {
   TARGET_DEFAULT_SELECTION,
   TARGET_OPERATIONS
 } from "../helpers/targeting.mjs";
+import {WILDPATH} from "../config.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
@@ -704,7 +705,8 @@ function comingOutcomes(state, input, services, damageResolution) {
   const sure = Object.fromEntries(Object.entries(durability?.zeroHpByTarget ?? {}).filter(([, rule]) => rule?.mode !== "save"));
   const plans = planned ? zeroHpOutcomes(state, {...input, durability: {...durability, zeroHpByTarget: sure, onReduce: null}}, planned)
     .durabilityResolution.mutationPlans : [];
-  const {successes=[], failures=[]} = state.results?.saveResolution ?? {};
+  // A target's check in the save's place (`save.check`) is no save.
+  const {successes=[], failures=[]} = (input.save?.check ? null : state.results?.saveResolution) ?? {};
   const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
   return target => {
     const health = damagedHealth({mutationPlans: plans}, target);
@@ -2180,6 +2182,7 @@ function createSaveRollStage() {
 function saveRollResolutionRequest(state, input, rollRequest, targets) {
   return rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, rollKind: "save",
     payload: {save: input.save, targets, targeting: input.targeting ?? null, ability: rollRequest.metadata?.saveKey ?? null,
+      ...(input.save?.check ? {check: true} : {}),
       cause: state.actionDefinition?.label ?? null}});
 }
 
@@ -2253,7 +2256,8 @@ function rollModeTargetKey(target) {
  */
 function metamagicSaves(state, input, saveTargets) {
   const save = state.actionDefinition?.save ?? {};
-  if ( !input.save || !saveTargets.length || (!save.heightened && !save.careful && !save.spared) ) return {input};
+  // A target's check in the save's place (`save.check`) is no save for a Metamagic to change.
+  if ( !input.save || input.save.check || !saveTargets.length || (!save.heightened && !save.careful && !save.spared) ) return {input};
   const keyOf = target => rollModeTargetKey(target);
   const shown = saveTargets.filter(target => target?.undisclosed !== true);
   const options = shown.map(target => ({value: keyOf(target), label: target?.name ?? target?.target?.name ?? keyOf(target)}));
@@ -2475,7 +2479,7 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-added-die`, roll, reroll: true, targetKey: key, ...addedByOf(option),
       ...(subtract ? {subtracted: true} : {})}),
-    payment: option.payment ?? optionPayment(option, rollKind, (Number(result.total) || 0) - plus),
+    payment: option.payment ?? optionPayment(option, testKind(input, rollKind), (Number(result.total) || 0) - plus),
     refundOnFail: option.refundOnFail === true};
 }
 
@@ -2555,8 +2559,12 @@ function paysBesideAction(state, input, {payerRef=null, plan=null}) {
     ? ((to - from + cost.to - cost.from) <= input.actorSystem.resources[actorResourceId].value) : ((to - (cost.from - cost.to)) >= 0))));
 }
 
+/** The kind of test a roll is: a save its target makes as an ability check (`save.check`) is a check. */
+const testKind = (input, rollKind) => (((rollKind === "save") && input?.save?.check) ? "check" : rollKind);
+
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
   id="heroic-inspiration", judged=null, automatic=false, critical=false, naturalCritical=false, paid=new Set()}) {
+  const test = testKind(input, rollKind);
   // An option only for one natural (Halfling Luck's 1) is offered only when the d20 shows it.
   const natural = Number(original?.natural ?? original?.die) || 0;
   // A creature's own options (its own offer's, or `failedOnly` beside a monster offer) only when the roll failed; a foe's
@@ -2579,7 +2587,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     const choiceId = requestIdFor(state, round ? `${id}:${key}:${round}` : `${id}:${key}`);
     const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     // The roller's own options ask what its roll came to, with its numbers; an ally's ask in its own words.
-    const outcome = decider.own ? testOutcome(state, offer, {rollKind, failed, judged, roll: original,
+    const outcome = decider.own ? testOutcome(state, offer, {rollKind: test, failed, judged, roll: original,
       gm: (decider.authority?.kind ?? decider.chooser) === ROLL_AUTHORITY.GM}) : null;
     if ( !chosen ) return {wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
@@ -2608,7 +2616,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( !option ) return {};
   // Ring of Evasion: the failed save succeeds instead (`succeed`), with no roll; the save stage keeps it as an override.
   if ( option.succeed ) return {succeed: true, name: option.name ?? null,
-    payment: optionPayment(option, rollKind)};
+    payment: optionPayment(option, test)};
   // Bardic Inspiration adds a die to the roll instead of rolling it again.
   if ( option.addDice ) return addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest, targets, original});
   // Flash of Genius adds a number to the roll (`addFlat`): its natural stays, so it is no critical.
@@ -2618,14 +2626,14 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
       modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
       ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
-      payment: optionPayment(option, rollKind)};
+      payment: optionPayment(option, test)};
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
   // Guardian Emblem: a critical hit is a normal hit instead (`uncritical`), its d20 kept.
   if ( option.forceHit || option.uncritical ) {
     const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...(option.forceHit ? {forcedHit: true} : {notCritical: true})}};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : "uncritical"}`, roll, reroll: true, targetKey: key},
-      payment: optionPayment(option, rollKind)};
+      payment: optionPayment(option, test)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
@@ -2639,7 +2647,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
-      payment: optionPayment(option, rollKind)};
+      payment: optionPayment(option, test)};
   }
   // A reroll may add a bonus (Indomitable: its fighter level), or have its own roll mode (Countercharm: Advantage).
   const rollRequest = makeRollRequest(`${rollKind}-roll:reroll:${key}`, Number(option.bonus) || 0, option.rollMode ?? null);
@@ -2655,7 +2663,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
     rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
-    payment: optionPayment(option, rollKind)};
+    payment: optionPayment(option, test)};
 }
 
 /**
@@ -2970,7 +2978,8 @@ function createSaveOutcomeStage() {
 
       actionResult = addResolutionStep(actionResult, {
         stage: ACTION_RESOLUTION_STAGES.ROLL,
-        events: saveEvents(actionContext, saveResolution),
+        // Nobody saved when they made a check instead (`save.check`): test.resolved tells of it.
+        events: input.save.check ? [] : saveEvents(actionContext, saveResolution),
         consequences: [{
           type: "saveResolved",
           saveResolution
@@ -6550,6 +6559,8 @@ function saveRollMode(save, key, extra=null) {
 
 function saveRollRequestForState(state, input, {target=null, suffix="save-roll", bonus=0, rollMode=null, mode=null}={}) {
   const save = input.save ?? {};
+  // A check in the save's place (`save.check`): what its target rolls, marked so its roller is still the one asked and named.
+  const pick = save.check ? save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.check[0] : null;
   // Each target adds its own save bonus, which the runtime keys by Token.
   const targetBonus = save.modifiersByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))];
   const known = Number.isFinite(targetBonus) ? {known: true, value: targetBonus}
@@ -6561,7 +6572,7 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
-    type: ROLL_TYPES.SAVING_THROW,
+    type: !pick ? ROLL_TYPES.SAVING_THROW : WILDPATH.SKILLS[pick] ? ROLL_TYPES.SKILL_CHECK : ROLL_TYPES.ABILITY_CHECK,
     modifier: modifier.value,
     formula: save.formula ?? save.rollFormula ?? null,
     // Each target rolls with its own advantage or disadvantage, which the runtime keys by Token; a reroll's own mode
@@ -6591,7 +6602,8 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
       // The save its target chose, when it may (a Grapple's Might or Agility).
       saveKey: save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.saveKey ?? save.ability ?? null,
       ability: save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.ability ?? null,
-      dcKey: save.dcKey ?? "save"
+      dcKey: save.dcKey ?? "save",
+      ...(pick ? {rollKind: "check", targetCheck: true, ability: WILDPATH.ABILITIES[pick] ? pick : null, skill: WILDPATH.SKILLS[pick] ? pick : null} : {})
     }
   });
 }

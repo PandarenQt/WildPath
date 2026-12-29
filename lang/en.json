@@ -442,6 +442,7 @@
       "Batch": {
         "Title": "Saving throws",
         "TitleAgainst": "{ability} saving throws against {cause}",
+        "Checks": "Ability checks",
         "Hint": "Type the dice you rolled. Rows left empty are rolled for you.",
         "RollRest": "Roll the rest"
       },
@@ -460,6 +461,8 @@
         "ActionOnto": "{name}: {label} ({target})",
         "Roll": "Enter your roll",
         "Save": "{name}'s saving throw",
+        "CheckWith": "{name}: {ability} check",
+        "CheckAgainst": "{name}: {ability} check against {cause}",
         "SaveWith": "{name}: {ability} saving throw",
         "SaveAgainst": "{name}: {ability} saving throw against {cause}",
         "Draw": "{label}: {name}",
@@ -1272,6 +1275,8 @@
       "Hit": "{name}: {chance}% to hit ({modifier} vs AC {defense}{mode})",
       "Fails": "{name}: {chance}% to fail its {ability} save (DC {dc}, {modifier}{mode})",
       "AlwaysFails": "{name}: fails its {ability} save automatically",
+      "FailsCheck": "{name}: {chance}% to fail its {ability} check (DC {dc}, {modifier}{mode})",
+      "AlwaysFailsCheck": "{name}: fails its {ability} check automatically",
       "Mode": {
         "advantage": ", advantage",
         "disadvantage": ", disadvantage"
@@ -2034,6 +2039,7 @@
         "Attack": "Attack",
         "Save": "Save",
         "Check": "Check",
+        "TargetCheck": "Target's check",
         "Choices": "Choices",
         "Transform": "Transform",
         "Summon": "Summon",
@@ -2347,6 +2353,7 @@
         "Automatic": "Automatic",
         "SaveAbility": "Save",
         "CheckAbility": "Check",
+        "CheckOf": "{name} check",
         "SkillOwn": "The skill's own",
         "Skill": "Skill",
         "Tool": "Tool",

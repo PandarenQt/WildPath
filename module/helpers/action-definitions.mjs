@@ -485,7 +485,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateArea(definition.area, errors, boundTokens(definition));
   if ( !options.areaTrigger ) refuseAreaPathsOutsideTriggers(rawDefinition, errors);
   validateAttack(definition.attack, errors);
-  validateSave(definition.save, errors);
+  validateSave(definition.save, errors, definition.effects);
   validateCheck(definition.check, errors);
   validateDamage(definition.damage, errors);
   validateHealing(definition.healing, errors);
@@ -819,7 +819,7 @@ function withHalfOnSuccess(raw, actor) {
   const halves = domains => (actor?.getRollOutcomes?.(domains, {context: {tags: raw.tags ?? []}}) ?? [])
     .some(outcome => outcome.outcome === "half-on-success");
   let halved = raw;
-  if ( raw?.save && (raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") && halves(["imposed.save"]) ) {
+  if ( raw?.save && !raw.save.check && (raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") && halves(["imposed.save"]) ) {
     halved = {...halved, damage: halved.damage.map(entry => ((entry?.saveOutcomePolicy?.success === "none")
       ? {...entry, saveOutcomePolicy: {...entry.saveOutcomePolicy, success: "half"}} : entry))};
   }
@@ -1366,7 +1366,9 @@ function resolverRequestFromSaveDefinition(saveDefinition, runtimeSave, evaluati
   const bonus = Number(runtimeSave?.dcBonus) || 0;
   const dc = (resolved && bonus && Number.isFinite(resolved.value)) ? {...resolved, value: resolved.value + bonus} : resolved;
   return mergeResolverRequest({
-    saveKey: saveDefinition.saveKey ?? saveDefinition.ability ?? null,
+    saveKey: saveDefinition.saveKey ?? saveDefinition.ability ?? saveDefinition.check?.[0] ?? null,
+    // Its targets make an ability check in its place: nothing that speaks of saves counts for it.
+    ...(saveDefinition.check ? {check: [...saveDefinition.check]} : {}),
     dc,
     dcKey: saveDefinition.dcKey ?? "save",
     policy: saveDefinition.policy ?? {},
@@ -1386,7 +1388,7 @@ export function damageCauses(definition) {
   const attack = definition?.attack;
   return [...new Set([...tags, tags.includes("spell") ? "magical" : null, attack ? "attack" : null, attack?.type, attack?.statistic,
     ((attack?.type === "ranged") && (attack.statistic === "weapon") && !attack.weapon?.melee) ? "ranged-weapon" : null,
-    definition?.save ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
+    (definition?.save && !definition.save.check) ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
     .filter(cause => (typeof cause === "string") && cause))];
 }
 
@@ -2929,9 +2931,21 @@ function validateAttack(attack, errors) {
   }
 }
 
-function validateSave(save, errors) {
+function validateSave(save, errors, effects=[]) {
   if ( !save ) return;
-  if ( !save.ability && !save.saveKey ) {
+  // Each target's ability or skill check in place of a save (`save.check`): the save's own parts have no place beside it.
+  if ( save.check != null ) {
+    const known = pick => Object.hasOwn(WILDPATH.SKILLS, pick) || Object.hasOwn(WILDPATH.ABILITIES, pick);
+    if ( !Array.isArray(save.check) || !save.check.length || !save.check.every(known) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE,
+      "save.check", "save.check lists the skills or abilities each target may check with: [\"athletics\", \"acrobatics\"]."));
+    const saves = ["ability", "abilities", "saveKey", "rollModes", "rollOutcomes"].filter(key => save[key] != null);
+    if ( saves.length ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, `save.${saves[0]}`, `A target's check takes no save.${saves[0]}.`));
+    // An effect repeats a saving throw, which the check can't name.
+    effects.forEach((effect, index) => {
+      if ( (effect?.repeatSave || effect?.repeatOnDamage) && !effect.metadata?.repeatSave?.ability ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE,
+        `effects.${index}.metadata.repeatSave.ability`, "Beside save.check, a repeated save names its own ability."));
+    });
+  } else if ( !save.ability && !save.saveKey ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.ability", "SaveDefinition requires a save ability/key."));
   }
   if ( !save.dc ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.dc", "SaveDefinition requires a DC source."));

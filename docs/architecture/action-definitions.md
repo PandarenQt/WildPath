@@ -1068,6 +1068,14 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 - **Grapple, Shove, Push:** `save.abilities: ["might", "agility"]`. The runtime gives each target the save it is
   likelier to pass against the DC (`bestSaveAbility`: its bonus, cover, roll modes, automatic failures) as
   `save.abilityByTarget`. `targeting.maxSizeAboveSource: 1` refuses a target more than one size larger.
+- **A target's check in a save's place (2026-12-29):** `save: {check: ["athletics", "acrobatics"], dc: {value: 14}}`. Each
+  target makes an ability check with the skill or ability of `check` it is likelier to pass, against the save's DC. The
+  save stages run it: the same prompts, batch window, per-target outcomes and `saveOutcomePolicy`. What speaks of saves
+  never counts for it (owner's decision): save bonuses, Advantage, forced outcomes, Evasion, Legendary Resistance, a
+  cover's bonus, Heightened and Careful Spell, `imposed.save`, endings on `saves`, the `save` damage cause. Its creature's
+  own rules for `check` do, `test.resolved` tells of a `check`, and endings on `checks` answer. `ability`, `abilities`,
+  `rollModes` and `rollOutcomes` are refused beside it, and an effect's repeated save must name its own `ability`. In the
+  Item sheet's Builder it is picked in the Save list ("Athletics check"), one skill or ability; more are Advanced only.
 - **Dash:** a ×2 factor on every Speed, so Exhaustion, Slow and Haste count.
   A flat number of extra feet for each Dash is a Modifier on `speed.dash.feet` (2026-12-25), added to every Speed above 0
   after its factors; a share of the Speed is `speed.dash` itself (0.5: half its Speed more until the effect ends).

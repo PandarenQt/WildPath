@@ -25,6 +25,8 @@ interface ContestEntry {
   readonly succeededInstead?: boolean | null;
   /** What turned it (Ring of Evasion), when a feature or item did. */
   readonly succeededBy?: string | null;
+  /** An ability check its target made in a save's place. */
+  readonly check?: boolean | null;
 }
 
 /**
@@ -233,6 +235,7 @@ function saveOutcome(entry: ContestEntry): CardOutcome {
   const by = textOrNull(entry.succeededBy);
   if ( entry.success && entry.succeededInstead ) return by ? {label: CHAT_OUTCOME_KEYS.succeededInstead, tone: "success", name: by}
     : {label: CHAT_OUTCOME_KEYS.legendaryResistance, tone: "success"};
+  if ( entry.check ) return entry.success ? {label: CHAT_OUTCOME_KEYS.checkSuccess, tone: "success"} : {label: CHAT_OUTCOME_KEYS.checkFailure, tone: "failure"};
   return entry.success
     ? {label: CHAT_OUTCOME_KEYS.saveSuccess, tone: "success"}
     : {label: CHAT_OUTCOME_KEYS.saveFailure, tone: "failure"};
