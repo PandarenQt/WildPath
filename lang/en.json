@@ -40,6 +40,18 @@
         "Name": "One spell slot per turn",
         "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
       },
+      "ExhaustionAtZero": {
+        "Name": "Exhaustion at 0 Hit Points",
+        "Hint": "A house rule. On: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. Off: it gains none, as in the standard rules."
+      },
+      "DeathSaveDC": {
+        "Name": "Death save DC",
+        "Hint": "What a death save must reach to succeed. The standard rules use 10. A natural 1 still counts as two failures, and a natural 20 still brings the creature back with 1 Hit Point."
+      },
+      "ShortRestLimit": {
+        "Name": "Short Rests between Long Rests",
+        "Hint": "A house rule: how many Short Rests a creature can benefit from before it needs a Long Rest. 0 means no limit. Benefits an Action gives without a rest don't count."
+      },
       "ScrollReaders": {
         "Name": "Reading Spell Scrolls",
         "Hint": "Who can read a Spell Scroll: a character with the spell on one of their class's spell lists (the 2024 rules), any spellcaster, or anyone. A spell above the reader's own spells still takes a check. Someone who casts no spells makes it with Intellect.",
@@ -1519,6 +1531,7 @@
       "Price": "Price (GP)"
     },
     "REST": {
+      "NoMoreShort": "{name} has already taken all its Short Rests since its last Long Rest, so this one gives no benefit.",
       "NoBenefit": "{name} has 0 Hit Points, so a rest gives no benefit (its hours still count toward a stable creature's recovery).",
       "Regained": "{name} regains {amount}",
       "InCombat": "{name} can't rest during a fight. The GM can still take the rest.",

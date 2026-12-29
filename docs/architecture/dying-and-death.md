@@ -20,7 +20,7 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
     Endurance does not. A ward one hit of an Action used answers none of its other hits (another ray), though its effect
     is deleted only after the Action.
 - **Death saves.** At the start of each of its turns, a character at 0 health that is neither stable nor
-  dead rolls a d20 against DC 10.
+  dead rolls a d20 against DC 10 (or the world setting Death save DC, `deathSaveDC`, 2026-12-29).
   - A creature lying Unconscious at 0 that no longer makes death saves (a companion no Player controls any more, such as
     a swayed swarm its piper lost: companions.md) dies instead as its turn starts (2026-11-21, Q18.6).
   - The save is an ordinary Action save, so the character's controller rolls it, and Modifiers on `save`
@@ -86,6 +86,8 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
 - **Healing at 0** wakes the creature, and its death saves reset. Hit Points raised from 0 by hand (the sheet, a Token's bar) reset them too,
   in the same write, but wake nobody.
 - **Exhaustion 6** is death.
+- **Exhaustion at 0 (2026-12-29).** With the world setting `exhaustionAtZero` (off by default) a creature that drops to 0 Hit
+  Points without dying gains a level of Exhaustion as it falls Unconscious, unless it is immune (`apply`, foundry-v14-dying).
 - **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:
   "form"`, a possession: classes-and-spellcasting.md) is not put through its own dying rule when damage drops it to
   0. It reverts, getting its own Hit Points back and leaving the form the 0; the form records the hit's damage that

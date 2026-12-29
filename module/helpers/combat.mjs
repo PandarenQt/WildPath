@@ -437,3 +437,6 @@ function normalizeNonNegativeInteger(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? Math.floor(number) : fallback;
 }
+
+/** Why a rest of this kind gives `actor` nothing (Actor#restBenefits), as a text key: no Short Rests left, or 0 Hit Points. */
+export const noRestReason = (actor, recovery) => (actor.restBenefits(recovery, {limited: false}) ? "WILDPATH.REST.NoMoreShort" : "WILDPATH.REST.NoBenefit");

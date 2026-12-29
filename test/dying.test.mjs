@@ -1054,3 +1054,29 @@ test("a creature that can't regain Hit Points stays down when healed, but wakes 
   };
   assert.deepEqual([await wakes({}), await wakes({notHealing: true})], [[1, 2], [0, 0]]);
 });
+
+test("world settings: Exhaustion on dropping to 0 Hit Points, and what a death save must reach", async () => {
+  const settings = values => ({settings: {get: (_scope, key) => values[key]}});
+  const drop = async (values, more={}) => {
+    const hero = Object.assign(creature({health: 5}), more);
+    await dyingRules({game: settings(values)}).dropToZero(hero);
+    return hero.calls.filter(([kind]) => kind === "condition").map(([, id]) => id);
+  };
+  assert.deepEqual(await drop({}), ["unconscious"]);
+  assert.deepEqual(await drop({exhaustionAtZero: true}), ["unconscious", "exhaustion"]);
+  assert.deepEqual(await drop({exhaustionAtZero: true}, {getConditionImmunities: () => ["exhaustion"]}), ["unconscious"]);
+
+  const save = async (values, total) => {
+    const hero = creature({health: 0, saves: {successes: 0, failures: 0}});
+    let asked;
+    const dying = dyingRules({game: settings(values), resolveAction: async () => ({ok: true}), coordinator: {resolveAuthorityAction: async options => {
+      asked = JSON.stringify(options);
+      options.onComplete({state: {status: "completed", results: {saveResolution: {results: [{roll: {die: total, total}}]}}}});
+      return {ok: true};
+    }}});
+    return [(await dying.onTurnStart({combatant: {actor: hero}})).deathSaves, asked];
+  };
+  assert.deepEqual((await save({}, 12))[0], {successes: 1, failures: 0});
+  assert.deepEqual((await save({deathSaveDC: 15}, 12))[0], {successes: 0, failures: 1});
+  assert.deepEqual((await save({deathSaveDC: 15}, 15))[0], {successes: 1, failures: 0});
+});

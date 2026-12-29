@@ -9,7 +9,7 @@ import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
-import {requiresContext, restTags} from "../helpers/combat.mjs";
+import {requiresContext, noRestReason, restTags} from "../helpers/combat.mjs";
 import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
@@ -1533,10 +1533,22 @@ export default class WildPathActor extends Actor {
   }
 
   /**
-   * Whether a rest does this creature any good (Hit Dice included): 2024, it needs at least 1 Hit Point to start one; 2014,
-   * only a Long Rest does.
+   * Whether its Short Rests since its last Long Rest are used up, by the world's limit (setting shortRestLimit; 0: none).
+   * `taken`: whether the last it took was past the limit.
    */
-  restBenefits(recovery) {
+  shortRestsSpent({taken=false}={}) {
+    const limit = shortRestLimit();
+    const had = this.flags?.wildpath?.shortRests ?? 0;
+    return (limit > 0) && (taken ? (had > limit) : (had >= limit));
+  }
+
+  /**
+   * Whether a rest does this creature any good (Hit Dice included): 2024, it needs at least 1 Hit Point to start one; 2014,
+   * only a Long Rest does. A Short Rest past the world's limit gives none either (shortRestsSpent), but for benefits an
+   * Action gives (`limited: false`), and `taken`: for a Short Rest already taken.
+   */
+  restBenefits(recovery, {limited=true, taken=false}={}) {
+    if ( limited && (recovery === "shortRest") && this.shortRestsSpent({taken}) ) return false;
     const health = this.system.resources?.health;
     if ( !health || ((Number(health.value) || 0) >= 1) ) return true;
     return (recovery === "shortRest") && (globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014");
@@ -1558,8 +1570,11 @@ export default class WildPathActor extends Actor {
     const justCast = effect => cast.has(effect);
     const long = recovery === "longRest";
     // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
-    const benefits = Boolean(before) || this.restBenefits(recovery);
-    if ( !benefits ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name})));
+    const benefits = Boolean(before) || this.restBenefits(recovery, {limited: !granted});
+    if ( !benefits ) globalThis.ui?.notifications?.warn?.(noticeText(globalThis.game?.i18n?.format(noRestReason(this, recovery), {name: this.name})));
+    // Short Rests are counted only while the world limits them; one past the limit, once.
+    if ( !granted && (recovery === "shortRest") && (shortRestLimit() > 0)
+      && this.restBenefits(recovery, {taken: true}) ) await this.setFlag("wildpath", "shortRests", (this.flags?.wildpath?.shortRests ?? 0) + 1);
     if ( !granted ) await globalThis.game?.wildpath?.dying?.restHours?.(this, hours);
     if ( !benefits ) return true;
     // An effect that lasts some Long Rests (Resurrection Sickness, a Hit Point drain): one fewer, and it ends at none.
@@ -1583,6 +1598,7 @@ export default class WildPathActor extends Actor {
     // A granted one in a fight gives none of the turn back.
     const recovers = value => (value === recovery) || ((value === "turn") && !granted) || (long && (value === "shortRest"));
     const updates = {};
+    if ( long && !granted && this.flags?.wildpath?.shortRests ) updates["flags.wildpath.shortRests"] = 0;
     // A contagion may hold its Exhaustion through a Long Rest, or its Hit Points too (Sewer Plague's Restlessness).
     const contagions = long ? startedContagions(this) : [];
     const exhausted = this.statuses?.has?.("exhaustion");
@@ -1775,6 +1791,12 @@ function collectRuleElementModifiers(ruleElements, {actor, domains, source, cont
   });
   if ( !result.ok ) brokenRules(actor, source, result);
   return result.modifiers.map(modifier => new WildPathModifier(bindings ? {...modifier, bindings} : modifier, bindings ?? {}));
+}
+
+/** The world's limit on Short Rests between two Long Rests; 0 is none. */
+function shortRestLimit() {
+  const limit = globalThis.game?.settings?.get?.("wildpath", "shortRestLimit");
+  return Number.isInteger(limit) ? limit : 0;
 }
 
 /** Whether a stored modifier is on any of `domains`, or on them all. */

@@ -174,6 +174,26 @@ test("Hit Dice spent after a Party Short Rest are not a second rest; at 0 Hit Po
     await actions.spendHitDice.call(down.sheet, {}, {dataset: {}});
     assert.deepEqual([state(down.actor), labels, warned.length], [[0, 3, 0], [], 2]);
 
+    // A world limit of one Short Rest: the second gives nothing and bars its Hit Dice, until a Long Rest.
+    game.settings.get = (_scope, key) => (key === "shortRestLimit") ? 1 : rulesVersion;
+    warned.length = labels.length = 0;
+    const tired = fighter(1);
+    tired.actor.setFlag = async (_scope, key, value) => { tired.actor.flags = {wildpath: {[key]: value}}; };
+    await actions.rest.call(tired.sheet, {}, {dataset: {recovery: "shortRest"}});
+    await actions.spendHitDice.call(tired.sheet, {}, {dataset: {}});
+    assert.deepEqual([state(tired.actor), labels.length, warned], [[21, 1, 1], 2, []], "the one it took, and its Hit Dice after it");
+    await restParty("shortRest", {actors: [tired.actor], time: null});
+    await actions.spendHitDice.call(tired.sheet, {}, {dataset: {}});
+    assert.deepEqual([state(tired.actor), labels.length, warned], [[21, 1, 1], 2, ["WILDPATH.REST.NoMoreShort:Ana", "WILDPATH.REST.NoMoreShort:Ana"]]);
+    assert.deepEqual([tired.actor.restBenefits("shortRest", {limited: false}), tired.actor.restBenefits("longRest")], [true, true], "not an Action's benefits, nor a Long Rest");
+    let written;
+    tired.actor.update = async updates => { written = updates; };
+    tired.actor.toggleCondition = async () => {};
+    await tired.actor.rest("longRest");
+    assert.equal(written["flags.wildpath.shortRests"], 0);
+    game.settings.get = () => rulesVersion;
+    warned.length = labels.length = 0;
+
     rulesVersion = "2014";
     await actions.rest.call(down.sheet, {}, {dataset: {recovery: "shortRest"}});
     assert.deepEqual([state(down.actor), labels], [[10, 2, 1], ["WILDPATH.SHEET.ShortRest"]], "2014: only a Long Rest asks for 1 Hit Point");

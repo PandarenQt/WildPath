@@ -88,6 +88,9 @@ is made of, beside its class records:
   Spend Hit Dice asks the same without resting, for a Short Rest already taken (Party Rest). At 0 Hit Points a rest gives
   nothing and no Hit Dice are asked for (`Actor#restBenefits`; the 2014 Short Rest is allowed there). Live
   (two browsers): the GM spent 2d10 (10, 8) for 22 at Fortitude +2, and Player1 1d10 for 7 on their own character.
+  **A limit on Short Rests (2026-12-29).** The world setting `shortRestLimit` (0, the default: none) is how many Short Rests a
+  creature benefits from between two Long Rests, counted in `flags.wildpath.shortRests` while it is set (`shortRestsSpent`).
+  One past it warns, gives nothing and bars Spend Hit Dice; benefits an Action gives (`rest`) neither count nor are limited.
 
 - **An NPC's own ability (2026-12-27).** `details.spellcastingAbility` (blank; the NPC sheet's select) is its spellcasting
   ability while no class of its names one: in the prepared `spellcasting.ability`, and for a source snapshot in

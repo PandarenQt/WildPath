@@ -261,6 +261,12 @@ Hooks.once("init", () => {
   // 2024 (Q163, off by default): one spell slot a turn to cast with, Divine Smite included (slotTurnOf).
   setting("oneSpellSlotPerTurn", {type: Boolean, default: false});
 
+  // House rules (normal by default): Exhaustion on dropping to 0 Hit Points and what a death save must reach
+  // (foundry-v14-dying), and how many Short Rests a creature may take between two Long Rests (Actor#restBenefits; 0: any).
+  setting("exhaustionAtZero", {type: Boolean, default: false});
+  setting("deathSaveDC", {type: Number, default: 10, range: {min: 1, max: 30, step: 1}});
+  setting("shortRestLimit", {type: Number, default: 0, range: {min: 0, max: 10, step: 1}});
+
   // Who may read a Spell Scroll (Item#use): a character with its spell on a class's list (2024), any spellcaster, or anyone.
   setting("scrollReaders", {
     type: String,

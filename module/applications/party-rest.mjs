@@ -307,7 +307,7 @@ export async function grantRests({options, state}, {game=globalThis.game, fromUu
     const actor = await fromUuid(uuid);
     const spent = paid.filter(plan => (plan.payerRef ?? options?.actor?.uuid ?? state.source?.actorRef) === uuid)
       .flatMap(({plan}) => (plan?.payments ?? []).map(({resourceId}) => resourceId));
-    if ( actor?.restBenefits?.(definition.rest) && await actor.rest(definition.rest, {granted: spent}) ) rested.push(actor);
+    if ( actor?.restBenefits?.(definition.rest, {limited: false}) && await actor.rest(definition.rest, {granted: spent}) ) rested.push(actor);
   }
   if ( rested.length ) await announceRest(definition.rest, rested, "WILDPATH.REST.Granted");
   return rested;
