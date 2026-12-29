@@ -131,7 +131,8 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
     for ( const key of readableWhiles(kind.split(" ")[0], domain) ) {
       if ( key === "@unarmored" ) continue;
       const own = {...rule, data: {...rule.data, domains: [domain]}, predicate: WHILE_PREDICATES[key]};
-      const {tags=[], ...seen} = facts[key] ?? (key.startsWith("@target:") ? {attack: {targetType: key.slice("@target:".length)}} : {});
+      const {tags=[], ...seen} = facts[key] ?? (key.startsWith("@target:") ? {attack: {targetType: key.slice("@target:".length)}}
+        : key.startsWith("@targetAligned:") ? {attack: {targetAlignment: `lawful ${key.slice("@targetAligned:".length)}`}} : {});
       const held = {attack: {}, ...seen};
       const roll = actor => {
         if ( held.alone ) actor.countCreatures = () => 0;
