@@ -122,13 +122,13 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
   const said = [];
   globalThis.ui = {notifications: {warn: text => said.push(text)}};
-  const read = async ({roll=null, ability="reason", slots=[2], spell=null, configuration=null}={}) => {
+  const read = async ({roll=null, ability="reason", slots=[2], spell=null, configuration=null, readers=null, lists=null}={}) => {
     const [declared, gone, asked] = [[], [], []];
     said.length = 0;
-    globalThis.game = {user: {}, users: {}, i18n: {localize: key => key, format: key => key},
+    globalThis.game = {user: {}, users: {}, ...(readers ? {settings: {get: (_scope, key) => ((key === "scrollReaders") ? readers : null)}} : {}), i18n: {localize: key => key, format: key => key},
       wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}};
     const gear = {id: "gear", system: {quantity: 1}, delete: async () => gone.push("gear")};
-    const definition = spell ?? {schemaVersion: 1, id: "action:fly:scroll", label: "Fly", scroll: true, costs: {allOf: []}, metadata: {spellLevel: 3},
+    const definition = spell ?? {schemaVersion: 1, id: "action:fly:scroll", label: "Fly", scroll: true, costs: {allOf: []}, metadata: {spellLevel: 3, ...(lists ? {spellLists: lists} : {})},
       range: {type: "self"}, targeting: {type: "self"}};
     const actor = {id: "a", uuid: "Actor.a", name: "Ana", type: spell ? "npc" : "character", isOwner: true, effects: [], items: Object.assign([], {get: id => (id === "gear") ? gear : null}),
       statuses: new Set(), system: {spellcasting: {ability, slots}, resources: {}, pools: []},
@@ -150,6 +150,14 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
   assert.deepEqual([able.cast, able.gone, able.asked], [1, 0, []], "a spell of its own level needs no check");
   const unable = await read({ability: ""});
   assert.deepEqual([unable.cast, unable.gone, unable.said], [0, 0, ["WILDPATH.SCROLL.CannotRead"]]);
+  // The GM's setting: the class's list (the default), any spellcaster, or anyone (with Intellect, without a spellcasting ability).
+  const outcome = async options => { const {cast, asked, said} = await read({roll: 13, lists: ["wizard"], ...options}); return [cast, asked[0]?.ability ?? null, said]; };
+  assert.deepEqual(await outcome({}), [0, null, ["WILDPATH.SCROLL.NotOnList"]]);
+  assert.deepEqual(await outcome({readers: "classList"}), [0, null, ["WILDPATH.SCROLL.NotOnList"]]);
+  assert.deepEqual(await outcome({readers: "caster"}), [1, "reason", []]);
+  assert.deepEqual(await outcome({readers: "caster", ability: ""}), [0, null, ["WILDPATH.SCROLL.CannotRead"]]);
+  assert.deepEqual(await outcome({readers: "anyone"}), [1, "reason", []]);
+  assert.deepEqual(await outcome({readers: "anyone", ability: "", slots: []}), [1, "intellect", []], "its check stays");
   // Create Undead's level 6 scroll brings Ghouls but no Mummy, which is refused before the check that could lose it.
   const spell = scrollDefinition(srdItem("create-undead-animate-corpses").system.definition);
   const raise = creature => read({roll: 1, spell, configuration: {choices: {
@@ -158,4 +166,15 @@ test("a scroll above its reader's spells is kept on a passed check, gone on a fa
   assert.deepEqual([mummy.cast, mummy.gone, mummy.asked, mummy.said], [0, 0, [], ["WILDPATH.REFUSAL.SummonsNothing"]]);
   const ghoul = await raise("Ghoul");
   assert.deepEqual([ghoul.asked.length, ghoul.gone], [1, 1], "one that comes is read as ever");
+});
+
+test("a scroll read by a creature that casts no spells reads its spellcasting modifier from Intellect", async () => {
+  const {actionDefinitionFromAction} = await import("../module/helpers/action-definitions.mjs");
+  const read = (spellcasting, scroll) => {
+    const actor = {items: [], effects: [], system: {spellcasting, abilities: {intellect: {value: 16}}}};
+    const {definition} = actionDefinitionFromAction({id: "mend", type: "action", name: "Mend", actor, system: {active: true, ruleElements: [], definition: {schemaVersion: 1,
+      id: "action:mend", tags: ["spell"], costs: {allOf: []}, targeting: {type: "self"}, healing: [{expression: {type: "spellcasting-modifier"}}], ...(scroll ? {scroll: true} : {})}}});
+    return definition.healing[0].expression.ability ?? null;
+  };
+  assert.deepEqual([read({ability: ""}, true), read({ability: "wits"}, true), read({ability: ""}, false)], ["intellect", null, null]);
 });

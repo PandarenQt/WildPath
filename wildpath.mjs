@@ -261,6 +261,14 @@ Hooks.once("init", () => {
   // 2024 (Q163, off by default): one spell slot a turn to cast with, Divine Smite included (slotTurnOf).
   setting("oneSpellSlotPerTurn", {type: Boolean, default: false});
 
+  // Who may read a Spell Scroll (Item#use): a character with its spell on a class's list (2024), any spellcaster, or anyone.
+  setting("scrollReaders", {
+    type: String,
+    choices: {classList: "WILDPATH.SETTINGS.ScrollReaders.ClassList", caster: "WILDPATH.SETTINGS.ScrollReaders.Caster",
+      anyone: "WILDPATH.SETTINGS.ScrollReaders.Anyone"},
+    default: "classList"
+  });
+
   // Level advancement (2024): by experience points, awarded when a combat ends, or by the GM's milestones.
   setting("advancement", {
     type: String,

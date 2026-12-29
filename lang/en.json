@@ -40,6 +40,13 @@
         "Name": "One spell slot per turn",
         "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
       },
+      "ScrollReaders": {
+        "Name": "Reading Spell Scrolls",
+        "Hint": "Who can read a Spell Scroll: a character with the spell on one of their class's spell lists (the 2024 rules), any spellcaster, or anyone. A spell above the reader's own spells still takes a check. Someone who casts no spells makes it with Intellect.",
+        "ClassList": "Characters with the spell on their class's list",
+        "Caster": "Any spellcaster",
+        "Anyone": "Anyone"
+      },
       "BatchSaves": {
         "Name": "Several saves at once",
         "Hint": "When you roll saves for several creatures at once (a Fireball on your monsters): one window to type some and roll the rest, or every save rolled for you. One save is asked for on its own.",

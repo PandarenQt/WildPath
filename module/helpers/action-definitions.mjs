@@ -1008,14 +1008,22 @@ function withFreeCasts(raw, item) {
     levelByResourceId: {...(entry.levelByResourceId ?? {}), ...Object.fromEntries(capabilities.map(capability => [capability, level]))}}))};
 }
 
+/** The ability of a Spell Scroll's reader that casts no spells, where the table lets anybody read one (`scrollReaders`). */
+export const SCROLL_ABILITY = "intellect";
+
+/** A creature's spellcasting ability: its class's, else an NPC's own; "" or null without one. */
+export const spellcastingAbilityOf = actor => actor?.system?.spellcasting?.ability || actor?.system?.details?.spellcastingAbility || null;
+
 /**
  * A spell a feature gave its creature, cast with the feature's own ability (`flags.wildpath.castingAbilities` on the
  * granting feature: Magic Initiate's Intelligence, Wisdom or Charisma): the best of them, for its spell attack, its save DC
- * and every spellcasting modifier in it that names no ability or class of its own, and every `ability: "spellcasting"`.
+ * and every spellcasting modifier in it that names no ability or class of its own, and every `ability: "spellcasting"`. A
+ * Spell Scroll read by a creature with no spellcasting ability is cast with Intellect (SCROLL_ABILITY).
  */
 export function withGrantedCastingAbility(raw, item) {
   const grantedBy = item?.flags?.wildpath?.grantedBy;
-  const abilities = grantedBy ? [...(item.actor?.items ?? [])].find(entry => entry?.id === grantedBy)?.flags?.wildpath?.castingAbilities : null;
+  const given = grantedBy ? [...(item.actor?.items ?? [])].find(entry => entry?.id === grantedBy)?.flags?.wildpath?.castingAbilities : null;
+  const abilities = given ?? ((raw?.scroll && item?.actor && !spellcastingAbilityOf(item.actor)) ? [SCROLL_ABILITY] : null);
   if ( !raw || !Array.isArray(abilities) || !abilities.length || !(raw.tags ?? []).includes("spell") ) return raw;
   const score = ability => Number(item.actor?.system?.abilities?.[ability]?.value) || 0;
   const ability = abilities.reduce((best, entry) => ((score(entry) > score(best)) ? entry : best));

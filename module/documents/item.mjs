@@ -1,5 +1,5 @@
 import {buildFoundryActionUseIntent, foundryCanCommitLocallyForIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
-import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget, SCROLL_ABILITY, spellcastingAbilityOf} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
@@ -248,14 +248,16 @@ export default class WildPathItem extends Item {
 
   /** Whether its creature reads a Spell Scroll's spell: false when it can't, or its check fails (the scroll then crumbles). */
   async #readScroll(definition) {
-    const ability = this.actor.system?.spellcasting?.ability || this.actor.system?.details?.spellcastingAbility || null;
+    // Who may read one is the GM's setting; without a spellcasting ability, one anybody may read is read with Intellect.
+    const readers = globalThis.game?.settings?.get?.("wildpath", "scrollReaders") ?? "classList";
+    const ability = spellcastingAbilityOf(this.actor) || ((readers === "anyone") ? SCROLL_ABILITY : null);
     const level = spellLevelOf(definition);
     if ( !ability ) {
       globalThis.ui?.notifications?.warn?.(noticeText(game.i18n.format("WILDPATH.SCROLL.CannotRead", {name: this.actor.name})));
       return false;
     }
     // 2024: "If the spell is on your class's spell list".
-    if ( (this.actor.type === "character") && !onSpellList(this.actor, definition) ) {
+    if ( (readers === "classList") && (this.actor.type === "character") && !onSpellList(this.actor, definition) ) {
       globalThis.ui?.notifications?.warn?.(noticeText(game.i18n.format("WILDPATH.SCROLL.NotOnList", {name: this.actor.name})));
       return false;
     }

@@ -242,6 +242,12 @@ Trickster: a subclass whose spellcasting progression is `third`) reads from the 
 character is not checked (a stat block's spellcasting has no class). A check closed unrolled (physical dice) keeps the
 scroll, unread (2026-10-23).
 
+**Who reads one (2026-12-29).** The `scrollReaders` world setting: `classList` (the default, the rule above), `caster` (any
+creature with a spellcasting ability, whatever its lists) or `anyone`. The check for a spell above its reader's own stays in
+all three. With `anyone`, a creature with no spellcasting ability has no spells of its own, so it checks for every scroll but
+a cantrip's, with Intellect (`SCROLL_ABILITY`), and casts with it too (`withGrantedCastingAbility`): a spellcasting modifier
+in the spell reads it.
+
 Live (14.369): a non-caster couldn't read a Guiding Bolt scroll; a 1st-level Wizard read it (1d20 + 5) and it crumbled;
 a Hold Person scroll's DC 12 check failed (8), and the scroll was gone.
 
