@@ -373,7 +373,7 @@ test("Initiative with physical dice: the roller types the d20 and its modifier i
     async updateEmbeddedDocuments(...args) { written.push(args); }});
   await combat.rollInitiative(["ada", "bo"]);
   assert.deepEqual(asked.map(request => [request.type, request.formula]), [["initiative", "1d20 + 3"], ["initiative", "1d20"]]);
-  assert.deepEqual(written, [["Combatant", [{_id: "ada", initiative: 15}], {turnEvents: false}]], "Bo's closed prompt rolls nothing");
+  assert.deepEqual(written, [["Combatant", [{_id: "ada", initiative: 15}], {turnEvents: false, wildpath: {initiativeNaturals: {ada: 12}}}]], "the event is told the d20; Bo's closed prompt rolls nothing");
   assert.deepEqual([posted[0].formula, posted[0].total], ["1d20 + 3", 15], "the typed roll's card shows its entered d20 and modifier");
   assert.deepEqual(created[0].data.map(message => message.flags), [{core: {initiativeRoll: true}}], "a Portent may replace its d20");
 

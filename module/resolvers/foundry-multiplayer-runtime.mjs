@@ -106,6 +106,7 @@ import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefini
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
+import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
@@ -553,7 +554,7 @@ export function registerFoundryV14MultiplayerResolution({
     // Only an initiative set where there was none (Combatant#_preUpdate): a GM's later edit or a Portent refills nothing.
     if ( !options?.wildpath?.initiativeRolled?.[combatant.id] ) return;
     void automation.dispatch("initiative.rolled", {actor: combatant.actor, token: combatant.token,
-      data: {initiative: changed.initiative}}).catch(stepFailed("Initiative"));
+      data: {initiative: changed.initiative, natural: options.wildpath.initiativeNaturals?.[combatant.id] ?? null}}).catch(stepFailed("Initiative"));
   });
   const refill = combatants => refillAfterEncounter(combatants, {game}).catch(stepFailed("RefillTurn"));
   const settle = (combat, removed=null) => settleRoundEffects(combat, {removed, game}).catch(stepFailed("EffectEnded"));
@@ -1458,13 +1459,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // What the attack's rules see of each target, worked out once.
   const seenBySource = new Map();
   const seenOf = entry => {
-    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor));
+    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action}));
     return seenBySource.get(entry);
   };
   // 2024: underwater, a weapon's attack beyond its normal range misses by itself, so it is refused before it costs anything.
   if ( underwaterContext(sourceToken, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
     seenOf(entry).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
-  const attackRollModeSourceList = definition?.attack ? [...foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, seenOf}),
+  const attackRollModeSourceList = definition?.attack ? [...foundryAttackRollModeSources({actor, action, definition, targetEntries, seenOf}),
     ...((untargeted === "unseen") ? ["disadvantage"] : [])] : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
@@ -1475,7 +1476,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const spentTags = rays ? actionCompletedEvent({state: {actionDefinition: definition, configuration: configured}}).tags : [];
   const attackRollModeSourcesByTarget = rays
     ? Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
-      foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], sourceToken, seenOf})
+      foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf})
         .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
   // With no confirmed target its rays share their attacker's own (no Token id: instanceRollMode).
   if ( rays && untargeted ) attackRollModeSourcesByTarget[""] = attackRollModeSourceList
@@ -3195,17 +3196,12 @@ export async function endEarlierConcentration({options, state}={}, {fromUuid=glo
  * each cancel. Predicates see `attack.type` and `attack.adjacent` (the attacker within 5 ft).
  */
 /** Each source of an attack's Advantage or Disadvantage against its first target (a reroll adds one more). */
-function foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, counts, seenOf}) {
+function foundryAttackRollModeSources({actor, action, definition, targetEntries, seenOf}) {
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
   const ability = attackAbility(actor, definition.attack, {tags: definition.tags ?? []});
   // Its rules see all its damage rules do (attackTags: a spell attack, its weapon and the weapon's kind).
-  const seen = seenOf(target);
-  const context = {...seen, attack: {...seen.attack}, tags: attackTags(actor, definition, {item: action, ability}).tags};
-  // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
-  // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
-  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}),
-    longRangeContext(definition, context.attack.distance ?? null), underwaterContext(sourceToken, definition));
+  const context = {...seenOf(target), tags: attackTags(actor, definition, {item: action, ability}).tags};
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 
@@ -3291,14 +3287,22 @@ export function targetBloodied(actor) {
   return (Number(health?.max) > 0) && ((Number(health.value) || 0) <= (Number(health.max) / 2));
 }
 
-function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
+/**
+ * What the rules of `definition`'s attack see of its target `entry` (attackFacts), its bonuses, damage and roll modes alike:
+ * also a ranged one beside an enemy (closeCombatContext, `counts` leaving out foes), beyond its normal range, or underwater.
+ */
+function attackContext(definition, spatial, entry, game, sourceToken, attacker=null, {item=null, counts}={}) {
   const token = entry ? resolveFoundryTargetToken({actor: entry.actor, hint: entry.hint, game,
     preferredSceneId: sourceToken?.parent?.id ?? null}) : null;
   const source = spatial?.context?.sourceFootprint ?? null;
   const footprint = source && token?.parent
     ? createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToSpace(token) : null;
   const distance = footprint?.ok ? feetApart(source, footprint.footprint, spatial.context.gridDistance) : null;
-  return attackFacts({type, attacker, target: entry?.actor ?? null, attackerToken: sourceToken, targetToken: token, distance, game});
+  const facts = attackFacts({type: definition.attack?.type ?? null, attacker, target: entry?.actor ?? null, attackerToken: sourceToken,
+    targetToken: token, distance, game});
+  if ( definition.attack ) Object.assign(facts.attack, closeCombatContext(sourceToken, {item, definition, counts}),
+    longRangeContext(definition, distance), underwaterContext(sourceToken, definition));
+  return facts;
 }
 
 /**
@@ -3332,17 +3336,38 @@ export function attackFacts({type, attacker, target, attackerToken, targetToken,
     targetFlying: inTheAir(targetToken),
     // ... and what attacks it (Protection from Evil and Good).
     attackerType: attacker?.system?.details?.type || null, attackerSubtype: attacker?.system?.details?.subtype || null,
+    // Their sizes, and how many sizes larger the target is than its attacker (below 0: smaller).
+    ...sizeFacts(attackerToken, targetToken),
+    // Whether the target concentrates on anything.
+    targetConcentrating: Boolean(target) && (sustainedEffects(target, game).length > 0),
+    // Whether the attacker made an attack roll before this one this combat turn, as `requires` reads it.
+    attackedThisTurn: requiresContext(attacker, {game}).attackedThisTurn,
     // The feet the attacker has moved straight toward it this turn.
     movedToward: movedToward(attackerToken, targetToken),
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
     ...combatTurnContext(attackerToken, targetToken, game),
     // The attacker's own turn, and the target's side, immunities and place.
     ...targetFacts(attackerToken, targetToken, {attacker, target, game})},
-    // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
-    related: {target},
+    // Its two creatures as related ones (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
+    related: {target, attacker},
     // How many enemies stand near the attacker (`enemiesWithin.10`).
     enemiesWithin: enemiesWithin(attackerToken),
     ...sunlightContext(attackerToken), ...environmentContext(attackerToken), ...fearContext(attackerToken)};
+}
+
+/** `attackerSize`, `targetSize` and `targetLargerBy`, by their Tokens' sizes; nothing for a creature with no Token. */
+function sizeFacts(attackerToken, targetToken) {
+  const [attackerSize, targetSize] = [attackerToken, targetToken].map(token => (token ? foundryTokenCreatureSize(token) : null));
+  const rank = size => CREATURE_SIZE_ORDER.indexOf(size);
+  return {...(attackerSize ? {attackerSize} : {}), ...(targetSize ? {targetSize} : {}),
+    ...((attackerSize && targetSize) ? {targetLargerBy: rank(targetSize) - rank(attackerSize)} : {})};
+}
+
+/** The damage types `actor`'s `kind` ("resistances", "immunities") covers, as facts (`{fire: true}`); one only `from` some causes is left out. */
+function damageTypeFacts(actor, kind, token) {
+  const entries = (actor?.getDamageProfile?.({token})?.[kind] ?? []).filter(entry => !entry.from?.length && !entry.wholeHit);
+  return Object.fromEntries(DAMAGE_TYPES.filter(type => entries.some(entry => !entry.damageTypes?.length || entry.damageTypes.includes(type)))
+    .map(type => [type, true]));
 }
 
 /**
@@ -4018,7 +4043,11 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   // `save.distance`: feet from the saver to the Action's user (absent when not measured); `save.immune`: the conditions the
   // saver can't be given by that user (`save.immune.charmed`).
   const distance = (token?.parent && sourceToken && (token.parent === sourceToken.parent)) ? tokenDistance(token, sourceToken) : null;
+  // `save.fromSaver`: the conditions the Action's user bears from the saver. `save.resists.<type>`, `save.immuneTo.<type>`: the damage types
+  // the saver has Resistance or Immunity to, worked out when read.
   return {context: {save: {ability, fighting, allied, ...(Number.isFinite(distance) ? {distance} : {}), immune: conditionImmunityFacts(saver, source), fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
+    fromSaver: (saver && source) ? conditionsFrom(source, saver, game) : {},
+    get resists() { return damageTypeFacts(saver, "resistances", token?.document ?? token); }, get immuneTo() { return damageTypeFacts(saver, "immunities", token?.document ?? token); },
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
@@ -4100,10 +4129,10 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     return entries.flatMap(entry => {
       const armor = resolveActorDefense(entry.actor, defenseKey, {tags})?.value;
       if ( !Number.isFinite(armor) ) return [];
-      const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
+      // Close combat counts only the foes the user may be told of, while the roll itself counts a GM-hidden one.
+      const seen = attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, counts: foe => seenBy(user, foe)});
       const seenOf = () => seen;
-      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], sourceToken, seenOf,
-        counts: foe => seenBy(user, foe)});
+      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf});
       const rollMode = combineRollModes(sources);
       // As the attack itself is worked out against this target: the attacker's Modifiers that read it, high ground, the
       // target's own Modifiers on attacks against it, and its cover, which raises its AC.

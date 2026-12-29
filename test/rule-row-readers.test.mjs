@@ -105,7 +105,8 @@ test("every domain an aura's row offers reaches the creature in the aura", () =>
 
 test("each \"while\" a row offers on attacks is seen by every reader of an attack", () => {
   const facts = {"@magical": {tags: ["magical"]}, "@allyNearTarget": {attack: {allyNearTarget: true}}, "@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true},
-    "@targetFlying": {attack: {targetFlying: true}}, "@enemiesNear": {enemiesWithin: {5: 2}},
+    "@targetFlying": {attack: {targetFlying: true}}, "@targetConcentrating": {attack: {targetConcentrating: true}}, "@targetLarger": {attack: {targetLargerBy: 1}},
+    "@firstAttack": {attack: {attackedThisTurn: false}}, "@enemiesNear": {enemiesWithin: {5: 2}},
     "@day": {worldHour: 12}, "@night": {worldHour: 23},
     "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
   for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage)(\.|$)/.test(entry.domain)) ) {

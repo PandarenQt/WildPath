@@ -3,13 +3,13 @@ import {ENTITY_REF_KINDS, parseEntityRef} from "./entity-refs.mjs";
 
 /**
  * A rule's related creatures (docs/architecture/rule-elements.md "Related creatures"): the creature that gave the effect
- * carrying the rule (`giver`), the creature that summoned the rule's own creature (`summoner`) and, in an attack's
- * context only, the creature it attacks (`target`). Predicates (`related`) and ValueExpressions (`type: "related"`) read
+ * carrying the rule (`giver`), the creature that summoned the rule's own creature (`summoner`), the one it rides (`mount`)
+ * and, in an attack's context only, the creature it attacks (`target`) and the one attacking (`attacker`). Predicates (`related`) and ValueExpressions (`type: "related"`) read
  * them in every rule, so a rule can depend on another creature's features, statuses, pools or statistics without a lookup
  * of its own. This module imports no rules code: predicates.mjs reads it.
  */
-export const RELATED_CREATURES = Object.freeze(["giver", "summoner", "target"]);
-/** The related creatures an automatic Trigger can act as (`actsFor`): an attack's target is no rule's own. */
+export const RELATED_CREATURES = Object.freeze(["giver", "summoner", "mount", "target", "attacker"]);
+/** The related creatures an automatic Trigger can act as (`actsFor`): a mount and an attack's creatures are no rule's own. */
 export const ACTING_CREATURES = Object.freeze(["giver", "summoner"]);
 
 /**
@@ -66,6 +66,11 @@ export function summonTokenOf(actor, game=globalThis.game) {
   return actor ? (tokensOf(actor, game).find(summonerUuid) ?? null) : null;
 }
 
+/** The Actor `actor`'s Token rides (`flags.wildpath.mount`, foundry-v14-mounts), on any Scene, or null. */
+function mountedOn(actor, game) {
+  return tokensOf(actor, game).map(token => token.parent?.tokens?.get?.(token.flags?.wildpath?.mount)?.actor).find(Boolean) ?? null;
+}
+
 /**
  * The uuids of the creatures that control `token`'s (`system.companion.controllers`). One V14 has not built yet
  * (`isLazyDelta`) is read from its stored data: asking every Token of the world for its Actor builds them all at once.
@@ -112,6 +117,7 @@ export function relatedCreature(creature, context={}, {fromUuidSync=globalThis.f
     return effect ? effectGiverActor(effect, fromUuidSync, game) : null;
   }
   if ( creature === "summoner" ) return summonerOf(context?.actor, {fromUuidSync, game});
+  if ( creature === "mount" ) return context?.actor ? mountedOn(context.actor, game) : null;
   return null;
 }
 

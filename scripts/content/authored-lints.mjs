@@ -1,6 +1,6 @@
 import {WILDPATH} from "../../module/config.mjs";
 import {EFFECT_ENDINGS} from "../../module/helpers/action-builder.mjs";
-import {EFFECT_ENDS_WHEN, normalizeActionDefinition} from "../../module/helpers/action-definitions.mjs";
+import {CREATURE_SIZE_ORDER, EFFECT_ENDS_WHEN, normalizeActionDefinition} from "../../module/helpers/action-definitions.mjs";
 import {CREATURE_TYPE_IDS, DAMAGE_DOMAINS} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 
@@ -47,13 +47,13 @@ const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "r
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"];
 const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], becameBloodied: ["damage.subjected"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "concentration"].map(fact => [fact, ["test.resolved"]])),
-  ...Object.fromEntries(["success", "natural", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS};
+  ...Object.fromEntries(["success", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), natural: ["test.resolved", "deathSave.resolved", "initiative.rolled"], ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS};
 /** Tags an Action has where rules select it (actionTags), which a reaction's event does not carry: it has the definition's own, and what its attack shows. */
 const NOT_EVENT_TAGS = /^(?:id|attack|cost|range):/;
 const eventFact = path => (/^event\.data\.(?:relations\.\{self\}\.)?(\w+)/.exec(path)?.[1]);
 /** Facts of one of a few words: compared with another, they never hold. */
 const FACT_WORDS = [[/^event\.data\.test$/, ["check", "save", "attack"]], [/^event\.data\.ability$/, Object.keys(WILDPATH.ABILITIES)], [/^event\.data\.skill$/, Object.keys(WILDPATH.SKILLS)], [/^event\.data\.reason$/, ["dropped", "left"]],
-  [/^event\.data\.endedBy$/, [...EFFECT_ENDS_WHEN, ...EFFECT_ENDINGS, "repeatSave"]], [/(?:^|\.)(?:target|source|attacker|saver)Type$/, [...CREATURE_TYPE_IDS, "object"]]];
+  [/^event\.data\.endedBy$/, [...EFFECT_ENDS_WHEN, ...EFFECT_ENDINGS, "repeatSave"]], [/(?:^|\.)(?:target|source|attacker|saver)Type$/, [...CREATURE_TYPE_IDS, "object"]], [/^(?:attack\.(?:target|attacker)|save\.saver)Size$/, CREATURE_SIZE_ORDER]];
 const neverSaid = value => some(value, ({equals, oneOf}) => [equals && [equals.path, [equals.value]], oneOf && [oneOf.path, listed(oneOf.values)]].some(asks => { const words = asks && FACT_WORDS.find(([path]) => path.test(asks[0]))?.[1];
   return words && asks[1].some(word => (typeof word === "string") && !word.includes("{{") && !words.includes(word)); }));
 /** `value` without the rules it gives: those answer events of their own. */
@@ -114,7 +114,7 @@ export const LINTS = [
   {says: "a Modifier's number is its value or valueExpression, and its kind modifierType: without a number it never counts", rule: ({type, data}) => (type === "Modifier") && [data.value, data.valueExpression, data.expression].every(value => value == null)},
   {says: `its event does not tell this fact: ${Object.entries(EVENT_FACTS).map(([fact, events]) => `${fact} is told by ${events.join(", ")}`).join("; ")}`, rule: ({type, data}) => (type === "Trigger") && readsPath(asked(data), path => { const fact = eventFact(path);
     return Object.hasOwn(EVENT_FACTS, fact ?? "") && !EVENT_FACTS[fact].includes(data.event); })},
-  {says: "this fact never has that value: event.data.test is check, save or attack, event.data.reason dropped or left, event.data.endedBy an endsWhen value or repeatSave, and an ability, a skill or a creature type is one of this system's ids", rule: ({data, predicate}) => neverSaid([predicate, asked(data)])},
+  {says: "this fact never has that value: event.data.test is check, save or attack, event.data.reason dropped or left, event.data.endedBy an endsWhen value or repeatSave, and an ability, a skill, a size or a creature type is one of this system's ids", rule: ({data, predicate}) => neverSaid([predicate, asked(data)])},
   {says: "a reaction does not know firstTurn or damaged: for its first turn write data.ownTurn with the predicate round 1", rule: value => reaction(value) && readsPath(asked(value.data), path => /^(?:firstTurn|damaged)$/.test(path))},
   {says: "only a reaction knows round, targetType, targetSubtype, sourceType, sourceSubtype and targetHealth: ask event.data here, or firstTurn", rule: value => automation(value) && readsPath(asked(value.data), path => /^(?:round$|(?:target|source)(?:Sub)?[tT]ype$|targetHealth\.)/.test(path))},
   {says: "a roll's rule does not know this: firstTurn, the subtypes and movedToward are attack.<fact> here, round attack.round, and damaged, toTarget and toSource are not told", rule: ({type, data, predicate}) => ["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)

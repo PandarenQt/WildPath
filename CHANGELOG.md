@@ -139,6 +139,8 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - Older worlds are cleaned once of an ownership setting that shut players out of creatures they had controlled. Nobody gets more access by it.
 - Passing time and resting no longer load every unlinked creature on every map.
 - The guide has a page for macros and modules, and lists every setting.
+- Homebrew rules on attacks can ask for both creatures' sizes, whether the target is concentrating, whether it is the attacker's first attack this turn, and anything about the attacker or a creature's mount. "The target is concentrating", "the target is larger than the attacker" and "it is the attacker's first attack this turn" are new choices under While.
+- Homebrew rules on saves can ask which damage types the creature resists or is immune to, and a Trigger on rolled Initiative can ask for the number on the d20.
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 
 ## 0.11.1 (2026-12-28)

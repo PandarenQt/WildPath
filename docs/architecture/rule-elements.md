@@ -293,7 +293,10 @@ through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) ins
 - `summoner`: the creature that summoned the rule's own creature, named by its Token's summon link
   (`flags.wildpath.summon.casterUuid`); none for a creature placed by hand;
 - `target` (2026-12-06, gap cluster pred-facts): the creature an attack is against, which an attack's context passes
-  (`related.target`: an Action's own attack, its first target's, and a reaction's attack); none in any other rule.
+  (`related.target`: an Action's own attack, its first target's, and a reaction's attack); none in any other rule;
+- `attacker` (2026-12-29): the creature making that attack, so a rule on attacks against its bearer (`attacked`) reads it;
+- `mount` (2026-12-29): the creature the rule's own creature rides (its Token's `flags.wildpath.mount`). `{related: {creature:
+  "mount", predicate: {}}}` is "while mounted", also inside another `related`. Read as a roll is made; mounting prepares nothing again.
 
 Two parts read them, in every rule whose context names its creature (`actor`) and its carrier (a Trigger's `owner`, or
 the rule's `source`, the uuid of its Item or effect, as an Actor's rules and Modifiers carry it, or a rule element's
@@ -301,7 +304,7 @@ emitted Modifier through its source's `parent`): Modifiers, roll modes, extra da
 values (an ArmorClass value, a GrantResource maximum: `evaluateRuleElement` gives its handler the rule's `source` as it
 gives its predicate) and the rest. A caller that knows them better passes `related: {giver?, summoner?}` (an Actor,
 null, or a function giving one when first read).
-- The predicate `{related: {creature: "giver" | "summoner" | "target", predicate}}` holds when `predicate` holds for that creature,
+- The predicate `{related: {creature: "giver" | "summoner" | "mount" | "target" | "attacker", predicate}}` holds when `predicate` holds for that creature,
   judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
   `actor.system.*`; its statuses as `hasCondition`; `distance`, below). It fails with no such creature; an unknown
   creature or a malformed inner predicate is invalid. Like `all`, it stands alone in its object.
@@ -410,6 +413,15 @@ included, also has:
     its own turn counts too.
   - `attack.targetSubtype` and `attack.attackerSubtype` beside the types (`system.details.subtype`, null when empty), and
     `save.sourceSubtype` beside `save.sourceType`.
+- **More roll facts (2026-12-29)**, all read live:
+  - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
+    below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
+    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`);
+  - a save: `save.resists.<type>` and `save.immuneTo.<type>` (the saver's Resistance and Immunity to that damage type; one it has
+    only `from` some causes is left out) and `save.fromSaver.<condition>` (what the Action's user bears from the saver);
+  - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).
+  - An attack's Modifiers, extra damage and outcomes see `attack.longRange`, `attack.enemyNear`, `attack.enemyNearIgnored` and
+    the underwater facts too, which only its roll modes saw before.
 - **`classLevel`** (lane "economy") is a predicate on the rule's creature: `{classLevel: {class: "<class id>", atLeast?:
   number, atMost?: number}}`, at least 1 level when unsaid, read as the `class-level` value reads it; a creature without
   the class fails, a bad shape is invalid. It works wherever `hasFeature` does, inside `related` too (the giver's level).

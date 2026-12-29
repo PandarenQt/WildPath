@@ -120,6 +120,9 @@ export const CREATURE_TYPE_IDS = Object.freeze(["aberration", "beast", "celestia
  */
 export const TARGET_PREDICATES = Object.freeze({
     "@targetFlying": { equals: { path: "attack.targetFlying", value: true } },
+    "@targetConcentrating": { equals: { path: "attack.targetConcentrating", value: true } },
+    "@targetLarger": { atLeast: { path: "attack.targetLargerBy", value: 1 } },
+    "@firstAttack": { equals: { path: "attack.attackedThisTurn", value: false } },
     "@targetMetal": { related: { creature: "target", predicate: { wearing: { metal: true } } } },
     "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
     ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))

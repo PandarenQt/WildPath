@@ -186,6 +186,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     movementTurn: movementTurn(actor, {game}),
     // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
     firstTurn: runningTurnOf(actor, fight) && (fight.round === 1),
+    // Whether it is first in that combat's Initiative order.
+    firstInOrder: Boolean(fight?.turns?.[0]) && (combatantActorUuid(fight.turns[0]) === actor?.uuid),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one
     // (`controller.ownTurn`), so a spectral pack's free move waits for its caster to have moved on its own turn (Q33).
     ...(controller ? {controller: {actorSystem: controller.system ?? null, ownTurn: runningTurnOf(controller, fightOf(controller, game))}} : {})};
