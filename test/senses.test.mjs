@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {bestSenses, onGround, perceives, obscured, brightestLight} from "../module/helpers/senses.mjs";
-import {applySensesToToken, registerDarknessSight, attackSight, applyLightToToken, ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
-import {rollModesFromRuleElements, grantedLightsFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
+import {applySensesToToken, registerDarknessSight, registerLimitedSenses, attackSight, applyLightToToken, ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
+import {rollModesFromRuleElements, grantedLightsFromRuleElements, grantedSensesFromRuleElements, unseenByFromRuleElements, evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {combineRollModes} from "../module/helpers/rolls.mjs";
 import {WILDPATH} from "../module/config.mjs";
 
@@ -188,4 +188,41 @@ test("GrantSense add lengthens a sense its creature has from elsewhere, and give
   assert.deepEqual(rule(add("darkvision", 60)).contributions.senses.map(({sense, range, add}) => ({sense, range, add})), [add("darkvision", 60)]);
   assert.equal("add" in rule({sense: "darkvision", range: 60}).contributions.senses[0], false);
   assert.deepEqual([rule({...add("darkvision", 60), add: "yes"}).ok, rule(add("blindBeyond", 60)).ok], [false, false]);
+});
+
+test("a sense of some creatures alone notices those, in the rules and as a detection mode of its own, and no others", () => {
+  const damaged = {equals: {path: "damaged", value: true}};
+  const hunter = {statuses: new Set(["blinded"]), system: {senses: {}, limitedSenses: [{sense: "blindsight", range: 60, of: damaged}]}};
+  const prey = value => ({statuses: new Set(["invisible"]), system: {senses: {}, resources: {health: {value, max: 10}}}});
+  assert.deepEqual([perceives(hunter, prey(4), {distance: 60}), perceives(hunter, prey(4), {distance: 65}), perceives(hunter, prey(10), {distance: 5})], [true, false, false]);
+  assert.deepEqual([4, 10].map(value => obscured(hunter, {distance: 30, observedLight: "dark", observed: prey(value)})), [false, true]);
+  const token = {sight: {}, detectionModes: {}, actor: hunter};
+  applySensesToToken(token);
+  assert.deepEqual([token.detectionModes.blindsightOf, token.detectionModes.blindsight], [{enabled: true, range: 60}, undefined]);
+  class Mode {
+    constructor(data) { Object.assign(this, data); }
+    testVisibility(_source, mode) { return mode.range; }
+  }
+  const config = {Canvas: {detectionModes: {blindsight: new Mode({label: "sense", type: 3, walls: true, angle: false})}}};
+  registerLimitedSenses(config);
+  const limited = config.Canvas.detectionModes.blindsightOf;
+  assert.deepEqual([limited.id, limited.type, limited.walls], ["blindsightOf", 3, true]);
+  const shows = value => limited.testVisibility({object: {document: {actor: hunter}}}, token.detectionModes.blindsightOf, {object: {document: {actor: prey(value)}}});
+  assert.deepEqual([shows(4), shows(10)], [60, false]);
+  const rule = data => ({ruleElements: [{schemaVersion: 1, id: "scent", type: "GrantSense", data}]});
+  const [grant] = grantedSensesFromRuleElements([rule({sense: "blindsight", range: 60, of: damaged})]);
+  assert.deepEqual([grant.of, bestSenses([grant]).blindsight], [damaged, 0], "never a sense of everyone");
+});
+
+test("a creature unseen by one other alone is hidden from it as if Invisible, and from nobody else", () => {
+  const by = {equals: {path: "fromSource.lost-track", value: true}};
+  const [unseenBy] = unseenByFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "slip", type: "Unseen", data: {by}}]}]);
+  const rogue = {id: "rogue", uuid: "Actor.rogue", statuses: new Set(), items: [], system: {senses: {}, unseenBy: [unseenBy]}};
+  const guard = (senses, from) => ({uuid: "Actor.guard", statuses: new Set(from ? ["lost-track"] : []), system: {senses},
+    effects: from ? [{id: "e", statuses: new Set(["lost-track"]), flags: {wildpath: {conditionEffect: {sourceRef: from}}}}] : []});
+  const sight = attacker => { const {seesTarget, targetHidden, seenByTarget} = attackSight({attacker, target: rogue, distance: 30}); return [seesTarget, targetHidden, seenByTarget]; };
+  assert.deepEqual(sight(guard({}, "Actor.rogue")), [false, true, true]);
+  assert.deepEqual([sight(guard({}, null)), sight(guard({}, "Actor.other"))], [[true, false, true], [true, false, true]]);
+  assert.deepEqual(["truesight", "seeInvisibility", "blindsight", "darkvision"].map(sense => sight(guard({[sense]: 60}, "Actor.rogue"))[0]), [true, true, true, false]);
+  assert.equal(attackSight({attacker: rogue, target: guard({}, "Actor.rogue"), distance: 30}).attackerHidden, true, "its attacks on it have Advantage");
 });

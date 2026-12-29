@@ -627,7 +627,7 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
       const distance = (from && to) ? feetApart(from as never, to as never, fieldDistance) : null;
       const sees = tokenSees(scene, token, source, {distance});
       // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
-      memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance}),
+      memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance, observed: token.actor as never}),
         controlledBy: ((token.actor!.system as {companion?: {controllers?: string[]}} | undefined)?.companion?.controllers ?? []).includes(source.actor!.uuid),
         largerBy: sizeOf(source) - sizeOf(token), movedToward: movedToward(token as never, source as never)};
       return memo;

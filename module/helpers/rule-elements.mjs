@@ -24,6 +24,7 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   REVEAL: "Reveal",
   GRANT_MOVEMENT: "GrantMovement",
   GRANT_SENSE: "GrantSense",
+  UNSEEN: "Unseen",
   GRANT_LIGHT: "GrantLight",
   GRANT_LANGUAGE: "GrantLanguage",
   ROLL_MODE: "RollMode",
@@ -147,6 +148,7 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.REVEAL, revealRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_MOVEMENT, grantMovementRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_SENSE, grantSenseRuleElement],
+    [RULE_ELEMENT_TYPES.UNSEEN, unseenRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_LIGHT, grantLightRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_LANGUAGE, grantLanguageRuleElement],
     [RULE_ELEMENT_TYPES.TRIGGER, triggerRuleElement],
@@ -995,6 +997,11 @@ export function grantedSensesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_SENSE], "senses", context);
 }
 
+/** The creatures a creature is unseen by (`Unseen`): the predicate of each rule, judged on the one that looks. */
+export function unseenByFromRuleElements(owners=[], context={}) {
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.UNSEEN], "unseenBy", context);
+}
+
 /** The light a creature's grants shed (`GrantLight`): `{bright, dim, angle}`, one per grant. */
 export function grantedLightsFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_LIGHT], "lights", context);
@@ -1044,7 +1051,8 @@ const REVEAL_DETAILS = ["defenses", "damage"];
 /**
  * A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. With `add`, those feet
  * are added to that sense where its creature has it from elsewhere, and give nothing where it has not; with `extend` they
- * are added there, and give the sense out to `range` where it has not.
+ * are added there, and give the sense out to `range` where it has not. `of`: a predicate on another creature, only those it
+ * holds for being noticed by it (`system.limitedSenses`, senses.mts), with neither.
  */
 function grantSenseRuleElement(ruleElement, context) {
   const data = ruleElement.data;
@@ -1054,9 +1062,30 @@ function grantSenseRuleElement(ruleElement, context) {
   }
   if ( data.extend && (data.sense === "blindBeyond") ) return handlerFailure("GrantSense extend does not apply to blindBeyond, a limit.");
   if ( data.add && (data.sense === "blindBeyond") ) return handlerFailure("GrantSense add does not apply to blindBeyond, a limit.");
+  if ( data.of !== undefined ) {
+    if ( !LIMITED_SENSES.includes(data.sense) ) return handlerFailure(`GrantSense of goes with ${LIMITED_SENSES.join(", ")} only.`);
+    if ( data.add || data.extend || !isPredicate(data.of) ) return handlerFailure("GrantSense of is a predicate on the creature noticed, without add or extend.");
+  }
   const range = evaluateNumeric(data.range ?? data.value ?? 0, context);
   if ( !range.ok ) return range;
-  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), ...(data.extend ? {extend: true} : {}), source: ruleElementSource(ruleElement)}]});
+  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), ...(data.extend ? {extend: true} : {}),
+    ...(data.of ? {of: data.of} : {}), source: ruleElementSource(ruleElement)}]});
+}
+
+/** The senses that can notice only some creatures (`of`): those that show a creature darkness or being Invisible would hide. */
+export const LIMITED_SENSES = Object.freeze(["blindsight", "tremorsense", "truesight", "seeInvisibility", "etherealSight"]);
+
+/** Whether `value` is a predicate its evaluator can read. */
+const isPredicate = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value) && (Object.keys(value).length > 0)
+  && (evaluatePredicate(value, {tags: []}).code !== PREDICATE_CODES.INVALID);
+
+/**
+ * Its creature can't be seen by the creatures `by` holds for (a predicate on the one that looks: its type, its conditions,
+ * `fromSource.<status>`, one it has from this creature), as if it had the Invisible condition toward them alone
+ * (`system.unseenBy`, senses.mts).
+ */
+function unseenRuleElement({data}) {
+  return isPredicate(data.by) ? success({unseenBy: [data.by]}) : handlerFailure("An Unseen RuleElement requires by, a predicate on the creature that looks.");
 }
 
 /**
@@ -2009,6 +2038,7 @@ function emptyContributions() {
     },
     movement: [],
     senses: [],
+    unseenBy: [],
     lights: [],
     languages: [],
     rollModes: [],

@@ -315,7 +315,11 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       movement.value = remainingFromSpent(movement.max, movement.spent);
     }
     // Its senses, the best range of each its grants give (GrantSense); its Token's vision follows them.
-    this.senses = bestSenses(this.parent?.getGrantedSenses?.() ?? []);
+    const senses = this.parent?.getGrantedSenses?.() ?? [];
+    this.senses = bestSenses(senses);
+    // Those that notice only some creatures (`of`), and the creatures it is unseen by (Unseen): judged on each (senses.mts).
+    this.limitedSenses = senses.filter(({of}) => of).map(({sense, range, of}) => ({sense, range, of}));
+    this.unseenBy = this.parent?.getUnseenBy?.() ?? [];
     // The light it sheds, the brightest its grants give (GrantLight: a lit Torch); its Token's light follows it.
     this.light = brightestLight(this.parent?.getGrantedLights?.() ?? []);
   }

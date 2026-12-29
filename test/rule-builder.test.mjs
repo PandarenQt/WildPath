@@ -283,6 +283,24 @@ test("a sense row (GrantSense): its sense and range, edited and rebuilt", () => 
   assert.deepEqual(ruleGaps(edited), [], "nothing it can't show");
 });
 
+test("a sense may notice only some creatures, and a creature be unseen by some (Unseen): each row's choice of them", () => {
+  const rules = [defaultRule("sense", "scent"), defaultRule("unseen", "shroud")];
+  const [sense, unseen] = rulesToRows(rules, {abilities});
+  assert.deepEqual([sense.creature, unseen.creature], ["", "undead"]);
+  const {ruleElements: edited} = rowsToRules(form([{...sense, sense: "blindsight", senseAdd: true, creature: "damaged"}, {...unseen, creature: "from:charmed"}]), rules, {abilities});
+  assert.deepEqual(edited.map(({data}) => data), [{sense: "blindsight", range: 60, of: {equals: {path: "damaged", value: true}}},
+    {by: {equals: {path: "fromSource.charmed", value: true}}}]);
+  assert.deepEqual([ruleGaps(edited), ruleIssues(edited)], [[], []]);
+  const back = rowsToRules(form([{...rulesToRows(edited, {abilities})[0], sense: "darkvision"}]), edited.slice(0, 1), {abilities}).ruleElements;
+  assert.deepEqual(back[0].data, {sense: "darkvision", range: 60}, "Darkvision is of everything");
+  const own = [{schemaVersion: 1, id: "own", type: "GrantSense", data: {sense: "truesight", range: 10, of: {hasCondition: "prone"}}}];
+  assert.deepEqual([rulesToRows(own, {abilities})[0].creatureReadOnly, ruleGaps(own)], [true, ["GrantSense.of"]]);
+  const refused = [{sense: "darkvision", range: 60, of: {bloodied: true}}, {sense: "blindsight", range: 60, extend: true, of: {bloodied: true}},
+    {sense: "blindsight", range: 60, of: "undead"}, {sense: "blindsight", range: 60, of: {nonsense: 1}}];
+  assert.equal(ruleIssues(refused.map((data, index) => ({schemaVersion: 1, id: `r${index}`, type: "GrantSense", data}))).length, 4);
+  assert.equal(ruleIssues([{schemaVersion: 1, id: "u", type: "Unseen", data: {}}]).length, 1);
+});
+
 test("a language row (GrantLanguage): its language and Telepathy's range, edited and rebuilt", async () => {
   const rules = [defaultRule("language", "tongue")];
   assert.deepEqual(rules[0].data, {language: "common"});

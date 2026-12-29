@@ -10,7 +10,7 @@ import {formatFormula, parseFormula} from "./formula.mjs";
 import {VALUE_EXPRESSION_CODES, evaluateValueExpression, withEventNumbers} from "./value-expressions.mjs";
 import {modifierDice} from "./modifiers.mjs";
 import {WILDPATH} from "../config.mjs";
-import {DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
+import {DEFAULT_RULE_ELEMENT_REGISTRY, LIMITED_SENSES, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
   from "./rule-elements.mjs";
 import {defaultTriggerData, triggerGaps, triggerToRow, writeTrigger} from "./trigger-builder.mjs";
 import {clone, loose, nextRowId, number, rowsOf} from "./builder-rows.mjs";
@@ -25,7 +25,7 @@ const TYPE_OF_KIND: Record<string, string> = {bonus: "Modifier", rollMode: "Roll
   speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
   forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
   proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer",
-  attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable"};
+  attunement: "AttunementRequirement", creatureType: "CreatureType", attunementGroup: "AttunementGroup", unremovable: "Unremovable", unseen: "Unseen"};
 const KIND_OF_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
@@ -160,6 +160,17 @@ export const TARGET_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, {equals: {path: "attack.targetType", value: type}}])),
   ...Object.fromEntries(ALIGNMENT_WORDS.map(word => [`@targetAligned:${word}`, {equals: {path: "attack.targetAlignment", value: word}}]))
 });
+/** The creatures a sense notices alone (`of`) or a creature is unseen by (`by`), by key ("from:<condition>": one it gave). */
+export const CREATURE_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
+  damaged: {equals: {path: "damaged", value: true}},
+  bloodied: {bloodied: true},
+  ...Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type, {equals: {path: "actor.system.details.type", value: type}}])),
+  ...Object.fromEntries(Object.keys((WILDPATH as {CONDITIONS: object}).CONDITIONS)
+    .map(condition => [`from:${condition}`, {equals: {path: `fromSource.${condition}`, value: true}}]))
+});
+/** Its key, "" for none, null for one only Advanced can show. */
+const creatureKey = (predicate: unknown) => ((predicate == null) ? "" : (Object.entries(CREATURE_PREDICATES)
+  .find(([, known]) => JSON.stringify(known) === JSON.stringify(predicate))?.[0] ?? null));
 export const TARGET_KINDS = Object.freeze(["bonus", "rollMode", "extraDamage", "rollOutcome"]);
 
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
@@ -301,6 +312,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     language: typeof data.language === "string" ? data.language : "common",
     range: number(data.range ?? data.value),
     senseAdd: data.add === true, senseExtend: data.extend === true,
+    creature: creatureKey((kind === "unseen") ? data.by : data.of) ?? "", creatureReadOnly: creatureKey((kind === "unseen") ? data.by : data.of) === null,
     resourceId: data.resourceId ?? data.resource ?? "",
     resourceLabel: data.label ?? "",
     maximum: maximum ?? "",
@@ -380,7 +392,7 @@ const ROW_DATA: Record<string, readonly string[]> = {
   conditionImmunity: ["conditions"],
   reveal: ["details"],
   speed: ["mode", "movementMode", "distance", "value", "hover", "extend", "aloft", "safeDescent"],
-  sense: ["sense", "range", "value", "add", "extend"],
+  sense: ["sense", "range", "value", "add", "extend", "of"],
   language: ["language", "range"],
   resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
   extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
@@ -398,7 +410,8 @@ const ROW_DATA: Record<string, readonly string[]> = {
   attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
   creatureType: ["creatureType", "subtype", "mode"],
   attunementGroup: ["group", "shares", "single"],
-  unremovable: ["tags"]
+  unremovable: ["tags"],
+  unseen: ["by"]
 };
 
 /**
@@ -437,6 +450,7 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       // A choice of both modes is a list, which its row's one choice does not hold.
       if ( (row.kind === "testOffer") && Array.isArray(rule.data?.before) ) gaps.add(`${name}.before`);
       if ( (row.kind === "testOffer") && (typeof rule.data?.setNatural === "object") ) gaps.add(`${name}.setNatural`);
+      if ( row.creatureReadOnly ) gaps.add(`${name}.${(row.kind === "unseen") ? "by" : "of"}`);
       if ( row.forbidReadOnly ) gaps.add(`${name}.actions`);
       const data = {...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {})};
       const shown = [...ROW_DATA[row.kind]!, ...((row.kind === "rollOutcome") ? [ROLL_OUTCOMES[row.outcome]?.number ?? ""] : [])];
@@ -477,6 +491,7 @@ export function defaultRule(kind: string, id: string): Data {
     case "creatureType": return rule({creatureType: "undead"});
     case "attunementGroup": return rule({group: "set", shares: true});
     case "unremovable": return rule({tags: ["curse"]});
+    case "unseen": return rule({by: clone(CREATURE_PREDICATES.undead)});
     case "attunement": return rule({label: "a spellcaster", spellcaster: true});
     case "aura": return rule({radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)]});
     default: return {schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], value: 1, modifierType: "untyped"}};
@@ -586,6 +601,10 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       // The two exclude each other: the one just ticked stays.
       if ( changed("senseExtend") && row.senseExtend ) set("add", undefined);
       else if ( changed("senseAdd") && row.senseAdd ) set("extend", undefined);
+      if ( changed("creature") && !model.creatureReadOnly ) set("of", row.creature ? clone(CREATURE_PREDICATES[row.creature]) : undefined);
+      // Only some senses notice some creatures alone, and then neither adds to another.
+      if ( !LIMITED_SENSES.includes(rule.data.sense) ) set("of", undefined);
+      if ( rule.data.of ) for ( const key of ["add", "extend"] ) set(key, undefined);
       if ( changed("range") ) { set("value", undefined); set("range", Math.max(0, number(row.range) ?? 0)); }
       break;
     case "speed":
@@ -800,6 +819,9 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       if ( changed("attuneGroup") && groupSlug(row.attuneGroup) ) set("group", groupSlug(row.attuneGroup));
       if ( changed("groupMode") ) for ( const mode of ["shares", "single"] ) set(mode, (row.groupMode === mode) ? true : undefined);
       break;
+    case "unseen":
+      if ( changed("creature") && row.creature ) set("by", clone(CREATURE_PREDICATES[row.creature]));
+      break;
     case "unremovable":
       if ( changed("freedBy") ) set("tags", listOf(row.freedBy).length ? listOf(row.freedBy) : undefined);
       break;
@@ -912,7 +934,7 @@ export function removeRule(rules: unknown, index: number, path: readonly number[
 
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable"]);
+  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction", "AttunementGroup", "Unremovable", "Unseen", "GrantSense"]);
 
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
@@ -956,6 +978,7 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
     const result = evaluateRuleElement({...unconditional, type: normalizeRuleElementType(rule.type),
       ...(aura ? {data: {...validation.ruleElement.data, radius: 5}} : {}),
       // An amount its creature works out is known only with one, too.
+      ...((type === "GrantSense") ? {data: {...validation.ruleElement.data, range: 5}} : {}),
       ...(((type === "DamageReduction") && (typeof validation.ruleElement.data.amount === "object")) ? {data: {...validation.ruleElement.data, amount: 1}} : {})}, {}, {index}) as {ok: boolean;
       reason?: string; failure?: {reason?: string}};
     if ( !result.ok ) return [{index, text: result.reason ?? result.failure?.reason ?? "Invalid"}];
@@ -966,7 +989,7 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
 
 /** The kinds read only from what a creature has standing (grantOwners in documents/actor.mjs), never from an Action. */
 const STANDING_KINDS = new Set(["resistance", "immunity", "vulnerability", "conditionImmunity", "reveal", "speed", "sense", "language", "abilityScore",
-  "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable"]);
+  "forbid", "allow", "unaffected", "light", "cap", "armorClass", "proficiency", "aura", "testOffer", "creatureType", "attunementGroup", "unremovable", "unseen"]);
 /** And what a bonus on an Action never reaches: no use of the Action asks for these. */
 const STANDING_BONUS = /^(defense|save|resources|movement|speed|initiative|spells|breath|carrying|attunement)(\.|$)/;
 

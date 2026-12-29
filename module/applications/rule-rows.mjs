@@ -1,9 +1,10 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, CREATURE_PREDICATES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {alignmentKey} from "../helpers/creature-facts.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
+import {LIMITED_SENSES} from "../helpers/rule-elements.mjs";
 import {SENSES} from "../helpers/senses.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
 
@@ -38,6 +39,12 @@ function domainLabel(domain) {
 }
 
 const creatureTypeKey = type => `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`;
+
+/** Which creatures a sense notices alone, or its creature is unseen by: "Undead", "those Charmed by it". */
+function creatureLabel(key) {
+  if ( key.startsWith("from:") ) return game.i18n.format("WILDPATH.RULES.Creature.from", {condition: game.i18n.localize(CONFIG.WILDPATH.CONDITIONS[key.slice(5)]?.name ?? key.slice(5))});
+  return CREATURE_TYPE_IDS.includes(key) ? creatureTypeKey(key) : `WILDPATH.RULES.Creature.${key}`;
+}
 
 /** "the target is an Undead", for a creature type or "object". */
 function targetLabel(type) {
@@ -136,7 +143,9 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isOther: row.kind === "other", isBonus: row.kind === "bonus", isRollMode: row.kind === "rollMode",
       isDamageTypes: ["resistance", "immunity", "vulnerability"].includes(row.kind),
       isProficiency: row.kind === "proficiency", isTool: row.appliesTo === "tool",
-      isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isFlight: row.mode === "fly", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
+      isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isFlight: row.mode === "fly", isSense: row.kind === "sense", isUnseen: row.kind === "unseen",
+      takesCreature: (row.kind === "unseen") || ((row.kind === "sense") && LIMITED_SENSES.includes(row.sense)),
+      isLanguage: row.kind === "language", isResource: row.kind === "resource",
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
       isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
       isTestOffer: row.kind === "testOffer",
@@ -180,6 +189,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       modes: options(["advantage", "disadvantage"], "WILDPATH.RULES.Mode."),
       movementModes: options(MOVEMENT_MODES, "WILDPATH.RULES.Movement."),
       senses: options(SENSES, "WILDPATH.SENSES."),
+      creatures: Object.fromEntries(Object.keys(CREATURE_PREDICATES).map(key => [key, creatureLabel(key)])),
+      sensed: {"": "WILDPATH.RULES.Creature.any", ...Object.fromEntries(Object.keys(CREATURE_PREDICATES).map(key => [key, creatureLabel(key)]))},
       languages: options([...LANGUAGES.standard, ...LANGUAGES.rare, "any", "beasts", "telepathy"], "WILDPATH.LANGUAGES."),
       recovery: options(CONFIG.WILDPATH.RESOURCE_RECOVERY, "WILDPATH.RULES.Recovery."),
       affects: options(["allies", "enemies", "all"], "WILDPATH.RULES.Affects."),

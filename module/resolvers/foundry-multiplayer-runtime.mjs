@@ -3515,7 +3515,7 @@ export function attackFacts({type, attacker, target, attackerToken, targetToken,
   return {attack: {type, ...(distance === null ? {} : {adjacent: distance <= 5, distance}),
     ...((attacker && target) ? attackSight({attacker, target, attackerToken, targetToken, distance}) : {}),
     // Whether an illusion around the target doesn't fool the attacker (Blur).
-    undeceived: piercesIllusion(attacker, {distance}),
+    undeceived: piercesIllusion(attacker, {distance, observed: target}),
     fromTarget: conditionsFrom(attacker, target, game), fromAttacker: conditionsFrom(target, attacker, game),
     // ... and from its summoner (`fromSummoner`: a beast's extra damage against its ranger's Hunter's Mark, Bestial Fury).
     fromSummoner: summoner ? conditionsFrom(target, summoner, game) : {},

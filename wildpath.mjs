@@ -6,7 +6,7 @@ import {onHotbarDrop, useItem} from "./module/applications/item-macro.mjs";
 import {tokenFormCreatures} from "./module/helpers/transformations.mjs";
 import {WILDPATH} from "./module/config.mjs";
 import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14-status-effects-adapter.mjs";
-import {registerBlindsight, registerDarknessSight} from "./module/adapters/foundry-v14-senses.mjs";
+import {registerBlindsight, registerDarknessSight, registerLimitedSenses} from "./module/adapters/foundry-v14-senses.mjs";
 import {registerLanguages} from "./module/applications/languages.mjs";
 import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
 import {registerCombatSounds} from "./module/applications/combat-sounds.mjs";
@@ -102,6 +102,7 @@ Hooks.once("init", () => {
   // Foundry's vision reads Blinded by its own id; WildPath's condition is `blinded`. Blindsight is a detection mode.
   CONFIG.specialStatusEffects.BLIND = "blinded";
   registerBlindsight(CONFIG, foundry);
+  registerLimitedSenses(CONFIG);
   registerDarknessSight(CONFIG);
   registerClickAttack(CONFIG);
   registerUndoQueue(CONFIG);

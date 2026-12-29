@@ -1880,7 +1880,16 @@
         "attunement": "Who can attune to it",
         "creatureType": "Its creature type becomes",
         "attunementGroup": "Its attunement group",
-        "unremovable": "It can't be taken off or given away"
+        "unremovable": "It can't be taken off or given away",
+        "unseen": "Some creatures can't see it"
+      },
+      "Creature": {
+        "Notices": "Notices",
+        "By": "Unseen by",
+        "any": "Every creature",
+        "damaged": "Creatures missing Hit Points",
+        "bloodied": "Bloodied creatures",
+        "from": "Creatures it gave {condition}"
       },
       "Trigger": {
         "WhenLabel": "When",

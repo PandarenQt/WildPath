@@ -7,22 +7,28 @@
  * `ownAreaSight` through those its creature made, the light there still counting (attackSight). `etherealSight` sees into
  * the Ethereal Plane from another (a plane's `seenBy`, config.mjs). `blindBeyond` is a limit, not a sense: the creature
  * sees nothing beyond its range ("blind beyond this radius", a construct perceiving only by its Blindsight); 0 is no limit.
+ * A sense that notices only some creatures (a grant with `of`) is kept apart (`system.limitedSenses`), judged on each one.
  */
+
+import {conditionsFrom} from "./effect-sources.mjs";
+import {evaluatePredicate} from "./predicates.mjs";
 
 export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight", "devilsSight", "seeInvisibility",
   "fogSight", "ownAreaSight", "etherealSight", "blindBeyond"] as const);
 export type Sense = typeof SENSES[number];
 export type Senses = Record<Sense, number>;
+/** A sense out to `range` feet of the creatures its predicate `of` holds for. */
+export interface LimitedSense {sense: string; range: number; of: unknown}
 
 /**
  * Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it.
  * Then each `add` grant's feet on top, for a sense another grant gave.
  */
-export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number; add?: boolean; extend?: boolean}> = []): Senses {
+export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number; add?: boolean; extend?: boolean; of?: unknown}> = []): Senses {
   const senses = Object.fromEntries(SENSES.map(sense => [sense, 0])) as Senses;
   for ( const grant of grants ) {
     const sense = String(grant?.sense ?? "") as Sense;
-    if ( !SENSES.includes(sense) || grant.add || grant.extend ) continue;
+    if ( !SENSES.includes(sense) || grant.add || grant.extend || grant.of ) continue;
     const range = Number(grant.range) || 0;
     if ( sense !== "blindBeyond" ) senses[sense] = Math.max(senses[sense], range);
     else if ( range > 0 ) senses[sense] = senses[sense] ? Math.min(senses[sense], range) : range;
@@ -59,7 +65,38 @@ export function onGround(token: GroundToken | null | undefined): boolean {
   return (Number(token.elevation) || 0) <= floor;
 }
 
-interface Perceiver {statuses?: Iterable<string> | null; system?: {senses?: Partial<Senses> | null} | null}
+interface Perceiver {statuses?: Iterable<string> | null; system?: {senses?: Partial<Senses> | null; limitedSenses?: readonly LimitedSense[] | null;
+  unseenBy?: readonly unknown[] | null} | null}
+type Health = {value?: number; max?: number} | undefined;
+
+/**
+ * Whether `predicate` holds for `creature` as another judges it: `actor`, `conditions`, `damaged` (missing any Hit Points)
+ * and `fromSource.<status>`, a condition it has from that `other` creature.
+ */
+function fits(predicate: unknown, creature: Perceiver | null | undefined, other: Perceiver | null | undefined): boolean {
+  if ( !creature ) return false;
+  const health = (creature.system as {resources?: {health?: Health}} | null | undefined)?.resources?.health;
+  return (evaluatePredicate as (predicate: unknown, context: unknown) => {ok: boolean})(predicate, {actor: creature,
+    conditions: [...(creature.statuses ?? [])], damaged: Number(health?.value) < Number(health?.max),
+    get fromSource() { return other ? (conditionsFrom as (holder: unknown, source: unknown) => Record<string, boolean>)(creature, other) : {}; }}).ok;
+}
+
+/** The feet `observer`'s `sense` reaches to notice `observed`: its own range, or a longer one it has of such creatures only. */
+export function senseRange(observer: Perceiver | null | undefined, observed: Perceiver | null | undefined, sense: string): number {
+  const own = Number((observer?.system?.senses as Record<string, unknown> | null | undefined)?.[sense]) || 0;
+  return Math.max(own, ...(observer?.system?.limitedSenses ?? []).filter(limited => (limited.sense === sense) && (limited.range > own)
+    && fits(limited.of, observed, observer)).map(({range}) => range));
+}
+
+/** Whether that sense reaches `observed`, `distance` feet away (unknown counts as within range). */
+export const senseReaches = (observer: Perceiver | null | undefined, observed: Perceiver | null | undefined, distance: number | null) => (sense: string) => {
+  const range = senseRange(observer, observed, sense);
+  return (range > 0) && ((distance === null) || (distance <= range));
+};
+
+/** Whether `observed` is unseen by `observer` alone, as an Invisible creature is by all (an `Unseen` rule of its own that names it). */
+export const unseenBy = (observed: Perceiver | null | undefined, observer: Perceiver | null | undefined): boolean =>
+  (observed?.system?.unseenBy ?? []).some(predicate => fits(predicate, observer, observed));
 
 type Light = "light" | "dark" | "magicalDarkness" | "heavilyObscured";
 
@@ -70,17 +107,19 @@ type Light = "light" | "dark" | "magicalDarkness" | "heavilyObscured";
  * Cloudkill) hides those in it from every sight, and they see nothing out of it ("Blinded while trying to see something
  * in it"). Blindsight within range, or Tremorsense on a creature on the ground, ignores light and fog. Beyond its
  * `blindBeyond` range it sees nothing in any light, so the unseen rules apply there as in darkness. `observerLight`,
- * `observedLight`: where each stands (lightAt, or `heavilyObscured` in such an area).
+ * `observedLight`: where each stands (lightAt, or `heavilyObscured` in such an area). One `observed` unseen by this
+ * observer (unseenBy) is hidden in any light, but from Truesight, See Invisibility, Blindsight and Tremorsense.
  */
 export function obscured(observer: Perceiver | null | undefined, {distance = null, grounded = true, observerLight = "light",
-  observedLight = "light"}: {distance?: number | null; grounded?: boolean; observerLight?: Light; observedLight?: Light} = {}): boolean {
-  const senses = observer?.system?.senses ?? {};
-  const limit = Number(senses.blindBeyond) || 0;
+  observedLight = "light", observed = null}: {distance?: number | null; grounded?: boolean; observerLight?: Light; observedLight?: Light;
+  observed?: Perceiver | null} = {}): boolean {
+  const limit = Number(observer?.system?.senses?.blindBeyond) || 0;
   const sightless = (limit > 0) && (distance !== null) && (distance > limit);
-  if ( !sightless && (observerLight === "light") && (observedLight === "light") ) return false;
-  const reaches = (sense: Sense) => ((Number(senses[sense]) || 0) > 0) && ((distance === null) || (distance <= Number(senses[sense])));
+  const unseen = unseenBy(observed, observer);
+  if ( !sightless && !unseen && (observerLight === "light") && (observedLight === "light") ) return false;
+  const reaches = senseReaches(observer, observed, distance);
   if ( reaches("blindsight") || (grounded && reaches("tremorsense")) ) return false;
-  if ( sightless ) return true;
+  if ( sightless || (unseen && !(reaches("truesight") || reaches("seeInvisibility"))) ) return true;
   if ( (observerLight === "heavilyObscured") || (observedLight === "heavilyObscured") ) return true;
   const throughMagic = reaches("devilsSight") || reaches("truesight");
   if ( (observerLight === "magicalDarkness") || (observedLight === "magicalDarkness") ) return !throughMagic;
@@ -91,10 +130,10 @@ export function obscured(observer: Perceiver | null | undefined, {distance = nul
  * Whether an illusion around a creature `distance` feet away does not fool `observer` (2024 Mirror Image: "A creature is
  * unaffected by this spell if it has the Blinded condition, Blindsight, or Truesight"), its sense reaching that far.
  */
-export function piercesIllusion(observer: Perceiver | null | undefined, {distance = null}: {distance?: number | null} = {}): boolean {
+export function piercesIllusion(observer: Perceiver | null | undefined, {distance = null, observed = null}: {distance?: number | null;
+  observed?: Perceiver | null} = {}): boolean {
   if ( new Set(observer?.statuses ?? []).has("blinded") ) return true;
-  const senses = (observer?.system?.senses ?? {}) as Record<string, unknown>;
-  const reaches = (sense: string) => ((Number(senses[sense]) || 0) > 0) && ((distance === null) || (distance <= Number(senses[sense])));
+  const reaches = senseReaches(observer, observed, distance);
   return reaches("blindsight") || reaches("truesight");
 }
 
@@ -109,8 +148,7 @@ export function perceives(observer: Perceiver | null | undefined, observed: Perc
   const blinded = new Set(observer?.statuses ?? []).has("blinded");
   const invisible = new Set(observed?.statuses ?? []).has("invisible");
   if ( !blinded && !invisible ) return true;
-  const senses = observer?.system?.senses ?? {};
-  const reaches = (sense: Sense) => ((Number(senses[sense]) || 0) > 0) && ((distance === null) || (distance <= Number(senses[sense])));
+  const reaches = senseReaches(observer, observed, distance);
   if ( reaches("blindsight") || (grounded && reaches("tremorsense")) ) return true;
   return !blinded && (reaches("truesight") || reaches("seeInvisibility"));
 }

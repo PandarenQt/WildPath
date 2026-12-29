@@ -30,6 +30,7 @@ The default registry currently supports these contribution types:
 - `Proficiency` (its section)
 - `Reveal`
 - `GrantMovement`
+- `Unseen` (the creatures its creature is unseen by; contributes `unseenBy`: senses-and-cover.md)
 - `RollMode`, `ResourceCap`, `RollOutcome`
 - `ExtraDamage`, `Aura`
 - `Forbid`, `Allow`, `Unaffected`, `Suppress`

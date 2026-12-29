@@ -68,6 +68,10 @@
         {{> checkbox name=(concat row.name ".senseAdd") on=row.senseAdd label="WILDPATH.RULES.SenseAdd"}}
         {{> checkbox name=(concat row.name ".senseExtend") on=row.senseExtend label="WILDPATH.RULES.SenseExtend"}}
       {{/if}}
+      {{#if row.takesCreature}}{{#if row.creatureReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>
+        {{else if row.isSense}}{{> choice name=(concat row.name ".creature") from=../ctx.sensed selected=row.creature label="WILDPATH.RULES.Creature.Notices"}}
+        {{else}}{{> choice name=(concat row.name ".creature") from=../ctx.creatures selected=row.creature label="WILDPATH.RULES.Creature.By"}}{{/if}}
+      {{/if}}
       {{#if row.isLanguage}}
         <select name="{{row.name}}.language" aria-label="{{localize "WILDPATH.RULES.LanguageLabel"}}">
           {{selectOptions ../ctx.languages selected=row.language localize=true}}</select>

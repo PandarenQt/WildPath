@@ -106,13 +106,14 @@ test("a while on a status no condition lists stays chosen: an untouched form wou
 test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every choice, and an aura grants none of them", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
-  const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType"];
+  const kinds = ["light", "cap", "armorClass", "unaffected", "allow", "creatureType", "unseen"];
   const rules = [...kinds.map(kind => defaultRule(kind, kind)), ...Object.keys(ROLL_OUTCOMES).map(outcome => ({id: outcome, type: "RollOutcome",
     data: {outcome: outcome === "critical-widen" ? "critical-range" : outcome, widen: 1}}))];
   const {rows, ctx} = ruleRowsContext(rules, {prefix: "wildpath.rules", list: "item"});
-  assert.deepEqual(rows.slice(5).flatMap(row => Object.values(row.appliesToChoices)).filter(label => /WILDPATH|undefined/u.test(label)), []);
+  assert.deepEqual(rows.slice(6).flatMap(row => Object.values(row.appliesToChoices)).filter(label => /WILDPATH|undefined/u.test(label)), []);
   assert.deepEqual(rows[1].capChoices.filter(choice => typeof lookup(choice.label) !== "string"), []);
   assert.deepEqual(rows[1].capChoices.filter(choice => choice.on).map(choice => choice.id), ["movement"]);
+  assert.deepEqual(Object.values(ctx.sensed).filter(label => /undefined/u.test(label) || (label.startsWith("WILDPATH.") && (typeof lookup(label) !== "string"))), []);
   assert.deepEqual([...kinds, "rollOutcome"].filter(kind => kind in ctx.nestedKinds), []);
 });
 
