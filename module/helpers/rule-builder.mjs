@@ -52,6 +52,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "reroll-damage-die": { on: [...DAMAGE_DOMAINS, "attacked"], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional" },
     "ignore-resistance": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
     "ignore-immunity": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
+    "lower-immunity": { on: [...DAMAGE_DOMAINS, "damage.received"], types: true },
     "ignore-reduction": { on: DAMAGE_DOMAINS, types: "optional" },
     half: { on: DAMAGE_DOMAINS },
     "leaves-one": { on: DAMAGE_DOMAINS },
@@ -1010,7 +1011,7 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType"]);
+    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement", "CreatureType", "DamageReduction"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
 /**
@@ -1056,7 +1057,9 @@ export function ruleIssues(ruleElements) {
         const aura = (type === "Aura")
             && (evaluateValueExpression(validation.ruleElement.data.radius, {}).code === VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH);
         const result = evaluateRuleElement({ ...unconditional, type: normalizeRuleElementType(rule.type),
-            ...(aura ? { data: { ...validation.ruleElement.data, radius: 5 } } : {}) }, {}, { index });
+            ...(aura ? { data: { ...validation.ruleElement.data, radius: 5 } } : {}),
+            // An amount its creature works out is known only with one, too.
+            ...(((type === "DamageReduction") && (typeof validation.ruleElement.data.amount === "object")) ? { data: { ...validation.ruleElement.data, amount: 1 } } : {}) }, {}, { index });
         if (!result.ok)
             return [{ index, text: result.reason ?? result.failure?.reason ?? "Invalid" }];
         // An aura's own rules, told of on the aura.

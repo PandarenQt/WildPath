@@ -1583,6 +1583,7 @@
         "reroll-damage-die": "Rerolls damage dice showing at most (of attacks against you: at least)",
         "ignore-resistance": "Damage ignores Resistance",
         "ignore-immunity": "Damage ignores Immunity",
+        "lower-immunity": "Immunity to the damage counts as Resistance",
         "ignore-reduction": "Damage ignores the target's damage reduction",
         "half": "Counts half",
         "leaves-one": "Never takes a creature below 1 Hit Point",

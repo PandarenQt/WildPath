@@ -1810,6 +1810,10 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   `damageTypes` does not count, whoever damages it. A curse on the target: `{domains: ["damage.received"], outcome:
   "ignore-resistance", damageTypes: ["fire"]}`. A halving of every type stays, and an Immunity that heals no longer does for
   that type. They join its own damage profile (`damageProfileFromRuleElements`).
+- `lower-immunity` (2026-12-29), on the same domains, `damage.received` too, and with `damageTypes` (required): an Immunity
+  naming the type counts as Resistance, so that damage is halved instead of stopped (`{domains: ["damage"], outcome:
+  "lower-immunity", damageTypes: ["fire"]}`). It halves once beside a Resistance, and still halves where Resistance is
+  ignored; `ignore-immunity` for the type wins over it. An Immunity of every type stays, and one that heals only halves.
 - `ignore-reduction` (2026-12-29) on `damage.*`, `{damageTypes?}`: its damage ignores the target's own `DamageReduction`s, for
   those types or all; a reaction's reduction still counts (its entry is marked `reaction`).
 - `reroll-damage-die` (2026-10-31) on `damage.melee` / `damage.ranged` (an attack's), `{count?: 1-10 (1), once?: "turn",
@@ -2955,6 +2959,12 @@ Two damage wards on a creature's active features, gear and enabled effects, read
   (`{wearing: {heavy: true}}`: Heavy Armor Master). `attackOnly: true` limits it to damage an attack's hit dealt (the
   action resolver marks that damage's context `attackHit`), so a fall, a save's damage or a hazard keeps it whole; a
   creature an attack missed but still damaged (a miss policy) counts as hit for now.
+- **A ceiling or a threshold on one hit (2026-12-29).** `limit` on a `DamageReduction` makes its `amount` (1 or more) a bound
+  instead: `{amount: 10, limit: "ceiling"}` is at most 10 damage from one hit; `{amount: 10, limit: "threshold",
+  damageTypes: ["fire", "cold"]}` is no Fire or Cold damage from a hit that deals less than 10 of them together.
+  `damageTypes`, `tags`, `from`, `notFrom` and `attackOnly` narrow what it bounds, and each rule stands alone (the lowest
+  ceiling holds). Both judge the damage after Resistance and Vulnerability (damage-resolver.md), and `ignore-reduction` does
+  not lift them. A threshold on all damage that adds to the creature's own stays the `defense.damageThreshold` Modifier.
 - `{type: "DamageAbsorption", data: {pool, damageTypes?, tags?}}` contributes an `absorptions` entry holding what its
   creature's `pool` (a stored pool, `GrantResource`) holds, with `metadata.fromPool`: after Resistance and Vulnerability
   the pool takes the damage first, up to what it holds, and only the rest reaches Temporary Hit Points and Hit Points.

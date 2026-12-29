@@ -74,7 +74,11 @@ present on the damage components that this resolver totals.
   rule, an Arcane Ward) instead spends that pool by what it took (rule-elements.md)
 - takes its reductions and absorptions from the creature's rules too (`DamageReduction`, `DamageAbsorption`), beside a
   reaction's reduction for one creature
-- applies a Damage Threshold last (the creature's own plus its `defense.damageThreshold` Modifiers)
+- halves, after a whole-hit halving, damage whose type's Immunity its dealer lowers (`lower-immunity`), once with any
+  Resistance to it, even where Resistance is ignored
+- holds the hit's damage to a rule's ceiling (`DamageReduction` with `limit: "ceiling"`) before absorption
+- applies Damage Thresholds last: a rule's own (`limit: "threshold"`) on the damage of its types, then the creature's own
+  plus its `defense.damageThreshold` Modifiers on what is left. What a ceiling held back still counts toward a threshold
 - keeps original and adjusted totals for audit
 
 `DamageDurabilityResolver` can pass these adjusted totals to `ConcentrationResolver`, so

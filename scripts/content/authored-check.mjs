@@ -44,7 +44,7 @@ const ALSO_READ_AT = {
   RollOutcome: "force damageTypes fromTypes critical margin threshold widen count dice once onlyWhen",
   ExtraDamage: "id natural minimum subtract damageTypes metadata",
   DamageDieMinimum: "minimum damageTypes",
-  DamageReduction: "amount damageTypes tags attackOnly from notFrom",
+  DamageReduction: "amount damageTypes tags attackOnly from notFrom limit",
   DamageAbsorption: "amount damageTypes tags attackOnly pool",
   GrantResistance: "from notFrom tags",
   GrantImmunity: "from notFrom heals",

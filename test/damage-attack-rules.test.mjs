@@ -7,6 +7,7 @@ import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs
 import {refusePlayerMechanics} from "../module/helpers/rule-guard.mjs";
 import {lacksAmmunition, spendAmmunition} from "../module/adapters/foundry-v14-ammunition.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
+import {adjustDamageResult, mergeDamageAdjustmentProfiles} from "../module/resolvers/damage-adjustment-resolver.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
@@ -269,4 +270,44 @@ test("a rule gives or raises a Damage Threshold", () => {
   hull.system.resources.health.damageThreshold = 10;
   assert.equal(hull.getDamageProfile().damageThreshold, 15);
   assert.equal(creature([]).getDamageProfile(), null);
+});
+
+/** One hit of `parts` (`{fire: 8}`), through the profile its creature's rules and `dealer` (more profiles) make. */
+const landed = (parts, defends, ...dealer) => adjustDamageResult({ok: true, code: "OK", components: Object.entries(parts)
+  .map(([damageType, amount]) => ({id: damageType, amount, damageType})), context: {causes: ["attack"]}},
+mergeDamageAdjustmentProfiles(creature(defends).getDamageProfile(), ...dealer)).damageResult;
+
+test("an Immunity lowered to Resistance halves that damage once, by its attacker's rule or the creature's own", () => {
+  const immune = grant("GrantImmunity", {damageTypes: ["fire"]});
+  const lowers = (domain, type="fire") => rule({domains: [domain], outcome: "lower-immunity", damageTypes: [type]});
+  assert.equal(deal(edge(2, "fire"), {defends: [immune], rolls: [8]}).taken, 0);
+  assert.equal(deal(edge(2, "fire"), {rules: [lowers("damage")], defends: [immune], rolls: [8]}).taken, 4);
+  assert.equal(deal(edge(2, "fire"), {rules: [lowers("damage", "cold")], defends: [immune], rolls: [8]}).taken, 0, "another type");
+  assert.equal(deal(edge(2, "fire"), {defends: [immune, lowers("damage.received")], rolls: [8]}).taken, 4);
+  const resists = grant("GrantResistance", {damageTypes: ["fire"]});
+  assert.equal(landed({fire: 8}, [immune, resists, lowers("damage.received")]).total, 4, "once beside a Resistance");
+  assert.equal(landed({fire: 8}, [immune], {lowersImmunity: ["fire"], ignoresResistance: ["fire"]}).total, 4, "no Resistance to ignore");
+  assert.equal(landed({fire: 8}, [immune], {lowersImmunity: ["fire"], ignoresImmunity: ["fire"]}).total, 8, "ignored outright");
+  assert.equal(landed({fire: 8}, [], {immunities: [{id: "all"}], lowersImmunity: ["fire"]}).total, 0, "an Immunity of every type stays");
+  assert.equal(ruleIssues([lowers("damage")]).length, 0);
+  assert.equal(ruleIssues([rule({domains: ["damage"], outcome: "lower-immunity"})]).length, 1, "its types are asked for");
+  assert.equal(ruleIssues([rule({domains: ["attacked"], outcome: "lower-immunity", damageTypes: ["fire"]})]).length, 1);
+});
+
+test("a ceiling on what one hit deals and a threshold by damage type, beside a ward and the creature's own threshold", () => {
+  const bound = (limit, amount, more={}) => grant("DamageReduction", {limit, amount, ...more});
+  assert.equal(landed({fire: 30, cold: 10}, [bound("ceiling", 12)]).total, 12);
+  assert.deepEqual(landed({fire: 30, cold: 10}, [bound("ceiling", 12, {damageTypes: ["fire"]})]).byDamageType, {fire: 12, cold: 10});
+  assert.equal(landed({fire: 30}, [bound("ceiling", 12), bound("ceiling", 9)]).total, 9, "the lowest");
+  assert.equal(landed({fire: 30}, [bound("ceiling", 12, {from: ["spell"]})]).total, 30, "from spells alone");
+  assert.equal(landed({fire: 30}, [bound("ceiling", 12)], {ignoresReduction: ["*"]}).total, 12, "no reduction to ignore");
+  const guarded = bound("threshold", 10, {damageTypes: ["fire"]});
+  assert.deepEqual(landed({fire: 9, cold: 4}, [guarded]).byDamageType, {fire: 0, cold: 4});
+  assert.deepEqual(landed({fire: 10, cold: 4}, [guarded]).byDamageType, {fire: 10, cold: 4});
+  assert.equal(landed({fire: 9, cold: 4}, [guarded], {damageThreshold: 5}).total, 0, "the 4 left is under its own threshold");
+  assert.equal(landed({fire: 30}, [bound("ceiling", 5)], {damageThreshold: 20}).total, 5, "the ceiling does not make a large hit small");
+  const warded = landed({fire: 30}, [bound("ceiling", 12)], {absorptions: [{id: "ward", amount: 20}]});
+  assert.deepEqual([warded.total, warded.adjustments.absorptionResults[0].absorbedAmount], [0, 12], "a ward takes no more than the ceiling lets through");
+  assert.equal(ruleIssues([guarded, bound("ceiling", {type: "proficiency-bonus"})]).length, 0);
+  assert.deepEqual([bound("floor", 5), bound("ceiling", 0)].map(each => ruleIssues([each]).length), [1, 1]);
 });
