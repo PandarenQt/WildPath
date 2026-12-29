@@ -20,7 +20,7 @@
   is in: marked teleports, locks, round, hour and other-creature Triggers, rolled summon time, damage and healing ceilings, lowered
   Immunity, worked-out limits, creature counts, attunement groups, gear that can't be taken off, group checks and journeys over
   terrain (`CHANGELOG.md` "Unreleased"; 5,080 tests, 0 failed). To know: `summon.rounds` written as text such as "1d4" is now
-  refused; before it meant no end. Round one was tried live (14.369, two clients). Round two is in (5,146 tests, 0 failed; not tried live yet):
+  refused; before it meant no end. Round one was tried live (14.369, two clients). Round two is in, also tried live (5,150 tests, 0 failed):
   unreducible damage, range penalties, shared subclasses, scroll and rest settings, a rest as an outcome, food and water, falls and
   held-up creatures, attached creatures, rules of a place, hidden Ethereal creatures, checks in a save's place, targets' pools,
   afflictions as data, two creature types and alignment. Still to do: round three, and a second reading of the item books' authored rules (local data).
