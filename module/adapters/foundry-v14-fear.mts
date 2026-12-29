@@ -2,10 +2,11 @@
  * Compulsions (`Compel` RuleElements on effects) and the source of a creature's fear. 2024 Frightened: its Disadvantage
  * on ability checks and attack rolls counts only "while the source of fear is within line of sight", and it "can't
  * willingly move closer to the source of its fear" (its `Compel` `move: "away"`, config.mjs). Each effect names its
- * giver (effect-sources.mjs); the giver's Tokens on the creature's Scene are where a compulsion is measured from.
+ * giver (effect-sources.mjs); the giver's Tokens on the creature's Scene are where a compulsion is measured from, unless
+ * its `anchor` names others.
  */
 
-import {effectsFrom, hostedRules} from "../helpers/effect-sources.mjs";
+import {effectGiverActor, effectsFrom, hostedRules, markedBy} from "../helpers/effect-sources.mjs";
 import {feetApart, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {collectRuleElementContributions} from "../helpers/rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -16,10 +17,11 @@ import {tokenSees} from "./foundry-v14-senses.mjs";
 
 type Data = Record<string, unknown>;
 type Move = "away" | "toward" | "within" | "outside";
-interface Compulsion {id?: string; move?: Move; feet?: number; attack?: "nearest"}
+export interface Compulsion {id?: string; move?: Move | "random"; feet?: number; attack?: "nearest" | "anchor" | "random";
+  anchor?: "nearest" | {condition: string}; forced?: true}
 interface FearEffect {id?: string; name?: string; disabled?: boolean; isSuppressed?: boolean; statuses?: Iterable<string>; system?: unknown}
 interface FearActor {uuid?: string; name?: string; effects?: Iterable<FearEffect>; statuses?: Iterable<string>}
-interface FearToken {id: string; actor?: FearActor | null; parent?: FearScene | null}
+interface FearToken {id: string; hidden?: boolean; actor?: FearActor | null; parent?: FearScene | null}
 interface FearScene {tokens?: Iterable<FearToken>; grid?: {distance?: number}}
 export interface DirectedSource {token: FearToken; effect: FearEffect; rule: Move; feet?: number}
 
@@ -51,7 +53,7 @@ function compulsionsOf(effect: FearEffect, actor: FearActor): Compulsion[] {
 }
 
 /** Each enabled effect of `actor` that compels it, with its compulsions. */
-function compelledBy(actor: FearActor | null | undefined): Array<{effect: FearEffect; rules: Compulsion[]}> {
+export function compelledBy(actor: FearActor | null | undefined): Array<{effect: FearEffect; rules: Compulsion[]}> {
   return [...(actor?.effects ?? [])].map(effect => ({effect, rules: compulsionsOf(effect, actor!)})).filter(entry => entry.rules.length);
 }
 
@@ -62,20 +64,34 @@ function giversOf(token: FearToken, effect: FearEffect): FearToken[] {
 }
 
 /**
- * Each compulsion directing `token`'s creature's movement, once per Token of the effect's giver on its Scene. `known` is
- * false when one such effect's giver is not on the Scene (it then can't be measured or seen).
+ * The Tokens on its Scene `rule` is measured from: its effect's giver's, or its `anchor`'s, the nearest creature it can see
+ * (one a GM hid left out of a `forced` one) or those with a condition or mark from the giver (from anyone, for an effect that
+ * names no giver).
+ */
+export function anchorsOf(token: FearToken, effect: FearEffect, {anchor, forced}: Compulsion): FearToken[] {
+  if ( !anchor ) return giversOf(token, effect);
+  if ( anchor === "nearest" ) return nearestOf(token, visibleCreatures(token, {hidden: !forced}));
+  const giver = (effectGiverActor as unknown as (effect: unknown) => unknown)(effect);
+  const marked = markedBy as unknown as (holder: unknown, source: unknown, mark: string) => boolean;
+  return [...(token.parent?.tokens ?? [])].filter(other => other.actor && (other.id !== token.id)
+    && (giver ? marked(other.actor, giver, anchor.condition) : [...(other.actor.statuses ?? [])].includes(anchor.condition)));
+}
+
+/**
+ * Each compulsion directing `token`'s creature's movement, once per Token it is measured from (anchorsOf) on its Scene; a
+ * `random` one keeps it from nothing. `known` is false when one such effect has none there (it then can't be measured or seen).
  */
 export function directedSources(token: FearToken | null | undefined): {sources: DirectedSource[]; known: boolean} {
   const actor = token?.actor;
-  const moving = compelledBy(actor).map(({effect, rules}) => ({effect, rules: rules.filter(rule => rule.move)})).filter(entry => entry.rules.length);
+  const moving = compelledBy(actor).map(({effect, rules}) => ({effect, rules: rules.filter(rule => rule.move && (rule.move !== "random"))})).filter(entry => entry.rules.length);
   if ( !actor || !moving.length ) return {sources: [], known: true};
   const sources: DirectedSource[] = [];
   let known = true;
   for ( const {effect, rules} of moving ) {
-    const givers = giversOf(token!, effect);
-    if ( !givers.length ) known = false;
-    for ( const rule of rules ) for ( const giver of givers ) {
-      sources.push({token: giver, effect, rule: rule.move!, ...(rule.feet ? {feet: rule.feet} : {})});
+    for ( const rule of rules ) {
+      const anchors = anchorsOf(token!, effect, rule);
+      if ( !anchors.length ) known = false;
+      for ( const anchor of anchors ) sources.push({token: anchor, effect, rule: rule.move as Move, ...(rule.feet ? {feet: rule.feet} : {})});
     }
   }
   return {sources, known};
@@ -114,7 +130,7 @@ const localize = (key: string, data: Data = {}) =>
 
 /**
  * A movement transition policy for `token` (movement-paths.mjs): a voluntary step is refused that goes against a
- * compulsion's `move` from its giver: closer (`away`), farther (`toward`), farther while beyond `feet` (`within`) or
+ * compulsion's `move` from what it is measured from: closer (`away`), farther (`toward`), farther while beyond `feet` (`within`) or
  * closer while within `feet` (`outside`). Null when nothing directs it.
  */
 export function directedMovementPolicy(token: FearToken | null | undefined) {
@@ -145,25 +161,42 @@ export function directedMovementPolicy(token: FearToken | null | undefined) {
 }
 
 /**
- * Whether a compulsion keeps `sourceToken`'s creature from attacking `targetToken` (`attack: "nearest"`: a berserk
- * golem): another creature it can see is nearer. With none it can see, any target stands.
- * shortcut: "nearest" is measured from where it stands as it attacks, not where it could move to, and on any turn, not
- * only its own; that it must attack at all (an object when no creature is near) is by hand. Upgrade with forced turns.
+ * The living creatures on its plane that `token`'s creature can see, those a GM hid left out with `hidden: false` (a forced
+ * turn would give them away). One on another plane, or removed from the scene (Banished, Trapped), is neither seen nor a target.
  */
-export function compelledAttackBarred(sourceToken: FearToken | null | undefined, targetToken: FearToken | null | undefined): boolean {
-  const scene = sourceToken?.parent;
-  if ( !scene || !targetToken || !compelledBy(sourceToken.actor).some(({rules}) => rules.some(rule => rule.attack === "nearest")) ) return false;
-  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToSpace(token: unknown): {ok: boolean; footprint?: unknown}};
-  const from = grid.tokenToSpace(sourceToken);
-  if ( !from.ok ) return false;
-  const feet = feetApart as unknown as (a: unknown, b: unknown, gridDistance: unknown) => number;
-  const distanceTo = (token: FearToken) => { const to = grid.tokenToSpace(token); return to.ok ? feet(from.footprint, to.footprint, scene.grid?.distance) : Infinity; };
+export function visibleCreatures(token: FearToken, {hidden=true}: {hidden?: boolean} = {}): FearToken[] {
   const sees = tokenSees as unknown as (scene: unknown, viewer: unknown, seen: unknown) => boolean;
-  // A creature on another plane, or removed from the scene (Banished, Trapped), is neither seen nor a target.
-  const plane = planeOf(sourceToken.actor);
-  const seen = [...(scene.tokens ?? [])].filter(token => token.actor && (token.id !== sourceToken.id) && !deadCreature(token.actor)
-    && (planeOf(token.actor) === plane) && sees(scene, sourceToken, token));
-  if ( !seen.length ) return false;
-  const nearest = Math.min(...seen.map(distanceTo));
-  return !seen.some(token => token.id === targetToken.id) || (distanceTo(targetToken) > nearest);
+  const plane = planeOf(token.actor);
+  return [...(token.parent?.tokens ?? [])].filter(other => other.actor && (other.id !== token.id) && (hidden || !other.hidden)
+    && !deadCreature(other.actor) && (planeOf(other.actor) === plane) && sees(token.parent, token, other));
+}
+
+/** Those of `tokens` nearest to `token`, as far as each other; all of them where nothing can be measured. */
+function nearestOf(token: FearToken, tokens: FearToken[]): FearToken[] {
+  const grid = createFoundryV14TacticalGridAdapter({scene: token.parent as never}) as {tokenToSpace(token: unknown): {ok: boolean; footprint?: unknown}};
+  const from = grid.tokenToSpace(token);
+  if ( !from.ok ) return tokens;
+  const feet = feetApart as unknown as (a: unknown, b: unknown, gridDistance: unknown) => number;
+  const distances = tokens.map(other => { const to = grid.tokenToSpace(other); return to.ok ? feet(from.footprint, to.footprint, token.parent?.grid?.distance) : Infinity; });
+  const nearest = Math.min(...distances);
+  return tokens.filter((_other, index) => distances[index] === nearest);
+}
+
+/**
+ * Whether a compulsion of `attack` keeps `sourceToken`'s creature from attacking `targetToken`: `"nearest"` (a berserk golem)
+ * while another creature it can see is nearer, `"anchor"` while it can see an anchor and this is none. With none it can
+ * see, any target stands.
+ * shortcut: "nearest" is measured from where it stands as it attacks, not where it could move to, and on any turn, not
+ * only its own. Upgrade when a rule names its own turn alone.
+ */
+export function compelledAttackBarred(sourceToken: FearToken | null | undefined, targetToken: FearToken | null | undefined,
+  attack: "nearest" | "anchor" = "nearest"): boolean {
+  if ( !sourceToken?.parent || !targetToken ) return false;
+  const compelled = compelledBy(sourceToken.actor).flatMap(({effect, rules}) => rules.filter(rule => rule.attack === attack).map(rule => ({effect, rule})));
+  if ( !compelled.length ) return false;
+  const seen = visibleCreatures(sourceToken);
+  return compelled.some(({effect, rule}) => {
+    const only = (attack === "nearest") ? nearestOf(sourceToken, seen) : anchorsOf(sourceToken, effect, rule).filter(({id}) => seen.some(other => other.id === id));
+    return (only.length > 0) && !only.some(({id}) => id === targetToken.id);
+  });
 }

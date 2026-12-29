@@ -1744,20 +1744,23 @@ function unremovableRuleElement({data}) {
   return success(emptyContributions());
 }
 
-/** The ways a `Compel` directs its creature's own movement, measured from its effect's giver (foundry-v14-fear.mts). */
-export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside"]);
-/** The creatures a `Compel` lets its creature attack: only the nearest it can see. */
-export const COMPEL_ATTACKS = Object.freeze(["nearest"]);
+/** The ways a `Compel` directs its creature's own movement, measured from its anchor (foundry-v14-fear.mts), or a rolled way. */
+export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside", "random"]);
+/** The creatures a `Compel` lets its creature attack: only the nearest it can see, its anchor, or one at random. */
+export const COMPEL_ATTACKS = Object.freeze(["nearest", "anchor", "random"]);
 
 /**
  * What a compulsion makes its creature do (frightened, Command, a berserk golem, Compelled Duel):
  * `{move?: "away" | "toward" | "within" | "outside", feet?, attack?: "nearest"}`. `move` is measured from its effect's
  * giver: no willing step closer (`away`) or farther (`toward`), none farther while more than `feet` away (`within`: a
  * leash), none closer while within `feet` (`outside`: a keep-out). `attack: "nearest"` lets its attacks target only the
- * nearest creature it can see. Read from effects only, where its giver is known.
+ * nearest creature it can see, `"anchor"` only its anchor while it can see it. `anchor` is what both are measured from
+ * instead of the giver: `"nearest"` (the nearest creature it can see) or `{condition}` (the creatures with that condition
+ * or mark from the giver). `forced`: it does so as its turn starts (foundry-v14-forced-turns.mts), and only then may
+ * `move` or `attack` be `"random"`. Read from effects only, where its giver is known.
  */
 function compelRuleElement(ruleElement) {
-  const {move, feet, attack} = ruleElement.data;
+  const {move, feet, attack, anchor, forced} = ruleElement.data;
   if ( (move == null) && (attack == null) ) return handlerFailure("A Compel RuleElement requires move or attack.");
   if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
     return handlerFailure(`A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
@@ -1769,8 +1772,15 @@ function compelRuleElement(ruleElement) {
   if ( (attack != null) && !COMPEL_ATTACKS.includes(attack) ) {
     return handlerFailure(`A Compel RuleElement's attack is one of ${COMPEL_ATTACKS.join(", ")}.`);
   }
+  if ( (forced !== undefined) && (forced !== true) ) return handlerFailure("A Compel RuleElement's forced is true.");
+  if ( [move, attack].includes("random") && !forced ) return handlerFailure("A Compel RuleElement's random move or attack requires forced.");
+  if ( anchor != null ) {
+    const condition = (typeof anchor === "object") && (Object.keys(anchor).length === 1) && (typeof anchor.condition === "string") && anchor.condition.trim();
+    if ( (anchor !== "nearest") && !condition ) return handlerFailure("A Compel RuleElement's anchor is nearest or {condition}.");
+    if ( (!move || (move === "random")) && (attack !== "anchor") ) return handlerFailure("A Compel RuleElement's anchor goes with a move that isn't random, or attack anchor.");
+  }
   return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
-    source: ruleElementSource(ruleElement)}]});
+    ...(anchor ? {anchor} : {}), ...(forced ? {forced} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 /** The failure for the first invalid or unknown rule a rule grants (an Aura's, a SummonRules'), or null. */

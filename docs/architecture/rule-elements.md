@@ -3034,10 +3034,11 @@ counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read
 
 ## Compel (2026-11-29, gap-analysis framework 8)
 
-`{type: "Compel", data: {move?: "away" | "toward" | "within" | "outside", feet?, attack?: "nearest"}}`: a compulsion on
-its effect's creature, measured from the effect's giver (effect-sources.mjs). At least one of `move` and `attack`;
-`feet` (a positive number) goes with `within` and `outside` only. It contributes `compulsions` entries `{id, move?,
-feet?, attack?, source}`; `foundry-v14-fear.mts` reads them from each enabled effect (its own rules, and its statuses'
+`{type: "Compel", data: {move?: "away" | "toward" | "within" | "outside" | "random", feet?, attack?: "nearest" | "anchor" |
+"random", anchor?: "nearest" | {condition}, forced?: true}}`: a compulsion on its effect's creature, measured from the
+effect's giver (effect-sources.mjs) or its `anchor`. At least one of `move` and `attack`; `feet` (a positive number) goes
+with `within` and `outside` only, `"random"` with `forced` only, `anchor` with a move that isn't random or `attack:
+"anchor"`. It contributes `compulsions` entries `{id, move?, feet?, attack?, anchor?, forced?, source}`; `foundry-v14-fear.mts` reads them from each enabled effect (its own rules, and its statuses'
 condition rules read live), so a Compel on an Item, with no giver, does nothing.
 
 | Key | Its rule | Uses |
@@ -3047,6 +3048,10 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
 | `move: "within", feet` | no willing step farther while beyond `feet` (a leash) | Compelled Duel (books) |
 | `move: "outside", feet` | no willing step closer while within `feet` (a keep-out) | Abjure the Extraplanar (books) |
 | `attack: "nearest"` | its attacks may target only the nearest creature it can see (`compelledAttackBarred`, the authority's targeting limits, `WILDPATH.REFUSAL.CompelledNearest`) | a Clay or Flesh Golem's Berserk |
+| `attack: "anchor"` | while it can see an anchor, its attacks may target only that (`WILDPATH.REFUSAL.CompelledAnchor`) | homebrew |
+| `anchor: "nearest"` | measured from the nearest creature it can see, not the giver | homebrew |
+| `anchor: {condition}` | measured from the creatures (or object Tokens) with that condition or custom status from the giver; from anyone, for an effect with no giver | homebrew |
+| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | homebrew |
 
 - The movement half is the movement authority's `directedMovementPolicy` (movement-paths.md); forced movement is not
   willing. The attack half is checked as its creature's own Action is (not for an Action the authority runs).
@@ -3055,10 +3060,25 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
 - The converter writes it from words, "you" being the effect's giver (`compelRules`): "can't willingly move to a space
   (that is) more than N feet away from you", "can't willingly end its move in a space within N feet of you", "attacks the
   nearest creature it can see" (a Bloodied roll's marker, `bloodiedRoll`); and on Command's Approach and Flee.
-- shortcut: "nearest" is measured where it stands as it attacks, and on any turn; that it must attack at all (an object
-  when no creature is near), a move in a random direction or an attack on a random creature (a gibbering mouther,
-  Confusion), and a compulsion anchored on something other than its giver (Antipathy/Sympathy's target, Symbol's glyph)
-  are not built: forced turns and anchors are the next slice (framework 5).
+- shortcut: "nearest" is measured where it stands as it attacks, and on any turn.
+
+**Forced turns (2026-12-29, `foundry-v14-forced-turns.mts`).** With `forced`, the active GM carries the rule out as its
+creature's turn starts, after its turn-start triggers, saves and death save, so a Trigger on `turn.started` that rolls a
+table can give the effect that forces this very turn.
+- The GM is asked first, each time; Skip spends nothing, and the rule's limits on its own turn still hold. A public chat line
+  then says what forces whom (to the GM alone for a hidden Token), never which creature it is measured from. A dead or
+  Incapacitated creature is not asked about, nor one whose turn passed or whose effect ended meanwhile.
+- The move is an ordinary one: its own Speed, terrain, walls, Opportunity Attacks and areas. On a grid it goes to the best
+  place it can reach (`walkBest`); a random direction is a die by the dice policy, as a random push's, and it stops at the
+  first thing in its way.
+- The attack is the plain weapon attack (or Unarmed Strike) a click on the target would make, paid as usual, so a creature
+  without an action left makes none. A rule with no `move` walks into range first. `"random"` picks by a die among those it
+  can attack where it stands, else among those it can walk to. Creatures the GM hid are left out.
+- The GM is told when it could not move or attack.
+- shortcut: one attack, never a spell or an object when no creature is near; upgrade when a rule needs more. Without a grid
+  it walks in a straight line only.
+- shortcut: an effect does not know its lasting area, so a compulsion from a place needs an object Token with a status as
+  its `{condition}` anchor.
 
 ## DamageReduction and DamageAbsorption (2026-12-05, gap-analysis framework 11)
 

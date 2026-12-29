@@ -162,6 +162,19 @@ test("a reaction shortens the push on its own creature only (Dwarven Plate: inpu
   assert.equal(rider.world.tokens.get("failed").x, 1200, "15 feet less 10 is one field");
 });
 
+test("a creature's own rules take feet off a push or a pull (pushed), or add to it, but never make one", async () => {
+  const at = async (modifiers, spec) => {
+    const world = scene([["caster", 1000, 1000], ["target", 1300, 1000]]);
+    world.tokens.get("target").actor = {getStatistic: domains => ({totalModifier: domains.reduce((sum, domain) => sum + (modifiers[domain] ?? 0), 0)})};
+    await resolvePush(world, {actionDefinition: {push: spec}, targets: [{tokenId: "target"}]});
+    return world.tokens.get("target").x;
+  };
+  const away = {distance: 10}, pull = {distance: 10, toward: true};
+  assert.deepEqual([await at({}, away), await at({pushed: -5}, away), await at({pushed: -1000}, away), await at({pushed: 5}, away)], [1500, 1400, 1300, 1600]);
+  assert.deepEqual([await at({"pushed.away": -10}, pull), await at({"pushed.toward": -10}, pull)], [1100, 1300], "one way only");
+  assert.equal(await at({pushed: 10}, {distance: 0}), 1300);
+});
+
 test("a push judges size as the before-push window does: an actor's size on a 1x1 Token, not the Token's fields", async () => {
   const world = scene([["caster", 1000, 1000], ["giant", 1100, 1000], ["ogre", 900, 1000]]);
   world.tokens.get("giant").actor = {system: {traits: {size: "huge"}}};

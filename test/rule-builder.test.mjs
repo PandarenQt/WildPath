@@ -283,6 +283,20 @@ test("a sense row (GrantSense): its sense and range, edited and rebuilt", () => 
   assert.deepEqual(ruleGaps(edited), [], "nothing it can't show");
 });
 
+test("a compulsion's row (Compel) keeps its rule valid whatever is chosen", () => {
+  const rules = [defaultRule("compel", "rage")];
+  const [row] = rulesToRows(rules, {abilities});
+  assert.deepEqual([row.compelMove, row.compelAttack, row.compelForced], ["", "nearest", true]);
+  const edit = changes => rowsToRules(form([{...row, ...changes}]), rules, {abilities}).ruleElements[0].data;
+  assert.deepEqual(edit({compelMove: "within", compelAttack: "", compelForced: false}), {move: "within", feet: 30});
+  assert.deepEqual(edit({compelMove: "random", compelAttack: "random", compelForced: false, compelAnchor: "nearest"}), {move: "random", attack: "random", forced: true});
+  assert.deepEqual(edit({compelAttack: "anchor", compelAnchor: "condition", compelCondition: "lure"}), {attack: "anchor", anchor: {condition: "lure"}, forced: true});
+  assert.deepEqual(edit({compelAttack: ""}), {attack: "nearest", forced: true}, "a compulsion to nothing is none");
+  const stored = [{schemaVersion: 1, id: "c", type: "Compel", data: {move: "outside", feet: 10, anchor: {condition: "lure"}}}];
+  assert.deepEqual([ruleGaps(stored), ruleIssues(stored)], [[], []]);
+  assert.deepEqual(rowsToRules(form(rulesToRows(stored, {abilities})), stored, {abilities}).ruleElements, stored);
+});
+
 test("a sense may notice only some creatures, and a creature be unseen by some (Unseen): each row's choice of them", () => {
   const rules = [defaultRule("sense", "scent"), defaultRule("unseen", "shroud")];
   const [sense, unseen] = rulesToRows(rules, {abilities});

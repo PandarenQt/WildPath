@@ -143,3 +143,10 @@ test("only a rule judged on an attack or its damage offers what its target is; o
   assert.match(rows[2].whileChoices["@target:undead"] ?? "", new RegExp(format("WILDPATH.CREATURE_TYPES.Undead"), "u"), "a stored one is kept, by name");
   assert.equal(rows[3].appliesToChoices.tool, lookup("WILDPATH.RULES.Domain.tool"));
 });
+
+test("a compulsion is offered on an effect, on an Item only where one already is", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const offered = (list, kind) => "compel" in ruleRowsContext([defaultRule(kind, "r")], {prefix: "wildpath.rules", list}).rows[0].kinds;
+  assert.deepEqual([offered("effect", "bonus"), offered("effect:0", "bonus"), offered("item", "bonus"), offered("item", "compel")], [true, true, false, true]);
+});

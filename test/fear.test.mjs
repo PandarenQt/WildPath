@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {directedMovementPolicy, directedSources, effectSourceOutOfSight, fearContext, compelledAttackBarred} from "../module/adapters/foundry-v14-fear.mjs";
 import {rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {WILDPATH} from "../module/config.mjs";
 
 /** A 100-px, 5-ft square Scene with a Frightened creature at x 0 and the dragon that frightened it at x 1000. */
@@ -92,4 +93,38 @@ test("a Compel to attack the nearest creature bars an attack on any farther one 
   assert.deepEqual([near, far].map(target => compelledAttackBarred(hero, target)), [false, true], "on its own plane it is");
   Object.assign(scene.grid, {type: 0, isGridless: true});
   assert.deepEqual([near, far].map(target => compelledAttackBarred(hero, target)), [false, true], "without a grid too");
+});
+
+test("a Compel's anchor: the nearest creature it can see, or those with a condition from the giver", () => {
+  const {scene, hero} = world({extra: [["near", 200], ["idol", 500]]});
+  const [, dragon, near, idol] = scene.tokens;
+  const ids = () => directedSources(hero).sources.map(({token}) => token.id);
+  hero.actor.effects = [ruled({move: "away", anchor: "nearest"})];
+  assert.deepEqual(ids(), ["near"]);
+  near.hidden = true;
+  assert.deepEqual(ids(), ["near"], "an ordinary one still counts a hidden Token its creature can see");
+  hero.actor.effects = [ruled({move: "away", anchor: "nearest", forced: true})];
+  assert.deepEqual(ids(), ["idol"], "a forced one would show where it is");
+  hero.actor.effects = [ruled({attack: "anchor", anchor: {condition: "lure"}})];
+  const mark = sourceRef => ({id: "mark", statuses: new Set(["lure"]), flags: {wildpath: {conditionEffect: {sourceRef}}}});
+  // The effect's giver, by ref.
+  globalThis.fromUuidSync = uuid => scene.tokens.map(token => token.actor).find(actor => actor.uuid === uuid) ?? null;
+  for ( const {actor} of scene.tokens ) actor.documentName = "Actor";
+  idol.actor.effects = [mark("Actor.near")];
+  const barred = () => [near, idol, dragon].map(target => compelledAttackBarred(hero, target, "anchor"));
+  assert.deepEqual(barred(), [false, false, false], "someone else's mark");
+  idol.actor.effects = [mark("Actor.dragon")];
+  assert.deepEqual(barred(), [true, false, true]);
+  assert.deepEqual([near, idol].map(target => compelledAttackBarred(hero, target)), [false, false], "it is no nearest rule");
+  idol.actor.statuses = new Set(["dead"]);
+  assert.deepEqual(barred(), [false, false, false], "no living anchor to see, no bar");
+  delete globalThis.fromUuidSync;
+});
+
+test("a random move bars no step, and Compel refuses shapes that say nothing", () => {
+  assert.equal(directedMovementPolicy(compelled(ruled({move: "random", forced: true})).hero), null);
+  const issue = data => ruleIssues([{schemaVersion: 1, id: "c", type: "Compel", data}]).length;
+  assert.deepEqual([{move: "random"}, {attack: "random"}, {move: "away", forced: false}, {attack: "nearest", anchor: "nearest"}, {move: "random", forced: true, anchor: "nearest"},
+    {move: "away", anchor: "farthest"}, {move: "away", anchor: {condition: ""}}, {forced: true}].map(issue), [1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([{move: "random", attack: "random", forced: true}, {move: "toward", anchor: {condition: "lure"}}, {attack: "anchor"}, {move: "away"}].map(issue), [0, 0, 0, 0]);
 });

@@ -40,6 +40,7 @@ import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
 import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
+import {createFoundryForcedTurns} from "../adapters/foundry-v14-forced-turns.mjs";
 import {castName} from "../adapters/foundry-v14-concentration.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
@@ -522,6 +523,7 @@ export function registerFoundryV14MultiplayerResolution({
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
+  const forcedTurns = createFoundryForcedTurns({game, coordinator, logger});
   const teleports = createFoundryTeleports({game, logger});
   globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).
@@ -648,6 +650,7 @@ export function registerFoundryV14MultiplayerResolution({
     automation,
     companions,
     dying,
+    forcedTurns,
     summons,
     resolutionTransport: transport,
     // A roll outside an Action (Actor#rollTest): one RollRequest to its RollResult, or null when not rolled.
@@ -1414,9 +1417,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // default). An area leaves the others out instead (foundryActionArea).
     [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken),
       entry => eligibilityRefusal(definition.targeting.eligible, part => ineligibleTarget(part, tokenOf(entry), sourceToken))],
-    // A compulsion's attack (`Compel` `attack: "nearest"`: a berserk golem) only at the nearest creature it can see.
-    [entry => !unchecked && Boolean(definition?.attack) && compelledAttackBarred(sourceToken, tokenOf(entry)),
-      ["WILDPATH.REFUSAL.CompelledNearest", {name: actor.name ?? ""}]],
+    // A compulsion's attack (`Compel` `attack: "nearest"`: a berserk golem) only at the nearest creature it can see, or at its anchor.
+    ...["nearest", "anchor"].map(only => [entry => !unchecked && Boolean(definition?.attack) && compelledAttackBarred(sourceToken, tokenOf(entry), only),
+      [(only === "nearest") ? "WILDPATH.REFUSAL.CompelledNearest" : "WILDPATH.REFUSAL.CompelledAnchor", {name: actor.name ?? ""}]]),
     // Another creature only (`targeting.notSelf`: Help aids someone else).
     [entry => definition?.targeting?.notSelf && (entry.actor === actor), ["WILDPATH.COMMON.NotSelf"]],
     // Only a creature with this condition from its source (`targeting.sourceCondition`: Reel pulls one Grappled by it).

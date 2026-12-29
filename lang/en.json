@@ -1088,6 +1088,26 @@
       "ReleaseAt": "Release {name} at level {level}",
       "NotNow": "Not now"
     },
+    "FORCED": {
+      "Title": "Forced turn",
+      "Ask": "{effect} forces {name} to act as its turn starts:",
+      "Yes": "Do it",
+      "No": "Skip",
+      "Told": "{effect} forces {name} to act.",
+      "Target": "Which creature it attacks",
+      "Move": {
+        "away": "It moves away.",
+        "toward": "It moves closer.",
+        "within": "It moves back in range.",
+        "outside": "It moves out of range.",
+        "random": "It moves in a random direction."
+      },
+      "Attack": {
+        "nearest": "It attacks the nearest creature it can see.",
+        "anchor": "It attacks the creature it is drawn to.",
+        "random": "It attacks a random creature."
+      }
+    },
     "PUSH": {
       "Place": "Click where the creature goes. Press Esc to cancel.",
       "PlaceReaction": "Click where the creature goes. Press Esc to not use the reaction.",
@@ -1881,7 +1901,33 @@
         "creatureType": "Its creature type becomes",
         "attunementGroup": "Its attunement group",
         "unremovable": "It can't be taken off or given away",
-        "unseen": "Some creatures can't see it"
+        "unseen": "Some creatures can't see it",
+        "compel": "It must move or attack"
+      },
+      "Compel": {
+        "MoveLabel": "Movement",
+        "AttackLabel": "Attacks",
+        "AnchorLabel": "Measured from",
+        "Forced": "The system does it as the creature's turn starts",
+        "Move": {
+          "Always": "Free",
+          "away": "Never closer",
+          "toward": "Never farther away",
+          "within": "Stays within",
+          "outside": "Stays beyond",
+          "random": "A random direction (only as its turn starts)"
+        },
+        "Attack": {
+          "Always": "Free",
+          "nearest": "Only the nearest creature it can see",
+          "anchor": "Only what it is measured from",
+          "random": "A random creature (only as its turn starts)"
+        },
+        "Anchor": {
+          "Always": "The creature that gave the effect",
+          "nearest": "The nearest creature it can see",
+          "condition": "Creatures with this condition"
+        }
       },
       "Creature": {
         "Notices": "Notices",
@@ -2039,6 +2085,9 @@
         "breath": "Minutes it holds its breath",
         "reachTouch": "Reach of touch Actions (ft)",
         "range": "Range (ft)",
+        "pushed": "Feet it is pushed or pulled",
+        "pushedAway": "Feet it is pushed away",
+        "pushedToward": "Feet it is pulled closer",
         "rangeNormal": "Normal range (ft)",
         "rangeLong": "Long range (ft)",
         "rangeMultiplier": "Range, times",
@@ -2974,6 +3023,7 @@
       "CompelWithin": "{effect}: it can't willingly move more than {feet} feet from its source.",
       "CompelOutside": "{effect}: it can't willingly move within {feet} feet of its source.",
       "CompelledNearest": "{name} must attack the nearest creature it can see.",
+      "CompelledAnchor": "{name} can only attack the creature it is drawn to.",
       "Equip": "{name} must be equipped to use this.",
       "EquipAttune": "{name} must be equipped and attuned to use this.",
       "EquipUnattuned": "{name} must be equipped, and not yet attuned, to use this.",
@@ -3087,6 +3137,8 @@
       "HeldSpellFull": "Wild Path: {gear} can't hold {name} at level {level}, so the spell was expended without effect.",
       "ReleaseFailed": "Wild Path: {name} could not release {action} (the stored spell is gone, it covers an area, or the creature holding it is not on this scene). Cast it by hand.",
       "SummonNone": "{name} summons no creature at this level.",
+      "ForcedNoMove": "{effect}: {name} couldn't be moved. Move it yourself if it still can.",
+      "ForcedNoAttack": "{effect}: {name} made no attack. It has no target it can reach, or can't attack now.",
       "PushNoToken": "Wild Path: a push needs its source's Token on a Scene.",
       "PushNoArea": "Wild Path: a push from an area's center needs an area, so nobody moved.",
       "FallNoToken": "Wild Path: a fall needs its source's Token on a Scene, so nobody fell.",
