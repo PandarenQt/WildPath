@@ -1077,9 +1077,18 @@ went with it, and the Dagger was back to 75%.
     `wind` needs an area. A miss burns nothing.
   - shortcut: a lasting area's own later triggers and its moves do not reach, and its band of height is not compared. Not yet built (gap
     framework 7's rest): an area chosen as a single target (Disintegrate ending Wall of Force; the Dispel Magic path
-    with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), the margin
-    zone (`margin`, A18: Prismatic Wall's blinding zone, Wall of Fire's burning side), closing an emanation in place
+    with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), closing an emanation in place
     (`moveArea.detach`, A19: Eversmoking Bottle), and hazards that grow or are doused (Brown Mold, Inferno, Webs).
+- **What is near an area, or on one side of it (2026-12-29).** `persistence.margin: {distance: feet, side?: "caster" | "other",
+  persistence: <lasting area>}` on a placed area: every space within `distance` feet of it, its own among them, holds the
+  lasting area `persistence` (its own triggers, Difficult Terrain, obscuring), laid as the area appears (`layMargin`) as a child
+  area (`parentRegionId`, as a section's leftover), so everything reads it as any area; laid again where the area moves; either
+  one's end ends both, and a GM's drag of the margin alone is put back. `side`, for a wall or a ring (a radial area with a
+  `width`) only: the side its caster stands on as it is laid, or the other; or a `{{choice}}` of the two (`onSideOf`, by field
+  centers: a wall's line, a ring's inside and outside; a caster standing in line with the wall has both). Refused: an emanation
+  or one cast on an object (make it larger), and in its own persistence what would end or move it alone. What a creature in the
+  wall and near it takes once goes in the margin's triggers alone, as the margin covers the wall too. Shortcut: a wall that sinks
+  (`clock.resize.top`) does not take its margin's height along.
 - **Ending with its caster (2026-11-21, wave D S2).** `persistence.endsWhen: "sourceDies"` (or `"sourceIncapacitated"`, below; absent, the
   area outlives its caster, as before) is copied into `flags.wildpath.area.persistence.endsWhen`. The areas adapter's
   `endWithSource(actor)` ends, through `end`, every Region on every Scene whose flag has that key and whose

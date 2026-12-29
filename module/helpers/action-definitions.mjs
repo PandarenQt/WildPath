@@ -1907,7 +1907,7 @@ export const isKeepEffect = effect => ["keepEffect", "keep-effect"].includes(eff
  */
 export const configuredAreaPersistences = definition => {
   const own = definition?.area?.persistence;
-  return [own, own?.sections?.leaves, own?.budget?.leaves?.persistence, ...(Array.isArray(own?.endsWhenReached) ? own.endsWhenReached : []).map(entry => entry?.leaves),
+  return [own, own?.margin?.persistence, own?.sections?.leaves, own?.budget?.leaves?.persistence, ...(Array.isArray(own?.endsWhenReached) ? own.endsWhenReached : []).map(entry => entry?.leaves),
     definition?.summon?.area?.persistence]
     .filter(persistence => Array.isArray(persistence?.triggers));
 };
@@ -2325,7 +2325,8 @@ function validateArea(area, errors, bound=null) {
   const surrounds = (area.shape === "emanation") || (area.persistence?.onObject != null);
   const issue = areaCountIssue(area.count, bound) ?? ((area.count != null) && surrounds ? "an emanation, or one cast on an object, comes once." : null);
   if ( issue ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.count", `An area's count: ${issue}`));
-  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence", area.shape, bound);
+  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence",
+    ((area.shape === "radial") && (Number(area.width?.value) > 0)) ? "ring" : area.shape, bound);
 }
 
 /** Why `count` can't say how many areas one use places (areas.md "Several from one use"), or null. */
@@ -2412,6 +2413,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
@@ -2592,6 +2594,22 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       if ( isPlainObject(sections.leaves?.clock) && (sections.leaves.clock.ends != null) ) own.push("clock.ends");
       if ( isPlainObject(sections.leaves?.clock) && (sections.leaves.clock.drift != null) ) own.push("clock.drift");
       if ( own.length ) fail(".sections.leaves", `What a section leaves lasts and stands as its wall does, so it has no ${own.join(", ")}.`);
+    }
+  }
+  // The spaces near it (the areas adapter's layMargin), one side's or all, a lasting area of their own that lasts as it does.
+  const margin = persistence.margin;
+  if ( margin != null ) {
+    if ( !isPlainObject(margin) || !Object.keys(margin).every(key => ["distance", "side", "persistence"].includes(key))
+      || !(Number.isFinite(margin.distance) && (margin.distance > 0)) || !isPlainObject(margin.persistence)
+      || ((margin.side != null) && !["caster", "other"].includes(margin.side) && !bound?.has(/^\{\{([\w-]+)\}\}$/u.exec(margin.side)?.[1])) ) {
+      fail(".margin", "A lasting area's margin is {distance: feet, side?: \"caster\", \"other\" or a {{choice}} of them, persistence: <lasting area>}.");
+    } else if ( surrounds ) fail(".margin", "Only a placed area has a margin: an emanation, or one cast on an object, is made larger instead.");
+    else if ( (margin.side != null) && !["wall", "ring"].includes(shape) ) fail(".margin.side", "Only a wall or a ring (a radial area with a width) has sides.");
+    else {
+      validateAreaPersistence(margin.persistence, errors, `${path}.margin.persistence`, null, bound);
+      const own = [...standaloneKeys(margin.persistence), ...["duration", "margin"].filter(key => margin.persistence[key] != null),
+        ...["ends", "drift"].filter(key => margin.persistence.clock?.[key] != null).map(key => `clock.${key}`)];
+      if ( own.length ) fail(".margin.persistence", `A margin lasts and moves as its area does, so it has no ${own.join(", ")}.`);
     }
   }
   // "open": the walls under it are hidden while it lasts (the areas adapter's syncOpenedWalls), re-cut when it is moved.

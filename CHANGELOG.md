@@ -142,6 +142,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - A NOTICE file names the licences of the SRD 5.2 content, the converted data, the fonts and the icons.
 - Homebrew areas can make each foot cost more than 2 (Builder: Each foot in it costs), and a creature can have a rule that makes Difficult Terrain cheaper or dearer for it. The ruler shows what the creature really pays, also for one the area spares.
 - Homebrew pushes can go a different distance on a successful save or a badly failed one, throw a creature up so that it falls, and give a condition to one that is stopped by a wall or another creature. The Builder has fields for the distances and the height.
+- A lasting area can act on the spaces near it (`area.persistence.margin`): within some feet all round, or only on one side of a wall or ring, the side its caster picks if you like.
 
 ## 0.11.1 (2026-12-28)
 

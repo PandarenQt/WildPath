@@ -64,7 +64,7 @@ const ALSO_READ_AT = {
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
   "Action:effects": "toggle maxSize amount.temporaryHealth amount.expression raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
-  "Action:area.persistence": "difficultTerrain.cost replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
+  "Action:area.persistence": "difficultTerrain.cost replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves margin margin.distance margin.side margin.persistence",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
   ...Object.fromEntries(DAMAGE_ROWS.map(rows => [`Action:${rows}`, "ignoreResistance ignoreImmunity"]))
@@ -73,7 +73,7 @@ const ALSO_READ = new Set(Object.entries(ALSO_READ_AT).flatMap(([at, keys]) => k
 /** What an effect of a choice or an option brings, by its key, and the part of its Action that then reads it. */
 const CHOICE_PARTS = {effects: "effects", damage: "damage", healing: "healing", check: "check", range: "range", duration: "effects.duration"};
 /** An area is read alike wherever it is carried: by a creature, by what an Action summons, as what another leaves. */
-const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.budget\.leaves)\./, "Action:area.");
+const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.(?:budget\.leaves|margin))\./, "Action:area.");
 /**
  * Any of the words in `list`, as one expression. Each stands for itself but `(one|other)`, either or nothing (`(|.spell)`), and
  * `<id>`: letters, digits and hyphens; `<path>`: those and dots; `<word>`, `<number>`, `<digit>`, `<type>`: a damage type; `*` at its end: anything more.

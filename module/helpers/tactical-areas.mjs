@@ -171,6 +171,36 @@ export function wallSections(fields, perSection) {
 }
 
 /**
+ * Whether `point` is on the same side of an area as `of` is (`other`: on the other), by points on the Scene, `area` the
+ * centers of its fields: of a `ring`, inside or outside it; else of the line the area runs along (a wall's, thick or
+ * slanted). A point the line runs through has no side: it is on neither, and an `of` with none has both.
+ */
+export function onSideOf({area, ring=false, of, other=false}, point) {
+  const count = area.length || 1;
+  const mean = {x: area.reduce((sum, at) => sum + at.x, 0) / count, y: area.reduce((sum, at) => sum + at.y, 0) / count};
+  const from = at => ({x: at.x - mean.x, y: at.y - mean.y});
+  const around = area.map(from);
+  let sideOf;
+  if ( ring ) sideOf = at => {
+    // The ring's own field nearest its direction from the middle: nearer the middle than that one is inside.
+    const {x, y} = from(at);
+    const facing = field => ((field.x * x) + (field.y * y)) / (Math.hypot(field.x, field.y) || 1);
+    const edge = around.reduce((best, field) => (facing(field) > facing(best)) ? field : best);
+    return Math.hypot(x, y) < Math.hypot(edge.x, edge.y) ? 1 : -1;
+  };
+  else {
+    const sum = pick => around.reduce((total, at) => total + pick(at), 0);
+    const angle = Math.atan2(2 * sum(at => at.x * at.y), sum(at => (at.x * at.x) - (at.y * at.y))) / 2;
+    sideOf = at => {
+      const across = (Math.cos(angle) * from(at).y) - (Math.sin(angle) * from(at).x);
+      return (Math.abs(across) < 1e-6) ? 0 : Math.sign(across);
+    };
+  }
+  const [own, its] = [sideOf(of), sideOf(point)];
+  return !own || (its === (other ? -own : own));
+}
+
+/**
  * The lanes a field lies in along each of a topology's own lines, one function per direction: square, its two axes and two
  * diagonals; hex, its three axes. Fields with the same lane form one line in that direction.
  */
