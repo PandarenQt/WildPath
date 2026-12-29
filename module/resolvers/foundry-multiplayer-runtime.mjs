@@ -34,7 +34,7 @@ import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, telepor
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, playerOf, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
@@ -88,7 +88,7 @@ import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adap
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
-import {placeReactionAim} from "../applications/area-placement.mjs";
+import {GLIDE_QUERY, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
 import {TIME_WORK_QUERY, partyMembers} from "../applications/party-rest.mjs";
 import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
@@ -390,13 +390,22 @@ export function registerFoundryV14MultiplayerResolution({
     endWithSource: actor => areas.endWithSource(actor)});
   globalThis.Hooks?.on?.("createActiveEffect", (effect, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // A creature in the air that gets Prone, or loses its Speed or its flight, falls (2024).
-  const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction});
+  // Where one glides to is asked of its player, else of this GM.
+  const chooseGlide = async (token, feet) => {
+    const [data, player] = [{sceneId: token.parent.id, tokenId: token.id, feet}, game.users?.get?.(playerOf(game, token.actor))];
+    return player ? (await player.query(GLIDE_QUERY, data, {timeout: 60_000}).catch(() => null)) : placeFoundryGlide(data);
+  };
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GLIDE_QUERY] = (data, {user}={}) => (user?.isGM ? placeFoundryGlide(data) : null);
+  const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction, chooseGlide,
+    raise: (type, options) => automation.dispatch(type, options), damageOf: state => damageFacts(dealtDamageResults(state)).damage});
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onEffectCreated(effect), "moved").catch(stepFailed("Fall")));
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => falling.onLifted(effect), "moved").catch(stepFailed("Fall")));
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
     if ( !effect.disabled ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
   });
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
     if ( changed?.disabled === true ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
+    if ( changed?.disabled === false ) void takeBack.follow(() => falling.onLifted(effect), "moved").catch(stepFailed("Fall"));
   });
   // The GM's decision card (`gmPrompt`): its buttons on a GM's client, a press from another GM's client run here. Its roll and
   // Open entries (an Action's `opens`) lay out and open the openings through the areas adapter.

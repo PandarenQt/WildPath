@@ -1255,6 +1255,7 @@
     },
     "FALLING": {
       "Fall": "Falling",
+      "Glide": "{name} falls: click where it glides to, up to {feet} feet away. Escape lets it fall straight down.",
       "Spared": "{name} takes no damage from the fall ({by})"
     },
     "RECHARGE": {
@@ -1676,6 +1677,9 @@
       "ForbidTagsHint": "Comma-separated tags: spell, spell:leveled, attack, component:verbal, component:somatic, cost:action, cost:bonus-action, cost:reaction",
       "Hover": "Can hover",
       "SubtypeKept": "Unchanged",
+      "Aloft": "Held up (feet)",
+      "AloftHint": "On an effect: it lifts its creature this high and holds it there. When it ends, the creature falls.",
+      "SafeDescent": "Comes down unhurt when it ends",
       "SpeedExtend": "Give the Speed, or add to it if it already has it",
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",
@@ -1813,6 +1817,7 @@
           "longRest": "you finish a Long Rest",
           "anyRest": "you finish a Short or Long Rest",
           "downed": "you drop to 0 Hit Points",
+          "landed": "you land after a fall",
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
           "summonEnds": "a creature you summoned drops to 0 Hit Points or leaves",
@@ -1946,6 +1951,8 @@
         "damageThreshold": "Damage Threshold",
         "healingCeiling": "Most it can be healed to (share of its Hit Point maximum: 0.5 is half)",
         "temporaryHealthReceived": "Temporary Hit Points it gains",
+        "fallIgnored": "Feet of a fall that don't hurt it",
+        "fallGlide": "Feet it glides for each foot it falls",
         "damage": "Damage",
         "damageMelee": "Melee damage",
         "damageRanged": "Ranged damage",

@@ -69,6 +69,8 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   CREATURE_DROPPED: "creature.dropped",
   // Its creature dropped to 0 Hit Points, whatever took them (the dying adapter): not `creature.dropped`, told to whoever did it.
   CREATURE_DOWNED: "creature.downed",
+  // Its creature came down from a fall (`{feet, damage, landedOn}`), the creatures it landed on its targets (the falling adapter).
+  FALL_LANDED: "fall.landed",
   // Its creature died (the dying adapter).
   CREATURE_DIED: "creature.died",
   // Its creature's check, save or attack roll in a completed Action, rerolls and offers settled (`{test, ability, skill,

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
-import {ROLL_OUTCOMES, addRule, defaultRule, removeRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows, standingRules} from "../module/helpers/rule-builder.mjs";
+import {ROLL_OUTCOMES, addRule, defaultRule, removeRule, ruleDomains, ruleGaps, ruleIssues, rowsToRules, rulesToRows, standingRules} from "../module/helpers/rule-builder.mjs";
 import {collectRuleElementContributions} from "../module/helpers/rule-elements.mjs";
 import {readPack} from "../scripts/content/packs.mjs";
 
@@ -417,4 +417,14 @@ test("a bonus to healing received may count on magical healing only; its maximum
   assert.deepEqual(["healing.received", "healing.received.multiplier", "healing.received.hitDie"]
     .map(domain => magical("Modifier", {domains: [domain], value: 2, modifierType: "untyped"})), [0, 0, 1]);
   assert.equal(magical("RollOutcome", {domains: ["healing.received"], outcome: "maximum"}), 1);
+});
+
+test("a flying Speed row holds its creature up and sets it down unhurt; another mode has neither, and a fall's statistics are offered", () => {
+  const rules = [{schemaVersion: 1, id: "up", type: "GrantMovement", data: {mode: "fly", distance: 0, aloft: 20, safeDescent: true}}];
+  assert.deepEqual(ruleGaps(rules, {abilities}), []);
+  const [row] = rulesToRows(rules, {abilities});
+  assert.deepEqual([row.aloft, row.safeDescent], [20, true]);
+  assert.deepEqual(submit(rules, {0: {aloft: "40", safeDescent: false}}).ruleElements[0].data, {mode: "fly", distance: 0, aloft: 40});
+  assert.deepEqual(submit(rules, {0: {mode: "climb"}}).ruleElements[0].data, {mode: "climb", distance: 0});
+  assert.deepEqual(["fall.ignored", "fall.glide"].filter(domain => !ruleDomains("bonus", abilities).includes(domain)), []);
 });

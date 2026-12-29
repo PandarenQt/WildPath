@@ -7,6 +7,8 @@ import {areaBarsLanding} from "../adapters/foundry-v14-persistent-areas.mjs";
 import type {PushSpec} from "../helpers/forced-movement.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {glideLanding} from "../adapters/foundry-v14-falling.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 
 interface Point {x: number; y: number}
 /** A field to highlight (its top-left point), in `color` when it is a creature the area would hit. */
@@ -208,8 +210,29 @@ export async function placeReactionAim(aim: {tokenId: string; push: PushSpec; ra
   return landing?.points[0] ?? null;
 }
 
+/** Asks the player of a falling creature where it glides to (foundry-v14-falling, `fall.glide`). */
+export const GLIDE_QUERY = "wildpath.glide";
+// Several that fall at once are asked for one after another, as a new placement ends the one under way.
+let gliding: Promise<unknown> = Promise.resolve();
+
+/**
+ * Choose where a falling Token of the viewed Scene glides to, up to `feet` away (glideLanding). The authority checks the point again.
+ * @returns the point, or null when cancelled or its Scene is not in view: it falls straight down.
+ */
+export async function placeFoundryGlide({sceneId, tokenId, feet}: {sceneId: string; tokenId: string; feet: number}): Promise<Point | null> {
+  const {canvas, game, ui} = globalThis as unknown as Globals & {canvas: {scene?: {id: string; tokens: {get(id: string): unknown}} | null}};
+  const token = (canvas.scene?.id === sceneId) ? canvas.scene.tokens.get(tokenId) as (TeleportToken & {name?: string}) | undefined : undefined;
+  if ( !token ) return null;
+  const asked = gliding.then(() => {
+    ui.notifications.info(noticeText(game.i18n.format("WILDPATH.FALLING.Glide", {name: token.name ?? "", feet})));
+    return placeLanding({token, hint: null, landingAt: point => glideLanding({token, point, feet})});
+  });
+  gliding = asked.catch(() => undefined);
+  return (await asked)?.points[0] ?? null;
+}
+
 /** One click on where `token` lands, as `landingAt` judges it (a refusal is a lang key); the highlight is its footprint there. */
-function placeLanding({token, hint, landingAt}: {token: TeleportToken; hint: string;
+function placeLanding({token, hint, landingAt}: {token: TeleportToken; hint: string | null;
   landingAt(point: Point): {ok: true; position: Point} | {ok: false; key: string}}) {
   const {canvas} = globalThis as unknown as Globals;
   return pickPoints({

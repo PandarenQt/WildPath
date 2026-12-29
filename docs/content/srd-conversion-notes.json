@@ -71,9 +71,6 @@
   "Arcanist's Magic Aura [phbsplNystulsMag]": [
     "effect: \"Masked\" marks its creature (narrative)"
   ],
-  "Ascendant Step [phbinvAscendantS]": [
-    "effect: \"Levitating\" marks its creature (narrative)"
-  ],
   "Augury [phbsplAugury0000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -592,9 +589,6 @@
   ],
   "Lemure [mmLemure00000000]": [
     "Hellish Restoration: \"Revive: Days\" is passive or triggered (narrative): not automated"
-  ],
-  "Levitate [phbsplLevitate00]": [
-    "effect: \"Levitating\" marks its creature (narrative)"
   ],
   "Lich [mmLich0000000000]": [
     "Spirit Jar: \"Days to Reform\" is passive or triggered (narrative): not automated"

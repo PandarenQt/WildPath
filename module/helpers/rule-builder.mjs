@@ -104,7 +104,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
         return [...DAMAGE_DOMAINS, "attacked"];
     return [...d20, "perceived", "passive", "passive.perception", "dc.spell", "dc.feature", "dc.escape", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", "spells.prepared", "breath", "reach.touch",
         "range", "range.normal", "range.long", "range.multiplier", "ammunition", "defense.damageThreshold",
-        "healing.received.ceiling", "temporaryHealth.received", "attunement.max", ...DAMAGE_DOMAINS];
+        "healing.received.ceiling", "temporaryHealth.received", "fall.ignored", "fall.glide", "attunement.max", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
@@ -202,7 +202,7 @@ export function readableWhiles(kind, domain = "") {
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
     if ((kind === "bonus") && ["healing.received", "healing.received.multiplier", "healing.received.ceiling"].includes(domain))
         return ["@magical", ...own];
-    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "spells", "breath", "carrying", "perceived", "passive", "healing", "temporaryHealth", "fall"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -288,7 +288,7 @@ function ruleToRow(rule, abilities) {
         level: data.level ?? "proficient", tool: tool ?? "",
         conditions: listText(data.conditions),
         distance: number(data.distance ?? data.value),
-        hover: data.hover === true, speedExtend: data.extend === true,
+        hover: data.hover === true, speedExtend: data.extend === true, aloft: number(data.aloft) ?? "", safeDescent: data.safeDescent === true,
         sense: typeof data.sense === "string" ? data.sense : "darkvision",
         language: typeof data.language === "string" ? data.language : "common",
         range: number(data.range ?? data.value),
@@ -368,7 +368,7 @@ const ROW_DATA = {
     proficiency: ["domains", "domain", "level"],
     conditionImmunity: ["conditions"],
     reveal: ["details"],
-    speed: ["mode", "movementMode", "distance", "value", "hover", "extend"],
+    speed: ["mode", "movementMode", "distance", "value", "hover", "extend", "aloft", "safeDescent"],
     sense: ["sense", "range", "value", "add", "extend"],
     language: ["language", "range"],
     resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
@@ -631,6 +631,11 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             }
             if (changed("hover"))
                 set("hover", row.hover ? true : undefined);
+            // Both of a flying Speed alone: what holds a creature up, and how it comes down as that ends.
+            if (changed("aloft") || changed("mode"))
+                set("aloft", (((number(row.aloft ?? model.aloft)) ?? 0) > 0) && (rule.data.mode === "fly") ? number(row.aloft ?? model.aloft) : undefined);
+            if (changed("safeDescent") || changed("mode"))
+                set("safeDescent", ((row.safeDescent ?? model.safeDescent) && (rule.data.mode === "fly")) ? true : undefined);
             // Every creature walks: a longer walking Speed is a bonus.
             if (changed("speedExtend") || changed("mode"))
                 set("extend", ((row.speedExtend ?? model.speedExtend) && ((rule.data.mode ?? "walk") !== "walk")) ? true : undefined);
@@ -1112,7 +1117,7 @@ export function standingRules(ruleElements) {
     });
 }
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth|attunement)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc|spells|breath|carrying|perceived|passive|temporaryHealth|fall|attunement)(\.|$)|^healing\.received\.(multiplier|ceiling)$/;
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node) => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */

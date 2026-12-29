@@ -89,7 +89,19 @@
           "type": "effect",
           "name": "Levitating",
           "img": "icons/magic/control/silhouette-hold-change-blue.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "levitating",
+              "type": "GrantMovement",
+              "data": {
+                "mode": "fly",
+                "distance": 0,
+                "aloft": 20,
+                "safeDescent": true
+              }
+            }
+          ],
           "duration": {
             "value": 600,
             "units": "seconds",
@@ -267,9 +279,7 @@
         "castBy": "Staff of Power"
       },
       "conversion": {
-        "notes": [
-          "effect: \"Levitating\" marks its creature (narrative)"
-        ]
+        "notes": []
       },
       "price": 40000,
       "rarity": "veryRare"

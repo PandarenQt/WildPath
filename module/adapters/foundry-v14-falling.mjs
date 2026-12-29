@@ -1,5 +1,10 @@
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
-import { creatureToken, goesWithDeath, mountOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
+import { creatureToken, deadCreature, goesWithDeath, mountOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
+import { creaturesUnder } from "./foundry-v14-forced-movement.mjs";
+import { areaBarsLanding } from "./foundry-v14-persistent-areas.mjs";
+import { centreOf, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { blink, teleportDestination } from "./foundry-v14-teleport.mjs";
+import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
@@ -22,7 +27,29 @@ const elevationOf = (token) => Number(token._source?.elevation ?? token.elevatio
 export function fallDamageDice(height) {
     return Math.min(20, Math.floor(Math.max(Number(height) || 0, 0) / 10));
 }
-export function createFoundryFalling({ game, coordinator, resolveAction, logger = console, fromUuid = () => null }) {
+/** The flying Speeds an effect's rules give. */
+const flightsOf = (effect) => [...(effect.system?.ruleElements ?? [])]
+    .filter(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly"));
+/** What `actor`'s rules (its auras' too) add up to on a fall's statistic `domain`, their predicates seeing the fall (`fall.feet`, `fall.landedOn`). */
+const fallStatistic = (actor, domain, fall) => Math.max(Number(actor.getStatistic?.([domain], { auras: true, context: { fall } })?.totalModifier) || 0, 0);
+/**
+ * Whether `token` may glide to the field at `point`, up to `feet` away from where it falls, as its player's placement and the
+ * authority both judge it: a free field, no wall on the straight way, across no lasting area's edge that bars forced moves. A
+ * refusal is a lang key.
+ */
+export function glideLanding({ token, point, feet }) {
+    const glider = token;
+    const landing = teleportDestination({ token: glider, point, distance: feet });
+    if (!landing.ok)
+        return { ok: false, key: `WILDPATH.TELEPORT.${landing.code}` };
+    if (sceneCollision(glider.parent, { token: token })(centreOf(token), glider.getCenterPoint(landing.position), { type: "move" })) {
+        return { ok: false, key: "WILDPATH.PUSH.Blocked" };
+    }
+    if (areaBarsLanding(token, { ...landing.position, elevation: floorOf(token) }, "forced"))
+        return { ok: false, key: "WILDPATH.TELEPORT.Barred" };
+    return landing;
+}
+export function createFoundryFalling({ game, coordinator, resolveAction, logger = console, fromUuid = () => null, raise = null, damageOf = () => 0, chooseGlide = null }) {
     const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
     let sequence = 0;
     // The Tokens on their way down, by id: how many drops of each are under way, and the fall Action each one last
@@ -53,13 +80,16 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
      * Move `token` down to `elevation` as forced movement and resolve its fall of `height` feet (resolveFall), its riders with
      * it: on their way down too, as whatever dropped it may take them off it before it lands (its death: foundry-v14-mounts).
      */
-    async function drop(actor, token, elevation, height) {
+    async function drop(actor, token, elevation, height, { glides = false } = {}) {
         const riders = ridersOf(token);
         const falling = [token, ...riders];
         for (const { id } of falling)
             dropping.set(id, (dropping.get(id) ?? 0) + 1);
         try {
-            const writes = falling.map(each => each.update({ elevation }, { wildpath: { movementKind: "forced", ...((each === token) ? {} : { ofRide: true }) } }));
+            const to = (glides && !riders.length) ? glideOf(actor, token, height) : null;
+            const at = to && await to;
+            // Aside at once, as a creature thrown there: a forced move's steps would each be judged on the ground.
+            const writes = falling.map(each => at ? blink(each, { ...at, elevation }, "forced") : each.update({ elevation }, { wildpath: { movementKind: "forced", ...((each === token) ? {} : { ofRide: true }) } }));
             const down = Promise.allSettled(writes);
             landing = Promise.all([landing, down]);
             await down;
@@ -68,7 +98,7 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
                 await writes[index];
                 // One that leaves as it dies is gone before it lands.
                 if (each && !goesWithDeath(falling[index], each))
-                    await resolveFall(each, falling[index], height);
+                    await land(each, falling[index], height);
             });
             await Promise.allSettled(hurts);
             await Promise.all(hurts);
@@ -82,6 +112,52 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
                     dropping.delete(id);
             }
         }
+    }
+    /**
+     * Where `actor` glides to as it falls `height` feet (`fall.glide`), or null for straight down. Nobody Incapacitated steers.
+     * shortcut: a creature carrying riders does not glide; upgrade when content needs a gliding mount.
+     */
+    function glideOf(actor, token, height) {
+        const feet = height * fallStatistic(actor, "fall.glide", { feet: height });
+        if (!(feet > 0) || !chooseGlide || [...(actor.statuses ?? [])].some(status => FLYER_CONDITIONS.includes(status)))
+            return null;
+        return chooseGlide(token, feet).then(point => {
+            if (!point)
+                return null;
+            const landing = glideLanding({ token, point: { x: Number(point.x), y: Number(point.y) }, feet });
+            return landing.ok ? landing.position : null;
+        }, error => {
+            logger.warn("Wild Path | A glide could not be asked for", error);
+            return null;
+        });
+    }
+    /** `actor`, down after `height` feet: hurt for those that count (`fall.ignored`), then its `fall.landed` Triggers. */
+    async function land(actor, token, height) {
+        if (!(height > 0))
+            return;
+        const under = creaturesUnder(token);
+        const fall = { feet: height, landedOn: under.length };
+        const state = await resolveFall(actor, token, height - fallStatistic(actor, "fall.ignored", fall));
+        if (!raise || deadCreature(actor))
+            return;
+        // Not waited for: what dropped it may still be going on.
+        void raise("fall.landed", { actor, token, data: { ...fall, damage: damageOf(state) }, targets: under.map(other => ({ actorRef: other.actor?.uuid ?? null,
+                tokenId: other.id, sceneId: other.parent?.id ?? null })) }).catch(error => logger.warn("Wild Path | A landing trigger failed", error));
+    }
+    /** An effect that holds its creature up (`aloft`) came: its Token goes up to that many feet above its Level's floor, unless it is higher. */
+    async function onLifted(effect) {
+        const actor = effect.parent;
+        const feet = Math.max(0, ...flightsOf(effect).map(rule => Number(rule.data?.aloft) || 0));
+        if (!feet || effect.disabled || !actor?.uuid || !isActiveGM())
+            return [];
+        const token = creatureToken(actor, { combats: game.combats ?? null });
+        const elevation = token ? floorOf(token) + feet : 0;
+        // A rider is where its mount is.
+        if (!token || mountOf(token) || (elevationOf(token) >= elevation))
+            return [];
+        const { x, y } = standingAt(token);
+        await blink(token, { x, y, elevation }, "forced");
+        return [token];
     }
     /** A condition (an ActiveEffect with statuses) arrived on a creature: in the air, it may fall. */
     async function onEffectCreated(effect) {
@@ -102,7 +178,7 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
      */
     async function onFlightEnded(effect, options = {}) {
         const actor = effect.parent;
-        const flights = [...(effect.system?.ruleElements ?? [])].filter(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly"));
+        const flights = flightsOf(effect);
         if (!isActiveGM() || !actor?.uuid || (options.wildpath?.ended === false) || options.wildpath?.rollback || !(flights.length || effect.flags?.wildpath?.aloft) || flies(actor))
             return [];
         return fallOnce(actor, { safely: flights.some(rule => rule.data?.safeDescent) });
@@ -121,7 +197,7 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
             return false;
         if (isFalling(token) || (height <= 0) || (actor.getGrantedMovement?.() ?? []).some(movement => movement.hover))
             return false;
-        await drop(actor, token, floor, safely ? 0 : height);
+        await drop(actor, token, floor, safely ? 0 : height, { glides: !safely });
         return true;
     }
     /**
@@ -226,5 +302,5 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         await Promise.all(drops);
         return fallen;
     }
-    return { onEffectCreated, onFlightEnded, onReaction, fall, landed: () => landing, resolveFall, afterResolution };
+    return { onEffectCreated, onLifted, onFlightEnded, onReaction, fall, landed: () => landing, resolveFall, afterResolution };
 }

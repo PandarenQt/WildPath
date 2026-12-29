@@ -2222,8 +2222,9 @@ function validatePush(push, errors, targeting, targetChoice) {
     }
   } else if ( !(Number(push.distance) > 0) && !((push.distance == null) && [push.up, push.success, push.failedBy].some(value => value != null)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
     "A push moves its creature a positive number of feet."));
-  // `self`: its own user moves instead, away from (or toward) the nearest creature it would have pushed.
-  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "out", "half", "success", "failedBy", "up"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+  // `self`: its own user moves instead, away from (or toward) the nearest creature it would have pushed; with `out`, out of
+  // the space it shares with them (it landed on them).
+  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "half", "success", "failedBy", "up"] ) if ( (push[key] != null) && (push[key] !== false) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push that moves its own user has no ${key}.`));
   }
   if ( (push.maxSize != null) && !CREATURE_SIZE_ORDER.includes(push.maxSize) ) {

@@ -1088,6 +1088,10 @@ function grantMovementRuleElement(ruleElement, context) {
   if ( data.extend && ((data.mode ?? data.movementMode ?? "walk") === "walk") ) {
     return handlerFailure("GrantMovement extend is for another Speed than walking, which every creature has: use a Modifier on resources.movement.max.");
   }
+  // `aloft`: an effect holds its creature that many feet up while it lasts (foundry-v14-falling), so it does not fall meanwhile.
+  if ( (data.aloft != null) && !(Number.isFinite(data.aloft) && (data.aloft > 0) && (data.mode === "fly")) ) {
+    return handlerFailure("GrantMovement aloft is a number of feet above 0, on the mode fly.");
+  }
   const distance = evaluateNumeric(data.distance ?? data.value ?? 0, context);
   if ( !distance.ok ) return distance;
   return success({
@@ -1099,7 +1103,7 @@ function grantMovementRuleElement(ruleElement, context) {
         unit: data.unit ?? "ft"
       }),
       // A flying creature that can hover does not fall when it is knocked Prone (2024).
-      ...(data.hover === true ? {hover: true} : {}),
+      ...(((data.hover === true) || data.aloft) ? {hover: true} : {}),
       ...(data.extend ? {extend: true} : {}),
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)

@@ -984,6 +984,13 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   suffocation, or as it died from above 0; a monster that dies of it has had `creature.died` by then. It has no data. Not raised
   for a creature its own rule kept up, for one whose form dropped instead (`form.dropped`), nor for one already at 0. Its opposite
   number, `creature.dropped`, is told to the creature that did it.
+- `fall.landed` (2026-12-29) is raised on a creature that came down from a fall and still lives, once the fall has hurt it, with
+  `event.data` `{feet, damage, landedOn}`: how far it fell, the damage it took (0 when none), and how many creatures' space it came
+  down on. Those creatures are the event's targets, so `targetChoice: {from: "trigger-target"}` acts on the first. Not raised for a safe descent. Example, "if
+  you land on a creature, it takes the damage and you land beside it": `{event: "fall.landed", predicate: {atLeast: {path:
+  "event.data.landedOn", value: 1}}, action: {targetChoice: {from: "trigger-target"}, push: {self: true, out: true}, damage: [...]}}`, its damage dice
+  counted from `{type: "context", path: "event.data.feet"}`, beside `Modifier {domains: ["fall.ignored"], value: 1000}` with the predicate
+  `{atLeast: {path: "fall.landedOn", value: 1}}`. A Trigger row offers it.
 - `round.started` and `round.ended` (2026-12-29) are raised by a combat as each round begins and is over, before the first turn's
   start and after the last turn's end (V14's `Combat#_onStartRound` and `_onEndRound`, on the active GM), on each living creature
   in it (`onRound`), with `event.data.round`. `data.rounds: {from?, every?}` picks the rounds (`inRounds`): `{from: 3}` is
@@ -2431,10 +2438,17 @@ Live (14.369): in Quench, a granted pool was spent and recovered on a short rest
 Item was deactivated, and was present at once on an imported Actor. Player1 adding a Ki feature to their
 own creature stored Ki 3/3 from their own client.
 
+**Falls (2026-12-29).** Two statistics of a falling creature, each a `Modifier` whose predicate sees `fall.feet` and
+`fall.landedOn` (whom it lands on; not for a glide, asked before it lands), and no tags:
+- `fall.ignored`: feet that do not count toward its damage (`{domains: ["fall.ignored"], value: 30}`). To take none at all, `GrantImmunity {from: ["fall"]}`.
+- `fall.glide`: feet it may go aside for each foot it falls (areas.md, "Falling").
+
 **Movement grants.** `GrantMovement` gives a Speed for a mode (`{mode: "fly", distance: 60}`), prepared into
 `system.speeds`; movement in that mode uses it (movement-paths.md, "Movement modes (2024)"). `hover: true` on a fly
 Speed keeps the creature up when it is knocked Prone, and `safeDescent: true` lands it unhurt when the effect giving that
-Speed ends (Wind Walk, Winged Boots) (areas.md, "Falling"). A walking grant faster than the creature's
+Speed ends (Wind Walk, Winged Boots) (areas.md, "Falling"). `aloft: 20` (2026-12-29; a fly Speed only, 0 feet for a creature
+that can't steer) on an effect's rule lifts its creature that many feet above its Level's floor as the effect comes, and holds it
+there as `hover` does; as it ends the creature falls, unhurt with `safeDescent`. A walking grant faster than the creature's
 walking Speed (Boots of Striding and Springing: `{mode: "walk", distance: 30}`) becomes `resources.movement.max`, so the
 movement left, the sheet and the token ruler read it too. `extend: true` (2026-12-29; not for walking) gives the Speed where
 its creature has none in that mode, and otherwise adds its feet to it, before Modifiers and factors. To only raise a Speed

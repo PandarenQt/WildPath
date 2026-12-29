@@ -41,6 +41,7 @@ export const TRIGGER_MOMENTS = Object.freeze({
     anyRest: { event: "rest.completed", kind: "automation", who: AROUND },
     // Whatever took its last Hit Points; `drops` below is another creature's fall by its own hand.
     downed: { event: "creature.downed", kind: "automation", who: AROUND },
+    landed: { event: "fall.landed", kind: "automation", who: AROUND },
     dies: { event: "creature.died", kind: "automation", who: ["others", "enemies"] },
     // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
     drops: { event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND },

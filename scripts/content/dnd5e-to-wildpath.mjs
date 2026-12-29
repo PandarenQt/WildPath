@@ -10758,8 +10758,8 @@ const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Dete
   "Spiked", "Indifference", "Saltatorial Soul",
   // Arcanist's Magic Aura's "Masked"; telepathy and speech only.
   "Masked", "Psychic Whispers", "Telepathically Linked", "Universal Speech",
-  // Levitate's hovering (heights are not tracked), Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
-  "Levitating", "Divine Sense", "Water Breather", "Changed Appearance", "X-Ray Vision",
+  // Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
+  "Divine Sense", "Water Breather", "Changed Appearance", "X-Ray Vision",
   // Arcane Hand's Interposing Hand
   // (its Half Cover is the other option), a Fan token's wind (a ship's travel speed is not a rule), and Alter Self's
   // chosen Natural Weapons (their attacks are Actions of their own). Not Phantasmal Force's "Seeing Illusions": its
@@ -14867,6 +14867,10 @@ const EFFECTS_BY_NAME = Object.freeze({
     data: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}}]},
   // A Broom of Flying: "a Fly Speed of 50 feet"; 30 feet carrying over 200 pounds. It hovers.
   "Riding Broom (Low Weight)": {ruleElements: [{schemaVersion: 1, id: "broom", type: "GrantMovement", data: {mode: "fly", distance: 50, hover: true}}]},
+  // Levitate: "rises vertically up to 20 feet and remains suspended there"; "When the spell ends, the target floats gently to
+  // the ground". It can't fly: raising or lowering it later is by hand.
+  "Levitating": {ruleElements: [{schemaVersion: 1, id: "levitating", type: "GrantMovement",
+    data: {mode: "fly", distance: 0, aloft: 20, safeDescent: true}}]},
   // Prayer of Healing: "a target can't regain Hit Points from it again until it finishes a Long Rest" (dnd5e gives it no
   // duration). shortcut: refusing the spell on a creature that has it is by hand.
   "Healed by Prayer": {restsLeft: 1, ruleElements: []},
