@@ -785,7 +785,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     const effect = item?.effects?.get(target.dataset.effectId);
     // One that holds its Item to its creature (a curse) stays; any other may go.
-    if ( effect && unremovable(item, this.actor).some(rule => effect.system?.ruleElements?.includes(rule)) && holdsItself(item, this.actor) ) return;
+    if ( effect && holdsItself(item, this.actor, effect) ) return;
     await effect?.delete();
   }
 
@@ -798,7 +798,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const binding = target.dataset.effectId ? item?.effects?.get(target.dataset.effectId) : null;
     if ( !item || (target.dataset.effectId && !binding) ) return;
     const attuning = (binding ? binding.flags?.wildpath?.enchantment?.attunement : item.system.attunement) === "required";
-    if ( !attuning && holdsItself(item, this.actor) ) return;
+    if ( !attuning && holdsItself(item, this.actor, binding) ) return;
     const refusal = attuning ? attunementRefusal(item, this.actor, binding) : null;
     if ( refusal ) return void ui.notifications.warn(noticeText(game.i18n.format(`WILDPATH.SHEET.${refusal.key}`, refusal.data)));
     // Who may attune (its `AttunementRequirement` rules): refused by name; the GM may do it anyway.
@@ -849,9 +849,9 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
   }
 }
 
-/** Whether `item` is not this player's to take off or unattune (`unremovable`), said so. */
-function holdsItself(item, actor) {
-  if ( game.user.isGM || !unremovable(item, actor).length ) return false;
+/** Whether `item`, or `binding` on it, is not this player's to take off or unattune (`unremovable`; a binding: by its own rules), said so. */
+function holdsItself(item, actor, binding=null) {
+  if ( game.user.isGM || !unremovable(item, actor).some(rule => !binding || binding.system?.ruleElements?.includes(rule)) ) return false;
   ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.SHEET.Unremovable", {name: item.name})));
   return true;
 }

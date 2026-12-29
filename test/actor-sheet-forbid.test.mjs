@@ -273,6 +273,23 @@ test("a player can't take off or unattune what holds itself to its creature, nor
   assert.deepEqual(changed, ["system.active", "system.attunement"]);
 });
 
+test("on an item that holds itself, a player still unattunes a binding that does not, and never one that does", async () => {
+  const {sheet} = sheetOf(null);
+  const hold = {schemaVersion: 1, id: "hold", type: "Unremovable", data: {}};
+  const done = [];
+  const binding = (id, ...ruleElements) => ({id, system: {ruleElements}, flags: {wildpath: {enchantment: {attunement: "attuned"}}},
+    update: async () => void done.push(`${id} unattuned`), delete: async () => void done.push(`${id} ended`)});
+  const bindings = [binding("charm"), binding("curse", hold)];
+  const sword = {id: "sword", name: "sword", type: "gear", system: {active: true, attunement: "", ruleElements: [hold]},
+    effects: Object.assign(bindings, {get: id => bindings.find(each => each.id === id)})};
+  for ( const each of bindings ) each.parent = sword;
+  sheet.actor.items = Object.assign([sword], {get: () => sword});
+  for ( const effectId of ["charm", "curse"] ) for ( const name of ["toggleAttuned", "endEnchantment"] ) {
+    await actions[name].call(sheet, {}, {dataset: {effectId}, closest: () => ({dataset: {itemId: "sword"}})});
+  }
+  assert.deepEqual(done, ["charm unattuned", "charm ended"]);
+});
+
 test("a subclass is refused without its class or a second time, and taken otherwise", async () => {
   const {sheet} = sheetOf(null);
   const champion = {name: "Champion", type: "subclass", parent: null, system: {identifier: "champion", classIdentifier: "fighter"}};
