@@ -324,13 +324,21 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
 
   /**
    * The creature type its rules make it (`CreatureType`), over its own or its form's, in the prepared `details.type` alone, so
-   * whatever reads a type (targets, attacks, damage, immunities) reads this one; what is stored stays.
+   * whatever reads a type (targets, attacks, damage, immunities) reads this one; what is stored stays. Those it counts as
+   * beside it (`mode: "add"`) are `details.types` and `details.subtypes` (creature-facts.mjs), absent for none.
    */
   #applyCreatureType() {
-    const made = this.formedType ? (this.parent?.getCreatureTypes?.() ?? []).at(-1) : null;
     if ( !this.formedType ) return;
+    const changes = this.parent?.getCreatureTypes?.() ?? [];
+    const made = changes.filter(change => change.mode !== "add").at(-1);
     this.details.type = made?.creatureType ?? this.formedType.type;
     this.details.subtype = made?.subtype ?? this.formedType.subtype;
+    const added = changes.filter(change => change.mode === "add");
+    for ( const [key, values] of [["types", added.map(change => change.creatureType)], ["subtypes", added.map(change => change.subtype)]] ) {
+      const list = [...new Set(values)].filter(Boolean);
+      if ( list.length ) this.details[key] = list;
+      else delete this.details[key];
+    }
   }
 
   /** Ability scores after the creature's `AbilityScore` rules (a Belt of Giant Strength), from its own or its form's. */

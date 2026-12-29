@@ -1,5 +1,6 @@
 import { effectsFrom } from "../helpers/effect-sources.mjs";
 import { summonerUuid } from "../helpers/related-creatures.mjs";
+import { isCreatureType } from "../helpers/creature-facts.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { fieldDistance, feetApart, feetToFields } from "../helpers/grid-footprints.mjs";
 import { WILDPATH } from "../config.mjs";
@@ -193,8 +194,7 @@ export function countCreatures(token, { within: feet, side, creatureType, status
         const actor = other.actor;
         if (!actor || other.hidden || (other.id === token.id) || (other.id === around.id) || deadCreature(actor) || !samePlane(around, other))
             return false;
-        const type = actor.system?.details?.type;
-        return (creatureType ? (type === creatureType) : ((type !== "object") && (actor.type !== "vehicle"))) && (!side || affectsToken(side, token, other))
+        return (creatureType ? isCreatureType(actor, creatureType) : ((actor.system?.details?.type !== "object") && (actor.type !== "vehicle"))) && (!side || affectsToken(side, token, other))
             && (!status || new Set(actor.statuses ?? []).has(status)) && (!feet || near(other));
     }).length;
 }

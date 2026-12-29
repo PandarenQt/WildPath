@@ -3119,7 +3119,13 @@ searching the dead, are not stopped.
 the rule applies. The Actor model writes it into the prepared `system.details.type` (and `subtype`) before anything else is
 prepared, so targeting, `attack.targetType`, Slayer damage, immunities by type and every other reader see it with no change of
 their own; the stored type, which the sheet edits, stays. Without a `subtype` the creature keeps its own; `""` clears it. Of
-several the last counts, an effect's after an Item's, all of them after a form's. It replaces: no creature has two types.
+several the last counts, an effect's after an Item's, all of them after a form's.
+
+`mode: "add"` makes its creature count as that type beside the one it has (a Humanoid that is also Undead): every added type is in
+the prepared `system.details.types` (and `subtypes`), and whatever asks for a type is met by either. A predicate does so by itself
+at `actor.system.details.type`, `attack.targetType`, `attack.attackerType`, `save.saverType`, `save.sourceType`, `event.data.targetType`,
+a reaction's `targetType` and `sourceType`, and their subtypes (`predicates.mjs` `valuesAt`); code asks `isCreatureType` and
+builds an event's facts with `creatureFacts` (`helpers/creature-facts.mjs`). `not` a type then means neither.
 
 ## TestOffer (2026-12-24)
 

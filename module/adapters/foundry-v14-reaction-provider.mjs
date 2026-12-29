@@ -1,5 +1,6 @@
 import { actionDefinitionFromAction, usedDefinition } from "../helpers/action-definitions.mjs";
 import { createReactionTrigger, reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { creatureFacts } from "../helpers/creature-facts.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
 import { combatTurnKey, fightOf, movementTracked, requiresContext } from "../helpers/combat.mjs";
 import { areaBarsReach, sceneAreas } from "./foundry-v14-persistent-areas.mjs";
@@ -191,7 +192,6 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                     for (const { key, token, definition, predicate } of eligibleGates) {
                         Object.defineProperty(eligible, key, { enumerable: true, get: () => !ineligibleTarget(predicate, tokenById(scene, reactionTarget(definition, token.id, event)), token) });
                     }
-                    const subtypeOf = (token) => token?.actor?.system?.details?.subtype || null;
                     const sourceToken = tokenById(scene, sourceId);
                     const combat = combatOf(sourceToken);
                     return {
@@ -200,7 +200,8 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                             const reactor = tokenById(scene, tokenId)?.actor;
                             return reactor ? foundryActorSystemSnapshot(reactor) : null;
                         },
-                        targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
+                        // The creature types of its target and of its source (`sourceType`: Holy Aura's Fiend or Undead attacker).
+                        ...creatureFacts(target?.actor, "target"), ...creatureFacts(sourceToken?.actor, "source"),
                         // The round of the source's started combat, null outside one: with `ownTurn`, round 1 is the reactor's first turn.
                         round: combat?.started ? (combat.round ?? null) : null,
                         // Whether it is the source's own turn there ("when a creature hits on its turn"), null outside one.
@@ -210,14 +211,11 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         targetFrom, redirectable, reachBarred, eligible,
                         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
                             .map(effect => [slug(effect.name), true])),
-                        targetType: target?.actor?.system?.details?.type || null,
                         // Its species by name and family (`targetSpecies.elf`: a Ghoul's Claw spares elves).
                         targetSpecies: speciesFacts(target?.actor),
                         // That creature's Hit Points as they stand now (`targetHealth.value`; on `attack.hit`, before its damage: "a creature
                         // that has fewer than 100 Hit Points"), null with no creature, so a number check on it fails.
-                        targetHealth: healthOf(target?.actor?.system),
-                        // The creature type of the event's source (`sourceType`: Holy Aura's Fiend or Undead attacker).
-                        sourceType: sourceToken?.actor?.system?.details?.type || null
+                        targetHealth: healthOf(target?.actor?.system)
                     };
                 } },
             ...(observers.length ? { movement: { observers } } : {}) } : {};

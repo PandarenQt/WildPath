@@ -343,6 +343,7 @@ function ruleToRow(rule, abilities) {
         affects: data.affects ?? "allies",
         rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested) => ruleToRow(nested, abilities)) : [],
         creatureType: typeof data.creatureType === "string" ? data.creatureType : "", creatureSubtype: typeof data.subtype === "string" ? data.subtype : "",
+        creatureTypeAdds: data.mode === "add",
         ...(kind === "attunement" ? { attuneLabel: String(data.label ?? ""), attuneClasses: listText(data.classes), attuneSpecies: listText(data.species),
             attuneSpellcaster: data.spellcaster === true, attuneAbility: String(data.ability ?? ""), attuneScore: number(data.score) ?? "", attuneRequires: Boolean(data.requires) } : {}),
         ...(kind === "attunementGroup" ? { attuneGroup: String(data.group ?? ""), groupMode: data.shares ? "shares" : data.single ? "single" : "" } : {}),
@@ -385,7 +386,7 @@ const ROW_DATA = {
     testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "before", "pool", "amount", "spend", "reaction", "range",
         "side", "anyResult"],
     attunement: ["label", "classes", "species", "spellcaster", "ability", "score"],
-    creatureType: ["creatureType", "subtype"],
+    creatureType: ["creatureType", "subtype", "mode"],
     attunementGroup: ["group", "shares", "single"],
     unremovable: ["tags"]
 };
@@ -911,6 +912,8 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("creatureType", String(row.creatureType));
             if (changed("creatureSubtype"))
                 set("subtype", String(row.creatureSubtype).trim().toLowerCase() || undefined);
+            if (changed("creatureTypeAdds"))
+                set("mode", row.creatureTypeAdds ? "add" : undefined);
             break;
         case "attunementGroup":
             // Its group can't be empty: a cleared field keeps it.

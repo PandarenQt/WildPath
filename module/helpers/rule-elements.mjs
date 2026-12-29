@@ -621,7 +621,7 @@ export function abilityScoreChangesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.ABILITY_SCORE], "abilityScores", context);
 }
 
-/** The creature types a creature's owners make it (`CreatureType`): `{creatureType, subtype?}`, in their order; the last counts. */
+/** The creature types a creature's owners make it (`CreatureType`): `{creatureType, subtype?, mode?}`, in their order; the last that adds none counts. */
 export function creatureTypesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.CREATURE_TYPE], "creatureTypes", context);
 }
@@ -1421,17 +1421,18 @@ function abilityScoreRuleElement(ruleElement, context) {
 
 /**
  * The creature type its creature has instead of its own while it applies: `{creatureType: "undead", subtype?}`. Without a
- * `subtype` it keeps its own; `""` leaves it none.
+ * `subtype` it keeps its own; `""` leaves it none. With `mode: "add"` it counts as that type (and subtype) beside its own.
  */
 function creatureTypeRuleElement(ruleElement) {
-  const {creatureType, subtype} = ruleElement.data;
+  const {creatureType, subtype, mode} = ruleElement.data;
   if ( (typeof creatureType !== "string") || !/^[a-z][a-z-]*$/.test(creatureType) ) {
     return handlerFailure("CreatureType RuleElement requires a creatureType, in lower case.");
   }
   if ( (subtype !== undefined) && ((typeof subtype !== "string") || (subtype !== subtype.trim().toLowerCase())) ) {
     return handlerFailure("CreatureType subtype must be a text in lower case.");
   }
-  return success({creatureTypes: [{creatureType, ...(subtype === undefined ? {} : {subtype}), source: ruleElementSource(ruleElement)}]});
+  if ( (mode !== undefined) && (mode !== "add") ) return handlerFailure("CreatureType mode is \"add\" (beside its own type) or absent.");
+  return success({creatureTypes: [{creatureType, ...(subtype === undefined ? {} : {subtype}), ...(mode ? {mode} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled", "ability-damage", "roll-twice", "minimum-die",

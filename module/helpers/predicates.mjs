@@ -213,13 +213,22 @@ function evaluateConditions(predicate, context) {
   return pass();
 }
 
+/** The paths naming a creature's type or subtype, in its own data or an event's facts (creature-facts.mjs). */
+const TYPE_PATH = /(?:^|\.)(?:details\.(?:type|subtype)|(?:target|attacker|source|saver)(?:Type|Subtype))$/;
+
+/** What stands at `path`: one value, but each of a creature's types where it counts as more than one (`<path>s`). */
+function valuesAt(path, context) {
+  const value = resolvePath(context, path);
+  const also = TYPE_PATH.test(path) ? resolvePath(context, `${path}s`) : null;
+  return Array.isArray(also) ? [value, ...also] : [value];
+}
+
 function evaluateEquals(predicate, context) {
   if ( !("equals" in predicate) ) return pass();
   if ( !isPlainObject(predicate.equals) || !("path" in predicate.equals) ) {
     return invalid("Predicate 'equals' must include a path.");
   }
-  const value = resolvePath(context, predicate.equals.path);
-  return value === predicate.equals.value ? pass() : fail(`${predicate.equals.path} did not equal ${predicate.equals.value}`);
+  return valuesAt(predicate.equals.path, context).includes(predicate.equals.value) ? pass() : fail(`${predicate.equals.path} did not equal ${predicate.equals.value}`);
 }
 
 /**
@@ -251,7 +260,7 @@ function evaluateOneOf(predicate, context) {
     return invalid("Predicate 'oneOf' must include a path and a values array or valuesPath.");
   }
   const allowed = Array.isArray(values) ? values : resolvePath(context, valuesPath);
-  return (Array.isArray(allowed) && allowed.includes(resolvePath(context, path))) ? pass() : fail(`${path} was not in allowed values`);
+  return (Array.isArray(allowed) && valuesAt(path, context).some(value => allowed.includes(value))) ? pass() : fail(`${path} was not in allowed values`);
 }
 
 /**

@@ -1,5 +1,6 @@
 import {resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {isCreatureType} from "../helpers/creature-facts.mjs";
 import {combineRollModes} from "../helpers/rolls.mjs";
 import {resolveActorSaveStatistic} from "../helpers/combat-statistics.mjs";
 import {effectGiverActor, itemCounts, ruleAttuned, sourceSuppressed} from "../helpers/effect-sources.mjs";
@@ -95,7 +96,7 @@ export function zeroHpAgainst(actor: Data | null | undefined, actorSystem: Data 
 export function killsAtZeroFor(definition: Data | null | undefined, actor: Data | null | undefined): boolean {
   const kills = definition?.killsAtZero as true | {types?: unknown} | undefined;
   if ( kills === true ) return true;
-  return (Array.isArray(kills?.types) && kills.types.includes(String(actor?.system?.details?.type ?? "")));
+  return (Array.isArray(kills?.types) && kills.types.some(type => isCreatureType(actor, type)));
 }
 
 /**

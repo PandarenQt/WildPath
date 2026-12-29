@@ -667,7 +667,7 @@ export default class WildPathActor extends Actor {
     return abilityScoreChangesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
-  /** The creature types its features, gear and effects make it (`CreatureType`); the last counts. */
+  /** The creature types its features, gear and effects make it (`CreatureType`); the last counts, beside those that add one. */
   getCreatureTypes() {
     return creatureTypesFromRuleElements(grantOwners(this), ruleContext(this));
   }

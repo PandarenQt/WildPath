@@ -1,5 +1,6 @@
 import { resolveActorResourcePayment } from "../resolvers/resource-resolver.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
+import { isCreatureType } from "../helpers/creature-facts.mjs";
 import { combineRollModes } from "../helpers/rolls.mjs";
 import { resolveActorSaveStatistic } from "../helpers/combat-statistics.mjs";
 import { effectGiverActor, itemCounts, ruleAttuned, sourceSuppressed } from "../helpers/effect-sources.mjs";
@@ -102,7 +103,7 @@ export function killsAtZeroFor(definition, actor) {
     const kills = definition?.killsAtZero;
     if (kills === true)
         return true;
-    return (Array.isArray(kills?.types) && kills.types.includes(String(actor?.system?.details?.type ?? "")));
+    return (Array.isArray(kills?.types) && kills.types.some(type => isCreatureType(actor, type)));
 }
 /**
  * A `Phase` (a mythic creature's) as a zero-HP rule: it sets `restore` Hit Points and `mythicPhase`, the flag the `mythic`

@@ -1682,6 +1682,7 @@
       "ForbidTagsHint": "Comma-separated tags: spell, spell:leveled, attack, component:verbal, component:somatic, cost:action, cost:bonus-action, cost:reaction",
       "Hover": "Can hover",
       "SubtypeKept": "Unchanged",
+      "TypeAdds": "Beside its own type",
       "SpeedExtend": "Give the Speed, or add to it if it already has it",
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",

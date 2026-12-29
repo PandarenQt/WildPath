@@ -92,6 +92,7 @@ import {placeReactionAim} from "../applications/area-placement.mjs";
 import {TIME_WORK_QUERY, partyMembers} from "../applications/party-rest.mjs";
 import {createHandOver, HAND_OVER_CONSENT_QUERY, HAND_OVER_QUERY, handOverPorts} from "../applications/give-take.mjs";
 import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
+import {creatureFacts} from "../helpers/creature-facts.mjs";
 import {createFoundryContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {
   buildFoundryMovementCompletion,
@@ -3472,11 +3473,11 @@ export function attackFacts({type, attacker, target, attackerToken, targetToken,
     // The attacker's allies' Token ids, for an aura granting its bearer's allies alone (`source.bearerTokenId`: Wolf).
     attackerAllies: alliesOf(attackerToken),
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
-    targetType: target?.system?.details?.type || null, targetSubtype: target?.system?.details?.subtype || null,
+    ...creatureFacts(target, "target"),
     // ... whether it is in the air
     targetFlying: inTheAir(targetToken),
     // ... and what attacks it (Protection from Evil and Good).
-    attackerType: attacker?.system?.details?.type || null, attackerSubtype: attacker?.system?.details?.subtype || null,
+    ...creatureFacts(attacker, "attacker"),
     // Their sizes, and how many sizes larger the target is than its attacker (below 0: smaller).
     ...sizeFacts(attackerToken, targetToken),
     // Whether the target concentrates on anything.
@@ -4245,8 +4246,7 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   return {context: {save: {ability, fighting, allied, ...(Number.isFinite(distance) ? {distance} : {}), immune: conditionImmunityFacts(saver, source), fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
     fromSaver: (saver && source) ? conditionsFrom(source, saver, game) : {},
     get resists() { return damageTypeFacts(saver, "resistances", token?.document ?? token); }, get immuneTo() { return damageTypeFacts(saver, "immunities", token?.document ?? token); },
-    sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
-    saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
+    ...creatureFacts(source, "source"), ...creatureFacts(saver, "saver"), saverSize: token ? foundryTokenCreatureSize(token) : null},
     tags: seen,
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }
