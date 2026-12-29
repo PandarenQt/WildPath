@@ -74,7 +74,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   if ( draft ) overlay(rows, draft);
   const errorText = Object.fromEntries(errors.map(error => [error.field,
     game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data)]));
-  const domains = Object.fromEntries(RULE_KINDS.map(kind => [kind, Object.fromEntries(ruleDomains(kind, abilities)
+  // "This weapon" is the gear the rule is on: on anything else it names nothing, and only one already set shows it.
+  const domains = Object.fromEntries(RULE_KINDS.map(kind => [kind, Object.fromEntries(ruleDomains(kind, abilities).filter(domain => gear || (domain !== "weapon.{item}") || rows.some(row => row.appliesTo === domain))
     .map(domain => [domain, domainLabel(domain)]))]));
   const conditionNames = Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]));
   const conditions = {"": "WILDPATH.RULES.While.Always",

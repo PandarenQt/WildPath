@@ -1129,7 +1129,7 @@ export const PROFICIENCY_LEVELS = Object.freeze({half: 0.5, proficient: 1, exper
  */
 function proficiencyRuleElement(ruleElement) {
   const data = ruleElement.data;
-  const domains = normalizeStrings(data.domains ?? data.domain).map(domain => domain.replaceAll("{item}", String(ruleElement.source?.id ?? "")));
+  const domains = normalizeStrings(data.domains ?? data.domain).map(domain => domain.replaceAll("{item}", String(ruleElement.source?.id ?? "{item}")));
   const level = data.level ?? "proficient";
   if ( !domains.length || domains.some(domain => (domain !== "save") && !/^((check|save|tool|weapon)\..|armor\.(light|medium|heavy|shield)$)/.test(domain)) ) {
     return handlerFailure("Proficiency RuleElement requires domains: check.<skill>, save, save.<ability>, tool.<name>, weapon.<category or weapon> or armor.<light, medium, heavy or shield>.");

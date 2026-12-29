@@ -346,7 +346,8 @@ function evaluateProficientGear(kind, predicate, context) {
   }
   const category = (kind === "weapon") ? Object.keys(WEAPONS).find(each => WEAPONS[each].includes(wanted)) : null;
   const names = [wanted, ...(category ? [category] : [])];
-  const own = (context.actorSystem ?? context.actor?.system)?.training?.[(kind === "weapon") ? "weapons" : "armor"] ?? [];
+  // The creature's prepared training first: an `actorSystem` snapshot is stored data, without what its class gives it.
+  const own = (context.actor?.system?.training ?? context.actorSystem?.training)?.[(kind === "weapon") ? "weapons" : "armor"] ?? [];
   const has = names.some(name => own.includes(name))
     || ruleProficiencyLevels(context.actor, `${kind}.${wanted}`, domain => names.some(name => domain === `${kind}.${name}`)).some(level => level !== "half");
   return has ? pass() : fail(`not proficient with ${(kind === "weapon") ? "the weapon" : "the armor"} ${wanted}`);

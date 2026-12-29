@@ -55,6 +55,14 @@ test("a statistic is named in words, and every choice a rule row offers has copy
   assert.deepEqual(ctx.recharge.map(entry => entry.value), ["", 6, 5, 4, 3, 2], "No recharge first, then 6 down to 2");
 });
 
+test("\"This weapon\" is offered on gear, elsewhere only where it is already set", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const offered = (gear, domain) => "weapon.{item}" in ruleRowsContext([{...defaultRule("proficiency", "p"), data: {domains: [domain]}}],
+    {prefix: "wildpath.rules", list: gear ? "item" : "effect", gear}).rows[0].appliesToChoices;
+  assert.deepEqual([offered(true, "save"), offered(false, "save"), offered(false, "weapon.{item}")], [true, false, true]);
+});
+
 test("a trigger row offers its moment's choices, a draft over them, and the ending moment only on an effect", async t => {
   withGlobals(t);
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");

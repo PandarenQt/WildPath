@@ -54,6 +54,11 @@ test("proficientWeapon and proficientArmor ask for training, the creature's own 
     holds({proficientWeapon: "longsword"}, {weapons: ["simple"]}), holds({proficientWeapon: "longsword"}, {}, rule("Proficiency", {domains: ["weapon.martial"]})),
     holds({proficientArmor: "medium"}, {armor: ["medium"]}), holds({proficientArmor: "medium"}, {}),
     holds({proficientArmor: "medium"}, {}, rule("Proficiency", {domains: ["armor.medium"]}))], [true, false, false, true, true, false, true]);
+  // The authority's `actorSystem` is a stored snapshot, without the training a class Item gives.
+  const fighter = creature({system: {training: {weapons: ["martial"], armor: ["heavy"]}}});
+  for ( const predicate of [{proficientWeapon: "martial"}, {proficientArmor: "heavy"}] ) {
+    assert.equal(evaluatePredicate(predicate, {actor: fighter, actorSystem: {training: {weapons: [], armor: []}}}).ok, true);
+  }
   // One that asks for itself is not proficient by that alone, and does not loop.
   assert.equal(holds({proficientArmor: "heavy"}, {}, rule("Proficiency", {domains: ["armor.heavy"]}, {predicate: {proficientArmor: "heavy"}})), false);
   for ( const wrong of [{proficientWeapon: ""}, {proficientArmor: "cloth"}, {proficientArmor: true}] ) assert.equal(evaluatePredicate(wrong, {}).code, "INVALID_PREDICATE");
@@ -74,7 +79,8 @@ test("GrantMovement extend gives a Speed or lengthens the one its creature has; 
 });
 
 test("the rule rows offer this weapon, armor training and a lengthened Speed", () => {
-  assert.deepEqual(edit([defaultRule("proficiency", "p")], {0: {appliesTo: "weapon.{item}"}})[0].data.domains, ["weapon.{item}"]);
+  const own = edit([defaultRule("proficiency", "p")], {0: {appliesTo: "weapon.{item}"}});
+  assert.deepEqual([own[0].data.domains, ruleIssues(own)], [["weapon.{item}"], []], "an Item's update with it is not refused");
   assert.deepEqual(ruleGaps([rule("Proficiency", {domains: ["armor.heavy"]})], {abilities}), []);
   const fly = edit([defaultRule("speed", "s")], {0: {speedExtend: true}});
   assert.equal(fly[0].data.extend, true);
