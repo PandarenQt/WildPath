@@ -333,6 +333,20 @@ faces instead: dnd5e's "(@scaling)d6" (2024 Staff of Striking: "1d6 Force damage
 Spending 0 (2026-10-31) removes the listed components: Lay on Hands used only for Restoring Touch's conditions heals
 nothing.
 
+**Dice divided over an Action's parts (2026-12-29).** With `faces` and no `resourceId` the dice cost nothing: "5d6, divided
+as you choose between the fire and the healing" is a `number` choice for each part, the later one's `max` leaving what the
+earlier took (bounds reading earlier choices, below; a part given 0 is removed):
+
+```json
+[{"id": "fire", "type": "number", "label": "Fire dice", "required": true, "min": 0, "max": 5,
+  "effects": [{"type": "spendAmount", "faces": 6, "collection": "damage", "componentIds": ["fire"]}]},
+ {"id": "mend", "type": "number", "label": "Healing dice", "required": true, "min": 0,
+  "max": {"type": "subtract", "terms": [5, {"type": "context", "path": "choices.fire.value"}]},
+  "effects": [{"type": "spendAmount", "faces": 6, "componentIds": ["mend"]}]}]
+```
+
+Dice of a pool are divided the same way, each choice naming its `resourceId`.
+
 **Dice off the damage (2026-12-06).** `collection: "reduceDamage"` with `resourceId` and `faces` makes the amount that
 many dice of `faces` in the Action's `rider.reduceDamage.dice` (its `bonus` kept), paid from the pool: a reaction's
 rolled reduction (reactions.md, Stone's Endurance) of as many dice as its user spends. Spending 0 removes the reduction.

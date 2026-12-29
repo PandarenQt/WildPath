@@ -147,6 +147,7 @@ Easier to start with, more rules that run by themselves, and a long list of faul
 - An Action can make its targets repeat an effect's own save at once, or make an effect last longer: "What happens to those effects" under what it ends on its targets.
 - A choice can list a creature's Items with spent uses and give the picked one's uses back (`optionsFrom: {"type": "pools"}`).
 - A summon can leave once it strays too far from where it appeared (`placeFar`); an Action can make several copies of its target, with Hit Points and Temporary Hit Points of their own; and a transformation can have a Hit Point pool of its own (`hitPoints: "fresh"`) that is gone when the form ends.
+- A number choice can put dice into a part of its Action without a pool (`spendAmount` with `faces`), so an Action can let its user divide its dice between parts.
 
 ## 0.11.1 (2026-12-28)
 

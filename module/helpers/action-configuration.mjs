@@ -1181,14 +1181,15 @@ function applyAddCostEffect({definition, effect, selection}) {
  * A number chosen when used is spent from a pool and is the amount (2024 Lay on Hands: "restore a number of Hit Points
  * equal to the points spent"): `{type: "spendAmount", resourceId, componentIds, collection: "healing"}`. Each listed
  * healing (or damage) component becomes that many, times `per`; spending more than the pool holds fails at payment.
- * With `faces` it is that many dice instead (2024 Staff of Striking: "1d6 Force damage per charge spent"). With
+ * With `faces` it is that many dice instead (2024 Staff of Striking: "1d6 Force damage per charge spent"), and may name no
+ * pool: dice its use divides over its parts, each choice's `max` leaving what the earlier ones took. With
  * `collection: "summon"` it is how many creatures come, spent from the pool if it names one (Pipes of the Sewers:
  * "one Swarm of Rats with each expended charge"; a Horn of Valhalla's spirits, chosen without a cost).
  */
 function applySpendAmountEffect({definition, effect, selection, context}) {
   const amount = Math.trunc(finiteNumber(selection.value) ?? 0);
   const pools = normalizeArray(effect.pools).filter(pool => pool?.resourceId);
-  const paid = effect.resourceId || pools.length;
+  const paid = effect.resourceId || pools.length || ((effect.collection !== "summon") && (finiteNumber(effect.faces) > 0));
   // Ward dice spent against damage (Bastion of Law's): that many dice of `faces` rolled off it (`rider.reduceDamage`), and
   // none spent rolls none.
   if ( effect.collection === "reduceDamage" ) {
@@ -1212,7 +1213,7 @@ function applySpendAmountEffect({definition, effect, selection, context}) {
   }
   if ( !(amount > 0) || !paid ) return {ok: true, trace: [appliedTrace(selection, "spend-amount-noop", {amount})], errors: []};
   if ( pools.length ) return applySpendPoolsEffect({definition, effect, selection, context, amount, pools});
-  appendCostRequirements(definition, activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {
+  if ( effect.resourceId ) appendCostRequirements(definition, activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {
     source: selection.source, choiceId: selection.id});
   if ( effect.collection === "summon" ) return {ok: true, trace: [appliedTrace(selection, "spent-amount", {amount, value: amount})], errors: []};
   const value = amount * (finiteNumber(effect.per) ?? 1);

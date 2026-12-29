@@ -795,6 +795,22 @@ test("a declined \"you can\" does nothing: every part that acts is dropped, a la
   ["wisdom", "Actor.wolf", "Actor.wolf", 10, ["charmed"], "creatures", ["spell-slot.3"], ["reaction"]], "not declined: unchanged");
 });
 
+test("spendAmount with faces and no pool divides free dice over an Action's parts, a later choice bounded by the earlier", () => {
+  const definition = {schemaVersion: 1, id: "action:split", label: "Split", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "fire", expression: {type: "constant", value: 0}, damageType: "fire"}],
+    healing: [{id: "mend", expression: {type: "constant", value: 0}, healingType: "healing"}],
+    configuration: [{id: "fire", type: "number", label: "Fire", required: true, min: 0, max: 5,
+      effects: [{type: "spendAmount", faces: 6, collection: "damage", componentIds: ["fire"]}]},
+    {id: "mend", type: "number", label: "Mend", required: true, min: 0, max: {type: "subtract", terms: [5, {type: "context", path: "choices.fire.value"}]},
+      effects: [{type: "spendAmount", faces: 6, componentIds: ["mend"]}]}]};
+  assert.equal(validateActionDefinition(definition).ok, true);
+  const divide = (fire, mend) => resolveActionConfiguration({definition, actorSystem: actorSystem({pools: []}), choices: {fire, mend}});
+  const parts = result => { const {damage, healing, costs} = result.configuration.effectiveDefinition;
+    return [damage.map(entry => entry.expression.number), healing.map(entry => entry.expression.number), costs.allOf.length]; };
+  assert.deepEqual([parts(divide(3, 2)), parts(divide(5, 0))], [[[3], [2], 0], [[5], [], 0]]);
+  assert.equal(divide(3, 3).ok, false, "six of five");
+});
+
 test("a choice of how many Hit Dice to regain restores them of any size, and is refused with none spent", () => {
   const definition = {schemaVersion: 1, id: "action:rest", label: "Rest", costs: {allOf: []}, targeting: {type: "self"},
     configuration: [{id: "dice", type: "option", label: "Dice", required: true, options: [1, 2].map(amount => ({id: `${amount}`, label: `${amount}`,
