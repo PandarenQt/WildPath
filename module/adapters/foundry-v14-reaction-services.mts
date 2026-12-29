@@ -14,6 +14,7 @@ import {publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {movementTransitionRelations} from "../helpers/movement-transition.mjs";
 import {zeroHpAgainst} from "./foundry-v14-zero-hp.mjs";
 import {tokensHostile} from "./foundry-v14-hostility.mjs";
+import {type ActsFrom, type OriginToken, actingOrigins, actingSight, standingFrom} from "./foundry-v14-acting-origin.mjs";
 import {addConcentrationHolders, attackFacts, effectDcBonuses, foundryConcentrationContext, reducedToZeroFor, withActorDefense} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
@@ -25,7 +26,8 @@ export interface Token {id: string; uuid: string; actor: Actor; parent: object; 
   toObject(source: boolean): Data;
   testUserPermission(user: User, level: string): boolean}
 export interface Scene {tokens: {get(id: string): Token | undefined}}
-export interface Observer {id: string; token: Token; reachFields: number; context?: Data}
+/** `from`: that Token as if it stood in another creature's space, when it watches from there. */
+export interface Observer {id: string; token: Token; from?: Token; reachFields: number; context?: Data}
 export interface MovementReactionGame {
   user: User;
   users: {get(id: string): User | undefined; values(): IterableIterator<User>; activeGM?: User | null};
@@ -88,15 +90,17 @@ function reactorFor(candidate: ChildContext["candidate"], tokens: readonly Token
 
 /**
  * The reaction Action's child state: `reactor` acts on one target creature, standing on `targetFootprint`.
+ * `measured`: `reactor` as if in the space it reacts from (standingFrom), whose footprint `sourceFootprint` is.
  * The reacting Action's own modifiers count for its attack (its Item is found on the reactor by definition id).
  */
-function reactionChildState({args, game, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers=[]}: {
+function reactionChildState({args, game, reactor, measured=reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers=[]}: {
+  measured?: Token;
   args: ChildContext; game: MovementReactionGame; reactor: Token; target: Token; targetFootprint: Data; sourceFootprint: unknown;
   sceneContext: {grid: {distance: number}}; prepareSave?: PrepareSave | undefined; savers?: readonly Token[];
 }) {
   let definition = args.candidate.actionDefinition ?? args.candidate.action;
   if (!definition) throw new Error("A reaction requires an ActionDefinition.");
-  const underwater = underwaterContext(reactor as never, definition as never);
+  const underwater = underwaterContext(measured as never, definition as never);
   // Beyond its normal range an underwater weapon can't hit, so its range check refuses that.
   if (underwater.weaponUnderwater && definition.range?.long) definition = {...definition, range: {...definition.range, long: null}} as typeof definition;
   const actor = target.actor;
@@ -118,9 +122,11 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const footprint = (targetFootprint as {footprint?: Data}).footprint ?? null;
   const facts = attackFacts({type, attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance, footprint, game}) as
     {attack: Data & {fromAttacker: Data}};
+  if (measured !== reactor) Object.assign(facts.attack, actingSight({attacker: reactor.actor, target: actor, measured: measured as never,
+    viewer: (((definition as {actsFrom?: ActsFrom}).actsFrom?.sight === "own") ? reactor : measured) as never, targetToken: target as never}));
   const context = {tags, ...(Number.isFinite(spellLevel) ? {castLevel: spellLevel} : {}), ...facts, attack: {...facts.attack,
     // a ranged one beside an enemy,
-    ...closeCombatContext(reactor as never, {item: reactionItem, definition, footprints: {[target.id]: footprint}}),
+    ...closeCombatContext(measured as never, {item: reactionItem, definition, footprints: {[target.id]: footprint}}),
     ...longRangeContext(definition as Parameters<typeof longRangeContext>[0], distance), ...underwater,
     // and whether it is an Opportunity Attack: one answering a creature's move (2024 Escape the Horde gives it
     // Disadvantage), or one a feature makes as one (Sentinel's, tagged "opportunity").
@@ -234,7 +240,7 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
   prepareSave?: PrepareSave | undefined; game: MovementReactionGame; token: Token; supplied: SuppliedServices; adapter: GridAdapter;
   sceneContext: {grid: {distance: number}}; targetPosition: (footprint: TokenGridFootprint) => Data;
 }) {
-  const observers = (supplied.movement?.observers ?? []).map(o => o.token);
+  const observers = [...new Set((supplied.movement?.observers ?? []).map(o => o.token))];
   const {actorDocuments, controllers, resourcesByActor} = reactionParticipants(game, [token, ...observers]);
   const services = {...supplied, targetActors: {...actorDocuments}, reactions: {...supplied.reactions,
     resourcesByActor, actorDocumentsByActor: actorDocuments, controllerUserIdsByActor: controllers,
@@ -252,7 +258,13 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
       if (from && (from !== "self") && (from !== "trigger-source")) {
         throw new Error(`A movement reaction acts on the mover or itself, not targetChoice.from "${from}".`);
       }
-      const sourceResult = adapter.tokenToFootprint(reactor, {position: reactor.toObject(true)});
+      // From another creature's space (createFoundryReactionProvider's opportunityOrigins), while it may still act from there;
+      // else from its own, where its range check refuses it.
+      const actFrom = (args.candidate as {payload?: {actFrom?: {tokenId: string}}}).payload?.actFrom;
+      const origin = actFrom ? actingOrigins(((args.candidate.actionDefinition ?? args.candidate.action) as {actsFrom?: ActsFrom} | undefined)?.actsFrom,
+        reactor as unknown as OriginToken, {user: {isGM: true}}).find(entry => entry.id === actFrom.tokenId) : null;
+      const measured = standingFrom(reactor as never, origin as never) as Token;
+      const sourceResult = adapter.tokenToFootprint(measured, {position: measured.toObject(true)});
       if (!sourceResult.ok || !("footprint" in sourceResult) || !sourceResult.footprint) throw new Error("Reaction source footprint is invalid.");
       if (from === "self") {
         const own = adapter.tokenToTargetFootprint(reactor, {position: reactor.toObject(true)});
@@ -262,7 +274,7 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
       }
       const targetResult = adapter.tokenToTargetFootprint(token, {position: targetPosition(previous)});
       if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint) throw new Error("Logical movement target footprint is invalid.");
-      return reactionChildState({args, game, reactor, target: token,
+      return reactionChildState({args, game, reactor, measured, target: token,
         targetFootprint: targetResult.tokenFootprint as Data, sourceFootprint: sourceResult.footprint, sceneContext, prepareSave, savers: [token]});
     }}};
   return {services, controllers};
@@ -372,7 +384,8 @@ export function foundryBeforeStepReaction({game, scene, token, supplied, eventId
   if (!current.ok || !("footprint" in current) || !current.footprint) throw new Error("Moving Token footprint is invalid.");
   const originAnchor = current.footprint.anchor;
   const observers = (supplied.movement?.observers ?? []).map(observer => {
-    const result = adapter.tokenToFootprint(observer.token, {position: observer.token.toObject(true)});
+    const stands = observer.from ?? observer.token;
+    const result = adapter.tokenToFootprint(stands, {position: stands.toObject(true)});
     if (!result.ok || !("footprint" in result) || !result.footprint) throw new Error("Movement observer footprint is invalid.");
     // Legacy JS widens the canonical footprint's literal type; success was checked above.
     return {id: observer.id, footprint: result.footprint as TokenGridFootprint, reachFields: observer.reachFields, context: observer.context ?? {}};

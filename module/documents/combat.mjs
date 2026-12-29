@@ -2,6 +2,7 @@ import {chaseTurnEnded} from "../applications/chases.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
+import {isUnnamed} from "../helpers/entity-refs.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {MOUNT_AHEAD, getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
 import {controllersOfToken} from "../helpers/related-creatures.mjs";
@@ -456,8 +457,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
       const numbers = new Set(alike.filter(entry => requested.has(entry.id)).map(entry => entry.initiative));
       const group = alike.filter(entry => numbers.has(entry.initiative));
       // A visible one speaks for the group, and names only those the players see.
-      const lead = group.find(entry => !entry.hidden) ?? combatant;
-      const named = group.filter(entry => entry.hidden === lead.hidden);
+      const secret = entry => entry.hidden || isUnnamed(entry.token);
+      const lead = group.find(entry => !secret(entry)) ?? combatant;
+      const named = group.filter(entry => secret(entry) === secret(lead));
       const name = (named.length > 1) ? game.i18n.format("WILDPATH.COMBAT.InitiativeGroup",
         {names: [...new Set(named.map(entry => entry.name))].join(", "), count: named.length}) : lead.name;
       const shown = await lead.rollInitiativeDice(formula, name);
@@ -471,7 +473,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
         speaker: ChatMessage.getSpeaker({actor: lead.actor, token: lead.token, alias: lead.name}),
         flavor: game.i18n.format("COMBAT.RollsInitiative", {name: foundry.utils.escapeHTML(name)}),
         flags: {core: {initiativeRoll: true}, ...((group.length > 1) ? {wildpath: {initiativeGroup: group.map(entry => entry.id)}} : {})}
-      }, messageOptions), {messageMode: messageMode ?? (lead.hidden ? "gm" : undefined), create: false});
+      }, messageOptions), {messageMode: messageMode ?? (secret(lead) ? "gm" : undefined), create: false});
       if ( messages.length ) chatData.sound = null; // One sound for the whole set, as Foundry's.
       messages.push(chatData);
     }

@@ -9,6 +9,13 @@ import {foundryActionIntentToStagedOptions, foundryActionOdds} from "../module/r
 import {actingSight, standingFrom} from "../module/adapters/foundry-v14-acting-origin.mjs";
 import {persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {flagIssues} from "../scripts/content/authored-flags.mjs";
+import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
+import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {foundryBeforeStepReaction} from "../module/adapters/foundry-v14-reaction-services.mjs";
+import {createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
+import {runtimeClients, setGlobal, settled} from "./fixtures/action-runtime.mjs";
 import {actorSystem, areaFixture, fakeActor, fakeTokenDocument, meleeStrikeDefinition, syntheticRuntimeFixture, targetActorSystem, walled} from "./fixtures/action-runtime.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
 
@@ -166,4 +173,107 @@ test("the intent names one creature and nothing else", () => {
   const projected = result => (result.intent ?? result.payload ?? result).actFrom;
   assert.deepEqual(projected(sent({tokenId: "helper", within: 500})), {tokenId: "helper"});
   assert.equal(projected(sent({tokenId: {id: "x"}})), undefined);
+});
+
+/** A user with a helper at field 8 and a foe at 9, whose step to `to` is judged: what is offered, and what a chosen reaction does. */
+function stepFixture(t, definition=strike()) {
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const {scene, sourceActor, targetActor, sourceToken: user, targetToken: foe, game} = fixture;
+  const helper = helperAt(fixture, 8);
+  Object.assign(sourceActor, {items: [fixture.action], statuses: new Set()});
+  // What is left follows what is spent, as the Actor's data model works it out.
+  sourceActor.system.resources.reaction = {max: 1, spent: 0, get value() { return this.max - this.spent; }};
+  targetActor.statuses = new Set();
+  Object.assign(user, {disposition: 1});
+  Object.assign(foe, {disposition: -1});
+  Object.assign(helper, {disposition: 1, name: "Owl"});
+  game.i18n = {localize: key => key, format: (key, {name} = {}) => `${key}:${name}`};
+  setGlobal(t, "game", game);
+  moveTo(foe, 9);
+  game.user = game.users.get("gm-a");
+  for ( const entry of game.users.values() ) entry.active = true;
+  // Only its user reacts here: the helper's own Opportunity Attack would be asked for too.
+  helper.actor.statuses = new Set(["no-opportunity-attacks"]);
+  for ( const token of scene.tokens ) token.toObject = () => ({x: token.x, y: token.y, width: 1, height: 1});
+  const provide = () => createFoundryReactionProvider({resolve: () => null})({scene, token: foe});
+  const step = async (to=10, act=() => {}) => {
+    const adapter = createFoundryV14TacticalGridAdapter({scene});
+    const at = x => adapter.tokenToFootprint(foe, {position: {...foe.toObject(), x: x * 50}}).footprint;
+    const supplied = provide();
+    const {event, services} = foundryBeforeStepReaction({game, scene, token: foe, supplied, eventId: "step", movement: {movementId: "move", movementKind: "voluntary", movementMode: "walk"},
+      step: {transitionIndex: 0, previous: {...at(9), fields: [{x: foe.x / 50, y: 0}]}, proposed: {...at(9), fields: [{x: to, y: 0}]}, transition: {}, cumulativeCost: 0}});
+    const asked = [];
+    const answers = {promptPorts: [createTestPromptAdapter({id: "answers", queue: Array.from({length: 3}, () => request => {
+      asked.push(...request.payload.candidates.map(candidate => candidate.label ?? candidate.actionDefinition?.label ?? candidate.action?.label));
+      act();
+      return request.payload.options[0].value;
+    })})], rollProviders: [createTestRollProvider({result: {natural: 19, total: 23}})]};
+    const {gm} = runtimeClients({game, player: answers, gm: answers});
+    let done = null;
+    await gm.resolveTriggeredEvent({event, services, options: {persistencePort: createTestDocumentPersistenceAdapter(), targetActors: services.targetActors},
+      onComplete: ({state}) => { done = state; }});
+    for ( let tick = 0; (tick < 50) && !done; tick++ ) await settled();
+    return {asked, relations: event.data.relations, children: (done?.results?.reactions ?? []).map(reaction => reaction.childStatus)};
+  };
+  return {...fixture, helper, user, foe, provide, step};
+}
+const health = actor => actor.system.resources.health.value;
+
+test("a feature that lets it attack from another's space lets it make its Opportunity Attack there, with its own Reaction", async t => {
+  const {step, provide, user, foe, sourceActor, targetActor} = stepFixture(t);
+  assert.deepEqual(provide().movement.observers.map(({id, token, from: stands}) => [id, token.id, stands?.id ?? null]),
+    [["source-token@helper-token", "source-token", "helper-token"], ["source-token", "source-token", null]]);
+  const before = health(targetActor);
+  const {asked, relations, children} = await step();
+  assert.deepEqual([relations["source-token"].leavesReach, relations["source-token@helper-token"].leavesReach], [false, true]);
+  assert.equal(asked.length, 1, "one way to react");
+  assert.equal(asked[0], "WILDPATH.REACTIONS.FromSpace:Owl", "whose space it is made from");
+  assert.deepEqual(children, ["completed"]);
+  assert.ok(health(targetActor) < before, "it hit from there, out of its own reach");
+  assert.equal(sourceActor.system.resources.reaction.spent, 1);
+  assert.equal(user.x, 0);
+  moveTo(foe, 9);
+});
+
+test("not from there while the foe stays in reach, while the helper is gone or of another, nor by a feature with a cost", async t => {
+  const {step, provide, helper, sourceActor, action} = stepFixture(t);
+  assert.deepEqual((await step(9)).asked, [], "it stays beside the helper");
+  const elsewhere = () => provide().movement.observers.filter(observer => observer.from).length;
+  assert.equal(elsewhere(), 1);
+  helper.actor.statuses.add("dead");
+  assert.equal(elsewhere(), 0, "dead");
+  helper.actor.statuses.delete("dead");
+  helper.flags.wildpath.summon.casterUuid = "Actor.someone";
+  assert.equal(elsewhere(), 0, "another's");
+  helper.flags.wildpath.summon.casterUuid = sourceActor.uuid;
+  // A choice on any Action it has, from a cast option: free, or paid for each use.
+  delete action.system.definition.actsFrom;
+  assert.equal(elsewhere(), 0, "nothing lets it");
+  const option = cost => ({id: "gift", type: "feature", flags: {wildpath: {castOption: {choice: {id: "from"}, value: "far", name: "From afar", anyAction: true, ...cost,
+    effects: [{type: "act-from", actsFrom: SUMMON}]}}}, system: {}});
+  sourceActor.items = [action, option()];
+  assert.equal(elsewhere(), 1);
+  sourceActor.system.pools = [{id: "focus", value: 3, max: 3}];
+  sourceActor.items = [action, option({cost: {capability: "focus", amount: 1}})];
+  assert.equal(elsewhere(), 0, "a point pays for one use");
+});
+
+test("the helper gone while its user is asked: the attack is measured from its user, out of reach, and nothing is paid", async t => {
+  const {step, helper, sourceActor, targetActor} = stepFixture(t);
+  const before = health(targetActor);
+  await step(10, () => helper.actor.statuses.add("dead"));
+  assert.deepEqual([health(targetActor), sourceActor.system.resources.reaction.spent], [before, 0]);
+});
+
+for ( const policy of ["ask", "always"] ) test(`a step out of both spaces' reach is still one Opportunity Attack, for one Reaction (${policy})`, async t => {
+  const {step, helper, foe, sourceActor, targetActor} = stepFixture(t);
+  sourceActor.flags = {wildpath: {commonPolicies: {opportunity: policy}}};
+  moveTo(helper, 0);
+  moveTo(foe, 1);
+  const before = health(targetActor);
+  const {asked, relations} = await step(2);
+  assert.deepEqual([relations["source-token"].leavesReach, relations["source-token@helper-token"].leavesReach], [true, true]);
+  assert.equal(new Set(asked).size, (policy === "ask") ? 2 : 0, "either space may be picked");
+  assert.equal(sourceActor.system.resources.reaction.spent, 1);
+  assert.ok(health(targetActor) < before);
 });

@@ -86,7 +86,7 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
 - **Healing at 0** wakes the creature, and its death saves reset. Hit Points raised from 0 by hand (the sheet, a Token's bar) reset them too,
   in the same write, but wake nobody.
 - **Exhaustion 6** is death.
-- **Exhaustion at 0 (2026-12-29).** With the world setting `exhaustionAtZero` (off by default) a creature that drops to 0 Hit
+- **Exhaustion at 0 (2026-12-29).** With the world setting `exhaustionAtZero` (on by default since 2026-12-30, the owner) a creature that drops to 0 Hit
   Points without dying gains a level of Exhaustion as it falls Unconscious, unless it is immune (`apply`, foundry-v14-dying).
 - **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:
   "form"`, a possession: classes-and-spellcasting.md) is not put through its own dying rule when damage drops it to

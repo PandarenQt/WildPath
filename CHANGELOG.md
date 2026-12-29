@@ -20,7 +20,7 @@
 - A creature taken to another Scene during a fight keeps its place in the turn order.
 - New world setting, Reading Spell Scrolls: a character with the spell on their class's list (as before), any spellcaster, or anyone. Someone who casts no spells casts it with Intellect.
 - Reading a Spell Scroll above your own spells now takes an Arcana check, not a check with your spellcasting ability.
-- New world setting, off by default: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion.
+- A creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. This is a house rule, on by default, also in worlds you already have. Turn it off in the world settings: Exhaustion at 0 Hit Points.
 - New world setting: the DC of death saves, 10 by default.
 - New world setting: how many Short Rests a creature can benefit from between two Long Rests, with no limit by default.
 - New world setting, off by default: each traveler on a journey uses a day's food and water every 24 hours, or gains 1 level of Exhaustion.
@@ -28,7 +28,7 @@
 - Rations from the compendium are now gear you carry and count, like the rations in a class's starting equipment, not an Action. Copies already in a world stay as they are until the GM refreshes them.
 - A creature attached to another (such as a Stirge) moves along when that creature walks or is pushed.
 - Levitate, Ascendant Step, Boots of Levitation and the Staff of Power's Levitate raise their target 20 feet, hold it there, and set it down unhurt when they end.
-- A creature on the Ethereal Plane is no longer seen by creatures outside it, unless they have Ethereal Sight, See Invisibility or Truesight. The GM and its owners still see it.
+- A creature on the Ethereal Plane is no longer seen by creatures outside it, unless they have Ethereal Sight, See Invisibility or Truesight. The GM and its owners still see it. A player whose creatures can't see it doesn't find it in the turn order either.
 - New sense: Ethereal Sight. Ghosts and phase spiders have it, and homebrew can grant it with a rule row.
 - The GM can give a Scene, a Region or a fight rules of its own, which count for every creature there: Edit Rules in the Scene and Region settings, Rules of This Fight in the combat tracker's menu.
 - The prompt, the chat card, the odds and the text over the Token call such a roll a check.
@@ -39,7 +39,7 @@
 - A lasting area that pushes or teleports a creature entering it no longer tells the mover that the move can't be made.
 - The rule rows show long option names in full.
 - When there are several such creatures, or your own space is allowed too, you are asked whose space to use. If there is none, you are told and nothing is spent.
-- You never get Opportunity Attacks or reactions from that other space.
+- You can make Opportunity Attacks from that space too, with your own Reaction. Other reactions still count from your own space.
 - A creature keeping several spells makes one concentration save for each when hurt. The prompt and card name the spell, and only a failed one ends.
 - The action bar shows each kept concentration on its own, with its own End button.
 - An effect can force a creature to move, attack or both as its turn starts, also in a random direction or at a random creature. The GM is asked first and can skip it, and the chat says it was forced (to the GM alone for a hidden creature).
@@ -77,7 +77,7 @@
 - A subclass can be open to several classes, with the new field Classes that may take it on its sheet. Each of them is offered it at level up, and it follows the class it was taken with.
 - An Action or Trigger can give the benefits of a Short or Long Rest at once. It takes no time, does not count as the day's Long Rest, and removes no Exhaustion unless the Action says so. In the Builder: Gives the benefits of.
 - Exhaustion can be tied to the effect that caused it: a Long Rest does not remove those levels while the effect lasts, and they go when it ends. In the Builder: Held by the effect.
-- Build a place's rules on an item and drop it on the window. A condition can leave some creatures out. The rules stop when a creature leaves.
+- Build a place's rules on an item and drop it on the window. A condition can leave some creatures out, and the rules can be for the players' side or hostile creatures only. The rules stop when a creature leaves.
 - Conditions that move a creature to another plane can say which senses see into it.
 - A bonus can make a creature ignore some feet of every fall.
 - A creature can glide as it falls; its player picks the landing space within a minute, else it falls straight down.
@@ -104,6 +104,7 @@
 - A feature can make a spell count as cast at a higher level, or cap that level, while the slot spent stays the same.
 - A feature can let matching spells be cast without concentration, with nothing to tick.
 - A feature can let a creature keep more than one concentration. Starting one too many asks which spell ends.
+- A feature can decide an enemy's roll after it succeeds: turn it into a failure, or set its d20. Only a rule that names enemies does. In the rule rows: Change a roll after seeing it.
 - An effect can make its bearer's own attacks miss.
 - An Action can trade Initiative with its target.
 - A sense can notice only some creatures, such as Undead or those missing Hit Points: a new choice on a sense's rule row.

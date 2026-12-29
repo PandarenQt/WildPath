@@ -98,6 +98,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
 }
 let carousel = null;
 let pending = null;
+/** The combatants this user was last shown (WildPathCombatant#visible): a plane or a move changes them, and draws Foundry's tracker again. */
+let shown = null;
 /** Show the carousel while the viewed combat runs, and hide it otherwise. */
 export function refreshCombatCarousel() {
     if (pending)
@@ -105,6 +107,10 @@ export function refreshCombatCarousel() {
     pending = setTimeout(() => {
         pending = null;
         carousel ??= new WildPathCombatCarousel();
+        const now = (globals.game.combat?.turns ?? []).filter(combatant => combatant.visible !== false).map(combatant => combatant.id).join();
+        if ((shown !== null) && (now !== shown))
+            void globals.ui?.combat?.render();
+        shown = now;
         if (globals.game.combat?.started)
             void carousel.render({ force: true });
         else if (carousel.rendered)

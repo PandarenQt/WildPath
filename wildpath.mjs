@@ -266,7 +266,7 @@ Hooks.once("init", () => {
 
   // House rules (normal by default): Exhaustion on dropping to 0 Hit Points and what a death save must reach
   // (foundry-v14-dying), and how many Short Rests a creature may take between two Long Rests (Actor#restBenefits; 0: any).
-  setting("exhaustionAtZero", {type: Boolean, default: false});
+  setting("exhaustionAtZero", {type: Boolean, default: true});
   setting("deathSaveDC", {type: Number, default: 10, range: {min: 1, max: 30, step: 1}});
   setting("shortRestLimit", {type: Number, default: 0, range: {min: 0, max: 10, step: 1}});
 

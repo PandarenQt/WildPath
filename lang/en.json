@@ -42,7 +42,7 @@
       },
       "ExhaustionAtZero": {
         "Name": "Exhaustion at 0 Hit Points",
-        "Hint": "A house rule. On: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. Off: it gains none, as in the standard rules."
+        "Hint": "A house rule, on by default. On: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. Off: it gains none, as in the standard rules."
       },
       "DeathSaveDC": {
         "Name": "Death save DC",
@@ -845,6 +845,13 @@
       "DefaultName": "Rules of this place",
       "Rules": "Rules",
       "RulesHint": "Build the rules on an item, then drop the item here to add them. Or write them as on an item's Advanced tab.",
+      "Side": "For",
+      "SideHint": "A player's creature is always on the players' side. Any other goes by its Token's disposition; a neutral one is on neither side.",
+      "Sides": {
+        "everyone": "Everyone here",
+        "friendly": "The players' side only",
+        "hostile": "Hostile creatures only"
+      },
       "Except": "Not for creatures that match",
       "ExceptHint": "A condition as on an item's Advanced tab, for example {\"equals\": {\"path\": \"actor.system.details.type\", \"value\": \"undead\"}}. Empty: everyone.",
       "BadJson": "{field}: this is not valid JSON. {reason}",
@@ -3061,6 +3068,7 @@
     "REACTIONS": {
       "Decline": "No reaction",
       "DontUse": "Don't use",
+      "FromSpace": "{action}, from {name}'s space",
       "Event": {
         "Default": "Use a reaction?",
         "Someone": "A creature",

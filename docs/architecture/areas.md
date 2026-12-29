@@ -1901,7 +1901,8 @@ A Scene, a Region or a combat may carry rule elements and Triggers of its own, w
 }
 ```
 
-`except` is a Predicate over the creature; one it holds for is left out. Only the GM edits the flag, from the Region or Scene
+`side` ("friendly" or "hostile", 2026-12-30) keeps them to one side: a player's creature is friendly, any other goes by its
+Token's disposition, and a neutral one is on neither. `except` is a Predicate over the creature; one it holds for is left out. Only the GM edits the flag, from the Region or Scene
 configuration ("Edit Rules") or the combat tracker's menu ("Rules of This Fight"); `readPlaceRules` checks what is typed and
 `placeRuleProblem` (rule-elements.mjs) refuses parts that need an owning Item, effect or creature (a pool too: it is stored as one comes). `placeRules(actor)` finds the
 places a creature is in: its Token's Scene, the Regions its center and elevation are in, and its combat (also with no map).

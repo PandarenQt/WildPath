@@ -357,8 +357,13 @@ An Action with `actsFrom` (helpers/acting-origin.mjs) is used from the space of 
   beside a ranged attacker, high ground and water. Sight is the user's own senses from that space, or from its own space
   with `sight: "own"`. An Emanation leaves out the creature it starts from, not the user.
 - **Still the user's**: every number, cost and once-a-turn limit, its Concentration, hostility, and "within 5 feet of you"
-  for whoever reacts to it. Reactions and Opportunity Attacks are never measured from the other space, and the other
-  creature pays nothing (owner, 2026-12-29).
+  for whoever reacts to it. The other creature pays nothing.
+- **Opportunity Attacks from there too** (the owner, 2026-12-30): while an Action it can use, or a free choice on one, lets a
+  creature attack or cast from such a space, its Opportunity Attack is also offered when a foe leaves its reach measured
+  there (`opportunityOrigins`, foundry-v14-reaction-provider). One Reaction pays for either. A choice with a cost pays for one
+  use and gives none. The step's relations and `toSource` have one more entry, `<token>@<origin>`; the reaction names the
+  space (`payload.actFrom`) and is judged again when it is made. No other reaction is measured from there. A creature whose
+  own Item replaces its Opportunity Attack gets none there, unless that Item reacts `asOpportunity`.
 - **Authority**: the intent names the creature (`actFrom: {tokenId}`). The active GM's client finds it again among those the
   Action allows: on the same Scene and plane, alive, bonded, within the distance, and not hidden from the player who asks.
   Otherwise nothing is spent (`WILDPATH.REFUSAL.NoOrigin`).

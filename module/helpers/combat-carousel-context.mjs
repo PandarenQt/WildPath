@@ -34,7 +34,7 @@ export function combatCarouselContext({ combat, isGM = false, conditions = [] })
     // A combat not begun (round 0, no turn) shows its first round and creature.
     const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
     const turns = combat.turns.flatMap((combatant, index) => {
-        if (combatant.hidden && !isGM)
+        if (!isGM && (combatant.hidden || (combatant.visible === false)))
             return [];
         const actor = combatant.actor ?? null;
         const health = actor?.system?.resources?.health;
