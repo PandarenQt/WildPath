@@ -3345,7 +3345,6 @@ function rerollLimit({threshold}, faces) {
  * that total, so physical and digital dice are rolled again alike. Unasked when only one answer is possible; null when no
  * die of it can be picked (`matters`, of the least one can show), or it has none.
  */
-
 function rolledDamageDice(state, component, matters) {
   // shortcut: dice multiplied, halved or bounded are never rolled again, as one die's change is not the total's.
   if ( isCompoundRoll(component?.expression) ) return null;

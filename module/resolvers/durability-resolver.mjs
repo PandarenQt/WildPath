@@ -189,8 +189,8 @@ export const dropsToZero = plan => fallsToZero(plan) && ((Number(plan.overflow) 
  */
 export function standsNoChance(rule, {critical=false, byType={}, verdict=null}={}) {
   const holds = reason => ((reason === "critical") ? critical : (Number(byType[reason]) > 0));
-  const beats = rule?.flag ? [] : (verdict?.beats ?? []);
-  return (rule?.notOn ?? []).some(holds) || (beats === true) || beats.some(holds);
+  const beaten = ({damageTypes, critical: onCritical}) => (!onCritical || critical) && (!damageTypes || damageTypes.some(holds));
+  return (rule?.notOn ?? []).some(holds) || (!rule?.flag && (verdict?.beats ?? []).some(beaten));
 }
 
 /**

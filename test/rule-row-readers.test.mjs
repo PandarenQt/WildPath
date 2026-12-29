@@ -101,6 +101,10 @@ test("every domain a rule row offers changes a roll the engine makes", () => {
   assert.deepEqual(unread.map(({kind, domain}) => `${kind}: ${domain}`), []);
 });
 
+test("a new reroll of damage dice is on its own low dice, not on every die of the attacks against it", () => {
+  assert.equal(ruleDomains("rollOutcome", ABILITIES, "reroll-damage-die")[0], "damage");
+});
+
 test("every domain an aura's row offers reaches the creature in the aura", () => {
   const bare = everyRoll(creature());
   for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {

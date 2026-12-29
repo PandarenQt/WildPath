@@ -1432,7 +1432,7 @@ function rollOutcomeRuleElement(ruleElement) {
   // `half` on `damage.*`: the damage its creature's Actions deal is halved, after `double` and rounded down over the hit,
   // before the damaged creature's own Immunity and Resistance. `leaves-one`: that damage never takes a creature below 1 Hit
   // Point. `no-last-stand`: what would keep a creature it drops up (a `health.zero` Trigger) does not, with `damageTypes` or
-  // `critical` only for damage of one of those types or a Critical Hit. All three are judged for each target, as `double`.
+  // `critical` only for damage of one of those types, on a Critical Hit, or both. All three are judged for each target, as `double`.
   // `ignore-reduction`: it ignores its target's own damage reductions (of `damageTypes`, if any are named), not a reaction's.
   // `ignore-resistance` and `ignore-immunity` on `damage.received`: its own Resistance or Immunity naming one of
   // `damageTypes` does not count, whoever damages it (a curse on it); a halving of every type stays.

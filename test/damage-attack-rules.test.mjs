@@ -139,9 +139,18 @@ test("damage that beats what keeps a creature up at 0 Hit Points: always, for a 
   assert.deepEqual([taken(null), taken({}), taken({}, {rolls: [12]})], [4, 5, 5]);
   assert.deepEqual([taken({damageTypes: ["fire"]}), taken({damageTypes: ["fire"]}, {type: "fire"})], [4, 5]);
   assert.deepEqual([taken({critical: true}), taken({critical: true}, {d20: 20})], [4, 5]);
+  const both = {damageTypes: ["fire"], critical: true};
+  assert.deepEqual([taken(both, {type: "fire"}), taken(both, {d20: 20}), taken(both, {type: "fire", d20: 20})], [4, 4, 5], "both asked for, both needed");
   const phase = {zeroHpByTarget: {"token-orc": {name: "Second form", mode: "set", hitPoints: 5, flag: "mythicPhase"}}};
   assert.equal(taken({}, {durability: phase}), 0, "a phase is no last stand");
   assert.equal(issue({domains: ["attack"], outcome: "no-last-stand"}), 1);
+});
+
+test("damage that leaves a creature at 1 names an unidentified item as players see it", () => {
+  const actor = creature([rule({domains: ["damage"], outcome: "leaves-one"})]);
+  Object.assign(actor.items[0], {type: "gear", name: "Rod of Mercy"});
+  actor.items[0]._source = {system: {identified: false, unidentified: {name: "Odd Rod"}}};
+  assert.equal(dropVerdict(actor, edge(), {}).leavesOne, "Odd Rod");
 });
 
 test("a drop only the commit makes is judged by the same verdict (standsNoChance, the plan's metadata)", async () => {
@@ -149,7 +158,7 @@ test("a drop only the commit makes is judged by the same verdict (standsNoChance
   const {state} = deal(edge(), {rules: [rule({domains: ["damage"], outcome: "leaves-one"})], hp: 20, rolls: [6]});
   const plan = rebaseActorDurabilityMutationPlan(health(5), state.mutationPlans.find(entry => entry.type === "durabilityDamage").plan);
   assert.deepEqual([plan.to, plan.zeroHpUnchecked, plan.metadata.dropVerdict], [0, true, {leavesOne: "Charm"}]);
-  assert.deepEqual([standsNoChance({}, {}), standsNoChance({}, {verdict: {beats: true}}), standsNoChance({notOn: ["critical"]}, {critical: true})], [false, true, true]);
+  assert.deepEqual([standsNoChance({}, {}), standsNoChance({}, {verdict: {beats: [{}]}}), standsNoChance({notOn: ["critical"]}, {critical: true})], [false, true, true]);
 });
 
 test("damage that ignores the target's own reductions, not a reaction's", () => {
@@ -236,6 +245,8 @@ test("ammunition not used up, or several pieces at once, over two stacks", async
   assert.deepEqual(await shoot([modifier("ammunition", -1)], [0]), [true, [0], null], "it still needs one");
   assert.deepEqual(await shoot([modifier("ammunition", 2)], [2, 2]), [false, [0, 1], {s0: 2, s1: 1}]);
   assert.deepEqual(await shoot([modifier("ammunition", 2)], [1, 1]), [true, [1, 1], null], "three are needed");
+  const near = Object.assign(creature([], {items: [stack("s0", 1)]}), {type: "character", auraOwners: () => [{ruleElements: [modifier("ammunition", 1)], source: null}]});
+  assert.equal(lacksAmmunition(near, bow), true, "an aura's counts");
   assert.deepEqual(await shoot([modifier("ammunition", 2, {predicate: {tagsAny: ["thrown"]}})], [2]), [false, [1], {s0: 1}]);
 });
 

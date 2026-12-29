@@ -59,7 +59,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
   "automatic-miss": {on: ["attacked"]},
   "minimum-natural": {on: "d20", number: "threshold", min: 1, max: 20, initial: 10},
   "damage-types": {on: DAMAGE_DOMAINS, types: true, fromTypes: true, critical: true},
-  "reroll-damage-die": {on: ["attacked", ...DAMAGE_DOMAINS], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional"},
+  "reroll-damage-die": {on: [...DAMAGE_DOMAINS, "attacked"], number: "threshold", min: 1, max: 20, initial: 1, optional: true, types: "optional"},
   "ignore-resistance": {on: [...DAMAGE_DOMAINS, "damage.received"], types: true},
   "ignore-immunity": {on: [...DAMAGE_DOMAINS, "damage.received"], types: true},
   "ignore-reduction": {on: DAMAGE_DOMAINS, types: "optional"},

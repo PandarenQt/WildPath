@@ -432,7 +432,7 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
   assert.equal((await resolved(true, {notOn: ["killed"]})).system.resources.health.value, 1, "ordinary damage: kept");
   // Its dealer's rules count here too: nothing keeps it up (`no-last-stand`), or the damage leaves it at 1 (`leaves-one`).
   const of = orc => [orc.system.resources.health.value, orc.system.pools[0].value];
-  assert.deepEqual(of(await resolved(true, {dropVerdict: {beats: true}})), [0, 1], "beaten, its use not spent");
+  assert.deepEqual(of(await resolved(true, {dropVerdict: {beats: [{}]}})), [0, 1], "beaten, its use not spent");
   assert.deepEqual(of(await resolved(true, {dropVerdict: {leavesOne: "Mercy"}})), [1, 1], "left at 1, its use not spent");
   const rescued = await resolved(true);
   assert.equal(rescued.system.resources.health.value, 1, "kept at 1 HP");

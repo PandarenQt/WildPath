@@ -34,10 +34,10 @@ export function firedAmmunition(actor, definition) {
 
 /**
  * How many pieces an attack Action uses up: one, and what its creature's `ammunition` Modifiers add, never below 0 (-1: its
- * ammunition is not used up; +2: three at once). They see the attack's tags.
+ * ammunition is not used up; +2: three at once), an aura's too. They see the attack's tags.
  */
 export function ammunitionUsed(actor, definition, item=null) {
-  const added = Number(actor?.getStatistic?.(["ammunition"], {item, tags: attackTags(actor, definition, {item}).tags})?.totalModifier) || 0;
+  const added = Number(actor?.getStatistic?.(["ammunition"], {item, auras: true, tags: attackTags(actor, definition, {item}).tags})?.totalModifier) || 0;
   return Math.max(1 + Math.trunc(added), 0);
 }
 

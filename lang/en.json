@@ -1567,7 +1567,7 @@
         "automatic-miss": "Always misses",
         "minimum-natural": "A lower d20 counts as",
         "damage-types": "Weapon or spell damage can be",
-        "reroll-damage-die": "Rerolls damage dice showing at most",
+        "reroll-damage-die": "Rerolls damage dice showing at most (of attacks against you: at least)",
         "ignore-resistance": "Damage ignores Resistance",
         "ignore-immunity": "Damage ignores Immunity",
         "ignore-reduction": "Damage ignores the target's damage reduction",

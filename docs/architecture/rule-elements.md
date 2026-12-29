@@ -1508,7 +1508,8 @@ Modifiers").
   - `leaves-one`: that damage never takes a creature below 1 Hit Point, massive damage neither; nothing that could keep it
     up is spent. A death with no damage (a Dead condition) is not stopped.
   - `no-last-stand`: a `health.zero` Trigger that would keep the creature up does not (Relentless Endurance, Death Ward), and
-    spends nothing. With `damageTypes` or `critical: true`, only when that damage did it or on a Critical Hit:
+    spends nothing. With `damageTypes` only when that damage did it, with `critical: true` only on a Critical Hit, with both
+    only when both hold (two rules for either):
     `{domains: ["damage"], outcome: "no-last-stand", damageTypes: ["radiant"]}`. A `Phase` still begins.
   The last two travel as `durability.dropVerdictsByTarget` (`dropVerdict`) and on each damage plan's `metadata.dropVerdict`,
   so a drop only the commit makes is judged alike (`standsNoChance`, dying.mts).

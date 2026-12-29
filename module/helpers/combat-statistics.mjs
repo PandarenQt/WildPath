@@ -339,18 +339,18 @@ export function damageMultiplier(actor, definition, options) {
 
 /**
  * What an Action's damage makes of the creature it would drop to 0 Hit Points, by its dealer's rules: `leavesOne` (the name
- * of what keeps it at 1: `leaves-one`), and `beats`, true or the damage types and "critical" for which nothing keeps the
- * creature up (`no-last-stand`). Null without either.
+ * of what keeps it at 1: `leaves-one`), and `beats`, one `{damageTypes?, critical?}` for each `no-last-stand`: damage that
+ * fits all one asks for is damage nothing keeps the creature up against. Null without either.
  */
 export function dropVerdict(actor, definition, options) {
   const outcomes = dealtOutcomes(actor, definition, ["leaves-one", "no-last-stand"], options);
   const leaves = outcomes.find(outcome => outcome.outcome === "leaves-one");
-  const reasons = outcomes.filter(outcome => outcome.outcome === "no-last-stand")
-    .map(({damageTypes, critical}) => [...(damageTypes ?? []), ...(critical ? ["critical"] : [])]);
+  const beats = outcomes.filter(outcome => outcome.outcome === "no-last-stand")
+    .map(({damageTypes, critical}) => ({...(damageTypes ? {damageTypes} : {}), ...(critical ? {critical} : {})}));
   if ( !outcomes.length ) return null;
   const parent = leaves?.source?.parent;
-  return {...(leaves ? {leavesOne: parent?.unidentified ? "" : String(parent?.name ?? "")} : {}),
-    ...(reasons.length ? {beats: reasons.some(list => !list.length) || uniqueStrings(reasons.flat())} : {})};
+  return {...(leaves ? {leavesOne: String((parent?.unidentified ? parent.shownName : parent?.name) ?? "")} : {}),
+    ...(beats.length ? {beats} : {})};
 }
 
 /** An Action's creature's damage RollOutcomes of `wanted`; `contextOf()` is worked out only when it has one. */
