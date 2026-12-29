@@ -82,10 +82,13 @@ test("a TestOffer that could not work is refused", () => {
     {tests: ["save", "attack"], succeed: true}, {tests: ["check"], setNatural: 21}, {tests: ["save"], add: 1, spend: {max: 3}},
     {tests: ["save"], faces: 6, reroll: true}, {tests: ["save"], add: 1, addAbility: "wits"}, {tests: ["save"], faces: 6, add: 1, addAbility: "wits"},
     {tests: ["save"], pool: "embers", reroll: true, spend: {max: 3}}, {tests: ["save"], pool: "embers", add: 1, spend: {max: 0}},
+    {tests: ["save"], before: "later"}, {tests: ["save"], before: []}, {tests: ["save"], before: "advantage", add: 1}, {tests: ["save"], before: ["normal", "advantage"]},
+    {tests: ["save"], before: "disadvantage", targeted: true}, {tests: ["attack"], reroll: true, targeted: true},
     {tests: ["save"], add: 1, side: "friends"}, {tests: ["save"], succeed: true, side: "foes"}, {tests: ["save"], add: 1, amount: 0}] ) {
     assert.ok(refused(data), JSON.stringify(data));
   }
   assert.equal(refused({tests: ["save"], pool: "embers", spend: {max: 3}}), false);
+  assert.equal(refused({tests: ["attack"], before: ["advantage", "disadvantage"], targeted: true, side: "foes"}), false);
   // Amounts nobody could work out, or that add nothing.
   const die = {type: "dice", number: 1, faces: 6};
   for ( const change of [{add: die}, {add: {type: "add", terms: [2, die]}}, {add: "two"}, {add: 0}, {add: {type: "nonsense"}}, {addAbility: "nonsense"},

@@ -1621,7 +1621,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }
 
-const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical"];
+const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical", "before"];
 
 /**
  * Spending something to change a d20 test once it is seen: the keys of an Item's `flags.wildpath.testOffer`
@@ -1654,6 +1654,10 @@ function testOfferRuleElement(ruleElement, context) {
   if ( (change === "setNatural") && !whole(spec.setNatural, 20) ) return invalid("sets a natural from 1 to 20.");
   if ( (spec.side != null) && !["both", "foes"].includes(spec.side) ) return invalid("side is both or foes.");
   if ( spec.side && ["setNatural", "succeed", "forceHit"].includes(change) ) return invalid(`with ${change} has no foe's side.`);
+  if ( (change === "before") && !((spec.before === "normal") || (normalizeArray(spec.before).length && normalizeArray(spec.before).every(mode => ["advantage", "disadvantage"].includes(mode)))) ) {
+    return invalid("made before the roll gives advantage, disadvantage or a choice of both, or makes the roll normal.");
+  }
+  if ( (spec.targeted != null) && !((change === "before") && (tests.length === 1) && (tests[0] === "attack")) ) return invalid("with targeted is made before an attack roll against its bearer.");
   if ( (change === "uncritical") && !spec.side ) return invalid("with uncritical answers a foe: it needs a side.");
   if ( (spec.amount != null) && !whole(spec.amount) ) return invalid("amount is a whole number from 1.");
   if ( (spec.range != null) && !(Number(spec.range) > 0) ) return invalid("range is a positive number of feet.");

@@ -101,13 +101,15 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
 }
 
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
-export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
+export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed", "advantage", "disadvantage", "normal"]);
+/** Those made before the roll (`before`). */
+export const OFFERS_BEFORE: readonly string[] = Object.freeze(["advantage", "disadvantage", "normal"]);
 export const OFFER_SIDES = Object.freeze(["both", "foes"]);
 const OFFER_TESTS = Object.freeze([["attack", "offerAttack"], ["check", "offerCheck"], ["save", "offerSave"]] as const);
 
 /** A `TestOffer`'s data as its row's fields. What it adds is one text: a number, a formula, or dice. */
 function offerFields(data: Data): Data {
-  const change = ["reroll", "setNatural", "succeed", "forceHit", "uncritical"].find(key => data[key]) ?? "add";
+  const change = data.before ? String(data.before) : ["reroll", "setNatural", "succeed", "forceHit", "uncritical"].find(key => data[key]) ?? "add";
   const flat = data.addAbility ? {type: "ability-modifier", ability: data.addAbility} : (data.add ?? ((data.spend && !data.faces) ? 1 : ""));
   const dice = (typeof data.faces === "number") ? {type: "dice", number: number(data.number) ?? 1, faces: data.faces} : null;
   const added = !data.faces ? flat : (!dice || (flat === "")) ? dice
@@ -353,7 +355,7 @@ const ROW_DATA: Record<string, readonly string[]> = {
   unaffected: ["actions"],
   allow: ["actions", "lifts"],
   aura: ["radius", "affects", "ruleElements"],
-  testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "pool", "amount", "spend", "reaction", "range",
+  testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "before", "pool", "amount", "spend", "reaction", "range",
     "side", "anyResult"],
   attunement: ["label", "classes", "species", "spellcaster", "ability", "score"]
 };
@@ -391,6 +393,8 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       if ( row.offerAmountReadOnly ) gaps.add(`${name}.amount`);
       // Its Reaction only on others' rolls.
       if ( (row.kind === "testOffer") && (rule.data?.reaction === "others") ) gaps.add(`${name}.reaction`);
+      // A choice of both modes is a list, which its row's one choice does not hold.
+      if ( (row.kind === "testOffer") && Array.isArray(rule.data?.before) ) gaps.add(`${name}.before`);
       if ( row.forbidReadOnly ) gaps.add(`${name}.actions`);
       const data = {...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {})};
       for ( const key of Object.keys(data) ) if ( !ROW_DATA[row.kind]!.includes(key) && (key !== "label") ) gaps.add(`${name}.${key}`);
@@ -675,8 +679,9 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       const change = String(row.offerChange ?? model.offerChange);
       const adds = change === "add";
       if ( changed("offerChange") && OFFER_CHANGES.includes(change) ) {
-        for ( const key of ["faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical"] ) set(key, undefined);
-        set(change, (adds) ? 1 : (change === "setNatural") ? 20 : true);
+        for ( const key of ["faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical", "before"] ) set(key, undefined);
+        if ( OFFERS_BEFORE.includes(change) ) set("before", change);
+        else set(change, (adds) ? 1 : (change === "setNatural") ? 20 : true);
         // Only what adds something counts uses, and an attack never succeeds instead.
         if ( !adds ) set("spend", undefined);
         if ( ["setNatural", "succeed"].includes(change) ) set("side", undefined);

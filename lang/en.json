@@ -1632,7 +1632,10 @@
           "add": "adds",
           "reroll": "rolls the d20 again",
           "setNatural": "turns the d20 into",
-          "succeed": "succeeds instead"
+          "succeed": "succeeds instead",
+          "advantage": "gives it Advantage, chosen before the roll",
+          "disadvantage": "gives it Disadvantage, chosen before the roll",
+          "normal": "takes away its Advantage or Disadvantage, chosen before the roll"
         },
         "AmountHint": "A number, a formula, or dice such as 1d6",
         "Pool": "Spends (pool id)",
@@ -1646,6 +1649,10 @@
           "Own": "its own and its allies'",
           "both": "allies' failures and enemies' successes",
           "foes": "enemies' successes"
+        },
+        "SideBefore": {
+          "both": "its allies' and its enemies'",
+          "foes": "its enemies'"
         },
         "AnyResult": "Offer it whatever the result"
       },

@@ -2914,7 +2914,7 @@ A change to an attack roll, check or save its creature may pay for once it sees 
 
 - `tests`: one or more of `attack`, `check`, `save`.
 - One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
-  `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
+  `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only), or `before` (below). `add` is above 0 and has no
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
   comes to less than 1 for its creature, or can't be worked out, is not offered. Dice and a number may go together
   (`faces: 6, add: 2`, or `addAbility`): one offer, one roll of 1d6 + 2; a number that comes to nothing leaves the dice.
@@ -2940,8 +2940,19 @@ rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and
 
 `succeed` on a check (2026-12-25) turns a failed check an Action asked for, whose DC is known, into a success with no roll,
 as it does a save, and a reaction lowering that check later doesn't undo it. A sheet check's card offers it as a sheet
-save's does: its roller first says that it failed. An initiative roll never offers it. To pay **before** the roll for Advantage, use
-the Item flag `rollModeOffer` with `add: "advantage"` and `side: "self"` (classes-and-spellcasting.md); it is no rule row.
+save's does: its roller first says that it failed. An initiative roll never offers it.
+
+`before` (2026-12-29) is paid **before** the roll: `"advantage"`, `"disadvantage"`, `["advantage", "disadvantage"]` (one
+option each) or `"normal"` (its Advantage or Disadvantage taken away). It is asked in the step the Item flag
+`rollModeOffer` is (`withRollModeOffers`, classes-and-spellcasting.md, "A roll's mode cancelled before its d20"), and only when it would change the
+roll's mode. It reaches whom any test offer reaches: its own rolls; with a `range` its allies' too; with `side: "both"` or
+`"foes"` an enemy's (never one its bearer can't see). `others: true` leaves out its own rolls, and `targeted: true` (attacks
+only) answers an attack whose one target is its bearer. The predicate sees the roll's context; in a contest where the
+other side picks a skill, no skill yet. Limit: only an Action's rolls ask it, not a roll from the sheet or Initiative.
+
+```js
+{schemaVersion: 1, id: "ward", type: "TestOffer", data: {tests: ["attack"], before: "disadvantage", range: 30, side: "foes", reaction: true}}
+```
 
 ## Situational rules: `onlyWhen` (2026-12-25)
 

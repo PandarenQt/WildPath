@@ -15,7 +15,7 @@ import {
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {damageProfileFromRuleElements, rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {damageProfileFromRuleElements, rollOutcomesFromRuleElements, testOffersFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {projectResolutionResultForCard, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
@@ -910,7 +910,28 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mod
     [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, "advantage"], ["roll-mode-offer:Actor.lucky-foe:rune:1:disadvantage", "disadvantage"]],
     "its own Advantage and the attacked foe's Disadvantage; an ally that is not its target gets none");
   assert.deepEqual(roll("save", foeLucky).options.map(option => option.payerRef), [targetActor.uuid], "targeted: an attack roll only");
+  // The same from a TestOffer rule (`before`), on an effect: its own rolls alone without a range or a side, its predicate over the roll.
+  clear();
   targetActor.items = [];
+  const rules = (id, data, predicate=null) => context => testOffersFromRuleElements([{source: {id, name: "Glow"}, ruleElements: [{schemaVersion: 1, id: "ward",
+    type: "TestOffer", data, ...(predicate ? {predicate} : {})}]}], context);
+  const values = (test, against, context={}) => (withRollModeOffers(targetToken, game, test, {chooser: "target-controller", targetToken: against, context})
+    ?.options ?? []).map(option => option.value);
+  targetActor.getTestOffers = rules("glow", {tests: ["save"], before: "advantage", pool: "lucky"}, {equals: {path: "save.ability", value: "wits"}});
+  assert.deepEqual(values("save", null, {save: {ability: "wits"}}), [`roll-mode-offer:${targetActor.uuid}:glow.ward:advantage`]);
+  assert.deepEqual([values("save", null, {save: {ability: "might"}}), values("check")], [[], []]);
+  const near = bearerAt("rule-foe", 8, {offer: [], statuses: []});
+  near.actor.getTestOffers = rules("shine", {tests: ["save"], before: "advantage", pool: "lucky"});
+  assert.deepEqual(values("save"), [], "another's rolls need a range or a side");
+  near.actor.getTestOffers = rules("shine", {tests: ["attack"], before: ["advantage", "disadvantage"], range: 60, side: "foes", reaction: true});
+  assert.deepEqual(values("attack"), ["advantage", "disadvantage"].map(mode => `roll-mode-offer:Actor.rule-foe:shine.ward:${mode}`));
+  near.actor.getTestOffers = rules("shine", {tests: ["attack"], before: "normal", range: 60, side: "foes", reaction: true});
+  assert.deepEqual(values("attack"), ["roll-mode-offer:Actor.rule-foe:shine.ward"], "a cancel");
+  // Never asked after the roll too.
+  const {withAllyTestOffers, withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  assert.equal(withAllyTestOffers(null, targetToken, {}, game, "attack", {chooser: "target-controller"}), null);
+  assert.equal(withTestOffers(null, targetActor, targetActor.system, game, "save", {chooser: "target-controller", context: {save: {ability: "wits"}}}), null);
+  delete targetActor.getTestOffers;
   targetActor.statuses = new Set();
 });
 

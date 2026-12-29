@@ -1554,7 +1554,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Restore Balance: a creature that sees it may cancel its attack's or check's mode before the d20, each its own test;
   // Lucky's Disadvantage answers an attack on its bearer (`targeted`, its one target, as rangeTo above).
   const ownModeOffer = test => withRollModeOffers(sourceToken, game, test, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, turns,
-    register, targetToken: (test === "attack") ? onlyTarget : null});
+    register, targetToken: (test === "attack") ? onlyTarget : null, context: ownTestContext});
   const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
   const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
   // A contest's other side: the creature it names (`by`: a hold's grappler), else the Action's one target.
@@ -3516,7 +3516,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
   }
   for ( const {name, spec, bearer, system, value: offerValue} of [...entries, ...givers.values()] ) {
     // One with a range or a side is offered to its allies or foes too (withAllyTestOffers).
-    if ( !spec.tests?.includes(test) || spec.range || spec.side ) continue;
+    if ( !spec.tests?.includes(test) || spec.range || spec.side || spec.before ) continue;
     // Its bearer's own while it has one from itself, or (`heldUntilGiven`: the talisman) while it has given none.
     if ( spec.givenStatus && (bearer === roller) ) {
       const holders = givenEffects(roller, new Set([spec.givenStatus]), game).map(({holder}) => holder.uuid);
@@ -3689,7 +3689,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
     // A bearer on another plane than the roller (planeOf: an Ethereal one, a Banished one's hidden Token) can't help or hinder it.
     if ( (token.id !== saverToken.id) && (planeOf(bearer) !== planeOf(saverToken.actor)) ) continue;
     for ( const {id, name, spec} of testOffersOf(bearer, context) ) {
-      if ( !(spec.range || spec.side) || !spec.tests?.includes(test) ) continue;
+      if ( !(spec.range || spec.side) || !spec.tests?.includes(test) || spec.before ) continue;
       // Its allies' failures (no `side`), a foe's success too ("both") or only ("foes"); a critical hit is made normal only
       // on a foe's.
       const foe = (token.id !== saverToken.id) && tokensHostile(token, saverToken, game, turns);
@@ -3795,8 +3795,11 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
  * instead of cancelling, one option per mode, asked whenever it would change the roll's mode. `side: "self"` answers
  * only its own roll; `others: true` only another creature's, as on a test offer; `targeted: true` only an attack roll
  * whose one target (`targetToken`) is its bearer. The flag may be a list of these, each its own option.
+ * A test offer made `before` the roll ("advantage", "disadvantage", a list of both, or "normal": the cancel) is one of
+ * these too, reaching whom a test offer reaches (without a `range` or a `side`, its own rolls), its predicate judged over
+ * the roll's `context`.
  */
-export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null}={}) {
+export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}}={}) {
   if ( !rollerToken?.parent ) return null;
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
@@ -3805,8 +3808,13 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
     const bearer = token.actor;
     const items = [...(bearer?.items ?? [])];
     // One option per spec, the flag a spec or a list of them.
-    for ( const item of items ) for ( const [index, spec] of [item?.flags?.wildpath?.rollModeOffer ?? []].flat().entries() ) {
-      if ( !spec?.tests?.includes(test) || !offerItemCounts(item, items, bearer) ) continue;
+    const flagged = items.flatMap(item => [item?.flags?.wildpath?.rollModeOffer ?? []].flat().map((spec, index) => ({
+      id: Array.isArray(item.flags.wildpath.rollModeOffer) ? `${item.id}:${index}` : item.id, name: item.name ?? "", spec, item})));
+    const before = testOffersOf(bearer, context).filter(({spec}) => spec.before).map(({id, name, spec}) => ({id, name,
+      spec: {...spec, side: spec.side ?? (spec.range ? null : "self"), add: (spec.before === "normal") ? null : spec.before}}));
+    for ( const {id, name, spec, item=null} of [...flagged, ...before] ) {
+      if ( !spec?.tests?.includes(test) || (item && !offerItemCounts(item, items, bearer)) ) continue;
+      if ( !item && spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
       const own = token.id === rollerToken.id;
       if ( own ? spec.others : (spec.side === "self") ) continue;
       if ( spec.targeted && (targetToken?.id !== token.id) ) continue;
@@ -3826,12 +3834,11 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       const deciders = own ? null : controllerAuthority(bearer, game);
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
-        const listed = Array.isArray(item.flags.wildpath.rollModeOffer) ? `:${index}` : "";
-        options.push({value: `roll-mode-offer:${bearer.uuid}:${item.id}${listed}${add ? `:${add}` : ""}`,
-          name: item.name ?? "", payerRef: bearer.uuid, ...(add ? {add} : {}),
+        options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
+          name, payerRef: bearer.uuid, ...(add ? {add} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
-          label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: item.name ?? ""})});
+          label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});
       }
     }
   }
@@ -4883,7 +4890,7 @@ function addSaveOffers(save, key, {saver, system, token, target, context, defini
   const offers = {
     inspirationByTarget: saveOffers(saver, system, token, game, {payers, target, context, definition, spentTags, register}),
     portentByTarget: portentOffer(token, game, {register}),
-    rollModeOfferByTarget: withRollModeOffers(token, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register})
+    rollModeOfferByTarget: withRollModeOffers(token, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register, context})
   };
   for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }
@@ -4915,7 +4922,9 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
   register(actor);
   const system = foundryActorSystemSnapshot(actor);
   const portent = portentOffer(token, game, {register});
-  const modeOffer = withRollModeOffers(token, game, "check", {chooser: authority.kind, register});
+  // Asked before its skill is picked: a predicate sees the skill only when there is but one.
+  const modeOffer = withRollModeOffers(token, game, "check", {chooser: authority.kind, register,
+    context: {tags: [], check: checkContext(actor, {skill: (contest.skills.length === 1) ? contest.skills[0] : null})}});
   const lost = contest.incapacitatedFails && INCAPACITATING.some(status => actor.statuses?.has(status));
   return {roller, chooser: authority.kind, authority, labelKey: "WILDPATH.CHAT.Roll.Opposed",
     ...(portent ? {portent} : {}), ...(modeOffer ? {rollModeOffer: {...modeOffer, authority}} : {}),

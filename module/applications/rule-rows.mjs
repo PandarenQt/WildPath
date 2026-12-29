@@ -1,4 +1,4 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
   WHILE_PREDICATES, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
@@ -129,7 +129,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isTestOffer: row.kind === "testOffer",
       offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
-        noAttack: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
+        noAttack: row.offerChange === "succeed", after: !OFFERS_BEFORE.includes(row.offerChange), changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       isAttunement: row.kind === "attunement",
       scoreAdds: row.scoreMode === "add",
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
@@ -167,6 +167,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       attuneAbilities: {"": "", ...Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label]))},
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
       offerSides: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.Side.")},
+      offerSidesBefore: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.SideBefore.")},
       armorKinds: options(ARMOR_CLASS_KINDS, "WILDPATH.RULES.ArmorKind."),
       outcomes: options(Object.keys(ROLL_OUTCOMES), "WILDPATH.RULES.Outcome."),
       conditions,
