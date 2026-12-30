@@ -83,7 +83,19 @@
               "voluntary",
               "forced"
             ],
-            "way": "out"
+            "way": "both",
+            "attacks": {
+              "tagsAny": [
+                "attack",
+                "spell"
+              ]
+            },
+            "unaffected": {
+              "tagsAny": [
+                "attack",
+                "spell"
+              ]
+            }
           },
           "dispellable": false,
           "triggers": []

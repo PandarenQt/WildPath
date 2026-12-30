@@ -2673,6 +2673,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, dip?: <damage type> | false, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * stages?: [{from: tick, difficultTerrain?, obscures?}],
  * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
  * includesAnchor?: boolean, includesSpace?: boolean, fixed?: true, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
@@ -2835,7 +2836,9 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     if ( (bars.moves != null) && !(Array.isArray(bars.moves) && someMoves && bars.moves.every(move => AREA_BAR_MOVES.includes(move))) ) {
       fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves${reaching ? ", or none" : ""}.`);
     }
-    if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) ) fail(".bars.way", "A lasting area bars crossing \"in\", \"out\" or \"both\".");
+    if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) && !bound?.has(/^\{\{([\w-]+)\}\}$/u.exec(bars.way)?.[1]) ) {
+      fail(".bars.way", "A lasting area bars crossing \"in\", \"out\", \"both\" or a {{choice}} of them.");
+    }
     // "ends": it ends when its anchor's move carries its edge across a creature it bars (Antilife Shell); only an area
     // that moves with a creature or object can press anyone.
     if ( (bars.pressed != null) && (bars.pressed !== "ends") ) fail(".bars.pressed", "A lasting area's bars pressed is \"ends\".");
@@ -2952,9 +2955,17 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named; `cost`: each foot costs that many (2 when absent).
   const terrain = persistence.difficultTerrain;
   if ( (terrain != null) && (!isPlainObject(terrain) || ((terrain.types != null) && !Array.isArray(terrain.types))
+    || ((terrain.toward != null) && (terrain.toward !== "source"))
     || ((terrain.cost != null) && !(Number.isInteger(terrain.cost) && (terrain.cost > 1)))) ) {
-    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds], cost?: feet each foot costs, a whole number above 1}.");
+    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds], cost?: feet each foot costs, a whole number above 1, toward?: \"source\"}.");
   }
+  // What it becomes from a tick of its clock on (the areas adapter's enterStages).
+  const stages = persistence.stages;
+  if ( (stages != null) && !(Array.isArray(stages) && isPlainObject(persistence.clock) && stages.every(stage => isPlainObject(stage)
+    && Object.keys(stage).every(key => ["from", "difficultTerrain", "obscures"].includes(key)) && Number.isInteger(stage.from) && (stage.from > 0)
+    && ((stage.difficultTerrain != null) || (stage.obscures != null)))) ) {
+    fail(".stages", "A lasting area's stages, which need its clock, are a list of {from: a tick, difficultTerrain?, obscures?}.");
+  } else for ( const [index, {from: _from, ...stage}] of (stages ?? []).entries() ) validateAreaPersistence(stage, errors, `${path}.stages.${index}`, shape, bound);
   const light = persistence.light;
   if ( (light != null) && (!isPlainObject(light) || ["bright", "dim"].some(key => (light[key] != null)
     && !(Number.isFinite(Number(light[key])) && (Number(light[key]) >= 0)))) ) {

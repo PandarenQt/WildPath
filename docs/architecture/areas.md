@@ -417,8 +417,10 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     enter the area (Cylinder)" is `bars {moves: ["voluntary"], way: "in"}`, `who` the chosen types when there are any
     (a text naming "the chosen type(s)" whose list was not read bars nothing, by hand, rather than everyone);
     "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance); "A creature inside
-    the <cage> can't leave it" is `bars {moves: ["voluntary", "forced"], way: "out"}` (Forcecage, gap F3: its teleport save
-    and the box's blocking of spells are by hand); "Any spell of
+    the <cage> can't leave it" is `bars {moves: ["voluntary", "forced"], way: "both"}` (Forcecage, gap F3: its bars keep others
+    out too; its teleport save is by hand), and in its solid form (`solidForm`: an activity named "Solid ..." or "... Globe",
+    also Wall of Force's globe by "Nothing can physically pass through the wall") `attacks` and `unaffected`
+    `{tagsAny: ["attack", "spell"]}` as well, so that nothing is aimed across it either; "Any spell of
     level N or lower cast from outside the <barrier> can't affect anything within it" is `bars {moves: [], way: "in",
     unaffected}` (`spellWardOf`): with "blocks spells of 1 level higher for each spell slot level above N+1" and a
     spell-slot choice, a spell below `{{spell-slot}}` (the choice gets `bindChoice`; an item's cast at a fixed level,
@@ -446,9 +448,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     custom effect (`ward`, `endsWhen: "leavesArea"`), so a creature has it while inside, as the area appears and on
     entering, and loses it on leaving; the conditions are its creature's again once it leaves. Nothing is read without a
     chosen-types list or with a word that is no condition. shortcut: the Unaffected wards against any creature's
-    possession (as Protection from Evil and Good's); Magic Circle's teleport save and reverse direction, and Hallow's
-    Extra Effect stay by hand ("area:" note); Magic Circle's "can't gain" also suppresses a condition gained before its
+    possession (as Protection from Evil and Good's); Magic Circle's teleport save and whom it wards outside when
+    reversed, and Hallow's Extra Effect stay by hand ("area:" note); Magic Circle's "can't gain" also suppresses a condition gained before its
     creature entered.
+  - **A choice at casting (2026-12-30).** `bars.way` may be a `{{choice}}` like any other text of the area. "You can cause its
+    magic to operate in the reverse direction" (Magic Circle) is a `direction` choice bound there (`in` or `out`), whose `out`
+    has a `keepEffect` on the ward trigger's id, so a reversed circle keeps them in and wards nobody inside. An option that
+    drops a trigger this way is how one cast selects among an area's effects.
   - An area lasting for its bars alone drops what its cast only marked or gated (Antilife Shell's marker, Magic Circle's
     teleport save, which stays by hand). Such a ward or side may last "Until dispelled" (no duration: Hallow), a day
     (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula of its cast level (Magic
@@ -634,7 +640,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     as a GM drag (which would move the fields again or snap a blocking area back).
   - **`ticks: {from?, to?}`** on a trigger: `dueRuns` passes it only while the age is in that range (whole numbers
     from 0, both inclusive, either open; validation wants a clock beside it). Storm of Vengeance's stages are triggers
-    on its caster's turn start gated 1 to 1, 2 to 2, 3 to 3 and 4 onward.
+    on its caster's turn start gated 1 to 1, 2 to 2, 3 to 3 and 4 onward. A trigger that holds something on whoever is
+    in the area (`endsWhen: "leavesArea"`) reaches those inside as its `from` is reached, not only who enters later.
+  - **`stages: [{from, difficultTerrain?, obscures?}]`** (2026-12-30): what the area becomes from a tick of its clock on, in place of
+    what it was. `enterStages` writes it on the Region's flag and swaps its movement cost, so everything that reads a lasting
+    area needs no more. Storm of Vengeance's rain and wind from its fifth turn are `{from: 4, difficultTerrain: {types: []},
+    obscures: "heavily"}`, with a trigger gated from 4 that holds a Forbid on ranged weapon attacks. shortcut: only these two change;
+    add light or bars when an area needs them.
   - **`area.ticks`.** A context path any expression in a trigger's Action may read. `runOne` and `runGroup` write the
     area's age in (`fillContextPaths` in value-expressions.mjs, shared with the summons adapter's `summon.level` and
     `summon.mod` and its cast level), working out a dice count it sits in and flooring it at 0 (a count that also reads
@@ -1325,6 +1337,8 @@ the first two from their wording (wave E C1, `ownCarriedArea`; content-packs.md,
   (`REGION_VISIBILITY.GAMEMASTER`) while its Token is hidden, and by everyone (`ALWAYS`) otherwise, so a hidden
   mouther's ring never gives its ambush away: `create` sets it, and `ownAreas` corrects it on every attached Region of
   the Token as it is hidden or revealed.
+- **Terrain one way (2026-12-30).** `difficultTerrain.toward: "source"` costs more only for a step that ends nearer the center of
+  the caster's Token than it began (Gust of Wind: "when moving closer to you"). The caster gone, it costs in every direction.
 - **Its own terrain.** `difficultTerrainPolicy` (terrain.mts) never slows the creature an area is attached to
   (`anchorTokenId`, else `sourceTokenId`), as the anchor is not inside its own area (`areaCovers`): the mouther crosses
   its Aberrant Ground at single cost, any other creature at double. This holds for every attached area with Difficult

@@ -241,6 +241,7 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
             ...(persistence.includesSpace === true ? { includesSpace: true } : {}),
             ...(persistence.bars ? { bars: structuredClone(persistence.bars) } : {}),
             ...(clock ? { clock: structuredClone(clock) } : {}),
+            ...(persistence.stages?.length ? { stages: structuredClone(persistence.stages) } : {}),
             ...(persistence.sourceRules?.length ? { sourceRules: structuredClone(persistence.sourceRules) } : {}),
             ...(persistence.endsWhenReached?.length ? { endsWhenReached: structuredClone(persistence.endsWhenReached) } : {}),
             ...((persistence.margin && !attached) ? { margin: structuredClone(persistence.margin) } : {}) },
@@ -253,7 +254,8 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
         // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
         ...((Number(persistence.depth) > 0) ? { depth: Number(persistence.depth) } : {}),
         ...(persistence.difficultTerrain ? { difficultTerrain: { types: [...(persistence.difficultTerrain.types ?? [])],
-                ...(persistence.difficultTerrain.cost ? { cost: Number(persistence.difficultTerrain.cost) } : {}) } } : {})
+                ...(persistence.difficultTerrain.cost ? { cost: Number(persistence.difficultTerrain.cost) } : {}),
+                ...((persistence.difficultTerrain.toward === "source") ? { toward: "source" } : {}) } } : {})
     };
     if (fixed)
         Object.assign(flag, standingFrom(flag, scene));
@@ -2103,8 +2105,29 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await end(region);
             return null;
         }
-        const resized = await resizeArea(region, live, ticks - before);
+        const staged = await enterStages(region, live, before, ticks);
+        const resized = await resizeArea(region, staged, ticks - before);
         return resized && driftArea(region, resized, ticks - before);
+    }
+    /**
+     * The stages an area comes to between its clock's ticks `before` and `ticks`, one after another: its Region gets that Difficult
+     * Terrain and obscuring, and what its triggers of that age hold on whoever is in it (holdCovered) begins. Its flag after.
+     */
+    async function enterStages(region, flag, before, ticks) {
+        const stages = (flag.persistence.stages ?? []).filter(({ from }) => (from > before) && (from <= ticks));
+        for (const { difficultTerrain, obscures } of stages) {
+            await region.update({ ...(difficultTerrain ? { "flags.wildpath.area.difficultTerrain": { types: [], ...difficultTerrain } } : {}),
+                ...(obscures ? { "flags.wildpath.area.persistence.obscures": obscures } : {}) }, { wildpath: { areaMove: true } });
+            const costs = [...(region.behaviors ?? [])].filter(behavior => behavior.type === "modifyMovementCost").map(behavior => String(behavior.id));
+            if (difficultTerrain && costs.length)
+                await region.deleteEmbeddedDocuments?.("RegionBehavior", costs);
+            if (difficultTerrain)
+                await region.createEmbeddedDocuments?.("RegionBehavior", [difficultTerrainBehavior(difficultTerrain.cost)]);
+        }
+        if (region.parent && flag.persistence.triggers.some(({ ticks: at }) => at?.from && (at.from > before) && (at.from <= ticks))) {
+            await holdCovered(region, region.parent, region.flags?.wildpath?.area ?? flag);
+        }
+        return region.flags?.wildpath?.area ?? flag;
     }
     /**
      * `gained` ticks of its clock's `resize`: an attached or placed radial area's size changes by `size` a tick, kept within `min` (0 by

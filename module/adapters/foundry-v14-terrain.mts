@@ -13,9 +13,10 @@ import {areaSpares} from "./foundry-v14-hostility.mjs";
 import type {SidedToken} from "./foundry-v14-hostility.mjs";
 
 type Data = Record<string, unknown>;
+interface Point {x: number; y: number}
 interface Behavior {type?: string; disabled?: boolean; system?: {difficulties?: Record<string, number | null>}}
 /** What a lasting area's Region flag says about its terrain and whom it slows. */
-interface AreaTerrain {difficultTerrain?: {types?: string[]; cost?: number} | null; sourceTokenId?: string | null; persistence?: {affects?: string | null;
+interface AreaTerrain {difficultTerrain?: {types?: string[]; cost?: number; toward?: string} | null; sourceTokenId?: string | null; persistence?: {affects?: string | null;
   includesAnchor?: boolean | null}; attached?: boolean; anchorTokenId?: string | null}
 interface TerrainRegion {
   behaviors?: Iterable<Behavior>; testPoint?(point: {x: number; y: number; elevation: number}): boolean;
@@ -26,8 +27,8 @@ interface TerrainToken {
   elevation?: number; parent?: {id?: string; regions?: Iterable<TerrainRegion>; grid?: unknown; tokens?: {get(id: string): SidedToken | undefined}} | null;
   actor?: {getStatistic?(domains: string[]): {totalModifier?: number} | null} | null;
 }
-/** `points`: where the step is judged, on a Scene without fields. */
-interface Step {points?: Array<{x: number; y: number}>; toFootprint?: {fields?: Data[]}; defaultAmount?: number; movementKind?: string; movementMode?: string}
+/** `points`: where the step is judged, on a Scene without fields; `from`: where it began there. */
+interface Step {points?: Array<{x: number; y: number}>; from?: Array<{x: number; y: number}>; fromFootprint?: {fields?: Data[]}; toFootprint?: {fields?: Data[]}; defaultAmount?: number; movementKind?: string; movementMode?: string}
 
 const toCenter = gridFieldToFoundryCenterPoint as unknown as (field: Data, options: {scene: unknown; grid: unknown}) =>
   {point?: {x: number; y: number}};
@@ -63,14 +64,24 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
   const spared = (area: AreaTerrain) => (area.attached && (area.persistence?.includesAnchor !== true)
     && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
     || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token!);
-  return ({points: at, toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
+  const centers = (footprint?: {fields?: Data[]}) => (footprint?.fields ?? []).map(field => toCenter(field, {scene, grid: scene.grid}).point).filter(Boolean) as Point[];
+  // Ground hard to cross only on the way to the creature that made it (`toward: "source"`: Gust of Wind's Line).
+  // shortcut: a step whose start its caller does not know costs the more; upgrade that caller.
+  const eased = (area: AreaTerrain, before: Point[], after: Point[]) => {
+    const source = (area.difficultTerrain?.toward === "source") ? (scene.tokens?.get(area.sourceTokenId ?? "") as {getCenterPoint?(): Point} | undefined)?.getCenterPoint?.() : null;
+    if ( !source || !before.length || !after.length ) return false;
+    const away = (points: Point[]) => Math.hypot(...(["x", "y"] as const).map(axis => (points.reduce((sum, point) => sum + point[axis], 0) / points.length) - source[axis]));
+    return away(after) >= away(before) - 1e-6;
+  };
+  return ({points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
     if ( (movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length) ) return null;
-    const points = at ?? toFootprint!.fields!.map(field => toCenter(field, {scene, grid: scene.grid}).point).filter(Boolean) as Array<{x: number; y: number}>;
+    const points = at ?? centers(toFootprint);
+    const before = from ?? centers(fromFootprint);
     let worst = 1;
     for ( const region of regions ) {
       const area = region.flags?.wildpath?.area;
       const types = area?.difficultTerrain?.types ?? [];
-      if ( (types.length && types.every(type => ignores(`terrain.ignore.${type}`))) || (area && spared(area)) ) continue;
+      if ( (types.length && types.every(type => ignores(`terrain.ignore.${type}`))) || (area && (spared(area) || eased(area, before, points))) ) continue;
       if ( points.some(point => region.testPoint!({...point, elevation})) ) worst = Math.max(worst,
         terrainCost(token?.actor, regionDifficulty(region, movementMode ?? "walk"), types));
     }

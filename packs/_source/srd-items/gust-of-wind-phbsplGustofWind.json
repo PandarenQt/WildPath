@@ -49,6 +49,10 @@
             "value": 10
           },
           "concentration": true,
+          "difficultTerrain": {
+            "types": [],
+            "toward": "source"
+          },
           "triggers": [
             {
               "on": [

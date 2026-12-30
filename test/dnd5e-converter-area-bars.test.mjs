@@ -459,13 +459,26 @@ test("Hallow's and Magic Circle's wards hold on those inside, leaving with them,
       "Hallow holds a chosen type's charm off while inside; Magic Circle refuses it");
     const level = definition.metadata.spellLevel;
     const configured = resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}},
-      pools: [{id: `spell-slot.${level}`, value: 1, max: 1}]}, choices: {"spell-slot": {resourceId: `spell-slot.${level}`}, "creature-types": ["fiend"]}});
+      pools: [{id: `spell-slot.${level}`, value: 1, max: 1}]}, choices: {"spell-slot": {resourceId: `spell-slot.${level}`}, "creature-types": ["fiend"],
+      ...(definition.configuration.some(choice => choice.id === "direction") ? {direction: "in"} : {})}});
     assert.equal(configured.ok, true, JSON.stringify(configured.errors));
     const rules = configured.configuration.effectiveDefinition.area.persistence.triggers[0].action.effects[0].ruleElements;
     assert.deepEqual(rules[0].data.from.oneOf.values, ["fiend"], "the chosen type reaches the ward");
     const attacks = rules.find(rule => rule.type === "RollMode");
     if ( attacks ) assert.deepEqual(attacks.predicate.oneOf.values, ["fiend"]);
   }
+});
+
+test("a circle asks which way it wards: out keeps them in and wards nobody inside (Magic Circle, SRD)", () => {
+  const {definition} = srdItem("magic-circle-phbsplMagicCircl").system;
+  const cast = choices => {
+    const configured = resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.3", value: 1, max: 1}]},
+      choices: {"spell-slot": {resourceId: "spell-slot.3"}, "creature-types": ["fiend"], ...choices}});
+    assert.equal(configured.ok, true, JSON.stringify(configured.errors));
+    const {bars, triggers} = configured.configuration.effectiveDefinition.area.persistence;
+    return [bars.way, triggers.length];
+  };
+  assert.deepEqual([cast({direction: "in"}), cast({direction: "out"})], [["in", 1], ["out", 0]]);
 });
 
 test("a prison its creatures can't leave by nonmagical means bars walking or being pushed out, its teleport save by hand (Forcecage)", () => {
@@ -477,12 +490,12 @@ test("a prison its creatures can't leave by nonmagical means bars walking or bei
   const {definition} = converted.items[0].system;
   assert.deepEqual([definition.targeting.type, definition.area.shape, definition.area.size.value], ["area", "cube", 20]);
   assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: 600}, concentration: true,
-    bars: {moves: ["voluntary", "forced"], way: "out"}, triggers: []});
+    bars: {moves: ["voluntary", "forced"], way: "both"}, triggers: []}, "its bars keep the others out too");
   assert.deepEqual(converted.notes, ["area: what else its description says is by hand"]);
   valid(definition);
   assertReads(text => persistenceOf(prison(text))?.bars, {
     reads: [{name: "a box, without the means", text: "<p>A creature inside the box can't leave it.</p>", expected: {moves: ["voluntary", "forced"],
-      way: "out"}}],
+      way: "both"}}],
     misses: [{name: "one that can't enter", text: "<p>A creature outside the cube can't enter it by nonmagical means.</p>"},
       {name: "a creature's own choice", text: "<p>A creature inside the cube can leave it at will.</p>"}]});
 });

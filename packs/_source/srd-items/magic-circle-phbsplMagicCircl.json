@@ -81,10 +81,11 @@
             "moves": [
               "voluntary"
             ],
-            "way": "in"
+            "way": "{{direction}}"
           },
           "triggers": [
             {
+              "id": "ward",
               "on": [
                 "area.entered"
               ],
@@ -260,6 +261,38 @@
               "id": "undead",
               "label": "WILDPATH.CREATURE_TYPES.Undead",
               "value": "undead"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
+        },
+        {
+          "id": "direction",
+          "type": "select-one",
+          "label": "WILDPATH.PROMPT.WardDirection",
+          "required": true,
+          "defaultValue": "in",
+          "options": [
+            {
+              "id": "in",
+              "label": "WILDPATH.PROMPT.WardKeepsOut",
+              "value": "in"
+            },
+            {
+              "id": "out",
+              "label": "WILDPATH.PROMPT.WardKeepsIn",
+              "value": "out",
+              "effects": [
+                {
+                  "type": "keepEffect",
+                  "effectIds": [
+                    "ward"
+                  ]
+                }
+              ]
             }
           ],
           "effects": [

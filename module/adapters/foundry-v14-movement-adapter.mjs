@@ -735,9 +735,8 @@ function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
     const terrain = (jumps && (waypoint.action === "jump")) ? null : ground;
     const steps = terrain ? Math.max(Math.ceil(distance), 1) : 1;
     for ( let step = 0; step < steps; step++ ) {
-      const part = (step + 0.5) / steps;
-      const point = {x: from.x + ((to.x - from.x) * part) + centre.x, y: from.y + ((to.y - from.y) * part) + centre.y};
-      feet += terrain?.({points: [point], defaultAmount: distance / steps, movementMode})?.amount ?? (distance / steps);
+      const at = part => ({x: from.x + ((to.x - from.x) * part) + centre.x, y: from.y + ((to.y - from.y) * part) + centre.y});
+      feet += terrain?.({points: [at((step + 0.5) / steps)], from: [at(step / steps)], defaultAmount: distance / steps, movementMode})?.amount ?? (distance / steps);
     }
     from = to;
   }

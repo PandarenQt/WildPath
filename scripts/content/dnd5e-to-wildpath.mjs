@@ -5846,7 +5846,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // So is a utility spell's ward or one-sided terrain (Hallow's bars, Conjure Minor Elementals' Difficult Terrain for its
     // caster's enemies), at the area dnd5e gives it.
     const wards = Boolean(spell) && (activity.type === "utility")
-      && Boolean(areaBarsOf(plainText(document), Boolean(chosenTypesChoice(plainText(document)))) || ENEMY_TERRAIN.test(plainText(document)));
+      && Boolean(areaBarsOf(plainText(document), Boolean(chosenTypesChoice(plainText(document))), false, solidForm(activity)) || ENEMY_TERRAIN.test(plainText(document)));
     // Or a utility's Difficult Terrain until a later round's initiative count 20 (a 2014 Lair Action's slimy ground), at
     // the area dnd5e gives it, for those rounds (lastingArea).
     const timedTerrain = (activity.type === "utility") && LATER_ROUND.test(plainText(document)) && Boolean(difficultTerrainOf(document, activity));
@@ -9900,6 +9900,10 @@ function chosenTypesChoice(text) {
 const PASSING_THROUGH = /\bprevents creatures other than ([^.]+?) from passing or reaching (through|into) it\b/iu;
 /** Its spells and Ranged or long Reach attacks still cross ("can cast spells or make attacks with Ranged or Reach weapons"). */
 const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]});
+/** What a solid barrier stops besides moves: every attack and spell aimed across it, and an area's effect past it. */
+const SOLID = Object.freeze({attacks: {tagsAny: ["attack", "spell"]}, unaffected: {tagsAny: ["attack", "spell"]}});
+/** Whether an activity makes the closed form of a barrier its text gives two of: "Create Solid Box" (Forcecage), "Sphere or Globe" (Wall of Force). */
+const solidForm = activity => /\b(?:solid|globe)\b/iu.test(activity?.name ?? "");
 /**
  * What crossing its edge an area bars (`persistence.bars`, areas.md), from its text: PASSING_THROUGH bars everyone but the
  * types it names from walking, being pushed or reaching across (both ways for "through", in for "into"), and its anchor's
@@ -9909,7 +9913,7 @@ const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny
  * (spellWardOf, `slotted` passed on); "A creature inside the cage can't leave it" (Forcecage) bars walking or being pushed
  * out. Null for none.
  */
-function areaBarsOf(text, chosen, slotted=false) {
+function areaBarsOf(text, chosen, slotted=false, solid=false) {
   const through = PASSING_THROUGH.exec(text);
   const spared = through && creatureTypesIn(through[1]);
   if ( spared ) return {who: {not: {oneOf: {path: "actor.system.details.type", values: spared}}}, moves: ["voluntary", "forced"],
@@ -9922,7 +9926,10 @@ function areaBarsOf(text, chosen, slotted=false) {
   if ( /\bcreatures can['’]t teleport into the area\b/iu.test(text) ) return {moves: ["teleport"], way: "in"};
   // "A creature inside the cage can't leave it by nonmagical means" (Forcecage): walking or being pushed out. A teleport
   // out (Forcecage's save first) is by hand.
-  if ( /\bA creature inside the \w+ can['’]t leave it\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "out"};
+  // Its bars keep the others out too; its box is "a solid barrier ... blocking any spells" (`solid`).
+  if ( /\bA creature inside the \w+ can['’]t leave it\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "both", ...(solid ? structuredClone(SOLID) : {})};
+  // "Nothing can physically pass through the wall" (Wall of Force), in the form that encloses (its globe).
+  if ( solid && /\bNothing can physically pass through the wall\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "both", ...structuredClone(SOLID)};
   return spellWardOf(text, slotted);
 }
 
@@ -10133,7 +10140,8 @@ const STAGE_NAME = /^Turns? (\d+)(?:\s*[–-]\s*(\d+)|(\+))?/u;
  * A lasting area's stages ("At the start of each of your later turns, the storm produces different effects": Storm of
  * Vengeance): each passive save or damage beside `activity` named for its turn (STAGE_NAME), as `{activity, ticks}` in its
  * area's clock (turn N is tick N - 1, the clock ticking at each of its caster's turn starts; "5+" open), with `count` when
- * its paragraph strikes "six different creatures" (its caster picks exactly that many). Null without the sentence or a stage.
+ * its paragraph strikes "six different creatures" (its caster picks exactly that many), what the area `becomes` from then on
+ * (Difficult Terrain, Heavily Obscured) and `noShots` where ranged weapon attacks are impossible there. Null without the sentence or a stage.
  */
 function turnStages(document, system, activity) {
   const text = plainText(document);
@@ -10143,7 +10151,11 @@ function turnStages(document, system, activity) {
     const [, from, to, open] = STAGE_NAME.exec(entry.name);
     const paragraph = new RegExp(`\\bTurns? ${from}\\b[^.]*\\.\\s*(.*?)(?=\\bTurns? \\d|$)`, "su").exec(text)?.[1] ?? "";
     const count = COUNTS[/\bstrike (\w+) different creatures\b/iu.exec(paragraph)?.[1]?.toLowerCase()];
-    return {activity: entry, ticks: {from: Number(from) - 1, ...(open ? {} : {to: Number(to ?? from) - 1})}, ...(count ? {count} : {})};
+    // "Until the spell ends, the area is Difficult Terrain and Heavily Obscured": from this stage on, not before.
+    const becomes = {...(DIFFICULT_TEXT.test(paragraph) ? {difficultTerrain: {types: []}} : {}),
+      ...(/\bHeavily Obscured\b/iu.test(referencesKept(paragraph).replace(/heavily ?obscured/iu, "Heavily Obscured")) ? {obscures: "heavily"} : {})};
+    return {activity: entry, ticks: {from: Number(from) - 1, ...(open ? {} : {to: Number(to ?? from) - 1})}, ...(count ? {count} : {}),
+      ...(Object.keys(becomes).length ? {becomes} : {}), ...(/\branged attacks with weapons are impossible there\b/iu.test(paragraph) ? {noShots: true} : {})};
   });
   return stages.length ? stages : null;
 }
@@ -10557,6 +10569,8 @@ function readSave(definition, entry, system) {
  * Growth): the area's damage once for every N feet moved in it, on each step (`area.moved` with `per`).
  */
 const DISTANCE_WORDING = /\bmoves? (?:into or )?within\b[^.]*?\bfor (?:every|each) (\d+) feet (?:it|they) (?:travels?|moves?)\b/iu;
+/** "Any creature in the Line must spend 2 feet of movement for every 1 foot it moves when moving closer to you" (Gust of Wind). */
+const TOWARD_CASTER = /\bmust spend 2 feet of movement for every 1 foot it moves when moving closer to you\b/iu;
 /** A lasting area's later damage as an unnamed passive activity with no save (Wall of Fire's): the repeat's, unsaved. */
 const unsavedRepeat = system => Object.values(system.activities ?? {}).find(entry => (entry.type === "damage") && !entry.name
   && !entry.activation?.type && !entry.save?.ability) ?? null;
@@ -10571,7 +10585,10 @@ const unsavedRepeat = system => Object.values(system.activities ?? {}).find(entr
 export function lastingArea({document, system, definition, activity=null, repeat=null, repeats=null, stages=null, ended=null}) {
   if ( (definition.targeting?.type !== "area") || !definition.area || definition.area.persistence ) return null;
   // An area that is Difficult Terrain lasts for that alone (Spike Growth, Entangle).
-  const terrain = difficultTerrainOf(document, activity);
+  // One a later stage makes so is not from the start (Storm of Vengeance: turnStages' `becomes`).
+  const becomes = (stages ?? []).filter(stage => stage.becomes).map(stage => ({from: stage.ticks.from, ...stage.becomes}));
+  const terrain = becomes.some(stage => stage.difficultTerrain) ? null : TOWARD_CASTER.test(plainText(document)) ? {types: [], toward: "source"}
+    : difficultTerrainOf(document, activity);
   // One that is Heavily Obscured (Cloudkill, Sleet Storm) hides those in it while it lasts; a Lightly Obscured one (Web)
   // obscures them for what an Action requires (Nature's Mantle).
   const obscures = obscuredFromCast(document);
@@ -10584,7 +10601,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const text = plainText(document);
   // The creature types chosen as it is cast, and what crossing its edge it bars (Hallow, Antilife Shell, Forbiddance).
   const chosen = chosenTypesChoice(text);
-  const bars = areaBarsOf(text, Boolean(chosen), Boolean(definition.configuration?.some(choice => choice.id === "spell-slot")));
+  const bars = areaBarsOf(text, Boolean(chosen), Boolean(definition.configuration?.some(choice => choice.id === "spell-slot")), solidForm(activity));
   // What it gives "you and your allies" while in it (Nature's Sanctuary's Half Cover, Rod of Alertness): its allies only.
   const allies = Boolean(definition.effects?.length) && text.split(/(?<=\.)\s/u).some(sentence => WHILE_IN.test(sentence)
     && /\byou and your allies\b/iu.test(sentence));
@@ -10683,11 +10700,18 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const turnRepeat = (drift && !wording) ? areaRepeat(system, activity) : null;
   const drifting = turnRepeat ? driftTurnTrigger({definition, document, repeat, condition: turnRepeat.activation?.condition,
     moved: sentences[drift.index + 1] ?? "", text}) : null;
-  triggers.push(...staged, ...(drifting ? [drifting] : []), ...(blast ? [{on: ["area.ended"],
+  // What a stage holds on whoever is in it, on entering and as the stage begins (enterStages): no ranged weapon attacks.
+  triggers.push(...staged, ...(stages ?? []).filter(stage => stage.noShots).map(({ticks}) => ({on: ["area.entered"], ticks,
+    action: {...repeatAction(definition, document, {}), id: `${definition.id}:no-shots`, effects: [{id: "no-shots", type: "effect", name: document.name,
+      ruleElements: [{schemaVersion: 1, id: "no-shots", type: "Forbid", data: {actions: {all: [{tagsAny: ["attack:ranged"]}, {tagsAny: ["attack:weapon"]}]}}}],
+      metadata: {endsWhen: "leavesArea"}}]}})), ...(drifting ? [drifting] : []), ...(blast ? [{on: ["area.ended"],
     action: {...blast.action, id: `${definition.id}:ended`, label: ended.activity.name || blast.action.label}}] : []));
   // What a ward against its chosen types holds on those inside (Hallow's, Magic Circle's charm protection).
   const ward = bars ? areaWardTrigger(text, chosen, definition, definition.label ?? document.name) : null;
-  if ( ward ) triggers.push(ward);
+  // "you can cause its magic to operate in the reverse direction" (Magic Circle): a choice as it is cast, whose reverse
+  // bars leaving instead and protects no one inside. shortcut: that it protects those outside then is by hand.
+  const reversible = Boolean(bars) && /\bcause its magic to operate in the reverse direction\b/iu.test(text);
+  if ( ward ) triggers.push(reversible ? {id: "ward", ...ward} : ward);
   // A drifting wall's top sinks each tick ("height is reduced by 50 feet") from the band its height gives, "N feet thick" its width.
   const sinks = (drift && (Number(definition.area.height?.value) > 0)) ? (Number(HEIGHT_REDUCED.exec(text)?.[1]) || 0) : 0;
   const thick = (drift && (definition.area.shape === "wall")) ? (Number(/\b(\d+) feet thick\b/iu.exec(text)?.[1]) || 0) : 0;
@@ -10720,7 +10744,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
     // Its floor's band, "to a height of 30 feet" (Forbiddance), else only those on its ground.
     ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}}
       : sinks ? {elevation: {bottom: 0, top: Number(definition.area.height.value)}} : {}),
-    ...(bars ? {bars} : {}), ...(clock ? {clock} : {}), ...(sourceRules ? {sourceRules} : {}),
+    ...(bars ? {bars: reversible ? {...bars, way: "{{direction}}"} : bars} : {}), ...(clock ? {clock} : {}), ...(becomes.length ? {stages: becomes} : {}), ...(sourceRules ? {sourceRules} : {}),
     // "An immobile, shimmering barrier appears in a 10-foot Emanation around you" (Globe of Invulnerability).
     ...(((definition.area?.shape === "emanation") && /\bAn immobile,? [^.]*\bEmanation around you\b/iu.test(text)) ? {fixed: true} : {}),
     ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})}
@@ -10740,7 +10764,11 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const own = upcast.length ? upcastRepeats(document, definition, upcast) : (definition.configuration ?? []);
   const configuration = [...own, ...(repeat?.configuration ?? []).filter(choice => (choice.type === "damage-type")
     && !own.some(entry => entry.id === choice.id)),
-  ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
+  ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : []),
+  ...(reversible ? [{id: "direction", type: "select-one", label: "WILDPATH.PROMPT.WardDirection", required: true, defaultValue: "in", options: [
+    {id: "in", label: "WILDPATH.PROMPT.WardKeepsOut", value: "in"},
+    {id: "out", label: "WILDPATH.PROMPT.WardKeepsIn", value: "out", ...(ward ? {effects: [{type: "keepEffect", effectIds: ["ward"]}]} : {})}],
+  effects: [{type: "bindChoice"}]}] : [])];
   return bindSlot({...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
     ...((forces && castActs) ? {targeting: {...definition.targeting, refinementPolicy: {requiresSelection: true}}} : {}),
     area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}});

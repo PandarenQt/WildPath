@@ -76,10 +76,58 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
           "value": 10,
-          "units": "minutes"
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "bars": {
+            "moves": [
+              "voluntary",
+              "forced"
+            ],
+            "way": "both",
+            "attacks": {
+              "tagsAny": [
+                "attack",
+                "spell"
+              ]
+            },
+            "unaffected": {
+              "tagsAny": [
+                "attack",
+                "spell"
+              ]
+            }
+          },
+          "dispellable": false,
+          "triggers": [],
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "spell:disintegrate"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
         }
       },
       "metadata": {
@@ -106,10 +154,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

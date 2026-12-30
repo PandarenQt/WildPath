@@ -48,10 +48,16 @@
             "value": 10
           },
           "concentration": true,
-          "difficultTerrain": {
-            "types": []
-          },
           "clock": {},
+          "stages": [
+            {
+              "from": 4,
+              "difficultTerrain": {
+                "types": []
+              },
+              "obscures": "heavily"
+            }
+          ],
           "oncePerTurn": false,
           "triggers": [
             {
@@ -221,6 +227,60 @@
                     },
                     "damageType": "cold",
                     "provenance": "spell-base"
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "ticks": {
+                "from": 4
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:no-shots",
+                "label": "Storm of Vengeance",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "effects": [
+                  {
+                    "id": "no-shots",
+                    "type": "effect",
+                    "name": "Storm of Vengeance",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "no-shots",
+                        "type": "Forbid",
+                        "data": {
+                          "actions": {
+                            "all": [
+                              {
+                                "tagsAny": [
+                                  "attack:ranged"
+                                ]
+                              },
+                              {
+                                "tagsAny": [
+                                  "attack:weapon"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
                   }
                 ]
               }

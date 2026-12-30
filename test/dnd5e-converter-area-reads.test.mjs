@@ -265,7 +265,11 @@ test("a panel wall pushing aside what it appears in blocks, its panels sections 
     target: {template: {type: "sphere", size: "10", units: "ft"}, affects: {}, override: true}}), b: wall("actPanels", "Panels", "1/12", "10")});
   const {persistence} = force.items.find(item => item.name.includes("Panels")).system.definition.area;
   assert.deepEqual([persistence.blocks, persistence.sections, persistence.dispellable, persistence.concentration], [["move"], undefined, false, true]);
-  assert.equal(force.items.find(item => item.name.includes("Globe")).system.definition.area, undefined, "the globe stays by hand (Q143)");
+  // Its globe has no panels (Q143): nothing passes its edge, bodies, attacks or spells.
+  const globe = force.items.find(item => item.name.includes("Globe")).system.definition;
+  assert.deepEqual([globe.area.shape, globe.area.size.value, globe.area.persistence.sections, globe.area.persistence.dispellable, globe.area.persistence.bars],
+    ["radial", 10, undefined, false, {moves: ["voluntary", "forced"], way: "both", attacks: {tagsAny: ["attack", "spell"]}, unaffected: {tagsAny: ["attack", "spell"]}}]);
+  assert.equal(validateActionDefinition(globe).ok, true);
   // Without its push sentence a utility wall stays by hand.
   const plain = spell("Plain Wall", "<p>Each panel has AC 15 and 30 Hit Points per inch of thickness.</p>", {a: wall("actSquare", "Square Panels", "1/2", "10")});
   assert.equal(plain.items[0].system.definition.area, undefined);

@@ -872,8 +872,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     creature's space when it appears, the creature is pushed to one side" is a lasting wall: "AC N and N Hit Points per
     inch of thickness" gives panel sections of the template's size and that many Hit Points per inch of its width
     (Wall of Stone: 180 and 90); "It is immune to all damage" none; "An Invisible wall" blocks movement only. "can't be
-    dispelled by Dispel Magic" is `dispellable: false` on any lasting area (`lastingArea`; Wall of Force's Panels). Its Sphere or Globe stays by hand
-    (Q143); enclosing a creature, permanence and Disintegrate stay by hand (an "area:" note).
+    dispelled by Dispel Magic" is `dispellable: false` on any lasting area (`lastingArea`; Wall of Force's Panels). Its Sphere or Globe
+    is a 10-foot area that bars moves, attacks and spells both ways (2026-12-30), without panels; enclosing a creature and permanence stay
+    by hand (an "area:" note).
   - Census: SRD real gaps 167 to 167 (document-reason pairs; informational 321 to 319): the Hunting Trap's passive gap
     became its "trap:" note. An item's cast copy of a spell carries the whole spell's notes, so Staff of Power's and Cube of Force's Wall of Force gain the Panels' "area:" note beside the Globe's.
 - **Area bars and sides (2026-11-28, wave E C2, area-eligibility-bars).** Eight SRD documents (areas.md, "What the
@@ -885,7 +886,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (held on "you and your allies" only) and Nature's Sanctuary (Move) (`moveArea` of its sibling). Unchanged: Holy Aura
   (no side read; since 2026-12-28 its cast asks which creatures, below), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
   - By hand ("area:" notes): Hallow's Extra Effect and charm suppression, Forbiddance's password, portals and
-    permanence, Magic Circle's teleport save, Disadvantage, charm protection and reverse direction, Conjure Minor
+    permanence, Magic Circle's teleport save, Disadvantage, and charm protection, Conjure Minor
     Elementals' extra 2d8, Nature's Sanctuary's ending on Incapacitated or death and where its Move may take the Cube
     ("within 120 feet of yourself"), the planted Rod (an emanation that goes with its user, its planter inside it) and
     its sense of Invisible creatures; Magic Circle's longer duration at a higher slot ("upcast:"). Since 2026-11-29

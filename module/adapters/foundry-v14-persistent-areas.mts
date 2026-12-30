@@ -50,8 +50,11 @@ export interface AreaToken {
 export interface AreaRegion {
   id: string; flags?: {wildpath?: {area?: AreaFlag}}; parent?: AreaScene | null; levels?: Iterable<string> | null; visibility?: number;
   shapes?: Array<{type?: string; offsets?: Data[]}>;
+  behaviors?: Iterable<{id?: string | null; type?: string}>;
   toObject?(): Data;
   update(data: Data, operation?: Data): Promise<unknown>;
+  createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
+  deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>;
   delete(): Promise<unknown>;
 }
 export interface AreaScene {
@@ -148,6 +151,8 @@ export interface AreaFlag extends LastingClock {
     bars?: AreaBars | null;
     /** It ticks once every `every` (a round by default) of its caster's turns, at `at` (turn.started by default; tickClock). */
     clock?: AreaClock | null;
+    /** What it is from a tick of its clock on (enterStages): a storm whose rain comes on its fifth turn. */
+    stages?: AreaStage[] | null;
     /** The rules its caster has while it lasts, on its marker (markSource): Conjure Minor Elementals' extra damage. */
     sourceRules?: Data[] | null;
     /** The Actions whose area ends it, or the fields they reach (reach): fire burning Web, a strong wind dispersing Fog Cloud. */
@@ -165,7 +170,7 @@ export interface AreaFlag extends LastingClock {
   /** How many times its triggers have sprung so far, for a budget's `springs` (dueRuns). */
   sprung?: number;
   /** Its space is Difficult Terrain (Web, Spike Growth), of these kinds (`web`, `ice`): its Region's movement cost, `cost` times (2). */
-  difficultTerrain?: {types: string[]; cost?: number} | null;
+  difficultTerrain?: {types: string[]; cost?: number; toward?: "source"} | null;
   /** The uuid of the gear it lasts with (`endsWhen` `itemGone` or `itemLost`: withCarrier). */
   fromItem?: string;
   /** It is its parent's margin (layMargin), which goes where the parent goes. */
@@ -291,6 +296,8 @@ interface AreaLight {bright?: number; dim?: number; sunlight?: boolean; darkness
  */
 interface AreaClock {at?: string; every?: {value: number; units: string}; ends?: number;
   resize?: {size?: number; top?: number; min?: number; max?: number}; drift?: {distance: number; carries?: boolean}}
+/** From its clock's tick `from` on, an area is this Difficult Terrain and this obscured, whatever it was (`persistence.stages`). */
+interface AreaStage {from: number; difficultTerrain?: {types?: string[]; cost?: number}; obscures?: Obscurity}
 const ROUND = Object.freeze({value: 1, units: "rounds"});
 /** A clock's tick length in seconds (a round by default). */
 const tickSeconds = (clock: AreaClock) => durationSeconds(clock.every ?? ROUND) || 6;
@@ -429,7 +436,7 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
   const area = definition.area ?? {};
   const persistence = (area.persistence ?? {}) as {oncePerTurn?: boolean; concentration?: boolean;
     duration?: {unit: string; value?: number}; elevation?: {bottom?: number | null; top?: number | null}; triggers?: Trigger[];
-    light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]; cost?: number}; obscures?: string;
+    light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]; cost?: number; toward?: string}; obscures?: string;
     budget?: {damage?: number; springs?: number; leaves?: NonNullable<AreaFlag["persistence"]["budget"]>["leaves"]};
     endsWhen?: string | string[]; metadata?: {fromItem?: string}; endsBeyond?: number; blocks?: string[]; sections?: Sections; walls?: string; includesAnchor?: boolean; includesSpace?: boolean; depth?: number; hidden?: boolean; foundDC?: number; foundBy?: string; disarmDC?: number;
     bars?: AreaBars; clock?: AreaClock; sourceRules?: Data[]; endsWhenReached?: AreaEnding[]; margin?: AreaMargin};
@@ -483,6 +490,7 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
       ...(persistence.includesSpace === true ? {includesSpace: true} : {}),
       ...(persistence.bars ? {bars: structuredClone(persistence.bars)} : {}),
       ...(clock ? {clock: structuredClone(clock)} : {}),
+      ...((persistence as {stages?: AreaStage[]}).stages?.length ? {stages: structuredClone((persistence as {stages?: AreaStage[]}).stages)} : {}),
       ...(persistence.sourceRules?.length ? {sourceRules: structuredClone(persistence.sourceRules)} : {}),
       ...(persistence.endsWhenReached?.length ? {endsWhenReached: structuredClone(persistence.endsWhenReached)} : {}),
       ...((persistence.margin && !attached) ? {margin: structuredClone(persistence.margin)} : {})},
@@ -495,7 +503,8 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
     // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
     ...((Number(persistence.depth) > 0) ? {depth: Number(persistence.depth)} : {}),
     ...(persistence.difficultTerrain ? {difficultTerrain: {types: [...(persistence.difficultTerrain.types ?? [])],
-      ...(persistence.difficultTerrain.cost ? {cost: Number(persistence.difficultTerrain.cost)} : {})}} : {})
+      ...(persistence.difficultTerrain.cost ? {cost: Number(persistence.difficultTerrain.cost)} : {}),
+      ...((persistence.difficultTerrain.toward === "source") ? {toward: "source" as const} : {})}} : {})
   };
   if ( fixed ) Object.assign(flag, standingFrom(flag, scene));
   return {
@@ -2316,8 +2325,28 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       await end(region);
       return null;
     }
-    const resized = await resizeArea(region, live, ticks - before);
+    const staged = await enterStages(region, live, before, ticks);
+    const resized = await resizeArea(region, staged, ticks - before);
     return resized && driftArea(region, resized, ticks - before);
+  }
+
+  /**
+   * The stages an area comes to between its clock's ticks `before` and `ticks`, one after another: its Region gets that Difficult
+   * Terrain and obscuring, and what its triggers of that age hold on whoever is in it (holdCovered) begins. Its flag after.
+   */
+  async function enterStages(region: AreaRegion, flag: AreaFlag, before: number, ticks: number) {
+    const stages = (flag.persistence.stages ?? []).filter(({from}) => (from > before) && (from <= ticks));
+    for ( const {difficultTerrain, obscures} of stages ) {
+      await region.update({...(difficultTerrain ? {"flags.wildpath.area.difficultTerrain": {types: [], ...difficultTerrain}} : {}),
+        ...(obscures ? {"flags.wildpath.area.persistence.obscures": obscures} : {})}, {wildpath: {areaMove: true}});
+      const costs = [...(region.behaviors ?? [])].filter(behavior => behavior.type === "modifyMovementCost").map(behavior => String(behavior.id));
+      if ( difficultTerrain && costs.length ) await region.deleteEmbeddedDocuments?.("RegionBehavior", costs);
+      if ( difficultTerrain ) await region.createEmbeddedDocuments?.("RegionBehavior", [difficultTerrainBehavior(difficultTerrain.cost)]);
+    }
+    if ( region.parent && flag.persistence.triggers.some(({ticks: at}) => at?.from && (at.from > before) && (at.from <= ticks)) ) {
+      await holdCovered(region, region.parent, region.flags?.wildpath?.area ?? flag);
+    }
+    return region.flags?.wildpath?.area ?? flag;
   }
 
   /**

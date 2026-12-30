@@ -47,8 +47,15 @@ test("a lasting area's stages are its clock's ticks on its caster's turn starts,
   const [cast] = converted.items;
   const {definition} = cast.system;
   const {triggers, ...persistence} = definition.area.persistence;
-  assert.deepEqual(persistence, {duration: {unit: "round", value: 10}, concentration: true, difficultTerrain: {types: []}, clock: {},
-    oncePerTurn: false});
+  assert.deepEqual(persistence, {duration: {unit: "round", value: 10}, concentration: true, clock: {},
+    stages: [{from: 3, difficultTerrain: {types: []}}], oncePerTurn: false}, "the ground is hard to cross from that stage on");
+  const wild = storm(STORM.replace("is Difficult Terrain.", "is Difficult Terrain and Heavily Obscured, and ranged attacks with weapons are impossible there."))
+    .items[0].system.definition;
+  assert.deepEqual(wild.area.persistence.stages, [{from: 3, difficultTerrain: {types: []}, obscures: "heavily"}]);
+  const still = wild.area.persistence.triggers.at(-1);
+  assert.deepEqual([still.on, still.ticks, still.action.effects[0].metadata.endsWhen, still.action.effects[0].ruleElements[0].data],
+    [["area.entered"], {from: 3}, "leavesArea", {actions: {all: [{tagsAny: ["attack:ranged"]}, {tagsAny: ["attack:weapon"]}]}}]);
+  valid(wild);
   assert.deepEqual(triggers.map(trigger => [trigger.on, trigger.turnOf, trigger.ticks, trigger.action.label, trigger.action.damage[0].damageType]), [
     [["turn.started"], "source", {from: 1, to: 1}, "Turn 2: Acid Rain", "acid"],
     [["turn.started"], "source", {from: 2, to: 2}, "Turn 3: Lightning", "lightning"],

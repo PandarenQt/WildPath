@@ -127,6 +127,35 @@ test("a drifting area moves its distance a tick straight away from its caster, t
   assert.deepEqual([over.fields()[0], over.ran], [[3, 4], []]);
 });
 
+test("an area's stage begins at its tick: its ground turns difficult and its air dark, and what it then holds reaches those inside", async () => {
+  // Storm of Vengeance: nothing before its caster's fifth turn.
+  const scene = world([["caster", 0, 300], ["inside", 300, 300]]);
+  const {region, ran, tick} = driftingArea(scene, [[3, 3]], undefined);
+  region.behaviors = [{id: "script", type: "executeScript"}, {id: "old", type: "modifyMovementCost"}];
+  region.createEmbeddedDocuments = async (_type, data) => region.behaviors.push(...data);
+  region.deleteEmbeddedDocuments = async (_type, ids) => { region.behaviors = region.behaviors.filter(({id}) => !ids.includes(id)); };
+  const hold = {...burn, damage: undefined, effects: [{id: "still", type: "effect", name: "Still", ruleElements: [], metadata: {endsWhen: "leavesArea"}}]};
+  Object.assign(region.flags.wildpath.area.persistence, {clock: {}, stages: [{from: 2, difficultTerrain: {types: []}, obscures: "heavily"}],
+    triggers: [{on: ["area.entered"], ticks: {from: 2}, action: hold}]});
+  const now = () => [region.flags.wildpath.area.difficultTerrain ?? null, region.flags.wildpath.area.persistence.obscures ?? null, region.behaviors.length, ran.length];
+  await tick(1);
+  assert.deepEqual(now(), [null, null, 2, 0], "not yet");
+  await tick(2);
+  assert.deepEqual(now(), [{types: []}, "heavily", 2, 1]);
+  assert.deepEqual([region.behaviors[1].name, region.behaviors[0].id, ran], ["Difficult Terrain", "script", ["inside"]], "its movement cost in the old one's place");
+  await tick(3);
+  assert.deepEqual(now(), [{types: []}, "heavily", 2, 1], "once");
+});
+
+test("stages need a clock and change its terrain or obscuring only", () => {
+  const stage = {from: 4, difficultTerrain: {types: []}};
+  assert.deepEqual(reasons({clock: {}, stages: [stage, {from: 6, obscures: "heavily"}]}), []);
+  assert.deepEqual(reasons({stages: [stage]}), ["area.persistence.stages"]);
+  for ( const wrong of [{from: 0, obscures: "heavily"}, {from: 4}, {...stage, bars: {}}] ) assert.deepEqual(reasons({clock: {}, stages: [wrong]}), ["area.persistence.stages"]);
+  assert.equal(reasons({clock: {}, stages: [{from: 4, obscures: "dark"}]}).length, 1);
+  assert.deepEqual([reasons({difficultTerrain: {toward: "source"}}), reasons({difficultTerrain: {toward: "east"}})], [[], ["area.persistence.difficultTerrain"]]);
+});
+
 test("a placed radial area grows and shrinks with its clock, entering whom it reaches, and ends once nothing is left", async () => {
   const scene = world([["caster", 0, 300], ["near", 500, 300]]);
   const {region, ran, tick, fields} = driftingArea(scene, [[3, 3]], undefined);

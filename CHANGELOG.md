@@ -30,6 +30,8 @@
 - The GM can set a Bastion facility's space (Cramped, Roomy or Vast) on its sheet, and its player can read it there.
 - A spell can be aimed at a lasting area it ends: Disintegrate at a Wall of Force, or a Fire Bolt at webs. Use it with nobody targeted and pick the area.
 - Prismatic Wall loses its layers one at a time, from red to violet, each by what its table names. Dispel Magic ends only the violet one.
+- From its fifth turn, Storm of Vengeance makes the ground Difficult Terrain, heavily obscures the area and stops ranged weapon attacks there. Before that it does not.
+- Gust of Wind costs extra movement only when you move closer to its caster. Magic Circle asks whether it keeps the creatures out or in. Forcecage and Wall of Force's globe let nobody through either way, and the globe and the solid box also stop attacks and spells.
 - Globe of Invulnerability stays where it was cast instead of moving with its caster, and the Eversmoking Bottle has a Close Action that leaves the smoke in place for 10 minutes.
 - A stack of magic ammunition that is not equipped says on your sheet that its magic counts only while it is.
 - Dispel Magic and the like, used with nobody targeted, now let you click the creature. Click an empty space to pick a lasting area or a spell on an object instead. Its list no longer tells a player of an area hidden from them, or of what a creature they can't see carries.

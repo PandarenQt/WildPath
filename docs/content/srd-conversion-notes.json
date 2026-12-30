@@ -953,8 +953,6 @@
     "hit rider: whether a creature has a head, needs it, is too big or immune to losing it, and its Legendary Resistance, are its chooser's (by hand)"
   ],
   "Wall of Force [phbsplWallofForc]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand",
     "area: what else its description says is by hand"
   ],
   "Wall of Ice [phbsplWallofIce0]": [
