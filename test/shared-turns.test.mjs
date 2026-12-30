@@ -613,3 +613,19 @@ test("the first turn a creature starts in a fight is recorded, in the round it j
   await combat._preUpdate({round: 1, turn: 0}, {}, null);
   assert.deepEqual([wildpath("a").firstTurn, wildpath("foe").firstTurn], [null, null]);
 });
+
+test("a turn once taken back can still be taken over after the GM steps back to it", async t => {
+  const {combat, order, wildpath} = await fight(t, [["a", 20, ann], ["b", 15, bo], ["foe", 5, foe]]);
+  const {updateEmbeddedDocuments} = combat;
+  combat.updateEmbeddedDocuments = async (...args) => {
+    delete combat.updateEmbeddedDocuments;
+    combat.receive({round: 1, turn: 1}, {});
+    return updateEmbeddedDocuments.apply(combat, args);
+  };
+  assert.equal(await combat.takeTurn("b"), false);
+  await combat.events;
+  combat.receive({round: 1, turn: 0}, {turnEvents: false}); // Previous Turn
+  await combat.combatants.get("b").update({"flags.wildpath.turnStarted": 0}); // as if it had not begun
+  assert.equal(await combat.takeTurn("b"), true);
+  assert.deepEqual([combat.combatant.id, order(), wildpath("a").turnHeld], ["b", "b a foe", 1]);
+});

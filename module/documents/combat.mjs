@@ -127,6 +127,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
           return value ? [[`flags.wildpath.${key}`, value]] : [];
         }))}));
       const orderOf = turnKeyOf(this);
+      this.#overtaken = null; // an earlier change's: stepped back to, the same turn may come again
       // V14 keeps the turn on its Combatant, unless told the place it stays at: then on whoever stands there now.
       await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false, ...(turn ? {combatTurn: this.turn} : {}), wildpath: {orderOf, ...(turn ? {turnTaken: true} : {})}});
       if ( this.#overtaken !== orderOf ) return true;
