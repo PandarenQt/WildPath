@@ -1522,7 +1522,8 @@
       "Any": "Click the targets: {chosen} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
       "Shares": "Click the targets: {chosen} of {count} aimed. Click one again to send it another. Press Enter to finish, Esc to cancel.",
       "NoCreature": "Click a creature.",
-      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel."
+      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel.",
+      "ChooseOrEffect": "Click the creature, or an empty space to pick a lasting area or a spell on an object. Press Esc to cancel."
     },
     "UNTARGETED": {
       "Title": "No confirmed target",

@@ -25,7 +25,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   In 2024 it has 1 Hit Point and is Unconscious until it regains any, an hour passes, it rests, or a creature beside it uses Free (a DC 10 Medicine check).
   In 2014 it is stable at 0. Damage that would kill it outright still does. Reactions, such as Opportunity Attacks, are not included.
 
-To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets.
+To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets. This works from your sheet and the hotbar too. For Dispel Magic, click an empty space to pick a lasting area or a spell on an object instead.
 
 - For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
 - Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.

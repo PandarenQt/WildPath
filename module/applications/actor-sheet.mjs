@@ -608,7 +608,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if ( !item ) return;
     // Item#use() already surfaces a specific failure notification; nothing further to show here.
-    await item.use();
+    await item.use({aim: true});
   }
 
   /** @this {WildPathActorSheet} A click adds a level to a stacking condition, else toggles it. */

@@ -108,7 +108,7 @@ export default class WildPathVehicleSheet extends KeepsTyping(HandlebarsApplicat
 
   /** @this {WildPathVehicleSheet} */
   static async #onUseItem(event, target) {
-    await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.use();
+    await this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId)?.use({aim: true});
   }
 
   /** @this {WildPathVehicleSheet} */
