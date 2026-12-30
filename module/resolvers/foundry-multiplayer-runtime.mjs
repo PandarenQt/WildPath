@@ -5184,28 +5184,30 @@ function followPlaceRules(game) {
     const creatures = creaturesOf(scene?.tokens).filter(Boolean);
     return creatures.some(actor => actor.hasStandingAura?.()) ? creatures : [];
   })];
-  follow(["createToken", "updateToken"], token => besideAuras([token.parent], creaturesOf([token])));
-  // An unlinked one's creature goes with it.
-  follow(["deleteToken"], token => besideAuras([token.parent], token.actorLink ? creaturesOf([token]) : []));
+  const scenesOf = actor => (actor ? tokensOf(actor, game).map(token => token.parent) : []);
+  follow(["updateToken"], token => besideAuras([token.parent], creaturesOf([token])));
+  // A Token more or less, another Scene activated, or a fight begun, joined or left tells which Scene a creature with Tokens
+  // on several is on (isWhereItIs), so those beside it on each are looked at. An unlinked one's creature goes with its Token.
+  follow(["createToken"], token => besideAuras([token.parent, ...(token.actorLink ? scenesOf(token.actor) : [])], creaturesOf([token])));
+  follow(["deleteToken"], token => besideAuras([token.parent, ...(token.actorLink ? scenesOf(token.actor) : [])], token.actorLink ? creaturesOf([token]) : []));
   follow(["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createItem", "updateItem", "deleteItem", "updateActor"], document => {
     let actor = document;
     while ( actor && (actor.documentName !== "Actor") ) actor = actor.parent;
-    return actor ? besideAuras(tokensOf(actor, game).map(token => token.parent), []) : [];
+    return besideAuras(scenesOf(actor), []);
   });
   // Its Tokens' creatures are built as a Scene is drawn.
   follow(["canvasReady"], canvas => besideAuras([canvas?.scene], []));
   // Lasting areas come and move all the time: only a Region with rules, or whose flags changed, is looked at.
   follow(["createRegion", "updateRegion", "deleteRegion"], (region, changed) => ((carriesRules(region) || changed?.flags?.wildpath)
     ? creaturesOf(region.parent?.tokens) : []));
-  // Another Scene activated or a fight begun or ended tells which Scene a creature with Tokens on several is on (isWhereItIs).
   follow(["updateScene", "deleteScene"], (scene, changed) => besideAuras((changed?.active === undefined) ? [] : collectionContents(game.scenes), creaturesOf(scene.tokens)));
   const fighting = (combat, around) => {
     const actors = collectionContents(combat.combatants).map(combatant => combatant.actor);
-    return besideAuras(around ? actors.flatMap(actor => tokensOf(actor, game).map(token => token.parent)) : [], actors);
+    return besideAuras(around ? actors.flatMap(scenesOf) : [], actors);
   };
   follow(["createCombat", "updateCombat"], (combat, changed) => fighting(combat, changed?.round !== undefined));
   follow(["deleteCombat"], combat => fighting(combat, true));
-  follow(["createCombatant", "deleteCombatant"], combatant => [combatant.actor]);
+  follow(["createCombatant", "deleteCombatant"], combatant => besideAuras(scenesOf(combatant.actor), [combatant.actor]));
   // The world's Actors were prepared before its Scenes were there.
   refreshPlaceRules([...collectionContents(game.actors), ...collectionContents(game.scenes).flatMap(scene => creaturesOf(scene.tokens))], {game});
 }
