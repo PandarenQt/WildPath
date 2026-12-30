@@ -55,7 +55,9 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **End Turn** is on the action bar while it is your turn, and in the turn order at the top of the screen. Hover the one in the turn order to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
-**Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies who stand next to each other in the turn order share a frame at the top of the screen. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
+**The turn order.** At the top of the screen, a gray portrait with a check has acted this round. Creatures of one side who stand next to each other share a frame. Point at a creature there to highlight its Token, and click to move the view to it.
+
+**Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies in one frame choose their order. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
 
 - You can press it for your own creature at any time, and for an ally in your frame while it is your turn.
 - While the creature whose turn it is has done nothing yet, the button is **Go now**: the other creature takes its turn at once. The first one waits, marked with an hourglass, and goes on right after. It loses nothing, and its turn doesn't start a second time.

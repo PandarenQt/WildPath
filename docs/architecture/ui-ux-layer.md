@@ -288,17 +288,20 @@ should not expose a manual Actor start turn command. Advancing real Combat is th
 - **Placement:** a frameless strip at the top centre, shown while the viewed combat has started.
 - **Contents:** the round, then each turn in Foundry's order: portrait, name, active turn, and defeated
   combatants dimmed. In a narrow tile the first words a name shares with another give way to the rest (`sharedLeads`, over the
-  names that user sees); the tooltip has the whole name. Each portrait also shows the creature's active conditions, as its Token already does.
+  names that user sees); the tooltip has the whole name. A creature whose turn of this round is over (`stillToAct`: its recorded turn start, never its
+  place) has a gray portrait with a check. Creatures of one side next to each other share a faint frame (`turnFrames`, over the turns this user
+  sees, so nothing tells of a hidden one). Each portrait also shows the creature's active conditions, as its Token already does.
 - **Disclosure:**
   - A health bar shows only to the GM and to owners of the creature.
   - A hidden combatant shows to the GM alone. During its turn, players see no active portrait.
   - Health and conditions come from each combatant's own Token creature, so unlinked Tokens of one Actor
     stay apart.
 - **Commands:**
-  - A portrait pans to its Token, if the user can see it, and selects it for an owner.
+  - A portrait pans to its Token, if the user can see it, and selects it for an owner. Pointing at a tile, or the keyboard's focus on it,
+    highlights that Token through Foundry's own `_onHoverIn`; for one the user can't see nothing happens.
   - **End Turn** shows to the GM and to the owner of the creature whose turn it is. It calls Foundry's
     `Combat#nextTurn`, so turn order and WildPath's turn automation stay Foundry's.
-  - With shared turns on (combat-timeline.md), a frame joins the tiles of a group (`turnFrames`, over the turns this user sees), and **Go next**
+  - With shared turns on (combat-timeline.md), the frame is clearer, and **Go next**
     shows on each creature this user may have go next. While the creature on its turn has done nothing, the button is **Go now** and takes
     over; the one that waits has an hourglass on its portrait. Both are one button to the keyboard, so the focus stays; once that button goes,
     the creature's portrait has it (`_syncPartState`).

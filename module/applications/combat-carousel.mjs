@@ -25,8 +25,9 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         if (!combat?.started)
             return { shown: false };
         const { i18n, user } = globals.game;
+        const shared = globals.game.settings.get("wildpath", "sharedTurns") === true;
         const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
-            sharedFor: (globals.game.settings.get("wildpath", "sharedTurns") === true) ? user ?? null : null });
+            user: user ?? null, sharedFor: shared ? user ?? null : null });
         // Foundry reads the tooltip as HTML: an effect's own name in it is escaped.
         for (const condition of context.turns.flatMap(turn => turn.conditions)) {
             Object.assign(condition, { tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name)) });
@@ -35,7 +36,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         const listed = (names) => new Intl.ListFormat(i18n.lang, { type: "unit" }).format(names);
         const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
             movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", { feet: movement }) : ""].filter(Boolean);
-        return { shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnKeyOf(combat)),
+        return { shown: true, shared, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnKeyOf(combat)),
             // One line each; HTML, as Foundry reads the tooltip.
             endTurnText: [left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", { list: listed(left) }) : "",
                 ...[recap?.still.length ? i18n.format("WILDPATH.CAROUSEL.StillToAct", { list: listed(recap.still) }) : "",
@@ -46,9 +47,32 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
         followKeyboardFocus(this.element);
+        const highlight = (event) => this.#highlight(event.target.closest("[data-combatant-id]")?.dataset.combatantId, event);
+        for (const type of ["mouseover", "focusin"])
+            this.element.addEventListener(type, highlight);
+        for (const type of ["mouseleave", "focusout"])
+            this.element.addEventListener(type, event => this.#highlight(undefined, event));
         this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.CAROUSEL.Label"));
         // Opened again in the same turn (another Scene viewed meanwhile), it starts at its beginning.
         this.#scrolledTo = null;
+    }
+    /** @inheritDoc */
+    _onClose(options) {
+        super._onClose(options);
+        this.#highlight(undefined, new Event("mouseleave"));
+    }
+    /** The Token on the board whose tile is pointed at or has the focus. */
+    #highlighted = null;
+    /** Highlight that creature's Token as pointing at it does, and no other. One this user can't see is left alone. */
+    #highlight(id, event) {
+        const placed = id ? globals.game.combat?.combatants.get(id)?.token?.object : null;
+        const token = placed?.visible ? placed : null;
+        if (token === this.#highlighted)
+            return;
+        if (!this.#highlighted?.destroyed)
+            this.#highlighted?._onHoverOut?.(event);
+        this.#highlighted = token;
+        token?._onHoverIn?.(event, { hoverOutOthers: true });
     }
     /** @inheritDoc A creature that goes now or next has no such button any more: the keyboard that pressed it goes to its portrait, not off the strip. */
     _syncPartState(partId, newElement, priorElement, state) {

@@ -773,6 +773,7 @@
       "GoNow": "Go now",
       "GoNowFor": "Go now: {name}",
       "GoNowHint": "Takes its turn before the current creature, which has not done anything yet and goes on after it.",
+      "Acted": "Has acted this round",
       "Waiting": "Waiting",
       "WaitingHint": "Its turn has begun and goes on after its ally's.",
       "EndTurnAsk": "Action unspent. End turn?",
