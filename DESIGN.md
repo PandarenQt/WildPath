@@ -367,6 +367,8 @@ Tactile and confident: a control you press.
 - Its title names the creature that may react.
 - One full-width button per option, stacked: the reactions, then declining, then the GM's "give it back". Declining has the
   focus and comes first in Tab order, so Enter spends nothing and one Tab reaches the first reaction.
+- A long list scrolls, and declining stays in sight.
+- What may change a d20, before or after it, asks the same way; keeping the roll takes the place of declining.
 
 ### Action Choices
 - A label with its field beside it. With an option too long for that, each label sits above its field.

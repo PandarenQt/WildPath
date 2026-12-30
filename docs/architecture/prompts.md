@@ -75,8 +75,9 @@ the TacticalGrid/Target adapter milestone.
 
 Reaction prompts keep the canonical `reaction-choice` options, including their plain semantic
 `value`, in the view model. The Foundry adapter shows each option as a dialog button with
-its cost (`reactionButtons`, 2026-12-27), so one click answers; declining is last and focused, and
-closing the prompt declines. A button returns its option's ID, which the adapter looks up in the
+its cost (`optionButtons`, 2026-12-27), so one click answers; declining is last and focused, and
+closing the prompt declines. A plain `choice` with an option to `keep` (a d20's offers, before the roll and after it) shows its
+options the same way (2026-12-30) and answers as its list did. A button returns its option's ID, which the adapter looks up in the
 offered control, cloning its value: `{decision: "use", candidateId}` or `{decision: "decline"}`.
 When the slot is the only choice a reaction's Action asks, `reaction-resolver` offers an option for
 each slot it can use, whose value also carries `configuration: {choices}` (`slotOptions`). The child

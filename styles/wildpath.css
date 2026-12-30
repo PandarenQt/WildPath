@@ -1131,8 +1131,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* A reaction's options, and what to do with no target: one full-width button each, a long name wrapping. */
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer { flex-direction: column; align-items: stretch; }
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
-/* First for the keyboard, below the reactions to the eye; the GM's "give it back" stays last. */
-.wildpath.reaction-prompt .form-footer .decline { order: 1; }
+/* First for the keyboard, below the others to the eye and in sight while a long list scrolls; the GM's "give it back" stays last. */
+.wildpath.reaction-prompt .form-footer .decline { order: 1; position: sticky; bottom: 0; }
 .wildpath.reaction-prompt .form-footer [data-action="passBack"] { order: 2; }
 /* The configuration dialog's live preview (what the chosen slot or option makes). */
 .wildpath-configuration-preview dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 8px; margin: 6px 0 0; }
