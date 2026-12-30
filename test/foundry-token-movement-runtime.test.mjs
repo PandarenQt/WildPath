@@ -773,6 +773,33 @@ test("a jump's steps are told as in the air until the one that lands", async () 
   assert.deepEqual(steps.at(-1), [true, false], "it lands");
 });
 
+test("a jump stopped in the air comes down on what lies there, once; a Prone creature's jump is a crawl through it", async () => {
+  const hazard = burningGround();
+  const covers = ({x, airborne}) => (Number(x) >= 50) && !airborne;
+  hazard.port.entered = (token, {previous, position}) => (covers(position) && !covers(previous) ? [{region: hazard.region, flag: {}}] : []);
+  const step = async ({prone=false}={}) => {
+    hazard.applied.length = 0;
+    const fixture = movementReactionFixture({count: 0, areas: hazard.port});
+    fixture.scene.regions = new Map([["fire", hazard.region]]);
+    fixture.actor.system.abilities = {might: {value: 30}};
+    fixture.actor.statuses = new Set(prone ? ["prone"] : []);
+    const jump = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+    for ( const waypoint of [...jump.passed.waypoints, ...jump.pending.waypoints] ) waypoint.action = "jump";
+    await approveCheckpoint(fixture, jump);
+    fixture.token.setOffset({i: 1, j: 0});
+    fixture.token.movement = {...jump, user: PLAYER, state: "pending"};
+    await onFoundryV14MoveToken(fixture.token, jump, {}, PLAYER, {game: fixture.gmGame});
+    return {fixture, jump};
+  };
+  const {fixture, jump} = await step();
+  assert.deepEqual(hazard.applied, [], "over it");
+  fixture.token.movement = {...jump, user: PLAYER, state: "stopped", pending: {waypoints: []}};
+  for ( let told = 0; told < 2; told++ ) await onFoundryV14StopToken(fixture.token, {game: fixture.gmGame});
+  assert.deepEqual(hazard.applied, [["fire", fixture.token.id, "area.entered"]]);
+  await step({prone: true});
+  assert.equal(hazard.applied.length, 1, "in it at once");
+});
+
 test("an area that pushes on the creature it stopped tells nobody that the move failed", async () => {
   const hazard = burningGround();
   const fixture = movementReactionFixture({count: 0, areas: hazard.port});

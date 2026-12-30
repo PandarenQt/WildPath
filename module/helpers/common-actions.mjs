@@ -480,7 +480,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         return null;
     if ((id === "dip") && !(dipWeapons && dips.length))
         return null;
-    if ((id === "jump") && !canJump(creature))
+    // A rider goes where its mount goes: the authority refuses its own move.
+    if ((id === "jump") && (riding || !canJump(creature)))
         return null;
     const burning = (id === "extinguish") ? burningOn(creature) : null;
     if (burning && !burning.length)

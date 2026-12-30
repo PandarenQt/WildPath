@@ -19,38 +19,42 @@ interface JumpActor {
   effects?: Iterable<unknown>;
   rollTest?(options: object): Promise<unknown>; toggleStatusEffect?(id: string, options: object): Promise<unknown>}
 interface JumpToken {
-  actor: JumpActor | null; _source: Point; object?: {movementAnimationPromise?: Promise<unknown> | null} | null;
+  actor: JumpActor | null; _source: Point; object?: {movementAnimationPromise?: Promise<unknown> | null; getSnappedPosition(point: Point): Point} | null;
   parent: {grid: {units: string; distance: number; isGridless?: boolean; measurePath(points: Point[]): {distance: number}}};
   getCenterPoint(): Point; move(waypoints: object[], options: object): Promise<unknown>}
 interface Globals {game: {i18n: {format(key: string, data: object): string}};
   ui: {notifications: {info(message: string): void}}}
-/** `feet`: how far Baldur's Gate 3's jump goes, whatever its run-up, for at most `LEAP` feet of movement. */
+/** `feet`: how far Baldur's Gate 3's jump goes, whatever its run-up, for at most 10 feet of movement. */
 export interface JumpRule {feet?: number}
 
-const LEAP = 10;
 /** 2024: landing in Difficult Terrain takes a DC 10 Acrobatics check, or the creature falls Prone. */
 const LANDING_DC = 10;
 
 /**
  * Where a click at `point` lands `token` in one straight jump, or why not (a lang key): too far, somebody there, something in
- * the way, or more movement than it has. Outside an encounter there is room for a run-up and nothing is spent.
+ * the way, or more movement than it has. Outside an encounter there is room for a run-up and nothing is spent. On a grid whom
+ * it may land on is the way's to say (straightWay), as for any move: a corpse is in nobody's way, and one unseen isn't told of.
  */
 export function jumpLanding(token: JumpToken, {feet: leap}: JumpRule) {
-  const clear = straightWay(token.object as never, "jump");
+  const stops = straightWay(token.object as never, "jump");
   const tracked = movementTracked(token.actor as never);
+  const gridless = token.parent.grid.isGridless === true;
   const from = {x: token._source.x, y: token._source.y};
   const left = tracked ? movementLeft({actor: token.actor, grid: token.parent.grid} as never) : Infinity;
   return (point: Point): {ok: true; position: Point} | {ok: false; key: string} => {
-    const landing = teleportDestination({token: token as never, point, distance: Infinity});
+    const landing = teleportDestination({token: token as never, point, distance: Infinity, occupied: !gridless});
     if ( !landing.ok ) return {ok: false, key: `WILDPATH.TELEPORT.${landing.code}`};
-    const to = landing.position;
+    const {x, y} = gridless ? landing.position : token.object!.getSnappedPosition(landing.position);
+    const to = {x: Math.round(x), y: Math.round(y)};
     if ( (to.x === from.x) && (to.y === from.y) ) return {ok: false, key: "WILDPATH.JUMP.Here"};
     const {distance} = token.parent.grid.measurePath([from, to]);
-    const jump = (leap || !tracked) ? null : jumpCheck(token as never, {origin: from, waypoints: [{...to, action: "jump"}]});
-    const tooFar = leap ? (distance > leap) : tracked ? Boolean(jump?.tooFar) : (distance > (jumpDistance(token.actor as never)?.running ?? 0));
+    // Judged with the leap it is about to pay for: another one already this turn leaves it its own length.
+    const jump = tracked ? jumpCheck(token as never, {origin: from, waypoints: [{...to, action: "jump"}], leap: leap ?? 0}) : null;
+    const tooFar = tracked ? Boolean(jump?.tooFar) : (distance > (leap ?? jumpDistance(token.actor as never)?.running ?? 0));
     if ( tooFar ) return {ok: false, key: "WILDPATH.JUMP.TooFar"};
-    if ( (leap ? Math.min(distance, LEAP) : distance - (jump?.saved ?? 0)) > left ) return {ok: false, key: "WILDPATH.JUMP.NoMovement"};
-    return clear(to) ? landing : {ok: false, key: "WILDPATH.JUMP.Blocked"};
+    if ( distance - (jump?.saved ?? 0) > left ) return {ok: false, key: "WILDPATH.JUMP.NoMovement"};
+    const stopped = stops(to);
+    return stopped ? {ok: false, key: (stopped === "taken") ? "WILDPATH.TELEPORT.Occupied" : "WILDPATH.JUMP.Blocked"} : {ok: true, position: to};
   };
 }
 

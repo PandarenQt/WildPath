@@ -70,13 +70,14 @@ export function jumpDistance(actor: Jumper | null | undefined) {
 /**
  * What `token`'s move from `origin` through `waypoints` makes of its jumps; null for a move with none, or a Prone creature's
  * (it crawls). `chain`: the ids of the moves this one goes on from (Foundry splits a drag at its waypoints), so a jump cut
- * in two by one is still one jump.
+ * in two by one is still one jump. `leap`: a leap of so many feet it would be given first (the Jump action, before it is paid for).
  */
-export function jumpCheck(token: JumpToken, {origin, waypoints, chain=[]}: {origin: Place; waypoints: readonly JumpWaypoint[];
-  chain?: readonly string[] | null}): JumpCheck | null {
+export function jumpCheck(token: JumpToken, {origin, waypoints, chain=[], leap: granted=0}: {origin: Place; waypoints: readonly JumpWaypoint[];
+  chain?: readonly string[] | null; leap?: number}): JumpCheck | null {
   const grid = token.parent?.grid;
   if ( !waypoints.some(({action}) => action === "jump") || !canJump(token.actor) || !grid?.measurePath ) return null;
-  const reach = jumpDistance(token.actor)!;
+  const own = jumpDistance(token.actor)!;
+  const reach = {...own, leap: Math.max(own.leap, granted)};
   const history = token.movementHistory ?? [];
   const last = history.at(-1);
   // A Token moved without a record (the GM's undo, a teleport) has no run-up.

@@ -41,26 +41,27 @@ function stepper(token, action = token.document.movementAction) {
     return { key, footprintOf, footprintAt, free, stepCost };
 }
 /**
- * Whether nothing stops `token` on the straight way to a place by `action` (a jump): no wall, no creature it can't pass, no
- * edge it may not cross. Without a grid only walls are asked; the authority judges the move either way.
+ * What stops `token` on the straight way to a place by `action` (a jump): `blocked` by a wall, a creature it can't pass or an
+ * edge it may not cross, or a place `taken` by a creature it sees; null when nothing does. The spaces between are Foundry's
+ * own (`getCompleteMovementPath`), which the authority judges. Without a grid only walls are asked.
  */
 export function straightWay(token, action) {
     const { document } = token;
     const start = { x: document._source.x, y: document._source.y };
     const grid = document.parent?.grid;
     if (!grid || grid.isGridless)
-        return to => !token.constrainMovementPath([{ ...start, action }, { ...to, action }], { preview: true })[1];
+        return to => (token.constrainMovementPath([{ ...start, action }, { ...to, action }], { preview: true })[1] ? "blocked" : null);
     const { free, stepCost } = stepper(token, action);
     return to => {
-        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - start.x) / grid.sizeX, Math.abs(to.y - start.y) / grid.sizeY)));
+        if (!free(to, true))
+            return "taken";
         let from = start;
-        for (let step = 1; step <= steps; step++) {
-            const next = (step === steps) ? to : token.getSnappedPosition({ x: start.x + ((to.x - start.x) * step / steps), y: start.y + ((to.y - start.y) * step / steps) });
-            if (stepCost(from, next) === null)
-                return false;
-            from = next;
+        for (const { x, y } of document.getCompleteMovementPath([{ ...start, action }, { ...to, action }]).slice(1)) {
+            if (stepCost(from, { x, y }) === null)
+                return "blocked";
+            from = { x, y };
         }
-        return free(to, true);
+        return null;
     };
 }
 /**

@@ -8,33 +8,37 @@ import { straightWay } from "../adapters/foundry-v14-walk-path.mjs";
 import { movementTracked } from "../helpers/combat.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
 import { countedRollTotal } from "../helpers/rolls.mjs";
-const LEAP = 10;
 /** 2024: landing in Difficult Terrain takes a DC 10 Acrobatics check, or the creature falls Prone. */
 const LANDING_DC = 10;
 /**
  * Where a click at `point` lands `token` in one straight jump, or why not (a lang key): too far, somebody there, something in
- * the way, or more movement than it has. Outside an encounter there is room for a run-up and nothing is spent.
+ * the way, or more movement than it has. Outside an encounter there is room for a run-up and nothing is spent. On a grid whom
+ * it may land on is the way's to say (straightWay), as for any move: a corpse is in nobody's way, and one unseen isn't told of.
  */
 export function jumpLanding(token, { feet: leap }) {
-    const clear = straightWay(token.object, "jump");
+    const stops = straightWay(token.object, "jump");
     const tracked = movementTracked(token.actor);
+    const gridless = token.parent.grid.isGridless === true;
     const from = { x: token._source.x, y: token._source.y };
     const left = tracked ? movementLeft({ actor: token.actor, grid: token.parent.grid }) : Infinity;
     return (point) => {
-        const landing = teleportDestination({ token: token, point, distance: Infinity });
+        const landing = teleportDestination({ token: token, point, distance: Infinity, occupied: !gridless });
         if (!landing.ok)
             return { ok: false, key: `WILDPATH.TELEPORT.${landing.code}` };
-        const to = landing.position;
+        const { x, y } = gridless ? landing.position : token.object.getSnappedPosition(landing.position);
+        const to = { x: Math.round(x), y: Math.round(y) };
         if ((to.x === from.x) && (to.y === from.y))
             return { ok: false, key: "WILDPATH.JUMP.Here" };
         const { distance } = token.parent.grid.measurePath([from, to]);
-        const jump = (leap || !tracked) ? null : jumpCheck(token, { origin: from, waypoints: [{ ...to, action: "jump" }] });
-        const tooFar = leap ? (distance > leap) : tracked ? Boolean(jump?.tooFar) : (distance > (jumpDistance(token.actor)?.running ?? 0));
+        // Judged with the leap it is about to pay for: another one already this turn leaves it its own length.
+        const jump = tracked ? jumpCheck(token, { origin: from, waypoints: [{ ...to, action: "jump" }], leap: leap ?? 0 }) : null;
+        const tooFar = tracked ? Boolean(jump?.tooFar) : (distance > (leap ?? jumpDistance(token.actor)?.running ?? 0));
         if (tooFar)
             return { ok: false, key: "WILDPATH.JUMP.TooFar" };
-        if ((leap ? Math.min(distance, LEAP) : distance - (jump?.saved ?? 0)) > left)
+        if (distance - (jump?.saved ?? 0) > left)
             return { ok: false, key: "WILDPATH.JUMP.NoMovement" };
-        return clear(to) ? landing : { ok: false, key: "WILDPATH.JUMP.Blocked" };
+        const stopped = stops(to);
+        return stopped ? { ok: false, key: (stopped === "taken") ? "WILDPATH.TELEPORT.Occupied" : "WILDPATH.JUMP.Blocked" } : { ok: true, position: to };
     };
 }
 /** The place its player clicks to jump to, or null when cancelled. */

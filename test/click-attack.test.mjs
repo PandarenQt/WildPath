@@ -137,6 +137,12 @@ test("on its turn a player's click attacks the enemy in reach; beyond it, it say
 function walks(token, walls=[]) {
   const {document} = token;
   Object.defineProperty(document, "_source", {configurable: true, get: () => ({x: document.x, y: document.y, elevation: 0})});
+  // The spaces of the direct way, each once.
+  document.getCompleteMovementPath = ([from, to]) => {
+    const steps = Math.max(1, Math.round(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / 100));
+    const along = (a, b, step) => a + (Math.round((b - a) * step / steps / 100) * 100);
+    return Array.from({length: steps + 1}, (_, step) => ({x: along(from.x, to.x, step), y: along(from.y, to.y, step)}));
+  };
   document.toObject = () => ({x: document.x, y: document.y, width: 1, height: 1, elevation: 0});
   document.getOccupiedGridSpaceOffsets = (position=document) => [{i: position.x / 100, j: position.y / 100}];
   const at = ({x, y}) => `${x / 100},${y / 100}`;
@@ -152,7 +158,7 @@ function walks(token, walls=[]) {
 }
 
 test("Jump lands where its player clicks: within its length and movement, with nothing in the way", async t => {
-  const {me, foe, hero, resources} = table(t, {apart: 3});
+  const {me, foe, goblin, hero, resources} = table(t, {apart: 3});
   walks(me); walks(foe);
   Object.assign(me.document.parent.grid, {getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100}),
     measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})});
@@ -161,7 +167,7 @@ test("Jump lands where its player clicks: within its length and movement, with n
   const field = (i, j) => ({x: (i * 100) + 50, y: (j * 100) + 50});
   const judged = (...points) => { const landingAt = jumpLanding(me.document, {}); return points.map(point => landingAt(point).key ?? "ok"); };
   assert.deepEqual(judged(field(2, 0), field(3, 0), field(2, 2), field(0, 0), field(0, 3)),
-    ["ok", "WILDPATH.TELEPORT.Occupied", "ok", "WILDPATH.JUMP.Here", "WILDPATH.JUMP.TooFar"], "10 feet standing, of Might 20");
+    ["ok", "WILDPATH.JUMP.TooFar", "ok", "WILDPATH.JUMP.Here", "WILDPATH.JUMP.TooFar"], "10 feet standing, of Might 20");
   assert.equal(jumpLanding(me.document, {feet: 30})(field(4, 0)).key, "WILDPATH.JUMP.Blocked", "an enemy on the way");
   assert.equal(jumpLanding(me.document, {feet: 30})(field(0, 5)).ok, true, "Baldur's Gate 3's goes its own distance");
   walks(me, ["1,0"]);
@@ -171,6 +177,16 @@ test("Jump lands where its player clicks: within its length and movement, with n
   assert.deepEqual(judged(field(2, 0)), ["WILDPATH.JUMP.NoMovement"]);
   resources.movement.value = 10;
   assert.equal(jumpLanding(me.document, {feet: 30})(field(0, 5)).ok, true, "for 10 feet of movement");
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(3, 0)).key, "WILDPATH.TELEPORT.Occupied");
+  foe.document.object = {visible: false};
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(3, 0)).ok, true, "one its player can't see is not told of");
+  delete foe.document.object;
+  goblin.statuses.add("dead");
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(3, 0)).ok, true, "a corpse takes no space up");
+  // 20 feet jumped already this turn: that was the turn's leap, and Might 20 goes 10 feet standing.
+  me.document.movementHistory = [{x: 400, y: 0, action: "walk", movementId: "a"}, {x: 0, y: 0, action: "jump", movementId: "a"}];
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(0, 5)).key, "WILDPATH.JUMP.TooFar", "said before the Bonus Action is spent");
+  me.document.movementHistory = [];
   assert.equal(await jumpTo(me.document, {x: 200, y: 0}, {}), true);
   assert.deepEqual(me.document.moves, [[["2,0"], "dragging"]]);
 });

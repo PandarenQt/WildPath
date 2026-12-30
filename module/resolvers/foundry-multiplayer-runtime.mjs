@@ -4880,6 +4880,8 @@ export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromU
   if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
   const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
+  // Help got nobody up who can't regain Hit Points: it lies there as it did.
+  if ( (commonActionId(options?.action?.uuid) === "help") && (actor?.system?.resources?.health?.value === 0) ) return [];
   const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);
   const escapeItem = check?.escapeItem ?? state?.actionDefinition?.metadata?.escapeItem;

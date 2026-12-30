@@ -485,7 +485,8 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
   if ( ["slip", "stand"].includes(id) && !slipped ) return null;
   if ( (id === "dip") && !(dipWeapons && dips.length) ) return null;
-  if ( (id === "jump") && !canJump(creature as Parameters<typeof canJump>[0]) ) return null;
+  // A rider goes where its mount goes: the authority refuses its own move.
+  if ( (id === "jump") && (riding || !canJump(creature as Parameters<typeof canJump>[0])) ) return null;
   const burning = (id === "extinguish") ? burningOn(creature) : null;
   if ( burning && !burning.length ) return null;
   // Assist: one of its skill proficiencies, chosen when used; none, no Assist (2014 Help asks for neither).
