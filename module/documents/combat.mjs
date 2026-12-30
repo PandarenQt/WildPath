@@ -140,9 +140,13 @@ export default class WildPathCombat extends FoundryCombatDocument {
     return rolled;
   }
 
-  /** Rolls each one's Initiative where it is rolled as a rule: a connected player's on their client, the rest here. */
+  /**
+   * Rolls each one's Initiative where it is rolled as a rule: a connected player's on their client, the rest here. So is a
+   * player's summon: the server goes by its world Actor, the GM's, and refused every roll written along with it.
+   */
   async #rollFor(combatants) {
-    const rollers = Map.groupBy([...combatants].filter(({initiative}) => !Number.isFinite(initiative)), combatant => combatant.players?.find(user => user.active) ?? null);
+    const mayWrite = ({token}, user) => (token?.actorLink !== false) || (token.baseActor?.testUserPermission(user, "OWNER") === true);
+    const rollers = Map.groupBy([...combatants].filter(({initiative}) => !Number.isFinite(initiative)), combatant => combatant.players?.find(user => user.active && mayWrite(combatant, user)) ?? null);
     await Promise.all([...rollers].map(([user, theirs]) => {
       const ids = theirs.map(({id}) => id);
       // One whose player has gone or takes longer stays without Initiative, to roll from the tracker.

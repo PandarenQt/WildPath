@@ -495,6 +495,14 @@ test("a player who is connected rolls for their own creature that joins, on thei
   combat.players = {cat: [away], dog: [away, there]};
   await combat.join(["cat", "dog", "wolf"].map(id => ({id, actorId: id, parent: scene})));
   assert.deepEqual([here, asked], [[["cat", "wolf"]], [["wildpath.rollInitiative", {combatId: "fight", ids: ["dog"]}]]]);
+  // Their familiar: an unlinked Token of the GM's world Actor, which the server judges.
+  combat.players.rat = [there];
+  const {createEmbeddedDocuments} = combat;
+  combat.createEmbeddedDocuments = async (...args) => (await createEmbeddedDocuments.apply(combat, args))
+    .map(made => Object.assign(made, {token: {actorLink: false, baseActor: {testUserPermission: () => false}}}));
+  await combat.join([{id: "rat", actorId: "rat", parent: scene}]);
+  delete combat.createEmbeddedDocuments;
+  assert.deepEqual([here.at(-1), asked.length], [["rat"], 1]);
   there.query = async () => { throw new Error("gone"); };
   combat.players.owl = [there];
   await combat.join([{id: "owl", actorId: "owl", parent: scene}]);
