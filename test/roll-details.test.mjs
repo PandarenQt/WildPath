@@ -31,7 +31,7 @@ function attack({breakdown = RECORD, rollMode = "advantage", natural = 14, id = 
 test("a roll's rows add up to its total: its die, each part with what a bonus die rolled, what no part names, and why it had Advantage", () => {
   const {request, result} = attack();
   const html = rollDetailsHtml(rollDetails(request, result), words);
-  assert.deepEqual(text(html), ["Breakdown d20 14 (dropped 6)", "Might +3", "Bless +1d4 (3)", "Other rules +2", "To hit 22", "Advantage: Prone"]);
+  assert.deepEqual(text(html), ["Advantage Breakdown d20 14 (dropped 6)", "Might +3", "Bless +1d4 (3)", "Other rules +2", "To hit 22", "Advantage: Prone"]);
   assert.match(html, /^<details class="wildpath-roll-details"><summary>/u, "closed at first, opened by the browser's own keyboard control");
   assert.match(rollDetailsHtml(rollDetails(...Object.values(attack({breakdown: {...RECORD, parts: [{name: "<b>Axe</b>", value: "+3"}]}}))), words), /&lt;b&gt;Axe/u);
 });
@@ -54,10 +54,38 @@ test("a card tells where a player's creature's roll came from, and a foe's only 
   };
   const foe = {parts: [{name: "Secret Blade", value: "+3"}], reasons: [{mode: "advantage", name: "Secret Aura"}]};
   assert.equal(card(RECORD, "public").rolls[0].details.parts[0].name, "Might");
-  assert.equal(card(foe, "public").rolls[0].details, undefined);
+  assert.deepEqual(card(foe, "public").rolls[0].details, {mode: "advantage"}, "only what its dice show anyway");
   assert.doesNotMatch(JSON.stringify(card(foe, "public")), /Secret/u);
   assert.equal(card(foe, "gm").rolls[0].details.parts[0].name, "Secret Blade");
   assert.doesNotMatch(JSON.stringify(projectRollRequestForChooser(attack({breakdown: foe}).request).source ?? null), /Secret/u);
+});
+
+test("a natural 1 and 20 are said in words, for typed dice too; a 1 its floor raises is not one", () => {
+  const html = (natural, extra = {}) => { const {request, result} = attack({natural, rollMode: "normal", breakdown: null}); return rollDetailsHtml(rollDetails({...request, ...extra}, {...result, dice: []}), words); };
+  assert.deepEqual([1, 20, 14].map(natural => text(html(natural))[0]), ["Natural 1", "Natural 20", ""]);
+  assert.equal(html(1, {expected: {naturalMinimum: 10}}), "");
+});
+
+test("a reroll takes the old roll's place on the card, the old total struck beside the new with what caused it; a hidden old one leaves no trace", () => {
+  const row = (id, natural, extra = {}, metadata = {}) => { const {request, result} = attack({id, natural, rollMode: "normal", metadata});
+    return {requestId: id, type: "attack-roll", rollRequest: request, rollResult: result, targetKey: "t", ...extra}; };
+  const card = (rows, messageMode = "public") => projectResolutionResultForCard(sanitizeResolutionResultForTransport({state: {id: "r", status: "completed", rollResults: rows}}),
+    {messageMode, initiatorUserId: "gm-a", gmUserIds: ["gm-a"]}).rolls;
+  const again = row("again", 14, {rerolledBy: "WILDPATH.INSPIRATION.Title"});
+  const [only, ...rest] = card([row("first", 1), again]);
+  assert.equal(rest.length, 0, "one roll on the card, not two");
+  assert.deepEqual(only.details.was, {total: 9, by: "WILDPATH.INSPIRATION.Title"});
+  assert.match(rollDetailsHtml(only.details, words), /Was <s>9<\/s>, now 22 \(Heroic Inspiration\)/u);
+  // A die added in between, then the d20 set to 20 (Portent): the total it had come to, and its label names what did it.
+  const set = {requestId: null, type: "attack-set-natural", targetKey: "t", addedBy: "Portent", roll: {total: 32, natural: 20}};
+  const added = {requestId: "die", type: "attack-added-die", targetKey: "t", addedBy: "Bardic", rollRequest: {id: "die", type: "damage", visibility: "public"}, rollResult: {total: 4}, roll: {total: 13}};
+  const rolls = card([row("first", 1), added, set]);
+  assert.deepEqual(rolls.map(roll => [roll.requestId, roll.details?.was?.total, roll.details?.natural]), [["die", undefined, undefined], [null, 13, 20]]);
+  assert.deepEqual([rolls[1].details.d20, rolls[1].details.total], [{natural: 20}, 32]);
+  const hidden = row("first", 1);
+  hidden.rollRequest = {...hidden.rollRequest, visibility: "gm-only"};
+  assert.equal(card([hidden, again])[0].details.was, undefined);
+  assert.equal(card([hidden, again], "gm")[0].details.was.total, 9);
 });
 
 test("a record names only what the roller's player may know: no unidentified Item, unseen bearer, foe's own feature or unseen foe", () => {

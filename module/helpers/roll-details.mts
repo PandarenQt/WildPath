@@ -2,8 +2,9 @@ import {withRest, type Part} from "./breakdowns.mjs";
 import {combineRollModes, countedRollTotal} from "./rolls.mjs";
 
 /**
- * What a card tells of one roll below its total: where the number came from (`rows`), closed at first. Worked out from the
- * roll's own request and result, so it never adds anything up a second time; the parts are the sheet's (breakdowns.mts).
+ * What a card tells of one roll below its total: what it was (Advantage, a natural 20, a reroll and what it was before), and
+ * where the number came from, closed at first. Worked out from the roll's own request and result, so it never adds anything
+ * up a second time; the parts are the sheet's (breakdowns.mts).
  */
 
 /** Why a d20 has Advantage or Disadvantage; `mode` "normal" for what cancelled it. */
@@ -20,6 +21,12 @@ interface Request {type?: string; rollMode?: string | null; definition?: {modifi
 interface Result {total?: number | null; totalMinimum?: number | null; natural?: number | null; dice?: readonly Die[]}
 
 export interface RollDetails {
+  /** Its net Advantage or Disadvantage; none when it rolled normally. */
+  readonly mode?: string;
+  /** The d20 showed a natural 1 or 20 that counts as such. */
+  readonly natural?: 1 | 20;
+  /** The total it took the place of, and by what (a name or lang key; none where its label names it). */
+  readonly was?: {readonly total: number; readonly by?: string};
   /** The d20 as it counted, with the one its Advantage or Disadvantage left out. */
   readonly d20?: {readonly natural: number; readonly counted?: number; readonly dropped?: number};
   /** The bonus' parts, a bonus die's with what it `rolled`. */
@@ -47,12 +54,27 @@ export function requestBreakdown(request: Request | null | undefined): {parts: P
   return {parts: withRest([...record.parts], request.definition?.modifierTotal ?? null), reasons, ...(record.open ? {open: true} : {})};
 }
 
-/** What a card may tell of a rolled `request`; null without a d20 or a record. */
+const naturalMark = (natural: number, floor = 0): Pick<RollDetails, "natural"> => ((natural === 20) || ((natural === 1) && (floor <= 1)) ? {natural} : {});
+
+/** What anyone who sees the roll sees of it anyway: its dice show its mode, its 1 or 20 and what it took the place of. */
+export function plainDetails({mode, natural, was}: RollDetails): RollDetails | null {
+  return (mode || natural || was) ? {...(mode ? {mode} : {}), ...(natural ? {natural} : {}), ...(was ? {was} : {})} : null;
+}
+
+/** `details` once something set its d20 to `natural` (Portent, Stroke of Luck), for a new `total`. */
+export function replacedDetails(details: RollDetails | null | undefined, natural: number, total: number): RollDetails {
+  const {mode: _mode, natural: _natural, was: _was, d20, floor: _floor, ...rest} = details ?? {};
+  return {...rest, ...naturalMark(natural), ...(d20 ? {d20: {natural}, total} : {})};
+}
+
+/** What a card may tell of a rolled `request`; null without a d20. */
 export function rollDetails(request: Request | null | undefined, result: Result | null | undefined): RollDetails | null {
-  const known = request?.metadata?.d20 ? requestBreakdown(request) : null;
-  if ( !known || !Number.isFinite(result?.natural) ) return null;
+  if ( !request?.metadata?.d20 || !Number.isFinite(result?.natural) ) return null;
   const natural = result!.natural!;
-  const floor = Number(request!.expected?.naturalMinimum) || 0;
+  const floor = Number(request.expected?.naturalMinimum) || 0;
+  const marks: RollDetails = {...((request.rollMode && (request.rollMode !== "normal")) ? {mode: request.rollMode} : {}), ...naturalMark(natural, floor)};
+  const known = requestBreakdown(request);
+  if ( !known ) return plainDetails(marks);
   const [first, ...bonus] = result!.dice ?? [];
   const faces = (first?.results ?? []).filter(entry => !entry.rerolled).map(entry => entry.result ?? 0);
   const dropped = (faces.length === 2) ? faces[1 - Math.max(0, faces.indexOf(natural))] : undefined;
@@ -63,17 +85,40 @@ export function rollDetails(request: Request | null | undefined, result: Result 
     return (at < 0) ? part : {...part, rolled: bonus.splice(at, 1)[0]!.results!.reduce((sum, entry) => sum + (entry.result ?? 0), 0)};
   });
   const total = countedRollTotal(result) as number | null;
-  return {d20: {natural, ...((floor > natural) ? {counted: floor} : {}), ...((dropped === undefined) ? {} : {dropped})}, parts, reasons: known.reasons,
+  return {...marks, d20: {natural, ...((floor > natural) ? {counted: floor} : {}), ...((dropped === undefined) ? {} : {dropped})}, parts, reasons: known.reasons,
     ...((total === null) ? {} : {total}), ...(((total ?? 0) > (result!.total ?? 0)) ? {floor: total!} : {}),
-    ...((request!.metadata?.rollKind === "attack") ? {toHit: true as const} : {}), ...(known.open ? {open: true as const} : {})};
+    ...((request.metadata.rollKind === "attack") ? {toHit: true as const} : {}), ...(known.open ? {open: true as const} : {})};
+}
+
+/** The total a sheet roll's card counted at, for the reroll that takes its place; null for a whispered one, whose reroll may be public. */
+export function replacedTotalOf(message: {whisper?: readonly unknown[]; rolls?: readonly {total?: number}[]; flags?: {wildpath?: {rollDetails?: RollDetails}}} | null | undefined): number | null {
+  return message?.whisper?.length ? null : message?.flags?.wildpath?.rollDetails?.total ?? message?.rolls?.[0]?.total ?? null;
 }
 
 const MODE_KEYS: Readonly<Record<string, string>> = {advantage: "WILDPATH.CHAT.Breakdown.AdvantageFrom", disadvantage: "WILDPATH.CHAT.Breakdown.DisadvantageFrom",
   normal: "WILDPATH.CHAT.Breakdown.CancelledBy"};
 
-/** `details` as the card's HTML: one line, opened in place with the browser's own disclosure. Empty for none. */
-export function rollDetailsHtml(details: RollDetails | null | undefined, {localize, format, escape}: RollWords): string {
-  if ( !details?.d20 || !details.parts ) return "";
+/** What a roll was, in words with an icon: read without colour, and by a screen reader. */
+function marksHtml({mode, natural, was, total}: RollDetails, shownTotal: number | null, {localize, format, escape}: RollWords): string {
+  const mark = (css: string, words: string, icon = "") => `<span class="roll-mark ${css}">${icon && `<i class="fa-solid ${icon}" aria-hidden="true"></i> `}${words}</span>`;
+  const now = total ?? shownTotal;
+  return [
+    (mode === "advantage") ? mark("advantage", escape(localize("WILDPATH.INSPECTOR.Mode.advantage")), "fa-angles-up")
+      : (mode === "disadvantage") ? mark("disadvantage", escape(localize("WILDPATH.INSPECTOR.Mode.disadvantage")), "fa-angles-down") : "",
+    natural ? mark(`natural-${natural}`, escape(format("WILDPATH.CHAT.Breakdown.Natural", {natural: `${natural}`}))) : "",
+    was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${was.total}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", {total: `${now}`}))}`}${
+      was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : ""
+  ].filter(Boolean).join(" ");
+}
+
+/**
+ * `details` as the card's HTML: one line, opened in place with the browser's own disclosure where it has a breakdown. Empty
+ * for none. `shownTotal`: the roll's total on its card.
+ */
+export function rollDetailsHtml(details: RollDetails | null | undefined, words: RollWords, shownTotal: number | null = null): string {
+  const {localize, format, escape} = words;
+  const marks = details ? marksHtml(details, shownTotal, words) : "";
+  if ( !details?.d20 || !details.parts ) return marks && `<p class="wildpath-roll-details">${marks}</p>`;
   const row = (name: string, value: string, css = "") => `<div${css ? ` class="${css}"` : ""}><dt>${escape(localize(name))}</dt><dd>${value}</dd></div>`;
   const {natural, counted, dropped} = details.d20;
   const rows = [
@@ -84,6 +129,6 @@ export function rollDetailsHtml(details: RollDetails | null | undefined, {locali
     ...((details.total === undefined) ? [] : [row(details.toHit ? "WILDPATH.CHAT.Breakdown.ToHit" : "WILDPATH.CHAT.Breakdown.Total", `${details.total}`, "total")])
   ];
   const reasons = (details.reasons ?? []).map(({mode, name}) => `<li>${escape(format(MODE_KEYS[mode] ?? MODE_KEYS.normal!, {name: localize(name)}))}</li>`);
-  return `<details class="wildpath-roll-details"><summary>${escape(localize("WILDPATH.CHAT.Breakdown.Label"))}</summary>`
+  return `<details class="wildpath-roll-details"><summary>${marks && `${marks} `}${escape(localize("WILDPATH.CHAT.Breakdown.Label"))}</summary>`
     + `<dl>${rows.join("")}</dl>${reasons.length ? `<ul>${reasons.join("")}</ul>` : ""}</details>`;
 }

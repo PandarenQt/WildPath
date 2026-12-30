@@ -16,6 +16,7 @@
  *   the card's d20 does not show. shortcut: an initiative roll gets no reroll or "succeed instead", and Combatant#
  *   rollInitiative (one Combatant, no card) gets nothing; upgrade when an initiative offer needs one.
  */
+import {replacedTotalOf} from "../helpers/roll-details.mjs";
 import {claimCard} from "../helpers/chat-card-view-model.mjs";
 import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mjs";
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
@@ -197,7 +198,7 @@ export async function useCardOffer(message: Data, card: CardTest, option: Data, 
     const rollTest = message.flags?.wildpath?.rollTest ?? {};
     await card.actor.rollTest({ability: rollTest.ability ?? null, skill: rollTest.skill ?? null, save: rollTest.save ?? null, rerolled: true,
       rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token,
-      situations: rollTest.situations ?? [], request: rollTest.request ?? null, about: rollTest.about ?? []});
+      situations: rollTest.situations ?? [], request: rollTest.request ?? null, about: rollTest.about ?? [], replaces: replacedTotalOf(message)});
   }
   return true;
 }

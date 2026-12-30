@@ -9,7 +9,7 @@ export function onRollCardRender(message, html) {
     if (!details || (message.isContentVisible === false))
         return;
     const content = html.querySelector?.(".message-content") ?? html;
-    content.insertAdjacentHTML("beforeend", rollDetailsHtml(details, rollWords(globalThis.game?.i18n)));
+    content.insertAdjacentHTML("beforeend", rollDetailsHtml(details, rollWords(globalThis.game?.i18n), message.rolls?.[0]?.total ?? null));
 }
 /**
  * A resolution card's named targets highlight their Token on hover and pan to it on click or Enter/Space

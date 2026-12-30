@@ -326,8 +326,12 @@ side's own feature as "Another creature". `open` marks a roll of a player's crea
 
 `rollDetails` reads the record with the request and the result, so the rows always add up to the rolled total (what no part
 names is "Other rules"). `rollDetailsHtml` draws them as one closed `<details>` below the roll: on the resolution card as part
-of its static content, on a sheet roll's card from `flags.wildpath.rollDetails` as the message is drawn. A card that others
-than GMs read has them only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
+of its static content, on a sheet roll's card from `flags.wildpath.rollDetails` as the message is drawn. Above them stand its marks, which its dice show
+every reader anyway: Advantage or Disadvantage, a natural 1 or 20 that counts as one (typed dice too), and for a reroll the
+total it took the place of with what caused it (`was`). `replacedD20` (`helpers/multiplayer-authority.mjs`) finds that
+earlier d20, and `foldReplaced` leaves its own row off a card only where the same readers see both; a hidden first roll
+leaves no trace. A sheet roll's reroll is told by its caller (`rollTest`'s `replaces`). A card that others
+than GMs read has the rows only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
 Messages from before have no details and look as they did.
 
 ## Future Compatibility

@@ -5,6 +5,7 @@
  * by the active GM alone (its author's own client when no GM is connected), so two clicks at once reroll once. An
  * Action's d20 is offered its reroll by the pipeline instead, before anything is committed.
  */
+import {replacedTotalOf} from "../helpers/roll-details.mjs";
 import {WILDPATH} from "../config.mjs";
 import {claimCard, isRecentRoll} from "../helpers/chat-card-view-model.mjs";
 import {writeInOrder} from "../helpers/crafting.mjs";
@@ -131,7 +132,7 @@ async function reroll(message: RollMessage, actor: RollActor, test: RollTestFlag
     : (await activeGM?.query(INSPIRATION_QUERY, {messageId: message.id, payerUuid: payer.uuid}, {}).catch(() => undefined))?.ok;
   if ( !claimed ) return false;
   await actor.rollTest({ability: test.ability ?? null, skill: test.skill ?? null, save: test.save ?? null, rerolled: true,
-    situations: test.situations ?? [], request: test.request ?? null, about: test.about ?? []});
+    situations: test.situations ?? [], request: test.request ?? null, about: test.about ?? [], replaces: replacedTotalOf(message as never)});
   return true;
 }
 

@@ -12,7 +12,7 @@ import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
-import {rollDetails} from "./roll-details.mjs";
+import {plainDetails, replacedDetails, rollDetails} from "./roll-details.mjs";
 import {poolChanges} from "../resolvers/resource-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
@@ -481,18 +481,24 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       // A d20 set to a number (Stroke of Luck, Portent) rolls nothing: it shows as entered, seen as the roll it replaced.
       // Named by its offer with the new total, as an added die; one whose result alone was decided (Peerless Aim, a success
       // made to fail) says so, as its total stays.
-      if ( !entry.rollResult && Number.isFinite(entry.roll?.total) && previous ) return [...rolls, {requestId: null,
-        type: entry.type ?? null, visibility: previous.visibility, rollerKind: previous.rollerKind,
-        label: added ? {...added, ...(String(entry.type).endsWith("-set-natural") ? {} : {key: "WILDPATH.CHAT.Roll.Decided"})} : (previous.label ?? null),
-        formula: String(previous.formula ?? "").replace(/^\s*\d*d20(?:min\d+)?(?:k[hl]\d*)?/i, String(entry.roll.natural ?? entry.roll.die ?? "")) || (added ? String(entry.roll.total) : null),
+      // What took a d20's place, rolled again (`rerolledBy`: Heroic Inspiration) or set to a number, stands for it on the card.
+      const setTo = String(entry.type).endsWith("-set-natural") ? Number(entry.roll?.natural ?? entry.roll?.die) : null;
+      const replaced = ((setTo !== null) || entry.rerolledBy) ? replacedD20(rolls, entries, index, entry) : {rolls};
+      // The d20 itself, not a die added to it since, which its roller may roll more openly.
+      const own = replaced.before ?? previous;
+      if ( !entry.rollResult && Number.isFinite(entry.roll?.total) && previous ) return [...replaced.rolls, {requestId: null,
+        type: entry.type ?? null, visibility: own.visibility, rollerKind: own.rollerKind,
+        label: added ? {...added, ...((setTo !== null) ? {} : {key: "WILDPATH.CHAT.Roll.Decided"})} : (own.label ?? null),
+        formula: String(own.formula ?? "").replace(/^\s*\d*d20(?:min\d+)?(?:k[hl]\d*)?/i, String(entry.roll.natural ?? entry.roll.die ?? "")) || (added ? String(entry.roll.total) : null),
         // Its floor too (Indomitable Might), so the card shows the total it counted at.
+        ...((setTo !== null) ? {...replaced.row, ...detailsOf(replacedDetails(replaced.before?.details, setTo, countedRollTotal(entry.roll)))} : {}),
         rollResult: {total: entry.roll.total, natural: entry.roll.natural ?? entry.roll.die ?? null,
           ...((Number(entry.roll.totalMinimum) > 1) ? {totalMinimum: Number(entry.roll.totalMinimum)} : {})}}];
       const visibility = rollVisibility(request, entry.rollResult);
       // An added die rolled more openly than its test (a player's public die on a GM's private save) names its offer
       // but never shows the test's total.
       const label = (added && (visibility !== previous?.visibility)) ? {key: added.key, name: added.name} : added;
-      return [...rolls, {
+      return [...replaced.rolls, {
         requestId,
         type: entry.type ?? entry.semanticType ?? null,
         visibility,
@@ -501,6 +507,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         label: label ?? withDealtType(several ? withSaver(rollLabel(request), request) : rollLabel(request), requestId, current.results?.damageResolution),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null,
+        ...(replaced.row ? {...replaced.row, rerolledBy: entry.rerolledBy} : {}),
         ...detailsOf(rollDetails(request, entry.rollResult))
       }];
     }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
@@ -584,6 +591,34 @@ function withDealtType(label, requestId, damageResolution) {
     .filter(component => component?.metadata?.rollRequestId === requestId).map(component => component.damageType));
   const [type] = types;
   return ((types.size === 1) && type) ? {...label, damageType: type} : label;
+}
+
+/**
+ * The d20 that `entry` (at `index`) took the place of, the last its creature rolled: `rolls` with it marked, and what
+ * the new `row` keeps of it, its total with any die added since. Only `rolls` without one.
+ */
+function replacedD20(rolls, entries, index, entry) {
+  const same = other => !other.targetKey || !entry.targetKey || (other.targetKey === entry.targetKey);
+  const at = entries.findLastIndex((other, place) => (place < index) && same(other)
+    && (other.rollRequest?.metadata?.d20 || String(other.type).endsWith("-set-natural")));
+  const before = rolls[at];
+  if ( !before ) return {rolls};
+  const total = entries.slice(at, index).findLast(other => same(other) && Number.isFinite(other.roll?.total))?.roll ?? before.rollResult;
+  return {before, rolls: rolls.with(at, {...before, replacedBy: index}),
+    row: {replaces: {by: index, visibility: before.visibility, rollerKind: before.rollerKind, total: countedRollTotal(total)}}};
+}
+
+/**
+ * The rolls a card shows, a replaced one folded into the roll that took its place (`details.was`): both are seen by the
+ * same readers, or else each stands as it is, with nothing of the hidden one.
+ */
+function foldReplaced(rolls, shown) {
+  const folded = new Set();
+  return rolls.filter(shown).map(({replaces, rerolledBy, ...entry}) => {
+    if ( !replaces || !shown(replaces) || (replaces.total === null) ) return entry;
+    folded.add(replaces.by);
+    return {...entry, details: {...entry.details, was: {total: replaces.total, ...(rerolledBy ? {by: rerolledBy} : {})}}};
+  }).filter(entry => !folded.has(entry.replacedBy));
 }
 
 /** A roll's `details` (roll-details.mts), when it has any. */
@@ -719,8 +754,7 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
     },
-    rolls: normalizeArray(data.rolls)
-      .filter(shown)
+    rolls: foldReplaced(normalizeArray(data.rolls), shown)
       .map(entry => ({
         requestId: entry.requestId ?? null,
         type: entry.type ?? null,
@@ -731,7 +765,7 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
         label: projectRollLabel(entry.label),
         // A floored total is shown as entered: the dice would show the lower roll.
         foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null,
-        ...detailsOf((whole || entry.details?.open) ? entry.details : null)
+        ...detailsOf((whole || entry.details?.open || !entry.details) ? entry.details : plainDetails(entry.details))
       }))
   }, "resolutionResult.broadcast");
 }

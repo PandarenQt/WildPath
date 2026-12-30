@@ -214,6 +214,9 @@
       },
       "Breakdown": {
         "Label": "Breakdown",
+        "Natural": "Natural {natural}",
+        "Was": "Was",
+        "Now": "now {total}",
         "Die": "d20",
         "Dropped": "(dropped {rolled})",
         "CountsAs": "{rolled}, counts as {counted}",

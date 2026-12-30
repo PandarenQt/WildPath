@@ -84,8 +84,16 @@ test("a player's creature's sheet roll has its details on its card; another's on
   };
   const own = await roll(true, "public");
   assert.deepEqual([own.d20.natural, own.parts, own.total], [20, [{name: WILDPATH.ABILITIES.fortitude.label, value: "+3"}], 23]);
-  assert.equal(await roll(false, "public"), null);
+  assert.deepEqual(await roll(false, "public"), {natural: 20}, "only what its dice show anyway");
   assert.equal((await roll(false, "gm")).total, 23);
+});
+
+test("a sheet reroll shows the total it took the place of, and what caused it", async () => {
+  const {posted} = sheetGame({policy: "physical", typed: [{natural: 1}, {natural: 9}]});
+  await hero().rollTest({save: "fortitude", rerolled: true, replaces: 6});
+  await hero().rollTest({save: "fortitude", rerolled: true, rerolledWith: "Indomitable", replaces: 4});
+  assert.deepEqual(posted.map(card => card.flags.wildpath.rollDetails), [{natural: 1, was: {total: 6, by: "WILDPATH.INSPIRATION.Title"}},
+    {was: {total: 4, by: "Indomitable"}}], "a typed natural 1 too");
 });
 
 test("a sheet roll given a Token speaks as it, not a linked Token on the viewed Scene", async () => {
@@ -204,7 +212,7 @@ test("a roll its caller judges at once (Dispel Magic's check, a scroll's) posts 
   const result = await hero().rollTest({ability: "fortitude", judged: true});
   assert.ok(result, "still rolled and returned");
   // No rollTest flag: Heroic Inspiration, Portent and the test offers each read it before offering anything.
-  assert.equal(posted[0].flags.wildpath, undefined);
+  assert.equal(posted[0].flags.wildpath?.rollTest, undefined);
 });
 
 test("a charmed creature gives its charmer alone Advantage on social checks about it", async () => {

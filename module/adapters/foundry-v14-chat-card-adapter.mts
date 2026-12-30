@@ -104,14 +104,15 @@ export function createFoundryV14ChatCardAdapter({
         : !rows.some(row => (row.name === effect.label) && needsImmuneStatus(row, immune))))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
-    const detailsHtml = (details: RollDetails | null | undefined) => (details ? rollDetailsHtml(details, rollWords(foundry.game?.i18n)) : "");
+    const detailsHtml = (details: RollDetails | null | undefined, total: unknown) => (details ? rollDetailsHtml(details, rollWords(foundry.game?.i18n),
+      Number.isFinite(total) ? total as number : null) : "");
     const rollHtml = (await Promise.all(rolls.map((roll, index) => roll.render({flavor: rollFlavor(view.rollLabels[index], foundry.game?.i18n)}))))
-      .map((html, index) => `${html}${detailsHtml(view.rollDetails?.[index])}`).join("");
+      .map((html, index) => `${html}${detailsHtml(view.rollDetails?.[index], view.rolls[index]?.total)}`).join("");
     const actionImg = typeof (action as {img?: unknown}).img === "string" ? (action as {img: string}).img : null;
     // A roll entered by hand says what it is as a Foundry roll does ("Concentration save"). A number an offer added to a
     // test (named, no dice: Guided Strike) reads as the bonus it is ("+10").
     const enteredRolls = view.enteredRolls.map(entry => ({...entry, flavor: rollFlavor(entry.label, foundry.game?.i18n),
-      ...(entry.details ? {detailsHtml: detailsHtml(entry.details)} : {}),
+      ...(entry.details ? {detailsHtml: detailsHtml(entry.details, entry.total)} : {}),
       ...((entry.label?.name && !entry.formula) ? {total: (entry.total < 0) ? `${entry.total}` : `+${entry.total}`} : {})}));
     const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, {...view, enteredRolls, actionImg, rollHtml,
       // A costly Material component, so its table can take it: nothing is charged.

@@ -24,7 +24,7 @@ import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
 import {shownContributionName} from "../helpers/contribution-names.mjs";
 import {rollRecord} from "../adapters/foundry-v14-roll-breakdown.mjs";
 import {signed, statisticParts} from "../helpers/breakdowns.mjs";
-import {rollDetails} from "../helpers/roll-details.mjs";
+import {plainDetails, rollDetails} from "../helpers/roll-details.mjs";
 import {checkText} from "../helpers/recipes.mjs";
 import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
@@ -1536,12 +1536,13 @@ export default class WildPathActor extends Actor {
    * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many,
    * unless it `asks` (a forced march's first save). The result names those that held (`situations`). `request`: the GM's
    * roll request it answers (applications/roll-request.mts), kept on its card with the total for the request to show.
+   * `replaces`: the total of the roll this rerolls, which its card shows beside the new one.
    * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable),
    * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
    * `judged` roll or one rolled to search (`perceived` is that one's).
    */
   async rollTest({ability=null, skill=null, tool=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null}={}) {
+    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null, replaces=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
@@ -1607,9 +1608,10 @@ export default class WildPathActor extends Actor {
     if ( !shown ) return null;
     const {result, roll} = shown;
     const total = countedRollTotal(result);
-    const known = rollDetails(request, result);
-    // On a card others read, only a player's creature's; the GM's for another when the GMs alone get it.
-    const details = (known?.open || ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"))) ? known : null;
+    const known = {...rollDetails(request, result),
+      ...(Number.isFinite(replaces) ? {was: {total: replaces, by: rerolledWith ?? "WILDPATH.INSPIRATION.Title"}} : {})};
+    // On a card others read, where only a player's creature's came from; the GM's for another when the GMs alone get it.
+    const details = (known.open || ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"))) ? known : plainDetails(known);
     const note = [rerolledWith ? game.i18n.format("WILDPATH.TESTOFFER.RerolledWith", {name: rerolledWith})
       : rerolled ? game.i18n.localize("WILDPATH.INSPIRATION.Rerolled") : null,
       (total > result.total) ? game.i18n.format("WILDPATH.ROLL.AtLeast", {total}) : null].filter(Boolean).map(text => `, ${text}`).join("");

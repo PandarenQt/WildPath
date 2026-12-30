@@ -18,7 +18,7 @@ interface TokenOrActor {
 type Hooks = {on(name: string, fn: (message: RollMessage | null, html: HTMLElement) => void): unknown};
 
 /** A roll posted outside an Action (Actor#rollTest), Foundry's own card with its details as data. */
-interface RollMessage {readonly isContentVisible?: boolean; readonly flags?: {wildpath?: {rollDetails?: RollDetails}}}
+interface RollMessage {readonly isContentVisible?: boolean; readonly rolls?: readonly {total?: number}[]; readonly flags?: {wildpath?: {rollDetails?: RollDetails}}}
 
 /**
  * A sheet roll's details below its total, as a resolution card has them in its content; not on one its reader sees no
@@ -28,7 +28,7 @@ export function onRollCardRender(message: RollMessage | null, html: HTMLElement)
   const details = message?.flags?.wildpath?.rollDetails;
   if ( !details || (message!.isContentVisible === false) ) return;
   const content = html.querySelector?.(".message-content") ?? html;
-  content.insertAdjacentHTML("beforeend", rollDetailsHtml(details, rollWords((globalThis as {game?: {i18n: never}}).game?.i18n)));
+  content.insertAdjacentHTML("beforeend", rollDetailsHtml(details, rollWords((globalThis as {game?: {i18n: never}}).game?.i18n), message!.rolls?.[0]?.total ?? null));
 }
 
 /**

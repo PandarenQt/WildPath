@@ -2733,7 +2733,9 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( fail ) return {fail};
   const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
-    rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
+    // Its card row tells what the roll was before, and by what (`rerolledBy`: a name, or Heroic Inspiration's lang key).
+    rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key,
+      rerolledBy: option.name || option.title || "WILDPATH.REASONS.Other"}),
     payment: optionPayment(option, test)};
 }
 
