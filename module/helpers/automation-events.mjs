@@ -210,9 +210,21 @@ export function createTriggerDefinition({
  */
 export const REACTION_POLICIES = Object.freeze(["matters", "ask", "always", "never"]);
 
+/**
+ * What a feature that adds Advantage or Disadvantage just before a d20 can be set to (Lucky: `rollModeOffer` with an `add`).
+ * It could be offered on every roll, so it has two quieter settings of its own: `disadvantage` asks only when its mode would
+ * cancel the one the roll has, `saves` only on saving throws (withRollModeOffers).
+ */
+export const ROLL_ASK_POLICIES = Object.freeze(["matters", "disadvantage", "saves", "ask", "always", "never"]);
+
+/** Whether an Item is offered before d20s to add a mode, so that it has those settings. */
+export function asksBeforeRolls(item) {
+  return [item?.flags?.wildpath?.rollModeOffer ?? []].flat().some(spec => spec?.add);
+}
+
 export function reactionPolicyOf(item) {
   const policy = item?.flags?.wildpath?.reactionPolicy;
-  return REACTION_POLICIES.includes(policy) ? policy : "matters";
+  return (asksBeforeRolls(item) ? ROLL_ASK_POLICIES : REACTION_POLICIES).includes(policy) ? policy : "matters";
 }
 
 /**

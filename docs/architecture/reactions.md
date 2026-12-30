@@ -123,6 +123,10 @@ nothing. After Disengage, leaving provoked nothing.
   its own request, so no one is prompted. This also applies after an earlier reactor declines;
 - `never`: the production reaction provider leaves it out, so its creature does not even watch movement for it.
 
+A feature that adds Advantage or Disadvantage before a d20 (`asksBeforeRolls`: Lucky) has two more, chosen in a window
+(applications/roll-ask.mts) instead of by clicking through: `disadvantage` asks only while the roll has the opposite mode (the
+option's `counters`), and `saves` only on saving throws. An Item without such an offer reads them as `matters`.
+
 `always` is never held back by the test below: it uses the reaction as told, useful or not.
 
 **When it matters (2026-12-30).** `reactionMatters` (resolvers/reaction-relevance.mjs, after Baldur's Gate 3's
