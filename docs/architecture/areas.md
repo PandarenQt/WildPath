@@ -420,7 +420,10 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     the <cage> can't leave it" is `bars {moves: ["voluntary", "forced"], way: "both"}` (Forcecage, gap F3: its bars keep others
     out too; its teleport save is by hand), and in its solid form (`solidForm`: an activity named "Solid ..." or "... Globe",
     also Wall of Force's globe by "Nothing can physically pass through the wall") `attacks` and `unaffected`
-    `{tagsAny: ["attack", "spell"]}` as well, so that nothing is aimed across it either; "Any spell of
+    `{tagsAny: ["attack", "spell", "damage:<each type>"]}` as well, so that nothing is aimed across it either, a dragon's breath
+    included (bars read an Action's damage types whether it is tagged so or not). As such an area appears, a creature only partly in it
+    steps out (`clearEdge`: a placed area whose bars stop `forced` moves both ways; shortcut: always out, though Wall of Force lets its
+    caster pick the side); "Any spell of
     level N or lower cast from outside the <barrier> can't affect anything within it" is `bars {moves: [], way: "in",
     unaffected}` (`spellWardOf`): with "blocks spells of 1 level higher for each spell slot level above N+1" and a
     spell-slot choice, a spell below `{{spell-slot}}` (the choice gets `bindChoice`; an item's cast at a fixed level,
@@ -1097,7 +1100,8 @@ went with it, and the Dagger was back to 75%.
     dispel. The intent carries it as Dispel Magic's area (`dispelArea: {regionId}`); the authority works it out again (range, not
     one only the GM sees, no creature targeted) into `options.aimedArea`, and `reach` then judges that area alone, by
     anything the entry names. With `fields: "reached"` it loses the field nearest its user. shortcut: an attack roll at an area
-    always hits, and an Action whose definition has no range (Passwall) reaches any distance.
+    always hits, and an Action whose definition has no range (Passwall) reaches any distance; one with a `special` range (a smite's
+    damage) none. Without a GM connected it is refused, as only the active GM's client ends the area.
   - **Enough damage.** `damage: N` on an entry: only when the Action rolled at least N of the damage types that meet its
     `actions`, before saves and Resistances; rolled for the wall when it caught no creature.
   - **Layers (2026-12-30).** `layer: "<a trigger's id>"`: the entry ends that trigger alone (its `on` emptied, so the others keep their
@@ -1436,7 +1440,7 @@ nothing while the area is empty and a set for each creature it runs on alone.
     it is. `options.areaMove` is then a list, moved one after another, so a piece an earlier move sprang out is passed by.
   - `detach: {duration?}` (2026-12-30) leaves an area around its creature where it is, with nothing to place: a placed radial area
     from then on over the creature's own space too, growing no more (its clock goes), for `duration` rounds from now, else as
-    long as it would have lasted (Eversmoking Bottle's Close: 100 rounds).
+    long as it would have lasted (Eversmoking Bottle's Close: 100 rounds). Everyone sees it from then on, even if its creature was hidden.
 - **Fixed from the start (2026-12-30).** `persistence.fixed: true` on an emanation makes it so as it is placed: around its caster
   and over its space, and it stays there (Globe of Invulnerability, "An immobile ... Emanation around you").
 - **A free move (2026-12-27, `freeAreaMove`).** "can move the whirlwind up to 20 feet at the start of each of its turns"

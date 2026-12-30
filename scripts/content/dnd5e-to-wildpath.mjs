@@ -9900,8 +9900,9 @@ function chosenTypesChoice(text) {
 const PASSING_THROUGH = /\bprevents creatures other than ([^.]+?) from passing or reaching (through|into) it\b/iu;
 /** Its spells and Ranged or long Reach attacks still cross ("can cast spells or make attacks with Ranged or Reach weapons"). */
 const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]});
-/** What a solid barrier stops besides moves: every attack and spell aimed across it, and an area's effect past it. */
-const SOLID = Object.freeze({attacks: {tagsAny: ["attack", "spell"]}, unaffected: {tagsAny: ["attack", "spell"]}});
+/** What a solid barrier stops besides moves: every attack, spell and damage (a dragon's breath) aimed across it, and an area's effect past it. */
+const THROUGH = Object.freeze({tagsAny: ["attack", "spell", ...DAMAGE_TYPES.map(type => `damage:${type}`)]});
+const SOLID = Object.freeze({attacks: THROUGH, unaffected: THROUGH});
 /** Whether an activity makes the closed form of a barrier its text gives two of: "Create Solid Box" (Forcecage), "Sphere or Globe" (Wall of Force). */
 const solidForm = activity => /\b(?:solid|globe)\b/iu.test(activity?.name ?? "");
 /**
@@ -10449,7 +10450,6 @@ const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (
  * throw" (Earthquake): the save again on its caster's turn (`turnOf: "source"`), for every creature in the area.
  */
 const CASTER_TURN_WORDING = /\bat the (start|end) of each of your turns\b[^.]*?\beach creature\b[^.]*?\bin the area makes? an? \w+ saving throw\b/iu;
-/** "each creature on the ground in the area": the area reaches only those on its ground (an elevation band of 0 to 0). */
 /**
  * An area its text puts on the ground, which so lies flat (`area.height` 0): "covers the ground in a 10-foot square"
  * (Grease), "turn the ground in the area into Difficult Terrain" (Entangle, Black Tentacles), "The ground in a
@@ -10459,6 +10459,7 @@ const LIES_ON_GROUND = /\bcovers the ground in an? \d|\bturns? the ground in (?:
 const GROUND_SHAPES = new Set(["circle", "sphere", "square", "cube"]);
 /** A trap sprung by a step on it ("A creature moves onto a pressure plate", "the pit's lid") or a wire near the ground, not by touch. */
 const SPRUNG_UNDERFOOT = /\b(?:moves|steps|walks) (?:on|onto|across) [^.]*\b(?:pressure plate|lid|trap)\b|\btrip wire is \d+ inch(?:es)? off the ground\b/iu;
+/** "each creature on the ground in the area": the area reaches only those on its ground (an elevation band of 0 to 0). */
 const ON_THE_GROUND = /\bcreatures? on the ground in the area\b/iu;
 
 /** Its text with each inline roll as its formula ("[[/r 1d10 * 10]]": "1d10 * 10"; "[[/damage 50 type=bludgeoning]]": "50 bludgeoning"). */

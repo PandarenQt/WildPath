@@ -250,6 +250,8 @@ test("an area aimed at in place of a creature ends by anything it names, or lose
   assert.deepEqual(offered(ray(["spell"], "fire")), ["webs"], "a Fire Bolt can be aimed at webs");
   assert.deepEqual(offered(ray(["spell:disintegrate"], "force", {range: {type: "ranged", normal: {value: 10, unit: "ft"}}})), [], "out of range");
   assert.deepEqual(offered(ray(["spell:disintegrate"], "force", {targeting: {type: "area"}})), [], "an area Action reaches with its own area");
+  assert.deepEqual(offered(ray([], "fire", {range: {type: "special"}})), [], "a smite's damage, whose range is its weapon's hit, is aimed at no web across the map");
+  assert.deepEqual(offered(ray(["spell:disintegrate"], null, {range: undefined})), ["force"], "one with no range (Passwall) reaches any");
   force.visibility = 1;
   assert.deepEqual(offered(ray(["spell:disintegrate"], "force")), [], "one only the GM sees is not told");
   assert.deepEqual(areasEndedBy(caster, ray(["spell:disintegrate"], "force"), {hidden: true}).length, 1);
@@ -326,9 +328,11 @@ test("an emanation left where it is stands there from then on, its creature in i
   const scene = world([["caster", 400, 400]]);
   const smoke = placed(scene, "smoke", [], {obscures: "heavily", clock: {every: {value: 1, units: "minutes"}, resize: {size: 10, max: 120}}},
     {attached: true, shape: "emanation", size: 5});
+  smoke.visibility = 1;
   await adapter(scene).move({options: {areaMove: {sceneId: "scene", regionId: "smoke", fields: [], detach: {duration: {unit: "round", value: 100}}}}});
   const {area} = smoke.flags.wildpath;
   assert.deepEqual([area.attached, area.shape, area.persistence.clock, area.persistence.duration, smoke.attachment], [false, "radial", null, {unit: "round", value: 100}, {token: null}]);
+  assert.equal(smoke.visibility, 2, "seen by everyone, though its creature was hidden");
   assert.deepEqual(fieldsOf(smoke).sort(), block(3, 3, 3).sort(), "around where its creature stood, that space too");
   Object.assign(scene.tokens.get("caster"), {x: 900, y: 900});
   assert.equal(fieldsOf(smoke).length, 9, "walking off leaves it");

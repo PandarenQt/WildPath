@@ -31,7 +31,7 @@
 - A spell can be aimed at a lasting area it ends: Disintegrate at a Wall of Force, or a Fire Bolt at webs. Use it with nobody targeted and pick the area.
 - Prismatic Wall loses its layers one at a time, from red to violet, each by what its table names. Dispel Magic ends only the violet one.
 - From its fifth turn, Storm of Vengeance makes the ground Difficult Terrain, heavily obscures the area and stops ranged weapon attacks there. Before that it does not.
-- Gust of Wind costs extra movement only when you move closer to its caster. Magic Circle asks whether it keeps the creatures out or in. Forcecage and Wall of Force's globe let nobody through either way, and the globe and the solid box also stop attacks and spells.
+- Gust of Wind costs extra movement only when you move closer to its caster. Magic Circle asks whether it keeps the creatures out or in. Forcecage and Wall of Force's globe let nobody through either way, and the globe and the solid box also stop attacks, spells and breath weapons. A creature only partly inside when they appear is moved out.
 - Concentration kept to the end counts: Flesh to Stone then leaves its target Petrified for good, and a Wall of Stone stays and can no longer be dispelled.
 - Globe of Invulnerability stays where it was cast instead of moving with its caster, and the Eversmoking Bottle has a Close Action that leaves the smoke in place for 10 minutes.
 - A stack of magic ammunition that is not equipped says on your sheet that its magic counts only while it is.

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {areaCreaturesOf, convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {areaCreaturesOf, convertItem, DAMAGE_TYPES, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
@@ -268,10 +268,11 @@ test("a panel wall pushing aside what it appears in blocks, its panels sections 
     target: {template: {type: "sphere", size: "10", units: "ft"}, affects: {}, override: true}}), b: wall("actPanels", "Panels", "1/12", "10")});
   const {persistence} = force.items.find(item => item.name.includes("Panels")).system.definition.area;
   assert.deepEqual([persistence.blocks, persistence.sections, persistence.dispellable, persistence.concentration], [["move"], undefined, false, true]);
-  // Its globe has no panels (Q143): nothing passes its edge, bodies, attacks or spells.
+  // Its globe has no panels (Q143): nothing passes its edge: bodies, attacks, spells or a breath's damage.
+  const through = {tagsAny: ["attack", "spell", ...DAMAGE_TYPES.map(type => `damage:${type}`)]};
   const globe = force.items.find(item => item.name.includes("Globe")).system.definition;
   assert.deepEqual([globe.area.shape, globe.area.size.value, globe.area.persistence.sections, globe.area.persistence.dispellable, globe.area.persistence.bars],
-    ["radial", 10, undefined, false, {moves: ["voluntary", "forced"], way: "both", attacks: {tagsAny: ["attack", "spell"]}, unaffected: {tagsAny: ["attack", "spell"]}}]);
+    ["radial", 10, undefined, false, {moves: ["voluntary", "forced"], way: "both", attacks: through, unaffected: through}]);
   assert.equal(validateActionDefinition(globe).ok, true);
   // Without its push sentence a utility wall stays by hand.
   const plain = spell("Plain Wall", "<p>Each panel has AC 15 and 30 Hit Points per inch of thickness.</p>", {a: wall("actSquare", "Square Panels", "1/2", "10")});

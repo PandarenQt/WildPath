@@ -141,10 +141,10 @@ test("an area's stage begins at its tick: its ground turns difficult and its air
   await tick(1);
   assert.deepEqual(now(), [null, null, 2, 0], "not yet");
   await tick(2);
-  assert.deepEqual(now(), [{types: []}, "heavily", 2, 1]);
+  assert.deepEqual(now(), [{types: [], cost: null, toward: null}, "heavily", 2, 1], "a cost it had before is cleared, as an update would keep it");
   assert.deepEqual([region.behaviors[1].name, region.behaviors[0].id, ran], ["Difficult Terrain", "script", ["inside"]], "its movement cost in the old one's place");
   await tick(3);
-  assert.deepEqual(now(), [{types: []}, "heavily", 2, 1], "once");
+  assert.deepEqual(now(), [{types: [], cost: null, toward: null}, "heavily", 2, 1], "once");
 });
 
 test("an area whose whole duration passes ends, or stays for good when it says so (Wall of Stone)", async () => {

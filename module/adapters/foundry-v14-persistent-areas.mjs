@@ -265,7 +265,7 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
         ...(color === undefined ? {} : { color }),
         shapes: gridShapes(flag.fields, scene),
         // Difficult Terrain costs its movement twice over, or its `cost` times (foundry-v14-terrain.mts); Foundry's ruler shows that too.
-        ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost)] } : {}),
+        ...(flag.difficultTerrain ? { behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost ?? undefined)] } : {}),
         elevation: { bottom: band.bottom, top: band.top },
         ...(origin.level ? { levels: [origin.level] } : {}),
         attachment: { token: attached ? sourceToken.id : null },
@@ -497,7 +497,7 @@ export function areaBarsLanding(token, position, kind, { from, along = [] } = {}
 }
 /**
  * The first lasting area whose `bars.attacks` (or another of its bars' predicates: `bar`, Globe of Invulnerability's
- * `unaffected`) keep `sourceToken` from aiming an Action (`definition`, matched by its actionFacts at `castLevel`) at
+ * `unaffected`) keep `sourceToken` from aiming an Action (`definition`, matched by its reachingFacts at `castLevel`) at
  * `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
  * reverse; "both": either), as its label and that way; null when none. The attacker is judged as barredCrossing judges a
  * mover (who, affects, plane, Unaffected; an area's own anchor never). The creature an attached area surrounds counts as
@@ -518,7 +518,7 @@ export function areaBarsReach(sourceToken, targetToken, definition, { targetFiel
         const actions = flag.persistence?.bars?.[bar];
         if ((actions == null) || !barsHold(flag, sourceToken))
             continue;
-        facts ??= actionFacts(definition, castLevel);
+        facts ??= reachingFacts(definition, castLevel);
         if (!evaluatePredicate(actions, facts).ok)
             continue;
         const way = barredWay(flag.persistence.bars, inside(flag, sourceToken), inside(flag, targetToken));
@@ -613,6 +613,7 @@ function reachingFacts(definition, castLevel, types = (definition.damage ?? []).
 /**
  * The lasting areas an Action with no area of its own ends when aimed at one in place of a creature (Disintegrate at a Wall
  * of Force): within its range of the Token it is used from; with `hidden` those only the GM sees too.
+ * One whose range is a special one (a smite's damage on whom its weapon hit) is aimed at none.
  * shortcut: a definition with no range (a converted Passwall) reaches any distance; upgrade when it keeps its range.
  */
 export function areasEndedBy(token, definition, { hidden = false } = {}) {
@@ -620,7 +621,7 @@ export function areasEndedBy(token, definition, { hidden = false } = {}) {
     if (!token?.parent || ["area", "self"].includes(String(definition.targeting?.type)))
         return [];
     const facts = reachingFacts(definition, null);
-    return areasWithin(token, Number(range?.normal?.value ?? range?.distance?.value ?? Infinity))
+    return areasWithin(token, range ? Number(range.normal?.value ?? range.distance?.value ?? NaN) : Infinity)
         .filter(area => (hidden || !areaHiddenFromPlayers(area)) && !area.flag.pending && endingFor(area.flag, actions => evaluatePredicate(actions, facts).ok));
 }
 /** Every lasting area that reaches within `feet` of a Token's space. */
@@ -828,6 +829,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await raiseWalls(region, token, flag, definition);
         if (flag.persistence.walls === "open")
             await syncOpenedWalls(region);
+        await clearEdge(flag, token.parent);
         // What it holds while in it whatever the save is on each creature it appears around (heldOnly: Spirit Guardians' Half Speed).
         await holdCovered(region, token.parent, flag);
         created.push(...(await answerOnce(region, AREA_EVENTS.CREATED)).filter(Boolean));
@@ -839,6 +841,23 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 await runSourceTriggers(event, token, null, { region, creating: true });
         }
         return region;
+    }
+    /**
+     * A placed area whose edge nothing crosses either way (Forcecage, a globe of force) is left with nobody standing across it:
+     * each creature it bars that is only partly in it steps out, as from a new wall (raiseWalls).
+     * shortcut: always out, though Wall of Force's caster may pick the side; upgrade when a table needs it.
+     */
+    async function clearEdge(flag, scene) {
+        const bars = flag.persistence.bars;
+        if (flag.attached || (bars?.way !== "both") || !bars.moves?.includes("forced"))
+            return;
+        const keys = coveredKeys(flag.fields, flag.topology);
+        const adapter = createFoundryV14TacticalGridAdapter({ scene });
+        for (const token of coveredTokens(flag, scene)) {
+            const { footprint } = adapter.tokenToFootprint(token);
+            if (barsHold(flag, token) && footprint?.fields.some(field => !keys.has(keyOf(field, flag.topology))))
+                await stepOut(token, flag.fields, "forced");
+        }
     }
     /** Each creature an area appears around gets what the area holds on whoever is in it (heldOnly). */
     async function holdCovered(region, scene, flag) {
@@ -2119,7 +2138,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     async function enterStages(region, flag, before, ticks) {
         const stages = (flag.persistence.stages ?? []).filter(({ from }) => (from > before) && (from <= ticks));
         for (const { difficultTerrain, obscures } of stages) {
-            await region.update({ ...(difficultTerrain ? { "flags.wildpath.area.difficultTerrain": { types: [], ...difficultTerrain } } : {}),
+            // Its cost and way are written even when it has none: an update merges into what the area was before.
+            await region.update({ ...(difficultTerrain ? { "flags.wildpath.area.difficultTerrain": { types: [], cost: null, toward: null, ...difficultTerrain } } : {}),
                 ...(obscures ? { "flags.wildpath.area.persistence.obscures": obscures } : {}) }, { wildpath: { areaMove: true } });
             const costs = [...(region.behaviors ?? [])].filter(behavior => behavior.type === "modifyMovementCost").map(behavior => String(behavior.id));
             if (difficultTerrain && costs.length)
@@ -2566,7 +2586,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             "flags.wildpath.area.attached": false, "flags.wildpath.area.anchorTokenId": null, "flags.wildpath.area.persistence.clock": null,
             ...(duration ? { "flags.wildpath.area.persistence.duration": duration, "flags.wildpath.area.createdAt": combat?.round ? combatStart(combat) : null,
                 "flags.wildpath.area.lasted": { at: worldTimeOf(game), seconds: 0 } } : {}),
-            "attachment.token": null, shapes: gridShapes(fields, scene) }, { wildpath: { areaMove: true } });
+            // Seen by everyone, as a placed area is: it no longer goes hidden with its creature (ownAreas).
+            "attachment.token": null, visibility: regionVisibility(null), shapes: gridShapes(fields, scene) }, { wildpath: { areaMove: true } });
         return rehome(region, before, { ...flag, fields, floor, shape, attached: false, anchorTokenId: null });
     }
     /**

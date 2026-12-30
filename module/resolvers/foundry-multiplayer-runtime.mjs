@@ -1322,7 +1322,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const targetingType = configuredTargeting?.type;
   const chosenTargets = (targetingType === "none") ? [] : (area.targetRefs ?? normalizeArray(intent.targetRefs ?? intent.targets));
   // Used with no confirmed target, as its user agreed (Q167 (c)): it is paid for and rolled, and nothing is applied.
-  const untargeted = !authorityAction && !chosenTargets.length && rollsWithoutTarget(definition) && intent.untargeted;
+  const untargeted = !authorityAction && !chosenTargets.length && (rollsWithoutTarget(definition) || Boolean(aimedArea)) && intent.untargeted;
   // A throw (push.thrown: a Kraken's Fling, Q42): the creatures on the ground where it lands are its targets too, after
   // the one thrown, each making its own save; not chosen, so with no cover (Q106 (d) default) and none of its targeting's
   // limits. Its landing is checked again below.
@@ -6005,6 +6005,8 @@ export async function foundryCanCommitLocallyForIntent({intent={}, userId=null, 
     if ( targetActor && !documentOwnedByUser(targetActor, user) ) return false;
   }
   if ( game?.users?.activeGM ) return true;
+  // Only the active GM's client ends a lasting area aimed at (areas.reach, Dispel Magic).
+  if ( intent.dispelArea ) return false;
   const action = await resolveFoundryAction(intent.actionRef ?? intent.actionUuid ?? intent.itemRef ?? intent.itemId, actor, {game, source: intent.source});
   return !action || !needsActiveGM(action, actor, intent.configuration?.choices);
 }

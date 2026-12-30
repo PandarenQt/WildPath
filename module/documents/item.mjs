@@ -149,10 +149,11 @@ async function aimTargets({definition, choices, actor, action, sourceToken, knoc
   const limit = value => ((value == null) ? null : Math.max(1, Math.floor(evaluateValueExpressionNumber(value, {actorSystem}, 1))));
   const count = (type === "single") ? (limit(policy.maxSelections) ?? 1) : limit(policy.maxSelections);
   const orDispel = Boolean(definition.ends?.areas) && (dispelChoices(sourceToken, definition).length > 0);
+  const orArea = !orDispel && (areasEndedBy(sourceToken, aimed, {hidden: game.user?.isGM === true}).length > 0);
   const picked = await pickFoundryTargets({definition: aimed, sourceToken, tokens: () => canvas.tokens?.placeables ?? [], count,
-    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: orDispel || rollsWithoutTarget(definition),
+    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: orDispel || orArea || rollsWithoutTarget(definition),
     ...(orDispel ? {noneHint: "WILDPATH.AIM.ChooseOrEffect"}
-      : areasEndedBy(sourceToken, aimed, {hidden: game.user?.isGM === true}).length ? {noneHint: "WILDPATH.AIM.ChooseOrArea"} : {}),
+      : orArea ? {noneHint: "WILDPATH.AIM.ChooseOrArea"} : {}),
     card: (token, hits) => [{kind: "name", text: action.name}, ...targetLines({actor, action, definition: aimed, castLevel: spentSlotLevel(chosen?.configuration),
       sourceToken, knockOut}, token.document, hits)]});
   if ( !picked ) return null;

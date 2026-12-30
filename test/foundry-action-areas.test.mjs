@@ -1378,6 +1378,52 @@ test("a blocking area (persistence.blocks) pushes the creatures in it aside, the
   assert.deepEqual(scene.walls.map(wall => wall.id), ["hand-drawn", "other-area"], "a hand-drawn wall and another area's stay");
 });
 
+test("Prismatic Wall falls layer by layer to Actions a player aims at it, each only in its turn; one with no roll reaches it too (SRD)", async t => {
+  const {triggers, endsWhenReached, dispellable} = srdItem("prismatic-wall-create-wall-phbsplPrismaticW").system.definition.area.persistence;
+  const {scene, action, intent, player, gm} = lastingAreaFixture(t, {triggers, persistence: {endsWhenReached, dispellable}});
+  for ( const token of scene.tokens ) token.getCenterPoint = () => ({x: token.x + 25, y: token.y + 25});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const aim = async (tags, damageType, value, targeting={type: "single", required: true}) => {
+    action.system.definition = {schemaVersion: 1, id: "action:aimed", label: "Aimed", tags, costs: {allOf: []}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+      targeting, ...(damageType ? {damage: [{id: "d", expression: {type: "constant", value}, damageType}]} : {}), ...(targeting.required ? {} : {ends: {areas: true, spells: "slot"}})};
+    const {resolutionId} = await player.declareActionIntent({...intent, targetRefs: [], untargeted: true, dispelArea: {regionId: scene.regions[0]?.id}});
+    await settled();
+    return [gm.getRecord(resolutionId)?.state.status ?? "refused", scene.regions[0]?.flags.wildpath.area.persistence.triggers.filter(({on}) => on.length).length ?? 0];
+  };
+  const dispel = () => aim(["spell:dispel-magic"], null, 0, {type: "single", required: false});
+  assert.deepEqual(await dispel(), ["refused", 7], "Dispel Magic first");
+  assert.deepEqual(await aim([], "force", 60), ["refused", 7], "the third layer's end before the first's");
+  assert.deepEqual(await aim([], "cold", 24), ["completed", 7]);
+  assert.deepEqual(await aim([], "cold", 25), ["completed", 6]);
+  assert.deepEqual(await aim(["wind"]), ["completed", 5], "a wind that rolls nothing and else needs a target");
+  for ( const [args, left] of [[[[], "force", 60], 4], [[["spell:passwall"]], 3], [[[], "fire", 25], 2], [[["spell:daylight"]], 1]] ) {
+    assert.deepEqual(await aim(...args), ["completed", left]);
+  }
+  assert.deepEqual(await dispel(), ["completed", 0]);
+  assert.deepEqual(scene.regions, []);
+});
+
+test("a barrier nothing crosses either way (Forcecage) leaves no creature across its edge: one partly in it steps out, one wholly in it or that it does not bar stays", async t => {
+  const fields = Array.from({length: 16}, (_, index) => ({x: 3 + Math.floor(index / 4), y: 3 + (index % 4)}));
+  const cage = bars => ({id: "action:cage", label: "Cage", area: {shape: "cube", size: {value: 20, unit: "ft"}, persistence: {bars}}});
+  const both = {moves: ["voluntary", "forced"], way: "both"};
+  const moves = async (bars, x) => {
+    const {scene, areas, sourceToken, targetToken} = walledAreaFixture(t);
+    Object.assign(targetToken, {x, y: 200, width: 2, height: 2, getOccupiedGridSpaceOffsets(data={}) {
+      const [i, j] = [Math.floor((data.x ?? this.x) / 50), Math.floor((data.y ?? this.y) / 50)];
+      return [{i, j}, {i: i + 1, j}, {i, j: j + 1}, {i: i + 1, j: j + 1}];
+    }});
+    await areas.create({options: {persistentArea: {footprint: {topology: "square", fields}, definition: cage(bars),
+      sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+    return targetToken.updates.map(update => [update.data.x, update.operation.wildpath.movementKind]);
+  };
+  assert.deepEqual(await moves(both, 100), [[50, "forced"]], "half in it: out");
+  assert.deepEqual(await moves(both, 150), [], "wholly in it: trapped");
+  assert.deepEqual(await moves({...both, way: "in"}, 100), [], "a ward one may leave pushes nobody");
+  assert.deepEqual(await moves({...both, moves: ["voluntary"]}, 100), [], "nor one only walking is barred by");
+  assert.deepEqual(await moves({...both, who: {equals: {path: "actor.name", value: "Nobody"}}}, 100), [], "nor one it does not bar");
+});
+
 test("a blocking area's walls stand the whole height of its Level: a flier above its band steps out, a creature on another Level stays", async t => {
   const band = {...ICE_WALL, area: {...ICE_WALL.area, persistence: {...ICE_WALL.area.persistence, elevation: {bottom: 0, top: 10}}}};
   for ( const [level, moved] of [["level-1", 1], ["level-2", 0]] ) {

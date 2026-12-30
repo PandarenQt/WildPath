@@ -100,13 +100,39 @@
             "attacks": {
               "tagsAny": [
                 "attack",
-                "spell"
+                "spell",
+                "damage:acid",
+                "damage:bludgeoning",
+                "damage:cold",
+                "damage:fire",
+                "damage:force",
+                "damage:lightning",
+                "damage:necrotic",
+                "damage:piercing",
+                "damage:poison",
+                "damage:psychic",
+                "damage:radiant",
+                "damage:slashing",
+                "damage:thunder"
               ]
             },
             "unaffected": {
               "tagsAny": [
                 "attack",
-                "spell"
+                "spell",
+                "damage:acid",
+                "damage:bludgeoning",
+                "damage:cold",
+                "damage:fire",
+                "damage:force",
+                "damage:lightning",
+                "damage:necrotic",
+                "damage:piercing",
+                "damage:poison",
+                "damage:psychic",
+                "damage:radiant",
+                "damage:slashing",
+                "damage:thunder"
               ]
             }
           },
