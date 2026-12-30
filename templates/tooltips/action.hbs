@@ -1,0 +1,10 @@
+{{!-- An Action, or a slot of a spell (helpers/tooltips.mts). Its name is the button's own, so it is not read again. --}}
+<div class="tip tip-action">
+  <strong class="tip-name" aria-hidden="true">{{name}}</strong>
+  {{#if reason}}<p class="tip-reason"><i class="fa-solid fa-ban" inert></i> {{reason}}</p>{{/if}}
+  {{#each lines as |line|}}
+    <p class="{{#if line.hidden}}for-readers{{/if}} {{#if line.strong}}tip-strong{{/if}}">{{#if line.label}}<span class="tip-label">{{line.label}}:</span> {{/if}}{{line.text}}</p>
+  {{/each}}
+  {{#if text}}<p class="tip-text">{{text}}</p>{{/if}}
+  {{#if hint}}<p class="tip-hint" aria-hidden="true">{{hint}}</p>{{/if}}
+</div>

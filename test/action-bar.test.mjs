@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
+import {tips} from "./fixtures/tips.mjs";
 
 const action = (id, capability) => ({id, type: "action", name: id, img: `icons/${id}.svg`,
   system: {getActivationCost: () => ({allOf: [{capability, amount: 1}]})}});
@@ -127,10 +128,8 @@ test("a cost larger than what is left says how much it needs and how much is lef
   assert.deepEqual(reason("Both"), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.Reaction"}, "what is gone comes first");
   monk.system.pools[0].value = 0;
   assert.deepEqual(reason("Three"), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "Ki"});
-  for ( const [file, data] of [["hud/action-bar", "action.reason"], ["actor/actor-sheet", "item.availability.reasonData"]] ) {
-    const template = readFileSync(new URL(`../templates/${file}.hbs`, import.meta.url), "utf8");
-    assert.ok(template.includes(`need=${data}.need left=${data}.left`), file);
-  }
+  const template = readFileSync(new URL("../templates/actor/actor-sheet.hbs", import.meta.url), "utf8");
+  assert.ok(template.includes("need=item.availability.reasonData.need left=item.availability.reasonData.left"), "and the bar's tooltip below");
 });
 
 test("Legendary Resistance's counter shows its setting: When it matters by default, the creature's own", () => {
@@ -295,7 +294,6 @@ test("a slot too low for what its spell summons is told apart from one that is s
     [["spell-slot.2", 2, "SUMMONS_NOTHING"], ["spell-slot.3", 3, "INSUFFICIENT_RESOURCE"]]], "nor a level it has no slots of");
   const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
   assert.match(template, /\{\{#if slot\.reason\}\}aria-disabled="true"/u);
-  assert.match(template, /localize slot\.reason\.key name=slot\.reason\.name/u);
 });
 
 test("clicking a greyed slot shows why and casts nothing", async t => {
@@ -683,11 +681,20 @@ test("a common action's own `requires` greys it out on the bar as the authority 
 
 /** What the bar's module needs of Foundry, with no Token controlled or listed. */
 function barGlobals(t, {ApplicationV2=class { rendered = false; async render() {} async close() {} }, escapeHTML=text => text, conditions={}}={}) {
-  restoreGlobals(t, "foundry", "game", "canvas", "Hooks", "CONFIG", "document");
+  restoreGlobals(t, "foundry", "game", "canvas", "Hooks", "CONFIG", "document", "window");
   globalThis.foundry = {utils: {escapeHTML}, applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2}}};
   globalThis.Hooks = {on: () => {}};
   globalThis.CONFIG = {WILDPATH: {CONDITIONS: conditions}};
   globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+}
+
+/** The bar's own listeners, by type. */
+async function listening(bar) {
+  const on = {};
+  bar.element = {addEventListener: (type, listener) => { (on[type] ??= []).push(listener); }, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}};
+  Object.getPrototypeOf(bar.constructor.prototype)._onFirstRender ??= async () => {};
+  await bar._onFirstRender({}, {});
+  return on;
 }
 
 test("a controller's bar lists the Actions its summons take at its cost; a summon's own bar leaves them out (Q99 (h))", async t => {
@@ -760,7 +767,7 @@ test("a crew member's bar lists the vehicle's own Actions, not its cargo or what
 
 test("known defenses show on an Action that deals damage or applies a condition, not on one that does neither", async t => {
   barGlobals(t, {conditions: {paralyzed: {id: "paralyzed", name: "Paralyzed", img: ""}}});
-  const ogre = {id: "ogre", uuid: "Actor.ogre", effects: [], getDamageProfile: () => ({immunities: [], resistances: [], vulnerabilities: []}),
+  const ogre = {id: "ogre", uuid: "Actor.ogre", toObject: () => ({system: {}}), effects: [], getDamageProfile: () => ({immunities: [], resistances: [], vulnerabilities: []}),
     getConditionImmunities: () => ["paralyzed"]};
   globalThis.game = {user: {isGM: true, targets: [{document: {id: "o", name: "Ogre", actor: ogre}}]},
     i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`, has: () => false}};
@@ -770,15 +777,17 @@ test("known defenses show on an Action that deals damage or applies a condition,
     definition: {costs: {allOf: [{capability: "action", amount: 1}]}, ...definition}}});
   const system = creature().system;
   const hero = {uuid: "Actor.hero", name: "Hero", isOwner: true, effects: [], system, toObject: () => ({system}), items: withGet([
-    item("strike", {damage: [{formula: "1d8", type: "slashing"}]}), item("hold", {effects: [{type: "condition", conditionId: "paralyzed"}]}),
+    item("strike", {damage: [{id: "d", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing"}]}), item("hold", {effects: [{type: "condition", conditionId: "paralyzed"}]}),
     item("look", {})])};
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
   const bar = new WildPathActionBar();
   bar.actor = hero;
-  const actions = (await bar._prepareContext()).groups.flatMap(group => group.actions);
-  assert.deepEqual(actions.filter(action => ["strike", "hold", "look"].includes(action.id)).map(action => [action.id, Boolean(action.known)]),
-    [["strike", true], ["hold", true], ["look", false]]);
-  assert.match(actions.find(action => action.id === "hold").known, /Ogre/u);
+  await bar._prepareContext();
+  const {pointAt} = await tips();
+  const on = await listening(bar);
+  const known = id => pointAt(on, {tip: "action", itemId: id}).lines.filter(({text}) => /Ogre/u.test(text)).length;
+  for ( const entry of hero.items ) Object.assign(entry.system.definition, {schemaVersion: 1, id: entry.id, label: entry.id});
+  assert.deepEqual(["strike", "hold", "look"].map(known), [1, 1, 0]);
 });
 
 test("a pack's free Move is on its caster's bar, enabled once the caster has moved on its own turn, once (Q33)", async t => {
@@ -1024,7 +1033,7 @@ test("the bar has End Turn on its creature's own turn only, and it is the turn o
   assert.deepEqual([pressed.length, await drawn()], [1, null], "it is redrawn instead");
 });
 
-test("an item's name with angle brackets is escaped in the bar's tooltips, and plain on its button", async t => {
+test("an item's name with angle brackets is as it is on its button and to its tooltip, whose template escapes it", async t => {
   const escapeHTML = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   barGlobals(t, {escapeHTML});
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
@@ -1032,16 +1041,50 @@ test("an item's name with angle brackets is escaped in the bar's tooltips, and p
   const items = [action("Flask <full>", "action"), {...action("Sip", "action"), flags: {wildpath: {grantedBy: "vial"}}}, vial];
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?names");
   const bar = new WildPathActionBar();
-  bar.actor = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)})};
+  bar.actor = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)}), toObject: () => ({system: creature().system})};
   bar.actor.effects = [{id: "e", name: "Flask <full>", img: "flask.svg", flags: {wildpath: {conditionEffect: {conditionId: "flask"}}}}];
   const context = await bar._prepareContext();
-  assert.deepEqual(context.conditions.map(({name, tooltipName}) => [name, tooltipName]), [["Flask <full>", "Flask &lt;full&gt;"]]);
   const actions = context.groups.flatMap(group => group.actions);
   const [flask, sip] = ["Flask <full>", "Sip"].map(id => actions.find(entry => entry.id === id));
-  assert.deepEqual([flask.label, flask.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
-  assert.deepEqual(sip.reason, {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: "Vial &lt;red&gt;", by: ""});
-  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
-  assert.doesNotMatch(template, /data-tooltip="(?:\{\{action\.label|[^"]*condition\.name)/u);
+  assert.equal(flask.label, "Flask <full>");
+  assert.equal(sip.reason.name, "Vial <red>");
+  const {pointAt} = await tips();
+  const on = await listening(bar);
+  assert.equal(pointAt(on, {tip: "action", itemId: "Flask <full>"}).name, "Flask <full>");
+  assert.equal(pointAt(on, {tip: "condition", conditionId: "e"}).conditions[0].name, "Flask <full>");
+  for ( const file of ["hud/action-bar", "tooltips/action", "tooltips/item", "tooltips/condition", "tooltips/roll"] ) {
+    const template = readFileSync(new URL(`../templates/${file}.hbs`, import.meta.url), "utf8");
+    assert.doesNotMatch(template, /\{\{\{|data-tooltip="(?:\{\{action\.label|[^"]*condition\.name)/u, file);
+  }
+});
+
+test("a weapon action's button has a tooltip of its own, which tells a player nothing of an unidentified weapon's numbers", async t => {
+  const {WILDPATH} = await import("../module/config.mjs");
+  barGlobals(t);
+  Object.assign(globalThis.CONFIG.WILDPATH, WILDPATH);
+  const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const text = key => String(key).split(".").reduce((value, part) => value?.[part], en) ?? key;
+  globalThis.game = {user: {isGM: false, targets: []}, actors: [], settings: {get: (_scope, key) => ((key === "weaponActions") ? "characters" : null)},
+    i18n: {localize: text, format: (key, data) => text(key).replace(/\{(\w+)\}/gu, (_all, name) => data?.[name]), has: () => false}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const sword = {...srdItem("longsword-phb"), id: "sword"};
+  sword.system.getActivationCost = () => sword.system.definition.costs;
+  const system = {...creature().system, abilities: {might: {value: 16}, agility: {value: 10}}, training: {weapons: ["simple", "martial"], masteries: []},
+    pools: [{id: "weapon-action.bleed", label: "Bleeding Cut", value: 1, max: 1}]};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?weapon");
+  const bar = new WildPathActionBar();
+  bar.actor = {id: "hero", uuid: "Actor.hero", type: "character", name: "Hero", isOwner: true, effects: [], system, toObject: () => ({system}),
+    items: Object.assign([sword], {get: id => ((id === "sword") ? sword : undefined)})};
+  await bar._prepareContext();
+  const {pointAt} = await tips();
+  const on = await listening(bar);
+  const read = () => pointAt(on, {tip: "action", itemId: "common-weapon:bleed:sword"});
+  assert.match(read().name, /Bleeding Cut/u);
+  assert.match(read().lines.map(({text}) => text).join("\n"), /1d8/u);
+  sword._source = {system: {identified: false, unidentified: {name: "Old sword"}}};
+  assert.deepEqual(read().lines ?? [], []);
+  game.user.isGM = true;
+  assert.match(read().lines.map(({text}) => text).join("\n"), /1d8/u, "the GM reads it");
 });
 
 test("pointing at an Action adds what it would do to each target, and a slot's button the same with the concentration it ends", async t => {
@@ -1068,29 +1111,33 @@ test("pointing at an Action adds what it would do to each target, and a slot's b
   const bar = new WildPathActionBar();
   bar.actor = hero;
   await bar._prepareContext();
-  const listeners = {};
-  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}};
-  Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
-  await bar._onFirstRender({}, {});
-  const tooltip = (dataset, disabled=null) => {
-    const button = {dataset, getAttribute: () => disabled, closest: () => null};
-    listeners.pointerover[0]({target: {closest: selector => (selector.includes(".bar-") ? button : null)}});
-    return button.dataset.tooltip;
-  };
-  const shown = tooltip({itemId: "bolt", tooltip: "Bolt"});
+  const {pointAt} = await tips();
+  const on = await listening(bar);
+  const read = dataset => pointAt(on, {tip: "action", ...dataset});
+  const tooltip = dataset => { const {name, reason, lines} = read(dataset); return [name, reason, ...lines.map(({text}) => text)].filter(Boolean).join("\n"); };
+  const shown = tooltip({itemId: "bolt"});
   assert.match(shown, /2~12 Fire \(2d6\)/u);
-  assert.match(shown, /<br>Imp &amp; Co: 1~6 Fire if it fails<br>Imp &amp; Co: 0 Fire if it succeeds<br><strong>Imp &amp; Co: Could kill it<\/strong>$/u);
-  assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt<br>No Action left"}, "true"), /Imp/u, "one that can't be used does nothing to anyone");
+  assert.match(shown, /\nImp & Co: 1~6 Fire if it fails\nImp & Co: 0 Fire if it succeeds\nImp & Co: Could kill it$/u);
+  assert.equal(read({itemId: "bolt"}).lines.at(-1).strong, true);
+  system.resources.action.value = 0;
+  await bar._prepareContext();
+  const spent = read({itemId: "bolt"});
+  assert.equal(spent.reason, "No Action left");
+  assert.doesNotMatch(tooltip({itemId: "bolt"}), /Imp/u, "one that can't be used does nothing to anyone");
+  system.resources.action.value = 1;
+  await bar._prepareContext();
   const [one] = game.user.targets;
   game.user.targets = Array.from({length: 40}, (_, index) => ({document: {...one.document, id: `i${index}`}}));
-  const crowd = tooltip({itemId: "bolt", tooltip: "Bolt"});
+  const crowd = tooltip({itemId: "bolt"});
   assert.equal(crowd.match(/if it fails/gu).length, 12, "a crowd does not fill the screen");
-  assert.match(crowd, /<br>More targets not shown: 28$/u);
+  assert.match(crowd, /\nMore targets not shown: 28$/u);
   game.user.targets = [one];
   game.user.isGM = false;
-  assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
-  const slot = tooltip({itemId: "bless", tooltip: "Level 1 spell slot", choiceId: "spell-slot", optionId: "spell-slot.1"});
-  assert.match(slot, /^<strong>Level 1 spell slot<\/strong>.*Ends your concentration on Haste\.$/u);
+  await bar._prepareContext();
+  assert.doesNotMatch(tooltip({itemId: "bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
+  const [{choiceId, optionId}] = (await bar._prepareContext()).groups.flatMap(({actions}) => actions).find(({id}) => id === "bless").slots;
+  const slot = tooltip({itemId: "bless", choiceId, optionId});
+  assert.match(slot, /^Spell Slots\n[^]*Ends your concentration on Haste\.$/u);
 });
 
 test("a counter shows the Actions it pays for, usable or not: either cost, a choice's added cost and the points an amount is paid with", () => {
@@ -1190,7 +1237,7 @@ test("what blocks a counter or a slot is escaped in the tooltip only, and a pool
   const {by, tooltipBy} = resources.find(({id}) => id === "economy.bonus-action").cap;
   assert.deepEqual([by, tooltipBy], ["Ogre <x>", "Ogre &lt;x>"], "a screen reader's text is no HTML");
   const entry = id => groups.flatMap(group => group.actions).find(view => view.id === id);
-  assert.equal(entry("bless").slots[0].reason.by, "Ogre &lt;x>");
+  assert.equal(entry("bless").slots[0].reason.by, "Ogre <x>", "its tooltip's template escapes it");
   assert.deepEqual([entry("Kick").costs, entry("Kick").spends, entry("Leap").lacks], ["ki%20points", "ki%20points", "ki%20points"]);
   const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
   assert.match(template, /data-tooltip="[^\n]*by=resource\.cap\.tooltipBy\}\}<br>/u);
@@ -1236,6 +1283,11 @@ test("each bar button is marked with what of the turn it takes: the counter it s
   Object.assign(hero.system.resources, {action: {value: 0, max: 1}, bonus: {value: 0, max: 1}});
   const spent = marks();
   assert.deepEqual([spent.Strike[0], spent.Jab[0], spent.Either[0]], ["action", "bonus-action", "bonus-action"], "a greyed one keeps its mark");
+  // One a rule forbids (Silenced, Transformed) can be paid for, and still isn't free.
+  const barred = {...creature(), forbiddingRule: () => ({name: "Silenced", reason: "WILDPATH.REFUSAL.Forbidden"})};
+  barred.items = [{...items[0], system: {...items[0].system, definition: {id: "strike"}}}];
+  const [strike] = actionBarContext({actor: barred, conditions}).groups[0].actions;
+  assert.deepEqual([strike.enabled, strike.takes.kind], [false, "action"]);
   const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
   assert.match(template, /aria-label="\{\{action\.label\}\}\{\{#if action\.takes\}\} \(\{\{localize action\.takes\.label\}\}\)/u);
 });
@@ -1257,7 +1309,8 @@ test("every setting that is read has a button: on its Action, else on its own am
   named.system = {...named.system, definition: {id: "named-action"}};
   const items = [withRules(action("Smite", "bonus-action"), trigger({kind: "reaction", event: "attack.hit"})), action("Strike", "action"), named,
     {...feature("foretelling"), flags: {wildpath: {portentDice: 2, reactionPolicy: "never"}}},
-    {...feature("luck"), flags: {wildpath: {rollModeOffer: {tests: ["save"], add: "advantage"}}}},
+    {...feature("luck"), flags: {wildpath: {rollModeOffer: {tests: ["save"], side: "self", add: "advantage"}}}},
+    {...feature("rune"), flags: {wildpath: {rollModeOffer: {tests: ["save"], side: "both", others: true, add: "advantage"}}}},
     feature("ward", trigger({kind: "reaction", action: {}})), feature("forced", trigger({kind: "reaction", action: {}, policy: "always"})),
     // A save its own hit brings (a Ghoul's Claw) is nobody's choice: no toggle.
     withRules(action("Claw (save)", "action"), trigger({kind: "reaction", event: "attack.hit", policy: "always"})),
@@ -1267,9 +1320,9 @@ test("every setting that is read has a button: on its Action, else on its own am
   const groups = actionBarContext({actor: {...creature(), items}, conditions}).groups;
   assert.deepEqual(groups.map(group => group.id), ["action", "bonus-action", "reaction"]);
   const policies = Object.fromEntries(groups.flatMap(group => group.actions.map(entry => [entry.id, entry.policy?.id])));
-  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", luck: "matters", ward: "matters", recovery: "matters"});
+  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", luck: "disadvantage", rune: "matters", ward: "matters", recovery: "matters"});
   assert.deepEqual(groups[2].actions.map(entry => [entry.id, entry.setting, entry.img]),
-    [["foretelling", true, "foretelling.svg"], ["luck", true, "luck.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
+    [["foretelling", true, "foretelling.svg"], ["luck", true, "luck.svg"], ["rune", true, "rune.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
   assert.deepEqual(actionBarContext({actor: {...creature(), items}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups
     .flatMap(group => group.actions).filter(entry => entry.setting), [], "not on its controller's bar");
   // Its click changes that Item's setting.
@@ -1293,14 +1346,21 @@ test("every setting that is read has a button: on its Action, else on its own am
     const answer = new FormData();
     answer.set("policy", picked);
     return answer; }};
-  const press = () => WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "luck"}, closest: () => null});
+  const press = (event={detail: 1}) => WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, event, {name: "policy:reaction:luck", dataset: {itemId: "luck"}, closest: () => null});
   await press();
   assert.equal(written.length, 1);
+  // Opened with a key, it gives the keyboard back to the toggle.
+  let focused = null;
+  Object.defineProperty(bar, "element", {value: {querySelector: selector => ({dataset: {}, focus() { focused = selector; }, matches: () => true})}});
+  await press();
+  assert.equal(focused, null, "a click keeps the canvas keys");
+  await press({detail: 0});
+  assert.equal(focused, '[name="policy:reaction:luck"]');
   picked = "saves";
   await press();
   assert.deepEqual(written[1], ["wildpath", "reactionPolicy", "saves"]);
   assert.deepEqual([...dialogs[0].content.matchAll(/value="(\w+)"/gu)].map(([, id]) => id), [...ROLL_ASK_POLICIES]);
-  assert.match(dialogs[0].content, /value="matters" checked/u);
+  assert.match(dialogs[0].content, /value="disadvantage" checked/u, "asks only to cancel until it is set");
   for ( const id of ROLL_ASK_POLICIES ) assert.deepEqual(Object.keys(lang.WILDPATH.ROLLASK[id]), ["Name", "Hint", "Set"]);
   const shown = policy => actionBarContext({actor: {...creature(), items: [{...items[4], flags: {wildpath: {...items[4].flags.wildpath, reactionPolicy: policy}}}]}, conditions})
     .groups.flatMap(group => group.actions)[0].policy;

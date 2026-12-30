@@ -5,7 +5,7 @@
       {{#each turns as |turn|}}
         <li class="carousel-turn {{#if turn.active}}active{{/if}} {{#if turn.defeated}}defeated{{/if}} {{#if turn.hidden}}concealed{{/if}} {{#if turn.acted}}acted{{/if}} {{#if turn.frame}}shared shared-{{turn.frame}}{{/if}}"
             data-combatant-id="{{turn.id}}">
-          <button type="button" name="pan:{{turn.id}}" data-action="pan" data-tooltip-text="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
+          <button type="button" name="pan:{{turn.id}}" data-action="pan" data-tip="creature" data-tooltip-text="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
           {{#if turn.img}}<img src="{{turn.img}}" alt="" width="48" height="48">{{/if}}
           {{#if turn.waiting}}<span class="turn-waiting" role="img" aria-label="{{localize "WILDPATH.CAROUSEL.Waiting"}}" data-tooltip="{{localize "WILDPATH.CAROUSEL.WaitingHint"}}"><i class="fa-solid fa-hourglass-half" inert></i></span>
           {{else if turn.acted}}<span class="turn-waiting" role="img" aria-label="{{localize "WILDPATH.CAROUSEL.Acted"}}" data-tooltip="{{localize "WILDPATH.CAROUSEL.Acted"}}"><i class="fa-solid fa-check" inert></i></span>{{/if}}
@@ -19,7 +19,7 @@
             <span class="turn-conditions">
               {{#each turn.conditions as |condition|}}
                 <img src="{{condition.img}}" alt="{{localize condition.name}}" width="16" height="16"
-                     data-tooltip="<strong>{{condition.tooltipName}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">
+                     data-tip="condition" data-condition-id="{{condition.id}}" data-tooltip-text="{{localize condition.name}}">
               {{/each}}
             </span>
           {{/if}}

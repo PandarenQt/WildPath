@@ -51,7 +51,7 @@ async function turn(t, data, {others={witch: 4}, answer=true, gm=true, lands=fal
   setGlobals(t, {game, ui: {notifications: {warn: text => notices.push(text.split(" ")[0])}}, fromUuidSync: uuid => scene.tokens.map(({actor}) => actor).find(actor => actor.uuid === uuid) ?? null,
     foundry: {utils: {escapeHTML: text => text, randomID: () => "roll"}, dice: {Roll: {fromData: data => data}}},
     ChatMessage: {getSpeaker: ({token}) => token.id, create: async (message, options) => told.push([message.content, options.messageMode ?? "public"])}});
-  const turns = createFoundryForcedTurns({game, logger: {warn: () => {}}, coordinator: {declareActionIntent: async intent => {
+  const turns = createFoundryForcedTurns({game, logger: {warn: () => {}}, coordinator: {runActionIntent: async intent => {
     did.push([intent.actionRef, intent.targetRefs[0].tokenId]);
     return {ok: true};
   }}, use: async (token, action) => {
@@ -97,6 +97,16 @@ test("a fast creature uses all its movement, its Token read a few times and not 
   }});
   assert.equal(did[0].length, 25, "24 fields, 120 feet");
   assert.ok(reads < 20, `read ${reads} times`);
+});
+
+test("a move still being drawn counts as made", async t => {
+  const {notices, brute} = await turn(t, {move: "away", forced: true}, {before: ({brute}) => {
+    // As in Foundry: the Token's own x follows its animation, what is stored is there at once.
+    let stored = {x: brute.x, y: 0, elevation: 0};
+    Object.defineProperty(brute, "_source", {get: () => stored});
+    brute.move = async path => { stored = {...stored, x: path.at(-1).x}; return true; };
+  }});
+  assert.deepEqual([notices, brute.x, brute._source.x < 0], [[], 0, true]);
 });
 
 test("it never flees off the map", async t => {

@@ -63,6 +63,28 @@ was not outlined, since the authority does not target it either. Escape cancelle
     shows only its header (2026-12-28).
   - Every button's tooltip names it, with its odds below when there are any.
 
+**Two levels of tooltip (2026-12-30, U17).** An element marked `data-tip` has a tooltip of Wild Path's own, over Foundry's
+TooltipManager, which is neither replaced nor changed.
+- **When.** `describeTooltips` (`module/applications/tooltips.mts`) writes `data-tooltip-html` as the element is pointed at or focused,
+  before Foundry's own listener shows it. Nothing is worked out as a row or button is drawn; `data-tooltip-text` is what it says until then.
+- **What.** One view model a kind (`module/helpers/tooltips.mts`) and one template a kind (`templates/tooltips/`), which escapes every name:
+  - `actionTip`: an Action or a slot (the bar, the sheet's rows). Short: why it can't be used, cost, range, attack or save, damage, odds, warnings;
+    for one without such numbers the start of its text. Full: duration, materials, what gives the odds their Advantage, its text.
+  - `itemTip`: gear and features on the sheet. Short: slot, armor, stage and the start of the text. Full: weight, price, metal and the text.
+  - `conditionTip`: a condition (the bar, the sheet, the turn order, the party frame), or a whole portrait with the creature's name. Short:
+    the rules summary (on a portrait the names alone) and the time left. Full: every summary, and what gave the effect (`effectSourceName`).
+  - `rollTip`: a number of the sheet. Short: its parts (`breakdowns.mts`). Full: what gives that check or save Advantage or Disadvantage.
+- **Which level.** The client setting `tooltipDetail` (short by default); the keybinding `tooltipDetails` (X) shows the full level while held.
+  Foundry runs no keybinding while a button has the focus, so the key is also heard on the window then (a detached one too), never in a text field.
+  It is let go wherever the focus is by then. A tooltip just left is not opened again by the key: nothing would close it.
+- **Gone.** One the keyboard opened closes once its button is gone (`closeOrphan` in `hud-focus.mts`); under the pointer, Foundry sees to it.
+  What an element told is worked out anew each time it is pointed at, and taken away when there is nothing more to tell.
+- **Screen readers** read both levels at once: what waits for the full level is hidden from the eye alone (`for-readers`). What the element's own
+  name says is `aria-hidden` in the tooltip, so it is not read twice. Only the description's text waits for them too.
+- **Not told.** A player's unidentified Item: its shown name and text only, no numbers, price or odds. Secret sections of a text: to no one.
+  A passage in a tagged language: to the GM alone. What gave an effect: to the GM, and to the creature's owner when a player's creature gave it.
+- **Not changed.** Chat cards have no tooltips: Breakdown opens in place. Counters, hints and settings keep Foundry's plain ones.
+
 Live: Player1's bar showed Prone's summary on hover, and the common actions as a row of icons.
 
 **Spells by level, items, and slots on the button (2026-10-15, after Baldur's Gate 3).**
@@ -325,14 +347,14 @@ Live (two browsers, 14.369):
 - **Who:** `partyMembers` (the party a Party Rest, the landing page and XP use), in the sidebar's order. Below each, the creatures on the viewed Scene it
   controls (`system.companion.controllers`) that this user owns.
 - **Disclosure:** as the carousel and the landing page. Names, portraits and conditions are everyone's; Hit Points, death saves and
-  concentration (its marker among the effects too) only the owner's and the GM's. A creature of an unlinked Token has that Token's name.
+  concentration (its marker among the effects too) only the owner's and the GM's. The turn order alone shows an ally's concentration (owner, 2026-12-30). A creature of an unlinked Token has that Token's name.
 - **Concentration** comes from the creature's own markers (`ownConcentrationViews`), so no other creature is asked.
 - **Updates:** the list of creatures is kept (`roster`) and looked for again only when who is in it may have changed: an Actor made, deleted, given or
   taken, a companion's controllers, a user's role, a Token on or off the viewed Scene, another Scene. Any other change draws it only when it is one of theirs.
 - **Commands:** `goToToken` (`hud-focus.mts`), as the carousel's. While `isPicking()`, `pickAt(token)` (`area-placement.mts`) is the aim's next click: the same
   `accept` and `take`, on that Token even where another lies over it. For an area or a landing it is a click on the Token's middle.
-- **Placement:** inside Foundry's `#ui-left-column-2`, under the Scene navigation, so it moves with the tools' columns and has their scale. Its bottom margin is the
-  action bar's greatest height. It writes where it ends to `--wp-party-right`, and the carousel, which is centred, keeps clear of that on both sides.
+- **Placement:** inside Foundry's `#ui-left-column-2`, under the Scene navigation, so it moves with the tools' columns and has their scale. Its bottom margin clears
+  Foundry's list of players, or, where the action bar could reach under it (a low screen with a large Interface Scale), the bar's greatest height. It writes where it ends to `--wp-party-right`, and the carousel, which is centred, keeps clear of that on both sides.
 - **Settings:** `partyFrame` (client); folded is `party` among `foldedBarGroups`. The landing page hides it, as it shows the party itself.
 
 ## Character Sheet (M6, 2026-10-14)

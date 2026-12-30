@@ -286,7 +286,8 @@ and wherever a part of it is named after the Item (`withHiddenName`); definition
 carries goes through `carriedAction` for the same, its label keeping its bracketed part so two options stay apart
 ("Old Sword (Cut Off a Head)"). Of two alike objects, `otherForms` pairs rows by their order on the creature. A player's client
 also shows its pools under that name (`WildPathActor#hiddenPoolNames`; the stored label stays), and its sheet of the Item
-has only the Description tab. Its image, its numbers in tooltips, and an effect that landed before it was hidden still show.
+has only the Description tab. Its tooltips give its shown name and text alone
+(`#describe` in action-bar.mts, `itemActionLines`, `gearFacts`). Its image, the odds on its bar button, and an effect that landed before it was hidden still show.
 
 ## Ammunition (2026-10-21)
 

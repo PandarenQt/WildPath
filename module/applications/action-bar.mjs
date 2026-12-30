@@ -1,4 +1,4 @@
-import { actionBarContext, idList, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut } from "../helpers/action-bar-context.mjs";
+import { actionBarContext, idList, knocksOut, knownDefensesLines, toggleKnockOut } from "../helpers/action-bar-context.mjs";
 import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction, commonActionRules } from "../helpers/common-actions.mjs";
@@ -14,13 +14,16 @@ import { mountOf } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
 import { actionDefinitionFromAction, controllerPaid, startsConcentration } from "../helpers/action-definitions.mjs";
 import { concentrationViews, endConcentration } from "../adapters/foundry-v14-concentration.mjs";
-import { concentrationLimit } from "../helpers/effect-sources.mjs";
+import { concentrationLimit, unidentifiedName } from "../helpers/effect-sources.mjs";
+import { actionTip, conditionTip } from "../helpers/tooltips.mjs";
+import { effectSourceName } from "../helpers/effect-views.mjs";
 import { actionLines, firstConfigured } from "../adapters/foundry-v14-prompt-adapter.mjs";
 import { foundryActorSystemSnapshot } from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import { namedOutcomes } from "./token-card.mjs";
 import { isPicking } from "./area-placement.mjs";
 import { movementAfterPath, watchPlannedPath } from "./token-ruler.mjs";
-import { followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
+import { focusByKeyboard, followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
+import { descriptionOf, describeTooltips } from "./tooltips.mjs";
 const globals = globalThis;
 /** The whole bar's entry among the folded groups: folded, it leaves the board free (a small screen). */
 const WHOLE_BAR = "bar";
@@ -29,6 +32,8 @@ const foldedGroups = () => (globals.game.settings?.get("wildpath", "foldedBarGro
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** The creatures controlling it (a summon's caster, a companion's): those who pay its `controllerCosts` (companions.md). */
 const controllersOf = (creature) => creature?.system?.companion?.controllers ?? [];
+/** An Action on the bar, by the creature whose it is when that is not the shown one. */
+const shownKey = (hostUuid, id) => `${hostUuid ?? ""}|${id ?? ""}`;
 /** Whether the turn order's End Turn waits for its second click. */
 let endTurnAsks = false;
 /** The bar's End Turn: only on the shown creature's own turn, for a user who may end it (as the turn order's); null for none. */
@@ -50,7 +55,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         tag: "aside",
         window: { frame: false, positioned: false },
         actions: { use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-            endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, onlyResource: WildPathActionBar.#onOnlyResource, foldBar: WildPathActionBar.#onFoldBar, endTurn: WildPathActionBar.#onEndTurn }
+            endConcentration: WildPathActionBar.#onEndConcentration,
+            // A touch screen never hovers: a tap on a condition opens its tooltip.
+            explain: (_event, target) => globals.game.tooltip?.activate(target), knockOut: WildPathActionBar.#onKnockOut, onlyResource: WildPathActionBar.#onOnlyResource, foldBar: WildPathActionBar.#onFoldBar, endTurn: WildPathActionBar.#onEndTurn }
     };
     static PARTS = { bar: { template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: ["", ".bar-groups"] } };
     /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
@@ -73,9 +80,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         if (sustained?.actor !== actor)
             sustained = { actor, entries: sustainedEffects(actor, globals.game) };
         const concentrations = concentrationViews(actor, sustained.entries, globals.game.i18n);
+        this.#odds = this.#oddsOf(actor, common);
         const context = actionBarContext({ actor, without: concentrations.flatMap(({ markers }) => markers), localize: (key) => globals.game.i18n.localize(key),
             conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
-            odds: this.#odds(actor, common), common, place: placeContext(token),
+            odds: this.#odds, common, place: placeContext(token),
             targetInRange: definition => eligibleTargetInRange(definition, token) });
         const paid = (creature, id) => controllerPaid(creature.items.get(id ?? "")?.system?.definition);
         // A controlled creature's Actions its controller pays for (`controllerCosts`) are on its controllers' bars only (Q99's default).
@@ -99,45 +107,17 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
                 context.groups.push({ id: `${vehicles.includes(host) ? "vehicle" : "companion"}-${host.uuid}`, label: host.name ?? "",
                     actorUuid: host.uuid, actions });
         }
-        // Each target's odds, one line each, in the button's tooltip.
         const { i18n } = globals.game;
         const { escapeHTML } = globals.foundry.utils;
-        for (const action of context.groups.flatMap(group => group.actions.flatMap(action => [action, ...(action.weaponActions ?? [])]))) {
-            // Foundry reads a tooltip as HTML: the names in it are escaped, those on the button are not.
-            const { slots } = action;
-            Object.assign(action, { tooltipName: escapeHTML(action.label) });
-            for (const entry of [action, ...(slots ?? [])]) {
-                if (entry.reason)
-                    entry.reason = { ...entry.reason, name: escapeHTML(entry.reason.name), by: escapeHTML(entry.reason.by ?? "") };
-            }
-            if (!action.odds)
-                continue;
-            Object.assign(action.odds, { tooltip: action.odds.lines.flatMap(line => [i18n.format(line.key, { ...line.data,
-                        name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
-                        ability: line.ability ? i18n.localize(line.ability) : "" }), ...reasonLines(line.reasons, i18n).map(escapeHTML)]).join("<br>") });
-        }
+        // Foundry reads a counter's tooltip as HTML: the names in it are escaped, those on the button are not.
         for (const { cap } of context.resources)
             if (cap)
                 Object.assign(cap, { tooltipName: escapeHTML(cap.name), tooltipBy: escapeHTML(cap.by) });
-        for (const condition of context.conditions)
-            Object.assign(condition, { tooltipName: escapeHTML(i18n.localize(condition.name)) });
+        this.#shown = { actions: new Map(context.groups.flatMap(group => group.actions
+                .flatMap(action => [action, ...(action.weaponActions ?? [])]).map(action => [shownKey(group.actorUuid, action.id), action]))), conditions: context.conditions };
         // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
         const concentration = (concentrationLimit(actor) > 1) ? null : concentrations[0];
-        this.#ends = concentration ? i18n.format("WILDPATH.CONCENTRATION.Ends", { name: escapeHTML(concentration.name) }) : null;
-        if (concentration)
-            for (const action of context.groups.flatMap(group => group.actions)) {
-                const definition = actor.items.get(action.id ?? "")?.system?.definition;
-                if (action.enabled && startsConcentration(definition))
-                    Object.assign(action, { ends: this.#ends });
-            }
-        // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
-        // applies a condition (an immunity to it counts as much as one to its damage).
-        const known = this.#known(actor);
-        for (const action of known ? context.groups.flatMap(group => group.actions) : []) {
-            const definition = actor.items.get(action.id ?? "")?.system?.definition;
-            if (definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition"))
-                Object.assign(action, { known });
-        }
+        this.#ends = concentration ? i18n.format("WILDPATH.CONCENTRATION.Ends", { name: concentration.name }) : null;
         const folded = foldedGroups();
         for (const group of context.groups)
             Object.assign(group, { folded: folded.includes(group.id) });
@@ -151,11 +131,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         this.#only = null;
         followKeyboardFocus(this.element);
         this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.ACTIONBAR.Label"));
+        describeTooltips(this.element, (element, full) => ((element.dataset.tip === "condition") ? this.#describeCondition(element, full) : this.#describe(element, full)));
         for (const type of ["pointerover", "focusin"])
-            this.element.addEventListener(type, event => {
-                this.#describe(event.target);
-                this.#markSpent(event.target);
-            });
+            this.element.addEventListener(type, event => this.#markSpent(event.target));
         for (const type of ["pointerleave", "focusout"])
             this.element.addEventListener(type, () => this.#markSpent(null));
         // A toggle does not bubble. One comes as an open group is drawn, too: only a change is kept.
@@ -243,42 +221,56 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         counter.classList.toggle("planned", left !== null);
         counter.classList.toggle("not-enough", (left ?? 0) < 0);
     }
-    /** That a new concentration ends the one the shown creature has, as HTML; null when it wouldn't. */
+    /** What is on the bar as last drawn, and each Action's odds against the user's targets, for the tooltips. */
+    #shown = { actions: new Map(), conditions: [] };
+    #odds = {};
+    /** That a new concentration ends the one the shown creature has, in words; null when it wouldn't. */
     #ends = null;
-    /** Write what an Action, or one of its slots, does into its tooltip, after its name, the first time it is pointed at: worked out for one, not all. */
-    #describe(from) {
-        const button = from.closest(".bar-action, .bar-slot");
-        if (!button || button.dataset.described)
-            return;
-        // A slot that can't be used now says why, not what the spell would do with it.
-        if (button.dataset.choiceId && (button.getAttribute("aria-disabled") === "true"))
-            return;
-        button.dataset.described = "true";
+    /** What an Action, or one of its slots, does, as its tooltip says it: worked out for the one pointed at, not for all. */
+    #describe(button, full) {
         const actor = this.shownActor;
-        const id = button.dataset.itemId ?? "";
+        const { itemId: id = "", choiceId, optionId } = button.dataset;
         const hostUuid = button.closest("[data-actor-uuid]")?.dataset.actorUuid;
         const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor;
-        if (!actor || !host)
-            return;
+        const shown = this.#shown.actions.get(shownKey(hostUuid, id));
+        if (!actor || !host || !shown)
+            return null;
+        const { i18n, user } = globals.game;
+        const slot = choiceId ? shown.slots?.find(entry => entry.optionId === optionId) : null;
+        const { reason } = slot ?? shown;
         const item = id.startsWith("common-") ? this.#common(actor).find(action => action.id === id) : host.items.get(id);
-        const definition = actionDefinitionFromAction(item, { actorSystem: host.system });
-        if (!definition.ok)
-            return;
-        const { escapeHTML } = globals.foundry.utils;
-        const [name = "", ...rest] = (button.dataset.tooltip ?? "").split("<br>");
-        const { choiceId, optionId } = button.dataset;
-        const asked = { definition: definition.definition, actorSystem: foundryActorSystemSnapshot(host),
-            ...(choiceId ? { choices: { [choiceId]: { paymentOptionId: optionId } } } : {}) };
+        const said = { name: slot ? i18n.format(slot.label, slot.labelData ?? {}) : shown.label, reason: reason ? i18n.format(reason.key, { ...reason }) : null, full, i18n };
+        // A slot that can't be used now says why, not what the spell would do with it.
+        if (slot && reason)
+            return actionTip(said);
+        const { ok, definition } = actionDefinitionFromAction(item, { actorSystem: host.system });
+        const description = descriptionOf(item);
+        // What an unidentified one does is not its player's to know, nor what a weapon action does with it.
+        const { weaponItem } = item;
+        const told = weaponItem ? host.items.get(weaponItem) : item;
+        if (!ok || (!user?.isGM && (unidentifiedName(told) !== null)))
+            return actionTip({ ...said, description });
+        const asked = { definition, actorSystem: foundryActorSystemSnapshot(host), ...(choiceId ? { choices: { [choiceId]: { paymentOptionId: optionId } } } : {}) };
         const lines = actionLines({ ...asked,
-            numbers: (castLevel) => actionNumbers(host, definition.definition, item, { castLevel }) }).map(([label, text]) => `${escapeHTML(label)}: ${escapeHTML(text)}`);
-        const used = firstConfigured(asked);
-        const targets = [...(globals.game.user?.targets ?? [])].map(token => token.document);
+            numbers: (castLevel) => actionNumbers(host, definition, item, { castLevel }) });
         // One that can't be used now does nothing to anyone.
-        const outcomes = (!used || !targets.length || (button.getAttribute("aria-disabled") === "true")) ? []
-            : namedOutcomes({ actor: host, action: item, definition: used.definition, castLevel: used.slotLevel, sourceToken: this.#sourceToken(host),
-                knockOut: knocksOut(actor.uuid) }, targets).map(({ text, warning }) => (warning ? `<strong>${escapeHTML(text)}</strong>` : escapeHTML(text)));
-        const ends = (choiceId && this.#ends && used && startsConcentration(used.definition)) ? [this.#ends] : [];
-        button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest, ...outcomes, ...ends].join("<br>");
+        if (reason)
+            return actionTip({ ...said, lines, description });
+        const used = firstConfigured(asked);
+        const targets = [...(user?.targets ?? [])].map(token => token.document);
+        const outcomes = (used && targets.length) ? namedOutcomes({ actor: host, action: item, definition: used.definition, castLevel: used.slotLevel,
+            sourceToken: this.#sourceToken(host), knockOut: knocksOut(actor.uuid) }, targets) : [];
+        // Its own Actions only: a vehicle's or a summon's is not the shown creature's concentration, nor by what it knows.
+        const own = hostUuid ? null : actor.items.get(id)?.system?.definition;
+        const cast = slot ? used?.definition : own;
+        // An immunity to a condition it applies counts as much as one to its damage.
+        const hurts = !slot && (own?.damage?.length || own?.effects?.some(effect => effect.type === "condition"));
+        return actionTip({ ...said, lines, description, outcomes, odds: slot || hostUuid ? [] : this.#odds[id] ?? [], known: hurts ? this.#known(actor) : [],
+            ends: (cast && startsConcentration(cast)) ? this.#ends : null });
+    }
+    #describeCondition(element, full) {
+        const condition = this.#shown.conditions.find(({ id }) => id === element.dataset.conditionId);
+        return condition ? conditionTip({ conditions: [{ ...condition, source: effectSourceName(this.shownActor, condition.id, globals.game.user) }], full, i18n: globals.game.i18n }) : null;
     }
     #markSpent(from) {
         const { spends = "", lacks = "" } = from?.closest("[data-spends]")?.dataset ?? {};
@@ -332,7 +324,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             ?? actor.getActiveTokens?.()[0]?.document ?? null;
     }
     /** The odds of each attack and save Action against the user's targets, as far as this user may see them. */
-    #odds(actor, common) {
+    #oddsOf(actor, common) {
         const { user } = globals.game;
         const targets = [...(user?.targets ?? [])].map(token => token.document);
         if (!targets.length)
@@ -342,19 +334,16 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         return Object.fromEntries([...actor.items, ...common].filter(item => item.type === "action")
             .map(item => [item.id ?? "", odds({ actor, action: item, sourceToken, targetTokens: targets, user })]));
     }
-    /** The tooltip lines of what the user knows of each target's defenses, or null when it knows none. */
+    /** The tooltip lines of what the user knows of each target's defenses (a Reveal of `damage`); none when it knows none. */
     #known(actor) {
         const { user, i18n } = globals.game;
         const targets = [...(user?.targets ?? [])].map(token => token.document);
         if (!targets.length)
-            return null;
+            return [];
         const known = foundryKnownDefenses;
-        const { escapeHTML } = globals.foundry.utils;
-        const entries = known({ actor, targetTokens: targets, user }).map(entry => ({ ...entry, name: escapeHTML(entry.name) }));
         const conditions = globals.CONFIG.WILDPATH.CONDITIONS;
-        const lines = knownDefensesLines(entries, { damage: type => damageTypeLabel(type, i18n), format: (key, data) => i18n.format(key, data),
+        return knownDefensesLines(known({ actor, targetTokens: targets, user }), { damage: type => damageTypeLabel(type, i18n), format: (key, data) => i18n.format(key, data),
             condition: id => i18n.localize(conditions[id]?.name ?? id) });
-        return lines.length ? lines.join("<br>") : null;
     }
     static async #onUse(event, target) {
         const id = target.closest("[data-item-id]")?.dataset.itemId;
@@ -441,6 +430,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             const hostUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
             const item = (hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor)?.items.get(id);
             const chosen = (item && asksBeforeRolls(item)) ? await chooseRollAsk(item) : next(item);
+            // The window took the keyboard from the bar (a press with a key has no detail): back to the toggle, which may be redrawn.
+            if (!event.detail)
+                focusByKeyboard(this.element?.querySelector(`[name="${target.name}"]`) ?? null);
             if (chosen)
                 await item?.setFlag("wildpath", "reactionPolicy", chosen);
         }

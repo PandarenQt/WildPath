@@ -244,7 +244,7 @@ test("every HUD button has a name or an id, by which Foundry gives it the focus 
 test("what has a tooltip of its own on a portrait meets the pointer, which Foundry's `button > *` rule keeps from it", async () => {
   const {readFileSync} = await import("node:fs");
   assert.match(readFileSync(new URL("../styles/wildpath.css", import.meta.url), "utf8"),
-    /#wildpath-combat-carousel \.carousel-turn > button \[data-tooltip\] \{ pointer-events: auto; \}/u);
+    /#wildpath-combat-carousel \.carousel-turn > button :is\(\[data-tooltip\], \[data-tooltip-text\]\) \{ pointer-events: auto; \}/u);
 });
 
 test("a tooltip shows a creature's or an effect's name as text, not as HTML", async t => {
@@ -262,7 +262,7 @@ test("a tooltip shows a creature's or an effect's name as text, not as HTML", as
     combat: {id: "c", started: true, round: 1, turn: 0, turns, combatant: turns[0]}};
   const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?names");
   const [{conditions: [shown]}] = (await new WildPathCombatCarousel()._prepareContext()).turns;
-  assert.deepEqual([shown.name, shown.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
+  assert.equal(shown.name, "Flask <full>", "its tooltip's template escapes it");
 });
 
 test("names with the same first words show what tells them apart, and give no hidden creature away", () => {
@@ -298,13 +298,13 @@ test("a tile pointed at or focused highlights its Token on the board, one the us
   const seen = [];
   const token = (id, visible=true) => ({object: {visible, _canHover: () => id !== "secret", _onHoverIn: () => seen.push(`+${id}`), _onHoverOut: () => seen.push(`-${id}`)}});
   const tokens = {a: {token: token("a")}, b: {token: token("b")}, unseen: {token: token("unseen", false)}, secret: {token: token("secret")}, elsewhere: {token: {object: null}}};
-  globalThis.game = {i18n: {localize: key => key}, combat: {combatants: {get: id => tokens[id]}}};
+  globalThis.game = {i18n: {localize: key => key}, settings: {get: () => null}, combat: {combatants: {get: id => tokens[id]}}};
   const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?highlight");
   const carousel = new WildPathCombatCarousel();
   const on = {};
   carousel.element = {setAttribute() {}, addEventListener: (type, listener) => { (on[type] ??= []).push(listener); }};
   await carousel._onFirstRender({}, {});
-  const send = (type, id) => { for ( const listener of on[type] ) listener({type, target: {dataset: {}, matches: () => false, closest: () => (id ? {dataset: {combatantId: id}} : null)}}); };
+  const send = (type, id) => { for ( const listener of on[type] ) listener({type, target: {dataset: {}, matches: () => false, closest: () => (id ? {dataset: {combatantId: id}, matches: () => false} : null)}}); };
   for ( const id of ["a", "a", "b", "unseen", "secret", "elsewhere"] ) send("mouseover", id);
   assert.deepEqual(seen.splice(0), ["+a", "-a", "+b", "-b"]);
   send("focusin", "a");

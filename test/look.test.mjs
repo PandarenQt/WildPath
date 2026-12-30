@@ -77,6 +77,10 @@ test("a row that can't be used fades its picture only, and its reason shows whol
 test("the action bar has a height limit, and its groups scroll before the rest", () => {
   const own = selector => rules.find(([entry]) => entry === selector)?.[1] ?? "";
   assert.match(own("#wildpath-action-bar .wildpath-action-bar"), /max-height: calc\(45vh \/ var\(--ui-scale, 1\)\); overflow-y: auto/u);
+  // The party frame makes room for that height only where the bar can reach under it, so a laptop's screen shows the whole party.
+  assert.match(own("#wildpath-party-frame"), /--reach: [^;]*--wp-party-right[^;]*;\s*margin: [^;]*clamp\(150px, var\(--reach\) \* 999, [^;]*45vh/u);
+  // A failed death save stays beside its cross.
+  assert.match(own("#wildpath-party-frame .death-saves"), /flex-wrap: nowrap/u);
   assert.match(own("#wildpath-action-bar .bar-groups"), /min-height: 2\.25rem; overflow-y: auto/u);
   assert.match(bodyOf("> :not(.bar-groups)"), /flex: none/u);
 });

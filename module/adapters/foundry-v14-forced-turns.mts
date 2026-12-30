@@ -31,7 +31,7 @@ interface Point {x: number; y: number}
 interface AttackItem {id?: string | null; uuid?: string | null; name?: string; type?: string; system?: {active?: boolean;
   definition?: {costs?: {anyOf?: {capability: string}[][]}; restores?: {resourceId: string; amount?: number}[]}}}
 interface ForcedActor {id: string; uuid: string; name?: string; items: Iterable<AttackItem>; statuses?: Iterable<string>; effects?: Iterable<GivenEffect>; system?: Data; getExtraAttacks?(): string[]}
-type ForcedToken = Omit<PushToken, "actor"> & {uuid?: string; hidden?: boolean; movementAction?: string; actor?: ForcedActor | null;
+type ForcedToken = Omit<PushToken, "actor"> & {_source: Point; uuid?: string; hidden?: boolean; movementAction?: string; actor?: ForcedActor | null;
   parent?: (NonNullable<PushToken["parent"]> & {id?: string}) | null;
   move(waypoints: object[], options: object): Promise<boolean>};
 type Effect = Parameters<typeof anchorsOf>[1];
@@ -41,6 +41,9 @@ interface Way {move: string; feet?: number; heading?: string; from: ForcedToken[
 interface Question {effect: string; name: string; move: string | null; attack: string | null; dash?: true; reaction?: true}
 interface ForcedGame {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};
   i18n?: {localize?(key: string): string; format?(key: string, data: Data): string}}
+
+/** How far apart two Tokens are where they are stored, not where a walk is still being drawn. */
+const feetApart = (token: ForcedToken, other: ForcedToken) => tokenDistance(token as never, other as never, {committed: true});
 
 const conditions = (WILDPATH as {CONDITIONS: Record<string, {endsConcentration?: boolean}>}).CONDITIONS;
 const incapacitated = (actor: ForcedActor) => [...(actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration);
@@ -75,8 +78,8 @@ async function forcedWay(token: ForcedToken, {move, feet = 0, heading, from, mos
     targets: (sent ? [token] : from).map(document => ({document})) as never, most,
     value: (distance, point) => sent ? missesHeading(sent, {x: point.x - token.x, y: point.y - token.y}) : MISSES[move]!(distance, feet)});
   const start = {x: token.x, y: token.y};
-  const anchor = [...from].sort((a, b) => tokenDistance(token as never, a as never)! - tokenDistance(token as never, b as never)!)[0];
-  const distance = anchor ? tokenDistance(token as never, anchor as never) ?? 0 : 0;
+  const anchor = [...from].sort((a, b) => feetApart(token, a)! - feetApart(token, b)!)[0];
+  const distance = anchor ? feetApart(token, anchor) ?? 0 : 0;
   const goes = {random: most, heading: most, away: most, toward: distance, within: distance - feet, outside: feet - distance}[move] ?? 0;
   if ( goes <= 0 ) return null;
   // A heading goes away from a point straight behind it.
@@ -106,7 +109,7 @@ async function forcedWay(token: ForcedToken, {move, feet = 0, heading, from, mos
 }
 
 export function createFoundryForcedTurns({game, coordinator, logger = console, ask = askGM, use = async () => null, repeatSaves = async () => null}: {game: ForcedGame;
-  coordinator: {declareActionIntent(intent: Data): Promise<{ok?: boolean} | null | undefined>}; logger?: Pick<Console, "warn">;
+  coordinator: {runActionIntent(intent: Data): Promise<{ok?: boolean} | null | undefined>}; logger?: Pick<Console, "warn">;
   /** Whether the GM lets it happen. */
   ask?: (question: Question) => Promise<boolean>;
   /** Runs an Action of its creature on itself, its costs paid, and waits for it (Dash; Ready's move). */
@@ -133,9 +136,10 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
     const most = Math.min(left(token), cap / willingCostMultiplier(mode, token.actor as never));
     const points = (most > 0) ? await forcedWay(token, {...way, most, game}) : null;
     if ( !points ) return false;
-    const start = {x: token.x, y: token.y};
+    // Its own x and y still show the place it left while its walk is drawn.
+    const {x, y} = token._source;
     await token.move(points.slice(1).map(point => ({...point, action: mode})), {method: "dragging"});
-    return (token.x !== start.x) || (token.y !== start.y);
+    return (token._source.x !== x) || (token._source.y !== y);
   }
 
   /**
@@ -175,7 +179,7 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
   function attackOn(token: ForcedToken, target: ForcedToken): (ClickAttack<AttackItem> & {feet: number}) | null {
     const actor = token.actor!;
     const extraAttacks = actor.getExtraAttacks?.() ?? [];
-    const distance = tokenDistance(token as never, target as never);
+    const distance = feetApart(token, target);
     const definitionOf = (action: AttackItem) => (actionDefinitionFromAction as (action: unknown, options: Data) => {ok: boolean;
       definition?: {attack?: {type?: string}; range?: {normal?: {value?: unknown}; distance?: {value?: unknown}; reach?: {value?: unknown}}}})(action, {actorSystem: actor.system});
     const candidate = (action: AttackItem) => {
@@ -213,7 +217,7 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
     });
     const ready = options.filter(({chosen}) => chosen.state === "ready");
     const nearest = (list: ForcedToken[]) => {
-      const feet = list.map(target => tokenDistance(token as never, target as never) ?? Infinity);
+      const feet = list.map(target => feetApart(token, target) ?? Infinity);
       return list.filter((_target, index) => feet[index] === Math.min(...feet));
     };
     const pool = (rule.attack === "nearest") ? nearest(seen).filter(target => options.some(option => option.target === target))
@@ -230,9 +234,9 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
     if ( multiattack ) await use(token, multiattack.action as UsedAction);
     const actor = token.actor!;
     const sceneId = token.parent?.id ?? null;
-    const declared = await coordinator.declareActionIntent({actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
+    const declared = await coordinator.runActionIntent({actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
       source: {tokenId: token.id, tokenRef: token.uuid ?? null, sceneId}, targetRefs: [{actorRef: target.actor?.uuid ?? null, actorId: target.actor?.id ?? null, tokenId: target.id, sceneId}]});
-    // The rest of its Multiattack, each on whoever is the one to attack by then.
+    // The rest of its Multiattack, one at a time (a creature resolves one Action at a time), each on whoever is the one to attack by then.
     for ( let more = (multiattack?.count ?? 1) - 1; (more > 0) && holds(); more-- ) if ( !await attack(token, effect, rule, holds, false) ) break;
     return declared?.ok !== false;
   }

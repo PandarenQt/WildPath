@@ -13,6 +13,9 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   Hover an Action or a spell slot button and the counters it would spend are outlined. The ones it lacks get a dashed edge.
   Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. Damage and healing lead with the least and most you can roll without a Critical Hit, then the dice: "4~11 Fire (1d8 + 3)". A choice is shown at its first option,
   a spell at the lowest slot you have. The keyboard's focus shows it too.
+- **More in a tooltip**: tooltips on Actions, items, conditions and the numbers of a sheet open with the short text. Hold X for the rest: the description,
+  how long an Action lasts, an item's weight and price, and what gives a check Advantage. You can pick another key in Configure Controls.
+  **Tooltips show first** in the settings shows everything from the start.
 - **Costly materials**: a spell whose material has a price names it in its tooltip, its choices and its chat card. Wild Path takes
   nothing for it: remove the item or the coins yourself. A spell cast from a scroll or a magic item needs no components at all:
   Silenced doesn't stop it, and Counterspell can't answer it.
@@ -60,7 +63,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **The turn order.** At the top of the screen, a gray portrait with a check has acted this round. Creatures of one side who stand next to each other share a frame. Point at a creature there to highlight its Token, and click to move the view to it.
 
-**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions. Hit Points, temporary Hit Points (after a plus sign), death saves and what a creature concentrates on (an icon with a gold border) show only for your own creatures; the GM sees all of them. Point at an icon for its name.
+**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions. Hit Points, temporary Hit Points (after a plus sign), death saves and what a creature concentrates on (an icon with a gold border) show only for your own creatures; the GM sees all of them. In a fight, the turn order shows everyone who is concentrating. Point at an icon for its name.
 
 - Click a creature to move the view to its Token. If it is yours, that selects it too. Double-click to open its sheet, if you may read it.
 - While you choose a target, a click in the frame counts as a click on that creature's Token. It has to be on this Scene, in your sight and in range.
@@ -148,9 +151,9 @@ A feature used just before a d20, such as Lucky or Restore Balance, asks whoever
 
 Lucky, and any feature that adds Advantage or Disadvantage, could ask on almost every roll, so clicking its toggle opens a window where you choose when it does:
 
-- **When it matters** (the default): in a fight, and on rolls the GM asks for.
-- **Only to cancel**: only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.
+- **Only to cancel** (the default for Lucky, and for others about your own rolls): only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.
 - **Saving throws only**: never on attacks or ability checks.
+- **When it matters** (the default for a feature that helps or hinders another creature's roll): in a fight, and on rolls the GM asks for.
 - **Every time**: also on rolls from your sheet outside a fight.
 - **Use it without asking**: on the first rolls it can, until it is used up.
 - **Never**: it is not offered.

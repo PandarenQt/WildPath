@@ -3185,6 +3185,8 @@ table can give the effect that forces this very turn.
 - The attack is the plain weapon attack (or Unarmed Strike) a click on the target would make, paid as usual, so a creature
   without an action left makes none. A rule with no `move` walks into range first. `"random"` picks by a die among those it
   can attack where it stands, else among those it can walk to. Creatures the GM hid are left out.
+  Each attack of a Multiattack waits until the one before is over (the coordinator's `runActionIntent`), and then takes whoever
+  is the one to attack.
 - A Prone creature stands up first; one that can't (another's turn, too little movement) crawls. With a Speed of 0 or nowhere
   to go it takes no Dash, does not stand up and keeps its Reaction. shortcut: one on a mount leaves it without paying half its Speed.
 - The GM is told when it could not move or attack.

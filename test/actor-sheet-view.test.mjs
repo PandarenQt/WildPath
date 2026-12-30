@@ -78,7 +78,7 @@ test("a sheet its viewer can't edit still opens, explains and searches; it uses,
 
 test("a condition's icon says what the condition does, also to the keyboard", async t => {
   const button = /<button type="button" class="condition [\s\S]*?<\/button>/u.exec(read(sheets[0]))[0];
-  assert.match(button, /data-tooltip="<strong>\{\{localize condition\.name[\s\S]*condition\.summary[\s\S]*StackingHint/u);
+  assert.match(button, /data-tip="condition"/u);
   const {showTooltipOnFocus} = await import("../module/applications/hud-focus.mjs");
   const saved = globalThis.game;
   t.after(() => { globalThis.game = saved; });

@@ -34,10 +34,10 @@
       {{/if}}
       <span class="bar-conditions">
         {{#each conditions as |condition|}}
-          <span class="bar-condition" data-tooltip="<strong>{{condition.tooltipName}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">
+          <button type="button" class="bar-condition" name="condition:{{condition.id}}" data-action="explain" data-tip="condition" data-condition-id="{{condition.id}}" data-tooltip-text="{{localize condition.name}}">
             <img src="{{condition.img}}" alt="{{localize condition.name}}" width="20" height="20">
             {{#if condition.level}}<span class="condition-level">{{condition.level}}</span>{{/if}}
-          </span>
+          </button>
         {{/each}}
       </span>
       {{#each concentrations as |concentration|}}
@@ -81,11 +81,11 @@
             <span class="bar-entry" data-costs="{{action.costs}}">
             {{#if action.setting}}
               <button type="button" class="bar-policy bar-setting policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
-                      data-tooltip="<strong>{{action.tooltipName}}</strong><br>{{localize action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
+                      data-tooltip-text="{{action.label}}: {{localize action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
                 <img src="{{action.img}}" alt="" width="20" height="20"><i class="fa-solid {{action.policy.icon}}" inert></i></button>
             {{else}}
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}" data-lacks="{{action.lacks}}"
-                    {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by need=action.reason.need left=action.reason.left}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
+                    {{#unless action.enabled}}aria-disabled="true"{{/unless}} data-tip="action" data-tooltip-text="{{action.label}}"
                     aria-label="{{action.label}}{{#if action.takes}} ({{localize action.takes.label}}){{/if}}">
               <span class="bar-icon"><img src="{{action.img}}" alt="" width="28" height="28">{{#if action.takes}}<i class="bar-takes takes-{{action.takes.kind}} {{#if (eq action.takes.kind "free")}}fa-regular{{else}}fa-solid{{/if}} {{action.takes.icon}}" inert></i>{{/if}}</span>
               <span class="bar-action-label">{{action.label}}</span>
@@ -95,7 +95,7 @@
               <span class="bar-slots">
                 {{#each action.slots as |slot|}}
                   <button type="button" class="bar-slot" name="slot:{{group.id}}:{{action.id}}:{{slot.optionId}}" data-action="useSlot" data-item-id="{{action.id}}" data-spends="{{slot.spends}}" data-lacks="{{slot.lacks}}" data-choice-id="{{slot.choiceId}}"
-                          data-option-id="{{slot.optionId}}" {{#if slot.reason}}aria-disabled="true" {{/if}}data-tooltip="{{localize slot.label level=slot.labelData.level}}{{#if slot.reason}}<br>{{localize slot.reason.key name=slot.reason.name by=slot.reason.by need=slot.reason.need left=slot.reason.left}}{{/if}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{#if slot.name}}{{localize slot.name}}{{else}}{{slot.level}}{{/if}}</button>
+                          data-option-id="{{slot.optionId}}" {{#if slot.reason}}aria-disabled="true" {{/if}}data-tip="action" data-tooltip-text="{{localize slot.label level=slot.labelData.level}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{#if slot.name}}{{localize slot.name}}{{else}}{{slot.level}}{{/if}}</button>
                 {{/each}}
               </span>
             {{/if}}
@@ -103,7 +103,7 @@
               <span class="bar-slots">
                 {{#each action.weaponActions as |extra|}}
                   <button type="button" class="bar-slot bar-weapon-action" name="use:{{group.id}}:{{extra.id}}" data-action="use" data-item-id="{{extra.id}}" data-spends="{{extra.spends}}" data-lacks="{{extra.lacks}}"
-                          {{#unless extra.enabled}}aria-disabled="true" {{/unless}}data-tooltip="{{extra.tooltipName}}{{#if extra.reason}}<br>{{localize extra.reason.key name=extra.reason.name by=extra.reason.by need=extra.reason.need left=extra.reason.left}}{{/if}}{{#if extra.odds}}<br>{{extra.odds.tooltip}}{{/if}}"
+                          {{#unless extra.enabled}}aria-disabled="true" {{/unless}}data-tip="action" data-tooltip-text="{{extra.label}}"
                           aria-label="{{action.label}}: {{extra.label}}"><img src="{{extra.img}}" alt="" width="16" height="16"></button>
                 {{/each}}
               </span>

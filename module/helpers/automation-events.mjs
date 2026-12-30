@@ -215,16 +215,22 @@ export const REACTION_POLICIES = Object.freeze(["matters", "ask", "always", "nev
  * It could be offered on every roll, so it has two quieter settings of its own: `disadvantage` asks only when its mode would
  * cancel the one the roll has, `saves` only on saving throws (withRollModeOffers).
  */
-export const ROLL_ASK_POLICIES = Object.freeze(["matters", "disadvantage", "saves", "ask", "always", "never"]);
+export const ROLL_ASK_POLICIES = Object.freeze(["disadvantage", "saves", "matters", "ask", "always", "never"]);
 
 /** Whether an Item is offered before d20s to add a mode, so that it has those settings. */
 export function asksBeforeRolls(item) {
   return [item?.flags?.wildpath?.rollModeOffer ?? []].flat().some(spec => spec?.add);
 }
 
+/**
+ * An Item's setting. One that only touches its creature's own rolls and attacks on it (Lucky) starts on `disadvantage`, as it
+ * would ask before nearly every roll of a fight; one for others' rolls is rarer and starts, as all else, on `matters`.
+ */
 export function reactionPolicyOf(item) {
   const policy = item?.flags?.wildpath?.reactionPolicy;
-  return (asksBeforeRolls(item) ? ROLL_ASK_POLICIES : REACTION_POLICIES).includes(policy) ? policy : "matters";
+  if ( !asksBeforeRolls(item) ) return REACTION_POLICIES.includes(policy) ? policy : "matters";
+  if ( ROLL_ASK_POLICIES.includes(policy) ) return policy;
+  return [item.flags.wildpath.rollModeOffer].flat().every(spec => (spec?.side === "self") || spec?.targeted) ? "disadvantage" : "matters";
 }
 
 /**

@@ -1,3 +1,5 @@
+import {sourceRefDocument} from "./related-creatures.mjs";
+
 /**
  * A creature's active conditions and the custom effects WildPath Actions gave it (Dodging, Blessed...), as icons with
  * what a tooltip explains (after Baldur's Gate 3): the condition's rules summary and the time left. Conditions come
@@ -5,10 +7,23 @@
  */
 
 interface ConditionDefinition {id: string; name: string; img: string; stacking?: boolean; summary?: string}
+interface EffectBearer {isOwner?: boolean; effects?: Iterable<EffectLike>}
 interface EffectLike {
-  id?: string | null; name?: string; img?: string | null; disabled?: boolean; isSuppressed?: boolean; isTemporary?: boolean;
+  id?: string | null; name?: string; img?: string | null; origin?: string | null; disabled?: boolean; isSuppressed?: boolean; isTemporary?: boolean;
   system?: {type?: string; level?: number}; duration?: {label?: string; remaining?: number};
   flags?: {wildpath?: {conditionEffect?: unknown}};
+}
+
+/** The name of what gave a creature the effect shown as `id` (`activeEffectViews`): told to its owner of the players' own creatures only, to the GM of all. */
+export function effectSourceName(actor: EffectBearer | null | undefined, id: string, user: {isGM?: boolean} | null | undefined): string | null {
+  if ( !actor || !(user?.isGM || actor.isOwner) ) return null;
+  const effect = [...(actor.effects ?? [])].filter(entry => !entry.disabled && !entry.isSuppressed && ((entry.id === id) || (entry.system?.type === id))).at(-1);
+  const flag = effect?.flags?.wildpath?.conditionEffect as {sourceRef?: string} | undefined;
+  const source = sourceRefDocument(flag?.sourceRef ?? effect?.origin, {fromUuidSync: (uuid: string) =>
+    (globalThis as unknown as {fromUuidSync?(uuid: string, options: {strict: boolean}): unknown}).fromUuidSync?.(uuid, {strict: false})}) as
+    {name?: string; hasPlayerOwner?: boolean; actor?: {hasPlayerOwner?: boolean} | null} | null;
+  if ( !source || ((source as unknown) === actor) || !(user?.isGM || (source.actor ?? source).hasPlayerOwner) ) return null;
+  return source.name ?? null;
 }
 
 /** The time left on a temporary effect ("2 Rounds"), or null. */

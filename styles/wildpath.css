@@ -6,7 +6,7 @@
 /* The HUD's own signals, on the root: Foundry's waypoint label, no WildPath surface, reads them too. */
 :root { --wp-hud-danger: #ff6666; --wp-hud-warning: #ffb347; }
 .wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-party-frame, #wildpath-click-attack, #wildpath-landing,
-.chat-message :is(.wildpath-chat-button, .wildpath-roll-details) {
+.chat-message :is(.wildpath-chat-button, .wildpath-roll-details), .wildpath-tip {
   --wp-bg: #f3ead7;
   --wp-surface: #faf5e9;
   --wp-surface-strong: #fffdf6;
@@ -811,7 +811,7 @@ body.wildpath-picking .application.wildpath.sheet { height: var(--header-height,
 #wildpath-action-bar .bar-name { font-weight: bold; }
 #wildpath-action-bar .bar-health { white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(#wildpath-action-bar, #wildpath-party-frame) .death-saves { --wp-muted: var(--wp-hud-muted); --wp-success: var(--wp-hud-health); --wp-danger: var(--wp-hud-danger); }
-#wildpath-action-bar .bar-condition { position: relative; display: inline-block; }
+#wildpath-action-bar .bar-condition { all: unset; position: relative; display: inline-block; cursor: help; }
 #wildpath-action-bar .condition-level {
   position: absolute; right: -2px; bottom: -2px; min-width: 0.9rem; padding: 0 2px; border-radius: 0.5rem;
   background: var(--wp-text); color: var(--wp-hud-text); font-size: 0.65rem; text-align: center;
@@ -871,7 +871,7 @@ body.wildpath-picking .application.wildpath.sheet { height: var(--header-height,
 #wildpath-action-bar .bar-resource:has([aria-pressed="true"]) { border-color: var(--wp-hud-accent); opacity: 1; }
 #wildpath-action-bar .bar-groups [hidden] { display: none; }
 #wildpath-action-bar .bar-none { color: var(--wp-hud-muted); }
-#wildpath-action-bar .for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is(#wildpath-action-bar, .wildpath-tip) .for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The padding leaves room for focus rings. */
 #wildpath-action-bar .bar-groups { min-height: 2.25rem; overflow-y: auto; padding: 1px 3px; white-space: nowrap;
   scrollbar-color: var(--wp-hud-muted) transparent; }
@@ -968,6 +968,27 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath.item .sheet-header .active-toggle { flex: 0 0 auto; white-space: nowrap; }
 /* A GM's note that its conversion left parts by hand (conversion-notes.mjs). */
 .wildpath.item .sheet-header .by-hand-marker { flex: 0 0 auto; white-space: nowrap; font-size: var(--font-size-12); opacity: 0.8; cursor: help; }
+/* Wild Path's own tooltips (templates/tooltips/): the HUD's flat ink, over the board and over a sheet alike. */
+:is(#tooltip, .locked-tooltip).wildpath-tip {
+  max-width: min(24rem, 100vw - 10px); max-height: calc(100vh - 10px); overflow: hidden; padding: 0.4rem 0.6rem;
+  border: 1px solid var(--wp-hud-muted); border-radius: 4px; background: var(--wp-hud-bg); color: var(--wp-hud-text);
+  box-shadow: none; backdrop-filter: none; font-size: 0.85rem; line-height: 1.35; text-align: left; overflow-wrap: anywhere;
+}
+.locked-tooltip.wildpath-tip { overflow-y: auto; }
+/* Many conditions or targets: two columns, or a low screen would cut them off. */
+:is(#tooltip, .locked-tooltip).wildpath-tip:has(.tip-condition > :nth-child(9), .tip-action > :nth-child(20)) { max-width: min(48rem, 100vw - 10px); }
+:is(.tip-condition:has(> :nth-child(9)), .tip-action:has(> :nth-child(20))) { columns: 2; column-gap: 1rem; }
+.wildpath-tip :is(p, .tip-condition-entry) { break-inside: avoid; }
+.wildpath-tip p { margin: 0; }
+.wildpath-tip .tip-name { display: block; font-size: 0.95rem; }
+.wildpath-tip :is(.tip-label, .tip-hint) { color: var(--wp-hud-muted); }
+.wildpath-tip .tip-reason { color: var(--wp-hud-warning); font-weight: bold; }
+.wildpath-tip .tip-strong { font-weight: bold; }
+.wildpath-tip :is(.tip-text, .tip-hint) { margin-top: 0.35rem; }
+.wildpath-tip .tip-hint { font-size: 0.75rem; }
+.wildpath-tip .tip-condition-entry + .tip-condition-entry { margin-top: 0.35rem; }
+.wildpath-tip .tip-part { display: flex; justify-content: space-between; gap: 1rem; }
+.wildpath-tip .tip-value { font-variant-numeric: tabular-nums; }
 .tooltip.wildpath-by-hand { white-space: pre-line; max-width: 32rem; text-align: left; }
 .wildpath .builder fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
 .wildpath .builder fieldset > ol, .wildpath .builder fieldset > p { flex-basis: 100%; }
@@ -1061,7 +1082,7 @@ body:has(#sidebar-content.expanded) #wildpath-combat-carousel {
 #wildpath-combat-carousel .turn-tail { display: flex; gap: 2px; max-width: 100%; }
 #wildpath-combat-carousel .turn-stem { overflow: hidden; text-overflow: ellipsis; }
 /* Foundry lets nothing in a button meet the pointer, so these showed the portrait's tooltip and never their own. */
-#wildpath-combat-carousel .carousel-turn > button [data-tooltip] { pointer-events: auto; }
+#wildpath-combat-carousel .carousel-turn > button :is([data-tooltip], [data-tooltip-text]) { pointer-events: auto; }
 #wildpath-combat-carousel .turn-health { width: 48px; height: 4px; background: var(--wp-hud-health-track); border-radius: 2px; }
 #wildpath-combat-carousel .turn-health span { display: block; height: 100%; background: var(--wp-hud-health); border-radius: 2px; }
 #wildpath-combat-carousel .turn-conditions { display: flex; flex-wrap: wrap; gap: 1px; }
@@ -1069,10 +1090,12 @@ body:has(#sidebar-content.expanded) #wildpath-combat-carousel {
 #wildpath-combat-carousel .carousel-next { white-space: nowrap; width: auto; }
 #wildpath-combat-carousel .carousel-next.asking { border-color: var(--wp-hud-accent); font-weight: bold; }
 
-/* The party frame: in Foundry's left column, below the Scenes and beside the tools, whose scale it has. It ends above the highest the
-   action bar gets, and scrolls. */
+/* The party frame: in Foundry's left column, below the Scenes and beside the tools, whose scale it has. It ends above Foundry's
+   list of players, and scrolls. Where the action bar, half the window at most, could reach under it, it ends above the highest that gets. */
 #ui-left-column-2:has(> #wildpath-party-frame) > #scene-navigation { flex: none; }
-#wildpath-party-frame { flex: 0 1 auto; align-self: flex-start; width: 160px; min-height: 26px; margin: 8px 0 calc(var(--wp-hud-bottom, 96px) + 45vh / var(--ui-scale, 1));
+#wildpath-party-frame { flex: 0 1 auto; align-self: flex-start; width: 160px; min-height: 26px; 
+  --reach: calc(var(--wp-party-right, 0px) - 50vw + min(25vw * var(--ui-scale, 1), 35vw));
+  margin: 8px 0 calc(var(--wp-hud-bottom, 96px) + clamp(150px, var(--reach) * 999, max(150px, 45vh / var(--ui-scale, 1))));
   display: flex; pointer-events: auto; }
 /* The landing page shows the party itself. */
 body:has(#wildpath-landing) #wildpath-party-frame { display: none; }
@@ -1100,13 +1123,15 @@ body:has(#wildpath-landing) #wildpath-party-frame { display: none; }
 #wildpath-party-frame .member-conditions { display: flex; flex-wrap: wrap; gap: 2px; }
 #wildpath-party-frame .member-conditions > span { display: flex; align-items: center; justify-content: center; border: 1px solid transparent; }
 #wildpath-party-frame .member-conditions > .member-concentration { min-width: 18px; border-color: var(--wp-hud-accent); border-radius: 3px; }
-#wildpath-party-frame .death-saves { display: flex; align-items: center; gap: 3px; }
-#wildpath-party-frame .death-saves .pips { gap: 2px; }
-#wildpath-party-frame .death-saves .pip { width: 9px; height: 9px; }
+/* On one line, beside a scrollbar too: wrapped, a cross stood apart from its own marks. */
+#wildpath-party-frame .death-saves { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; }
+#wildpath-party-frame .death-saves .pips { gap: 1px; }
+#wildpath-party-frame .death-saves .pip { flex: none; width: 8px; height: 8px; }
 /* Foundry lets nothing in a button meet the pointer: these have a tooltip of their own. */
 #wildpath-party-frame .party-member :is([data-tooltip], [data-tooltip-text]) { pointer-events: auto; }
 @media (forced-colors: active) {
   #wildpath-party-frame :is(.member-health, .pip) { forced-color-adjust: none; }
+  #wildpath-party-frame .death-saves .pip { border-color: CanvasText; }
   #wildpath-party-frame .member-conditions > .member-condition { border-color: Canvas; }
 }
 
@@ -1177,11 +1202,12 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* A reaction's options, and what to do with no target: one full-width button each, a long name wrapping. */
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer { flex-direction: column; align-items: stretch; }
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
-/* First for the keyboard, below the others to the eye and in sight while a long list scrolls; the GM's "give it back" stays last. */
-.wildpath.reaction-prompt .form-footer .decline { order: 1; position: sticky; bottom: 0; }
-/* A reaction with its other slots beside it, by level. */
+/* First for the keyboard, below the others to the eye and in sight while a long list scrolls, in the window's own padding
+   so that no option shows under it; the GM's "give it back" stays last. */
+.wildpath.reaction-prompt .form-footer .decline { order: 1; position: sticky; bottom: -12px; }
+/* A reaction with its other slots beside it, by level: two levels and a pact slot on one line, beside a scrollbar too. */
 .wildpath.reaction-prompt .slot-row { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-.wildpath.reaction-prompt .slot-row > :first-child { flex: 1 1 11rem; }
+.wildpath.reaction-prompt .slot-row > :first-child { flex: 1 1 9rem; }
 .wildpath.reaction-prompt .slot-row > .slot { flex: 0 0 auto; width: auto; min-width: 2rem; }
 .wildpath.reaction-prompt .form-footer [data-action="passBack"] { order: 2; }
 /* The configuration dialog's live preview (what the chosen slot or option makes). */
@@ -1260,7 +1286,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* Touch. Any touch screen, a touchscreen laptop included: every target reaches 24px (WCAG 2.5.8); mouse sizes stay. */
 @media (any-pointer: coarse) {
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
-  #wildpath-action-bar .bar-counter { min-height: 24px; }
+  #wildpath-action-bar :is(.bar-counter, .bar-condition) { min-height: 24px; }
+  #wildpath-action-bar .bar-condition { min-width: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
   .wildpath.actor button.row-name, #wildpath-combat-carousel .turn-next { min-height: 24px; }
   .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
@@ -1270,8 +1297,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-fold, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
-  #wildpath-action-bar :is(.bar-policy, .bar-slot, .bar-fold),
+  #wildpath-action-bar :is(.bar-action, .bar-condition, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-fold, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-condition, .bar-policy, .bar-slot, .bar-fold),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel :is(.carousel-next, .turn-next), #wildpath-party-frame button { min-height: 44px; }
   /* A number that explains itself is a word in a pill or a skill's line: 44px would make the pill a disc. */

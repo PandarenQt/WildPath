@@ -13,6 +13,7 @@ import {registerCombatSounds} from "./module/applications/combat-sounds.mjs";
 import {registerUndoQueue} from "./module/adapters/foundry-v14-undo-queue.mjs";
 import {registerClickAttack} from "./module/applications/click-attack.mjs";
 import {focusActionBar, focusPartyFrame, focusTurnOrder, followHotbar, keepKeyboardFocus, pressEndTurn} from "./module/applications/hud-focus.mjs";
+import {registerTooltips} from "./module/applications/tooltips.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
 import {registerPlaceRules} from "./module/applications/place-rules.mjs";
@@ -355,6 +356,10 @@ Hooks.once("init", () => {
   setting("partyFrame", {scope: "client", type: Boolean, default: true,
     onChange: () => import("./module/applications/party-frame.mjs").then(({refreshPartyFrame}) => refreshPartyFrame())});
 
+  // Each user's own choice: how much a tooltip tells before the key for the rest is held (applications/tooltips.mts).
+  setting("tooltipDetail", {scope: "client", type: String, default: "short",
+    choices: {short: "WILDPATH.SETTINGS.TooltipDetail.Short", full: "WILDPATH.SETTINGS.TooltipDetail.Full"}});
+
   // Sheet registration
   const {DocumentSheetConfig} = foundry.applications.apps;
   DocumentSheetConfig.registerSheet(WildPathActor, "wildpath", WildPathActorSheet, {
@@ -374,6 +379,7 @@ Hooks.once("init", () => {
     label: "WILDPATH.SheetItem"
   });
 
+  registerTooltips();
   game.keybindings.register("wildpath", "openRulesInspector", {
     name: "WILDPATH.INSPECTOR.Open",
     editable: [{key: "KeyI", modifiers: ["Shift"]}],
