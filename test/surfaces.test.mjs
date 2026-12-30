@@ -5,11 +5,12 @@ import {WILDPATH} from "../module/config.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {laidPersistence, surfaceEndings} from "../module/helpers/surfaces.mjs";
 import {areasEndedBy, createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {foundryAreaFootprint, foundryAreaHeights} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {paintedSurface} from "../module/applications/paint-surface.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {damageProfileFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver.mjs";
-import {v14Dimensions, v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {v14Dimensions, v14HexGrid, v14SquareGrid, withFloors} from "./fixtures/foundry-grids.mjs";
 import {lastingAreaFixture} from "./fixtures/action-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
@@ -207,6 +208,21 @@ test("a painted surface changes what it lies on, then lies there, nobody's, and 
     paintedSurface({surface: "ice", size: "15"}).definition.area.size.value], [null, 4, 15]);
 });
 
+test("the GM takes surfaces away with the same tool: only the squares clicked, every kind there, on that Level", async t => {
+  const said = world(t);
+  assert.equal(paintedSurface({surface: "", size: 10}).surface, null);
+  const scene = sceneOf();
+  scene.levels = new Map([["low", {elevation: {bottom: 0}}], ["high", {elevation: {bottom: 20}}]]);
+  for ( const [kind, level] of [["water", "low"], ["electrified", "low"], ["grease", "high"]] ) lies(scene, kind, block(4, 4), {}, {}).levels = [level];
+  lies(scene, null, block(4, 4)).levels = ["low"];
+  await adapterOf(scene).unpaint({sceneId: "scene", topology: "square", fields: [...block(4, 4, 1), {x: 5, y: 4}], level: "low"});
+  const left = over({x: 4, y: 5}, {x: 5, y: 5});
+  assert.deepEqual(lying(scene), [["water", left], ["electrified", left], ["grease", over(block(4, 4))], [null, over(block(4, 4))]]);
+  assert.deepEqual(said, ["<p>Water is gone.</p><p>Electrified water is gone.</p>"]);
+  await adapterOf(scene).unpaint({sceneId: "scene", topology: "square", fields: block(4, 4), level: "low"});
+  assert.deepEqual(lying(scene).map(([kind]) => kind), ["grease", null]);
+});
+
 test("a nobody's surface acts on each creature as its own source, with none of its bonuses; water lets a walker pass, ice does not", async t => {
   world(t);
   const scene = sceneOf([["a", 4, 4], ["b", 5, 5]]);
@@ -253,6 +269,46 @@ test("painted under a creature, electrified water shocks it and water makes it W
   assert.equal(targetActor.system.resources.health.value, 27);
   await paint("water");
   assert.deepEqual([...targetActor.effects].map(({statuses, duration}) => [[...statuses], duration.value, duration.units]), [[["wet"], 3, "rounds"]]);
+});
+
+test("an area lights only the grease at its height and on its Level: not from high in the air, nor through a floor", async t => {
+  world(t);
+  /** Whether a burst of `radius` feet at field 5, 5, its caster and whoever it is aimed at `up` feet high, lights grease at `lying`. */
+  const lights = async ({up=0, radius=20, grease=0, floors=[], levels={}, shape="radial"}={}) => {
+    const scene = withFloors(sceneOf([["caster", 0, 5], ["flyer", 5, 5]]), floors);
+    const [caster, flyer] = [scene.tokens.get("caster"), scene.tokens.get("flyer")];
+    Object.assign(caster, {elevation: (shape === "line") ? 0 : up, level: levels.caster ?? null});
+    Object.assign(flyer, {elevation: up, level: levels.caster ?? null});
+    lies(scene, "grease", block(4, 5), {}, {band: {bottom: grease, top: grease}, floor: {height: grease, level: levels.grease ?? null}});
+    const definition = {area: {shape, size: {value: (shape === "line") ? 60 : radius}, ...((shape === "line") ? {width: {value: 5}} : {})}, targeting: {type: "area"}, range: {type: "ft", normal: {value: 150}}};
+    const {ok, footprint, reason} = foundryAreaFootprint({definition, sourceToken: caster, points: (shape === "line") ? [{x: 100, y: 550}, {x: 550, y: 550}] : [{x: 550, y: 550}]});
+    assert.ok(ok, reason);
+    const event = reaching(footprint.fields, "fire");
+    event.options.areaFootprints = {sceneId: "scene", level: levels.caster ?? null, footprints: [{...footprint, heights: foundryAreaHeights({sourceToken: caster, footprint, definition})}]};
+    await adapterOf(scene).reach(event);
+    return lying(scene).some(([kind]) => kind === "fire");
+  };
+  assert.equal(await lights(), true);
+  assert.equal(await lights({up: 20}), true, "20 feet up, its lowest cube is on the ground");
+  assert.equal(await lights({up: 60}), false);
+  assert.equal(await lights({up: 40, shape: "line"}), false, "a line tilted up to a flying creature passes over");
+  assert.equal(await lights({shape: "line"}), true);
+  const floors = [{elevation: 10}];
+  assert.equal(await lights({floors, grease: 10}), false, "a gallery's floor keeps the fire below it");
+  assert.equal(await lights({floors, up: 10}), false, "and above it");
+  assert.equal(await lights({floors, up: 10, grease: 10}), true, "on the gallery itself");
+  assert.equal(await lights({levels: {caster: "low", grease: "high"}}), false);
+  assert.equal(await lights({levels: {caster: "low", grease: "low"}}), true);
+});
+
+test("the authority hands on how high an Action's area reaches", async t => {
+  for ( const [elevation, left] of [[100, true], [0, false]] ) {
+    const {scene, player, intent} = lastingAreaFixture(t, {persistence: {surface: "water", triggers: []}});
+    world(t);
+    const fire = lies(scene, "fire", block(1, 0), {}, {band: {bottom: elevation, top: elevation}});
+    assert.equal((await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}})).ok, true);
+    assert.equal(scene.regions.includes(fire), left, String(elevation));
+  }
 });
 
 test("Wet: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning", () => {

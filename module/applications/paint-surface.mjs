@@ -5,13 +5,14 @@ import {gmTool, localize} from "./gm-tool.mjs";
 
 /**
  * Painting a surface (water, grease, ice) on the map without a spell: a GM tool among the Token controls while the world
- * uses surfaces. It is placed with an area Action's own clicks, again and again until Esc, and laid by the areas adapter (paint).
+ * uses surfaces. It is placed with an area Action's own clicks, again and again until Esc, and laid by the areas adapter (paint),
+ * or taken away there (unpaint).
  */
 
-/** What the GM's `answer` paints: a square of that surface, for that many rounds or, with none, until it is removed. */
+/** What the GM's `answer` paints: a square of that surface (null takes surfaces away), for that many rounds or, with none, until it is removed. */
 export function paintedSurface({surface, size, rounds}={}) {
   const lasting = Math.floor(Number(rounds));
-  return {surface: String(surface), rounds: (lasting >= 1) ? lasting : null,
+  return {surface: surface || null, rounds: (lasting >= 1) ? lasting : null,
     definition: {targeting: {type: "area"}, area: {shape: "cube", size: {value: Math.max(5, Number(size) || 10), unit: "ft"}, height: {value: 0, unit: "ft"}}}};
 }
 
@@ -25,13 +26,14 @@ export async function askAndPaint({canvas=globalThis.canvas, ui=globalThis.ui, g
   if ( game.users.activeGM?.id !== game.user.id ) return void ui.notifications.warn(localize("WILDPATH.SURFACE.NotActive"));
   const group = (key, field, hint="") => `<div class="form-group"><label for="wildpath-surface-${key}">${localize(`WILDPATH.SURFACE.${key}`)}</label>
     <div class="form-fields">${field(`id="wildpath-surface-${key}"`)}</div>${hint && `<p class="hint">${localize(hint)}</p>`}</div>`;
-  const options = Object.entries(surfaceChoices()).map(([kind, name]) => `<option value="${kind}">${localize(name)}</option>`).join("");
+  const options = Object.entries(surfaceChoices()).map(([kind, name]) => `<option value="${kind}">${localize(name)}</option>`).join("")
+    + `<option value="">${localize("WILDPATH.SURFACE.Remove")}</option>`;
   const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.SURFACE.Title")},
     content: `<p>${localize("WILDPATH.SURFACE.Hint")}</p>`
       + group("surface", id => `<select ${id} name="surface" autofocus>${options}</select>`)
       + group("size", id => `<input ${id} type="number" name="size" value="10" min="5" step="5" required>`)
       + group("rounds", id => `<input ${id} type="number" name="rounds" min="1" step="1">`, "WILDPATH.SURFACE.RoundsHint"),
-    ok: {label: localize("WILDPATH.SURFACE.Paint")}, rejectClose: false});
+    ok: {label: localize("WILDPATH.SURFACE.Start")}, rejectClose: false});
   if ( !answer ) return;
   const {surface, rounds, definition} = paintedSurface(answer);
   // No creature places it, so an unsaved Token in the middle of the Scene stands in for one: it has no range to keep.
@@ -44,8 +46,9 @@ export async function askAndPaint({canvas=globalThis.canvas, ui=globalThis.ui, g
     const result = placed && foundryAreaFootprint({definition, sourceToken, points: placed.points});
     // Esc, or the GM went to another Scene.
     if ( !result?.ok || (canvas.scene !== scene) ) return;
-    await game.wildpath.areas.paint({sceneId: scene.id, surface, rounds, topology: result.footprint.topology, fields: result.footprint.fields,
-      level: level.level ?? null, elevation: level.elevation ?? 0});
+    const at = {sceneId: scene.id, topology: result.footprint.topology, fields: result.footprint.fields, level: level.level ?? null};
+    if ( surface ) await game.wildpath.areas.paint({...at, surface, rounds, elevation: level.elevation ?? 0});
+    else await game.wildpath.areas.unpaint(at);
   }
 }
 

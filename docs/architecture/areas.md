@@ -1091,15 +1091,17 @@ went with it, and the Dagger was back to 75%.
     entering. Different kinds may overlap, each acting for itself. Changes are all judged first and laid afterwards, so one Action never sets off a second
     change, and an area's own triggers reach nothing. Where an Action's own area, or the paint, is the kind the old one would become, that one
     alone is laid, with its own duration.
-  - **In the air.** A creature struck over a surface it does not stand in changes nothing there; an Action's area still reaches at any height
-    (below). Paint changes only surfaces of its own Level.
+  - **In the air.** A creature struck over a surface it does not stand in changes nothing there, and an Action's area only what lies at the
+    heights it reaches (below). Paint changes only surfaces of its own Level, at any height there.
   - **Taken back.** An Action taken back leaves the changed surfaces as they are and lists them (`reach` returns the changes told).
   - **Switched off** while surfaces lie there: they keep acting as they are until they end or are deleted, and nothing changes them any more.
   - **Told once.** One chat message for each Action, a line for each change. A surface that runs out says nothing, as any area.
   - `trigger.passes: true` (any lasting area): what it does to a creature walking in does not stop its move. Water wets whoever wades in.
   - **Painted by the GM**: `game.wildpath.areas.paint({sceneId, surface, fields, topology, level?, elevation?, rounds?})`, on the active GM's
     client, which the Paint a surface tool (`applications/paint-surface.mjs`) calls with the fields of an area Action's own clicks.
-    It first changes what it lies on, as a spell making that surface would.
+    It first changes what it lies on, as a spell making that surface would. The tool's Remove surfaces calls `areas.unpaint({sceneId, fields,
+    topology, level?})`: every surface of that Level loses those fields (`relocate`), or ends with its last one, an attached one whole (`end`), so
+    a spell's ends as when its Region is deleted.
   - Converted: ice and web Difficult Terrain (Ice Storm, Sleet Storm, Web), Web's burning, Create Water's rain (`water`) and Oil's Douse
     Space (`oil`, which now burns only once lit). The SRD's Grease says it is nonflammable, so it has no kind.
   - Homebrew: a module adds a kind to `CONFIG.WILDPATH.SURFACES` and its rows to `CONFIG.WILDPATH.SURFACE_CHANGES`. A trigger's Action id is kept behind the
@@ -1110,8 +1112,10 @@ went with it, and the Dagger was back to 75%.
   reaching Action's facts (`actionFacts` at its cast level: its tags, plus `damage:<type>` for each damage part it deals,
   tagged so or not, a chosen type as chosen, and a drawn part only when a creature drew it: Prismatic Spray's Red burns
   Web only when it was drawn). An Action reaches it when one of its placements' fields (the authority's
-  `areaFootprints` option: `{sceneId, footprints}`, every area Action's, instant or lasting, each of several) overlaps
-  the area's fields. The areas adapter's `reach`, on the active GM, runs once the Action completes and before its own
+  `areaFootprints` option: `{sceneId, level, footprints}`, every area Action's, instant or lasting, each of several) overlaps
+  the area's fields at a height it reaches there. Each placement says so (`heights`, `foundryAreaHeights`), and `reach` judges a
+  lasting area by it as `foundryAreaTargetTokens` judges a creature: its `band` overlaps those heights (an open band always does), no
+  floor lies between, and it is on the Action's Level. A Fireball 60 feet up leaves the grease below alone. The areas adapter's `reach`, on the active GM, runs once the Action completes and before its own
   lasting area is made, so an area never ends itself; each area takes its first matching entry.
   - Without `fields`, the whole area ends through `end` (a carried summon's cast dismissed, concentration ending with
     its marker): Fog Cloud, Stinking Cloud, Cloudkill and Incendiary Cloud, "until a strong wind ... disperses it",
