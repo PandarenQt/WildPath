@@ -37,7 +37,10 @@
   own. Known and left: "begun this turn" goes by place in the turn order, so mounting mid-turn can miss it; Hit Points typed on a
   sheet wake nobody, so the creature stays Unconscious and its Actions grey until the GM ends that or heals it another way;
   Astral Projection's targets, Unconscious, can use no Action as the astral form on the same sheet.
-- **Next (owner, 2026-12-30), one at a time:** reactions asked about only when they can change the result; allies next to each other
+- **Reactions asked about only when they can change the result** ("When it matters", the new default beside Ask, Always and Never;
+  `docs/architecture/reactions.md`) are in and tried live (5,298 tests, 0 failed). Not tried live: a real Homunculus, Parry, Protection,
+  Deflect Attacks, Boon of Fate, the 2014 rules. Left: Portent's setting has no button on the bar.
+- **Next (owner, 2026-12-30), one at a time:** allies next to each other
   in the turn order acting together (a world setting, off by default); fights that start themselves (surprise, joining); damage
   for each target and "this would kill" before the click.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
