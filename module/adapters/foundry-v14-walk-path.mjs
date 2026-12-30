@@ -21,18 +21,27 @@ function walker(token, targets, most) {
     const { grid } = scene;
     const adapter = createFoundryV14TacticalGridAdapter({ scene: scene });
     const start = { x: document._source.x, y: document._source.y };
-    const footprintAt = (each, { x, y }) => adapter.tokenToFootprint(each, { position: { ...each.toObject(true), x, y } }).footprint ?? null;
-    const goals = targets.map(({ document: target }) => footprintAt(target, target._source)).filter(Boolean);
+    const footprintOf = (each, source, { x, y }) => adapter.tokenToFootprint(each, { position: { ...source, x, y } }).footprint ?? null;
+    const goals = targets.map(({ document: target }) => footprintOf(target, target.toObject(true), target._source)).filter(Boolean);
     if (!goals.length)
         return null;
     const goalAt = targets[0].document._source;
     const distances = new Map();
     const key = ({ x, y }) => `${Math.round(x)},${Math.round(y)}`;
+    // Each place is asked for many times over: its document is read once, and each footprint worked out once.
+    const own = document.toObject(true);
+    const footprints = new Map();
+    const footprintAt = (point) => {
+        const at = key(point);
+        if (!footprints.has(at))
+            footprints.set(at, footprintOf(document, own, point));
+        return footprints.get(at);
+    };
     const distance = (point) => {
         const known = distances.get(key(point));
         if (known !== undefined)
             return known;
-        const footprint = footprintAt(document, point);
+        const footprint = footprintAt(point);
         const value = footprint ? Math.min(...goals.map(goal => fieldsToFeet(footprintDistance(footprint, goal), grid.distance))) : Infinity;
         distances.set(key(point), value);
         return value;
@@ -42,9 +51,9 @@ function walker(token, targets, most) {
     const { transitionPolicy, occupancyPolicy, stepCostPolicy } = voluntaryMovementPolicies(document, { elevation: document._source.elevation,
         seen: (other) => !other.hidden && (other.object?.visible !== false) });
     // A step between, and the last one, which may not end in anyone's space: the policy tells them by their place in the path.
-    const free = (point, last) => occupancyPolicy?.({ footprint: footprintAt(document, point), stepIndex: 1,
+    const free = (point, last) => occupancyPolicy?.({ footprint: footprintAt(point), stepIndex: 1,
         path: { anchors: last ? [0, 1] : [0, 1, 2] } })?.ok !== false;
-    const way = (arrives, toGo) => findWalk({ start, key, most,
+    const way = (arrives, toGo, tries = 800) => findWalk({ start, key, most, tries,
         neighbours: point => {
             const offset = grid.getOffset({ x: point.x + (grid.sizeX / 2), y: point.y + (grid.sizeY / 2) });
             const centre = grid.getCenterPoint(offset);
@@ -56,7 +65,7 @@ function walker(token, targets, most) {
         stepCost: (from, to) => {
             if (!free(to, false) || token.constrainMovementPath([waypoint(from), waypoint(to)], { preview: true })[1])
                 return null;
-            const step = { fromFootprint: footprintAt(document, from), toFootprint: footprintAt(document, to), movementKind: "voluntary",
+            const step = { fromFootprint: footprintAt(from), toFootprint: footprintAt(to), movementKind: "voluntary",
                 movementMode: action ?? "walk", transitionIndex: 0, defaultAmount: grid.distance, path: { anchors: [0, 1, 2] } };
             return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? grid.distance);
         },
@@ -80,11 +89,13 @@ export function walkBest({ token, targets, value, most }) {
     let least = value(on.distance(on.start), on.start);
     let best = null;
     // Every place is looked at, the cheapest first; then the way to the best one is walked.
+    // shortcut: 2500 places reach 120 feet each way over open ground (a horse's Dash); a faster creature goes that far.
+    const tries = 2500;
     on.way(point => {
         const each = value(on.distance(point), point);
         if ((each < least) && on.mayEnd(point))
             [least, best] = [each, on.key(point)];
         return false;
-    }, () => 0);
-    return best ? on.way(point => on.key(point) === best, () => 0)?.places ?? null : null;
+    }, () => 0, tries);
+    return best ? on.way(point => on.key(point) === best, () => 0, tries)?.places ?? null : null;
 }

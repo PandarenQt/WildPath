@@ -155,7 +155,7 @@
 - An Action can trade Initiative with its target.
 - A sense can notice only some creatures, such as Undead or those missing Hit Points: a new choice on a sense's rule row.
 - New rule row: some creatures can't see it. The creature is Invisible to them alone, so a feature can hide its user from one creature.
-- A forced move uses the creature's own Speed and can draw Opportunity Attacks. A forced attack uses its action.
+- A forced move uses the creature's own Speed and can draw Opportunity Attacks. It never leaves the map. A forced attack uses its action.
 - A compulsion can be measured from the nearest creature, or from creatures with a chosen condition, instead of the creature that gave the effect.
 - A compulsion can limit a creature's attacks to the one creature it is drawn to.
 - New rule row on effects: It must move or attack. These rules could only be written as JSON before.
@@ -170,6 +170,8 @@
 - An item's rules, Actions and formulas can depend on its stage.
 - Items can have a recipe: components, an ability, skill or tool check, and their own days and cost. "Craft for a character" takes the components and rolls the check.
 - New item fields for stages, recipes and harvests, on the item sheet and in authored rules.
+- Fixed: finding a creature's way, for a click-to-attack or a forced move, no longer stops the page for seconds, and a fast creature that flees uses all its movement.
+- Fixed: attuning to magic on a weapon, such as Flame Tongue, now frees its Action on the action bar at once.
 - Fixed: a creature repeating its save against a spell, or a lasting spell area reaching a creature, no longer asks a spellcaster for a Counterspell. Nothing is cast then.
 
 ## 1.0.0 (2026-12-29)

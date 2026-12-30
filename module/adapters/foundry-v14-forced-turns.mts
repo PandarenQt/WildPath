@@ -63,9 +63,14 @@ async function forcedWay(token: ForcedToken, {move, feet = 0, heading, from, mos
   const sent = heading ? (COMPEL_HEADINGS as Record<string, readonly number[]>)[heading]! : null;
   const scene = token.parent!;
   const collides = sceneCollision(scene as never, {token: token as never});
+  // It never leaves the map, as nothing that moves it does (forcedStepBlocker).
+  const onMap = (point: Point) => scene.dimensions?.sceneRect?.contains(point.x, point.y) ?? true;
   if ( (move !== "random") && !scene.grid.isGridless ) return walkBest({token: {document: token as never,
     getSnappedPosition: point => token.getSnappedPosition(point),
-    constrainMovementPath: ([start, end]) => [[], Boolean(collides(token.getCenterPoint(start as Point), token.getCenterPoint(end as Point), {type: "move"}))]},
+    constrainMovementPath: ([start, end]) => {
+      const [here, there] = [token.getCenterPoint(start as Point), token.getCenterPoint(end as Point)];
+      return [[], (onMap(here) && !onMap(there)) || Boolean(collides(here, there, {type: "move"}))];
+    }},
     targets: (sent ? [token] : from).map(document => ({document})) as never, most,
     value: (distance, point) => sent ? missesHeading(sent, {x: point.x - token.x, y: point.y - token.y}) : MISSES[move]!(distance, feet)});
   const start = {x: token.x, y: token.y};

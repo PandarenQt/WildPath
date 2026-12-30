@@ -547,6 +547,7 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   assert.equal(await rendersAfter(own, {system: {economy: {}}}, "updateActor", 150), 0, "its cost waits for the rest");
   assert.equal(await rendersAfter({parent: own}, {}, "createActiveEffect", 150), 0, "so does its effect");
   assert.equal(await rendersAfter({parent: own}, {}, "updateItem", 300), 1, "together they redraw once");
+  assert.equal(await rendersAfter({parent: {parent: own}}, {}, "updateActiveEffect", 300), 1, "attuning to a binding on its weapon");
   const torch = {actor: {}, parent: scene, light: {dim: 40, bright: 20}};
   const unlit = {actor: {}, parent: scene, light: {dim: 0, bright: 0}};
   assert.equal(await rendersAfter(torch, {hidden: true}), 1, "a lit Token hidden");

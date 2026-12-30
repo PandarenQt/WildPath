@@ -3144,7 +3144,7 @@ table can give the effect that forces this very turn.
   Incapacitated creature is not asked about (one Incapacitated that can still move is, for a rule without an attack: a Harpy's
   song), nor one whose turn passed or whose effect ended meanwhile.
 - The move is an ordinary one: its own Speed, terrain, walls, Opportunity Attacks and areas. On a grid it goes to the best
-  place it can reach (`walkBest`); a random direction is a die by the dice policy, as a random push's, and it stops at the
+  place it can reach on the map (`walkBest`); a random direction is a die by the dice policy, as a random push's, and it stops at the
   first thing in its way.
 - The attack is the plain weapon attack (or Unarmed Strike) a click on the target would make, paid as usual, so a creature
   without an action left makes none. A rule with no `move` walks into range first. `"random"` picks by a die among those it

@@ -350,6 +350,13 @@ test("itemGone names the gear an Action came from on its rows alone, a Trigger's
   const [trigger] = automationTriggers(actor, {id: "e", type: "turn.started", actorId: "a", data: {}});
   assert.deepEqual(from(trigger.definition), ["Actor.a.Item.cloak", "Actor.a.Item.cloak", null]);
   assert.equal(JSON.stringify(warding).includes("fromItem"), false, "the stored data is untouched");
+  // What an enchantment hands out comes from the Item it is put on, not from the Action that puts it there (Flame Tongue).
+  const forge = {...action, flags: {}, system: {definition: {...warding, configuration: [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear"}}],
+    enchant: {choiceId: "item", effects: [{name: "Bound", ruleElements: [], grantedActions: [{name: "Ward", type: "action", system: {definition: warding}}]}]}}}};
+  const forged = actionDefinitionFromItem(forge);
+  assert.equal(forged.ok, true, JSON.stringify(forged.errors));
+  assert.deepEqual(from(forged.definition), ["Actor.a.Item.act", "Actor.a.Item.act", null]);
+  assert.equal(JSON.stringify(forged.definition.enchant).includes("fromItem"), false);
   assert.equal(validateActionDefinition({...warding, effects: [{...warding.effects[0], endsWhen: {when: "itemGone", feet: 5}}]}).ok, false);
 });
 
