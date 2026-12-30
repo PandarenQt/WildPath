@@ -1138,7 +1138,8 @@
       "Use": "{name}'s {feature}: it rolls normally",
       "UseAdvantage": "{name}'s {feature}: give the roll Advantage",
       "UseDisadvantage": "{name}'s {feature}: give the roll Disadvantage",
-      "Keep": "Let it roll"
+      "Keep": "Let it roll",
+      "Waiting": "Waiting on the GM before you roll."
     },
     "TELEPORT": {
       "Place": "Click where you appear. Press Esc to cancel.",

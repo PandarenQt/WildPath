@@ -48,6 +48,7 @@ import {castName} from "../adapters/foundry-v14-concentration.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
 import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
+import {createRollModeOffers, ROLL_MODE_QUERY} from "../adapters/foundry-v14-roll-mode-offers.mjs";
 import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
@@ -161,7 +162,7 @@ import {
 } from "../helpers/combat-statistics.mjs";
 import {createFoundryMounts} from "../adapters/foundry-v14-mounts.mjs";
 import {createTakeBack} from "../adapters/foundry-v14-take-back.mjs";
-import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
+import {answerPendingRequestLocally, answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
 import {castsWithSlot, configurationDeclined, drawnChoiceValue, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
@@ -430,6 +431,16 @@ export function registerFoundryV14MultiplayerResolution({
     openings: {roll: (entry, card) => areas.rollOpenings(entry, card), open: (entry, card) => areas.openOpenings(entry, card)}});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_PROMPT_QUERY] = gmPrompts.handleQuery;
   globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => gmPrompts.onRender(message, html));
+  // What may change a sheet roll's Advantage or Disadvantage before its d20 (Q72), asked and paid on the active GM's client.
+  const rollModeOffers = createRollModeOffers({game, logger, fromUuid: uuid => globalThis.fromUuidSync?.(uuid) ?? null,
+    optionsFor: (token, roll) => withRollModeOffers(token, game, roll.save ? "save" : "check", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
+      context: sheetRollContext(token.actor, token, roll, game)}),
+    // Asked on this client whoever it was addressed to: the offer's own part chose who is asked.
+    prompt: async request => (await answerPendingRequestLocally({request: {...request, chooser: "local", authority: {kind: "local"}}, promptPorts})).response?.value ?? null,
+    paid: (actor, plan) => void automation.raisePoolChanges({actor, plans: [plan], key: `roll-mode:${foundry.utils.randomID()}`})
+      .catch(error => logger.warn("Wild Path | A pool trigger failed", error)),
+    notify: () => globalThis.ui?.notifications?.info?.(game.i18n.localize("WILDPATH.ROLLMODEOFFER.Waiting"))});
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[ROLL_MODE_QUERY] = rollModeOffers.handleQuery;
   // The GM's own damage and healing (the Token controls' tool), run on the active GM's client.
   const gmDamage = createGmDamage({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction,
     abilities: Object.keys(globalThis.CONFIG?.WILDPATH?.ABILITIES ?? {})});
@@ -685,6 +696,7 @@ export function registerFoundryV14MultiplayerResolution({
     // A roll outside an Action (Actor#rollTest): one RollRequest to its RollResult, or null when not rolled.
     requestRoll: (rollRequest, {title=null}={}) => answerRollLocally({rollRequest, title, promptPorts, rollProviders,
       context: {...rollContext}, notify: event => notifyMultiplayerFailure(event, {logger})}),
+    offerRollMode: rollModeOffers.offer,
     dealDamage: data => gmDamage.deal(data, game.user),
     handOver: handOver.request,
     executeActionIntent: runtime.executeActionIntent,
@@ -4123,6 +4135,12 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
   return joinOwnOptions(offer, labeled, {chooser, rollerName: saverToken.actor?.name ?? null, label: ownLabel});
 }
 
+/** What an offer's predicate reads of a sheet roll (`Actor#rollTest`), before it or from its card. */
+export function sheetRollContext(actor, token, {ability=null, skill=null, save=null}, game) {
+  return save ? saveContext(null, save, token, {saver: actor, game}).context
+    : {tags: [], check: checkContext(actor, {ability, skill})};
+}
+
 /**
  * Before a d20 (Q72): the features that may cancel `rollerToken`'s roll mode, `flags.wildpath.rollModeOffer: {tests,
  * range?, pool?, amount?, reaction?, side?, whileStatus?, unlessStatus?}` (2024 Restore Balance), one option each. Its
@@ -4172,11 +4190,14 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       const [payment] = offerPayments({pool: spec.pool, amount: spec.amount}, system, reacts);
       if ( !payment ) continue;
       register(bearer);
+      // What a player's roll says changed it: another side's feature by no name, a creature they don't know of not at all.
+      const told = (own || !rollerToken.actor?.hasPlayerOwner || bearer.hasPlayerOwner) ? name
+        : knownTo(rollerToken, token) ? "WILDPATH.REASONS.OtherCreature" : "WILDPATH.REASONS.Unseen";
       const deciders = own ? null : controllerAuthority(bearer, game);
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
-          name, payerRef: bearer.uuid, ...(add ? {add} : {}),
+          name: told, payerRef: bearer.uuid, ...(add ? {add} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});

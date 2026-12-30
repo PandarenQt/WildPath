@@ -1536,6 +1536,8 @@ export default class WildPathActor extends Actor {
    * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many,
    * unless it `asks` (a forced march's first save). The result names those that held (`situations`). `request`: the GM's
    * roll request it answers (applications/roll-request.mts), kept on its card with the total for the request to show.
+   * Before its d20 whoever may change its roll mode is asked (`offerRollMode`: adapters/foundry-v14-roll-mode-offers.mts),
+   * under the same limit as the situations, and never for a reroll.
    * `replaces`: the total of the roll this rerolls, which its card shows beside the new one.
    * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable),
    * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
@@ -1566,7 +1568,11 @@ export default class WildPathActor extends Actor {
         {context: {...seen, check: {...seen.check, fromRoller: conditionsFrom(target, this)}}}) ?? [])],
       facts => this.getRollOutcomes(domains, {context: {...seen, situations: said, ...facts}})),
       ...(extraMode ? [extraMode] : [])];
-    const rollMode = combineRollModes(modes);
+    // Before its d20, what may change its Advantage or Disadvantage (Restore Balance, Q72), for this roll only: a reroll
+    // keeps the roll's own.
+    const before = (asks && !rerolled && stands) ? await game.wildpath?.offerRollMode?.({token: stands, ability: used, skill, save,
+      modes: modes.map(entry => entry?.mode ?? entry)}) ?? null : null;
+    const rollMode = before?.mode ?? combineRollModes(modes);
     // What its rules make of the test whatever it rolls (a Paralyzed creature's Agility save fails), for the request that
     // judges it, as an Action's save does: a success wins.
     const outcomes = asked ? this.getRollOutcomes(domains, {context: {...seen, situations: said}}).map(entry => entry.outcome) : [];
@@ -1590,8 +1596,9 @@ export default class WildPathActor extends Actor {
     const added = Math.trunc(Number(extra)) || 0;
     const modifier = (statistic?.totalModifier ?? 0) + added;
     // Where its number comes from, for its card and its prompt.
-    const breakdown = rollRecord({roller: this, token: stands, sources: modes, others: studied.map(uuid => fromUuidSync(uuid)),
-      parts: nameOf => [...statisticParts(statistic, used, nameOf), ...helped, ...(added ? [{name: rerolledWith ?? "WILDPATH.REASONS.Other", value: signed(added)}] : [])]});
+    const breakdown = {...rollRecord({roller: this, token: stands, sources: modes, others: studied.map(uuid => fromUuidSync(uuid)),
+      parts: nameOf => [...statisticParts(statistic, used, nameOf), ...helped, ...(added ? [{name: rerolledWith ?? "WILDPATH.REASONS.Other", value: signed(added)}] : [])]}),
+      ...(before ? {changed: before.changed} : {})};
     const formula = d20FormulaWith(["1d20", ...bonus.map(die => `${die.sign < 0 ? "-" : "+"} ${die.number}d${die.faces}`)].join(" "),
       {rollMode, modifier, naturalMinimum: statistic?.naturalMinimum ?? null});
     const resolutionId = `roll-test:${foundry.utils.randomID()}`;
@@ -1622,7 +1629,7 @@ export default class WildPathActor extends Actor {
       flags: (judged && !details) ? {} : {wildpath: {...(details ? {rollDetails: details} : {}), ...(judged ? {} : {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
         ...(said.length ? {situations: said} : {}), ...(studied.length ? {about: studied} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
-        ...(search ? {search, rollModes: modes.map(entry => entry?.mode ?? entry),
+        ...(search ? {search, rollModes: (before?.changed ?? []).reduce((held, {mode}) => ((mode === "normal") ? [] : [...held, mode]), modes.map(entry => entry?.mode ?? entry)),
           ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}})}}});
     // A check uses up the help it had (Assist's Advantage).
     if ( !save ) await game.wildpath?.endEffectsWhenChecked?.(this, {ability: used, skill});

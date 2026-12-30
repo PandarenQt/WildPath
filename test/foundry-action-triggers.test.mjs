@@ -898,6 +898,11 @@ test("a roll-mode offer's bearers (Restore Balance, Q72): within 60 ft and in si
     ["system.pools.0.value", "system.resources.reaction.value"]]]]);
   assert.deepEqual(payers, ["sorcerer"], "its payer is committed on");
   assert.equal(offered("save").options.length, 1, "a save too");
+  // What a player's roll says changed it names no other side's feature; the GM's own roll does.
+  assert.equal(foe.options[0].name, "Restore Balance");
+  targetActor.hasPlayerOwner = true;
+  assert.equal(offered().options[0].name, "WILDPATH.REASONS.OtherCreature");
+  targetActor.hasPlayerOwner = false;
   // Not out of sight, not for a GM-hidden roller to a player's creature, not without its Reaction or a use.
   targetActor.statuses = new Set(["invisible"]);
   assert.equal(offered(), null, "an Invisible roller");

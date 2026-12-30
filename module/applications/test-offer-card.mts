@@ -34,8 +34,8 @@ export interface CardTest {actor: Data; token: Data | null; test: "check" | "sav
 
 const globals = () => globalThis as unknown as Data;
 // Its option builders, typed loosely: their JavaScript defaults would otherwise narrow what they take.
-const {checkContext, saveContext, withAddedDice, withAllyTestOffers, withTestOffers} = runtime as unknown as
-  {[name in "checkContext" | "saveContext" | "withAddedDice" | "withAllyTestOffers" | "withTestOffers"]: (...args: any[]) => any};
+const {checkContext, sheetRollContext, withAddedDice, withAllyTestOffers, withTestOffers} = runtime as unknown as
+  {[name in "checkContext" | "sheetRollContext" | "withAddedDice" | "withAllyTestOffers" | "withTestOffers"]: (...args: any[]) => any};
 
 /** A card's roll (cardTest's shape), or null for any other card or a creature no longer there. */
 export function cardTest(message: Data, game: Data): CardTest | null {
@@ -46,10 +46,7 @@ export function cardTest(message: Data, game: Data): CardTest | null {
   if ( rolled?.actorUuid ) {
     const actor = globals().fromUuidSync(rolled.actorUuid) as Data | null;
     if ( !actor ) return null;
-    if ( rolled.save ) return {actor, token, test: "save", initiative: false,
-      context: saveContext(null, rolled.save, token, {saver: actor, game}).context};
-    return {actor, token, test: "check", initiative: false,
-      context: {tags: [], check: checkContext(actor, {ability: rolled.ability ?? null, skill: rolled.skill ?? null})}};
+    return {actor, token, test: rolled.save ? "save" : "check", initiative: false, context: sheetRollContext(actor, token, rolled, game)};
   }
   if ( !flags.core?.initiativeRoll ) return null;
   const actor = token?.actor ?? game.actors?.get(speaker.actor) ?? null;

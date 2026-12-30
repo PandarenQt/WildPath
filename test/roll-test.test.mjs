@@ -96,6 +96,25 @@ test("a sheet reroll shows the total it took the place of, and what caused it", 
     {was: {total: 4, by: "Indomitable"}}], "a typed natural 1 too");
 });
 
+test("a sheet roll asks what may change its Advantage before its d20, but not a reroll or a roll its caller judges", async () => {
+  const table = sheetGame({policy: "digital"});
+  const asked = [];
+  globalThis.game.wildpath.offerRollMode = async roll => { asked.push(roll); return {mode: "normal", changed: [{mode: "normal", name: "Calm"}]}; };
+  const token = {uuid: "Scene.s.Token.t"};
+  const ana = hero({getRollModes: () => [{mode: "advantage"}]});
+  await ana.rollTest({save: "fortitude", token});
+  assert.deepEqual(asked, [{token, ability: "fortitude", skill: null, save: "fortitude", modes: ["advantage"]}]);
+  assert.equal(table.asked[0].rollMode, "normal");
+  assert.match(table.asked[0].formula, /^1d20/);
+  assert.deepEqual(table.asked[0].metadata.breakdown.changed, [{mode: "normal", name: "Calm"}]);
+  await ana.rollTest({save: "fortitude", token, search: true});
+  assert.deepEqual(table.posted[1].flags.wildpath.rollTest.rollModes, [], "a search is judged by the changed roll");
+  await ana.rollTest({save: "fortitude", token, rerolled: true});
+  await ana.rollTest({save: "fortitude", token, judged: true});
+  assert.equal(asked.length, 2);
+  assert.deepEqual(table.asked.slice(2).map(request => request.rollMode), ["advantage", "advantage"]);
+});
+
 test("a sheet roll given a Token speaks as it, not a linked Token on the viewed Scene", async () => {
   const {posted} = sheetGame({policy: "digital"});
   globalThis.ChatMessage = {getSpeaker: ({token}) => ({token: token?.id ?? null})};

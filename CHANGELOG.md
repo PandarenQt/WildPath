@@ -6,6 +6,7 @@
 
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - A roll in chat says in words when it had Advantage or Disadvantage and when the d20 showed a natural 1 or 20, for typed dice too. A reroll takes the first roll's place: the old total is struck through beside the new, with what caused it.
+- Features used just before a d20, such as Restore Balance or Lucky, are now offered for checks and saves rolled from the character sheet too, not only on rolls an Action makes.
 - When you type in real dice, the window shows your bonuses by name and the lowest and highest total the roll can come to.
 - Damage in chat shows its dice as they counted: raised to a minimum, rolled again, or at their highest, and the half taken on a save. Breakdown still shows what was rolled, and what the damage bonus is made of.
 - As a fight begins, before Initiative is rolled, the GM is asked about the creatures that notice no enemy: those left ticked are Surprised. Nothing is asked when everyone notices an enemy. New world setting, on by default: Suggest who is Surprised.

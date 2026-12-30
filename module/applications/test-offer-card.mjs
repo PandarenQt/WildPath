@@ -28,7 +28,7 @@ import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs"
 export const TEST_OFFER_QUERY = "wildpath.testOffer";
 const globals = () => globalThis;
 // Its option builders, typed loosely: their JavaScript defaults would otherwise narrow what they take.
-const { checkContext, saveContext, withAddedDice, withAllyTestOffers, withTestOffers } = runtime;
+const { checkContext, sheetRollContext, withAddedDice, withAllyTestOffers, withTestOffers } = runtime;
 /** A card's roll (cardTest's shape), or null for any other card or a creature no longer there. */
 export function cardTest(message, game) {
     const flags = message?.flags ?? {};
@@ -39,11 +39,7 @@ export function cardTest(message, game) {
         const actor = globals().fromUuidSync(rolled.actorUuid);
         if (!actor)
             return null;
-        if (rolled.save)
-            return { actor, token, test: "save", initiative: false,
-                context: saveContext(null, rolled.save, token, { saver: actor, game }).context };
-        return { actor, token, test: "check", initiative: false,
-            context: { tags: [], check: checkContext(actor, { ability: rolled.ability ?? null, skill: rolled.skill ?? null }) } };
+        return { actor, token, test: rolled.save ? "save" : "check", initiative: false, context: sheetRollContext(actor, token, rolled, game) };
     }
     if (!flags.core?.initiativeRoll)
         return null;

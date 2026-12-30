@@ -2827,6 +2827,24 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
     ...(more.length ? {more} : {})}};
 }
 
+/**
+ * The roll-mode offer of a d20 outside an Action (a sheet roll), which has no stages to wait in: rollModeCancel run until
+ * it asks no more, each request answered by `ask` (an option's value once paid, else "keep"). What the d20 rolls with and
+ * what `changed` it, as breakdownOf names them, or null when nothing did.
+ */
+export async function decideRollModeOffer({id, offer, mode, sources=null, ask}) {
+  let state = createResolutionState({id});
+  for ( ;; ) {
+    const {wait, cancelled} = rollModeCancel(state, {}, {offer, mode, sources, key: "sheet", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
+    if ( !wait ) {
+      return cancelled ? {mode: firstRollMode(cancelled), changed: breakdownOf({}, {mode: firstRollMode(cancelled), cancelled}).breakdown.changed} : null;
+    }
+    const [request] = wait.requests;
+    const value = await ask(request);
+    state = {...state, requestResponses: {...state.requestResponses, [request.id]: {request, response: {value}}}};
+  }
+}
+
 /** The mode a d20 is first requested with after its roll-mode offer (rollModeCancel): normal, or an added mode's. */
 function firstRollMode(record) {
   return record ? (record.rolled ?? ROLL_MODES.NORMAL) : null;
