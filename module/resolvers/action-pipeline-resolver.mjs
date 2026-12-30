@@ -2781,6 +2781,7 @@ function offerDeciders(offer) {
  * source for source), offered on any roll whose mode it would change; its record's `rolled` is the mode this d20 is
  * requested with (firstRollMode). Each later decider is still asked while one of its options would change the mode as
  * the earlier answers left it (a foe's Lucky after its attacker's own), each one taken after the first kept in `more`.
+ * One that `counters` is offered only while the roll has the opposite mode.
  * A decider's only open option set to Always (`always`) is taken without asking; where the asker pays as it answers
  * (`asks`, a sheet roll), it is told so instead (`automatic`).
  */
@@ -2793,7 +2794,8 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
   const rolledWith = option => (option.add ? combineRollModes([...base, option.add]) : ROLL_MODES.NORMAL);
   // A mode a rider forwent on this roll (Brutal Strike's Advantage) is not added back to it.
   const refused = new Set(normalizeArray(forgone).map(normalizeRollMode));
-  const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
+  const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add))
+    && (!option.counters || ((now !== ROLL_MODES.NORMAL) && (now !== normalizeRollMode(option.add)))))
     : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
     && !spentPaths(option).some(path => spent.has(path)) && !spentAround(state, option) && paysBesideAction(state, input, option);
   // Every decider, one with nothing to change yet too: an earlier answer may give the roll the mode its cancel answers.

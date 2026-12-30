@@ -1165,6 +1165,41 @@
       "Ask": "What applies to {name}'s roll?",
       "Roll": "Roll"
     },
+    "ROLLASK": {
+      "Title": "When to offer {name}",
+      "Legend": "Before a d20 roll, ask me",
+      "Save": "Save",
+      "matters": {
+        "Name": "When it matters",
+        "Hint": "In a fight, and on rolls the GM asks for.",
+        "Set": "Offered: When it matters. In a fight, and on rolls the GM asks for. Click to change."
+      },
+      "disadvantage": {
+        "Name": "Only to cancel",
+        "Hint": "Only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.",
+        "Set": "Offered: Only to cancel. Only when it would cancel Disadvantage on your roll, or Advantage on a roll against you. Click to change."
+      },
+      "saves": {
+        "Name": "Saving throws only",
+        "Hint": "Never on attacks or ability checks.",
+        "Set": "Offered: Saving throws only. Never on attacks or ability checks. Click to change."
+      },
+      "ask": {
+        "Name": "Every time",
+        "Hint": "On every roll it could change, also outside a fight.",
+        "Set": "Offered: Every time. On every roll it could change, also outside a fight. Click to change."
+      },
+      "always": {
+        "Name": "Use it without asking",
+        "Hint": "On the first rolls it can, until it is used up.",
+        "Set": "Offered: Use it without asking. On the first rolls it can, until it is used up. Click to change."
+      },
+      "never": {
+        "Name": "Never",
+        "Hint": "It is not offered.",
+        "Set": "Offered: Never. It is not offered. Click to change."
+      }
+    },
     "ROLLMODEOFFER": {
       "Title": "Before the roll",
       "Advantage": "{name} is about to roll a d20 with Advantage.",

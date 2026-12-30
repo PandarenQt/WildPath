@@ -1009,6 +1009,11 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mod
   };
   assert.deepEqual(["matters", "ask", "always", "never"].map(policy => [setTo(policy, false), setTo(policy, true)]),
     [[[false], null], [[false], [false]], [[true], [true]], [null, null]]);
+  // Its quieter ones: saving throws only, and only against the opposite mode (`counters`).
+  setTo("saves", false);
+  assert.deepEqual([roll("save")?.options.length, roll("attack"), roll("check")], [1, null, null]);
+  setTo("disadvantage", false);
+  assert.deepEqual(["save", "attack", "check"].map(test => roll(test).options.map(option => option.counters)), [[true], [true], [true]]);
   setTo("matters", false);
   bearerAt("lucky-ally", 6, {offer: LUCKY, disposition: targetToken.disposition, statuses: []});
   const foeLucky = bearerAt("lucky-foe", 8, {offer: LUCKY, statuses: []});

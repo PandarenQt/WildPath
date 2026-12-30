@@ -120,7 +120,16 @@ A reaction is offered only when you can pay for it. Its prompt has one button fo
 
 Each Action posts one chat card: one row per target with its outcome (Hit, Critical hit, Miss, Saved, Failed save, Immune), and the rolls. Damage and misses also float over the Tokens. Reactions post cards of their own. Below a d20 roll of a player's character, Breakdown opens where the number came from: the die, each bonus and what gave Advantage or Disadvantage. Only the GM sees it for monsters, on cards only the GM reads. The same line says when the roll had Advantage or Disadvantage, showed a natural 1 or 20, or was rolled again: the old total is struck through beside the new, with what caused it. Damage shows the dice as they counted: raised to a minimum, rolled again or at their highest, with what was rolled in the Breakdown, and what half of it is when a creature saved. If an Action can't be done, only you see why.
 
-A feature used just before a d20, such as Lucky or Restore Balance, asks whoever has it before the die is rolled, in an Action and for a check or save you roll from your sheet. The GM has to be connected for sheet rolls. A reroll does not ask again. It has the same toggle on the action bar as a reaction. With **When it matters**, Lucky does not ask about a roll you make from your sheet outside combat, unless the GM asked for that roll. Choose **Ask** to be asked every time.
+A feature used just before a d20, such as Lucky or Restore Balance, asks whoever has it before the die is rolled, in an Action and for a check or save you roll from your sheet. The GM has to be connected for sheet rolls. A reroll does not ask again. It has a toggle on the action bar, as a reaction does.
+
+Lucky, and any feature that adds Advantage or Disadvantage, could ask on almost every roll, so clicking its toggle opens a window where you choose when it does:
+
+- **When it matters** (the default): in a fight, and on rolls the GM asks for.
+- **Only to cancel**: only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.
+- **Saving throws only**: never on attacks or ability checks.
+- **Every time**: also on rolls from your sheet outside a fight.
+- **Use it without asking**: on the first rolls it can, until it is used up.
+- **Never**: it is not offered.
 
 **Odds.** When targets are chosen, attack and save buttons can show the odds before you act, such as "56% to hit (+4 vs AC 15, disadvantage)". Below it is what gives the Advantage or Disadvantage: "Advantage: Prone". Something you can't see is never named. The GM always sees them. Players see them if the GM turns on **Players see the odds**, or against a creature an effect has revealed to them.
 

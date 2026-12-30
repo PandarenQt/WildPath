@@ -4,6 +4,7 @@
 
 **For players and GMs**
 
+- Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
 - When play waits for a player's reaction, the GM is told after 5 seconds which player and which creature it is.
 - Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.

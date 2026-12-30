@@ -2,7 +2,8 @@ import { actionBarContext, idList, knocksOut, knownDefensesLines, reasonLines, t
 import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction, commonActionRules } from "../helpers/common-actions.mjs";
-import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { asksBeforeRolls, REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { chooseRollAsk } from "./roll-ask.mjs";
 import { dipsNear } from "../adapters/foundry-v14-dip.mjs";
 import { lockBeside } from "../adapters/foundry-v14-locks.mjs";
 import { disarmableArea } from "../adapters/foundry-v14-persistent-areas.mjs";
@@ -421,7 +422,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         if (yes && !(await endConcentration(actor.uuid, user, globals.game, (held.length > 1) ? cast : null)).ok)
             ui?.notifications?.warn(i18n.localize("WILDPATH.CONCENTRATION.EndFailed"));
     }
-    /** Cycle a reaction between When it matters, Ask, Always and Never (Baldur's Gate 3's reaction settings). */
+    /** Cycle a reaction between When it matters, Ask, Always and Never (Baldur's Gate 3's reaction settings); a feature that could be offered on every d20 has more, chosen in a window. */
     static async #onReactionPolicy(event, target) {
         const actor = this.shownActor;
         const id = target.dataset.itemId ?? "";
@@ -438,7 +439,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         else {
             const hostUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
             const item = (hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor)?.items.get(id);
-            await item?.setFlag("wildpath", "reactionPolicy", next(item));
+            const chosen = (item && asksBeforeRolls(item)) ? await chooseRollAsk(item) : next(item);
+            if (chosen)
+                await item?.setFlag("wildpath", "reactionPolicy", chosen);
         }
         // Its own click is answered at once, not after the pause a changed document waits for.
         refreshActionBar();

@@ -1281,6 +1281,30 @@ test("every setting that is read has a button: on its Action, else on its own am
   bar.actor = {uuid: "Actor.a", items: {get: id => ({...items.find(item => item.id === id), setFlag: async (...args) => { written.push(args); }})}};
   await WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "foretelling"}, closest: () => null});
   assert.deepEqual(written, [["wildpath", "reactionPolicy", "matters"]]);
+  // One that could be offered on every d20 has more settings, chosen in a window; closed, nothing changes.
+  const {default: lang} = await import("../lang/en.json", {with: {type: "json"}});
+  const {ROLL_ASK_POLICIES} = await import("../module/helpers/automation-events.mjs");
+  const dialogs = [];
+  let picked = null;
+  globalThis.game.i18n.format ??= key => key;
+  globalThis.foundry.utils = {...globalThis.foundry.utils, escapeHTML: text => text};
+  globalThis.foundry.applications.api.DialogV2 = {wait: async options => { dialogs.push(options);
+    if ( !picked ) return null;
+    const answer = new FormData();
+    answer.set("policy", picked);
+    return answer; }};
+  const press = () => WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "luck"}, closest: () => null});
+  await press();
+  assert.equal(written.length, 1);
+  picked = "saves";
+  await press();
+  assert.deepEqual(written[1], ["wildpath", "reactionPolicy", "saves"]);
+  assert.deepEqual([...dialogs[0].content.matchAll(/value="(\w+)"/gu)].map(([, id]) => id), [...ROLL_ASK_POLICIES]);
+  assert.match(dialogs[0].content, /value="matters" checked/u);
+  for ( const id of ROLL_ASK_POLICIES ) assert.deepEqual(Object.keys(lang.WILDPATH.ROLLASK[id]), ["Name", "Hint", "Set"]);
+  const shown = policy => actionBarContext({actor: {...creature(), items: [{...items[4], flags: {wildpath: {...items[4].flags.wildpath, reactionPolicy: policy}}}]}, conditions})
+    .groups.flatMap(group => group.actions)[0].policy;
+  assert.deepEqual([shown("saves").id, shown("saves").label], ["saves", "WILDPATH.ROLLASK.saves.Set"]);
 });
 
 test("the whole bar folds to its creature and the turn's counters, beside the groups already folded, and back", async t => {
