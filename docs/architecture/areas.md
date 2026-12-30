@@ -1292,7 +1292,7 @@ went with it, and the Dagger was back to 75%.
     stands where it stood.
     - `onTokenDeleted`, once a section opens, makes the child (`leaveBehind`, active GM): a Region built by
       `persistentAreaRegionData` over that section's fields (`wallSections` again, as at creation), of the wall's
-      caster, with the definition `{id: "<wall's id>:leaves", label: <its first trigger's Action's label>, area: {shape:
+      caster, with the definition `{id: "<wall's id>:leaves", label: <the name of the `surface` it is, else its first trigger's Action's label>, area: {shape:
       "wall", persistence: leaves}}`, the wall's band, Levels and cast level, its Region drawn in the fixed
       `DERIVED_AREA_COLORS.derived` instead of the caster's user colour (so it never looks like its wall), and `flags.wildpath.area.parentRegionId`,
       made as `create` makes any area (`createRegion`: its `light` shed, an opposite light it `dispels` ended, what it

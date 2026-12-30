@@ -780,7 +780,8 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
   - A copy of the target, a corpse that rises (`fromKilled`), a carried `area`, `replacesSource`, `variantChoiceId` and
     `system` are kept and Advanced only.
 - **"What does the user choose when using it?"** (`configuration`, the rows `picks`): a question with options, one or several
-  picked (`select-one`, `select-many` with `max`), and one picked at first (`defaultValue`).
+  picked (`select-one`, `select-many` with `max`), and one picked at first (`defaultValue`). With none set, a required
+  `select-one` opens on its first option, and the Builder says so.
   - Each option applies damage, healing and effect rows (`keepEffect`, whose `effectIds` are all the parts any option
     lists), may cost (`add-cost`), refill (`restore`) or make all damage one type (`replaceDamageType`, no `componentIds`).
     With several picked, `keepEffect` keeps what each lists; with none picked, what the options list is left out.

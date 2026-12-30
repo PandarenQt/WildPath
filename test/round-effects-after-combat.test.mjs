@@ -68,6 +68,21 @@ test("a deleted fight ends what had at most a round left, on world and unlinked 
   assert.equal(hero.log.filter(([what]) => what === "end").length, 1, "never ended twice");
 });
 
+test("an effect suppressed or switched off as its fight ends keeps what is left, and is not ended", async () => {
+  const hero = creature("hero");
+  const entry = combatant(hero);
+  const combat = fight("f", [entry], {round: 5});
+  const ten = {value: 10, units: "rounds", expiry: "turnStart"};
+  const running = effect(hero, "running", ten, on(combat, entry, 2));
+  hero.effects = [running, effect(hero, "suppressed", ten, NOWHERE), effect(hero, "off", ten, on(combat, entry, 2), {disabled: true}),
+    effect(hero, "spent", DODGE, on(combat, entry, 2), {disabled: true}), effect(hero, "kept to switch on", ten, NOWHERE, {disabled: true}),
+    effect(hero, "minute", {value: 60, units: "seconds", expiry: "turnStart"}, {...on(combat, entry, 2), time: 480})];
+  await settleRoundEffects(combat, {game: world([]), registry: new Set([running])});
+  const rounds = (_id, value) => ({_id, duration: {value, units: "rounds"}, start: AFTER});
+  assert.deepEqual(hero.log, [["update", [rounds("running", 7), rounds("suppressed", 6), rounds("off", 7), rounds("spent", 0),
+    {_id: "minute", start: {...AFTER, time: 462}}]]]);
+});
+
 test("only the active GM settles, and only a fight that had started", async () => {
   const hero = creature("hero");
   const entry = combatant(hero);

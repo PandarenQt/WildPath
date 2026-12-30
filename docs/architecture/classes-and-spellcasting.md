@@ -616,7 +616,9 @@ block:
     the default copies.
   - `revert: true`.
 
-  When the Action completes, the GM applies it to the Action's creature (`applyActionTransformation`).
+  When the Action completes, the GM applies it to the Action's creature (`applyActionTransformation`). The card is posted
+  before that, so a chat line of its own names the form (`noteForms`), read by whoever may read the card; that of a creature
+  players can't see goes to the GMs. A body taken (`formFrom`) is the target the card already names.
 
   `copies` (any form source) lists the form's Item types the creature gets copies of; the default is
   `["feature", "action"]`, as before. `copies: []` copies nothing, for a possession where "you otherwise keep your game

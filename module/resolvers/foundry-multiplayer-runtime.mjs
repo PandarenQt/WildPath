@@ -2184,7 +2184,9 @@ export async function refillAfterEncounter(combatants, {game=globalThis.game}={}
  * - else the rounds left pass by world time from now (WildPathActiveEffect#_prepareCombatBasedDuration).
  * One timed in seconds or longer that it counted (timedStart) keeps what is left: the rounds are taken off its start, and it
  * goes on from now in the fight that counts it next, if any. With nothing left it ends.
- * V14's registry holds every world and synthetic Actor's running effects. The active GM writes.
+ * V14's registry holds every world and synthetic Actor's running effects. The active GM writes. One suppressed or switched
+ * off meanwhile (Antimagic Field) is not in it: restingEffects adds the fight's own, which keep what is left and are never ended
+ * here, as they come back with it.
  */
 export async function settleRoundEffects(combat, {removed=null, game=globalThis.game,
   registry=globalThis.foundry?.documents?.ActiveEffect?.registry}={}) {
@@ -2192,7 +2194,8 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
   const fights = [...(removed ? [combat] : []), ...[...(game.combats ?? [])].filter(other => other.started && (other.id !== combat.id))];
   const leaving = removed ? [removed] : [...combat.combatants];
   const holders = new Map();
-  for ( const effect of [...registry] ) {
+  const resting = restingEffects([...combat.combatants, ...(removed ? [removed] : [])], combat, registry);
+  for ( const effect of [...registry, ...resting] ) {
     const {start, duration} = effect._source;
     const actor = effect.actor;
     if ( !actor || !Number.isFinite(duration.value) || ["combatStart", "combatEnd"].includes(duration.expiry) ) continue;
@@ -2205,7 +2208,7 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
       const next = timedStart({...timed, start: {...start, combat: null}}, fights);
       if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
       const length = durationSeconds(duration); // 0: months and years, which V14 counts
-      if ( !next && length && (time + length <= game.time.worldTime) ) {
+      if ( !next && length && !resting.has(effect) && (time + length <= game.time.worldTime) ) {
         registry.delete(effect);
         holders.get(effect.parent).ended.push(effect.id);
       }
@@ -2221,7 +2224,7 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
       .find(([, other]) => other) ?? [];
     if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
     const {ended, updates} = holders.get(effect.parent);
-    if ( !combatant && (left <= 1) ) {
+    if ( !combatant && (left <= 1) && !resting.has(effect) ) {
       registry.delete(effect); // As V14's own expiry: no second hook ends it again.
       ended.push(effect.id);
     }
@@ -2231,6 +2234,20 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
   await Promise.all([...holders].flatMap(([holder, {ended, updates}]) => [
     ended.length ? holder.deleteEmbeddedDocuments("ActiveEffect", ended) : null,
     updates.length ? holder.updateEmbeddedDocuments("ActiveEffect", updates) : null]));
+}
+
+/**
+ * The effects of `combatants` that V14's registry leaves out, as they do nothing now, but whose time `combat` counts: a
+ * suppressed one on its creature, and any that began in it. One switched off that began elsewhere may be kept to switch on
+ * again (homebrew), and one on an Item waits for that Item: their time is left alone.
+ * shortcut: only this fight's own creatures, not one outside it that a combatant gave an effect; read every Token when that matters.
+ */
+function restingEffects(combatants, combat, registry) {
+  const running = new Set(registry);
+  return new Set([...new Set(combatants.map(combatant => combatant.actor).filter(Boolean))]
+    .flatMap(actor => [actor, ...(actor.items ?? [])].flatMap(holder => [...(holder.effects ?? [])]))
+    .filter(effect => !running.has(effect) && effect._source?.start
+      && ((effect._source.start.combat === combat.id) || (!effect.disabled && (effect.parent?.documentName !== "Item")))));
 }
 
 /**

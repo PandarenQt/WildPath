@@ -7,7 +7,7 @@ import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-at
 import {toggleKnockOut} from "../module/helpers/action-bar-context.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
-import {jumpLanding, jumpTo} from "../module/applications/jump.mjs";
+import {chooseJump, jumpLanding, jumpTo} from "../module/applications/jump.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
 import {pickAt, pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
@@ -410,6 +410,21 @@ test("a creature chosen in the party frame is aimed at as its Token is: the same
   pickAt(foe);
   assert.equal(enter(), 1);
   assert.deepEqual([...await several], [[foe, 1]]);
+});
+
+test("a click too far to jump to says so in words and the choice goes on", async t => {
+  const {me, hero, warned} = table(t, {apart: 5});
+  walks(me);
+  const {heard, event} = board(t);
+  Object.assign(me.document.parent.grid, {getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})});
+  Object.assign(me.document, {object: me, getCenterPoint: (at=me.document) => ({x: at.x + 50, y: at.y + 50})});
+  hero.system.abilities = {might: {value: 20}};
+  const chosen = chooseJump(me.document, {});
+  heard.pointerdown(event({clientX: 50, clientY: 450}));
+  assert.deepEqual(warned, ["WILDPATH.JUMP.TooFar"]);
+  heard.pointerdown(event({clientX: 50, clientY: 250}));
+  assert.deepEqual(await chosen, {x: 0, y: 200});
 });
 
 test("the page is marked while a creature is picked, a second pick included, and its button has the focus back after", async t => {

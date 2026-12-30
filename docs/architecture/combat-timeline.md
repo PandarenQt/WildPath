@@ -230,6 +230,10 @@ the running effects of world and synthetic Actors, and settles those the fight c
   so its `effect.ended` Triggers and every other `deleteActiveEffect` step run.
 - More is left: the effect keeps that many rounds, started now, with no combat. A later fight goes on from them.
 
+V14's registry leaves out an effect that does nothing now. One suppressed (Antimagic Field) or switched off as the fight ends
+is therefore read from the fight's creatures (`restingEffects`): it keeps what is left, and is never deleted here. One switched off
+that did not begin in that fight, or on an Item, is left alone: it may be kept to switch on again.
+
 A combat that never started settles nothing. Effects "until combat ends" (`combatEnd`) stay V14's and the lifecycle's.
 
 A minute is ten rounds (2026-12-30). Turns move no world time, so an effect timed in seconds or longer never ran out in a

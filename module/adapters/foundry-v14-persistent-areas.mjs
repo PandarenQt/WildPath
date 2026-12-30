@@ -24,7 +24,7 @@ import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { turnKeyOf } from "../helpers/combat.mjs";
-import { isKindTrigger, laidPersistence, surfaceEndings, surfaceOf } from "../helpers/surfaces.mjs";
+import { isKindTrigger, laidPersistence, surfaceEndings, surfaceName, surfaceOf } from "../helpers/surfaces.mjs";
 import { evaluateValueExpression, fillContextPaths, selectTableRows } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";
@@ -1990,7 +1990,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     /**
      * An area another leaves (leaveBehind: an opened section's; springOut: a spent budget's): an ordinary placed area of the
-     * same caster over `fields`, with the other's band, Level and cast level, named after its first trigger's Action.
+     * same caster over `fields`, with the other's band, Level and cast level, named after the surface it is
+     * (Web's burning part: "Burning ground"), else its first trigger's Action.
      * `combat`: where its rounds count (null: they never pass, for one that lasts as its parent does).
      */
     async function deriveArea(other, flag, caster, fields, area, { combat = null, parentRegionId = null, created = [], floor = floorOf(flag, other.parent), margin = false }) {
@@ -1999,7 +2000,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return null;
         area = { ...area, persistence };
         const triggers = persistence.triggers;
-        const definition = { id: `${flag.actionDefinitionId}:leaves`, label: triggers?.[0]?.action?.label ?? flag.label, area };
+        const definition = { id: `${flag.actionDefinitionId}:leaves`, label: surfaceName(persistence)
+                ?? triggers?.[0]?.action?.label ?? flag.label, area };
         const data = persistentAreaRegionData({ placement: { footprint: { topology: flag.topology, fields }, sceneId: caster.parent.id,
                 sourceTokenId: caster.id, definition }, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived });
         // Where the other lay, not where its caster stands by now.
