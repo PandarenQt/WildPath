@@ -6772,7 +6772,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       costs: {allOf: featureAction.costs ?? (featureAction.free ? [] : [{capability: pool.id, amount: 1}])},
       range: structuredClone(featureAction.range ?? {type: "self"}), targeting: structuredClone(featureAction.targeting ?? {type: "self"}),
       effects: structuredClone(featureAction.effects ?? []),
-      ...Object.fromEntries(["damage", "retarget", "healing", "targetChoice", "configuration", "teleport", "requires", "restores"]
+      ...Object.fromEntries(["damage", "retarget", "healing", "targetChoice", "configuration", "teleport", "requires", "restores", "swapInitiative"]
         .filter(key => featureAction[key]).map(key => [key, structuredClone(featureAction[key])]))};
     if ( exceptsMagicAction(plainText(document)) ) for ( const effect of definition.effects ) {
       if ( effect.ruleElements?.some(rule => rule.data?.domains?.includes("resources.action.max")) ) effect.ruleElements.push(structuredClone(ONE_MAGIC_ACTION));
@@ -7075,11 +7075,20 @@ export const exceptsMagicAction = text => /\badditional action, except the Magic
 const ONE_MAGIC_ACTION = Object.freeze({schemaVersion: 1, id: "one-magic-action", type: "Forbid",
   predicate: {equals: {path: "magicActionThisTurn", value: true}}, data: {actions: {tagsAll: ["spell", "cost:action"]}}});
 
+/** The pool Alert's swap is paid from, back whenever its creature rolls Initiative (its TRAITS refill). */
+const ALERT_SWAP = "initiative-swap";
 /**
  * Features dnd5e gives no usable activity that are used on their creature's turn, as an Action of their own (2024 Action
  * Surge: "you can take one additional action", no Action itself: one more Action this turn).
  */
 const FEATURE_ACTIONS = Object.freeze({
+  // 2024 Alert: "Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally
+  // in the same combat", neither Incapacitated: once for each Initiative it rolls (ALERT_SWAP's refill), until its first turn,
+  // so its ally has time to roll too. shortcut: its ally's owner isn't asked; upgrade as Heightened Focus.
+  alert: {name: "Initiative Swap", costs: [{capability: ALERT_SWAP, amount: 1}],
+    pool: {schemaVersion: 1, id: ALERT_SWAP, type: "GrantResource", data: {resourceId: ALERT_SWAP, label: "Initiative Swap", maximum: 1, recovery: "none"}},
+    range: {type: "special"}, targeting: {type: "single", required: true, count: 1, notHostile: true, eligible: {missingCondition: "incapacitated"}},
+    requires: {all: [{equals: {path: "acted", value: false}}, {missingCondition: "incapacitated"}]}, swapInitiative: true},
   "inspiring-help": [inspiringHelp("Help", "attack", "attacks", [{schemaVersion: 1, id: "inspiring-help-attack", type: "RollMode",
     predicate: structuredClone(ALLY_NEAR_TARGET), data: {domains: ["attack"], mode: "advantage"}},
   {schemaVersion: 1, id: "inspiring-help-damage", type: "ExtraDamage", predicate: structuredClone(ALLY_NEAR_TARGET),
@@ -9063,6 +9072,7 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   // 2024 Perfect Focus (monk 15) and Superior Inspiration (bard 18): when it rolls Initiative, its pool comes back up to
   // 4 Focus Points, or 2 Bardic Inspiration dice. shortcut: Perfect Focus doesn't check that Uncanny Metabolism wasn't used.
   "perfect-focus": () => ({rules: [refillOnInitiative("perfect-focus", "monk-s-focus", "Perfect Focus", 4)], notes: []}),
+  alert: () => ({rules: [refillOnInitiative(ALERT_SWAP, ALERT_SWAP, "Initiative Swap", 1)], notes: []}),
   "superior-inspiration": () => ({rules: [refillOnInitiative("superior-inspiration", "bardic-inspiration", "Superior Inspiration", 2)],
     notes: []}),
   // Two-Weapon Fighting: "when you make an extra attack as a result of using a weapon that has the Light property, you can
@@ -20045,7 +20055,7 @@ const FLAG_RULES = Object.freeze({
   "flags.dnd5e.jackOfAllTrades": [["Modifier", {domains: ["check.unproficient"], modifierType: "untyped", valueExpression: {type: "floor",
     value: {type: "divide", numerator: {type: "proficiency-bonus"}, denominator: {type: "constant", value: 2}}}}]],
   "flags.dnd5e.initiativeAdv": [["RollMode", {domains: ["initiative"], mode: "advantage"}]],
-  // 2024 Alert: its Proficiency Bonus on Initiative. shortcut: swapping Initiative with an ally is by hand.
+  // 2024 Alert: its Proficiency Bonus on Initiative; the swap is its Action (FEATURE_ACTIONS).
   "flags.dnd5e.initiativeAlert": [["Modifier", {domains: ["initiative"], modifierType: "untyped", valueExpression: {type: "proficiency-bonus"}}]],
   // 2024 Powerful Build: Advantage on a check to end the Grappled condition, and one size larger for carrying.
   "flags.dnd5e.powerfulBuild": [["RollMode", {domains: ["check"], mode: "advantage"}, {equals: {path: "check.escapes", value: "grappled"}}],

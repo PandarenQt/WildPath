@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1153 automated, 160 manual, 232 features. Creatures: 383.
+Items: 1154 automated, 160 manual, 232 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -44,7 +44,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Alarm | spells24 | Alarm (Cast over Area) (manual), Alarm (Cast on Window or Door) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Alchemist's Fire | equipment24 | Alchemist's Fire (automated) | — |
 | Alchemist's Supplies | equipment24 | Alchemist's Supplies (gear), Alchemist's Supplies (automated) | — |
-| Alert | feats24 | Alert (feature) | unread: its Initiative swap, which its text names, is by hand |
+| Alert | feats24 | Alert (feature), Alert (Initiative Swap) (automated) | — |
 | Allosaurus | actors24 | Allosaurus (2 items) | — |
 | Alter Self | spells24 | Alter Self (Aquatic Adaptation) (automated), Alter Self (Change Appearance) (automated), Alter Self (Natural Weapons) (automated), Alter Self (Attack: Claws) (automated), Alter Self (Attack: Fangs/Horns) (automated), Alter Self (Attack: Hooves) (automated) | effect: "Altered Appearance" marks its creature (narrative); effect: "Natural Weapon" marks its creature (narrative) |
 | Ammunition (Varies) | equipment24 | Ammunition (Varies) (gear) | — |

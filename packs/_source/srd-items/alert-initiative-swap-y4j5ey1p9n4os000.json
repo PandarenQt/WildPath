@@ -1,0 +1,83 @@
+{
+  "_id": "y4j5ey1p9n4os000",
+  "_key": "!items!y4j5ey1p9n4os000",
+  "name": "Alert (Initiative Swap)",
+  "type": "action",
+  "img": "icons/creatures/eyes/human-single-brown.webp",
+  "system": {
+    "active": true,
+    "description": "<p>You gain the following benefits.</p><p><strong>Initiative Proficiency.</strong> When you roll Initiative, you can add your Proficiency Bonus to the roll.</p><p><strong>Initiative Swap.</strong> Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally in the same combat. You can't make this swap if you or the ally has the Incapacitated condition.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-alert-initiative-swap",
+      "label": "Alert (Initiative Swap)",
+      "costs": {
+        "allOf": [
+          {
+            "capability": "initiative-swap",
+            "amount": 1
+          }
+        ]
+      },
+      "range": {
+        "type": "special"
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1,
+        "notHostile": true,
+        "eligible": {
+          "missingCondition": "incapacitated"
+        }
+      },
+      "effects": [],
+      "requires": {
+        "all": [
+          {
+            "equals": {
+              "path": "acted",
+              "value": false
+            }
+          },
+          {
+            "missingCondition": "incapacitated"
+          }
+        ]
+      },
+      "swapInitiative": true
+    },
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "initiative-swap",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "initiative-swap",
+          "label": "Initiative Swap",
+          "maximum": 1,
+          "recovery": "none"
+        }
+      }
+    ]
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "feats24",
+        "id": "phbftAlert000000",
+        "type": "feat",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "alert",
+        "subtype": "origin",
+        "feat": "origin"
+      },
+      "conversion": {
+        "notes": []
+      }
+    }
+  }
+}

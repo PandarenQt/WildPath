@@ -498,7 +498,7 @@ included, also has:
 - **More roll facts (2026-12-29)**, all read live:
   - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
     below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
-    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`);
+    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`, which also has `acted`: it has had a turn in this combat, the running one included);
   - a save: `save.resists.<type>` and `save.immuneTo.<type>` (the saver's Resistance and Immunity to that damage type; one it has
     only `from` some causes is left out) and `save.fromSaver.<condition>` (what the Action's user bears from the saver);
   - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).

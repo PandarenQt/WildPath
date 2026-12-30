@@ -114,7 +114,7 @@ const ALSO_TAGS = anyOf([
 const ALSO_FACTS = anyOf([
   "affliction.buildUp", "rangeType",
   // Its creature, and what is around it.
-  "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
+  "bloodied", "damaged", "largerBy", "firstTurn", "acted", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "(disadvantage|advantage).id", "choices.<id>.metadata.castingLevel",
   "actor(System|.system).details.(level|type|subtype|threat|alignment)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.

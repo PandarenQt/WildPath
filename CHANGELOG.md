@@ -74,6 +74,7 @@
 - The GM is told when an automatic rule's Action is refused or fails: which rule, whose, and why, once a session for each reason.
 - A creature that is dead or Unconscious can't use any Action, also not a free one or outside a fight. What happens by itself, such as death saves, still does.
 - Fire Shield, Shining Smite, Sunbeam, Flame Tongue, Mace of Disruption and Rod of Lordly Might shed their light while they are active or held. Flame Tongue has an Action to put its flames out, the rod has one for its fiery blade, and Frost Brand has one for its light in the cold.
+- The Alert feat has an Action to swap your Initiative with an ally's, once after you roll it and before your first turn.
 
 **For homebrew**
 

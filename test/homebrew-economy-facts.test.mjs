@@ -225,6 +225,9 @@ test("an attack sees its attacker's first turn; a joiner's or another's turn is 
   const {at, game} = fight([{id: "a"}, {id: "b"}], {turnOf: "a"});
   assert.deepEqual([requiresContext(at("a").actor, {game}).firstTurn, requiresContext(at("b").actor, {game}).firstTurn,
     requiresContext(at("a").actor, {game: {}}).firstTurn], [true, false, false]);
+  // `acted`: whether it has had a turn yet, the running one included.
+  assert.deepEqual([requiresContext(at("a").actor, {game}).acted, requiresContext(at("b").actor, {game}).acted,
+    requiresContext(at("a").actor, {game: {}}).acted], [true, false, false]);
 });
 
 test("a reaction sees each creature's size against the source's and the subtypes of source and target", () => {
