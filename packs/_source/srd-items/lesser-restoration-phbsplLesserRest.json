@@ -37,6 +37,11 @@
         "required": true,
         "count": 1
       },
+      "ends": {
+        "tags": [
+          "ended-by:lesser-restoration"
+        ]
+      },
       "effects": [
         {
           "id": "effect-1",

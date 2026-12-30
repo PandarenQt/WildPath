@@ -135,6 +135,138 @@
             "faces": 10
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "explosive-emanation",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "damage.taken",
+          "match": {
+            "tagsAll": [
+              "spell",
+              "failed-save"
+            ]
+          },
+          "triggerPredicate": {
+            "equals": {
+              "path": "event.data.damageTaken.fire",
+              "value": true
+            }
+          },
+          "around": {
+            "radius": 60,
+            "affects": "others"
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:helm-of-brilliance-explosive-emanation",
+            "label": "Helm of Brilliance",
+            "costs": {
+              "allOf": []
+            },
+            "tags": [
+              "magical"
+            ],
+            "save": {
+              "ability": "agility",
+              "dc": {
+                "value": 17
+              },
+              "id": "struck"
+            },
+            "damage": [
+              {
+                "id": "damage-1",
+                "expression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "resource-current",
+                      "resource": "helm-of-brilliance-diamond"
+                    },
+                    {
+                      "type": "resource-current",
+                      "resource": "helm-of-brilliance-ruby"
+                    },
+                    {
+                      "type": "resource-current",
+                      "resource": "helm-of-brilliance-fire-opal"
+                    },
+                    {
+                      "type": "resource-current",
+                      "resource": "helm-of-brilliance-opal"
+                    }
+                  ]
+                },
+                "damageType": "radiant",
+                "saveOutcomePolicy": {
+                  "success": "none",
+                  "failure": "full"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ],
+            "draw": {
+              "choiceId": "roll",
+              "formula": "1d20"
+            },
+            "configuration": [
+              {
+                "id": "roll",
+                "type": "option",
+                "label": "Helm of Brilliance",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "struck",
+                      "damage-1",
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "struck",
+                        "damage-1",
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
       }
     ],
     "attunement": "required",
@@ -157,9 +289,7 @@
       },
       "conversion": {
         "notes": [
-          "rolled (save, narrative): who failed is all there is; its description says the rest",
-          "area: what one side of it does up to 10 feet away is by hand",
-          "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"
+          "rolled (save, narrative): who failed is all there is; its description says the rest"
         ]
       },
       "grants": [

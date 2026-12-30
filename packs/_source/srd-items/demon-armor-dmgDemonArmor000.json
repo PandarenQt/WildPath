@@ -61,6 +61,50 @@
                   "modifierType": "untyped",
                   "value": 1
                 }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "curse-holds",
+                "type": "Unremovable",
+                "data": {
+                  "tags": [
+                    "curse"
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "demon-armor-attack",
+                "type": "RollMode",
+                "data": {
+                  "domains": [
+                    "attack"
+                  ],
+                  "mode": "disadvantage"
+                },
+                "predicate": {
+                  "equals": {
+                    "path": "attack.targetSubtype",
+                    "value": "demon"
+                  }
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "demon-armor-save",
+                "type": "RollMode",
+                "data": {
+                  "domains": [
+                    "save"
+                  ],
+                  "mode": "disadvantage"
+                },
+                "predicate": {
+                  "equals": {
+                    "path": "save.sourceSubtype",
+                    "value": "demon"
+                  }
+                }
               }
             ]
           }

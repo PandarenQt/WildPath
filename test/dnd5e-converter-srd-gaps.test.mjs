@@ -823,7 +823,6 @@ test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagge
   const flames = actions(helm).find(item => item.name.includes("Fire Opal")).system.definition;
   assert.deepEqual(flames.effects[0].ruleElements.map(rule => [rule.type, rule.predicate ?? null]),
     [["ExtraDamage", {tagsAny: ["weapon:{{weapon}}"]}], ["GrantLight", null]]);
-  assert.ok(actions(helm).some(item => item.name.includes("Explosive Emanation")), "its other uses stay");
   // Q18 5: its gems are four pools, rolled once (Q92 (c)), spent by its casts and needed by its powers; its emanation deals one
   // Radiant per gem left, once, and is no hit offer though its text says "When you hit with an attack using the blazing weapon".
   // A second Action of the spell (as Wall of Fire's Ring) spends its gem too; a later use spending no slot (as Prismatic
@@ -861,14 +860,17 @@ test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagge
     {allOf: [{capability: "action", amount: 1}]});
   assert.deepEqual(actions(gems).find(item => item.name.includes("Fire Opal")).system.definition.requires,
     {poolLeft: "helm-of-brilliance-fire-opal"});
-  const blast = actions(gems).find(item => item.name.includes("Explosive Emanation"));
-  valid(blast);
-  assert.deepEqual(blast.system.definition.damage[0].expression.terms.map(term => [term.type, term.resource]),
-    pools.map(pool => ["resource-current", pool.resourceId]));
-  assert.deepEqual(blast.system.definition.damage[0].saveOutcomePolicy, {success: "none", failure: "full"}, "struck by a beam or not");
-  assert.deepEqual(blast.system.definition.costs.allOf, [{capability: "helm-of-brilliance-explosive-emanation", amount: 1}], "once");
-  assert.equal(blast.system.ruleElements.some(rule => rule.type === "Trigger"), false, "no reaction to its wearer's every hit");
-  assert.deepEqual(realGapNotes(blast.flags.wildpath.conversion.notes).map(noteReason).length, 1, "its d20 and destruction by hand");
+  // Taking Fire Damage: its gear's own Trigger on a d20's 1, no Action of its wearer's.
+  assert.equal(actions(gems).some(item => item.name.includes("Explosive Emanation")), false);
+  const {data: fire} = gear.system.ruleElements.find(rule => rule.id === "explosive-emanation");
+  assert.deepEqual(validateActionDefinition(fire.action).errors, []);
+  assert.deepEqual([fire.event, fire.match, fire.around], ["damage.taken", {tagsAll: ["spell", "failed-save"]}, {radius: 60, affects: "others"}]);
+  assert.deepEqual([{fire: true}, {cold: true}].map(damageTaken => evaluatePredicate(fire.triggerPredicate, {event: {data: {damageTaken}}}).ok), [true, false]);
+  assert.deepEqual(fire.action.damage[0].expression.terms.map(term => [term.type, term.resource]), pools.map(pool => ["resource-current", pool.resourceId]));
+  assert.deepEqual(fire.action.damage[0].saveOutcomePolicy, {success: "none", failure: "full"}, "struck by a beam or not");
+  const [keep] = fire.action.configuration[0].effects;
+  assert.deepEqual([keep.keep["roll-1"], keep.keep["roll-2-20"]], [["struck", "damage-1", "destroyed"], []]);
+  assert.deepEqual(realGapNotes(gear.flags.wildpath.conversion.notes), []);
   const dagger = convertItem(doc("weapon", "Dagger of Venom", "dagger-of-venom", {description: {value: "<p>You can take a Bonus Action to "
     + "magically coat the blade with poison.</p>"}, activities: {
     a: activity("enchant", {name: "Coat Blade with Poison", activation: {type: "bonus"}, effects: [{_id: "coat"}]}),
@@ -2453,11 +2455,20 @@ test("an instantaneous spell leaves its Difficult Terrain until its caster's nex
   assert.equal(storm.save.ability, "agility");
 });
 
-test("Wall of Fire's ring is hollow, its hot side past it noted; a Cylinder with no width stays filled", () => {
+test("Wall of Fire's ring is hollow, and the side its caster picks burns 10 feet past it as a turn ends; a Cylinder with no width stays filled", () => {
   const ring = srdItem("wall-of-fire-create-ring-");
   assert.deepEqual([ring.system.definition.area.size.value, ring.system.definition.area.width], [10, {value: 5, unit: "ft"}]);
-  const note = "area: what one side of it does up to 10 feet away is by hand";
-  assert.deepEqual([ring, srdItem("wall-of-fire-create-wall-")].map(item => item.flags.wildpath.conversion.notes), [[note], [note]]);
-  assert.equal(noteReason(note), "area: what one side of a wall does past it (by hand)");
+  for ( const item of [ring, srdItem("wall-of-fire-create-wall-")] ) {
+    const {definition} = item.system;
+    assert.deepEqual([item.flags.wildpath.conversion.notes, validateActionDefinition(definition).errors], [[], []]);
+    const pools = [{id: "spell-slot.6", value: 1, max: 1}];
+    const {configuration} = resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools},
+      choices: {side: "other", "spell-slot": {resourceId: "spell-slot.6"}}});
+    const {margin, triggers} = configuration.effectiveDefinition.area.persistence;
+    const [burns] = margin.persistence.triggers;
+    assert.deepEqual([margin.distance, margin.side, burns.on, burns.action.damage[0].expression.number], [10, "other", ["turn.ended"], 7], "2d8 more from a level 6 slot");
+    assert.ok(burns.action.tags.includes("spell:wall-of-fire"));
+    assert.deepEqual(triggers.map(trigger => [trigger.on, trigger.once]), [[["area.entered"], "turn"]], "the wall itself burns whoever enters it; as a turn ends, the margin does");
+  }
   assert.equal(srdItem("ice-storm").system.definition.area.width, undefined);
 });

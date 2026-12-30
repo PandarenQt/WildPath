@@ -97,6 +97,68 @@
             },
             {
               "schemaVersion": 1,
+              "id": "protected-saves",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save"
+                ],
+                "mode": "advantage"
+              },
+              "predicate": {
+                "all": [
+                  {
+                    "oneOf": {
+                      "path": "save.sourceType",
+                      "values": [
+                        "aberration",
+                        "celestial",
+                        "elemental",
+                        "fey",
+                        "fiend",
+                        "undead"
+                      ]
+                    }
+                  },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          {
+                            "tagsAny": [
+                              "against:charmed"
+                            ]
+                          },
+                          {
+                            "equals": {
+                              "path": "save.fromSource.charmed",
+                              "value": true
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "tagsAny": [
+                              "against:frightened"
+                            ]
+                          },
+                          {
+                            "equals": {
+                              "path": "save.fromSource.frightened",
+                              "value": true
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "schemaVersion": 1,
               "id": "unpossessed",
               "type": "Unaffected",
               "data": {
@@ -224,9 +286,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its Advantage, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }

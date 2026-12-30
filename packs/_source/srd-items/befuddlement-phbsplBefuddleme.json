@@ -100,9 +100,52 @@
                   ]
                 }
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "befuddlement-repeats",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "time.elapsed",
+                "every": {
+                  "value": 30,
+                  "units": "days"
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:befuddlement-repeats",
+                  "label": "Befuddlement",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "ends": {
+                    "tags": [
+                      "spell:befuddlement"
+                    ],
+                    "instead": {
+                      "repeatSave": true
+                    }
+                  }
+                }
+              }
             }
           ],
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "metadata": {
+            "tags": [
+              "ended-by:greater-restoration",
+              "ended-by:heal",
+              "ended-by:wish"
+            ],
+            "repeatSave": {}
+          }
         }
       ],
       "configuration": [
@@ -161,9 +204,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its repeated save, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }

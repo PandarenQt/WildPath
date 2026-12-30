@@ -88,6 +88,17 @@
 - A Harpy's Luring Song makes a creature walk toward the harpy on its turns, and damage from anyone else lets it repeat the save.
 - Antipathy/Sympathy works by itself: you choose a creature type as you cast it, and creatures of that type that come within 120 feet of the target save or are driven away or drawn in on their turns. Those that save are immune for 1 minute. Import the spell again, or use Refresh items.
 - Boon of Irresistible Offense deals extra damage equal to the score you raised with it, not the higher of Strength and Dexterity. For a feat you took before this was recorded, it is still the higher one.
+- Holy Avenger, Dragon Scale Mail, Demon Armor, the Berserker Axe, Hunter's Mark, Conjure Animals and Protection from Evil and Good now apply the Advantage and Disadvantage their text gives. The two cursed ones also stay on, and the axe's curse makes its bearer attack the nearest creature on a failed save.
+- Befuddlement repeats its save every 30 days. Greater Restoration and Heal end it, and Lesser Restoration ends the sneezing of the Dust of Sneezing and Choking.
+- Spare the Dying's range grows with your level.
+- A repeated save counts as made against the creature that gave the effect.
+- A Sea Hag's Death Glare drops a creature with 20 Hit Points or fewer to 0. A creature whose Strength a Shadow drains to 0 dies.
+- While Slowed by the spell, a spell with a Somatic component fails on a d20's 16 or higher.
+- Wall of Fire asks which side burns: creatures that end their turn within 10 feet of that side take its damage.
+- The Helm of Brilliance rolls its d20 when its wearer takes Fire damage from a failed save against a spell, and explodes on a 1. Its Explosive Emanation button is gone.
+- A Staff of the Magi that takes in too much is destroyed even when nobody is near it.
+- The Collapsing Roof trap falls once, on everyone beneath it, and leaves Difficult Terrain.
+- A Mimic's grapple gives Disadvantage on the check to escape it, and Torpor halves Speed while its creature is Poisoned.
 
 **For homebrew**
 
@@ -173,6 +184,8 @@
 - Fixed: finding a creature's way, for a click-to-attack or a forced move, no longer stops the page for seconds, and a fast creature that flees uses all its movement.
 - Fixed: attuning to magic on a weapon, such as Flame Tongue, now frees its Action on the action bar at once.
 - Fixed: a creature repeating its save against a spell, or a lasting spell area reaching a creature, no longer asks a spellcaster for a Counterspell. Nothing is cast then.
+- A damage part can drop its creature to 0 Hit Points (`toZero`), and an ability score rule can be fatal when it leaves the score at 0 (`fatal`).
+- A Trigger on damage taken can ask that it came from a failed save (the tag `failed-save`).
 
 ## 1.0.0 (2026-12-29)
 

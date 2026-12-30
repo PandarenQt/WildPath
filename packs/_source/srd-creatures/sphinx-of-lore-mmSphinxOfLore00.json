@@ -1144,7 +1144,8 @@
           },
           "ends": {
             "tags": [
-              "curse"
+              "curse",
+              "ended-by:remove-curse"
             ]
           },
           "targeting": {

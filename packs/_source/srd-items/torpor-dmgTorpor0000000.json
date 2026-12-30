@@ -54,6 +54,36 @@
             },
             "units": "hours"
           }
+        },
+        {
+          "id": "effect-2",
+          "type": "effect",
+          "name": "Halved Speed",
+          "slug": "halved-speed",
+          "img": "icons/svg/downgrade.svg",
+          "saveOutcomePolicy": "failure",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "halved-speed",
+              "type": "Modifier",
+              "data": {
+                "domains": [
+                  "speed.multiplier"
+                ],
+                "modifierType": "untyped",
+                "value": 0.5
+              }
+            }
+          ],
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "statusEnds",
+                "status": "poisoned"
+              }
+            ]
+          }
         }
       ],
       "label": "Torpor"
@@ -89,9 +119,7 @@
         "subtype": "ingested"
       },
       "conversion": {
-        "notes": [
-          "unread: its change of Speed, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 600
     }

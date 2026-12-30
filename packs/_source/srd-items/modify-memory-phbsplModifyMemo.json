@@ -95,6 +95,10 @@
           },
           "concentration": true,
           "metadata": {
+            "tags": [
+              "ended-by:remove-curse",
+              "ended-by:greater-restoration"
+            ],
             "endsWhen": [
               "damaged"
             ]
@@ -112,6 +116,10 @@
           },
           "concentration": true,
           "metadata": {
+            "tags": [
+              "ended-by:remove-curse",
+              "ended-by:greater-restoration"
+            ],
             "endsWhen": [
               "damaged"
             ]

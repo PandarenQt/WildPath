@@ -215,7 +215,7 @@ test("Siege Monster doubles its creature's damage to an object, not to a creatur
   assert.deepEqual([times("object"), times("humanoid")], [2, 1]);
 });
 
-test("an SRD creature's damage has a type, but for a wound's lost Hit Points, and some Action spends each Recharge", () => {
+test("an SRD creature's damage has a type, but for a wound's lost Hit Points and a drop to 0, and some Action spends each Recharge", () => {
   const untyped = [], unspent = [];
   for ( const {name, items=[]} of packDocuments("srd-creatures") ) {
     const costs = JSON.stringify(items.map(entry => entry.system.definition?.costs ?? null));
@@ -224,6 +224,6 @@ test("an SRD creature's damage has a type, but for a wound's lost Hit Points, an
       for ( const {data} of entry.system.ruleElements ?? [] ) if ( data?.recharge && !costs.includes(`"${data.resourceId}"`) ) unspent.push(`${name}: ${data.label}`);
     }
   }
-  assert.deepEqual(untyped, ["Bearded Devil: Infernal Glaive (save)", "Horned Devil: Infernal Tail (Save)"]);
+  assert.deepEqual(untyped, ["Bearded Devil: Infernal Glaive (save)", "Horned Devil: Infernal Tail (Save)", "Sea Hag: Death Glare"]);
   assert.deepEqual(unspent, []);
 });

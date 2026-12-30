@@ -761,6 +761,13 @@ of one Action's attacks hit (Scorching Ray) repeats the save twice. A condition'
 authority Action (`turnDamage`) and repeats it too. The Builder's rows do not edit it. Not yet checked in live Foundry.
 With `metadata.repeatSave.damageFrom: "others"` (2026-12-30) damage its giver dealt repeats nothing (a Harpy's song), with `"giver"` only that damage does (Sympathy); the dying
 adapter names who dealt it (`event.data.damagerRef`, an actor's uuid, absent for damage of nobody's Action).
+A repeated save runs as its own saver, but it is made against its effect's giver (2026-12-30): `save.giverRef` on the Action the
+dispatcher builds names it, so `save.sourceType`, `save.sourceSubtype` and `save.fromSource.*` read that creature. Protection from
+Evil and Good's Advantage "on any new saving throw against the relevant effect" is that and the tag `against:charmed`.
+shortcut: its distance and side facts (`sourceToken`) are still the saver's own.
+An effect tagged `ended-by:<spell>` (the converter's `endedBySpells`, from "can also be ended by the Greater Restoration, Heal, or
+Wish spell") ends when a creature is targeted by that spell, whose Action ends the tag. Wish has no Action that does; its GM does.
+
 An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
 save (`Compel`'s `saves`, `ends.instead`).
 
@@ -1171,6 +1178,8 @@ amounts of the Action it runs:
   A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
   deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
 - `damage.taken`: what the creature took, after defenses. The event's tags are the Action's own (`definition.tags`). Damage
+  from a save its creature failed is also tagged `failed-save` (2026-12-30: a Helm of Brilliance's d20 after Fire damage "as a
+  result of failing a saving throw against a spell"), `tagsAll: ["spell", "failed-save"]`. Damage
   passed on to another creature (2026-12-28, Warding Bond: "you take the same amount of damage") is such a Trigger on the
   bond's effect with `actsFor: "giver"`, dealing `event.data.damage` untyped; its Action is tagged `shared-damage` and its
   `match` refuses that tag, so two creatures bonded to each other do not pass one hit back and forth.
@@ -1265,6 +1274,8 @@ test: a floor between the two stops it, as it does an aura, Q168). `affects` is 
 - Without `on`, it runs when its own creature's event happens, on each creature within `radius` feet (2024 Azer
   Sentinel's Fire Aura: "At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot
   Emanation ... takes 5 (1d10) Fire damage").
+- With nobody around it (2026-12-30), what its Action does to its own creature (`appliesTo: "source"` rows) still happens, without
+  its save and damage: a Helm of Brilliance's d20 is rolled, and an overfilled Staff of the Magi is destroyed.
 - On `creature.died` (the dying rules raise it as its creature dies, 2026-10-21), it reaches those around it as it dies
   (a mephit's or a Balor's Death Burst: "explodes when it dies"; the converter reads `activation.condition`).
   On `creature.dismissed` (the summons adapter raises it as it dismisses a living summon, 2026-11-29) it does the same
@@ -1847,7 +1858,7 @@ the save DC of its creature's spells (Innate Sorcery). `dc.feature` is the same 
 DC is worked out from the creature (`dc.valueExpression`; a fixed number stays), and `dc.escape` raises the escape DC of each hold
 its Actions give (`metadata.escapeDC`: a number or `"save"`; a grapple). All three see the Action's tags. An escape check's context names what it escapes (`check.escapes`:
 `grappled` or `restrained`, any condition a hold is, and absent for a custom-effect hold: wave E B15), so a RollMode on
-`check` can answer it alone (Powerful Build). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
+`check` can answer it alone (Powerful Build; a Mimic's grapple, whose escape has Disadvantage). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
 hold it may be used on, and a hold whose tag one of the attempter's Forbids bars is not offered to it (a lockout:
 action-definitions.md, "Any effect can be a hold"). An attack's roll-mode rules
 see the Action's tags (`tagsAny: ["spell"]`).
@@ -2828,6 +2839,8 @@ modes apply in this order (`abilityScoreAfter`):
 | `downgrade` | at most `value` | Wish's stress, Strength 3 |
 | `override` | set to `value` | Feeblemind |
 
+- **Fatal at 0 (2026-12-30).** `fatal: true`: an Action that gives its creature an effect while the score it changes is 0 kills
+  it (a Shadow's Draining Swipe: "The target dies if this reduces that score to 0"), after the Action, among its killed.
 - **On the creature.** The actor's data applies them first in derived data, so hit points, saves, AC, attacks and
   every modifier read the new score.
 - **Each pass from source.** Each preparation starts each score from its stored value (`ability.base`). A Wild

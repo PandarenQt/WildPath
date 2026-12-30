@@ -984,7 +984,7 @@ went with it, and the Dagger was back to 75%.
   triggers: [{on: ["area.entered"]}]
   ```
   Uses: Symbol's glyph and its 60-ft sphere (read by the converter since wave E C3, "An area's clock" above), a 2024 trap that springs only once
-  (`springs: 1`, not yet written by the converter), a homebrew rune trap that bursts three times and leaves burning
+  (`springs: 1`: the Collapsing Roof), a homebrew rune trap that bursts three times and leaves burning
   ground, Cordon of Arrows' pieces (by hand until converted) and each of the Ring of Shooting Stars' spheres (converted:
   "Several from one use" below).
   shortcut: `springs` is a whole number, not the design's ValueExpression of the cast level (Cordon of Arrows' extra
@@ -1445,8 +1445,9 @@ text (`trapFinding`); a trap set before this has none.
 - `disarmDC`: the common Disarm, offered beside a seen one, ends the area when its Sleight of Hand check meets it; 0 when the
   text asks for no check once it is found. shortcut: a failed check never springs the trap; its GM does.
 
-shortcut: a trap that springs only once is by hand (delete its Region): it has its part since wave E A9 (`budget.springs: 1`,
-"Springs" above), which the converter does not write yet.
+A Collapsing Roof springs once (2026-12-30, `budget.springs: 1`, "Springs" above): what it leaves deals its save and damage to
+everyone within 5 feet of its middle and stays, Difficult Terrain. That needs the Token that set it on the Scene, else its GM is
+told and nothing falls. shortcut: any other trap that springs only once is by hand (delete its Region).
 
 Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation (but a
 check others make against it, which stays their Action: Rolling Stone's Slow the Stone, gap F3), with

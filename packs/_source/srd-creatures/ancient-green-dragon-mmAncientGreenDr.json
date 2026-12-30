@@ -734,6 +734,13 @@
                 "value": 2592000,
                 "units": "seconds",
                 "expiry": "turnStart"
+              },
+              "metadata": {
+                "tags": [
+                  "ended-by:remove-curse",
+                  "ended-by:greater-restoration",
+                  "ended-by:wish"
+                ]
               }
             }
           ],
@@ -966,6 +973,10 @@
               },
               "concentration": true,
               "metadata": {
+                "tags": [
+                  "ended-by:remove-curse",
+                  "ended-by:greater-restoration"
+                ],
                 "endsWhen": [
                   "damaged"
                 ]
@@ -983,6 +994,10 @@
               },
               "concentration": true,
               "metadata": {
+                "tags": [
+                  "ended-by:remove-curse",
+                  "ended-by:greater-restoration"
+                ],
                 "endsWhen": [
                   "damaged"
                 ]

@@ -1368,9 +1368,9 @@ test("bindChoice reaches what an Action ends: Greater Restoration's curse or Hit
     const {effects, ends} = result.configuration.effectiveDefinition;
     return [effects.map(effect => effect.conditionId), ends.tags];
   };
-  assert.deepEqual(chosen("curse"), [[], ["curse"]]);
-  assert.deepEqual(chosen("hit-point-drain"), [[], ["hit-point-drain"]]);
-  assert.deepEqual(chosen("effect-option-1"), [["exhaustion"], ["effect-option-1"]], "a tag nothing has");
+  assert.deepEqual(chosen("curse"), [[], ["curse", "ended-by:greater-restoration"]]);
+  assert.deepEqual(chosen("hit-point-drain"), [[], ["hit-point-drain", "ended-by:greater-restoration"]]);
+  assert.deepEqual(chosen("effect-option-1"), [["exhaustion"], ["effect-option-1", "ended-by:greater-restoration"]], "a tag nothing has");
   const [bite] = packed("srd-creatures", "wight-").items.flatMap(item => item.system?.definition?.effects ?? []).filter(effect => effect.amount);
   assert.deepEqual(bite.metadata.tags, ["hit-point-drain"], "a converted drain carries it");
 });

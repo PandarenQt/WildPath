@@ -14,7 +14,7 @@ const FACTS = Object.freeze([
   ["its repeated save", /\brepeats? (?:the|its|this) sav/iu, /repeat|elapsed/iu],
   ["half its damage on a miss", /\bhalf (?:as much|the|that) damage[^.]*\bon a miss|\bMiss: Half damage/iu, /missOutcome/u],
   ["the DC to escape it", /\bescape DC/iu, /escapeDC/u],
-  ["what happens at the start of each turn", new RegExp(`\\bat the start of each of ${TURN}`, "iu"), /turn\.started|turnStart/u],
+  ["what happens at the start of each turn", new RegExp(`\\bat the start of each of ${TURN}`, "iu"), /turn\.started|turnStart|"drift"/u],
   ["what happens at the end of each turn", new RegExp(`\\bat the end of each of ${TURN}`, "iu"), /turn\.ended|turnEnd|repeatSave/u],
   ["the condition it gives", /\btargets? (?:also )?(?:has|have) the (\w+) condition/iu, condition => new RegExp(condition, "iu")],
   ["its Disadvantage", /\bDisadvantage\b/u, /disadvantage/iu],

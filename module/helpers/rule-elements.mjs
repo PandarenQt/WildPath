@@ -625,7 +625,7 @@ export function resourceCapsFromRuleElements(owners=[], context={}) {
   return caps;
 }
 
-/** The changes a creature's owners make to its ability scores (`AbilityScore`): `{ability, mode, value, maximum}`. */
+/** The changes a creature's owners make to its ability scores (`AbilityScore`): `{ability, mode, value, maximum, fatal?}`. */
 export function abilityScoreChangesFromRuleElements(owners=[], context={}) {
   return contributionsOf(owners, [RULE_ELEMENT_TYPES.ABILITY_SCORE], "abilityScores", context);
 }
@@ -1475,7 +1475,8 @@ function resourceCapRuleElement(ruleElement, context) {
 
 /**
  * A change to one ability score while it applies (a Belt of Giant Strength, an Ioun Stone, Feeblemind):
- * `{ability, mode: "add" | "upgrade" | "downgrade" | "override", value, maximum?}` (abilityScoreAfter).
+ * `{ability, mode: "add" | "upgrade" | "downgrade" | "override", value, maximum?, fatal?}` (abilityScoreAfter). `fatal`: an
+ * Action that gives it and leaves the score at 0 kills its creature (the dying rules' afterResolution).
  */
 function abilityScoreRuleElement(ruleElement, context) {
   const data = ruleElement.data;
@@ -1489,8 +1490,9 @@ function abilityScoreRuleElement(ruleElement, context) {
   if ( !value.ok ) return value;
   const maximum = data.maximum == null ? null : evaluateNumeric(data.maximum, context);
   if ( maximum && !maximum.ok ) return maximum;
+  if ( (data.fatal != null) && (typeof data.fatal !== "boolean") ) return handlerFailure("AbilityScore fatal is true or false.");
   return success({
-    abilityScores: [{id: data.id ?? ruleElement.id, ability, mode, value: value.value, maximum: maximum?.value ?? null,
+    abilityScores: [{id: data.id ?? ruleElement.id, ability, mode, value: value.value, maximum: maximum?.value ?? null, ...(data.fatal ? {fatal: true} : {}),
       source: ruleElementSource(ruleElement), metadata: contributionMetadata(ruleElement, data.metadata)}]
   });
 }

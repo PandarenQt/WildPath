@@ -123,7 +123,7 @@ test("a row's own repeated save (B12): an expression DC frozen on its user as it
   assert.deepEqual(repeat, {timing: "turnStart", ability: "fortitude", dc: 15, tags: ["spell"]});
   // The dispatcher reads that number: nothing of its giver is read again when it repeats.
   const [group] = repeatSaveGroups([effect("seared", seared.id, "uuid:Actor.gone", repeat)], "turn.started");
-  assert.deepEqual(repeatSaveDefinition(group).save, {ability: "fortitude", dc: {value: 15}});
+  assert.deepEqual(repeatSaveDefinition(group).save, {ability: "fortitude", dc: {value: 15}, giverRef: "uuid:Actor.gone"});
   assert.deepEqual(landed(seared, {spellcasting: {modifier: 1}})[0].dc, 12, "worked out on this user's statistics");
 
   // A numeric own DC (the Robe of Eyes) is kept.

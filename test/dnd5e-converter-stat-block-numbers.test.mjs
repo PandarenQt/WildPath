@@ -75,11 +75,6 @@ test("Mage Armor in a stat block's AC: Mage 15, Archmage 17; one switched off co
   assert.deepEqual([caster("mage + 2"), caster("mage"), caster("mage", true)], [17, 15, 12]);
 });
 
-test("Spare the Dying says its growing range is by hand", () => {
-  const notes = srdItem("spare-the-dying-phbsplSparetheDy").flags.wildpath.conversion.notes;
-  assert.deepEqual(notes, ["range: its growth at levels 5, 11 and 17 is by hand"]);
-});
-
 test("a save whose DC dnd5e writes as a formula uses its save's ability: Tarrasque, Rust Monster, Werewolf", () => {
   for ( const [name, action, expected] of [["Tarrasque", "Thunderous Bellow", 27], ["Rust Monster", "Antennae", 11], ["Werewolf", "Bite", 12]] ) {
     assert.equal(dc(saveOf(block(name), action), block(name)), expected, name);

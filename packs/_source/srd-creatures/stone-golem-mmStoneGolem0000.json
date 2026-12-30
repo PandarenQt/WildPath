@@ -551,6 +551,51 @@
                     ],
                     "maximum": 1
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "somatic-fails",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "reaction",
+                    "event": "action.declared",
+                    "match": {
+                      "phase": "interrupt",
+                      "sourceTokenId": "{self}",
+                      "tagsAll": [
+                        "spell",
+                        "component:somatic"
+                      ],
+                      "notTagsAny": [
+                        "component:none"
+                      ]
+                    },
+                    "policy": "always",
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:somatic-fails",
+                      "label": "Slowed",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "range": {
+                        "type": "self"
+                      },
+                      "targeting": {
+                        "type": "self"
+                      },
+                      "check": {
+                        "skills": [
+                          "d20"
+                        ],
+                        "dc": {
+                          "value": 16
+                        }
+                      },
+                      "counters": true,
+                      "wastes": true
+                    }
+                  }
                 }
               ],
               "duration": {
@@ -601,9 +646,7 @@
             "castBy": "Slow"
           },
           "conversion": {
-            "notes": [
-              "effect: the chance that its spells with a Somatic component fail is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -691,9 +734,7 @@
         "challenge": 10
       },
       "conversion": {
-        "notes": [
-          "Slow: effect: the chance that its spells with a Somatic component fail is by hand"
-        ]
+        "notes": []
       }
     }
   }

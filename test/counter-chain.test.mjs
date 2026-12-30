@@ -362,6 +362,21 @@ for ( const [oneSlot, asked, what] of [[true, ["wizard", "mage"], "can't be answ
   assert.deepEqual((await chain(t, {oneSlot, tweak: smiting})).asked, asked);
 });
 
+for ( const [natural, status, slot] of [[16, "CANCELLED", 1], [15, "COMPLETED", 1]] ) {
+  test(`Slow: a spell with a Somatic component fails on a d20's ${natural >= 16 ? "16, its slot spent" : "15 not"}, with no Reaction to take`, async t => {
+    const slowed = srdItem("slow-phbsplSlow").system.definition.effects[0];
+    const slow = somatic => ({creatures, action}) => {
+      action.system.definition.tags = ["spell", "component:verbal", ...(somatic ? ["component:somatic"] : [])];
+      creatures.mage.items.delete("counterspell");
+      creatures.wizard.effects = [{id: "slowed", name: "Slowed", disabled: false, statuses: new Set(), flags: {}, system: {ruleElements: slowed.ruleElements}}];
+    };
+    const {state, left} = await chain(t, {saves: [natural], tweak: slow(true)});
+    assert.equal(state.status, RESOLUTION_STATE_STATUS[status], JSON.stringify(state.errors));
+    assert.deepEqual(left.wizard, [0, slot]);
+    assert.equal((await chain(t, {saves: [20], tweak: slow(false)})).state.status, RESOLUTION_STATE_STATUS.COMPLETED, "no Somatic component");
+  });
+}
+
 test("actorSystemAfterPayments takes payments off a counted resource and a pool, never below 0", () => {
   const after = actorSystemAfterPayments(system(slots(1, 2)), [{resourceId: "economy.reaction", amount: 1}, {resourceId: "spell-slot.3", amount: 2}]);
   assert.deepEqual([after.resources.reaction, after.resources.action.value, after.pools.map(pool => pool.value)],
